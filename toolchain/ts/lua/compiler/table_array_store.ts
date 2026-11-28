@@ -114,6 +114,12 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		erase.target = instructions.length;
 		emitFrontier(key, index);
 		keep.target = advanced.target = instructions.length;
+	} else if (dynamic) {
+		// Both frontier values already live in registers. Skip the single
+		// displaced store itself when the current frontier does not match.
+		emit(OpCode.EQ, 1, hint, rhs === null ? key : index);
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, rhs === null ? index : key, record, MemoryAccessKind.Word),
+			disp: StockTableField.LengthHint >>> 2 });
 	} else if (rhs === null) emitFrontier(key, index);
 	else emitFrontier(index, key);
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);

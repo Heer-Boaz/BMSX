@@ -12,6 +12,7 @@ import { SYSTEM_EXECUTION_DOMAIN_MASK, executionDomainBit } from '../../../machi
 import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
@@ -40,6 +41,13 @@ for i = 1, 257 do edges[i] = i end
 edges[256] = 61
 edges[257] = 62
 assert(edges[255] == 255 and edges[256] == 61 and edges[257] == 62)
+local tail = #edges
+edges[tail] = nil
+assert(#edges == 256)
+edges[tail] = 91
+assert(#edges == 257)
+edges[tail - 1] = 90
+assert(#edges == 257 and edges[tail] == 91)
 local prior = {13}
 local function prior_slot() return prior[1] end
 prior = {prior_slot(), [prior_slot()] = prior}
@@ -52,19 +60,23 @@ for (const optLevel of [0, 3] as const) test(`AOT table stores keep the original
 	const { images } = compileCartlibProgram(source, { optLevel });
 	const { cartImage, cartRomBytes, systemRomBytes } = images;
 	for (const [name, image] of [['BIOS', images.systemImage], ['cartridge', cartImage]] as const) {
-		let jumps = 0, lastDisplacementStores = 0;
+		let jumps = 0, lastDisplacementStores = 0, predicatedFrontiers = 0;
 		for (const fn of image.functions) {
+			let predicate = false;
 			for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 				const row = decodeBlua32InstructionAtPc(image.textBytes, image.header.textAddress, pc);
 				assert.ok(row.op !== OpCode.SETI && row.op !== OpCode.SETT && row.op !== OpCode.SETFIELD,
 					`${name} emitted a hardware table store at ${pc.toString(16)}`);
 				if (row.op === OpCode.STORE_MEM_D && row.disp === 255) ++lastDisplacementStores;
+				if (predicate && row.op === OpCode.STORE_MEM_D && row.disp === StockTableField.LengthHint >>> 2) ++predicatedFrontiers;
+				predicate = row.op === OpCode.EQ && row.a === 1;
 				if (row.op === OpCode.JREG && row.c === RegisterJumpMode.Link) ++jumps;
 				pc = row.pc + INSTRUCTION_BYTES;
 			}
 		}
 		if (image === cartImage) {
 			assert.ok(jumps > 0);
+			assert.ok(predicatedFrontiers > 0, 'dynamic literal stores predicate the frontier write without a jump');
 			assert.ok(lastDisplacementStores > 0, 'array index 256 uses the largest encodable word displacement');
 		}
 	}
