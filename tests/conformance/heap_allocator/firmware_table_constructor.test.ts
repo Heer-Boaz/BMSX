@@ -23,6 +23,7 @@ import {
 } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { CART_ROM_BASE, DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
@@ -140,9 +141,10 @@ local b, captured_b = read_b()
 assert(a == 3 and b == 30 and captured_a == add_a and captured_b == add_b and captured_a ~= captured_b)
 assert(add_a(4) == 7 and read_a() == 7 and read_b() == 30)
 assert(add_b(5) == 35 and read_a() == 7 and read_b() == 35)
-local holes = assert(load('return {nil, nil, nil}, {0, -7, false, false, true, 11}'))
+local holes = assert(load('return {nil, nil, nil}, {0, -7, false, false, true, 11, nil, nil, 23, nil}'))
 local empty_list, numbers = holes()
-assert(next(empty_list) == nil and #numbers == 6 and numbers[1] == 0 and numbers[2] == -7 and numbers[3] == false
+assert(next(empty_list) == nil and numbers[7] == nil and numbers[8] == nil and numbers[9] == 23 and numbers[10] == nil
+	and #numbers == 6 and numbers[1] == 0 and numbers[2] == -7 and numbers[3] == false
 	and numbers[4] == false and numbers[5] == true and numbers[6] == 11)
 local mixed = assert(load('return {nil, nil, 9, [4] = 17, nil}'))()
 assert(mixed[3] == 9 and mixed[4] == nil)
@@ -226,12 +228,14 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	const holesProto = memory.readRamRecordWord(valuePayload(values[3]) + CLOSURE_PROTOTYPE_ADDRESS);
 	const holesPc = memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const holesEnd = holesPc + memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
-	let holeCalls = 0;
+	let holeCalls = 0, listTagWrites = 0;
 	for (let pc = holesPc; pc < holesEnd;) {
 		const op = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, pc);
 		if (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link || op.op === OpCode.JAL || op.op === OpCode.CALL) ++holeCalls;
+		if (op.op === OpCode.STORE_MEM && op.c === MemoryAccessKind.U8) ++listTagWrites;
 		pc = op.pc + INSTRUCTION_BYTES;
 	}
+	assert.equal(listTagWrites, 7, 'only the seven non-nil fields initialize a tag');
 	assert.equal(holeCalls, 2, 'the two literal lists call only their constructors, never table assignment');
 	const binder = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/function_binding');
 	assert.ok(binder?.codeAddress !== undefined);

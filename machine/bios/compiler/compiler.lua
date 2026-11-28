@@ -958,31 +958,38 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	while first <= #fields and fields[first].key == nil and fields[first].value.kind == syntax.nil_literal_expression do
 		first = first + 1
 	end
-	-- An integer or boolean list prefix cannot run user code, resize its backing
+	-- A list prefix of integer, boolean and nil literals cannot resize its backing
 	-- or introduce a GC edge. Fill the preallocated lanes directly.
-	local last = first - 1
+	local last, frontier = first - 1, 0
 	while last < #fields do
 		local field<const> = fields[last + 1]
-		if field.key ~= nil or (field.value.immediate_number == nil and field.value.kind ~= syntax.boolean_literal_expression) then break end
+		if field.key ~= nil or (field.value.immediate_number == nil and field.value.kind ~= syntax.boolean_literal_expression
+			and field.value.kind ~= syntax.nil_literal_expression) then break end
 		last = last + 1
+		if last == frontier + 1 and field.value.kind ~= syntax.nil_literal_expression then frontier = last end
 	end
 	if last >= first then
 		state.free_register = call
 		local record<const> = reserve_register(state)
 		local words<const> = reserve_register(state)
 		local tags<const> = reserve_register(state)
-		local one<const> = reserve_register(state)
+		local stride<const> = reserve_register(state)
 		local kind<const> = reserve_register(state)
 		local word<const> = reserve_register(state)
 		bytecode.emit_abc(instruction_words, isa.op_mov, record, table_register, isa.move_payload)
 		bytecode.emit_displaced_word(instruction_words, isa.op_load_mem_d, words, record, offsetof(table_creation_header.array_storage))
 		bytecode.emit_integer(instruction_words, tags, expression.array_size * 4 + first - 1)
 		bytecode.emit_abc(instruction_words, isa.op_add, tags, words, tags)
-		if last > first then bytecode.emit_integer(instruction_words, one, 1) end
-		local last_tag
-		local word_base = 1
-		for index = first, last do
+		local last_tag, last_stride
+		local word_base, tag_index, index = 1, first, first
+		while index <= last do
 			local literal<const> = fields[index].value
+			local delta<const> = index - tag_index
+			if delta ~= 0 then
+				if delta ~= last_stride then bytecode.emit_integer(instruction_words, stride, delta); last_stride = delta end
+				bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, stride)
+				tag_index = index
+			end
 			local n<const> = literal.immediate_number
 			local tag<const> = n ~= nil and types.integer_tag or (literal.value and types.true_tag or types.false_tag)
 			if tag ~= last_tag then
@@ -1001,10 +1008,10 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 				bytecode.emit_displaced_word(instruction_words, isa.op_store_mem_d, word, words, (index - word_base) * 4)
 			end
 			bytecode.emit_abc(instruction_words, isa.op_store_mem, kind, tags, isa.memory_u8)
-			if index ~= last then bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, one) end
+			repeat index = index + 1 until index > last or fields[index].value.kind ~= syntax.nil_literal_expression
 		end
-		if first == 1 then
-			bytecode.emit_integer(instruction_words, word, last)
+		if frontier ~= 0 then
+			bytecode.emit_integer(instruction_words, word, frontier)
 			bytecode.emit_displaced_word(instruction_words, isa.op_store_mem_d, word, record, offsetof(table_creation_header.length))
 		end
 		first = last + 1
