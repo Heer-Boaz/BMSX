@@ -147,6 +147,12 @@ local function verify_erase(n, expected_capacity, replacement)
 	t.__newindex = nil
 	return *cap == expected_capacity and method_present and before == n + 2 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
 end
+local literals = {[false]=1, [true]=2, [0]=3, [-7]=4}
+literals[false] = 11 -- SCALAR-HASH
+literals[true] = nil -- SCALAR-HASH
+literals[0] = 33 -- SCALAR-HASH
+literals[-7] = 44 -- SCALAR-HASH
+if literals[false] ~= 11 or literals[true] ~= nil or literals[0] ~= 33 or literals[-7] ~= 44 then return false end
 local census_ok = verify_erase(90, 128) and verify_erase(150, 256)
 return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
 	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match, wide_result, census_ok
@@ -168,6 +174,9 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
+	const scalarHashLines = new Set(lines.flatMap((line, i) => line.endsWith('-- SCALAR-HASH') ? [i + 1] : []));
+	const scalarHashStores = new Set<number>();
+	let scalarHashLine = 0;
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
 	const sparseLine = lines.findIndex(line => line.startsWith('local holes =')) + 1;
 	let sparseTagWrites = 0, sparseFrontierReads = 0, sparseTagRegister = -1;
@@ -185,10 +194,15 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const { cpu, memory, scheduler } = runtime.machine;
 	cpu.setExecutionHook((_domain, pc) => {
 		if (pc < CART_ROM_BASE) {
+			if (pc === assign.codeAddress) assert.ok(!scalarHashLines.has(scalarHashLine), lines[scalarHashLine - 1]);
 			if (pc === assign.codeAddress && active !== undefined) ++active.calls;
 			return false;
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
+		scalarHashLine = line!;
+
+		if (scalarHashLines.has(scalarHashLine) && decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op === OpCode.STORE_MEM)
+			scalarHashStores.add(scalarHashLine);
 		active = observations.get(line!);
 		if (line === sparseLine && optLevel === 3) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
@@ -251,6 +265,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	}
 	assert.equal(result, RunResult.Halted);
 	const values = runtime.readCompletionValues();
+	assert.deepEqual(scalarHashStores, scalarHashLines);
 	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');

@@ -3463,30 +3463,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitTableSetConst(tableReg: number, keyConst: number, valueReg: number, fieldGrowthSlots?: number): void {
 		const keyValue = this.program.constPool[keyConst];
-		if (typeof keyValue === 'string') {
-			if (keyConst <= MAX_SPECIALIZED_TABLE_OPERAND) {
-				this.emitABC(OpCode.SETFIELD, tableReg, keyConst, valueReg, RK_C, fieldGrowthSlots);
-				return;
-			}
-			this.emitABC(OpCode.SETT, tableReg, this.encodeConstOperand(keyConst), valueReg, RK_B | RK_C);
+		if (typeof keyValue === 'string' && keyConst <= MAX_SPECIALIZED_TABLE_OPERAND) {
+			this.emitABC(OpCode.SETFIELD, tableReg, keyConst, valueReg, RK_C, fieldGrowthSlots);
 			return;
 		}
-		switch (keyValue) {
-			case null:
-			case false:
-			case true:
-				break;
-			default:
-				// Assignment normalization belongs to the store. A __newindex
-				// callback observes the original tagged key (including 2.0).
-				if (keyValue.kind !== 'integer') break;
-				const integer = keyValue.word | 0;
-				if (integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
-					this.emitABC(OpCode.SETI, tableReg, integer, valueReg, RK_C);
-					return;
-				}
+		// A __newindex callback observes the original tagged key (including 2.0).
+		if (keyValue !== null && typeof keyValue === 'object' && keyValue.kind === 'integer') {
+			const integer = keyValue.word | 0;
+			if (integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
+				this.emitABC(OpCode.SETI, tableReg, integer, valueReg, RK_C);
+				return;
+			}
 		}
-		this.emitABC(OpCode.SETT, tableReg, this.encodeConstOperand(keyConst), valueReg, RK_B | RK_C);
+		// SETT is lowered before encoding. Keep wide constant keys visible to the stock hash probe.
+		this.emitABC(OpCode.SETT, tableReg, keyConst <= MAX_WIDE_RK_CONST ? -1 - keyConst : this.encodeConstOperand(keyConst), valueReg, RK_B | RK_C);
 	}
 
 	private emitSelf(target: number, baseReg: number, keyConst: number): void {

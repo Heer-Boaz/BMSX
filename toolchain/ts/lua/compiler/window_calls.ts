@@ -13,7 +13,7 @@ import type { ProgramCodeFunctionTarget } from './program_object';
 import { MAX_ABX_REGISTER_A } from './wide_integer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 import { emitArraySlotStore, type TableStoreConstant } from './table_array_store';
-import { emitStringHomeOverwrite, STRING_HOME_OVERWRITE_WORDS } from './table_string_store';
+import { emitHashOverwrite, HASH_OVERWRITE_WORDS } from './table_hash_store';
 import { createWindowCallTargetProof } from './window_call_targets';
 import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } from './window_varargs';
 import { windowOperandFrontiers } from './window_operands';
@@ -438,17 +438,19 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		} else if (operandBase !== undefined) {
 			const storeBase = operandBase;
 			const call = assignment!;
-			const stringProbe = instruction.op === OpCode.SETFIELD || instruction.op === OpCode.SETT;
+			const hashProbe = instruction.op === OpCode.SETFIELD || instruction.op === OpCode.SETT;
 			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
-			const stringMisses: Instruction[] = [];
-			const hit = stringProbe
-				? emitStringHomeOverwrite(instructions, instruction, storeBase, storeConstant, rhs, stringMisses, body.constants[instruction.b] === '__newindex')
+			const key = instruction.op === OpCode.SETFIELD ? body.constants[instruction.b]
+				: instruction.b < 0 ? body.constants[-1 - instruction.b] : undefined;
+			const hashMisses: Instruction[] = [];
+			const hit = hashProbe
+				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key)
 				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs);
 			if (hit !== undefined)
-				maxStack = Math.max(maxStack, storeBase + (stringProbe ? STRING_HOME_OVERWRITE_WORDS : 6));
+				maxStack = Math.max(maxStack, storeBase + (hashProbe ? HASH_OVERWRITE_WORDS : 6));
 			const integerHit = instruction.op === OpCode.SETT && instruction.literalKeyLane !== 'string'
 				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
-			for (const miss of stringMisses) miss.target = instructions.length;
+			for (const miss of hashMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
 			if (integerHit !== 'fallthrough' && hit !== 'fallthrough') {
 				if (!windowFitsAt(storeBase, 2, call)) throw new Error('Table assignment has no encodable BIOS call window.');

@@ -1,27 +1,34 @@
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag, valueBool, valueInteger, valueTag, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spec/blua32/image_format';
 import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
+import { hashCanonicalTableKey } from '../../firmware/stock_table_key';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
-export const STRING_HOME_OVERWRITE_WORDS = 9;
+export const HASH_OVERWRITE_WORDS = 9;
 
 // The home hit falls straight through. Follow collision links in guest code
-// out of line. Deletion retains the String key and links but retires a live entry.
-export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], newIndexField: boolean): Instruction | undefined {
-	if (origin.freshReceiver || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
+// out of line. Deletion retains the scalar or String key and links but retires a live entry.
+export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): Instruction | undefined {
+	if (origin.freshReceiver || base + HASH_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
+	const fixedWord = typeof fixedKey === 'boolean' ? valueBool(fixedKey)
+		: fixedKey && typeof fixedKey === 'object' && fixedKey.kind === 'integer' && (fixedKey.word | 0) <= 0 ? valueInteger(fixedKey.word) : undefined;
+	if (fixedKey !== undefined && fixedWord === undefined && typeof fixedKey !== 'string') return;
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, fixedWord === undefined ? ValueTag.String : valueTag(fixedWord), 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
 	const mayErase = rhs === null || rhs === undefined;
 	if (mayErase) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
+	const homeHash = fixedWord === undefined ? undefined : constant(hashCanonicalTableKey(fixedWord) | 0);
+	const payload = fixedWord === undefined ? undefined : constant(valuePayload(fixedWord) | 0);
+	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, string, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
+	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -39,13 +46,13 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 
 	const word = base, kind = base + 1, words = base + 2, capacity = base + 3;
 	const key = base + 4, home = base + 5, work = base + 6, tagAddress = base + 7, remaining = base + 8;
-	const dynamic = origin.op === OpCode.SETT;
-	const keyOperand = dynamic ? origin.b : -1 - origin.b;
+	const dynamic = fixedKey === undefined;
+	const keyOperand = origin.op === OpCode.SETT ? origin.b : -1 - origin.b;
 	const keyValue = keyOperand < 0 ? key : keyOperand;
 	if (dynamic) {
 		if (keyOperand < 0) emitPhysicalOperand(instructions, origin, key, keyOperand);
 		emit(OpCode.MOV, word, keyValue, ValueMoveKind.Tag);
-		emit(OpCode.EQ, 0, word, string);
+		emit(OpCode.EQ, 0, word, keyTag);
 		otherKind = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(otherKind);
 	}
@@ -74,18 +81,21 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 
 	// This LOADK receives the bound String identity, independent of where
 	// the literal's bytes first lived or where the linker placed its copy.
-	if (!dynamic) emitPhysicalOperand(instructions, origin, key, keyOperand);
-	emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
-	emit(OpCode.SHR, home, key, shift3);
+	if (homeHash === undefined) {
+		if (!dynamic) emitPhysicalOperand(instructions, origin, key, keyOperand);
+		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
+		emit(OpCode.SHR, home, key, shift3);
+	}
+
 	// The home mask is also the maximum number of successors. Keep it
 	// live instead of initializing another counter on the home-hit path.
 	emit(OpCode.SUB, remaining, capacity, one);
-	emit(OpCode.BAND, home, home, remaining);
+	emit(OpCode.BAND, home, homeHash === undefined ? home : -1 - homeHash, remaining);
 	const probe = instructions.length;
 	emit(OpCode.SHL, work, home, shift2);
 	emit(OpCode.ADD, work, words, work);
 	emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.Word);
-	emit(OpCode.EQ, 0, work, key);
+	emit(OpCode.EQ, 0, work, payload === undefined ? key : -1 - payload);
 	const payloadMismatch = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(payloadMismatch);
 
@@ -93,7 +103,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.ADD, tagAddress, words, tagAddress);
 	emit(OpCode.ADD, tagAddress, tagAddress, home);
 	emit(OpCode.LOAD_MEM, work, tagAddress, MemoryAccessKind.U8);
-	emit(OpCode.EQ, 0, work, string);
+	emit(OpCode.EQ, 0, work, keyTag);
 	const tagMismatch = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(tagMismatch);
 	emit(OpCode.ADD, tagAddress, tagAddress, capacity);
@@ -121,7 +131,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	if (rhs !== null) instructions.push(clearTop, hit);
 	if (erase) erase.target = instructions.length;
 	if (mayErase) {
-		// String erasure retains the key and links. Larger hash planes
+		// Erasure retains the key and links. Larger hash planes
 		// publish their live census before the cleared value lanes.
 		emit(OpCode.LE, 1, capacity, censusLimit);
 		const noCensus = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -141,7 +151,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
 	}
-	if (mayErase && (dynamic || newIndexField)) {
+	if (mayErase && (dynamic || fixedKey === '__newindex')) {
 		let ordinaryKey: Instruction | undefined;
 		if (dynamic) {
 			// The canonical name is bound by the same image loader as every
@@ -185,7 +195,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	if (mayErase) {
 		for (const branch of absent) branch.target = instructions.length;
 		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
-		// A missing String key and nil RHS is a no-op only without __newindex.
+		// A missing key and nil RHS is a no-op only without __newindex.
 		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 		field(work, words, StockTableField.Metatable);
 		reject(OpCode.EQ, 0, work, zero);
