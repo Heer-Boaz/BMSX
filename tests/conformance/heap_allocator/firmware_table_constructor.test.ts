@@ -1,3 +1,4 @@
+import { StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -77,6 +78,35 @@ change(array,2,nil)
 assert(array[2] == nil and #array == 1)
 change(array,2,false)
 assert(array[2] == false and #array == 2)
+-- Exercise both link widths in the code emitted by load(). Choose a real
+-- displaced node, not a key whose hash merely might collide.
+local function change_displaced(count)
+	local t = {}
+	local keys = {}
+	for i = 1, count do
+		local k = 'collision' .. i
+		keys[i] = k
+		t[k] = i
+	end
+	local header<const> = blua32.payload(t)
+	local capacity<const>: *word = header + ${StockTableField.HashCapacity}
+	local backing<const>: *word = header + ${StockTableField.HashStorage}
+	local cap = *capacity
+	assert((cap <= 128) == (count <= 128))
+	local words<const>: *word = *backing
+	for i = 1, count do
+		local k = keys[i]
+		local id = blua32.payload(k)
+		if words[(id >> 3) & (cap - 1)] ~= id then
+			change(t,k,901)
+			assert(t[k] == 901)
+			return
+		end
+	end
+	error('fixture needs a displaced node')
+end
+change_displaced(16)
+change_displaced(150)
 change(array,'outside',array)
 assert(array.outside == array)
 local own = setmetatable({false, [false]=41, label=9}, {__index=function() return 88 end})

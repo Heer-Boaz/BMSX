@@ -1312,10 +1312,10 @@ local emit_assignment<const> = function(
 	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
 	local array_path<const> = call + 5 <= isa.max_wide_operand and (dynamic or target.immediate_index ~= nil)
-	local field_path<const> = call + 6 <= isa.max_wide_operand and rhs.kind ~= syntax.nil_literal_expression
+	local field_path<const> = call + 7 <= isa.max_wide_operand and rhs.kind ~= syntax.nil_literal_expression
 		and (dynamic or blua32.tag(target.key_value) == types.string_tag)
 	if array_path or field_path then
-		local end_slot<const> = call + (field_path and 7 or 6)
+		local end_slot<const> = call + (field_path and 8 or 6)
 		if end_slot > state.max_stack then state.max_stack = end_slot end
 		array_hit, field_hit = store_hits(instruction_words, receiver, key, value, call, array_path, field_path, dynamic, scalar)
 	end
