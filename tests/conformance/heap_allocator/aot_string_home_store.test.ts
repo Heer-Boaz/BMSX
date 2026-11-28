@@ -27,6 +27,8 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
 const systemSource = `
 local intern = require('string/from_bytes')
+next = require('kernel/table_next')
+coroutine = {running = __bmsx_coroutine_running}
 rodata preexisting_string: u8[9] = {114, 97, 109, 95, 112, 114, 111, 98, 101}
 string_home_seed = intern(preexisting_string, 9)
 ${TEST_CART_TRANSFER_SOURCE}
@@ -153,6 +155,26 @@ for i = 1, 4 do
 	local k = dynamic_keys[i]
 	literals[k] = i -- SCALAR-HASH
 	if literals[k] ~= i then return false end
+end
+local captured = 1
+local object_keys = {{}, function() return captured end, coroutine.running()}
+for i = 1, 3 do
+	local key = object_keys[i]
+	local registry = {[key]=1}
+	local hdr = blua32.payload(registry)
+	local cap<const>: *word = hdr + ${StockTableField.HashCapacity}
+	local backing<const>: *word = hdr + ${StockTableField.HashStorage}
+	local words<const>: *word = *backing
+	local tags<const>: *u8 = *backing + 8 * *cap
+	local slot = 0
+	while slot < *cap and tags[slot] ~= blua32.tag(key) do slot = slot + 1 end
+	if slot == *cap then return false end
+	registry[key] = 19 -- SCALAR-HASH
+	if registry[key] ~= 19 then return false end
+	registry[key] = nil -- SCALAR-HASH
+	if tags[slot] ~= ${ValueTag.Nil} or words[slot] ~= blua32.tag(key)
+		or tags[slot + *cap] ~= ${ValueTag.DeadKey} or words[slot + *cap] ~= blua32.payload(key)
+		or registry[key] ~= nil or next(registry, key) ~= nil then return false end
 end
 local pair = {9, 8}
 pair[2.0] = 12 -- SCALAR-HASH

@@ -37,9 +37,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
 	const polymorphic = hashOverwriteWords(origin) === 10;
 	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
-		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0].map(constant) : [];
+		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant) : [];
 	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier] = hashConstants.map(index => -1 - index);
+	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, builtin] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
@@ -141,6 +141,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const clearTop = controlInstruction(origin, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	let finished = instructions.length;
+	let retireObject: Instruction | undefined;
 	if (rhs !== null) instructions.push(clearTop, hit);
 	if (erase) erase.target = instructions.length;
 	if (mayErase) {
@@ -157,6 +158,12 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.SUB, word, word, one);
 		emit(OpCode.STORE_MEM, word, work, MemoryAccessKind.Word);
 		noCensus.target = instructions.length;
+		if (polymorphic) {
+			// Table, Closure and Thread are the only object-key tags admitted below.
+			emit(OpCode.LE, 1, table, expectedTag);
+			retireObject = controlInstruction(origin, OpCode.JMP, 0, 0);
+			instructions.push(retireObject);
+		}
 		emit(OpCode.K0, word, 0);
 		emit(OpCode.ADD, home, home, capacity);
 		emit(OpCode.SHL, home, home, shift2);
@@ -220,6 +227,24 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		reject(OpCode.EQ, 0, work, zero);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	}
+	if (retireObject) {
+		// next(t, deletedKey) needs the former identity, but neither lane
+		// may keep the deleted object alive. Keep the chain link untouched.
+		retireObject.target = instructions.length;
+		emit(OpCode.SHL, work, home, shift2);
+		emit(OpCode.ADD, work, words, work);
+		emit(OpCode.STORE_MEM, expectedTag, work, MemoryAccessKind.Word);
+		emit(OpCode.SUB, work, tagAddress, capacity);
+		emit(OpCode.K0, word, 0);
+		emit(OpCode.STORE_MEM, word, work, MemoryAccessKind.U8);
+		emit(OpCode.ADD, home, home, capacity);
+		emit(OpCode.SHL, home, home, shift2);
+		emit(OpCode.ADD, words, words, home);
+		emit(OpCode.STORE_MEM, key, words, MemoryAccessKind.Word);
+		emitPhysicalOperand(instructions, origin, word, dead);
+		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
+	}
 	if (otherKind && polymorphic) {
 		otherKind.target = instructions.length;
 		emit(OpCode.MOV, expectedTag, word);
@@ -230,6 +255,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		const array = controlInstruction(origin, OpCode.JMP, 0, 0);
 		emit(OpCode.LT, 1, zero, keyValue);
 		instructions.push(array);
+		const mixPayload = instructions.length;
 		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
 		emit(OpCode.SHL, work, key, leftShift);
 		emit(OpCode.SHR, home, key, rightShift);
@@ -240,6 +266,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.BXOR, home, home, work);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		notInteger.target = instructions.length;
+		emit(OpCode.LT, 0, word, table);
+		const object = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(object);
 		reject(OpCode.LT, 1, word, one);
 		reject(OpCode.LT, 1, shift2, word);
 		emit(OpCode.K0, key, 0);
@@ -248,6 +277,10 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		// Predicate a single RK operation even when home needs a wide register.
 		emit(OpCode.BOR, home, trueHash, zero);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
+		object.target = instructions.length;
+		reject(OpCode.LT, 1, thread, word);
+		reject(OpCode.EQ, 1, word, builtin);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		array.target = instructions.length;
 	} else if (otherKind) otherKind.target = instructions.length;
 	return hit;
