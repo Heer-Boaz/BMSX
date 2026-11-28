@@ -68,13 +68,20 @@ halt_until_irq
 		runtime.boot();
 		const { cpu, gxGpu, memory, irqController } = runtime.machine;
 		const out = linked.layout.header.bssAddress;
-		let injected = false;
+		const arena = nativeHeapReference(cpu).heapAllocator;
+		let entryOccupied: number | undefined;
+		let injected = false, returnedToConstructor = false;
 		cpu.setExecutionHook((_domain, pc) => {
-			if (pc < firstPc || pc >= endPc || !cpu.isUserMode() || cpu.activeCartridgeSlot() !== 0
-				|| memory.readMappedU32LE(out) !== 0) return false;
+			if (!cpu.isUserMode() || cpu.activeCartridgeSlot() !== 0 || memory.readMappedU32LE(out) !== 0) return false;
+			if (entryOccupied === undefined && pc === firstPc) entryOccupied = arena.occupiedBytes();
+			if (entryOccupied === undefined) return false;
 			assert.equal(cpu.systemResetInhibited(), false);
 			assert.equal(cpu.fixedInterruptActive(), false, 'construction is not running in the exception bank');
-			if (!injected) {
+			// Raise the line inside the allocator, after its physical occupancy
+			// has changed, rather than on the constructor's first instruction.
+			const inConstructor = pc >= firstPc && pc < endPc;
+			if (injected && inConstructor) returnedToConstructor = true;
+			if (!injected && !inConstructor && arena.occupiedBytes() > entryOccupied) {
 				irqController.raise(IRQ_VBLANK);
 				assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
 				injected = true;
@@ -87,7 +94,7 @@ halt_until_irq
 			runtime.frameScheduler.runCyclesToNextLogicalTick(65536);
 		}
 		const state = cpu.captureRuntimeState();
-		assert.ok(injected, `constructor 0x${firstPc.toString(16)} not reached in user mode: `
+		assert.ok(injected && returnedToConstructor, `no mid-allocation IRQ and return to constructor 0x${firstPc.toString(16)} in user mode: `
 			+ `domain ${state.executionCartridgeSlot}, last PC 0x${state.lastPc.toString(16)}, `
 			+ `cause 0x${state.causeWord.toString(16)}, EPC 0x${state.epcWord.toString(16)}, fault ${state.luaFaultReasonWord}`);
 		assert.deepEqual([0, 1, 2].map(i => memory.readMappedU32LE(out + 4 * i)), [42, 37, 437]);
