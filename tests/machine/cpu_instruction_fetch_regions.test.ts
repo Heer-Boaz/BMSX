@@ -141,6 +141,26 @@ test('straight-line execution across a page publishes its exact grant before a f
 	fault(cpu, memory, CART_MMIO_BASE, CART_MMIO_BASE);
 });
 
+test('interpreter skips the current width of a rewritten cartridge RAM instruction', () => {
+	const { cpu, memory } = machine(CpuExecutionBackend.Interpreter, CART_RAM_SIZE);
+	const pc = CART_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
+	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, OpCode.EQ, 1, 0, 1);
+	writeInstruction(code, 2, OpCode.K1, 1, 0, 0);
+	const frame = cpu.rootThread.frameAtDepth(0);
+	frame.registers.setInteger(0, 0);
+	frame.registers.setInteger(1, 1);
+	const bus = mappedBusSignalsForCartridgeSlot(0);
+	for (const op of [OpCode.WIDE, OpCode.K1, OpCode.WIDE]) {
+		writeInstruction(code, 1, op, 0, 0, 0);
+		for (let offset = 0; offset < code.length; offset += INSTRUCTION_BYTES)
+			memory.cartridgeController.writeU32(pc + offset, readLE32(code, offset), bus);
+		jump(cpu, pc);
+		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(frame.pc, pc + (op === OpCode.WIDE ? 3 : 2) * INSTRUCTION_BYTES);
+	}
+});
+
 test('a warmed native comparison faults before fetching its skipped MMIO successor', () => {
 	const { cpu, memory } = machine(CpuExecutionBackend.JavaScript, CART_RAM_SIZE);
 	const pc = CART_MMIO_BASE - INSTRUCTION_BYTES;

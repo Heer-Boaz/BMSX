@@ -2189,12 +2189,17 @@ export class CPU implements MappedPageInvalidator {
 		const pc = frame.pc;
 		const page = this.decodedPageForFrame(frame, pc);
 		const pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
-		if ((page.refreshState[pageOffset] & DECODED_REFRESH_DECODE) !== 0
-			&& !this.decodeInstruction(frame, page, pageOffset, pc, false)) {
-			return;
+		let width: number;
+		if ((page.refreshState[pageOffset] & DECODED_REFRESH_DECODE) === 0) {
+			width = page.widths[pageOffset];
+		} else if (page.readBytes && pageOffset + 1 < DECODED_PAGE_WORDS) {
+			const head = readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES);
+			width = instructionOpcode(head) === OpCode.WIDE ? 2 : 1;
+		} else {
+			if (!this.decodeInstruction(frame, page, pageOffset, pc, false)) return;
+			width = page.widths[pageOffset];
 		}
-		const nextPc = (pc + page.widths[pageOffset] * INSTRUCTION_BYTES) >>> 0;
-		frame.pc = nextPc;
+		frame.pc = (pc + width * INSTRUCTION_BYTES) >>> 0;
 	}
 
 	public readFrameExecutionDomain(frameIndex: number): ExecutionDomainId {
