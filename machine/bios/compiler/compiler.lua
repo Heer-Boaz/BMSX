@@ -425,6 +425,33 @@ local environment_register<const> = function(state)
 	)
 end
 
+local emit_software_call<const> = function(state, instructions, base, pc, width, results)
+	local extent<const> = base + width
+	if extent > state.max_stack then state.max_stack = extent end
+	if base ~= 0 then bytecode.emit_add_base(instructions, base) end
+	bytecode.emit_integer(instructions, 0, pc)
+	bytecode.emit_abc(instructions, isa.op_jreg, 0, 0, isa.register_jump_link)
+	bytecode.emit_abc(instructions, isa.op_mov, results, 0, isa.move_set_top_immediate)
+	if base ~= 0 then bytecode.emit_add_base(instructions, -base) end
+end
+
+local emit_index<const> = function(state, words, target, receiver, key, immediate)
+	local call<const> = reserve_register(state)
+	local arg<const> = reserve_register(state)
+	local index<const> = reserve_register(state)
+	bytecode.emit_abc(words, isa.op_mov, arg, receiver, 0)
+	if immediate then bytecode.emit_integer(words, index, key)
+	else bytecode.emit_abc(words, isa.op_mov, index, key, 0) end
+	emit_software_call(state, words, call, startup.index_table_pc, startup.index_table_width, 2)
+	local own<const> = bytecode.emit_signed_abx(words, isa.op_jmpifnot, arg, 0)
+	if immediate then bytecode.emit_integer(words, index, key)
+	else bytecode.emit_abc(words, isa.op_mov, index, key, 0) end
+	bytecode.emit_abc(words, isa.op_call, call, 3, 2)
+	bytecode.patch_branch(words, own, #words - own)
+	bytecode.emit_abc(words, isa.op_mov, target, call, 0)
+	state.free_register = call
+end
+
 local emit_value
 local emit_value_register
 local emit_path
@@ -459,16 +486,7 @@ emit_path = function(
 			]
 		end
 		if expression.environment_key ~= nil then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_gett,
-				target,
-				environment_register(state),
-				constant_register(
-					state,
-					expression.constant_index
-				)
-			)
+			emit_index(state, instruction_words, target, environment_register(state), constant_register(state, expression.constant_index), false)
 			return target
 		end
 		if expression.accessor_constant_index ~= nil then
@@ -532,38 +550,17 @@ emit_path = function(
 				target_is_temporary
 			)
 		end
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_gett,
-			target,
-			base_register,
-			index_register
-		)
+		emit_index(state, instruction_words, target, base_register, index_register, false)
 		state.free_register = temporary_base
 		return target
 	end
 	local immediate_index<const> = expression.immediate_index
 	if immediate_index ~= nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_geti,
-			target,
-			base_register,
-			immediate_index
-		)
+		emit_index(state, instruction_words, target, base_register, immediate_index, true)
 		state.free_register = temporary_base
 		return target
 	end
-	bytecode.emit_abc(
-		instruction_words,
-		isa.op_gett,
-		target,
-		base_register,
-		constant_register(
-			state,
-			expression.constant_index
-		)
-	)
+	emit_index(state, instruction_words, target, base_register, constant_register(state, expression.constant_index), false)
 	state.free_register = temporary_base
 	return target
 end
@@ -699,13 +696,7 @@ local emit_call_expression<const> = function(
 				0
 			)
 		end
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_gett,
-			call_base,
-			self_register,
-			constant_register(state, expression.method_constant_index)
-		)
+		emit_index(state, instruction_words, call_base, self_register, constant_register(state, expression.method_constant_index), false)
 	else
 		local callee_register<const> = emit_value(
 			state,
@@ -842,16 +833,6 @@ local emit_comparison_expression<const> = function(
 	end
 	state.free_register = temporary_base
 	return target
-end
-
-local emit_software_call<const> = function(state, instructions, base, pc, width, results)
-	local extent<const> = base + width
-	if extent > state.max_stack then state.max_stack = extent end
-	if base ~= 0 then bytecode.emit_add_base(instructions, base) end
-	bytecode.emit_integer(instructions, 0, pc)
-	bytecode.emit_abc(instructions, isa.op_jreg, 0, 0, isa.register_jump_link)
-	bytecode.emit_abc(instructions, isa.op_mov, results, 0, isa.move_set_top_immediate)
-	if base ~= 0 then bytecode.emit_add_base(instructions, -base) end
 end
 
 local emit_table_store<const> = function(state, instructions, call, original_key, original_value)
@@ -1939,13 +1920,7 @@ local compile_function<const> = function(state)
 		)
 		for index = 1, #constant_indices do
 			local const_index<const> = constant_indices[index]
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_geti,
-				state.constant_register_by_index[const_index],
-				state.owner_register,
-				const_index
-			)
+			emit_index(state, instruction_words, state.constant_register_by_index[const_index], state.owner_register, const_index, true)
 		end
 	else
 		for index = 1, #constant_indices do

@@ -69,6 +69,20 @@ change(array,2,false)
 assert(array[2] == false and #array == 2)
 change(array,'outside',array)
 assert(array.outside == array)
+local own = setmetatable({false, [false]=41, label=9}, {__index=function() return 88 end})
+assert(rawget(own, 1.0) == false and rawget(own, false) == 41 and rawget(own, 'label') == 9)
+assert(rawget(own, nil) == nil and rawget(own, 'missing') == nil and not pcall(rawget, own))
+local lookup = assert(load('return function(t,k) return t[k] end'))()
+local via = {}
+local child = setmetatable({}, {__index=via})
+setmetatable(via, {__index=function(r,k) assert(r == via); return k, false end})
+assert(lookup(child,'inherited') == 'inherited' and lookup(own, false) == 41)
+local method = assert(load('return function(t) return t:sum(4) end'))()
+local instance = setmetatable({base=11}, {__index={sum=function(self,n) return self.base + n end}})
+assert(method(instance) == 15)
+local cycle = {}
+setmetatable(cycle, {__index=cycle})
+assert(not pcall(lookup, cycle, 7))
 local observed = 0
 local sized = setmetatable({}, {__len = function(a,b)
 	assert(a == b)
@@ -122,7 +136,7 @@ local empty_list, numbers = holes()
 assert(next(empty_list) == nil and #numbers == 3 and numbers[1] == 0 and numbers[2] == -7 and numbers[3] == 11)
 local mixed = assert(load('return {nil, nil, 9, [4] = 17, nil}'))()
 assert(mixed[3] == 9 and mixed[4] == nil)
-return wide, root, make, holes, actual()
+return wide, root, make, holes, lookup, actual()
 `;
 
 test('stock load lowers constructors and captured functions with TS/native parity', t => {
@@ -172,10 +186,24 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const values = runtime.readCompletionValues();
-	assert.equal(values.length, 17);
-	assert.deepEqual(values.slice(4, -1), expected);
+	assert.equal(values.length, 18);
+	assert.deepEqual(values.slice(5, -1), expected);
 	assert.equal(valueTag(values[0]), ValueTag.Table);
-	assert.equal(valueTag(values[16]), ValueTag.Table);
+	assert.equal(valueTag(values[17]), ValueTag.Table);
+	const lookupProto = memory.readRamRecordWord(valuePayload(values[4]) + CLOSURE_PROTOTYPE_ADDRESS);
+	const first = memory.readRamRecordWord(lookupProto + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const end = first + memory.readRamRecordWord(lookupProto + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+	const indexEntry = images.systemBiosImports.functions.find(symbol => symbol.softwareLinkSymbol === 'index_table')!;
+	let indexCalls = 0, previous: ReturnType<typeof decodeBlua32InstructionAtPc> | undefined;
+	for (let pc = first; pc < end;) {
+		const op = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, pc);
+		assert.ok(![OpCode.GETT, OpCode.GETFIELD, OpCode.GETI, OpCode.SELF, OpCode.SVC].includes(op.op));
+		if (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link &&
+			previous?.op === OpCode.KSMI && previous.sbx === indexEntry.codeAddress) ++indexCalls;
+		previous = op;
+		pc = op.pc + INSTRUCTION_BYTES;
+	}
+	assert.equal(indexCalls, 1);
 	const holesProto = memory.readRamRecordWord(valuePayload(values[3]) + CLOSURE_PROTOTYPE_ADDRESS);
 	const holesPc = memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const holesEnd = holesPc + memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
@@ -207,7 +235,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		}
 		assert.equal(bindings, bindCount);
 	}
-	const wide = valuePayload(values[0]), empty = valuePayload(values[16]), tables = cpu.tables;
+	const wide = valuePayload(values[0]), empty = valuePayload(values[17]), tables = cpu.tables;
 	const hint = tables.lengthHint(wide);
 	assert.equal(inspectStockTableBorder(tables, wide), 514);
 	assert.equal(tables.lengthHint(wide), hint);
