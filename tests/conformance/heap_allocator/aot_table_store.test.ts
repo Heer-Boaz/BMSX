@@ -48,6 +48,13 @@ edges[tail] = 91
 assert(#edges == 257)
 edges[tail - 1] = 90
 assert(#edges == 257 and edges[tail] == 91)
+local function put(t, k, v) t[k] = v end
+put(edges, tail, nil)
+assert(#edges == 256 and edges[tail] == nil)
+put(edges, tail, false)
+assert(#edges == 257 and edges[tail] == false)
+put(edges, tail - 1, nil)
+assert(#edges == 257)
 local prior = {13}
 local function prior_slot() return prior[1] end
 prior = {prior_slot(), [prior_slot()] = prior}

@@ -122,6 +122,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const arrayTagSources = new Set<number>();
+	const arrayPayloadSources: number[] = [];
 	let active: ReturnType<typeof observations.get>;
 	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
 	runtime.boot();
@@ -137,6 +138,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
+			if (active.role === 'ARRAY' && row.op === OpCode.MOV && row.c === ValueMoveKind.Payload) arrayPayloadSources.push(row.b);
 			if (active.role === 'ARRAY' && row.op === OpCode.MOV && row.c === ValueMoveKind.Tag) {
 				assert.ok(!arrayTagSources.has(row.b), 'dynamic array assignment does not classify the same register twice');
 				arrayTagSources.add(row.b);
@@ -164,6 +166,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true)]);
+	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
+	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;
 	// ROM placement determines chain length. Each successor costs a word link
 	// and a payload load; the initial home needs no link load.

@@ -72,34 +72,46 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	}
 	field(tags, record, StockTableField.ArrayCapacity);
 	reject(OpCode.LE, 1, tags, index);
-	field(record, record, StockTableField.ArrayStorage);
+	// The dynamic index already reserves a seventh scratch lane. Use it
+	// for the payload address, retaining the header for the frontier write.
+	const payloadAddress = dynamic ? base + 6 : record;
+	field(payloadAddress, record, StockTableField.ArrayStorage);
 	emit(OpCode.SHL, tags, tags, shift);
-	emit(OpCode.ADD, tags, tags, record);
+	emit(OpCode.ADD, tags, tags, payloadAddress);
 	if (dynamic || slot !== 0) emit(OpCode.ADD, tags, tags, index);
+	if (dynamic) {
+		emit(OpCode.SHL, hint, index, shift);
+		emit(OpCode.ADD, payloadAddress, payloadAddress, hint);
+	}
 	// With no metatable, an empty slot inside the allocated array needs
 	// neither __newindex dispatch nor growth. Its tag changes like any other.
 	if (!origin.freshReceiver) {
 		emit(OpCode.LOAD_MEM, hint, tags, MemoryAccessKind.U8);
 	}
 	emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
-	if (dynamic) {
-		emit(OpCode.SHL, base + 6, index, shift);
-		emit(OpCode.ADD, record, record, base + 6);
-	} else if (slot !== 0 && !displaced) emit(OpCode.ADD, record, record, fixedByteIndex);
+	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, record, record, fixedByteIndex);
 	if (displaced) {
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, record, MemoryAccessKind.Word), disp: slot });
-	} else emit(OpCode.STORE_MEM, word, record, MemoryAccessKind.Word);
+	} else emit(OpCode.STORE_MEM, word, payloadAddress, MemoryAccessKind.Word);
 	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
 	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.
-	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
+	if (!dynamic) emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	field(hint, record, StockTableField.LengthHint);
 	const emitFrontier = (previous: number, next: number) => {
+		if (dynamic) {
+			// Both frontier values are already in registers. Predicate the
+			// single store, also when a runtime RHS selected this arm.
+			emit(OpCode.EQ, 1, hint, previous);
+			instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, next, record, MemoryAccessKind.Word),
+				disp: StockTableField.LengthHint >>> 2 });
+			return;
+		}
 		emit(OpCode.EQ, 0, hint, previous);
 		const keep = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(keep);
-		if (!dynamic) emitPhysicalOperand(instructions, origin, word, next);
-		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, dynamic ? next : word, record, MemoryAccessKind.Word),
+		emitPhysicalOperand(instructions, origin, word, next);
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, record, MemoryAccessKind.Word),
 			disp: StockTableField.LengthHint >>> 2 });
 		keep.target = instructions.length;
 		return keep;
@@ -113,13 +125,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		instructions.push(advanced);
 		erase.target = instructions.length;
 		emitFrontier(key, index);
-		keep.target = advanced.target = instructions.length;
-	} else if (dynamic) {
-		// Both frontier values already live in registers. Skip the single
-		// displaced store itself when the current frontier does not match.
-		emit(OpCode.EQ, 1, hint, rhs === null ? key : index);
-		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, rhs === null ? index : key, record, MemoryAccessKind.Word),
-			disp: StockTableField.LengthHint >>> 2 });
+		advanced.target = instructions.length;
+		if (keep) keep.target = instructions.length;
 	} else if (rhs === null) emitFrontier(key, index);
 	else emitFrontier(index, key);
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
