@@ -958,10 +958,12 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	while first <= #fields and fields[first].key == nil and fields[first].value.kind == syntax.nil_literal_expression do
 		first = first + 1
 	end
-	-- A literal integer list prefix cannot run user code, resize its backing
+	-- An integer or boolean list prefix cannot run user code, resize its backing
 	-- or introduce a GC edge. Fill the preallocated lanes directly.
 	local last = first - 1
-	while last < #fields and fields[last + 1].key == nil and fields[last + 1].value.immediate_number ~= nil do
+	while last < #fields do
+		local field<const> = fields[last + 1]
+		if field.key ~= nil or (field.value.immediate_number == nil and field.value.kind ~= syntax.boolean_literal_expression) then break end
 		last = last + 1
 	end
 	if last >= first then
@@ -977,11 +979,17 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 		bytecode.emit_integer(instruction_words, tags, expression.array_size * 4 + first - 1)
 		bytecode.emit_abc(instruction_words, isa.op_add, tags, words, tags)
 		if last > first then bytecode.emit_integer(instruction_words, one, 1) end
-		bytecode.emit_integer(instruction_words, kind, types.integer_tag)
+		local last_tag
 		local word_base = 1
 		for index = first, last do
-			local n<const> = fields[index].value.immediate_number
-			if n ~= 0 then
+			local literal<const> = fields[index].value
+			local n<const> = literal.immediate_number
+			local tag<const> = n ~= nil and types.integer_tag or (literal.value and types.true_tag or types.false_tag)
+			if tag ~= last_tag then
+				bytecode.emit_integer(instruction_words, kind, tag)
+				last_tag = tag
+			end
+			if n ~= nil and n ~= 0 then
 				-- The displacement is an unsigned byte measured in words.
 				-- Zero payloads need neither a store nor a base advance.
 				if index - word_base > 255 then
