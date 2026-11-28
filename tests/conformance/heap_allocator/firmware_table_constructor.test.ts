@@ -105,6 +105,23 @@ local function change_displaced(count)
 	end
 	error('fixture needs a displaced node')
 end
+local erase_fields = assert(load('return function(t, v) t.ordinary = v; t.__newindex = nil end'))()
+for _, n in ipairs({4, 75, 150}) do
+	local t = {ordinary=41,__newindex=function() error('retired') end}
+	for i=1,n do t[-i]=i end
+	local header = blua32.payload(t)
+	local cap<const>: *word = header + ${StockTableField.HashCapacity}
+	local storage<const>: *word = header + ${StockTableField.HashStorage}
+	local absent<const>: *u8 = header + ${StockTableField.NewIndexAbsent}
+	local live<const>: *word = *storage + *cap * (*cap <= 128 and 11 or 14)
+	assert(*absent == 0)
+	erase_fields(t,nil)
+	assert(*absent == 1 and (*cap <= 64 or *live == n))
+	assert(t.ordinary == nil and t.__newindex == nil)
+	local receiver = setmetatable({},t)
+	receiver.new = 10
+	assert(receiver.new == 10)
+end
 change_displaced(16)
 change_displaced(150)
 change(array,'outside',array)

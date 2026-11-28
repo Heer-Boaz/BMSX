@@ -65,10 +65,10 @@ end
 
 -- A home hit falls through; only a key mismatch visits the collision links.
 -- A retained key is not sufficient: the value tag must be live.
-local field<const> = function(code, misses, key, value, scratch, scalar_value)
+local field<const> = function(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex)
 	local words<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
-	if not scalar_value then branch_if(code, misses, isa.op_eq, 1, kind, home) end -- home holds zero
+	if not scalar_value and not may_erase then branch_if(code, misses, isa.op_eq, 1, kind, home) end -- home holds zero
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
 	branch_if(code, misses, isa.op_eq, 1, capacity, home)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, words, words, offsetof(table_creation_header.hash_storage))
@@ -100,15 +100,56 @@ local field<const> = function(code, misses, key, value, scratch, scalar_value)
 	branch_if(code, misses, isa.op_eq, 1, tmp, key_word)
 	bytecode.emit_integer(code, key_word, types.dead_key_tag)
 	branch_if(code, misses, isa.op_eq, 1, tmp, key_word)
-	bytecode.emit_abc(code, isa.op_add, home, home, capacity)
-	bytecode.emit_integer(code, key_word, 4)
-	bytecode.emit_abc(code, isa.op_mul, home, home, key_word)
-	bytecode.emit_abc(code, isa.op_add, words, words, home)
-	bytecode.emit_abc(code, isa.op_mov, key_word, value, isa.move_payload)
-	bytecode.emit_abc(code, isa.op_store_mem, key_word, words, isa.memory_word)
-	bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind)
-	bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
-	local hit<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	local erase, hit
+	local erase_only<const> = may_erase and scalar_value
+	if may_erase and not erase_only then
+		bytecode.emit_integer(code, key_word, types.nil_tag)
+		bytecode.emit_abc(code, isa.op_eq, 1, kind, key_word)
+		erase = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	end
+	if not erase_only then
+		bytecode.emit_abc(code, isa.op_add, home, home, capacity)
+		bytecode.emit_integer(code, key_word, 4)
+		bytecode.emit_abc(code, isa.op_mul, home, home, key_word)
+		bytecode.emit_abc(code, isa.op_add, words, words, home)
+		bytecode.emit_abc(code, isa.op_mov, key_word, value, isa.move_payload)
+		bytecode.emit_abc(code, isa.op_store_mem, key_word, words, isa.memory_word)
+		bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind)
+		bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
+		hit = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	end
+	if may_erase then
+		if erase ~= nil then bytecode.patch_branch(code, erase, #code - erase) end
+		bytecode.emit_integer(code, tmp, 64)
+		bytecode.emit_abc(code, isa.op_le, 1, capacity, tmp)
+		local small<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		bytecode.emit_integer(code, key_word, 128)
+		bytecode.emit_integer(code, tmp, 11)
+		bytecode.emit_abc(code, isa.op_le, 0, capacity, key_word)
+		bytecode.emit_integer(code, tmp, 14)
+		bytecode.emit_abc(code, isa.op_mul, tmp, capacity, tmp)
+		bytecode.emit_abc(code, isa.op_add, tmp, words, tmp)
+		bytecode.emit_abc(code, isa.op_load_mem, key_word, tmp, isa.memory_word)
+		bytecode.emit_integer(code, remaining, 1)
+		bytecode.emit_abc(code, isa.op_sub, key_word, key_word, remaining)
+		bytecode.emit_abc(code, isa.op_store_mem, key_word, tmp, isa.memory_word)
+		bytecode.patch_branch(code, small, #code - small)
+		bytecode.emit_abc(code, isa.op_add, home, home, capacity)
+		bytecode.emit_integer(code, tmp, 4)
+		bytecode.emit_abc(code, isa.op_mul, home, home, tmp)
+		bytecode.emit_abc(code, isa.op_add, words, words, home)
+		bytecode.emit_abc(code, isa.op_store_mem, kind, words, isa.memory_word)
+		bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
+		if newindex then
+			bytecode.emit_abc(code, isa.op_mov, tmp, receiver, isa.move_payload)
+			bytecode.emit_integer(code, key_word, 2) -- new-index absence byte
+			bytecode.emit_abc(code, isa.op_add, tmp, tmp, key_word)
+			bytecode.emit_integer(code, key_word, 1)
+			bytecode.emit_abc(code, isa.op_store_mem, key_word, tmp, isa.memory_u8)
+		end
+		local done<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		if erase_only then hit = done else bytecode.patch_branch(code, done, hit - 1 - done) end
+	end
 	bytecode.patch_branch(code, payload_mismatch, #code - payload_mismatch)
 	bytecode.patch_branch(code, tag_mismatch, #code - tag_mismatch)
 	bytecode.emit_integer(code, tmp, 0)
@@ -138,7 +179,7 @@ local field<const> = function(code, misses, key, value, scratch, scalar_value)
 	bytecode.patch_branch(code, again, probe - again)
 	return hit
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
 	if not fresh then
@@ -170,7 +211,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_integer(code, tmp, types.string_tag)
 			branch_if(code, misses, isa.op_eq, 0, scratch + 3, tmp)
 		end
-		field_hit = field(code, misses, key, value, scratch, scalar_value)
+		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex)
 	end
 	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
 	return array_hit, field_hit
