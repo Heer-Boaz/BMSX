@@ -58,6 +58,13 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const value = origin.c >= 0 ? origin.c : word;
 	if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
 	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+	// The constructor zeroed both planes. This list cursor visits each slot
+	// exactly once, so a literal nil already has its final representation.
+	const hole = origin.literalKeyLane === 'sequence' ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
+	if (hole) {
+		emit(OpCode.EQ, 1, kind, zero);
+		instructions.push(hole);
+	}
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
@@ -128,14 +135,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, key, record, MemoryAccessKind.Word),
 			disp: StockTableField.LengthHint >>> 2 });
 	} else if (reservedSequence) {
-		// This slot has never held a live element. A nil literal cannot
-		// shorten the populated prefix; later stores must still respect holes.
-		emit(OpCode.EQ, 1, kind, zero);
-		const hole = controlInstruction(origin, OpCode.JMP, 0, 0);
-		instructions.push(hole);
 		field(hint, record, StockTableField.LengthHint);
 		emitFrontier(index, key);
-		hole.target = instructions.length;
 	} else if (rhs === undefined) {
 		emit(OpCode.EQ, 1, kind, zero);
 		const erase = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -149,6 +150,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		if (keep) keep.target = instructions.length;
 	} else if (rhs === null) emitFrontier(key, index);
 	else emitFrontier(index, key);
+	if (hole) hole.target = instructions.length;
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	if (miss.length === 0) return 'fallthrough';
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
