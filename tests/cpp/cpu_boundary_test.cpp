@@ -4,7 +4,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/gc_heap_reference.h"
-#include "support/native_region_fixture.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/devices/irq/controller.h"
@@ -88,225 +87,6 @@ void equalityUsesValueKindsInsteadOfUnusedPayloads() {
 	require(machine.cpu.runUntilDepth(0, 20) == RunResult::Halted && frame.registers.get(2) == valueInteger(0),
 		"EQ compares builtin identifiers from independent producers");
 }
-
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void nativeFieldGuardsAndRawSlotAccess() {
-	NativeBlockRunState nativeRunState;
-	CpuMachine machine(returnImage());
-	auto controls = test::fixtureTableControls(machine.cpu);
-	const StringId key = bmsx::test::StringPoolReference(machine.cpu).intern("native-field");
-	const StringId other = bmsx::test::StringPoolReference(machine.cpu).intern("other-field");
-	auto table = bmsx::test::allocateTableReference(machine.cpu, 0, 2);
-	int slot = table.setStringKey(key, valueInteger(1));
-	const int otherSlot = table.setStringKey(other, valueInteger(2));
-	table.getStringKeyCached(key, slot);
-	ValueSlots constants(2); constants.set(0, valueInteger(7)); constants.set(1, valueString(key));
-	for (const bool store : {false, true}) {
-		DecodedInstruction field;
-		field.op = static_cast<u8>(store ? OpCode::SETFIELD : OpCode::GETFIELD);
-		field.a = 0; field.b = 1; field.c = store ? -1 : 1;
-		field.width = 2; field.baseCycles = BASE_CYCLES[field.op]; field.tableCacheSlot() = slot;
-		const std::array source{NativeBlockInstruction{&field, 0x1000u}};
-		auto block = test::compileNative(source, machine.memory, machine.cpu.stringPool());
-		ValueSlots registers(2);
-		registers.set(0, valueTable(table.address())); registers.set(1, valueTable(table.address()));
-		if (store) {
-			require(block->sideExits[0].operands.table.value == -1, "native field exits keep signed RK selectors");
-			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue
-				&& table.getStringKey(key) == constants.get(0), "a native field store updates the real hash slot without a helper");
-		} else {
-			for (Value value : {valueFloatBits(0x80000000u), valueFloatBits(0x7fc00000u), valueFloatBits(0xffa12345u),
-				valueBool(false), valueBool(true), valueString(other), valueTable(table.address())}) {
-				table.setStringKey(key, value);
-				require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue
-					&& registers.get(0) == value, "native cached field loads preserve every raw value and reference bit");
-			}
-			DecodedInstruction alias = field;
-			alias.a = alias.b;
-			const std::array aliasSource{NativeBlockInstruction{&alias, 0x1000u}};
-			auto aliasBlock = test::compileNative(aliasSource, machine.memory, machine.cpu.stringPool());
-			table.setStringKey(key, valueFloatBits(0x80000000u));
-			require(aliasBlock->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = aliasBlock->terminal.cycles})->exit == NativeBlockExit::Continue
-				&& registers.get(1) == valueFloatBits(0x80000000u), "a cached field result can replace its own table receiver");
-			registers.set(1, valueTable(table.address()));
-		}
-		auto& hint = store ? block->sideExits[0].tableStore.standalone : block->sideExits[0].tableRead.standalone;
-		const auto semanticExit = store ? NativeBlockExit::WriteField : NativeBlockExit::ReadField;
-		table.setStringKey(key, valueInteger(31));
-		for (int prediction : {-1, otherSlot, 100000}) {
-			hint = prediction;
-			const auto destination = registers.get(0);
-			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles});
-			if (!store) {
-				require(exit->exit == NativeBlockExit::Continue && registers.get(0) == valueInteger(31)
-					&& nativeRunState.remainingCycles == 0 && hint == slot, "a stale read slot repairs itself on the live receiver");
-				continue;
-			}
-			require(exit->exit == semanticExit && exit->currentPc == source[0].pc && nativeRunState.remainingCycles == 0
-				&& registers.get(0) == destination && table.getStringKey(key) == valueInteger(31) && hint == prediction,
-				"a stale prediction reaches the charged CPU operation without changing either value or the cache");
-		}
-		hint = slot;
-		registers.set(store ? 0 : 1, valueBool(false));
-		const Value destination = registers.get(0), previous = table.getStringKey(key);
-		const auto* badReceiver = block->run(registers.view(), nativeRunState = {.constants = constants.view(),
-			.memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = field.baseCycles});
-		require(badReceiver->exit == (store ? NativeBlockExit::WriteField : NativeBlockExit::ReadField)
-			&& badReceiver->currentPc == source[0].pc && badReceiver->lastPc == source[0].pc + INSTRUCTION_BYTES
-			&& badReceiver->nextPc == source[0].pc + 2u * INSTRUCTION_BYTES && nativeRunState.remainingCycles == 0
-			&& registers.get(0) == destination && table.getStringKey(key) == previous,
-			"a non-table field receiver leaves the precisely charged WIDE operation for CPU semantics before any mutation");
-		registers.set(0, valueTable(table.address())); registers.set(1, valueTable(table.address()));
-		table.setStringKey(key, valueNil());
-		const auto* deletedExit = block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles});
-		require(deletedExit->exit == (store ? semanticExit : NativeBlockExit::Continue) && isNil(table.getStringKey(key))
-			&& registers.get(0) == (store ? valueTable(table.address()) : valueNil()),
-			"an absent read yields nil; insertion into a deleted slot is a separate store operation");
-		slot = table.setStringKey(key, valueInteger(1));
-		hint = slot;
-		if (!store) {
-			table.setMetatableAddress(bmsx::test::allocateTableReference(machine.cpu, 0, 0).address());
-			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue,
-				"a live own field bypasses inheritance even when the table has a metatable");
-			table.setStringKey(key, valueNil());
-			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .memory = &machine.cpu.memory(), .cop0Words = controls.data(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue
-				&& registers.get(0) == valueNil(), "an empty metatable terminates a missing field read with nil");
-			table.setMetatableAddress(0u);
-			slot = table.setStringKey(key, valueInteger(1));
-		}
-	}
-}
-
-void nativeFieldExitsPublishCyclesAndFaultPc() {
-	NativeBlockRunState nativeRunState;
-	test::Blua32TestImage image;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 3, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 4, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 4, 4, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SETFIELD), 0, 0, 4);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = 1}};
-	image.constants = {std::string("field")}; image.exceptionFunctionIndex = 1;
-	CpuMachine native(image), scalar(image);
-	scalar.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	for (auto* machine : {&native, &scalar}) {
-		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
-		auto table = bmsx::test::allocateTableReference(machine->cpu, 0, 1);
-		frame.registers.set(0, valueTable(table.address())); frame.registers.set(1, valueInteger(1));
-		table.setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("field"), valueInteger(0));
-		const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		machine->cpu.runUntilDepth(0, loopCycles * (NATIVE_BLOCK_COMPILATION_THRESHOLD + 8));
-	}
-	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	bool read = false, write = false;
-	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
-		auto& page = decodedEntry->page;
-		if (!page.nativeBlocks) continue;
-		for (const auto& block : page.nativeBlocks->entries) if (block) {
-			for (const auto& exit : block->sideExits) { read |= exit.exit == NativeBlockExit::ReadField; write |= exit.exit == NativeBlockExit::WriteField; }
-		}
-	}
-	require(read && write, "the table loop really uses native field read and write entries");
-	auto& nativeFrame = *native.cpu.activeThread()->frameAtDepth(0);
-	const auto& loop = nativeFrame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
-	require(loop && loop->sourceWords == 6 && loop->terminal.currentPc == native.rom.textAddress + 4u * INSTRUCTION_BYTES,
-		"the warmed read and arithmetic have no internal transfer before the field write");
-	for (auto* machine : {&native, &scalar}) {
-		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
-		bmsx::test::asReferenceTable(frame.registers.get(0), bmsx::test::GcHeap(machine->cpu)).setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("field"), valueInteger(0));
-		frame.registers.set(4, valueInteger(0));
-	}
-	auto controls = test::fixtureTableControls(native.cpu);
-	require(loop->run(nativeFrame.registers, nativeRunState = {.constants = nativeFrame.executionImage->constPool, .memory = &native.cpu.memory(),
-			.cop0Words = controls.data(),
-			.remainingCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]})->nextPc == native.rom.textAddress,
-		"ordinary read and write hits reach the final native branch without a host side exit");
-	// The direct datapath probe executes one loop; keep both reference machines aligned.
-	scalar.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, scalar.rom.functionAddresses[0], scalar.rom.textAddress);
-	scalar.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
-	for (int grant = 1; grant <= 40; ++grant) {
-		for (auto* machine : {&native, &scalar}) {
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
-		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "field loops preserve short-grant yields");
-		require(native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0)
-			&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
-			&& native.cpu.lastPc == scalar.cpu.lastPc,
-			"native field exits retain exact guest cycle and WIDE prefix/body publication");
-		require(native.cpu.readFrameRegister(0, 4) == scalar.cpu.readFrameRegister(0, 4), "native field results agree with scalar dispatch");
-	}
-	const auto key = bmsx::test::StringPoolReference(native.cpu).intern("field");
-	for (const bool inherited : {false, true}) {
-		for (auto* machine : {&native, &scalar}) {
-			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
-			auto table = bmsx::test::asReferenceTable(frame.registers.get(0), bmsx::test::GcHeap(machine->cpu));
-			if (inherited) {
-				auto parent = bmsx::test::allocateTableReference(machine->cpu, 0, 1);
-				parent.setStringKey(key, valueInteger(40));
-				auto meta = bmsx::test::allocateTableReference(machine->cpu, 0, 1);
-				meta.setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("__index"), valueTable(parent.address()));
-				table.setMetatableAddress(meta.address());
-				table.setStringKey(key, valueNil());
-			} else table.setStringKey(key, valueFloat(40.25f));
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
-		}
-		const auto beforeStore = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-			+ (inherited ? TABLE_INDEX_VISIT_CYCLES : 0);
-		require(test::runCpuParity(native.cpu, scalar.cpu, beforeStore) == RunResult::Yielded,
-			"a mismatched tag or inherited read can end the grant at the original successor");
-		require(native.cpu.readFramePc(0) == native.rom.textAddress + 3u * INSTRUCTION_BYTES
-			&& native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0),
-			"the read miss must not execute the arithmetic on an exhausted grant");
-		require(native.cpu.readFrameRegister(0, 4) == (inherited ? valueInteger(40) : valueFloat(40.25f))
-			&& native.cpu.readFrameRegister(0, 4) == scalar.cpu.readFrameRegister(0, 4),
-			"generic lookup supplies the actual tagged value to the original successor");
-	}
-	for (auto* machine : {&native, &scalar}) {
-		auto& cpu = machine->cpu; auto& frame = *cpu.activeThread()->frameAtDepth(0);
-		frame.registers.set(0, valueBool(false)); frame.writeControl(bmsx::FrameField::Top, 0);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
-		require(cpu.runUntilDepth(0, 100) == RunResult::Halted, "a native field miss reaches the normal synchronous fault owner");
-		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
-			&& cpu.readEpcWord() == machine->rom.textAddress + INSTRUCTION_BYTES && static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 4,
-			"a failed field load reports its WIDE prefix and never publishes an unwritten destination top");
-	}
-}
-
-void nativeFieldStoreMissKeepsSignedConstantSelectors() {
-	test::Blua32TestImage image;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETFIELD), 0, 0, 62, 7); // RK(C) = K[1].
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 1}};
-	image.constants = {std::string("field"), 7};
-	CpuMachine machine(image);
-	auto table = bmsx::test::allocateTableReference(machine.cpu, 0, 1);
-	machine.cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueTable(table.address()));
-	const StringId key = bmsx::test::StringPoolReference(machine.cpu).intern("field");
-	table.setStringKey(key, valueInteger(1));
-	machine.cpu.runUntilDepth(0, (NATIVE_BLOCK_COMPILATION_THRESHOLD + 8)
-		* (BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]));
-	const auto& frame = *machine.cpu.activeThread()->frameAtDepth(0);
-	test::waitForNativeEntry(machine.cpu, *frame.decodedPage, (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	const auto& block = frame.decodedPage->nativeBlocks->entries[(machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
-	require(block && block->sideExits[0].operands.table.value == -2, "compiled field maps retain signed constant selectors");
-	table.setStringKey(key, valueNil());
-	require(machine.cpu.runUntilDepth(0, 3) == RunResult::Yielded
-		&& table.getStringKey(key) == valueInteger(7) && machine.cpu.readLuaFaultReasonWord() == 0,
-		"a generated store miss re-creates a deleted field from the correct raw RK constant");
-}
-
-#endif
 
 void registerRunsPublishAtBudgetBoundaries() {
 	test::Blua32TestImage image;
@@ -1055,8 +835,7 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 	}
 }
 
-void reservedEncodingTrapsBeforeEffects() {
-	constexpr auto op = OpCode::JREG;
+void reservedEncodingTrapsBeforeEffects(OpCode op) {
 	auto image = returnImage();
 	image.text.resize(3 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
@@ -1070,13 +849,14 @@ void reservedEncodingTrapsBeforeEffects() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (!scalar) cpu.prepareSystemNativeCode();
 #endif
+		const auto& interrupted = *cpu.activeThread()->frameAtDepth(0);
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + 1;
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the reserved word consumes the grant after the prefix");
 		require(cpu.readCauseWord() == CPU_CAUSE_CODE_RESERVED_INSTRUCTION && cpu.readLuaFaultReasonWord() == 0u
 			&& cpu.readEpcWord() == machine.rom.textAddress + INSTRUCTION_BYTES,
 			"reserved encodings trap generically at their own PC without interpreting the operand bits");
 		require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(op)]
-			&& cpu.readFrameRegister(0, 0) == valueInteger(1), "the trap preserves the retired prefix");
+			&& interrupted.registers.get(0) == valueInteger(1), "the trap preserves the retired prefix");
 	}
 }
 
@@ -2046,15 +1826,16 @@ void bootAddressWrap() {
 }
 } // namespace
 
-int main() {
-	compactAndPaddedRomFunctionRecordsAgree();
+int main(int argc, char** argv) {
 	try {
+		for (const auto op : {OpCode::JREG, OpCode::SETT, OpCode::SETFIELD, OpCode::SETI,
+			OpCode::GETT, OpCode::GETFIELD, OpCode::GETI, OpCode::SELF, OpCode::ITERN, OpCode::LEN})
+			reservedEncodingTrapsBeforeEffects(op);
+		if (argc == 2 && std::string_view(argv[1]) == "reserved-encodings") return 0;
+		compactAndPaddedRomFunctionRecordsAgree();
 		equalityUsesValueKindsInsteadOfUnusedPayloads();
 		registerRunsPublishAtBudgetBoundaries();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		nativeFieldGuardsAndRawSlotAccess();
-		nativeFieldExitsPublishCyclesAndFaultPc();
-		nativeFieldStoreMissKeepsSignedConstantSelectors();
 		nativeCodeWarmsWithinOneCpuSlice();
 		nativeCodeUsesCachedWordsAtPartialRomTails();
 		nativeCodeRetiresOnWritesAndObservation();
@@ -2066,7 +1847,8 @@ int main() {
 #endif
 		stringBytePositions(); loadKrIndices(); invalidImageOperandsTrapAtExecution(); skippedImageOperandRemainsUnobserved();
 		fusionRequiresBothImageOperandsAdmitted(); fixedWindowAndCaptureOperandsTrapBeforeEffects();
-		reservedEncodingTrapsBeforeEffects(); functionReservationIsAdmittedBeforeActivation();
+
+		functionReservationIsAdmittedBeforeActivation();
 		zeroLoadNil(); successorFetchOrdering(); reservedMoveKindIgnoresUnusedRegisterOperands(); reservedMemoryKinds(); zeroStackReuse();
 		returnRangesSurviveCallerStackGrowth(); builtinReturnRangesSurviveDestinationGrowth();
 		wideSignedImmediatesKeepTheirRange();

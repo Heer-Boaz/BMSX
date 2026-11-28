@@ -77,15 +77,7 @@ struct NativeBlockRunState {
 // Semantic exits with a fixed physical successor. The CPU uses it only if
 // the path taken retained the frame and image. Pure edges branch directly.
 inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
-	switch (exit) {
-	case NativeBlockExit::ReadField: case NativeBlockExit::WriteField:
-	case NativeBlockExit::ReadIndex: case NativeBlockExit::WriteIndex:
-	case NativeBlockExit::ReadInteger: case NativeBlockExit::WriteInteger:
-	case NativeBlockExit::ReadUpvalue: case NativeBlockExit::WriteUpvalue: case NativeBlockExit::Vararg:
-		return true;
-	default:
-		return false;
-	}
+	return exit == NativeBlockExit::ReadUpvalue || exit == NativeBlockExit::WriteUpvalue || exit == NativeBlockExit::Vararg;
 }
 
 // Emission selects the binding from its compilation owner. Only installed
