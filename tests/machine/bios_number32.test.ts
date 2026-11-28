@@ -14,7 +14,7 @@ import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32
 import * as v from '../../machine/ts/machine/cpu/value';
 
 const paths = ['base', 'number/decimal', 'number/parse', 'table', 'string/base',
-	'compiler/api', 'compiler/arena', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
+	'compiler/api', 'compiler/arena', 'compiler/array_store', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
 	'compiler/linker', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
 const modules = paths.map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 // Console output is outside this CPU/loader fixture, as in firmware_call_results.

@@ -58,6 +58,16 @@ end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
 local make_wide = assert(load('return {${'0,'.repeat(513)}77, label=88}'))
 local wide = make_wide()
+local change = assert(load('return function(t,k,v) t[k] = v end'))()
+local array = {10,20}
+change(array,2,42)
+assert(array[2] == 42 and #array == 2)
+change(array,2,nil)
+assert(array[2] == nil and #array == 1)
+change(array,2,false)
+assert(array[2] == false and #array == 2)
+change(array,'outside',array)
+assert(array.outside == array)
 local root = assert(load([=[
 return function(value)
 	local advance = false

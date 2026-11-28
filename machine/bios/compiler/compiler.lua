@@ -1195,6 +1195,8 @@ emit_value_register = function(state, instruction_words, expression)
 	return emit_value(state, instruction_words, expression, target, true)
 end
 
+local emit_array_store<const> = require('compiler/array_store')
+
 local emit_assignment<const> = function(
 	state,
 	instruction_words,
@@ -1281,6 +1283,11 @@ local emit_assignment<const> = function(
 	-- The receiver and key are evaluated before the RHS. Keep the sampled
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
+	local hit
+	if target.kind == syntax.index_expression and (target.key_value == nil or target.immediate_index ~= nil) then
+		if call + 6 > state.max_stack then state.max_stack = call + 6 end
+		hit = emit_array_store(instruction_words, receiver, key, value, call, target.immediate_index ~= nil)
+	end
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.
 	bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
@@ -1288,6 +1295,7 @@ local emit_assignment<const> = function(
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 2, key, 0)
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 3, value, 0)
 	emit_table_store(state, instruction_words, call, key, value)
+	if hit ~= nil then bytecode.patch_branch(instruction_words, hit, #instruction_words - hit) end
 	bytecode.emit_abc(instruction_words, isa.op_mov, temporary_base, 0, isa.move_set_top_immediate)
 	state.free_register = temporary_base
 end

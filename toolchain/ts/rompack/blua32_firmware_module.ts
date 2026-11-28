@@ -79,6 +79,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_mov = ${OpCode.MOV},`,
 	`\tmove_float_bits = ${ValueMoveKind.FloatBits},`,
 	`\tmove_float_from_bits = ${ValueMoveKind.FloatFromBits},`,
+	`\tmove_tag = ${ValueMoveKind.Tag},`,
 	`\tmove_payload = ${ValueMoveKind.Payload},`,
 	`\tmove_add_base = ${ValueMoveKind.AddBase},`,
 	`\tmove_set_top_immediate = ${ValueMoveKind.SetTopImmediate},`,
