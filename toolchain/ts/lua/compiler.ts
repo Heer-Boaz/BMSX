@@ -119,7 +119,7 @@ import {
 	type ProgramSystemObjectImage,
 } from './compiler/program_object';
 import {
-	MAX_LOW_OPERAND, EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_CONST, MAX_EXT_REGISTER_BC, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
+	MAX_LOW_OPERAND, EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_WIDE_RK_CONST, MAX_EXT_CONST, MAX_EXT_REGISTER_BC, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { findLuaLexicalBindingAt } from './semantic/scope_query';
 import { ValueKindFlowAnalyzer, type SymbolFlowState } from './compiler/compile_value_flow';
@@ -4312,6 +4312,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 		}
 		const targets = this.compileAssignmentTargets(statement.left);
+		if (targets.length === 1 && targets[0].kind === 'table' && statement.right.length === 1
+			&& statement.operator === LuaAssignmentOperator.Assign) {
+			const rhs = this.getConstIndex(statement.right[0]);
+			if (rhs !== undefined && rhs <= MAX_WIDE_RK_CONST) {
+				this.assignTarget(targets[0], -1 - rhs, this.program.tableShapes?.growth.get(statement));
+				return;
+			}
+		}
 		const targetPaths: Array<string[] | null> = new Array(statement.left.length);
 		for (let index = 0; index < statement.left.length; index += 1) {
 			targetPaths[index] = extractAssignmentPath(statement.left[index] as LuaAssignableExpression);

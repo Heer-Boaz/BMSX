@@ -99,7 +99,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	const assign = system.biosImports.functions.find(entry => entry.path === 'kernel/bios_table_store')!;
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
-		{ role, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0 }]));
+		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0 }]));
 	const arrayTagSources = new Set<number>();
 	let active: ReturnType<typeof observations.get>;
 	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
@@ -120,6 +120,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 				assert.ok(!arrayTagSources.has(row.b), 'dynamic array assignment does not classify the same register twice');
 				arrayTagSources.add(row.b);
 			}
+			if (row.op === OpCode.LE) ++active.comparisonsLE;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
 			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word) ++active.words;
@@ -144,6 +145,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	assert.deepEqual([...observations.values()].map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
 		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 1, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
 			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
+	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
+		assert.equal(row.comparisonsLE, 1, 'constant integer overwrite only checks for erasure, not a GC edge');
 	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
 	commands.push('c');
 	trace.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));

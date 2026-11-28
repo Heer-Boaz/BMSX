@@ -13,7 +13,7 @@ export type TableStoreIntegerConstant = (word: number) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, keyTagInBase = false): Instruction | undefined {
+	constant: TableStoreIntegerConstant, barrierPossible: boolean, keyTagInBase = false): Instruction | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
@@ -53,14 +53,16 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
-	emit(OpCode.LE, 1, kind, float);
-	const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(scalar);
-	emit(OpCode.ADD, tags, record, colorOffset);
-	emit(OpCode.LOAD_MEM, tags, tags, MemoryAccessKind.U8);
-	emit(OpCode.BAND, tags, tags, colorMask);
-	reject(OpCode.EQ, 1, tags, colorMask);
-	scalar.target = instructions.length;
+	if (barrierPossible) {
+		emit(OpCode.LE, 1, kind, float);
+		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(scalar);
+		emit(OpCode.ADD, tags, record, colorOffset);
+		emit(OpCode.LOAD_MEM, tags, tags, MemoryAccessKind.U8);
+		emit(OpCode.BAND, tags, tags, colorMask);
+		reject(OpCode.EQ, 1, tags, colorMask);
+		scalar.target = instructions.length;
+	}
 	if (!origin.freshReceiver) {
 		field(tags, record, StockTableField.Metatable);
 		reject(OpCode.EQ, 0, tags, zero);

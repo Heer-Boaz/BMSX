@@ -13,7 +13,7 @@ export const STRING_HOME_OVERWRITE_WORDS = 7;
 // An occupied String home node proves the match without inspecting its
 // chain. Only its value lanes may change; the key, links and census stay intact.
 export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, miss: Instruction[]): Instruction | undefined {
+	constant: TableStoreIntegerConstant, barrierPossible: boolean, miss: Instruction[]): Instruction | undefined {
 	if (origin.freshReceiver) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_COLOR_OFFSET, GC_COLOR_MASK].map(constant);
@@ -52,14 +52,16 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
 	reject(OpCode.LE, 1, kind, zero);
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
-	emit(OpCode.LE, 1, kind, float);
-	const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(scalar);
-	emit(OpCode.ADD, work, words, colorOffset);
-	emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.U8);
-	emit(OpCode.BAND, work, work, colorMask);
-	reject(OpCode.EQ, 1, work, colorMask);
-	scalar.target = instructions.length;
+	if (barrierPossible) {
+		emit(OpCode.LE, 1, kind, float);
+		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(scalar);
+		emit(OpCode.ADD, work, words, colorOffset);
+		emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.U8);
+		emit(OpCode.BAND, work, work, colorMask);
+		reject(OpCode.EQ, 1, work, colorMask);
+		scalar.target = instructions.length;
+	}
 	field(capacity, words, StockTableField.Metatable);
 	reject(OpCode.EQ, 0, capacity, zero);
 	field(capacity, words, StockTableField.HashCapacity);
