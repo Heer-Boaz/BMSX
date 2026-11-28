@@ -48,11 +48,15 @@ erase_subject = {41, 42}
 -- The nil field requests the four-slot hash lane without claiming a node.
 displacement_subject = { [${anchor}] = 11, [${displaced}] = 22, [${incoming}] = nil }
 store_key = ${incoming}
+local loaded = assert(load('return function(t,k,v) t[k]=v end'))()
 mem[${IO_IRQ_MASK}] = 0
 while *command == 0 do halt_until_irq end
 local subject, value = store_subject, store_reference
 if *command == 1 or *command == 4 then
 	subject[1] = value
+	return subject[1], #subject
+elseif *command >= 5 then
+	loaded(subject, 1, value)
 	return subject[1], #subject
 elseif *command == 2 then
 	subject[1] = *command + 59
@@ -105,16 +109,8 @@ test('stock table stores leave marked reference writes and displaced-node collis
 	const callSites = linked.symbols.metadata.softwareFramesByFunction[entryIndex]!.calls;
 	const sourceLines = source.split('\n');
 	for (const [label, mode, statement] of [['array reference', 1, 'subject[1] = value'], ['hash reference', 2, 'subject.edge = value'],
-		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4, 'subject[1] = value']] as const) await t.test(label, () => {
-		const line = sourceLines.findIndex(text => text.trim() === statement) + 1;
-		const site = callSites.find(call => call.biosTarget?.path === assign.path && call.biosTarget.exportPathKey === assign.exportPathKey
-			&& blua32SourceRangeAtPc(linked.symbols, linked.layout.header.textAddress,
-				entry + call.wordOffset * INSTRUCTION_BYTES)?.start.line === line);
-		assert.ok(site, statement);
-		const issuePc = entry + site.wordOffset * INSTRUCTION_BYTES;
-		const successor = entry + site.continuationWordOffset * INSTRUCTION_BYTES;
-		const issue = decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, issuePc);
-		assert.deepEqual([issue.op, issue.c], [OpCode.JREG, RegisterJumpMode.Link]);
+		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4],
+		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6]] as const) await t.test(label, () => {
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;
@@ -143,7 +139,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const color = (record: number) => memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;
 		memory.writeRamRecordByte(control + CollectorField.Phase, (memory.readRamRecordByte(control + CollectorField.Phase) & ~7) | markAgain);
 		recolor(reference, memory.readRamRecordByte(control + CollectorField.White) & 1);
-		recolor(receiver, mode === 4 ? 0 : 3);
+		recolor(receiver, mode === 4 || mode === 5 ? 0 : 3);
 		memory.writeRamRecordWord(control + CollectorField.TraceHead, 0);
 		memory.writeRamRecordWord(control + CollectorField.ChangedHead, 0);
 		memory.writeRamRecordPair(control + CollectorField.TraceRecord, mode === 3 ? receiver : 0, mode === 3 ? 2 : 0);
@@ -158,20 +154,23 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			rows.push([result, cycles - cpu.instructionBudgetRemaining, memory.ramBusEnd(), cpu.activeCartridgeSlot()].join(' '));
 			return result;
 		};
-		if (mode === 4) {
-			const state = join(directory, 'white-receiver.state'), trace = join(directory, 'white-receiver.trace');
+		if (mode >= 4) {
+			const state = join(directory, `reference-${mode}.state`), trace = join(directory, `reference-${mode}.trace`);
 			writeFileSync(state, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 			const white = color(reference);
 			let calls = 0;
 			for (let i = 0; i < 4096 && tables.get(receiver, key) !== valueTable(reference); ++i) {
-				if (cpu.readFramePc(depth) === assign.codeAddress) ++calls;
+				if (cpu.readFramePc(cpu.getFrameDepth() - 1) === assign.codeAddress) ++calls;
 				assert.equal(grant(1), RunResult.Yielded);
 				assert.equal(cpu.fixedInterruptActive(), false);
 			}
-			assert.equal(calls, 0, 'the white receiver needs no barrier or firmware call');
+			assert.equal(calls, mode === 6 ? 1 : 0, 'only the black receiver needs the firmware barrier');
 			assert.equal(tables.get(receiver, key), valueTable(reference));
-			assert.equal(color(reference), white);
-			assert.equal(memory.readRamRecordWord(control + CollectorField.TraceHead), 0);
+			assert.equal(color(reference), mode === 6 ? 2 : white);
+			const traceHead = control + CollectorField.TraceHead;
+			const head = mode === 6 ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
+			assert.equal(memory.readRamRecordWord(traceHead), head);
+			commands.push(`H ${traceHead} ${traceHead + 4}`); rows.push(String(hashBytes(memory.ramData(), traceHead, 4)));
 			assert.equal(grant(4096), RunResult.Halted);
 			const result = [valueTable(reference), valueInteger(1)];
 			assert.deepEqual(runtime.readCompletionValues(), result);
@@ -181,6 +180,15 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			assert.deepEqual(execFileSync(native, [systemPath, trace, state, cartPath], { encoding: 'utf8' }).trimEnd().split('\n'), rows);
 			return;
 		}
+		const line = sourceLines.findIndex(text => text.trim() === statement) + 1;
+		const site = callSites.find(call => call.biosTarget?.path === assign.path && call.biosTarget.exportPathKey === assign.exportPathKey
+			&& blua32SourceRangeAtPc(linked.symbols, linked.layout.header.textAddress,
+				entry + call.wordOffset * INSTRUCTION_BYTES)?.start.line === line);
+		assert.ok(site, statement);
+		const issuePc = entry + site.wordOffset * INSTRUCTION_BYTES;
+		const successor = entry + site.continuationWordOffset * INSTRUCTION_BYTES;
+		const issue = decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, issuePc);
+		assert.deepEqual([issue.op, issue.c], [OpCode.JREG, RegisterJumpMode.Link]);
 		const beforeStore = join(directory, 'before-dynamic-hit.state');
 		if (mode === 2) writeFileSync(beforeStore, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 		const scalarLine = sourceLines.findIndex(text => text.trim() === 'subject[1] = *command + 59') + 1;

@@ -1,5 +1,6 @@
 local bytecode<const> = require('compiler/bytecode')
 local isa<const> = require('bmsx/blua32')
+local black_header_mask<const> = require('kernel/gc_barrier').internal.black_header_mask
 local types<const> = require('kernel/value_type')
 
 -- Callers keep receiver/key/value below scratch. All branches precede the
@@ -25,8 +26,14 @@ return function(code, receiver, key, value, scratch, fixed_index)
 	end
 	bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag)
 	bytecode.emit_integer(code, tmp, types.float_tag)
-	branch_if(code, misses, isa.op_lt, 1, tmp, kind)
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
+	bytecode.emit_abc(code, isa.op_lt, 0, tmp, kind)
+	local scalar<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	bytecode.emit_displaced_word(code, isa.op_load_mem_d, index, record, offsetof(table_creation_header.kind))
+	bytecode.emit_integer(code, tmp, black_header_mask)
+	bytecode.emit_abc(code, isa.op_band, index, index, tmp)
+	branch_if(code, misses, isa.op_eq, 1, index, tmp)
+	bytecode.patch_branch(code, scalar, #code - scalar)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.metatable))
 	-- A null RAM pointer is integer zero, not a false Lua value.
 	bytecode.emit_integer(code, index, 0)

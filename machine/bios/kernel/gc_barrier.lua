@@ -171,7 +171,7 @@ local assign_metatable<const> = function(address, target_tag, metatable, kind) -
 end
 
 return {
-	internal = { has_edge = has_edge, mark_color = mark_color, credit_barrier_marks = credit_barrier_marks },
+	internal = { black_header_mask = black << (8 * color_offset), has_edge = has_edge, mark_color = mark_color, credit_barrier_marks = credit_barrier_marks },
 	write_barrier = write_barrier,
 	assign_metatable = assign_metatable,
 	mark_global_write = mark_global_write,
