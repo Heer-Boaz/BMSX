@@ -148,15 +148,14 @@ halt_until_irq
 			assert.notEqual(literal, systemLiteral);
 			const firstPc = slot1.layout.header.textAddress;
 			const lastPc = firstPc + slot1.layout.textBytes.length;
+			const binder = biosImports.functions.find(fn => fn.path === 'kernel/function_binding' && fn.exportPathKey === 'construct')!;
 			let bindings = 0, staticLoads = 0, systemLoads = 0;
 			for (let pc = firstPc; pc < lastPc;) {
 				const instruction = decodeBlua32InstructionAtPc(selected, CART_ROM_BASE, pc);
 				if (instruction.op === OpCode.LOADK && instruction.bx === literal) ++staticLoads;
 				if (instruction.op === OpCode.LOADK && instruction.bx === systemLiteral) ++systemLoads;
-				if (instruction.op === OpCode.SVC && instruction.b === 2) bindings += 1;
 				pc = instruction.pc + INSTRUCTION_BYTES;
 			}
-			assert.ok(bindings >= captured.size + factoryBody.length, 'both captured and fresh capture-free objects use the firmware binding');
 			assert.equal(staticLoads, 2, 'both ordinary static calls share one immutable literal');
 			assert.equal(systemLoads, 1, 'the selected cartridge calls the public System export directly');
 			// Socket 0 has a distinct operand record but no startup vector.
@@ -172,6 +171,7 @@ halt_until_irq
 				runtime.boot();
 				const { cpu, scheduler, gxGpu } = runtime.machine;
 				if (beforeTransfer) cpu.setExecutionHook((_domain, pc) => {
+					if (pc === binder.codeAddress && cpu.activeCartridgeSlot() === 1 && cpu.isUserMode()) ++bindings;
 					const word = readLE32(system, pc);
 					return instructionOpcode(word) === OpCode.MTC0 && instructionLowB(word) === COP0_EXEC
 						&& asInteger(cpu.activeThread.currentFrame!.registers.get((word >>> (2 * MAX_OPERAND_BITS)) & MAX_LOW_OPERAND)) >= CART_ROM_BASE
@@ -223,6 +223,7 @@ halt_until_irq
 			};
 			const { runtime, commands, expected } = boot(cartridgeSlots(other, selected), cpu =>
 				cpu.activeCartridgeSlot() === 1 && cpu.isHaltedUntilIrq(), live => { observeBinding(live); return false; });
+			assert.ok(bindings >= captured.size + factoryBody.length, 'the selected cartridge enters the ordinary firmware binder in user mode');
 			const { cpu, memory, scheduler } = runtime.machine;
 			const { bssAddress, bssByteCount } = slot1.layout.header;
 			assert.equal(memory.readMappedU32LE(bssAddress), 37);
