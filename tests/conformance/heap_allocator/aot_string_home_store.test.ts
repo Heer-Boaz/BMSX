@@ -102,7 +102,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	const assign = system.biosImports.functions.find(entry => entry.path === 'kernel/bios_table_store')!;
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
-		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0 }]));
+		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const arrayTagSources = new Set<number>();
 	let active: ReturnType<typeof observations.get>;
 	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
@@ -123,6 +123,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 				assert.ok(!arrayTagSources.has(row.b), 'dynamic array assignment does not classify the same register twice');
 				arrayTagSources.add(row.b);
 			}
+			if (row.op === OpCode.LOAD_MEM_D && row.disp === StockTableField.Kind && row.c === MemoryAccessKind.Word) ++active.barrierLoads;
 			if (row.op === OpCode.LE) ++active.comparisonsLE;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
@@ -146,10 +147,12 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true)]);
 	assert.deepEqual([...observations.values()].map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
-		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['HASH-LITERAL', 0, 1, 1, 3], ['ARRAY-LITERAL', 0, 1, 0, 2], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
+		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 2], ['HASH-LITERAL', 0, 1, 1, 2], ['ARRAY-LITERAL', 0, 1, 0, 1], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
 			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
 	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
 		assert.equal(row.comparisonsLE, 0, 'constant integer overwrite checks neither erasure nor a GC edge');
+	assert.deepEqual([...observations.values()].filter(row => row.barrierLoads !== 0).map(row => [row.role, row.barrierLoads]),
+		[['REFERENCE', 1], ['HASH-LITERAL', 1], ['ARRAY-LITERAL', 1]]);
 	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0]);
 	for (const row of observations.values()) {
 		if (row.role === 'HASH-LITERAL') assert.equal(row.comparisonsLE, 0, 'the literal needs the receiver color check, not a scalar test');

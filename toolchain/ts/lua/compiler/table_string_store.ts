@@ -3,7 +3,7 @@ import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spe
 import { MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../firmware/stock_object_layout';
+import { GC_BLACK_HEADER_MASK, StockTableField } from '../../firmware/stock_object_layout';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreIntegerConstant } from './table_array_store';
@@ -17,9 +17,9 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, miss: Instruction[]): Instruction | undefined {
 	if (origin.freshReceiver || rhs === null) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
-		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_COLOR_OFFSET, GC_COLOR_MASK].map(constant);
+		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, string, one, shift2, shift3, dead, colorOffset, colorMask] = constants.map(index => -1 - index);
+	const [table, zero, float, string, one, shift2, shift3, dead, blackMask] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -59,10 +59,9 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 			emit(OpCode.LE, 1, kind, float);
 			instructions.push(scalar);
 		}
-		emit(OpCode.ADD, work, words, colorOffset);
-		emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.U8);
-		emit(OpCode.BAND, work, work, colorMask);
-		reject(OpCode.EQ, 1, work, colorMask);
+		field(work, words, StockTableField.Kind);
+		emit(OpCode.BAND, work, work, blackMask);
+		reject(OpCode.EQ, 1, work, blackMask);
 		if (scalar) scalar.target = instructions.length;
 	}
 	field(capacity, words, StockTableField.Metatable);

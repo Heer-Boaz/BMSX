@@ -2,7 +2,7 @@ import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
 import { MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../firmware/stock_object_layout';
+import { GC_BLACK_HEADER_MASK, StockTableField } from '../../firmware/stock_object_layout';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
@@ -19,9 +19,9 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, dynamic ? 1 : origin.b, GC_COLOR_OFFSET, GC_COLOR_MASK, ValueTag.Integer].map(constant);
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, dynamic ? 1 : origin.b, GC_BLACK_HEADER_MASK, ValueTag.Integer].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, colorOffset, colorMask, integer] = constants.map(index => -1 - index);
+	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer] = constants.map(index => -1 - index);
 	const miss: Instruction[] = [];
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -61,10 +61,9 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 			emit(OpCode.LE, 1, kind, float);
 			instructions.push(scalar);
 		}
-		emit(OpCode.ADD, tags, record, colorOffset);
-		emit(OpCode.LOAD_MEM, tags, tags, MemoryAccessKind.U8);
-		emit(OpCode.BAND, tags, tags, colorMask);
-		reject(OpCode.EQ, 1, tags, colorMask);
+		field(tags, record, StockTableField.Kind);
+		emit(OpCode.BAND, tags, tags, blackMask);
+		reject(OpCode.EQ, 1, tags, blackMask);
 		if (scalar) scalar.target = instructions.length;
 	}
 	if (!origin.freshReceiver) {
