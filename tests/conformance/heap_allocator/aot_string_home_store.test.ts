@@ -27,6 +27,8 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
 const systemSource = `
 local intern = require('string/from_bytes')
+local entries<const> = require('bmsx/startup')
+pcall = blua32.code_function(entries.protected_call)
 next = require('kernel/table_next')
 coroutine = {running = __bmsx_coroutine_running}
 rodata preexisting_string: u8[9] = {114, 97, 109, 95, 112, 114, 111, 98, 101}
@@ -156,13 +158,16 @@ for i = 1, 4 do
 	literals[k] = i -- SCALAR-HASH
 	if literals[k] ~= i then return false end
 end
-local builtin = coroutine.running
-if blua32.tag(builtin) ~= ${ValueTag.BuiltinFunction} then return false end
-local library = {[builtin] = 1}
-library[builtin] = 23 -- SCALAR-HASH
-if library[builtin] ~= 23 then return false end
-library[builtin] = nil -- SCALAR-HASH
-if library[builtin] ~= nil or next(library, builtin) ~= nil then return false end
+local functions = {coroutine.running, pcall}
+if blua32.tag(functions[1]) ~= ${ValueTag.BuiltinFunction} or blua32.tag(functions[2]) ~= ${ValueTag.CodeFunction} then return false end
+for i = 1, 2 do
+	local key = functions[i]
+	local library = {[key] = 1}
+	library[key] = 23 -- SCALAR-HASH
+	if library[key] ~= 23 then return false end
+	library[key] = nil -- SCALAR-HASH
+	if library[key] ~= nil or next(library, key) ~= nil then return false end
+end
 local captured = 1
 local object_keys = {{}, function() return captured end, coroutine.running()}
 for i = 1, 3 do

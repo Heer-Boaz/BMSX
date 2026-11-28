@@ -37,9 +37,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
 	const polymorphic = hashOverwriteWords(origin) === 10;
 	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
-		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.BuiltinFunction, STOCK_BUILTIN_HASH_MULTIPLIER].map(constant) : [];
+		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.CodeFunction, ValueTag.BuiltinFunction, STOCK_BUILTIN_HASH_MULTIPLIER].map(constant) : [];
 	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, builtin, builtinMultiplier] = hashConstants.map(index => -1 - index);
+	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, code, builtin, builtinMultiplier] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
@@ -232,7 +232,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		// next(t, deletedKey) needs the former identity, but neither lane
 		// may keep the deleted object alive. Keep the chain link untouched.
 		retireObject.target = instructions.length;
-		// A builtin is an immutable numeric identity: keep its key lanes.
+		// Builtins and ROM functions retain their identity in the key lanes.
+		emit(OpCode.LT, 1, thread, expectedTag);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseValue! });
 		emit(OpCode.EQ, 1, expectedTag, builtin);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseValue! });
 		emit(OpCode.SHL, work, home, shift2);
@@ -282,6 +284,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.BOR, home, trueHash, zero);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		object.target = instructions.length;
+		emit(OpCode.EQ, 1, word, code);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		reject(OpCode.LT, 1, thread, word);
 		emit(OpCode.EQ, 0, word, builtin);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
