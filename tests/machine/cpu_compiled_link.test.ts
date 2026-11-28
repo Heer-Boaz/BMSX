@@ -3,7 +3,7 @@ import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
-import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
+import { CpuExecutionBackend, CompiledBlockExit, compiledBlockSupports, compiledBlockHasContinuation } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledBlockPage, CompiledCodeCache, linkCompiledBlock } from '../../machine/ts/machine/cpu/compiled_code_cache';
 import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/machine/cpu/compiled_region';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
@@ -21,6 +21,13 @@ import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map
 import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
+
+test('reserved table encodings cannot enter a generated region or publish a continuation', () => {
+	for (const op of [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SELF, OpCode.SETT, OpCode.SETI, OpCode.SETFIELD]) {
+		assert.equal(compiledBlockSupports(op, 0, 0), false);
+		assert.equal(compiledBlockHasContinuation(op, 0), false);
+	}
+});
 
 test('helper continuations are predeclared entries and read their own current Value bank', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -544,7 +551,7 @@ test('generated-source capacity admits whole replacements without flushing unrel
 				skippedInstructionWidth: 0, fallthrough: false };
 		});
 		return compileJavaScriptRegion(plans, cpu.rootThread.currentFrame!.executionImage, memory,
-			nativeHeapReference(cpu).stringPool, globals, globals, cop0, cpu.tables);
+			nativeHeapReference(cpu).stringPool, globals, globals, cop0);
 	};
 	const a = compile(31), b = compile(63), c = compile(95), b2 = compile(63);
 	const cache = new CompiledCodeCache(a.sourceUnits + b.sourceUnits);

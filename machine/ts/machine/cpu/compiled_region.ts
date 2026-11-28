@@ -1,4 +1,3 @@
-import { TableRecords } from './table';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import { ValueSlots } from './value_slots';
@@ -25,8 +24,6 @@ function aliasGeneratedMethods(prototype: object, aliases: Readonly<Record<strin
 	for (const alias in aliases) Object.defineProperty(prototype, alias, { value: Reflect.get(prototype, aliases[alias]), writable: true, configurable: true });
 }
 aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: 'setEncoded' });
-aliasGeneratedMethods(TableRecords.prototype, { li: 'loadIntegerArrayKey', si: 'storeIntegerArrayKey',
-	lp: 'loadPredictedStringKey', sp: 'storePredictedStringKey' });
 aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamRecordWord',
 	wb: 'writeRamRecordByte', wd: 'writeRamRecordWord' });
 
@@ -43,22 +40,16 @@ export class CompiledRegion {
 
 export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	image: Blua32ExecutionImage, memory: Memory, strings: StringPool, globalSlots: ValueSlots,
-	systemGlobalSlots: ValueSlots, cop0Words: Uint32Array, tables: TableRecords): CompiledRegion {
+	systemGlobalSlots: ValueSlots, cop0Words: Uint32Array): CompiledRegion {
 	const exits: CompiledBlockExitSite[] = [];
 	const { requiredSlots, requiredCaptures, blocks: registers } = planRegionRegisters(plans), residents = registers.map(plan => plan.entry);
-	const tableCaches = new Map<DecodedInstructionPage, string>();
 	const blocks: ReturnType<typeof emitJavaScriptBlock>[] = [];
 	const writeBacks = new CompiledExitWriteBacks();
 	for (let index = 0; index < plans.length; ++index) {
 		// Helper-success spans inherit all actual definitions and no new admission.
 		if (index !== 0 && plans[index - 1].fallthrough) residents[index] = blocks[index - 1].registers.residents;
 		const plan = plans[index];
-		let tableCache = tableCaches.get(plan.page);
-		if (tableCache === undefined) {
-			tableCache = tableCaches.size === 0 ? 'ts' : `ts${tableCaches.size}`;
-			tableCaches.set(plan.page, tableCache);
-		}
-		blocks.push(emitJavaScriptBlock(plan, tableCache, memory, exits, residents[index], registers[index].outputs, writeBacks, image));
+		blocks.push(emitJavaScriptBlock(plan, memory, exits, residents[index], registers[index].outputs, writeBacks, image));
 	}
 	for (let index = blocks.length - 1; index >= 0; --index) {
 		if (plans[index].fallthrough) {
@@ -144,13 +135,12 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'kt', 'gl', 'sy',
-		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', ...tableCaches.values(), functionSource)(
+		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1), strings, image.constTags, globalSlots, systemGlobalSlots,
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
-		luaShiftLeft, luaShiftRight, luaPow, cop0Words, memory, exits, tables,
-		...[...tableCaches.keys()].map(page => page.tableCacheSlots)) as RegionBody;
+		luaShiftLeft, luaShiftRight, luaPow, cop0Words, memory, exits) as RegionBody;
 	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots, requiredCaptures);
 	for (let entry = 0; entry < blocks.length; ++entry) {
 		const block = blocks[entry];

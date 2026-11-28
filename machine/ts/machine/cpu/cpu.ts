@@ -3,7 +3,7 @@ import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operati
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
-import { StringPool, type StringId } from './string_pool';
+import { StringPool } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
 	type MappedPageBinding,
@@ -21,7 +21,7 @@ import {
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
 import type { DeviceScheduler } from '../scheduler/device';
-import { BASE_CYCLES, INLINE_STRING_COMPARE_BYTES, TABLE_INDEX_VISIT_CYCLES, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode, decodeValueCount } from '../../spec/blua32/opcode';
+import { BASE_CYCLES, INLINE_STRING_COMPARE_BYTES, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode, decodeValueCount } from '../../spec/blua32/opcode';
 import {
 	cop0FieldImplemented, cop0ReadAsZero, cop0UserReadable,
 	COP0_BAD_ADDRESS,
@@ -52,9 +52,7 @@ import {
 	CPU_STATUS_USER_MODE_CURRENT, CPU_STATUS_INHIBIT_RESET,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
-	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
-	LUA_FAULT_REASON_METATABLE_LOOP,
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
 } from '../../spec/blua32/cop0';
 import {
@@ -114,8 +112,7 @@ import {
 	type Value,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TABLE_INDEX_CHAIN_LIMIT,
-	TableLookupStatus, TableRecords, type TableLookupResult } from './table';
+import { TableRecords } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, type FunctionPrototype } from './closure';
 import { UPVALUE_NEXT, UPVALUE_CHAIN_LIMIT } from './upvalue';
@@ -155,7 +152,7 @@ import {
 	type Blua32RomFunctionDirectory,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FRAME_COMPLETION, FRAME_EXTEND_RESULT_TOP, FrameField, frameBankWord, frameExecutionBank, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, selectedCallResultCount, CallFrame, frameCaptureCount, registerWindowBucket } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FRAME_COMPLETION, FRAME_EXTEND_RESULT_TOP, FrameField, frameBankWord, frameExecutionBank, CALL_RESULT_EXTEND_TOP, selectedCallResultCount, CallFrame, frameCaptureCount, registerWindowBucket } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus } from './thread';
 import { invokeThreadDiagnostic, ThreadField, THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES } from './thread_record';
@@ -305,10 +302,6 @@ export class CPU implements MappedPageInvalidator {
 		1,
 	);
 	private builtinResultsScratchIndex = 0;
-	private readonly tableLookupResult: TableLookupResult = {
-		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
-	};
-
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
 		new Array<Blua32ExecutionImage | null>(EXECUTION_DOMAIN_COUNT).fill(null);
 	private systemImage!: Blua32ExecutionImage;
@@ -451,76 +444,6 @@ export class CPU implements MappedPageInvalidator {
 		this.builtinResultsScratchIndex -= 1;
 	}
 
-	private tableIndexAddress(base: Value): number {
-		switch (valueTag(base)) {
-			case ValueTag.Table: return valuePayload(base);
-			case ValueTag.String: {
-				const address = this.cop0Words[COP0_STRING_INDEX_TABLE];
-				if (address !== 0) return address;
-				break;
-			}
-		}
-		throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
-	}
-	private finishTableRead(frame: CallFrame, destination: number, base: Value, key: Value, result: TableLookupResult): boolean {
-		let remaining = TABLE_INDEX_CHAIN_LIMIT;
-		while (result.status === TableLookupStatus.Forward) {
-			this.charge(result.extraVisits * TABLE_INDEX_VISIT_CYCLES);
-			remaining -= result.extraVisits + 1;
-			base = result.value;
-			const record = this.tableIndexAddress(base);
-			if (remaining === 0) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-			this.charge(TABLE_INDEX_VISIT_CYCLES);
-			this.instructionBudgetRemaining -= this.tables.resolveIndex(record, key, result, remaining);
-		}
-		this.instructionBudgetRemaining -= result.extraVisits * TABLE_INDEX_VISIT_CYCLES;
-		if (result.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		if (result.status === TableLookupStatus.Resolved) {
-			frame.registers.set(destination, result.value);
-			this.bumpRegisterTop(frame, destination);
-			return false;
-		}
-		// A forwarded lookup passes the reached table. The String-index table
-		// is an implementation of the initial String receiver, not its value.
-		const receiver = result.extraVisits === 0 ? base : valueTable(result.receiver);
-		this.invokeTableMetamethod(frame, result.value, destination, SINGLE_CALL_RESULT, receiver, key);
-		return true;
-	}
-	private invokeTableMetamethod(frame: CallFrame, method: Value, destination: number, result: number,
-		receiver: Value, operand: Value, assignment?: Value): void {
-		const args = this.acquireRegisterBuiltinArgs();
-		args.bindDetached(receiver, operand, assignment);
-		try {
-			switch (valueTag(method)) {
-				case ValueTag.Closure: {
-					const closure = Closure.recordAddress(this.memory, valuePayload(method));
-					if (closure === 0) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-					this.pushFrame(closure, args.registers, destination, result, this.currentInstructionPc, 0, args.length);
-					break;
-				}
-				case ValueTag.CodeFunction:
-					this.pushFrame(0, args.registers, destination, result, this.currentInstructionPc, 0, args.length, valuePayload(method));
-					break;
-				case ValueTag.BuiltinFunction:
-					this.runBuiltinFunction(valuePayload(method), frame, destination, result, args.length, args.registers, 0);
-					break;
-				default: throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-			}
-		} finally {
-			this.releaseRegisterBuiltinArgs(args);
-		}
-	}
-	private loadTableIndex(base: Value, key: Value, frame: CallFrame, targetIndex: number): boolean {
-		const result = this.tableLookupResult;
-		this.instructionBudgetRemaining -= this.tables.resolveIndex(this.tableIndexAddress(base), key, result);
-		return this.finishTableRead(frame, targetIndex, base, key, result);
-	}
-	private resolveTableFieldIndexCached(base: Value, page: DecodedInstructionPage, pageOffset: number, key: StringId): TableLookupResult {
-		const result = this.tableLookupResult;
-		this.instructionBudgetRemaining -= this.tables.resolveStringIndexCached(this.tableIndexAddress(base), key, page.tableCacheSlots[pageOffset], result);
-		if (result.extraVisits === 0 && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
-		return result;
-	}
 	public reset(): void {
 		if (this.fixedInterruptDefersReset()) throw new Error('System IRQ must retire before reset.');
 		// Publish the last admitted execution context before detaching views.
@@ -2128,14 +2051,7 @@ export class CPU implements MappedPageInvalidator {
 								targetDepth,
 								rewritten,
 							);
-							if (result !== undefined) {
-								const op = page.ops[pageOffset];
-								if (op === OpCode.GETFIELD || op === OpCode.SELF) {
-									this.publishScalarFrontier(frame, nextPc);
-									scalarFrame = null;
-									this.finishTableRead(frame, page.a[pageOffset], result as Value, valueString(image.constWords[page.c[pageOffset]]), this.tableLookupResult);
-								} else nextPc = result;
-							}
+							if (result !== undefined) nextPc = result;
 							// Remain local only within the selected cacheable page.
 							// An uncached bus fetch can itself raise a device edge.
 							if (scalarFrame === null || !cacheableFetch || this.instructionBudgetRemaining <= 0
@@ -2920,7 +2836,7 @@ export class CPU implements MappedPageInvalidator {
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { page.dispatchOps[word] = page.ops[word]; return; }
 		const plans = graph.plan(pages);
 		const region = compileJavaScriptRegion(plans, image, this.memory, this.stringPool,
-			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, this.tables);
+			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words);
 		if (!this.compiledCodeCache.install(region, merged)) {
 			page.dispatchOps[word] = page.ops[word];
 			return;
@@ -2937,7 +2853,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private executeCompiledBlock(frame: CallFrame, image: Blua32ExecutionImage, page: DecodedInstructionPage, word: number, targetDepth: number, rewritten: boolean): Value | number | undefined {
+	private executeCompiledBlock(frame: CallFrame, image: Blua32ExecutionImage, page: DecodedInstructionPage, word: number, targetDepth: number, rewritten: boolean): number | undefined {
 		const cache = page.compiledBlocks!;
 		if (page.dispatchOps[word] === DecodedDispatchOp.CompiledWarm) {
 			if (cache.visits[word] < COMPILED_BLOCK_THRESHOLD) ++cache.visits[word];
@@ -3040,18 +2956,6 @@ export class CPU implements MappedPageInvalidator {
 					else this.executeMemoryStore(frame, exit.exitA, exit.exitC, address);
 					redispatch = true; break;
 				}
-				case CompiledBlockExit.ReadField:
-				case CompiledBlockExit.ReadInteger:
-				case CompiledBlockExit.ReadIndex: {
-					const base = registers.get(exit.exitB);
-					if (exit.exit === CompiledBlockExit.ReadField) {
-						const key = image.constWords[exit.exitC];
-						const result = this.resolveTableFieldIndexCached(base, exit.page, exit.exitWord, key);
-						if (this.finishTableRead(frame, exit.exitA, base, valueString(key), result)) return;
-					} else if (this.loadTableIndex(base, exit.exit === CompiledBlockExit.ReadInteger
-						? valueInteger(exit.exitC) : this.readRKValue(registers, image, exit.exitC), frame, exit.exitA)) return;
-					break;
-				}
 			}
 			// Device/builtin operations may change execution control. Consume those
 			// boundaries in the ordinary CPU loop, without re-running the opcode.
@@ -3100,7 +3004,7 @@ export class CPU implements MappedPageInvalidator {
 		op: number,
 		targetDepth: number,
 		rewritten = false,
-	): Value | number | undefined {
+	): number | undefined {
 		const registers = frame.registers;
 		const a = page.a[pageOffset];
 		if (op < OPCODE_COUNT && page.requiredSlots[pageOffset] > registers.capacity()) {

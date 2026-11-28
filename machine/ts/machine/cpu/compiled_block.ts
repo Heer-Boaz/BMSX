@@ -10,7 +10,6 @@ import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled
 import { emitComparison } from './compiled_block_compare';
 import type { CompiledRegion } from './compiled_region';
 import { compiledContextSupports, emitContext, emitWindowMove } from './compiled_block_context';
-import { compiledTableSupports, emitTableOperation } from './compiled_block_table';
 import { COP0_STATUS, COP0_RAM_END, COP0_EVENT_CYCLES, cop0FieldImplemented, cop0UserReadable, cop0WriteRetiresControl } from '../../spec/blua32/cop0';
 import { compiledControlSupports, emitControl } from './compiled_block_control';
 import type { CallFrame } from './call_state';
@@ -28,8 +27,6 @@ export const enum CompiledBlockExit {
 	Halt,
 	Call,
 	Return,
-	ReadField,
-	WriteField,
 	ReadMemory,
 	WriteMemory,
 	SkipInstruction,
@@ -37,10 +34,6 @@ export const enum CompiledBlockExit {
 	ReadUpvalue,
 	Vararg,
 	InvalidConstant,
-	ReadIndex,
-	WriteIndex,
-	ReadInteger,
-	WriteInteger,
 	ControlFault,
 	WriteControl,
 	SupervisorCall,
@@ -59,9 +52,6 @@ const sideExitKinds: (CompiledBlockExit | undefined)[] = [];
 for (const [op, exit] of [
 	[OpCode.LT, CompiledBlockExit.StringOrder], [OpCode.LE, CompiledBlockExit.StringOrder],
 	[OpCode.MFC0, CompiledBlockExit.ControlFault], [OpCode.MTC0, CompiledBlockExit.ControlFault],
-	[OpCode.GETFIELD, CompiledBlockExit.ReadField], [OpCode.SELF, CompiledBlockExit.ReadField],
-	[OpCode.GETT, CompiledBlockExit.ReadIndex],
-	[OpCode.GETI, CompiledBlockExit.ReadInteger],
 	[OpCode.LOAD_MEM, CompiledBlockExit.ReadMemory], [OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory],
 	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords], [OpCode.STORE_MEM_WORDS_D, CompiledBlockExit.WriteWords],
@@ -74,8 +64,6 @@ for (const [op, exit] of [
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
 	switch (exit) {
-		case CompiledBlockExit.ReadField: case CompiledBlockExit.ReadIndex:
-		case CompiledBlockExit.ReadInteger:
 		case CompiledBlockExit.ReadUpvalue: case CompiledBlockExit.WriteUpvalue: case CompiledBlockExit.Vararg:
 			return true;
 		default:
@@ -166,7 +154,6 @@ export function compiledBlockSupports(op: number, a: number, c: number): boolean
 		|| op === OpCode.RET && c !== ReturnSource.Registers || op === OpCode.JREG && c > RegisterJumpMode.Link) return false;
 	return emitters[op] !== undefined || compiledArithmeticSupports(op)
 		|| compiledContextSupports(op)
-		|| compiledTableSupports(op)
 		|| compiledControlSupports(op)
 		|| op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D
 		|| op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D;
@@ -185,8 +172,7 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 }
 
 const continuationOps = new Uint8Array(256);
-for (const op of [OpCode.GETFIELD, OpCode.SELF, OpCode.GETT, OpCode.GETI,
-	OpCode.SETUP, OpCode.VARARG, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
+for (const op of [OpCode.SETUP, OpCode.VARARG, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
 	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D,
 	OpCode.CALL, OpCode.SVC]) continuationOps[op] = 1;
 
@@ -229,7 +215,7 @@ export type EmittedJavaScriptBlock = {
 
 /** Emit a segment and its precise side exits; the region owns control flow. */
 export function emitJavaScriptBlock(
-	plan: CompiledBlockSource, tableCache: string,
+	plan: CompiledBlockSource,
 	memory: Memory, exits: CompiledBlockExitSite[], residents: ReadonlyMap<number, boolean>, outputs: ReadonlySet<number>,
 	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage,
 ): EmittedJavaScriptBlock {
@@ -319,8 +305,6 @@ export function emitJavaScriptBlock(
 			if (privilegedControl) controlAccess = true;
 		} else if (compiledContextSupports(op)) {
 			source.push(emitContext(op, page, word, registers, exitIndex));
-		} else if (compiledTableSupports(op)) {
-			source.push(emitTableOperation(op, page, word, tableCache, registers, exitIndex));
 		} else if (op === OpCode.JAL) {
 			source.push(registers.writeInteger(page.a[word], `${pc}`));
 		} else if (op === OpCode.JREG) {
