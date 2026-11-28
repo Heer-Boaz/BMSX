@@ -15,7 +15,7 @@ import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { blua32SourceRangeAtPc } from '../../../toolchain/ts/rompack/blua32_symbols';
@@ -168,6 +168,14 @@ for i = 1, 2 do
 	numeric[key] = nil
 	if numeric[key] ~= nil then return false end
 end
+local black_table = {1, name=1}
+local color<const>: *u8 = blua32.payload(black_table) + ${GC_COLOR_OFFSET}
+local saved = *color
+*color = saved | ${GC_COLOR_MASK}
+black_table[1] = coroutine.running -- SCALAR-HASH
+black_table.name = pcall -- SCALAR-HASH
+*color = saved
+if black_table[1] ~= coroutine.running or black_table.name ~= pcall then return false end
 local functions = {coroutine.running, pcall}
 if blua32.tag(functions[1]) ~= ${ValueTag.BuiltinFunction} or blua32.tag(functions[2]) ~= ${ValueTag.CodeFunction} then return false end
 for i = 1, 2 do

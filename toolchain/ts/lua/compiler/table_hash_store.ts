@@ -8,6 +8,7 @@ import { canonicalTableKey, hashCanonicalTableKey, STOCK_BUILTIN_HASH_MULTIPLIER
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
+import { emitOverwriteBarrier } from './table_store_barrier';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
 export function hashOverwriteWords(origin: Instruction): number {
@@ -29,7 +30,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		if (valueIsNaN(fixedWord) || (valueTag(fixedWord) === ValueTag.Integer && (valuePayload(fixedWord) | 0) > 0)) return;
 	}
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, fixedWord === undefined ? ValueTag.String : valueTag(fixedWord), 1, 2,
-		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
+		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, ValueTag.Thread, ValueTag.BuiltinFunction, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
 	const mayErase = rhs === null || rhs === undefined;
 	if (mayErase) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
 	const homeHash = fixedWord === undefined ? undefined : constant(hashCanonicalTableKey(fixedWord) | 0);
@@ -41,7 +42,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, code, builtin, builtinMultiplier] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
+	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, edgeThread, edgeBuiltin, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -86,15 +87,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	}
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 	if (rhs === undefined || typeof rhs === 'string') {
-		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
-		if (scalar) {
-			emit(OpCode.LE, 1, kind, float);
-			instructions.push(scalar);
-		}
-		field(work, words, StockTableField.Kind);
-		emit(OpCode.BAND, work, work, blackMask);
-		reject(OpCode.EQ, 1, work, blackMask);
-		if (scalar) scalar.target = instructions.length;
+		emitOverwriteBarrier(instructions, origin, miss, words, kind, work, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
 	}
 	field(capacity, words, StockTableField.HashCapacity);
 	reject(OpCode.EQ, 1, capacity, zero, absent);

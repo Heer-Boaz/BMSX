@@ -5,6 +5,7 @@ import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, StockTableField } from '../../firmware/stock_object_layout';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
+import { emitOverwriteBarrier } from './table_store_barrier';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
 export type TableStoreConstant = (value: number | string) => number;
@@ -21,9 +22,9 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (payloadAddress > MAX_EXT_REGISTER_A) return;
 	const slot = arrayKey === undefined ? 0 : arrayKey - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer].map(constant);
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer] = constants.map(index => -1 - index);
+	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, edgeBuiltin] = constants.map(index => -1 - index);
 	const miss: Instruction[] = [];
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -69,15 +70,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
 	if (!origin.scalarLiteralList && (rhs === undefined || typeof rhs === 'string')) {
-		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
-		if (scalar) {
-			emit(OpCode.LE, 1, kind, float);
-			instructions.push(scalar);
-		}
-		field(tags, record, StockTableField.Kind);
-		emit(OpCode.BAND, tags, tags, blackMask);
-		reject(OpCode.EQ, 1, tags, blackMask);
-		if (scalar) scalar.target = instructions.length;
+		emitOverwriteBarrier(instructions, origin, miss, record, kind, tags, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
 	}
 	field(tags, record, StockTableField.ArrayCapacity);
 	// A literal-list loop runs from 1 through the array size passed to
