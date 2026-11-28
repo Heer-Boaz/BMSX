@@ -82,6 +82,8 @@ local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (
 local array = {10,20}
 change(array,2,42)
 assert(array[2] == 42 and #array == 2)
+change(array,2,true)
+assert(array[2] == true and #array == 2)
 change(array,2,nil)
 assert(array[2] == nil and #array == 1)
 change(array,2,false)

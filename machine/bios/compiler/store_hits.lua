@@ -50,8 +50,12 @@ local array<const> = function(code, misses, key, value, scratch, fresh, scalar_v
 		branch_if(code, misses, isa.op_eq, 0, tmp, zero)
 		bytecode.patch_branch(code, live, #code - live)
 	end
-	bytecode.emit_abc(code, isa.op_mov, tmp, value, isa.move_payload)
-	bytecode.emit_abc(code, isa.op_store_mem, tmp, words, isa.memory_word)
+	-- On a live slot tmp still holds its old tag; on an admitted hole
+	-- the null metatable in tmp is also the original nil tag.
+	local payload<const> = fresh and tmp or scratch + 6
+	bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload)
+	bytecode.emit_abc(code, isa.op_store_mem, payload, words, isa.memory_word)
+	if not fresh then bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind) end
 	bytecode.emit_abc(code, isa.op_store_mem, kind, capacity, isa.memory_u8)
 	-- Insertion at the frontier advances the hint; deleting the frontier
 	-- retracts it. Other overwrites leave it unchanged.
