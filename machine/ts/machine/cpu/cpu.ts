@@ -901,9 +901,10 @@ export class CPU implements MappedPageInvalidator {
 
 	private decodedPageForFrame(frame: CallFrame, pc: number): DecodedInstructionPage {
 		const pageAddress = (pc & ~MAPPED_PAGE_BYTE_MASK) >>> 0;
+		const cached = frame.decodedPage;
+		if (cached !== null && cached.key === pageAddress) return cached;
 		const slot = this.memory.cartridgeController.selectedSlot(this.executionBusSignals);
 		const key = mappedPageAddressKey(pageAddress, slot);
-		const cached = frame.decodedPage;
 		if (cached !== null && cached.key === key) {
 			return cached;
 		}

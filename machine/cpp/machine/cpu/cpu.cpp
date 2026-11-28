@@ -589,6 +589,9 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 
 DecodedInstructionPage& CPU::decodedPageForFrame(CallFrame& frame, Blua32ExecutionImage& image, u32 pc) {
 	const u32 pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
+	// Banked keys always carry a nonzero high lane. An address-only hit
+	// therefore needs no cartridge selection, even across a socket switch.
+	if (frame.decodedPage && frame.decodedPage->mapping.key == pageAddress) return *frame.decodedPage;
 	const auto slot = m_memory.cartridgeController().selectedSlot(m_executionBusSignals);
 	const u64 key = mappedPageAddressKey(pageAddress, slot);
 	if (frame.decodedPage && frame.decodedPage->mapping.key == key) {
