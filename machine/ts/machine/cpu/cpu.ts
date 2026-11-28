@@ -96,7 +96,7 @@ import {
 } from '../../spec/blua32/execution_domain';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, VALUE_MEMORY_SIZE, VALUE_MEMORY_TAG_OFFSET, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
+import { luaFloatResultBits, luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SIZE,
@@ -106,7 +106,7 @@ import { BuiltinFunctionId, BUILTIN_FUNCTION_COUNT } from '../../spec/blua32/bui
 import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
-	valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag,
+	valueNil, valueInteger, valuePayload, valueFromTag,
 	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBool, valueThread,
 	valueTag, valueTagIsStorageReference, valueToInteger,
 	type Value,
@@ -2587,20 +2587,22 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		const faultSequence = this.memory.readBusFaultSequence();
-		let value: Value;
+		let payload: number;
+		let tag: ValueTag = ValueTag.Integer;
 		switch (kind) {
-			case MemoryAccessKind.Word: value = valueInteger(this.memory.readMappedWord(address, aperture) | 0); break;
-			case MemoryAccessKind.U8: value = valueInteger(this.memory.readMappedU8(address, aperture)); break;
-			case MemoryAccessKind.U16LE: value = valueInteger(this.memory.readMappedU16LE(address, aperture)); break;
-			case MemoryAccessKind.U32LE: value = valueInteger(this.memory.readMappedU32LE(address, undefined, aperture) | 0); break;
-			case MemoryAccessKind.F32LE: value = valueFloatBits(this.memory.readMappedU32LE(address, undefined, aperture)); break;
-			case MemoryAccessKind.F64LE: value = valueFloat(this.memory.readMappedF64LE(address, aperture)); break;
+			case MemoryAccessKind.Word: payload = this.memory.readMappedWord(address, aperture); break;
+			case MemoryAccessKind.U8: payload = this.memory.readMappedU8(address, aperture); break;
+			case MemoryAccessKind.U16LE: payload = this.memory.readMappedU16LE(address, aperture); break;
+			case MemoryAccessKind.U32LE: payload = this.memory.readMappedU32LE(address, undefined, aperture); break;
+			case MemoryAccessKind.F32LE: tag = ValueTag.Float; payload = this.memory.readMappedU32LE(address, undefined, aperture); break;
+			case MemoryAccessKind.F64LE: tag = ValueTag.Float; payload = luaFloatResultBits(this.memory.readMappedF64LE(address, aperture)); break;
 		}
 		if (this.memory.readBusFaultSequence() !== faultSequence) {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return;
 		}
-		this.setRegisterValueFast(frame, frame.registers, destination, value);
+		frame.registers.setEncoded(destination, tag, payload);
+		this.bumpRegisterTop(frame, destination);
 	}
 
 	private executeMemoryStore(frame: CallFrame, source: number, kind: MemoryAccessKind, address: number): void {

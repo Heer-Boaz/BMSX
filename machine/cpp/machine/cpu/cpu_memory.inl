@@ -20,26 +20,27 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 			enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return;
 		}
-		frame.registers.set(destination, valueFromTag(static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot)));
+		frame.registers.setEncoded(destination, static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot));
 		frame.extendTop(destination + 1);
 		return;
 	}
 	const u32 faultSequence = m_memory.readBusFaultSequence();
-	Value value;
+	u32 payload;
+	auto tag = ValueTag::Integer;
 	switch (kind) {
-		case MemoryAccessKind::Word: value = valueInteger(static_cast<i32>(m_memory.readMappedWord(address, aperture))); break;
-		case MemoryAccessKind::U8: value = valueInteger(m_memory.readMappedU8(address, aperture)); break;
-		case MemoryAccessKind::U16LE: value = valueInteger(m_memory.readMappedU16LE(address, aperture)); break;
-		case MemoryAccessKind::U32LE: value = valueInteger(static_cast<i32>(m_memory.readMappedU32LE(address, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, aperture))); break;
-		case MemoryAccessKind::F32LE: value = valueFloatBits(m_memory.readMappedU32LE(address, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, aperture)); break;
-		case MemoryAccessKind::F64LE: value = valueFloat(static_cast<float>(m_memory.readMappedF64LE(address, aperture))); break;
+		case MemoryAccessKind::Word: payload = m_memory.readMappedWord(address, aperture); break;
+		case MemoryAccessKind::U8: payload = m_memory.readMappedU8(address, aperture); break;
+		case MemoryAccessKind::U16LE: payload = m_memory.readMappedU16LE(address, aperture); break;
+		case MemoryAccessKind::U32LE: payload = m_memory.readMappedU32LE(address, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, aperture); break;
+		case MemoryAccessKind::F32LE: tag = ValueTag::Float; payload = m_memory.readMappedU32LE(address, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, aperture); break;
+		case MemoryAccessKind::F64LE: tag = ValueTag::Float; payload = luaFloatResultBits(static_cast<float>(m_memory.readMappedF64LE(address, aperture))); break;
 		default: BMSX_UNREACHABLE();
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {
 		enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		return;
 	}
-	frame.registers.set(destination, value);
+	frame.registers.setEncoded(destination, tag, payload);
 	frame.extendTop(destination + 1);
 }
 

@@ -44,19 +44,22 @@ public:
 		return valueFromTag(static_cast<ValueTag>(m_tags[index]), linearPayload(index));
 	}
 	void set(size_t index, Value value) requires (!Constant) {
+		setEncoded(index, valueTag(value), valuePayload(value));
+	}
+	void setEncoded(size_t index, ValueTag tag, u32 payload) requires (!Constant) {
 		if (m_mirrored) {
 			const u32 word = wordAddress() + static_cast<u32>(index) * sizeof(u32), byte = tagAddress() + static_cast<u32>(index);
-			m_ram->writeRamRecordWord(word, valuePayload(value));
-			m_ram->writeRamRecordByte(byte, static_cast<u8>(valueTag(value)));
+			m_ram->writeRamRecordWord(word, payload);
+			m_ram->writeRamRecordByte(byte, static_cast<u8>(tag));
 			return;
 		}
 		auto* const word = m_words + index;
 		auto* const byte = m_tags + index;
 		if constexpr (std::endian::native == std::endian::big) {
-			if (m_ram) writeLE32(reinterpret_cast<u8*>(word), valuePayload(value));
-			else *word = valuePayload(value);
-		} else *word = valuePayload(value);
-		*byte = static_cast<u8>(valueTag(value));
+			if (m_ram) writeLE32(reinterpret_cast<u8*>(word), payload);
+			else *word = payload;
+		} else *word = payload;
+		*byte = static_cast<u8>(tag);
 		if (m_ram) m_ram->invalidateRamValueSlot(word, byte);
 	}
 	ValueTag tag(size_t index) const {
