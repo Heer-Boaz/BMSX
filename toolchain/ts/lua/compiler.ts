@@ -84,6 +84,7 @@ import { lowerWindowCalls, type WindowBodyLowering } from './compiler/window_cal
 import { appendProgramWordRange, type ProgramWordRange } from './compiler/word_range';
 import { isSkipInstruction } from './compiler/control_flow';
 import { encodeWideIntegerLoad, MAX_ABX_REGISTER_A } from './compiler/wide_integer';
+import { tableLiteralData } from './compiler/table_literal_data';
 import { staticLuaTableFieldName } from './syntax/table_fields';
 import { predictTableShapes, type TableShapes } from './compiler/table_shapes';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
@@ -141,7 +142,7 @@ import {
 } from './compiler/target_semantics';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { getMemoryAccessKindForName } from './memory_access_syntax';
-import { StructTypes, indexedStructType, stringArrayType, type StructResolvedType } from './static/struct_types';
+import { StructTypes, indexedStructType, wordArrayType, type StructResolvedType } from './static/struct_types';
 import { evaluateStaticNumeric, type StaticNumericContext, type StaticNumericValue } from './static/numeric';
 import { visitStaticStorageShape } from './static/initializers';
 import { createCompilerStaticBindings } from './compiler/static_bindings';
@@ -5385,25 +5386,35 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitTableCreation(receiver, creation, arrayCount, hashCount);
 		const fieldBase = Math.max(tempBase, receiver + 1);
 		this.tempTop = fieldBase;
-		// A literal String list is immutable input, not an immutable Table.
-		// Link the input exactly like a rodata string[]; LOADKR observes the
-		// installed image bindings, including names already interned in RAM.
-		if (this.program.optLevel === 3 && arrayCount >= 8 && hashCount === 0
-			&& expression.fields.every(field => field.value.kind === LuaSyntaxKind.StringLiteralExpression)) {
-			const type = stringArrayType(arrayCount);
-			const name = `$list:${this.protoId}:${this.code.length}`;
-			const binding = this.program.recordRodata(name, this.moduleId, name, type, this.encodeStorageInitializer(type, expression, '.rodata'));
-			const address = this.allocTemp(), index = this.allocTemp(), element = this.allocTemp();
+		// Literal operands are immutable; the new table is not. Use the
+		// installed image's pool bindings, never ROM addresses as String IDs.
+		const keyed = arrayCount === 0;
+		const literal = this.program.optLevel === 3 && expression.fields.length >= 8 && (keyed || hashCount === 0)
+			? tableLiteralData(expression, keyed, value => this.program.constIndex(value)) : undefined;
+		if (literal) {
+			const type = wordArrayType(literal.bytes.length / 4);
+			const name = `$literal:${this.protoId}:${this.code.length}`;
+			const binding = this.program.recordRodata(name, this.moduleId, name, type, literal);
+			const address = this.allocTemp(), control = this.allocTemp(), element = this.allocTemp();
+			const key = keyed ? this.allocTemp() : control;
 			this.emitLoadRodataAddress(address, binding, 0);
-			this.emitLoadConst(index, integerConstant(1));
+			if (keyed) this.emitLoadRodataAddress(control, binding, literal.bytes.length);
+			else this.emitLoadConst(control, integerConstant(1));
 			const loop = this.code.length;
-			this.emitMemoryLoad(element, MemoryAccessKind.U32LE, undefined, address, 0);
+			if (keyed) {
+				this.emitMemoryLoad(key, MemoryAccessKind.U32LE, undefined, address, 0);
+				this.emitABC(OpCode.LOADKR, key, key, 0);
+			}
+			this.emitMemoryLoad(element, MemoryAccessKind.U32LE, undefined, address, keyed ? 4 : 0);
 			this.emitABC(OpCode.LOADKR, element, element, 0);
-			this.emitABC(OpCode.SETT, receiver, index, element, RK_B | RK_C);
+			this.emitABC(OpCode.SETT, receiver, key, element, RK_B | RK_C);
 			this.code[this.code.length - 1].freshReceiver = true;
-			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(4))), RK_B | RK_C);
-			this.emitABC(OpCode.ADD, index, index, this.encodeConstOperand(this.program.constIndex(integerConstant(1))), RK_B | RK_C);
-			this.emitABC(OpCode.LE, 1, index, this.encodeConstOperand(this.program.constIndex(integerConstant(arrayCount))), RK_B | RK_C);
+			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(keyed ? 8 : 4))), RK_B | RK_C);
+			if (keyed) this.emitABC(OpCode.LT, 1, address, control, RK_B | RK_C);
+			else {
+				this.emitABC(OpCode.ADD, control, control, this.encodeConstOperand(this.program.constIndex(integerConstant(1))), RK_B | RK_C);
+				this.emitABC(OpCode.LE, 1, control, this.encodeConstOperand(this.program.constIndex(integerConstant(arrayCount))), RK_B | RK_C);
+			}
 			this.emitAsBx(OpCode.JMP, 0, loop - (this.code.length + 1));
 			if (receiver !== target) this.emitABC(OpCode.MOV, target, receiver, ValueMoveKind.Copy);
 			this.tempTop = tempBase;

@@ -36,6 +36,12 @@ local rom_id<const>, ram_id<const> = blua32.payload('rom_probe'), blua32.payload
 local function names()
 	return {'ram_probe','a','b','c','d','e','f','ram_probe'}
 end
+local function fields()
+	return {a=3, b=false, ['ram_probe']='x', c=7, a=nil, d=1.5, e=1, f=0, a=9, c=nil}
+end
+local field1, field2 = fields(), fields()
+field1.a = 30
+if field2.a ~= 9 or field2.b ~= false or field2.c ~= nil or field2.d ~= 1.5 or field2.ram_probe ~= 'x' then return false end
 local first, second = names(), names()
 first[1] = false
 if second[1] ~= 'ram_probe' or blua32.payload(second[8]) ~= ram_id or #second ~= 8 or second[7] ~= 'f' then return false end

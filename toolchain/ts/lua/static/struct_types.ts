@@ -65,9 +65,9 @@ function makeStructResolvedType(name: string, baseSize: number, baseAlignment: n
 		access: isElement ? baseAccess : null, struct: isElement ? baseStruct : null, dimensions };
 }
 
-export function stringArrayType(count: number): StructResolvedType {
-	const string = PRIMITIVE_STRUCT_TYPES.get('string')!;
-	return makeStructResolvedType('string', string.size, string.alignment, string.access, null, [count]);
+export function wordArrayType(count: number): StructResolvedType {
+	const word = PRIMITIVE_STRUCT_TYPES.get('word')!;
+	return makeStructResolvedType('word', word.size, word.alignment, word.access, null, [count]);
 }
 
 export function indexedStructType(type: StructResolvedType): StructResolvedType {
