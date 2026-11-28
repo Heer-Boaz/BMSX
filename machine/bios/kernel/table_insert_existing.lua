@@ -36,14 +36,14 @@ local insert_hash_without_growth<const> = function(control, record, kt, kw, vt, 
 		reinsert.internal.write_slot(words, tag_base, value_slot, vt, vw) -- T:609 C:568
 		slot = main -- T:609 C:569; keep the existing chain and free cursor
 	else -- T:611 C:571
-		local payloads<const>: *u32 = words -- T:611 C:571 H:255
-		local key_word<const> = payloads[main] -- T:611 C:571
 		if hash > census_limit then -- T:612 C:638
 			local live<const>: *u32 = live_address -- T:612 C:638 H:270-271
 			if *live == hash then return full end -- T:612 C:638
 		end
 		local free<const> = reinsert.internal.find_free_index(tag_base, hash, header.free) -- T:594-600,613 C:639; only both Nil-tag lanes are free off-home
 		if free < 0 then return full end -- T:614 C:573,640-641
+		local payloads<const>: *u32 = words -- T:611 C:571 H:255
+		local key_word<const> = payloads[main] -- T:611 C:571
 		header.free = free - 1 -- T:615 C:640; publish BEFORE any move or chain write
 		local free_value<const> = free + hash -- T:616 C:574,579
 		local occupied_main<const> = reinsert.internal.hash_canonical_table_key(key_tag, key_word) & (hash - 1) -- T:617 C:575
