@@ -3,23 +3,19 @@ import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { hashCanonicalTableKey } from '../../toolchain/ts/firmware/stock_table_key';
 import { ValueTag, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { TABLE_HASH_UNPROBED } from '../helpers/native_heap/table';
 import { TableLookupStatus, type TableLookupResult } from '../../toolchain/ts/firmware/stock_tables';
-import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
-import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import { Memory } from '../../machine/ts/machine/memory/memory';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../machine/ts/spec/blua32/image_format';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
+
+const system = linkManagedTestSystem('halt_until_irq', 3);
 
 test('aligned String identities distribute home slots and preserve displaced collision chains', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const tables = nativeHeapReference(cpu).gc.tables, table = createReferenceTable(cpu, 0, 8);
 	const keys: number[][] = Array.from({ length: 8 }, () => []);
 	const probe = { node: -1, remaining: 0, slot: -1, value: valueNil() };
@@ -60,8 +56,7 @@ test('aligned String identities distribute home slots and preserve displaced col
 });
 
 test('known string chains preserve mixed-key collisions, cached updates, tombstones and rehash order', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const keys: number[] = [];
 	for (let n = 0; keys.length < 16; n += 1) {
 		const key = nativeHeapReference(cpu).stringPool.intern(`collision_${n}`);
@@ -141,8 +136,7 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 });
 
 test('known string lookup follows changing inherited fields and preserves false and signed zero', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const key = nativeHeapReference(cpu).stringPool.intern('field');
 	const indexKey = nativeHeapReference(cpu).stringPool.intern('__index');
 	const parent = createReferenceTable(cpu, 0, 2);
@@ -181,7 +175,7 @@ test('known string lookup follows changing inherited fields and preserves false 
 	nativeHeapReference(cpu).gc.tables.set(raw, highBitKey, valueInteger(21));
 	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(raw, key), valueNil(), 'String keys use the entire payload');
 	nativeHeapReference(cpu).gc.tables.setStringKey(raw, key, valueInteger(42));
-	memory.writeRamRecordWord(raw + TableHeader.HashStorage, nativeHeapReference(cpu).gc.tables.hashAddress(raw) + MAIN_RAM_SIZE);
+	cpu.memory.writeRamRecordWord(raw + TableHeader.HashStorage, nativeHeapReference(cpu).gc.tables.hashAddress(raw) + MAIN_RAM_SIZE);
 	assert.equal(nativeHeapReference(cpu).gc.tables.get(raw, highBitKey), valueInteger(21));
 	nativeHeapReference(cpu).gc.tables.getStringKeyCached(raw, key, -1, result);
 	prediction = result.slot;
@@ -193,8 +187,7 @@ test('known string lookup follows changing inherited fields and preserves false 
 
 
 test('deleting a string mapping allows its reserved hash placement to be reused', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const table = createReferenceTable(cpu, 0, 1), present = nativeHeapReference(cpu).stringPool.intern('full'), missing = nativeHeapReference(cpu).stringPool.intern('new');
 	nativeHeapReference(cpu).gc.tables.setStringKey(table, present, valueInteger(73));
 	const storage = nativeHeapReference(cpu).gc.tables.hashAddress(table), used = nativeHeapReference(cpu).luaHeap.usedBytes();
@@ -206,8 +199,7 @@ test('deleting a string mapping allows its reserved hash placement to be reused'
 });
 
 test('fixed string assignment probes the terminal table only if it can invoke a setter', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const tables = nativeHeapReference(cpu).gc.tables, source = createReferenceTable(cpu), forwarded = createReferenceTable(cpu, 0, 2);
 	const meta = createReferenceTable(cpu, 0, 1), terminalMeta = createReferenceTable(cpu);
 	const newIndex = nativeHeapReference(cpu).stringPool.intern('__newindex'), field = nativeHeapReference(cpu).stringPool.intern('field'), absent = nativeHeapReference(cpu).stringPool.intern('absent');
@@ -244,8 +236,7 @@ test('fixed string assignment probes the terminal table only if it can invoke a 
 });
 
 test('a periodic __index path retains the cost of its prefix and last incomplete round', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const { cpu } = bootManagedTestSystem(system);
 	const tables = nativeHeapReference(cpu).gc.tables, next = [1, 2, 3, 4, 2], roots = next.map(() => createReferenceTable(cpu));
 	const indexKey = nativeHeapReference(cpu).stringPool.intern('__index'), method = valueString(indexKey), key = valueString(nativeHeapReference(cpu).stringPool.intern('field'));
 	for (let i = 0; i < roots.length; ++i) {
