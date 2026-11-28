@@ -13,7 +13,7 @@ export type TableStoreIntegerConstant = (word: number) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant): Instruction | undefined {
+	constant: TableStoreIntegerConstant, keyTagInBase = false): Instruction | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
@@ -38,7 +38,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const index = dynamic ? base + 5 : fixedIndex;
 	const key = dynamic ? origin.b : fixedKey;
 	if (dynamic) {
-		emit(OpCode.MOV, word, key, ValueMoveKind.Tag);
+		if (!keyTagInBase) emit(OpCode.MOV, word, key, ValueMoveKind.Tag);
 		reject(OpCode.EQ, 0, word, integer);
 		reject(OpCode.LE, 1, key, zero);
 		emit(OpCode.SUB, index, key, fixedKey);

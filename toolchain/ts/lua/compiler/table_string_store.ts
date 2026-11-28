@@ -13,13 +13,13 @@ export const STRING_HOME_OVERWRITE_WORDS = 7;
 // An occupied String home node proves the match without inspecting its
 // chain. Only its value lanes may change; the key, links and census stay intact.
 export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant): Instruction | undefined {
+	constant: TableStoreIntegerConstant, miss: Instruction[]): Instruction | undefined {
 	if (origin.freshReceiver) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_COLOR_OFFSET, GC_COLOR_MASK].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, string, one, shift2, shift3, dead, colorOffset, colorMask] = constants.map(index => -1 - index);
-	const miss: Instruction[] = [];
+	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
 	};
@@ -40,8 +40,10 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	const keyValue = keyOperand < 0 ? key : keyOperand;
 	if (dynamic) {
 		if (keyOperand < 0) emitPhysicalOperand(instructions, origin, key, keyOperand);
-		emit(OpCode.MOV, work, keyValue, ValueMoveKind.Tag);
-		reject(OpCode.EQ, 0, work, string);
+		emit(OpCode.MOV, word, keyValue, ValueMoveKind.Tag);
+		emit(OpCode.EQ, 0, word, string);
+		otherKind = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(otherKind);
 	}
 	emit(OpCode.MOV, word, origin.a, ValueMoveKind.Tag);
 	reject(OpCode.EQ, 0, word, table);
@@ -99,6 +101,6 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
-	for (const branch of miss) branch.target = instructions.length;
+	if (otherKind) otherKind.target = instructions.length;
 	return hit;
 }

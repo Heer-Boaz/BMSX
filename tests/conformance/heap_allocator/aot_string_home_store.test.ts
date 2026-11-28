@@ -10,6 +10,7 @@ import { ValueTag, valueBool, valueInteger, valuePayload, valueTag } from '../..
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../machine/ts/spec/blua32/image_format';
+import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -99,6 +100,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0 }]));
+	const arrayTagSources = new Set<number>();
 	let active: ReturnType<typeof observations.get>;
 	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
 	runtime.boot();
@@ -114,6 +116,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
+			if (active.role === 'ARRAY' && row.op === OpCode.MOV && row.c === ValueMoveKind.Tag) {
+				assert.ok(!arrayTagSources.has(row.b), 'dynamic array assignment does not classify the same register twice');
+				arrayTagSources.add(row.b);
+			}
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
 			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word) ++active.words;
