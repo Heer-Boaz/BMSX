@@ -1,6 +1,6 @@
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
-import { stockHeapManagementOffset } from '../../../toolchain/ts/firmware/stock_heap_layout';
+import { STOCK_ARENA_OCCUPIED_OFFSET, stockHeapManagementOffset } from '../../../toolchain/ts/firmware/stock_heap_layout';
 import { StockStringIndex } from '../../../toolchain/ts/firmware/stock_string_index';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -35,7 +35,7 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from '../../helpers/firmware_heap_layout';
 
 const enum CollectorField { Phase = 0, White = 1, TraceHead = 4, ChangedHead = 8, TraceRecord = 0x34, TraceCursor = 0x38, ModeMeta = 0x4c, ModeNode = 0x50 }
-const markAgain = 2, arenaOccupiedOffset = 0x400 + 0x1ac;
+const markAgain = 2;
 const hashSlots = 4;
 const home = (key: number) => hashCanonicalTableKey(valueInteger(key)) & (hashSlots - 1);
 const negativeKeys = Array.from({ length: 64 }, (_, i) => -i - 1);
@@ -137,7 +137,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			assert.equal(tables.get(receiver, key), valueNil(), 'the incoming key does not already exist');
 		}
 		const management = stockHeapManagementOffset(memory), control = management + HEAP_GC_CONTROL_OFFSET;
-		const occupiedOffset = management + arenaOccupiedOffset, chargeOffset = management + HEAP_LOGICAL_OCCUPIED_OFFSET;
+		const occupiedOffset = management + STOCK_ARENA_OCCUPIED_OFFSET, chargeOffset = management + HEAP_LOGICAL_OCCUPIED_OFFSET;
 		const recolor = (record: number, shade: number) => memory.writeRamRecordByte(record + GC_COLOR_OFFSET,
 			(memory.readRamRecordByte(record + GC_COLOR_OFFSET) & ~GC_COLOR_MASK) | shade);
 		const color = (record: number) => memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;

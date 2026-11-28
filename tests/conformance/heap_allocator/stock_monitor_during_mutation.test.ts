@@ -22,7 +22,7 @@ import { loadBlua32ToolingImage } from '../../../toolchain/ts/rompack/blua32_med
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
+import { STOCK_ARENA_OCCUPIED_OFFSET, stockHeapManagementOffset } from '../../../toolchain/ts/firmware/stock_heap_layout';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
 test('hardware interrupts return to a heap mutator before running cartridge or monitor code', async t => {
@@ -71,7 +71,8 @@ spin()
 	});
 	runtime.boot();
 	const { cpu, memory, scheduler, gxGpu, inputController } = runtime.machine;
-	const { frameScheduler } = runtime, arena = nativeHeapReference(cpu).heapAllocator;
+	const { frameScheduler } = runtime;
+	const occupied = stockHeapManagementOffset(memory) + STOCK_ARENA_OCCUPIED_OFFSET;
 	const reportAddress = cart.symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'report')!.address!;
 	const status = () => memory.readIoU32(IO_SYS_STATUS);
 	const pending = () => memory.readRamRecordWord(pendingAddress);
@@ -82,8 +83,8 @@ spin()
 	let before = 0, interruptedPc = 0;
 	cpu.setExecutionHook((_domain, pc) => {
 		if (!cpu.isUserMode() || cpu.activeCartridgeSlot() !== 0) return false;
-		if (report() === 1 && pc === constructor.codeAddress) before = arena.occupiedBytes();
-		if (before === 0 || arena.occupiedBytes() <= before) return false;
+		if (report() === 1 && pc === constructor.codeAddress) before = memory.readRamRecordWord(occupied);
+		if (before === 0 || memory.readRamRecordWord(occupied) <= before) return false;
 		interruptedPc = pc;
 		return true;
 	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -104,8 +105,8 @@ spin()
 		irqRuntime.boot();
 		applyRuntimeSaveState(irqRuntime, captureRuntimeSaveState(runtime));
 		const { cpu, memory, irqController, scheduler } = irqRuntime.machine;
-		const arena = nativeHeapReference(cpu).heapAllocator, reserved = arena.occupiedBytes();
-		const start = memory.ramBusEnd() - RAM_BASE, end = arena.managementOffset();
+		const reserved = memory.readRamRecordWord(occupied);
+		const start = memory.ramBusEnd() - RAM_BASE, end = stockHeapManagementOffset(memory);
 		const interruptedHeap = hashBytes(memory.ramData(), start, end - start);
 		const callback = cart.symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'callback_report')!.address!;
 		memory.writeMappedWord(IO_IRQ_MASK, IRQ_DMA0_DONE);
@@ -130,7 +131,7 @@ spin()
 			commands.push('I'); expected.push('1');
 			for (let n = 0; n < 1024 && cpu.fixedInterruptActive(); ++n) grant(1);
 			assert.equal(cpu.fixedInterruptActive(), false);
-			assert.equal(arena.occupiedBytes(), reserved);
+			assert.equal(memory.readRamRecordWord(occupied), reserved);
 			assert.equal(hashBytes(memory.ramData(), start, end - start), interruptedHeap);
 			commands.push(`H ${start} ${end}`); expected.push(String(interruptedHeap));
 			for (const address of [IO_IRQ_FLAGS, callback, reportAddress]) {
@@ -147,7 +148,7 @@ spin()
 		}
 		const trace = join(dir, 'maskable.trace');
 		writeFileSync(trace, commands.join('\n'));
-		const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
+		const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 		assert.deepEqual(execFileSync(native, [systemPath, trace, snapshot, cartPath], { encoding: 'utf8' }).trimEnd().split('\n'), expected);
 	});
 
@@ -187,7 +188,7 @@ spin()
 	assert.equal(memory.readRamRecordWord(sampledPcAddress), interruptedPc);
 	commands.push(`M ${sampledPcAddress}`); expected.push(`${interruptedPc} 0`);
 	assert.equal(status() & SYS_STATUS_SUPERVISOR_RESUMABLE, 0);
-	assert.equal(arena.occupiedBytes() > before, true);
+	assert.equal(memory.readRamRecordWord(occupied) > before, true);
 	observe();
 
 	for (let grant = 0; grant < 100000 && !(cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_SYSCALL); ++grant) step();
@@ -197,7 +198,7 @@ spin()
 	observe();
 	const trace = join(dir, 'trace');
 	writeFileSync(trace, commands.join('\n'));
-	const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
+	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	assert.deepEqual(execFileSync(native, [systemPath, trace, snapshot, cartPath], { encoding: 'utf8' }).trimEnd().split('\n'), expected);
 
 	request = false;
