@@ -193,16 +193,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			run->hotSidePc = exit->nextPc;
 		}
 	}
-	// A lookup may finish without a VM observer. Decide from the result, not
-	// from the fact that the generated code needed help locating the value.
-	bool liveFrontier = kind == NativeBlockExit::ReadField || kind == NativeBlockExit::ReadIndex
-		|| kind == NativeBlockExit::ReadInteger;
-	if (!liveFrontier) {
-		cpu.instructionBudgetRemaining = state.remainingCycles;
-		run->publishActivation(exit->nextPc);
-	} else {
-		state.publishRegisterBase();
-	}
+	cpu.instructionBudgetRemaining = state.remainingCycles;
+	run->publishActivation(exit->nextPc);
 	if (continuing) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.returns;
@@ -294,75 +286,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::InvalidOperand:
 		case NativeBlockExit::InvalidConstant:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		case NativeBlockExit::ReadField:
-		case NativeBlockExit::ReadIndex:
-		case NativeBlockExit::ReadInteger: {
-			const auto access = exit->operands.table;
-			const Value base = frame->registers.get(access.receiver);
-			const Value key = kind == NativeBlockExit::ReadInteger ? valueInteger(access.key)
-				: kind == NativeBlockExit::ReadField ? codeImage.constPool.get(access.key)
-				: readRK(codeImage, frame->registers, access.key);
-			const bool stringKey = kind == NativeBlockExit::ReadField || valueIsString(key);
-			const TableRecord table(cpu.m_memory, cpu.tableIndexAddress(base));
-			TableLookupResult result;
-			if (stringKey) {
-				auto& slot = *exit->tableRead.decoded;
-				state.remainingCycles -= static_cast<int>(table.resolveStringIndexCached(asStringId(key), cpu.m_cop0Words[COP0_TABLE_LOOKUP_KEY], slot, result));
-				if (result.extraVisits == 0u && result.slot >= 0) slot = result.slot;
-			} else if (kind == NativeBlockExit::ReadInteger) {
-				state.remainingCycles -= static_cast<int>(table.resolveIntegerIndex(access.key, cpu.m_cop0Words[COP0_TABLE_LOOKUP_KEY], result));
-			} else state.remainingCycles -= static_cast<int>(table.resolveIndex(key, cpu.m_cop0Words[COP0_TABLE_LOOKUP_KEY], result));
-
-			// An inherited result (or a result from the String library) is
-			// not evidence about the receiver's own slot.
-			const bool resolved = result.status == TableLookupStatus::Resolved;
-			bool contradicts = false;
-			bool reuse = false;
-			DecodedInstructionPage* feedbackPage = nullptr;
-			if (resolved && stringKey && (access.resultProof || access.reusePeerWord)
-				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)) {
-				contradicts = access.resultProof && valueTag(result.value) != *access.resultProof;
-				if (contradicts || access.reusePeerWord) {
-					feedbackPage = NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
-					reuse = access.reusePeerWord && feedbackPage->words[*access.reusePeerWord].tableCacheSlot() == result.slot;
-				}
-			}
-			if (resolved && !contradicts && !reuse) {
-				frame->registers.setAdmitted(access.value, result.value);
-				state.physicalTop = std::max(state.physicalTop, state.registerBase + access.value + 1);
-				state.remainingCycles -= static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES;
-				// This cell belongs to the installed image and no operation
-				// above can change its bank, stack window or interrupt state.
-				if (state.remainingCycles > 0) {
-					if (void* target = *continuation) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-						++gateProfile.resumes;
-#endif
-						return target;
-					}
-				}
-				cpu.instructionBudgetRemaining = state.remainingCycles;
-				run->publishActivation(continuationPc);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-				++gateProfile.returns;
-#endif
-				return nullptr;
-			}
-
-			// The remaining paths can invoke guest code, throw or recompile.
-			cpu.instructionBudgetRemaining = state.remainingCycles;
-			run->publishActivation(continuationPc);
-			liveFrontier = false;
-			const bool invoked = cpu.finishTableRead(*frame, access.value, base, key, result);
-			if (contradicts || reuse) {
-				const u32 word = (cpu.m_currentInstructionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				const bool demote = contradicts && feedbackPage->fieldProofFeedback.contradict(word, *access.resultProof);
-				if (reuse) cpu.recompileNativeSource(*frame, *feedbackPage, word, access.sourcePc);
-				else if (demote) cpu.retireNativeInstructionUsers(*feedbackPage, word);
-			}
-			transition = invoked ? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
-			break;
-		}
 		case NativeBlockExit::ReadMemory:
 		case NativeBlockExit::WriteMemory:
 		case NativeBlockExit::WriteWords: {
@@ -492,10 +415,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 		return target->m_body;
 	} catch (...) {
-		if (liveFrontier) {
-			cpu.instructionBudgetRemaining = state.remainingCycles;
-			run->publishActivation(continuationPc);
-		}
 		// Generated frames have no C++ unwind metadata. Preserve the actual
 		// exception and rethrow only after the gate restores the registered caller.
 		run->error = std::current_exception();

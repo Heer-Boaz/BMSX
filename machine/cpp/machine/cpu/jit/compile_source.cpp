@@ -32,7 +32,6 @@ void captureImageConstants(std::span<const NativeBlockInstruction> instructions,
 		if ((rk & RK_OPERAND_C) && decoded.c < 0) add(-1 - decoded.c);
 		switch (static_cast<OpCode>(decoded.op)) {
 		case OpCode::LOADK: add(decoded.bx()); break;
-		case OpCode::GETFIELD: case OpCode::SELF: add(decoded.c); break;
 		default: break;
 		}
 	}

@@ -12,9 +12,6 @@ namespace bmsx {
 inline constexpr bool nativeBlockSupports(u8 op) {
 	switch (static_cast<OpCode>(op)) {
 		case OpCode::MOV:
-		case OpCode::GETT:
-		case OpCode::GETI:
-		case OpCode::SELF:
 		case OpCode::MFC0:
 		case OpCode::MTC0:
 		case OpCode::SVC:
@@ -61,7 +58,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::HALT:
 		case OpCode::CALL:
 		case OpCode::RET:
-		case OpCode::GETFIELD:
 		case OpCode::LOAD_MEM:
 		case OpCode::LOAD_MEM_D:
 		case OpCode::STORE_MEM:

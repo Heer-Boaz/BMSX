@@ -1,6 +1,5 @@
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
-#include "machine/cpu/jit/sljit/table_access.h"
 
 #include <new>
 #include "common/scope_exit.h"
@@ -187,9 +186,6 @@ NativeBlockGate::NativeBlockGate() {
 		offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::budget, 0);
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, exitCode));
 	auto* registerJumpEntry = emitRegisterJumpGate(compiler, returned, SLJIT_FUNC_ADDR(&CPU::retireNativeRegisterJump));
-	auto* stringProbe = emitStringReadProbe(compiler);
-	auto* ownSlot = emitOwnStringSlotProbe(compiler);
-	auto* indexProbe = emitIndexReadProbe(compiler);
 	entry = sljit_generate_code(compiler, 0, nullptr);
 	if (!entry)
 		throw std::bad_alloc();
@@ -202,9 +198,6 @@ NativeBlockGate::NativeBlockGate() {
 	publishSegment = reinterpret_cast<void*>(sljit_get_label_addr(publish));
 	leaveSegment = reinterpret_cast<void*>(sljit_get_label_addr(leave));
 	registerJump = reinterpret_cast<void*>(sljit_get_label_addr(registerJumpEntry));
-	stringReadProbe = reinterpret_cast<void*>(sljit_get_label_addr(stringProbe));
-	ownStringSlotProbe = reinterpret_cast<void*>(sljit_get_label_addr(ownSlot));
-	indexReadProbe = reinterpret_cast<void*>(sljit_get_label_addr(indexProbe));
 #if defined(BMSX_NATIVE_PERF_MAP)
 	auto start = static_cast<sljit_uw>(SLJIT_FUNC_ADDR(entry));
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
@@ -215,8 +208,6 @@ NativeBlockGate::NativeBlockGate() {
 		sljit_get_label_abs_addr(cold), sljit_get_label_abs_addr(declined), sljit_get_label_abs_addr(callEntry),
 		sljit_get_label_abs_addr(retEntry), sljit_get_label_abs_addr(nativeReturn), sljit_get_label_abs_addr(fixedResidentCall),
 		sljit_get_label_abs_addr(publish), sljit_get_label_abs_addr(leave), sljit_get_label_abs_addr(registerJumpEntry),
-		sljit_get_label_abs_addr(stringProbe), sljit_get_label_abs_addr(ownSlot),
-		sljit_get_label_abs_addr(indexProbe),
 		start + sljit_get_generated_code_size(compiler)
 	};
 	constexpr std::array names{
@@ -224,8 +215,6 @@ NativeBlockGate::NativeBlockGate() {
 		"bmsx_native_gate_cold_dispatch", "bmsx_native_gate_declined", "bmsx_native_gate_call",
 		"bmsx_native_gate_ret", "bmsx_native_gate_native_return", "bmsx_native_gate_fixed_resident_call",
 		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_gate_register_jump",
-		"bmsx_native_string_read_probe", "bmsx_native_own_string_slot_probe",
-		"bmsx_native_index_read_probe"
 	};
 	static_assert(boundaries.size() == names.size() + 1);
 	std::array<NativePerfMapRange, names.size()> ranges;

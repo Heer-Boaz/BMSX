@@ -55,20 +55,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
 		return NativeMemoryAccess{a, b, op == OpCode::STORE_MEM_WORDS_D ? instruction.bx() * 4u : 0u,
 			MemoryAccessKind::Word, NativeMemoryMode::StoreWords, static_cast<u16>(c)};
-	case OpCode::GETT:
-		return NativeTableAccess{.value = static_cast<i16>(a), .receiver = b, .key = c, .mode = NativeTableMode::Read,
-			.keyKind = NativeTableKey::Value, .resultTag = {}, .predictedSlot = instruction.tableCacheSlot(),
-			.readPlan = NativeTableReadPlan::IndexLookup};
-	case OpCode::GETI:
-		return NativeTableAccess{static_cast<i16>(a), b, c, NativeTableMode::Read, NativeTableKey::Integer, {}};
-	case OpCode::GETFIELD:
-		return NativeTableAccess{.value = static_cast<i16>(a), .receiver = b, .key = c, .mode = NativeTableMode::Read,
-			.keyKind = NativeTableKey::Field, .resultTag = {}, .predictedSlot = instruction.tableCacheSlot(),
-			.readPlan = NativeTableReadPlan::StringLookup};
-	case OpCode::SELF:
-		return NativeTableAccess{.value = static_cast<i16>(a), .receiver = b, .key = c, .mode = NativeTableMode::ReadMethod,
-			.keyKind = NativeTableKey::Field, .resultTag = {}, .predictedSlot = instruction.tableCacheSlot(),
-			.readPlan = NativeTableReadPlan::StringLookup};
 	case OpCode::ADD: case OpCode::SUB: case OpCode::MUL: {
 		const auto observed = instruction.nativeNumericTypes();
 		NativeArithmeticHint hint;

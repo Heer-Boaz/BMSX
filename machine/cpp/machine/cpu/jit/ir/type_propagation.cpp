@@ -267,41 +267,6 @@ struct NativeTypePropagation::Transfer {
 		}
 	}
 
-	void operator()(NativeTableAccess& op) const {
-		op.receiverCheck = check(0, ValueTag::Table);
-		if (op.receiverCheck == NativeTagCheck::Rejected) return;
-		if (op.receiverCheck == NativeTagCheck::Dynamic)
-			facts.define(values.inputs[0], ValueTag::Table);
-		const auto key = op.keyKind == NativeTableKey::Value ? input(1) : Type{};
-		if (key) {
-			switch (key->tag) {
-			case ValueTag::Integer: op.indexType = NativeTableIndexType::Integer; break;
-			case ValueTag::String: op.indexType = NativeTableIndexType::String; break;
-			case ValueTag::Table: op.indexType = NativeTableIndexType::Table; break;
-			default: break;
-			}
-			if (op.indexType != NativeTableIndexType::Dynamic) facts.require(key);
-		}
-		if (op.mode == NativeTableMode::Write) {
-			if (const auto type = input(2)) {
-				facts.require(type);
-				op.store = {valueTagIsStorageReference(type->tag) ? NativeReferenceStore::Reference : NativeReferenceStore::None,
-					type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
-					type->tag == ValueTag::Nil ? NativeArrayLengthEffect::RetreatAtBoundary : NativeArrayLengthEffect::AdvanceAtBoundary};
-			}
-			if (op.keyKind == NativeTableKey::Field)
-				op.store.hash = NativeHashStore::String;
-			else if (op.keyKind == NativeTableKey::Integer || op.indexType == NativeTableIndexType::Integer) {
-				op.store.hash = NativeHashStore::Integer;
-			} else if (op.indexType == NativeTableIndexType::String)
-				op.store.hash = NativeHashStore::String;
-			else if (op.indexType == NativeTableIndexType::Table) {
-				op.store.hash = NativeHashStore::Identity;
-			} else if (!key) op.store.hash = NativeHashStore::Index;
-			return;
-		}
-		if (op.resultTag) result(*op.resultTag);
-	}
 
 	void operator()(NativeMemoryAccess& op) const {
 		op.addressCheck = check(0, ValueTag::Integer);

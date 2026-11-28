@@ -49,15 +49,6 @@ struct OperationName {
 	const char* operator()(const NativeUpvalueAccess&) const { return "capture"; }
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
-	const char* operator()(const NativeTableAccess& op) const {
-		if (op.ownFieldAddress) return "load-own-field";
-		switch (op.mode) {
-		case NativeTableMode::Read: return "table-read";
-		case NativeTableMode::Write: return "table-write";
-		case NativeTableMode::ReadMethod: return "table-read-method";
-		}
-		BMSX_UNREACHABLE();
-	}
 	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
 	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
@@ -139,32 +130,6 @@ struct OperationPlan {
 		else out << strategies[unsigned(std::get<NativeComparisonStrategy>(op.strategy))];
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}
-	void operator()(const NativeTableAccess& op) const {
-		if (op.keyKind == NativeTableKey::Field && (!op.ownFieldAddress || op.receiverCheck == NativeTagCheck::Rejected))
-			out << " K" << op.key;
-		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
-		out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
-		if (op.receiverCheck == NativeTagCheck::Rejected) return;
-		if (op.keyKind == NativeTableKey::Value) {
-			constexpr std::array indexTypes{"dynamic", "integer", "string", "table"};
-			out << " index=" << indexTypes[unsigned(op.indexType)];
-		}
-		if (op.mode == NativeTableMode::Write) {
-			constexpr std::array nilPlans{"dynamic", "nil", "present"};
-			out << " reference-store=" << referenceStores[unsigned(op.store.referenceStore)] << " value=" << nilPlans[unsigned(op.store.nilValue)];
-			if (op.store.hash == NativeHashStore::Index) out << " return-index-hash";
-			if (op.store.hash == NativeHashStore::Integer) out << " return-integer-hash";
-			if (op.store.hash == NativeHashStore::Identity) out << " return-identity-hash";
-			if (op.store.hash == NativeHashStore::String) out << " return-string-hash";
-			if (op.keyKind == NativeTableKey::Integer || (op.keyKind == NativeTableKey::Value
-					&& (op.indexType == NativeTableIndexType::Dynamic || op.indexType == NativeTableIndexType::Integer))) {
-				constexpr std::array hintEffects{"by-value", "advance-at-boundary", "retreat-at-boundary"};
-				out << " array-hint=" << hintEffects[unsigned(op.store.arrayLength)];
-			}
-		} else if (op.readPlan == NativeTableReadPlan::StringLookup) out << " string-lookup";
-		else if (op.readPlan == NativeTableReadPlan::IndexLookup) out << " index-lookup";
-		else if (op.readPlan == NativeTableReadPlan::OwnSlot) out << " own-only";
-	}
 	void operator()(const NativeMemoryAccess& op) const {
 		constexpr std::array modes{"load", "store", "store-words"};
 		out << ' ' << modes[unsigned(op.mode)]
@@ -227,38 +192,17 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		}
 		for (size_t row = 0; row < block.instructions.size(); ++row) {
 			const auto& inst = block.instructions[row];
-			const auto* tableAccess = std::get_if<NativeTableAccess>(&inst.operation);
-			const bool rejectedField = tableAccess && tableAccess->receiverCheck == NativeTagCheck::Rejected;
-			if (tableAccess && tableAccess->ownFieldAddress && !rejectedField) {
-				const unsigned id = *tableAccess->ownFieldAddress;
-				const auto& address = block.ownFieldAddresses[id];
-				if (address.definingRow == row) {
-					out << "  @" << inst.pc << " %addr" << id << " = checked-own-field ";
-					writeValue(out, address.receiver);
-					out << ", K" << address.key << " miss=e" << unsigned(*inst.slow);
-					if (tableAccess->receiverCheck == NativeTagCheck::Dynamic) out << " guard-table";
-					if (address.lastUseRow) out << " through=@" << block.instructions[*address.lastUseRow].pc;
-					out << '\n';
-				}
-			}
-
 			out << "  @" << inst.pc << ' ';
 			const auto& writes = inst.slots.writes;
 			if (writes.count != 0 || writes.open) {
 				writeSlotRange(out, writes);
 				out << " = ";
 			}
-			out << (rejectedField ? "table-semantic" : std::visit(OperationName{}, inst.operation));
-			if (tableAccess && tableAccess->ownFieldAddress && !rejectedField) {
-				out << " %addr" << unsigned(*tableAccess->ownFieldAddress);
-				if (tableAccess->resultTag) out << " tag=" << unsigned(*tableAccess->resultTag);
-				else out << " present";
-			} else {
-				for (const auto operand : inst.slots.reads) {
-					if (operand == NATIVE_NO_OPERAND) continue;
-					out << ' ';
-					writeValue(out, operand);
-				}
+			out << std::visit(OperationName{}, inst.operation);
+			for (const auto operand : inst.slots.reads) {
+				if (operand == NATIVE_NO_OPERAND) continue;
+				out << ' ';
+				writeValue(out, operand);
 			}
 			const auto& readsRange = inst.slots.readsRange;
 			if (readsRange.count != 0 || readsRange.open) {

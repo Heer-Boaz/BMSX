@@ -1,3 +1,4 @@
+#include "machine/cpu/jit/source_policy.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/ir/dump.h"
@@ -18,6 +19,12 @@ using namespace bmsx;
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
+}
+
+void retiredTableEncodingsCannotEnterNativeCode() {
+	for (auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF, OpCode::SETI, OpCode::SETFIELD,
+			OpCode::SETT, OpCode::LEN, OpCode::ITERN})
+		require(!nativeBlockSupports(static_cast<u8>(op)), "reserved table op admitted to the native compiler");
 }
 
 void numericPlans() {
@@ -119,166 +126,6 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 	verify(OpCode::FLOORDIV, false, 1, 2, NativeNumericAction::Kernel, std::nullopt, false);
 }
 
-void fieldChainHasAnExplicitResumePoint() {
-	constexpr u32 pc = 0x4000u;
-	std::array<DecodedInstruction, 3> decoded{};
-	decoded[0].op = static_cast<u8>(OpCode::GETFIELD);
-	decoded[0].a = 9; decoded[0].b = 6; decoded[0].tableCacheSlot() = 0;
-	decoded[1].op = static_cast<u8>(OpCode::ADD);
-	decoded[1].a = 8; decoded[1].b = 9; decoded[1].c = 1;
-	decoded[2].op = static_cast<u8>(OpCode::SETFIELD);
-	decoded[2].a = 6; decoded[2].c = 8; decoded[2].tableCacheSlot() = 0;
-	for (auto& instruction : decoded) {
-		instruction.width = 1;
-		instruction.baseCycles = BASE_CYCLES[instruction.op];
-	}
-	// The arithmetic is WIDE; a miss must retry at its prefix, not its body.
-	decoded[1].width = 2;
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded[1].observeNativeNumericTypes(valueFloat(10.5f), valueInteger(1));
-
-	const std::array input{NativeBlockInstruction{&decoded[0], pc},
-		NativeBlockInstruction{&decoded[1], pc + 4}, NativeBlockInstruction{&decoded[2], pc + 12}};
-	const std::array sources{NativeBlockSource{input}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(sources, uses);
-	const auto ops = region.blocks()[0].instructions;
-	const auto& field = std::get<NativeTableAccess>(ops[0].operation);
-	const auto& arithmetic = std::get<NativeArithmetic>(ops[1].operation);
-	const auto& store = std::get<NativeTableAccess>(ops[2].operation);
-	const auto& add = std::get<NativeNumericPlan>(arithmetic.strategy);
-	require(!ops[1].slow && ops[1].replay, "the Float sum has only its scalar guard exit");
-	const auto& replay = region.sideExits(region.blocks().front())[*ops[1].replay];
-	require(field.resultTag == ValueTag::Float && region.sideExits(region.blocks().front())[*ops[0].slow].exit == NativeBlockExit::ReadField,
-		"only a successful own-field hit provides the Float proof");
-	require(add.action == NativeNumericAction::Float && add.left == ValueTag::Float
-		&& add.right == ValueTag::Integer && !add.guardLeft && add.guardRight
-		&& arithmetic.left == field.value && store.value == arithmetic.result,
-		"the sum uses the proven field result, checks the other input and supplies the store");
-	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.operands.replay.hasCompletedInstruction
-		&& replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Float, ValueTag::Integer}
-		&& replay.currentPc == pc && replay.lastPc == pc && replay.nextPc == pc + 4
-		&& replay.cycles == decoded[0].baseCycles && replay.registerTop == 10,
-		"a type miss retires only GETFIELD before replaying the WIDE sum");
-}
-
-void fieldSelectionPreservesColdCodeAndContinuation() {
-	constexpr u32 pc = 0x5100;
-	std::array<DecodedInstruction, 5> decoded{};
-	std::array<NativeBlockInstruction, 5> source;
-	const std::array opcodes{OpCode::K1, OpCode::GETFIELD, OpCode::MOV, OpCode::K1, OpCode::ADD};
-	for (size_t i = 0; i < decoded.size(); ++i) {
-		decoded[i].op = static_cast<u8>(opcodes[i]);
-		decoded[i].width = 1;
-		decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
-		source[i] = {&decoded[i], pc + static_cast<u32>(i) * INSTRUCTION_BYTES};
-	}
-	decoded[1].a = 6;
-	decoded[1].b = 3;
-	decoded[1].tableCacheSlot() = 0;
-	decoded[2].a = 9;
-	decoded[2].b = 8;
-	decoded[3].a = 7;
-	decoded[4].a = 5;
-	decoded[4].b = 6;
-	decoded[4].c = 7;
-	const std::array runs{NativeBlockSource{source}};
-	{
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(runs, uses, false, {.observesArithmetic = true});
-		require(region.instructionCount() == decoded.size() && region.blocks().size() == 2,
-			"unknown types select generic arithmetic without removing its field load or unrelated instructions");
-		require(std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation).readPlan
-			== NativeTableReadPlan::StringLookup,
-			"a checkpointed untyped field read can recover its own slot");
-		const auto& block = region.blocks().back();
-		const auto& sum = block.instructions.back();
-		const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(sum.operation).strategy);
-		const auto exits = region.sideExits(block);
-		require(plan.action == NativeNumericAction::Kernel && plan.sampleOperands && !sum.replay
-			&& sum.slow && exits.size() == 1,
-			"the generic sum samples in its kernel without an exit to rebuild the region");
-		const auto& fault = exits[*sum.slow];
-		require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == sum.pc
-			&& fault.nextPc == sum.pc + INSTRUCTION_BYTES && fault.registerTop == 10
-			&& fault.cycles == block.terminal.cycles,
-			"passive sampling does not remove the generic sum's exact semantic fault");
-	}
-
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded[4].observeNativeNumericTypes(valueFloat(1.5f), valueInteger(1));
-	{
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(runs, uses);
-		const auto& field = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
-		require(region.blocks().size() == 1 && field.resultTag == ValueTag::Float,
-			"an own-slot hit has a known type without a continuation checkpoint");
-	}
-	decoded[3].a = 6;
-	{
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(runs, uses);
-		const auto& field = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
-		require(region.blocks().size() == 2 && !field.resultTag
-			&& region.blocks()[1].firstPc == pc + 2 * INSTRUCTION_BYTES,
-			"an overwritten field does not donate a type and its real lookup can charge variable work");
-	}
-}
-
-void distinctFieldValuesSurviveCopiesAndSlotReuse() {
-	constexpr u32 pc = 0x5200;
-	const std::array opcodes{OpCode::K1, OpCode::GETFIELD, OpCode::MOV, OpCode::GETFIELD, OpCode::ADD, OpCode::JMP};
-	std::array<DecodedInstruction, opcodes.size()> decoded{};
-	std::array<NativeBlockInstruction, opcodes.size()> source;
-	for (size_t i = 0; i < decoded.size(); ++i) {
-		auto& inst = decoded[i];
-		inst.op = static_cast<u8>(opcodes[i]);
-		inst.width = 1;
-		inst.baseCycles = BASE_CYCLES[inst.op];
-		source[i] = {&inst, pc + static_cast<u32>(i) * INSTRUCTION_BYTES};
-	}
-	decoded[1].a = decoded[3].a = 6;
-	decoded[1].b = decoded[3].b = 3;
-	decoded[1].tableCacheSlot() = decoded[3].tableCacheSlot() = 0;
-	decoded[3].c = 1;
-	decoded[2].a = 9; decoded[2].b = 6;
-	decoded[4].a = 5; decoded[4].b = 9; decoded[4].c = 6;
-	decoded[5].setBx(pc + 0x100);
-	const std::array runs{NativeBlockSource{source}};
-	NativeRegisterUses uses;
-	NativeIrRegion cold;
-	cold.build(runs, uses, false, {.observesArithmetic = true});
-	const auto& coldSum = std::get<NativeArithmetic>(cold.blocks().back().instructions.front().operation);
-	require(cold.instructionCount() == decoded.size() && cold.blocks().size() == 3
-		&& cold.blocks().back().firstPc == source[4].pc && std::get<NativeNumericPlan>(coldSum.strategy).sampleOperands,
-		"initial generic code keeps both field producers and the consumer");
-
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded[4].observeNativeNumericTypes(valueFloat(1.5f), valueInteger(2));
-	NativeIrRegion warm;
-	warm.build(runs, uses);
-	require(warm.blocks().size() == 1, "two proved field reads can share a native segment");
-	const auto instructions = warm.blocks().front().instructions;
-	NativeSlotValues values;
-	values.beginRegion(instructions);
-	values.beginScope();
-	for (u16 index = 0; index < 4; ++index) values.advance(instructions[index], index);
-	const auto sum = values.advance(instructions[4], 4);
-	require(values.origin(sum.inputs[0]) == NativeValueOrigin{1, 6}
-		&& values.origin(sum.inputs[1]) == NativeValueOrigin{3, 6},
-		"copying and reusing the same guest slot do not merge two value definitions");
-	require(std::get<NativeTableAccess>(instructions[1].operation).resultTag == ValueTag::Float
-		&& std::get<NativeTableAccess>(instructions[3].operation).resultTag == ValueTag::Integer,
-		"the optimizer proves each field result at its own producing instruction");
-	const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(instructions[4].operation).strategy);
-	require(plan.action == NativeNumericAction::Float && !plan.guardLeft && !plan.guardRight,
-		"the sum uses both field proofs, including the one forwarded by MOV");
-}
-
 void capturedOperandsShareOnlyLocalProofs() {
 	constexpr u32 pc = 0x5600;
 	DecodedInstruction copy{.a = 1, .b = 0, .op = static_cast<u8>(OpCode::MOV), .width = 1, .baseCycles = 1};
@@ -320,9 +167,9 @@ void capturedOperandsShareOnlyLocalProofs() {
 		"a public entry cannot assume its incoming slots were copied by the preceding source run");
 }
 
-void rangeWritesAndMethodCopiesDefineValues() {
+void rangeWritesAndCopiesDefineValues() {
 	std::array instructions{
-		NativeInstruction(NativeTableAccess{2, 1, 0, NativeTableMode::ReadMethod, NativeTableKey::Field, {}}),
+		NativeInstruction(NativeMove{3, 1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{4, 1, 3, OpCode::ADD, NativeArithmeticHint{}}),
 		NativeInstruction(NativeVararg{{3, -1}}),
 		NativeInstruction(NativeArithmetic{4, 1, 3, OpCode::ADD, NativeArithmeticHint{}}),
@@ -334,7 +181,7 @@ void rangeWritesAndMethodCopiesDefineValues() {
 	values.beginScope();
 	values.advance(instructions[0], 0);
 	const auto method = values.advance(instructions[1], 1);
-	require(method.inputs[0] == method.inputs[1], "SELF binds A+1 to the captured receiver");
+	require(method.inputs[0] == method.inputs[1], "MOV retains the source value");
 	values.advance(instructions[2], 2);
 	const auto open = values.advance(instructions[3], 3);
 	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1]
@@ -346,210 +193,9 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
 }
 
-void nestedFieldsShareOnlyTheCheckedAddress() {
-	constexpr u32 pc = 0x5300u;
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(7), .a = 1, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 3, .b = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 4, .b = 0, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(7), .a = 2, .b = 4, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(2), .a = 5, .b = 2, .c = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 6, .b = 3, .c = 5, .op = static_cast<u8>(OpCode::ADD)},
-	};
-	std::array<NativeBlockInstruction, decoded.size()> source;
-	for (size_t row = 0; row < decoded.size(); ++row) {
-		decoded[row].width = row == 3 ? 2 : 1;
-		decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
-		source[row] = {&decoded[row], pc + static_cast<u32>(row + (row > 3)) * INSTRUCTION_BYTES};
-	}
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded.back().observeNativeNumericTypes(valueFloat(1.5f), valueInteger(2));
-	const std::array runs{NativeBlockSource{source}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(runs, uses);
-	require(region.blocks().size() == 1, "a repeated own-field path stays in one native segment");
-	const auto& block = region.blocks().front();
-	const auto& first = std::get<NativeTableAccess>(block.instructions[0].operation);
-	const auto& second = std::get<NativeTableAccess>(block.instructions[3].operation);
-	require(first.ownFieldAddress && first.ownFieldAddress == second.ownFieldAddress
-		&& first.readPlan == NativeTableReadPlan::OwnSlot && second.readPlan == NativeTableReadPlan::OwnSlot
-		&& first.resultTag == ValueTag::Table && second.resultTag == ValueTag::Table,
-		"the two t.a loads share a checked address but keep their own Table result checks");
-	const auto& definition = block.ownFieldAddresses[*first.ownFieldAddress];
-	require(block.ownFieldAddresses.size() == 3 && definition.definingRow == 0 && definition.receiver == 0
-		&& definition.key == 0 && definition.lastUseRow == 3,
-		"only the repeated receiver origin and key share a live address definition");
-	const auto& b = std::get<NativeTableAccess>(block.instructions[1].operation);
-	const auto& c = std::get<NativeTableAccess>(block.instructions[4].operation);
-	require(b.receiverCheck == NativeTagCheck::Proved && c.receiverCheck == NativeTagCheck::Proved
-		&& b.ownFieldAddress != c.ownFieldAddress && b.resultTag == ValueTag::Float && c.resultTag == ValueTag::Integer,
-		"nested receivers use their own Table proofs and independent field addresses");
-	const auto& miss = region.sideExits(block)[*block.instructions[3].slow];
-	require(block.instructions[0].slow != block.instructions[3].slow && miss.exit == NativeBlockExit::ReadField
-		&& miss.currentPc == source[3].pc && miss.lastPc == source[3].pc + INSTRUCTION_BYTES
-		&& miss.nextPc == source[4].pc,
-		"a reused address does not reuse the first read's semantic miss or WIDE timing");
-	std::ostringstream report;
-	dumpNativeIr(report, region);
-	const auto text = report.str();
-	require(text.find("%addr0 = checked-own-field R0, K0") != std::string::npos
-		&& text.find("R1 = load-own-field %addr0") != std::string::npos
-		&& text.find("R2 = load-own-field %addr0") != std::string::npos
-		&& text.find(" own-only miss=e") != std::string::npos,
-		"the diagnostic exposes the checked address, both consumers and the selected own-only path");
-
-	const std::array rejected{NativeRejectedFieldProof{source[0].pc, ValueTag::Table}};
-	NativeIrRegion adapted;
-	adapted.build(runs, uses, false, {}, {.rejectedFieldProofs = rejected});
-	const auto& adaptedBlock = adapted.blocks().front();
-	const auto& adaptedFirst = std::get<NativeTableAccess>(adaptedBlock.instructions[0].operation);
-	const auto& adaptedSecond = std::get<NativeTableAccess>(adaptedBlock.instructions[3].operation);
-	require(adaptedFirst.ownFieldAddress == adaptedSecond.ownFieldAddress && !adaptedFirst.resultTag
-		&& adaptedSecond.resultTag == ValueTag::Table,
-		"field rejection removes only the contradictory proof; both sites still reuse the same checked address");
-	const auto& adaptedMiss = adapted.sideExits(adaptedBlock)[*adaptedBlock.instructions[0].slow];
-	require(adaptedMiss.exit == NativeBlockExit::ReadField && !adaptedMiss.operands.table.resultProof
-		&& adaptedMiss.currentPc == source[0].pc,
-		"the original semantic owner's recipe no longer carries the rejected result tag");
-}
-
-void fieldAddressRangesSurviveWorkspaceGrowth() {
-	constexpr u32 pc = 0x5700u;
-	constexpr auto getField = static_cast<u8>(OpCode::GETFIELD);
-	std::array<DecodedInstruction, 24> decoded;
-	std::array<NativeBlockInstruction, decoded.size()> rows;
-	std::array<NativeBlockSource, decoded.size()> sources;
-	for (u16 index = 0; index < decoded.size(); ++index) {
-		decoded[index] = DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(index), .a = 1, .b = 0,
-			.c = static_cast<i16>(index), .op = getField, .width = 1, .baseCycles = BASE_CYCLES[getField]};
-		rows[index] = {&decoded[index], pc + index * INSTRUCTION_BYTES};
-		sources[index] = {std::span(rows).subspan(index, 1)};
-	}
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	for (const auto count : {1u, 24u, 2u}) {
-		region.build(std::span(sources).first(count), uses);
-		require(region.blocks().size() == count, "each source retains its own field address range");
-		for (u16 index = 0; index < count; ++index) {
-			const auto& block = region.blocks()[index];
-			require(block.ownFieldAddresses.size() == 1 && block.ownFieldAddresses[0].key == index,
-				"earlier blocks keep their address definitions after scratch growth");
-		}
-	}
-}
-
-void fieldAddressesStopAtDefinitionsAndEffects() {
-	enum class Boundary { Copy, EmptyVararg, FixedVararg, Redefinition, UncheckedField, Store, Upvalue, Global, Call, FieldKey, Prediction };
-	for (const auto boundary : {Boundary::Copy, Boundary::Redefinition, Boundary::Store, Boundary::Upvalue,
-		Boundary::Global, Boundary::Call, Boundary::UncheckedField, Boundary::FieldKey, Boundary::Prediction,
-		Boundary::EmptyVararg, Boundary::FixedVararg}) {
-		std::array decoded{
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(4), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-			DecodedInstruction{.a = 4, .op = static_cast<u8>(OpCode::MOV)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(4), .a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
-		};
-		auto& between = decoded[1];
-		auto& after = decoded[2];
-		switch (boundary) {
-			case Boundary::Copy: break;
-			case Boundary::EmptyVararg: case Boundary::FixedVararg:
-				between.op = static_cast<u8>(OpCode::VARARG);
-				between.b = boundary == Boundary::EmptyVararg ? 1 : 2;
-				after.b = 0;
-				break;
-			case Boundary::Redefinition: between.b = 3; break;
-			case Boundary::UncheckedField:
-				between.op = static_cast<u8>(OpCode::GETFIELD);
-				between.tableCacheSlot() = -1;
-				after.b = 0;
-				break;
-			case Boundary::Store: between.op = static_cast<u8>(OpCode::SETI); after.b = 0; break;
-			case Boundary::Upvalue: between.op = static_cast<u8>(OpCode::SETUP); after.b = 0; break;
-			case Boundary::Global: between.op = static_cast<u8>(OpCode::SETGL); after.b = 0; break;
-			case Boundary::Call: between.op = static_cast<u8>(OpCode::CALL); after.b = 0; break;
-			case Boundary::FieldKey: after.c = 1; break;
-			case Boundary::Prediction: after.tableCacheSlot() = 5; break;
-		}
-		std::array<NativeBlockInstruction, decoded.size()> source;
-		for (size_t row = 0; row < decoded.size(); ++row) {
-			decoded[row].width = 1;
-			decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
-			source[row] = {&decoded[row], 0x5400u + static_cast<u32>(row) * INSTRUCTION_BYTES};
-		}
-		const std::span instructions(source);
-		const std::array runs{NativeBlockSource{boundary == Boundary::Call ? instructions.first(2) : instructions},
-			NativeBlockSource{instructions.last(1)}};
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(std::span(runs).first(boundary == Boundary::Call ? 2 : 1), uses);
-		const auto& firstBlock = region.blocks().front();
-		const auto& lastBlock = region.blocks().back();
-		const auto& first = std::get<NativeTableAccess>(firstBlock.instructions.front().operation);
-		const auto& last = std::get<NativeTableAccess>(lastBlock.instructions.back().operation);
-		require(first.ownFieldAddress && last.ownFieldAddress, "each fixed-field read has a checked address operand");
-		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
-		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg) {
-			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
-				&& definition.lastUseRow == 2 && first.readPlan == NativeTableReadPlan::OwnSlot
-				&& last.readPlan == NativeTableReadPlan::OwnSlot && !first.resultTag && !last.resultTag,
-				"repeated untyped loads share the checked address across operations without conflicting effects");
-		} else {
-			require(!definition.lastUseRow && first.readPlan == NativeTableReadPlan::StringLookup
-				&& last.readPlan == NativeTableReadPlan::StringLookup,
-				"different receivers, keys, seeds or intervening effects do not retain checked addresses");
-			if (boundary == Boundary::UncheckedField) {
-				const auto& peer = std::get<NativeTableAccess>(region.blocks()[1].instructions.front().operation);
-				require(peer.reusePeerWord && peer.readPlan == NativeTableReadPlan::StringLookup,
-					"an own-slot miss that can reproject a peer still goes to its semantic owner");
-			}
-		}
-	}
-}
-
-void fieldAddressRetentionIsBoundedByLifetime() {
-	constexpr size_t keyCount = 1 + NATIVE_OWN_FIELD_TEMPORARIES;
-	std::array<DecodedInstruction, 2 + 2 * keyCount> decoded;
-	std::array<NativeBlockInstruction, decoded.size()> source;
-	// The source-row and block-row numbering differ after the checkpoint;
-	// the block's address lifetime must not include that earlier segment.
-	decoded[0] = {.a = 12, .b = 13, .op = static_cast<u8>(OpCode::LEN)};
-	decoded[1] = {.a = 14, .op = static_cast<u8>(OpCode::K1)};
-	for (size_t row = 2; row < decoded.size(); ++row) {
-		const auto key = static_cast<u16>((row - 2) % keyCount);
-		decoded[row] = {.payload = DecodedInstruction::Payload::tableSlot(key), .a = static_cast<u16>(row + 1), .c = static_cast<i16>(key),
-			.op = static_cast<u8>(OpCode::GETFIELD)};
-	}
-	for (size_t row = 0; row < decoded.size(); ++row) {
-		decoded[row].width = 1;
-		decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
-		source[row] = {&decoded[row], 0x5500u + static_cast<u32>(row) * INSTRUCTION_BYTES};
-	}
-	const std::array runs{NativeBlockSource{source}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(runs, uses);
-	require(region.blocks().size() == 2, "LEN keeps its own checkpoint");
-	const auto& block = region.blocks().back();
-	require(block.ownFieldAddresses.size() == keyCount + 1,
-		"retention avoids exceeding the overlap budget");
-	for (size_t key = 0; key < keyCount; ++key) {
-		const size_t firstRow = key + 1, lastRow = keyCount + firstRow;
-		const auto& first = std::get<NativeTableAccess>(block.instructions[firstRow].operation);
-		const auto& repeated = std::get<NativeTableAccess>(block.instructions[lastRow].operation);
-		const auto& definition = block.ownFieldAddresses[*first.ownFieldAddress];
-		if (key < NATIVE_OWN_FIELD_TEMPORARIES)
-			require(first.ownFieldAddress == repeated.ownFieldAddress && definition.lastUseRow == lastRow,
-				"the definition remains live through its final use in this block");
-		else
-			require(first.ownFieldAddress != repeated.ownFieldAddress && !definition.lastUseRow,
-				"the excess use computes its checked address anew");
-	}
-}
-
 void feedbackDoesNotDependOnStoreAdjacency() {
 	DecodedInstruction sum{.a = 3, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)};
-	DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(-1), .c = 3, .op = static_cast<u8>(OpCode::SETFIELD)};
+	DecodedInstruction store{.a = 3, .b = 4, .c = static_cast<i16>(MemoryAccessKind::Word), .op = static_cast<u8>(OpCode::STORE_MEM)};
 	for (auto* instruction : {&sum, &store}) {
 		instruction->width = 1;
 		instruction->baseCycles = BASE_CYCLES[instruction->op];
@@ -566,7 +212,7 @@ void feedbackDoesNotDependOnStoreAdjacency() {
 		const auto& plan = std::get<NativeNumericPlan>(operation.strategy);
 		require(plan.action == NativeNumericAction::Float && plan.left == ValueTag::Integer && plan.right == ValueTag::Float
 			&& plan.result == ValueTag::Float && plan.guardLeft && plan.guardRight,
-			"the same arithmetic feedback gives the same guards with or without a following SETFIELD");
+			"the same arithmetic feedback gives the same guards with or without a following STORE_MEM");
 	}
 }
 
@@ -773,99 +419,11 @@ void forwardJoinMeetsTagsNotValues() {
 	}
 }
 
-void nativeTableGuardProvesTheFollowingReceiver() {
-	constexpr u32 pc = 0x6000;
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 1, .b = 0,
-			.op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 2, .b = 0, .c = 1,
-			.op = static_cast<u8>(OpCode::GETFIELD)},
-	};
-	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
-	const std::array source{NativeBlockInstruction{&decoded[0], pc}, NativeBlockInstruction{&decoded[1], pc + INSTRUCTION_BYTES}};
-	const std::array sources{NativeBlockSource{source}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(sources, uses);
-	const auto blocks = region.blocks();
-	const auto& first = std::get<NativeTableAccess>(blocks[0].instructions[0].operation);
-	const auto& second = std::get<NativeTableAccess>(blocks[1].instructions[0].operation);
-	require(first.receiverCheck == NativeTagCheck::Dynamic && second.receiverCheck == NativeTagCheck::Proved
-		&& blocks[0].provesEntryTo(1) && blocks[1].entryTypes.size() == 1
-		&& blocks[1].entryTypes[0].slot == 0 && blocks[1].entryTypes[0].tag == ValueTag::Table,
-		"the direct edge carries a successful receiver guard, whereas semantic and public entry must admit it");
-}
-
-void tableIndexProofsFollowTheKeyAcrossEntries() {
-	constexpr u32 firstPc = 0x6100, joinPc = 0x6120;
-	struct Case {
-		OpCode definition;
-		NativeTableIndexType index;
-		NativeHashStore store;
-		std::optional<ValueTag> tag;
-	};
-	const std::array cases{
-		Case{OpCode::K1, NativeTableIndexType::Integer, NativeHashStore::Integer, ValueTag::Integer},
-		Case{OpCode::LOADK, NativeTableIndexType::String, NativeHashStore::String, ValueTag::String},
-		Case{OpCode::GETI, NativeTableIndexType::Table, NativeHashStore::Identity, ValueTag::Table},
-		Case{OpCode::MOV, NativeTableIndexType::Dynamic, NativeHashStore::Index, {}},
-	};
-	const std::array constants{NativeImageConstant{0, valueString(12)}, NativeImageConstant{1, valueNil()}};
-	for (const auto& item : cases) for (const bool nil : {false, true}) {
-		std::array decoded{
-			DecodedInstruction{.a = 1, .op = static_cast<u8>(item.definition)},
-			DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
-			DecodedInstruction{.a = 4, .b = 1, .op = static_cast<u8>(OpCode::MOV)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 0, .b = 4, .c = 2,
-				.op = static_cast<u8>(OpCode::SETT)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 3, .b = 0, .c = 4,
-				.op = static_cast<u8>(OpCode::GETT)},
-		};
-		if (nil) decoded[3].c = -2;
-		if (item.definition == OpCode::LOADK) decoded[0].setBx(0);
-		if (item.definition == OpCode::GETI) {
-			decoded[0].a = 5;
-			decoded[0].b = decoded[0].c = 1;
-		}
-		for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
-		decoded[1].setBx(joinPc);
-		const std::array first{NativeBlockInstruction{&decoded[0], firstPc}, NativeBlockInstruction{&decoded[1], firstPc + 4}};
-		const std::array join{NativeBlockInstruction{&decoded[2], joinPc}, NativeBlockInstruction{&decoded[3], joinPc + 4},
-			NativeBlockInstruction{&decoded[4], joinPc + 8}};
-		const std::array sources{NativeBlockSource{first}, NativeBlockSource{join}};
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(sources, uses, true, {}, {.imageConstants = constants});
-		int accesses = 0;
-		for (const auto& block : region.blocks()) {
-			if (block.firstPc == joinPc) {
-				require(block.entryTypes.size() == static_cast<size_t>(item.tag.has_value())
-					&& (!item.tag || (block.entryTypes[0].slot == 1 && block.entryTypes[0].tag == *item.tag)),
-					"imported index proofs guard the source of the copied key at a public entry");
-			}
-			for (const auto& row : block.instructions) {
-				if (row.pc != joinPc + 4 && row.pc != joinPc + 8) continue;
-				const auto& op = std::get<NativeTableAccess>(row.operation);
-				const bool write = row.pc == joinPc + 4;
-				require(op.keyKind == NativeTableKey::Value && op.key == 4 && op.indexType == item.index
-					&& (!write || (op.store.hash == item.store && (!nil || op.store.nilValue == NativeNilValue::Nil))),
-					"both dynamic-key operations select the proved type without changing the key selector");
-				const auto& exit = region.sideExits(block)[*row.slow];
-				require(exit.exit == (write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex)
-					&& exit.operands.table.key == 4 && exit.currentPc == row.pc,
-					"a specialized index still uses the original semantic continuation");
-				++accesses;
-			}
-		}
-		require(accesses == 2, "both table operations are present in the region");
-	}
-}
-
-void dataflowPlansTableAndMemoryInputs() {
+void dataflowPlansMemoryInputs() {
 	constexpr u32 pc = 0x5300;
-	std::array<DecodedInstruction, 7> decoded{};
-	std::array<NativeBlockInstruction, 7> source;
-	const std::array opcodes{OpCode::LOADK, OpCode::KFALSE, OpCode::K1, OpCode::LOADK, OpCode::JMP, OpCode::SETFIELD, OpCode::STORE_MEM};
+	std::array<DecodedInstruction, 6> decoded{};
+	std::array<NativeBlockInstruction, 6> source;
+	const std::array opcodes{OpCode::LOADK, OpCode::KFALSE, OpCode::K1, OpCode::LOADK, OpCode::JMP, OpCode::STORE_MEM};
 	for (size_t index = 0; index < decoded.size(); ++index) {
 		auto& instruction = decoded[index];
 		instruction.op = static_cast<u8>(opcodes[index]);
@@ -879,53 +437,24 @@ void dataflowPlansTableAndMemoryInputs() {
 	decoded[3].a = 10;
 	decoded[3].setBx(1);
 	decoded[4].setBx(source[5].pc);
-	decoded[5].a = 7;
-	decoded[5].b = 2;
-	decoded[5].c = 8;
-	decoded[6].a = 10;
-	decoded[6].b = 9;
-	decoded[6].c = static_cast<i16>(MemoryAccessKind::F32LE);
+	decoded[5].a = 10;
+	decoded[5].b = 9;
+	decoded[5].c = static_cast<i16>(MemoryAccessKind::F32LE);
 	const std::span instructions(source);
-	const std::array runs{NativeBlockSource{instructions.first(5)}, NativeBlockSource{instructions.last(2)}};
+	const std::array runs{NativeBlockSource{instructions.first(5)}, NativeBlockSource{instructions.last(1)}};
 	NativeRegisterUses uses;
 	NativeIrRegion region;
 	region.build(runs, uses);
 	const auto blocks = region.blocks();
-	const auto& table = std::get<NativeTableAccess>(blocks[1].instructions.front().operation);
-	const auto& memory = std::get<NativeMemoryAccess>(blocks[2].instructions.front().operation);
-	const auto& receiver = std::get<NativeConstantLoad>(blocks[0].instructions.front().operation);
-	require(receiver.index == 0 && receiver.result == 7
-		&& table.receiverCheck == NativeTagCheck::Dynamic && table.store.referenceStore == NativeReferenceStore::None
-		&& table.store.nilValue == NativeNilValue::Present,
-		"the table plan distinguishes a live constant bank load from an immediate with a proved tag");
+	const auto& memory = std::get<NativeMemoryAccess>(blocks[1].instructions.front().operation);
 	require(memory.addressCheck == NativeTagCheck::Proved && memory.store == NativeWordSource::Dynamic,
 		"the memory plan receives the immediate address proof but no tag proof for the live constant value");
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
-	require(text.find("table-write R7 R8 K2 receiver=guard reference-store=none value=present") != std::string::npos
-		&& text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
+	require(text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
 		&& text.find("terminal kind=") != std::string::npos,
 		"the dump exposes store, address, value and continuation choices directly");
-}
-
-void rejectedReceiverDoesNotAdvertiseAFieldDatapath() {
-	std::array decoded{
-		DecodedInstruction{.op = static_cast<u8>(OpCode::KFALSE)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-	};
-	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
-	const std::array source{NativeBlockInstruction{&decoded[0], 0x5400}, NativeBlockInstruction{&decoded[1], 0x5404}};
-	NativeRegisterUses uses;
-	const std::array runs{NativeBlockSource{source}};
-	NativeIrRegion region;
-	region.build(runs, uses);
-	std::ostringstream report;
-	dumpNativeIr(report, region);
-	const auto text = report.str();
-	require(text.find("table-semantic R0 K0 receiver=rejected miss=e") != std::string::npos
-		&& text.find("checked-own-field") == std::string::npos,
-		"an operation that always leaves has no emitted checked address");
 }
 
 void dumpDistinguishesFoldedEdgesFromPublicEntries() {
@@ -1135,7 +664,7 @@ void knownFaultEndsOnlyTheNativePath() {
 		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
 		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::K1)},
 		DecodedInstruction{.a = 2, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
-		DecodedInstruction{.a = 3, .b = 1, .op = static_cast<u8>(OpCode::LEN)},
+		DecodedInstruction{.a = 3, .b = 1, .op = static_cast<u8>(OpCode::NOT)},
 		DecodedInstruction{.op = static_cast<u8>(OpCode::HALT)},
 	};
 	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
@@ -1160,31 +689,7 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& fault.terminal.lastPc == target + 8 && fault.terminal.nextPc == target + 12
 		&& fault.admissionCycles == decoded[2].baseCycles && fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
 		&& fault.terminal.registerTop == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
-		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
-}
-
-void knownFaultEndsTheFieldAddressLifetime() {
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 3, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KFALSE)},
-		DecodedInstruction{.a = 4, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 5, .op = static_cast<u8>(OpCode::GETFIELD)},
-	};
-	std::array<NativeBlockInstruction, decoded.size()> rows;
-	for (size_t row = 0; row < rows.size(); ++row) {
-		decoded[row].width = 1;
-		decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
-		rows[row] = {&decoded[row], 0x5900 + static_cast<u32>(row) * INSTRUCTION_BYTES};
-	}
-	const std::array sources{NativeBlockSource{rows}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(sources, uses);
-	const auto& block = region.blocks().front();
-	require(region.blocks().size() == 1 && block.instructions.size() == 4 && block.ownFieldAddresses.size() == 1
-		&& block.ownFieldAddresses[0].lastUseRow == 1 && region.sideExits(block).size() == 2,
-		"a checked address remains shared only through the last reachable consumer");
+		"the fault is the only terminal: the dead NOT cannot add an exit, charge or top, and source dependencies stay intact");
 }
 
 void imageLiteralsProveNativeComparisonTypes() {
@@ -1239,7 +744,6 @@ void fixedWindowCountsOnlyAdmittedAccesses() {
 		Case{OpCode::MOV, 0, 31, 0, true, 32},
 		Case{OpCode::LOADNIL, 31, 0, 0, true, 0},
 		Case{OpCode::LOADNIL, 5, 4, 0, true, 9},
-		Case{OpCode::SELF, 5, 2, 40, true, 7},
 		Case{OpCode::STORE_MEM_WORDS, 31, 2, 0, true, 3},
 		Case{OpCode::STORE_MEM_WORDS, 5, 2, 4, true, 9},
 		Case{OpCode::VARARG, 31, 0, 0, true, 0},
@@ -1267,17 +771,11 @@ void fixedWindowCountsOnlyAdmittedAccesses() {
 
 int main() {
 	try {
+		retiredTableEncodingsCannotEnterNativeCode();
 		numericPlans();
 		widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint();
-		fieldChainHasAnExplicitResumePoint();
-		fieldSelectionPreservesColdCodeAndContinuation();
-		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
-		rangeWritesAndMethodCopiesDefineValues();
-		nestedFieldsShareOnlyTheCheckedAddress();
-		fieldAddressRangesSurviveWorkspaceGrowth();
-		fieldAddressesStopAtDefinitionsAndEffects();
-		fieldAddressRetentionIsBoundedByLifetime();
+		rangeWritesAndCopiesDefineValues();
 		feedbackDoesNotDependOnStoreAdjacency();
 		decodedFieldsBecomeOperationsAndEffects();
 		undefinedMoveKindDoesNotBecomeANumericWordMove();
@@ -1285,16 +783,12 @@ int main() {
 		admissionReplaysPreserveTheExactFusedPredecessor();
 		onlyConsumedEntryProofsSurviveCopies();
 		forwardJoinMeetsTagsNotValues();
-		nativeTableGuardProvesTheFollowingReceiver();
-		tableIndexProofsFollowTheKeyAcrossEntries();
-		dataflowPlansTableAndMemoryInputs();
-		rejectedReceiverDoesNotAdvertiseAFieldDatapath();
+		dataflowPlansMemoryInputs();
 		dumpDistinguishesFoldedEdgesFromPublicEntries();
 		dumpReportsSelectedBuiltinAndVarargPaths();
 		callKeepsItsOperandWindowAndFrontier();
 		registerUses();
 		knownFaultEndsOnlyTheNativePath();
-		knownFaultEndsTheFieldAddressLifetime();
 		imageLiteralsProveNativeComparisonTypes();
 		fixedWindowCountsOnlyAdmittedAccesses();
 		return 0;

@@ -6,15 +6,6 @@
 #include "machine/cpu/jit/ir/region.h"
 
 namespace bmsx {
-namespace {
-
-bool copiesReceiver(const NativeOperation& operation) {
-	const auto* table = std::get_if<NativeTableAccess>(&operation);
-	return table && table->mode == NativeTableMode::ReadMethod;
-}
-
-} // namespace
-
 void NativeSlotValues::beginRegion(std::span<const NativeInstruction> instructions) {
 	// A scope can name each region slot once plus up to three transient pool
 	// reads and one fresh result per row. Range-only slots consume no entries.
@@ -26,7 +17,7 @@ void NativeSlotValues::beginRegion(std::span<const NativeInstruction> instructio
 		const auto& access = instruction.slots;
 		for (const auto slot : access.reads)
 			if (slot >= 0) m_slots.push_back({static_cast<NativeSlot>(slot)});
-		if (access.writes.count == 1 || copiesReceiver(instruction.operation))
+		if (access.writes.count == 1)
 			m_slots.push_back({static_cast<NativeSlot>(access.writes.first)});
 	}
 	std::ranges::sort(m_slots, {}, &Binding::slot);
@@ -86,7 +77,6 @@ NativeRowValues NativeSlotValues::advance(const NativeInstruction& instruction, 
 	if (range.count == 0 && !range.open) return values;
 	const auto* move = std::get_if<NativeMove>(&instruction.operation);
 	const bool copy = move && move->conversion == ValueMoveKind::Copy;
-	const bool receiver = copiesReceiver(instruction.operation);
 	const bool clear = std::holds_alternative<NativeClearSlots>(instruction.operation);
 	const auto producer = range.open ? NativeValueOrigin::Opaque : row;
 	const auto end = range.end();
@@ -94,12 +84,12 @@ NativeRowValues NativeSlotValues::advance(const NativeInstruction& instruction, 
 	for (; out != m_slots.end() && out->slot < end; ++out) {
 		out->generation = m_generation;
 		out->producer = producer;
-		out->value = copy || (receiver && out->slot != range.first) ? values.inputs[0] : NativeValueId::None;
+		out->value = copy ? values.inputs[0] : NativeValueId::None;
 		if (clear) {
 			// Every written lane carries exactly the same Nil value.
 			if (values.result == NativeValueId::None) values.result = create(row, static_cast<i16>(range.first));
 			out->value = values.result;
-		} else if ((range.count == 1 || receiver) && out->slot == range.first) {
+		} else if (range.count == 1 && out->slot == range.first) {
 			values.result = read(*out);
 		}
 	}

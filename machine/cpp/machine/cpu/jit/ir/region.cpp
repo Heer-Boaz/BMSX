@@ -25,7 +25,6 @@ struct OperationFlow {
 		return move.kind == ValueMoveKind::SetBase ? Flow::LeavesNative : Flow::Linear;
 	}
 
-	Flow operator()(const NativeTableAccess& op) const { return op.readPlan == NativeTableReadPlan::OwnSlot ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeMemoryAccess&) const { return Flow::Checkpoint; }
 	Flow operator()(const NativeUpvalueAccess& op) const {
@@ -73,19 +72,16 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_entryTypes.clear();
 	m_sideExits.clear();
 	m_admissionReplays.clear();
-	m_ownFieldAddresses.clear();
 	size_t instructionCount = 0;
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
-	size_t fixedFieldReads = 0;
 	for (const auto& source : sources) {
 		for (const auto& inst : source.instructions) {
 			auto operation = translateNativeOperation(*inst.decoded);
 			if (const auto* move = std::get_if<NativeWindowMove>(&operation); !cpuOwned && move
 				&& (move->kind == ValueMoveKind::ReadBase || move->kind == ValueMoveKind::SetBase || move->kind == ValueMoveKind::AddBase))
 				operation = NativeReplay{};
-			if (const auto* field = std::get_if<NativeTableAccess>(&operation); field && field->readsFixedField()) ++fixedFieldReads;
 			if (const auto* load = std::get_if<NativeConstantLoad>(&operation)) {
 				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))
 					operation = NativeLiteral{load->result, *constant};
@@ -93,17 +89,12 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			m_instructions.emplace_back(std::move(operation));
 		}
 	}
-	// Each fixed read can contribute one address definition. Keep the
-	// backing buffer stable while the blocks borrow their address ranges.
-	m_ownFieldAddresses.reserve(fixedFieldReads);
 	m_values.beginRegion(m_instructions);
-	std::array<NativeFieldAddressUse, NATIVE_BLOCK_MAX_INSTRUCTIONS> addressUses;
 	size_t first = 0;
 	for (const auto& source : sources) {
 		const size_t count = source.instructions.size();
 		auto operations = std::span(m_instructions).subspan(first, count);
 		first += count;
-		planNativeFieldReads(operations, source.instructions, m_values, addressUses, specializations);
 
 		const size_t firstEntry = m_blocks.size();
 		size_t segment = 0;
@@ -115,7 +106,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				last ? source.skippedInstruction : nullptr};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			m_blocks.back().sourcePc = source.instructions.front().pc;
-			bindOwnFieldAddresses(m_blocks.back(), std::span(addressUses).subspan(segment, length), segment);
 			segment = index + 1;
 		}
 		u16 coveredWords = 0;

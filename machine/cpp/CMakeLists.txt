@@ -401,7 +401,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
-		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/liveness.cpp
 		machine/cpu/jit/ir/numeric_plan.cpp
 		machine/cpu/jit/ir/region.cpp
@@ -421,8 +420,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/memory.cpp
 		machine/cpu/jit/sljit/numeric.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
-		machine/cpu/jit/sljit/table.cpp
-		machine/cpu/jit/sljit/table_access.cpp
 
 		machine/cpu/jit/runtime/block.cpp
 		machine/cpu/jit/runtime/code_cache.cpp

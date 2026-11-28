@@ -20,32 +20,13 @@ DecodedInstruction* NativeCodeBindings::decodedPageFor(u32 pc) const {
 
 namespace {
 
-NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBindings& bindings) {
+NativeBlockExitSite materializeExit(const NativeIrExit& exit) {
 	NativeBlockExitSite site{
 		.exit = exit.exit, .operands = exit.operands,
 		.cycles = exit.cycles, .registerTop = exit.registerTop,
 		.nextPc = exit.nextPc, .currentPc = exit.currentPc, .lastPc = exit.lastPc,
 		.link = {},
 	};
-	const auto tableSlot = [&] {
-		const u32 word = (exit.currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		auto* decodedPage = bindings.decodedPageFor(exit.currentPc);
-		return decodedPage
-			? NativeTableSlotBinding{.decoded = &decodedPage[word].tableCacheSlot()}
-			: NativeTableSlotBinding{.standalone = exit.tableSlotSeed};
-	};
-	switch (exit.exit) {
-	case NativeBlockExit::ReadField:
-	case NativeBlockExit::ReadIndex:
-		std::construct_at(&site.tableRead, tableSlot());
-		break;
-	case NativeBlockExit::WriteField:
-	case NativeBlockExit::WriteIndex:
-		std::construct_at(&site.tableStore, tableSlot());
-		break;
-	default:
-		break;
-	}
 	return site;
 }
 
@@ -81,8 +62,8 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
 	auto& sites = region->m_exitSites;
 	sites.reserve(sideExits.size() + replays.size());
-	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings));
-	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings));
+	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit));
+	for (const auto& replay : replays) sites.push_back(materializeExit(replay));
 	const auto published = std::span(sites);
 	const auto& gate = nativeBlockGate();
 	std::vector<std::unique_ptr<NativeBlock>> entries;
@@ -95,7 +76,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		block->admissionCycles = plan.admissionCycles;
 		block->sourceWords = plan.sourceWords;
 		block->hasFusedJump = plan.hasFusedJump;
-		block->terminal = materializeExit(plan.terminal, bindings);
+		block->terminal = materializeExit(plan.terminal);
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
 		entries.push_back(std::move(block));
 	}

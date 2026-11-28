@@ -52,12 +52,6 @@ struct NativeInstruction {
 		: operation(std::move(operation)), slots(std::visit([](const auto& op) { return op.slots(); }, this->operation)) {}
 };
 
-struct NativeOwnFieldAddress {
-	u8 definingRow;
-	NativeValueRef receiver;
-	u16 key;
-	std::optional<u8> lastUseRow{};
-};
 
 struct NativeIrBlock {
 	std::span<NativeInstruction> instructions;
@@ -89,7 +83,6 @@ struct NativeIrBlock {
 	u8 sideExitCount = 0;
 	bool hasFusedJump = false;
 	u8 skippedWidth = 0, fusedJumpCycles = 0;
-	std::span<const NativeOwnFieldAddress> ownFieldAddresses{};
 
 	bool provesEntryTo(size_t target) const {
 		return (provesSuccessorTypes[0] && successors[0] == target)
@@ -97,11 +90,6 @@ struct NativeIrBlock {
 	}
 };
 
-// Temporary source-row links retained only until the region is partitioned.
-struct NativeFieldAddressUse {
-	u8 definition;
-	std::optional<u8> lastUse{};
-};
 
 class NativeIrRegion {
 public:
@@ -124,18 +112,13 @@ private:
 	std::vector<NativeIrBlock> m_blocks;
 	std::vector<NativeIrExit> m_sideExits;
 	std::vector<NativeIrExit> m_admissionReplays;
-	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
 	void planAdmissionReplays();
-	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
-	void truncateOwnFieldAddresses(NativeIrBlock& block);
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
-void planNativeFieldReads(std::span<NativeInstruction> instructions, std::span<const NativeBlockInstruction> source,
-	NativeSlotValues& values, std::span<NativeFieldAddressUse> addressUses, NativeCompileSpecializations specializations);
 
 } // namespace bmsx

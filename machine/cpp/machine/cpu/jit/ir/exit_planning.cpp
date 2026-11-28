@@ -69,18 +69,6 @@ struct NativeCheckedExit {
 			{.global = {access.index, access.slot}}};
 	}
 
-	NativeExitPlan operator()(const NativeTableAccess& access) const {
-		const NativeExitOperands operands{.table = {
-			.value = access.value, .receiver = access.receiver, .key = access.key,
-			.resultProof = access.resultTag, .sourcePc = 0u,
-		}};
-		switch (access.keyKind) {
-		case NativeTableKey::Field: return {NativeBlockExit::ReadField, operands};
-		case NativeTableKey::Value: return {NativeBlockExit::ReadIndex, operands};
-		case NativeTableKey::Integer: return {NativeBlockExit::ReadInteger, operands};
-		}
-		BMSX_UNREACHABLE();
-	}
 
 	NativeExitPlan operator()(const NativeMemoryAccess& access) const {
 		const NativeExitOperands operands{.memory = {access.displacement, access.slot, access.address, access.format, access.wordCount}};
@@ -188,7 +176,6 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 }
 
 void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
-	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
 		if (m_sideExits.capacity() == 0) m_sideExits.reserve(m_instructions.size());
@@ -216,21 +203,12 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			windowMove->prefixTop = state.registerTop;
 		if (memory && memory->format == MemoryAccessKind::F64LE)
 			state.cycles += F64_ACCESS_EXTRA_CYCLES;
-		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
-		if (table && table->mode == NativeTableMode::ReadMethod)
-			state.registerTop = std::max(state.registerTop, instruction.slots.writes.end());
 		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
 		if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
-			if (table) {
-				exit.tableSlotSeed = table->predictedSlot;
-				if (table->reusePeerWord) {
-					exit.operands.table.reusePeerWord = table->reusePeerWord;
-					exit.operands.table.sourcePc = block.sourcePc;
-				}
-			}
+
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
