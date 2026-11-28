@@ -42,9 +42,11 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const index = dynamic ? base + 5 : fixedIndex;
 	const key = dynamic ? origin.b : fixedKey;
 	if (dynamic) {
-		if (!keyTagInBase) emit(OpCode.MOV, word, key, ValueMoveKind.Tag);
-		reject(OpCode.EQ, 0, word, integer);
-		reject(OpCode.LE, 1, key, zero);
+		if (origin.literalKeyLane !== 'sequence') {
+			if (!keyTagInBase) emit(OpCode.MOV, word, key, ValueMoveKind.Tag);
+			reject(OpCode.EQ, 0, word, integer);
+			reject(OpCode.LE, 1, key, zero);
+		}
 		emit(OpCode.SUB, index, key, fixedKey);
 	}
 	if (!origin.freshReceiver) {

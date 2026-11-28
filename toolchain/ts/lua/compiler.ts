@@ -5408,6 +5408,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitMemoryLoad(element, MemoryAccessKind.U32LE, undefined, address, keyed ? 4 : 0);
 			this.emitABC(OpCode.LOADKR, element, element, 0);
 			this.emitABC(OpCode.SETT, receiver, key, element, RK_B | RK_C);
+			this.code[this.code.length - 1].literalKeyLane = keyed ? 'string' : 'sequence';
 			this.code[this.code.length - 1].freshReceiver = true;
 			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(keyed ? 8 : 4))), RK_B | RK_C);
 			if (keyed) this.emitABC(OpCode.LT, 1, address, control, RK_B | RK_C);

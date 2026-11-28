@@ -447,7 +447,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs);
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (stringProbe ? STRING_HOME_OVERWRITE_WORDS : 6));
-			const integerHit = instruction.op === OpCode.SETT
+			const integerHit = instruction.op === OpCode.SETT && instruction.literalKeyLane !== 'string'
 				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of stringMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
