@@ -981,12 +981,12 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	while first <= #fields and fields[first].key == nil and fields[first].value.kind == syntax.nil_literal_expression do
 		first = first + 1
 	end
-	-- A list prefix of integer, boolean and nil literals cannot resize its backing
+	-- A list prefix of numeric, boolean and nil literals cannot resize its backing
 	-- or introduce a GC edge. Fill the preallocated lanes directly.
 	local last, frontier = first - 1, 0
 	while last < #fields do
 		local field<const> = fields[last + 1]
-		if field.key ~= nil or (field.value.immediate_number == nil and field.value.kind ~= syntax.boolean_literal_expression
+		if field.key ~= nil or (not is_number_literal(field.value) and field.value.kind ~= syntax.boolean_literal_expression
 			and field.value.kind ~= syntax.nil_literal_expression) then break end
 		last = last + 1
 		if last == frontier + 1 and field.value.kind ~= syntax.nil_literal_expression then frontier = last end
@@ -1013,13 +1013,13 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 				bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, stride)
 				tag_index = index
 			end
-			local n<const> = literal.immediate_number
-			local tag<const> = n ~= nil and types.integer_tag or (literal.value and types.true_tag or types.false_tag)
+			local number<const> = is_number_literal(literal)
+			local tag<const> = number and blua32.tag(literal.constant_value) or (literal.value and types.true_tag or types.false_tag)
 			if tag ~= last_tag then
 				bytecode.emit_integer(instruction_words, kind, tag)
 				last_tag = tag
 			end
-			if n ~= nil and n ~= 0 then
+			if number and blua32.payload(literal.constant_value) ~= 0 then
 				-- The displacement is an unsigned byte measured in words.
 				-- Zero payloads need neither a store nor a base advance.
 				if index - word_base > 255 then
@@ -1027,7 +1027,11 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 					bytecode.emit_abc(instruction_words, isa.op_add, words, words, word)
 					word_base = index
 				end
-				bytecode.emit_integer(instruction_words, word, n)
+				if literal.immediate_number ~= nil then
+					bytecode.emit_integer(instruction_words, word, literal.immediate_number)
+				else
+					bytecode.emit_abc(instruction_words, isa.op_mov, word, constant_register(state, literal.constant_index), isa.move_payload)
+				end
 				bytecode.emit_displaced_word(instruction_words, isa.op_store_mem_d, word, words, (index - word_base) * 4)
 			end
 			bytecode.emit_abc(instruction_words, isa.op_store_mem, kind, tags, isa.memory_u8)
