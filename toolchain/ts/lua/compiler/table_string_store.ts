@@ -35,7 +35,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	};
 
 	const word = base, kind = base + 1, words = base + 2, capacity = base + 3;
-	const key = base + 4, home = base + 5, work = base + 6;
+	const key = base + 4, home = base + 5, work = base + 6, tagAddress = base + 7, remaining = base + 8;
 	const dynamic = origin.op === OpCode.SETT;
 	const keyOperand = dynamic ? origin.b : -1 - origin.b;
 	const keyValue = keyOperand < 0 ? key : keyOperand;
@@ -75,8 +75,11 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	if (!dynamic) emitPhysicalOperand(instructions, origin, key, keyOperand);
 	emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
 	emit(OpCode.SHR, home, key, shift3);
-	emit(OpCode.SUB, work, capacity, one);
-	emit(OpCode.BAND, home, home, work);
+	// The home mask is also the maximum number of successors. Keep it
+	// live instead of initializing another counter on the home-hit path.
+	emit(OpCode.SUB, remaining, capacity, one);
+	emit(OpCode.BAND, home, home, remaining);
+	const probe = instructions.length;
 	emit(OpCode.SHL, work, home, shift2);
 	emit(OpCode.ADD, work, words, work);
 	emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.Word);
@@ -84,16 +87,15 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	const payloadMismatch = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(payloadMismatch);
 
-	emit(OpCode.SHL, key, capacity, shift3); // Two payload word planes precede the tag planes.
-	emit(OpCode.ADD, key, words, key);
-	emit(OpCode.ADD, key, key, home);
-	emit(OpCode.LOAD_MEM, work, key, MemoryAccessKind.U8);
+	emit(OpCode.SHL, tagAddress, capacity, shift3); // Two payload word planes precede the tag planes.
+	emit(OpCode.ADD, tagAddress, words, tagAddress);
+	emit(OpCode.ADD, tagAddress, tagAddress, home);
+	emit(OpCode.LOAD_MEM, work, tagAddress, MemoryAccessKind.U8);
 	emit(OpCode.EQ, 0, work, string);
 	const tagMismatch = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(tagMismatch);
-	const matched = instructions.length;
-	emit(OpCode.ADD, key, key, capacity);
-	emit(OpCode.LOAD_MEM, work, key, MemoryAccessKind.U8);
+	emit(OpCode.ADD, tagAddress, tagAddress, capacity);
+	emit(OpCode.LOAD_MEM, work, tagAddress, MemoryAccessKind.U8);
 	reject(OpCode.EQ, 1, work, zero);
 	reject(OpCode.EQ, 1, work, dead); // Neither retained-key form is a live mapping.
 
@@ -103,49 +105,30 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.ADD, words, words, home);
 	emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 	emit(OpCode.EQ, 0, work, kind);
-	emit(OpCode.STORE_MEM, kind, key, MemoryAccessKind.U8);
+	emit(OpCode.STORE_MEM, kind, tagAddress, MemoryAccessKind.U8);
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
 	// A numeric key can have the requested String's payload. Both mismatches
 	// start from the same node; compare both lanes at every successor.
 	payloadMismatch.target = tagMismatch.target = instructions.length;
-	const links = base + 7, remaining = base + 8;
-	emit(OpCode.MUL, links, capacity, nodeBytes);
-	emit(OpCode.ADD, links, words, links);
-	emit(OpCode.MOV, remaining, capacity);
-	if (keyOperand < 0) emitPhysicalOperand(instructions, origin, kind, keyOperand);
-	emit(OpCode.MOV, kind, keyOperand < 0 ? kind : keyOperand, ValueMoveKind.Payload);
-	const advance = instructions.length;
-	emit(OpCode.SUB, remaining, remaining, one);
 	reject(OpCode.EQ, 1, remaining, zero);
+	emit(OpCode.SUB, remaining, remaining, one);
+	emit(OpCode.MUL, work, capacity, nodeBytes);
+	emit(OpCode.ADD, work, words, work);
 	emit(OpCode.LE, 0, capacity, byteLimit);
 	const wide = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(wide);
-	emit(OpCode.ADD, work, links, home);
+	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.U8);
 	reject(OpCode.LE, 1, byteLimit, home); // Signed byte sentinel.
-	const next = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(next);
+	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	wide.target = instructions.length;
-	emit(OpCode.SHL, work, home, shift2);
-	emit(OpCode.ADD, work, links, work);
+	emit(OpCode.SHL, home, home, shift2);
+	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
 	reject(OpCode.LT, 1, home, zero);
-	next.target = instructions.length;
-	emit(OpCode.SHL, key, capacity, shift3);
-	emit(OpCode.ADD, key, words, key);
-	emit(OpCode.ADD, key, key, home);
-	emit(OpCode.LOAD_MEM, work, key, MemoryAccessKind.U8);
-	emit(OpCode.EQ, 0, work, string);
-	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: advance });
-	emit(OpCode.SHL, work, home, shift2);
-	emit(OpCode.ADD, work, words, work);
-	emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.Word);
-	emit(OpCode.EQ, 0, work, kind);
-	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: advance });
-	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
-	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: matched });
+	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	if (otherKind) otherKind.target = instructions.length;
 	return hit;
 }

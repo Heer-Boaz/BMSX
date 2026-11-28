@@ -167,8 +167,9 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;
 	// ROM placement determines chain length. Each successor costs a word link
 	// and a payload load; the initial home needs no link load.
-	assert.ok(wide.tagLoads >= 2);
-	assert.equal(wide.keyLoads, 1 + 2 * (wide.tagLoads - 1));
+	assert.ok(wide.keyLoads >= 3);
+	assert.equal(wide.keyLoads % 2, 1);
+	assert.equal(wide.tagLoads, 2, 'only the matching String payload needs key and value tag reads');
 	assert.deepEqual([wide.calls, wide.words], [0, 1]);
 	assert.deepEqual([...observations.values()].filter(row => row !== wide).map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
 		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 2], ['HASH-LITERAL', 0, 1, 1, 2], ['ARRAY-LITERAL', 0, 1, 0, 1], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
