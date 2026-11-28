@@ -195,6 +195,24 @@ void entryAdmitsOnlyReachableSlots() {
 	require(stopped->exit == NativeBlockExit::ScalarBoundary && stopped->nextPc == firstPc
 		&& shortGrant.remainingCycles == 1 && admittedBank.get(9) == valueInteger(1)
 		&& admittedBank.get(0) == valueNil(), "a linked slot proof never admits an underfunded successor");
+	// Changing Top never creates slots. Only the successful width check
+	// permits this separate Continue link to enter an eight-slot successor.
+	decoded[0].op = static_cast<u8>(OpCode::MOV);
+	decoded[0].a = 8;
+	decoded[0].c = static_cast<u16>(ValueMoveKind::SetTopImmediate);
+	decoded[0].baseCycles = BASE_CYCLES[decoded[0].op];
+	auto topEntry = test::compileNative(rows.first(2), memory, cpu.stringPool());
+	blocks[0]->linkFrom(topEntry->terminal);
+	require(topEntry->terminal.link.admittedSlots == 8, "successful SetTopImmediate proves its extent for the linked successor");
+	for (const size_t capacity : {7u, 8u}) {
+		ValueSlots bank(capacity);
+		NativeBlockRunState state{.remainingCycles = 32, .physicalTop = 1};
+		const auto* stopped = topEntry->run(bank.view(), state);
+		if (capacity == 7) require(stopped != &blocks[1]->terminal && state.physicalTop == 1 && bank.get(0) == valueNil(),
+			"SetTopImmediate rejects an undersized window before publishing Top or entering the link");
+		else require(stopped == &blocks[1]->terminal && state.physicalTop == 8 && bank.get(0) == valueInteger(1),
+			"the checked top survives the linked successor");
+	}
 	ValueSlots wideBank(16);
 	NativeBlockRunState wideState{.remainingCycles = 32};
 	require(blocks[2]->run(wideBank.view(), wideState) == &blocks[2]->terminal && wideBank.get(15) == valueInteger(1)

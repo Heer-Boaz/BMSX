@@ -222,7 +222,6 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 		return;
 	}
 	if (move.kind == ValueMoveKind::SetBase || move.kind == ValueMoveKind::AddBase) {
-		m_admittedSlots = 0;
 		const bool relative = move.kind == ValueMoveKind::AddBase;
 		const int displacement = static_cast<i16>(move.b);
 		emitTop(move.prefixTop);
@@ -230,7 +229,11 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(state), basis);
 		if (relative)
 			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, displacement);
-		fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(state), width), *sideExit(row.slow), m_cache.state());
+		if (!relative || displacement < 0 || static_cast<u32>(displacement) > m_admittedSlots)
+			fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(state), width), *sideExit(row.slow), m_cache.state());
+		// On the successful edge, moving back k slots exposes k more slots;
+		// an absolute basis establishes no such relationship.
+		m_admittedSlots = relative ? static_cast<u32>(std::max(0, static_cast<int>(m_admittedSlots) - displacement)) : 0;
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), basis, SLJIT_R2, 0);
 		if (!relative) {
 			m_cache.publish();
@@ -249,8 +252,11 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 	}
 	if (move.kind == ValueMoveKind::SetTopImmediate) {
 		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_MEM1(state), basis, SLJIT_IMM, move.a);
-		fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(state), width),
-			*sideExit(row.slow), m_cache.state());
+		if (move.a > m_admittedSlots) {
+			fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(state), width),
+				*sideExit(row.slow), m_cache.state());
+			m_admittedSlots = move.a;
+		}
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), top, SLJIT_R1, 0);
 		return;
 	}

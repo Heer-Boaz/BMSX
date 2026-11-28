@@ -144,7 +144,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			if (completed && successor.admissionCycles != 0)
 				fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
 					NativeBlockAbi::budget, 0, SLJIT_IMM, successor.admissionCycles), replay, source);
-			if (edge == 0 && block.rebasedAdmissionSlots != 0) {
+			if (edge == 0 && block.rebasedAdmissionSlots > m_admittedSlots) {
 				sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state),
 					offsetof(NativeBlockRunState, registerBase), SLJIT_IMM, block.rebasedAdmissionSlots);
 				fault(sljit_emit_cmp(m_compiler, SLJIT_LESS | SLJIT_32, SLJIT_MEM1(NativeBlockAbi::state),
@@ -208,8 +208,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	auto* jump = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
 	auto* coldEntry = sljit_emit_label(m_compiler);
 	sljit_set_label(jump, coldEntry);
-	// A pure Continue link keeps the activation. A basis change invalidates
-	// its slot proof; the destination still checks every other entry condition.
+	// A pure Continue link keeps the activation. It carries the remaining
+	// proven extent at the outgoing basis; the destination still checks every other entry condition.
 	exit.link.admittedSlots = m_admittedSlots;
 	m_workspace.external.push_back({jump, coldEntry, &exit.link});
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
