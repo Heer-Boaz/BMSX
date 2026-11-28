@@ -14,14 +14,14 @@ export type TableStoreConstant = (value: number | string) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | 'fallthrough' | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number): Instruction | 'fallthrough' | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
-	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
+	if (!dynamic && (arrayKey === undefined || arrayKey < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
 	if (payloadAddress > MAX_EXT_REGISTER_A) return;
-	const slot = dynamic ? 0 : origin.b - 1;
+	const slot = arrayKey === undefined ? 0 : arrayKey - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, dynamic ? 1 : origin.b, GC_BLACK_HEADER_MASK, ValueTag.Integer].map(constant);
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer] = constants.map(index => -1 - index);
 	const miss: Instruction[] = [];

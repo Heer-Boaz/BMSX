@@ -147,12 +147,22 @@ local function verify_erase(n, expected_capacity, replacement)
 	t.__newindex = nil
 	return *cap == expected_capacity and method_present and before == n + 2 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
 end
-local literals = {[false]=1, [true]=2, [0]=3, [-7]=4}
+local literals = {[false]=1, [true]=2, [0]=3, [-7]=4, [1.5]=5}
+local pair = {9, 8}
+pair[2.0] = 12 -- SCALAR-HASH
+local seen = 0
+local pair_method = {__newindex = function(t, k, v) seen = blua32.tag(k) end}
+local pair_meta<const>: *word = blua32.payload(pair) + ${StockTableField.Metatable}
+*pair_meta = blua32.payload(pair_method)
+pair[3.0] = 12
+if seen ~= blua32.tag(3.0) or pair[2] ~= 12 then return false end
 literals[false] = 11 -- SCALAR-HASH
 literals[true] = nil -- SCALAR-HASH
 literals[0] = 33 -- SCALAR-HASH
-literals[-7] = 44 -- SCALAR-HASH
-if literals[false] ~= 11 or literals[true] ~= nil or literals[0] ~= 33 or literals[-7] ~= 44 then return false end
+literals[-7.0] = 44 -- SCALAR-HASH
+literals[-0.0] = 34 -- SCALAR-HASH
+literals[1.5] = nil -- SCALAR-HASH
+if literals[false] ~= 11 or literals[true] ~= nil or literals[0] ~= 34 or literals[-7] ~= 44 or literals[1.5] ~= nil then return false end
 local census_ok = verify_erase(90, 128) and verify_erase(150, 256)
 return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
 	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match, wide_result, census_ok
@@ -201,7 +211,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		scalarHashLine = line!;
 
-		if (scalarHashLines.has(scalarHashLine) && decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op === OpCode.STORE_MEM)
+		if (scalarHashLines.has(scalarHashLine) && [OpCode.STORE_MEM, OpCode.STORE_MEM_D].includes(decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op))
 			scalarHashStores.add(scalarHashLine);
 		active = observations.get(line!);
 		if (line === sparseLine && optLevel === 3) {

@@ -1,9 +1,10 @@
 import { COP0_CURRENT, COP0_EVENT_CYCLES, COP0_RAM_END, COP0_STATUS } from '../../../../machine/ts/spec/blua32/cop0';
-import { MAX_EXT_REGISTER_A, RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import {
 	OpCode, OPCODE_RK_OPERANDS, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
 } from '../../../../machine/ts/spec/blua32/opcode';
+import { numberConstantInteger } from '../number';
 import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../collections/strongly_connected_components';
 import { isJump, isSkipInstruction, rewriteBranchTargets, visitBranchTargets } from './control_flow';
 import type { Instruction } from './optimizer';
@@ -438,17 +439,22 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		} else if (operandBase !== undefined) {
 			const storeBase = operandBase;
 			const call = assignment!;
-			const hashProbe = instruction.op === OpCode.SETFIELD || instruction.op === OpCode.SETT;
 			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
 			const key = instruction.op === OpCode.SETFIELD ? body.constants[instruction.b]
 				: instruction.b < 0 ? body.constants[-1 - instruction.b] : undefined;
+			// Canonicalize only the inline probe. emitStoreKey below must
+			// still deliver the original Float to a selected __newindex.
+			const intKey = key && typeof key === 'object' && key.kind === 'float' ? numberConstantInteger(key) : null;
+			const arrayKey = instruction.op === OpCode.SETI ? instruction.b
+				: intKey !== null && intKey > 0 && intKey <= MAX_EXT_REGISTER_BC ? intKey : undefined;
+			const hashProbe = arrayKey === undefined;
 			const hashMisses: Instruction[] = [];
 			const hit = hashProbe
 				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key)
-				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs);
+				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey);
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (hashProbe ? HASH_OVERWRITE_WORDS : 6));
-			const integerHit = instruction.op === OpCode.SETT && instruction.literalKeyLane !== 'string'
+			const integerHit = instruction.op === OpCode.SETT && instruction.b >= 0 && instruction.literalKeyLane !== 'string'
 				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of hashMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);

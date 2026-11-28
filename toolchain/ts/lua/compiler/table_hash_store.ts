@@ -1,10 +1,10 @@
-import { ValueTag, valueBool, valueInteger, valueTag, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { type Value, ValueTag, valueBool, valueFloatBits, valueInteger, valueIsNaN, valueTag, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spec/blua32/image_format';
 import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
-import { hashCanonicalTableKey } from '../../firmware/stock_table_key';
+import { canonicalTableKey, hashCanonicalTableKey } from '../../firmware/stock_table_key';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
@@ -17,9 +17,15 @@ export const HASH_OVERWRITE_WORDS = 9;
 export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
 	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): Instruction | undefined {
 	if (origin.freshReceiver || base + HASH_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
-	const fixedWord = typeof fixedKey === 'boolean' ? valueBool(fixedKey)
-		: fixedKey && typeof fixedKey === 'object' && fixedKey.kind === 'integer' && (fixedKey.word | 0) <= 0 ? valueInteger(fixedKey.word) : undefined;
-	if (fixedKey !== undefined && fixedWord === undefined && typeof fixedKey !== 'string') return;
+	let fixedWord: Value | undefined;
+	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
+	else if (fixedKey !== undefined && typeof fixedKey !== 'string') {
+		if (fixedKey === null || fixedKey.kind === 'builtin') return;
+		fixedWord = fixedKey.kind === 'integer' ? valueInteger(fixedKey.word) : canonicalTableKey(valueFloatBits(fixedKey.word));
+		// NaN must reach the assignment fault/metamethod path. A positive
+		// canonical integer may live in the array and owns length accounting.
+		if (valueIsNaN(fixedWord) || (valueTag(fixedWord) === ValueTag.Integer && (valuePayload(fixedWord) | 0) > 0)) return;
+	}
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, fixedWord === undefined ? ValueTag.String : valueTag(fixedWord), 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
 	const mayErase = rhs === null || rhs === undefined;
