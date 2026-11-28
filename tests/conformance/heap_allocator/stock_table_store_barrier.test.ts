@@ -76,13 +76,15 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		'--mode', 'bios', '-respath', 'machine/bios/res', '--debug', '-O3', '--output-dir', directory,
 		'--store-dir', join(directory, 'store')], { encoding: 'utf8' });
 	const systemPath = join(directory, 'system', 'bmsx-bios.debug.rom'), system = readFileSync(systemPath);
-	await t.test('the complete stock firmware has no executable table-store opcodes', () => {
+	await t.test('the complete stock firmware contains no retired table opcodes', () => {
 		const layout = decodeBlua32RomImage(system, SYSTEM_ROM_BASE)!;
+		const retired = new Set([OpCode.GETI, OpCode.GETT, OpCode.GETFIELD, OpCode.SELF, OpCode.LEN, OpCode.ITERN,
+			OpCode.SETI, OpCode.SETT, OpCode.SETFIELD]);
 		for (const fn of layout.functions) {
 			for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 				const row = decodeBlua32InstructionAtPc(system, SYSTEM_ROM_BASE, pc);
-				if (row.op === OpCode.SETI || row.op === OpCode.SETT || row.op === OpCode.SETFIELD)
-					assert.fail(`stock firmware emitted a hardware table store at ${pc.toString(16)}`);
+				if (retired.has(row.op))
+					assert.fail(`stock firmware emitted retired opcode ${row.op} at ${pc.toString(16)}`);
 				pc = row.pc + INSTRUCTION_BYTES;
 			}
 		}
