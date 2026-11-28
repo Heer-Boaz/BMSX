@@ -4,8 +4,8 @@ import test from 'node:test';
 import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { encodeFixedValueCount, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
 import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
@@ -20,9 +20,10 @@ local chunk<const> = assert(load([=[
   local t = { 11, name = 22, [3] = 33 }
   t.name = 9
   t[4] = 5
-  return t.name, t[4], t[1], t[3]
+  return t
 ]=]))
-return chunk, chunk()
+local t = chunk()
+return chunk, t.name, t[4], t[1], t[3]
 `);
 
 test('load emits ordinary firmware table stores for constructor fields and assignment', () => {
@@ -41,10 +42,11 @@ test('load emits ordinary firmware table stores for constructor fields and assig
 		instructions.push(insn);
 		pc = insn.pc + INSTRUCTION_BYTES;
 	}
-	assert.equal(instructions.filter(({ op, c }) => op === OpCode.JREG && c === RegisterJumpMode.Link).length, 6);
-	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 3,
-		'only the three unpublished constructor fields supply the no-metatable assignment hint');
-	assert.equal(instructions.filter(({ op }) => op === OpCode.CALL).length, 2, 'only assignments with a possible metamethod have a callable branch');
+	assert.ok(!instructions.some(({ op }) => op === OpCode.BAND),
+		'a literal numeric RHS cannot create a GC edge; no receiver-color mask in this chunk');
+	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 2,
+		'only the two non-prefix constructor fields supply the no-metatable assignment hint');
+	assert.equal(instructions.filter(({ op, b, c }) => op === OpCode.CALL && b === encodeFixedValueCount(3) && c === encodeFixedValueCount(0)).length, 2, 'only assignments can invoke __newindex');
 	assert.ok(!instructions.some(({ op }) => op === OpCode.SETT || op === OpCode.SETI || op === OpCode.SETFIELD || op === OpCode.SVC));
 });
 

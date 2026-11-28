@@ -10,7 +10,7 @@ local branch_if<const> = function(code, misses, op, expected, a, b)
 	misses[#misses + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
-return function(code, receiver, key, value, scratch, fixed_index)
+return function(code, receiver, key, value, scratch, fixed_index, scalar_value)
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
 	local misses<const> = {}
@@ -25,15 +25,17 @@ return function(code, receiver, key, value, scratch, fixed_index)
 		branch_if(code, misses, isa.op_le, 1, key, tmp)
 	end
 	bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag)
-	bytecode.emit_integer(code, tmp, types.float_tag)
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
-	bytecode.emit_abc(code, isa.op_lt, 0, tmp, kind)
-	local scalar<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	bytecode.emit_displaced_word(code, isa.op_load_mem_d, index, record, offsetof(table_creation_header.kind))
-	bytecode.emit_integer(code, tmp, black_header_mask)
-	bytecode.emit_abc(code, isa.op_band, index, index, tmp)
-	branch_if(code, misses, isa.op_eq, 1, index, tmp)
-	bytecode.patch_branch(code, scalar, #code - scalar)
+	if not scalar_value then
+		bytecode.emit_integer(code, tmp, types.float_tag)
+		bytecode.emit_abc(code, isa.op_lt, 0, tmp, kind)
+		local scalar<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		bytecode.emit_displaced_word(code, isa.op_load_mem_d, index, record, offsetof(table_creation_header.kind))
+		bytecode.emit_integer(code, tmp, black_header_mask)
+		bytecode.emit_abc(code, isa.op_band, index, index, tmp)
+		branch_if(code, misses, isa.op_eq, 1, index, tmp)
+		bytecode.patch_branch(code, scalar, #code - scalar)
+	end
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.metatable))
 	-- A null RAM pointer is integer zero, not a false Lua value.
 	bytecode.emit_integer(code, index, 0)
