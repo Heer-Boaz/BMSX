@@ -610,19 +610,22 @@ DecodedInstructionPage& CPU::decodedPageForFrame(CallFrame& frame, Blua32Executi
 }
 
 
+// A zero width requires an architectural fetch (including any WIDE body fault).
+static inline u32 backedSkipWidth(const DecodedInstructionPage& page, u32 offset) {
+	if (!(page.refreshState[offset] & DECODED_REFRESH_DECODE)) return page.words[offset].width;
+	if (!page.mapping.readBytes) return 0;
+	const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
+	if (instructionOpcode(head) != static_cast<u8>(OpCode::WIDE)) return 1;
+	return offset + 1u < DECODED_PAGE_WORDS ? 2u : 0u;
+}
+
 void CPU::skipNextInstruction(CallFrame& frame) {
 	const u32 pc = frame.readControl(FrameField::Pc);
 	auto& image = *instructionImageForFrame(frame, pc);
 	DecodedInstructionPage& page = decodedPageForFrame(frame, image, pc);
 	const u32 offset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-	u32 width;
-	if ((page.refreshState[offset] & DECODED_REFRESH_DECODE) == 0u) {
-		width = page.words[offset].width;
-	} else if (page.mapping.readBytes && offset + 1u < DECODED_PAGE_WORDS) {
-		// Both possible words are backed. A skip needs the length, not decoded operands.
-		const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
-		width = instructionOpcode(head) == static_cast<u8>(OpCode::WIDE) ? 2u : 1u;
-	} else {
+	u32 width = backedSkipWidth(page, offset);
+	if (!width) {
 		// Preserve mapped fetch effects and cross-page WIDE body faults.
 		if (!decodeInstruction(frame, image, page, offset, pc, false)) return;
 		width = page.words[offset].width;
@@ -1694,8 +1697,8 @@ dispatch_admit_word:
 	if constexpr (!Instrumented) { \
 		if (canReuseFrame && (nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) { \
 			const u32 skipped = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES; \
-			if (!(decodedPage->refreshState[skipped] & DECODED_REFRESH_DECODE)) { \
-				nextPc += decodedPage->words[skipped].width * INSTRUCTION_BYTES; \
+			if (const u32 width = backedSkipWidth(*decodedPage, skipped)) { \
+				nextPc += width * INSTRUCTION_BYTES; \
 				DISPATCH_NEXT(); \
 			} \
 		} \
