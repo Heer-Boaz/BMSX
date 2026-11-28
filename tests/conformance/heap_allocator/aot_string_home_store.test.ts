@@ -148,6 +148,12 @@ local function verify_erase(n, expected_capacity, replacement)
 	return *cap == expected_capacity and method_present and before == n + 2 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
 end
 local literals = {[false]=1, [true]=2, [0]=3, [-7]=4, [1.5]=5}
+local dynamic_keys = {false, true, 0, -7}
+for i = 1, 4 do
+	local k = dynamic_keys[i]
+	literals[k] = i -- SCALAR-HASH
+	if literals[k] ~= i then return false end
+end
 local pair = {9, 8}
 pair[2.0] = 12 -- SCALAR-HASH
 local seen = 0

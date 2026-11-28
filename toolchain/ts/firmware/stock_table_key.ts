@@ -11,14 +11,16 @@ export function canonicalTableKey(value: Value): Value {
 	return value;
 }
 export function tableKeysEqual(left: Value, right: Value): boolean { return canonicalTableKey(left) === canonicalTableKey(right); }
+export const STOCK_KEY_HASH_LEFT = 14, STOCK_KEY_HASH_RIGHT = 18, STOCK_KEY_HASH_FOLD = 13;
+export const STOCK_KEY_HASH_MULTIPLIER = 0x85ebca6b;
 // A table operation normalizes its key before selecting the array or hash.
 export function hashCanonicalTableKey(value: Value): number {
 	switch (valueTag(value)) {
 		case ValueTag.Integer: case ValueTag.Float:
 		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: case ValueTag.CodeFunction: {
 			let bits = valuePayload(value);
-			bits = Math.imul(bits ^ ((bits << 14) | (bits >>> 18)), 0x85ebca6b) >>> 0;
-			return (bits ^ (bits >>> 13)) >>> 0;
+			bits = Math.imul(bits ^ ((bits << STOCK_KEY_HASH_LEFT) | (bits >>> STOCK_KEY_HASH_RIGHT)), STOCK_KEY_HASH_MULTIPLIER) >>> 0;
+			return (bits ^ (bits >>> STOCK_KEY_HASH_FOLD)) >>> 0;
 		}
 		case ValueTag.Nil: return 0x27d4eb2d;
 		case ValueTag.False: return 0x85ebca6b;

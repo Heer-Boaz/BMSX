@@ -4,19 +4,21 @@ import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../.
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
-import { canonicalTableKey, hashCanonicalTableKey } from '../../firmware/stock_table_key';
+import { canonicalTableKey, hashCanonicalTableKey, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_MULTIPLIER, STOCK_KEY_HASH_RIGHT } from '../../firmware/stock_table_key';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
-export const HASH_OVERWRITE_WORDS = 9;
+export function hashOverwriteWords(origin: Instruction): number {
+	return origin.op === OpCode.SETT && origin.b >= 0 && origin.literalKeyLane === undefined ? 10 : 9;
+}
 
 // The home hit falls straight through. Follow collision links in guest code
 // out of line. Deletion retains the scalar or String key and links but retires a live entry.
 export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
 	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): Instruction | undefined {
-	if (origin.freshReceiver || base + HASH_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
+	if (origin.freshReceiver || base + hashOverwriteWords(origin) - 1 > MAX_EXT_REGISTER_A) return;
 	let fixedWord: Value | undefined;
 	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
 	else if (fixedKey !== undefined && typeof fixedKey !== 'string') {
@@ -33,6 +35,11 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const homeHash = fixedWord === undefined ? undefined : constant(hashCanonicalTableKey(fixedWord) | 0);
 	const payload = fixedWord === undefined ? undefined : constant(valuePayload(fixedWord) | 0);
 	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
+	const polymorphic = hashOverwriteWords(origin) === 10;
+	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
+		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0].map(constant) : [];
+	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
+	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
@@ -62,6 +69,14 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		otherKind = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(otherKind);
 	}
+	if (homeHash === undefined) {
+		if (!dynamic) emitPhysicalOperand(instructions, origin, key, keyOperand);
+		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
+		emit(OpCode.SHR, home, key, shift3);
+	}
+	const expectedTag = polymorphic ? base + 9 : keyTag;
+	if (polymorphic) emit(OpCode.MOV, expectedTag, word);
+	const receiverCheck = instructions.length;
 	emit(OpCode.MOV, word, origin.a, ValueMoveKind.Tag);
 	reject(OpCode.EQ, 0, word, table);
 	const value = origin.c >= 0 ? origin.c : word;
@@ -85,14 +100,6 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	reject(OpCode.EQ, 1, capacity, zero, absent);
 	field(words, words, StockTableField.HashStorage);
 
-	// This LOADK receives the bound String identity, independent of where
-	// the literal's bytes first lived or where the linker placed its copy.
-	if (homeHash === undefined) {
-		if (!dynamic) emitPhysicalOperand(instructions, origin, key, keyOperand);
-		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
-		emit(OpCode.SHR, home, key, shift3);
-	}
-
 	// The home mask is also the maximum number of successors. Keep it
 	// live instead of initializing another counter on the home-hit path.
 	emit(OpCode.SUB, remaining, capacity, one);
@@ -109,7 +116,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	emit(OpCode.ADD, tagAddress, words, tagAddress);
 	emit(OpCode.ADD, tagAddress, tagAddress, home);
 	emit(OpCode.LOAD_MEM, work, tagAddress, MemoryAccessKind.U8);
-	emit(OpCode.EQ, 0, work, keyTag);
+	emit(OpCode.EQ, 0, work, expectedTag);
 	const tagMismatch = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(tagMismatch);
 	emit(OpCode.ADD, tagAddress, tagAddress, capacity);
@@ -158,10 +165,15 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
 	}
 	if (mayErase && (dynamic || fixedKey === '__newindex')) {
-		let ordinaryKey: Instruction | undefined;
+		let ordinaryKey: Instruction | undefined, notString: Instruction | undefined;
 		if (dynamic) {
 			// The canonical name is bound by the same image loader as every
 			// other String literal. Compare its identity, not its bytes.
+			if (polymorphic) {
+				emit(OpCode.EQ, 0, expectedTag, keyTag);
+				notString = controlInstruction(origin, OpCode.JMP, 0, 0);
+				instructions.push(notString);
+			}
 			emitPhysicalOperand(instructions, origin, work, -1 - constant('__newindex'));
 			emit(OpCode.MOV, work, work, ValueMoveKind.Payload);
 			emit(OpCode.EQ, 0, key, work);
@@ -172,6 +184,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.K1, word, 0);
 		emit(OpCode.ADD, words, words, absentOffset);
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.U8);
+		if (notString) notString.target = instructions.length;
 		if (ordinaryKey) ordinaryKey.target = instructions.length;
 	}
 	if (rhs === null) {
@@ -207,6 +220,35 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		reject(OpCode.EQ, 0, work, zero);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	}
-	if (otherKind) otherKind.target = instructions.length;
+	if (otherKind && polymorphic) {
+		otherKind.target = instructions.length;
+		emit(OpCode.MOV, expectedTag, word);
+		// Nonpositive integers are hash-only and do not participate in the length frontier.
+		emit(OpCode.EQ, 0, word, integer);
+		const notInteger = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(notInteger);
+		const array = controlInstruction(origin, OpCode.JMP, 0, 0);
+		emit(OpCode.LT, 1, zero, keyValue);
+		instructions.push(array);
+		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
+		emit(OpCode.SHL, work, key, leftShift);
+		emit(OpCode.SHR, home, key, rightShift);
+		emit(OpCode.BOR, home, home, work);
+		emit(OpCode.BXOR, home, home, key);
+		emit(OpCode.MUL, home, home, multiplier);
+		emit(OpCode.SHR, work, home, foldShift);
+		emit(OpCode.BXOR, home, home, work);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
+		notInteger.target = instructions.length;
+		reject(OpCode.LT, 1, word, one);
+		reject(OpCode.LT, 1, shift2, word);
+		emit(OpCode.K0, key, 0);
+		emitPhysicalOperand(instructions, origin, home, falseHash);
+		emit(OpCode.EQ, 1, word, shift2);
+		// Predicate a single RK operation even when home needs a wide register.
+		emit(OpCode.BOR, home, trueHash, zero);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
+		array.target = instructions.length;
+	} else if (otherKind) otherKind.target = instructions.length;
 	return hit;
 }

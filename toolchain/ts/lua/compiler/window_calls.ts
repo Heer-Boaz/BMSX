@@ -14,7 +14,7 @@ import type { ProgramCodeFunctionTarget } from './program_object';
 import { MAX_ABX_REGISTER_A } from './wide_integer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 import { emitArraySlotStore, type TableStoreConstant } from './table_array_store';
-import { emitHashOverwrite, HASH_OVERWRITE_WORDS } from './table_hash_store';
+import { emitHashOverwrite, hashOverwriteWords } from './table_hash_store';
 import { createWindowCallTargetProof } from './window_call_targets';
 import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } from './window_varargs';
 import { windowOperandFrontiers } from './window_operands';
@@ -453,7 +453,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key)
 				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey);
 			if (hit !== undefined)
-				maxStack = Math.max(maxStack, storeBase + (hashProbe ? HASH_OVERWRITE_WORDS : 6));
+				maxStack = Math.max(maxStack, storeBase + (hashProbe ? hashOverwriteWords(instruction) : 6));
 			const integerHit = instruction.op === OpCode.SETT && instruction.b >= 0 && instruction.literalKeyLane !== 'string'
 				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of hashMisses) miss.target = instructions.length;
