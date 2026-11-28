@@ -147,7 +147,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const eraseLine = lines.findIndex(line => line.endsWith('-- DYNAMIC-ERASE')) + 1;
 	let dynamicEraseStores = 0;
 	const arrayTagSources = new Set<number>();
-	const arrayPayloadSources: number[] = [];
+	const arrayPayloadSources: number[] = [], fixedArrayPayloadSources: number[] = [];
 	let active: ReturnType<typeof observations.get>;
 	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
 	runtime.boot();
@@ -168,7 +168,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
-			if (active.role === 'ARRAY' && row.op === OpCode.MOV && row.c === ValueMoveKind.Payload) arrayPayloadSources.push(row.b);
+			if (row.op === OpCode.MOV && row.c === ValueMoveKind.Payload) {
+				if (active.role === 'ARRAY') arrayPayloadSources.push(row.b);
+				if (active.role === 'ARRAY-LITERAL') fixedArrayPayloadSources.push(row.b);
+			}
 			if (active.role === 'ARRAY' && row.op === OpCode.MOV && row.c === ValueMoveKind.Tag) {
 				assert.ok(!arrayTagSources.has(row.b), 'dynamic array assignment does not classify the same register twice');
 				arrayTagSources.add(row.b);
@@ -199,6 +202,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
 	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
 	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
+	assert.equal(fixedArrayPayloadSources.length, 2, 'fixed-index overwrite retains its receiver for the length frontier too');
+	assert.notEqual(fixedArrayPayloadSources[0], fixedArrayPayloadSources[1]);
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;
 	// ROM placement determines chain length. Each successor costs a word link
 	// and a payload load; the initial home needs no link load.

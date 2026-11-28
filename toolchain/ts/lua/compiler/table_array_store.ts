@@ -1,5 +1,5 @@
 import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_EXT_REGISTER_A, MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, StockTableField } from '../../firmware/stock_object_layout';
@@ -17,6 +17,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
+	const payloadAddress = base + (dynamic ? 6 : 5);
+	if (payloadAddress > MAX_EXT_REGISTER_A) return;
 	const slot = dynamic ? 0 : origin.b - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, dynamic ? 1 : origin.b, GC_BLACK_HEADER_MASK, ValueTag.Integer].map(constant);
@@ -72,9 +74,6 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	}
 	field(tags, record, StockTableField.ArrayCapacity);
 	reject(OpCode.LE, 1, tags, index);
-	// The dynamic index already reserves a seventh scratch lane. Use it
-	// for the payload address, retaining the header for the frontier write.
-	const payloadAddress = dynamic ? base + 6 : record;
 	field(payloadAddress, record, StockTableField.ArrayStorage);
 	emit(OpCode.SHL, tags, tags, shift);
 	emit(OpCode.ADD, tags, tags, payloadAddress);
@@ -89,14 +88,13 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		emit(OpCode.LOAD_MEM, hint, tags, MemoryAccessKind.U8);
 	}
 	emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
-	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, record, record, fixedByteIndex);
+	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, payloadAddress, payloadAddress, fixedByteIndex);
 	if (displaced) {
-		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, record, MemoryAccessKind.Word), disp: slot });
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, payloadAddress, MemoryAccessKind.Word), disp: slot });
 	} else emit(OpCode.STORE_MEM, word, payloadAddress, MemoryAccessKind.Word);
 	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
 	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.
-	if (!dynamic) emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	field(hint, record, StockTableField.LengthHint);
 	const emitFrontier = (previous: number, next: number) => {
 		if (dynamic) {
