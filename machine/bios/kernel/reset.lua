@@ -59,9 +59,6 @@ if diagnostics.initialize_diagnostics(management, image.constants) ~= 0 then sto
 local thread_offset<const> = thread.create_thread(management, 0)
 if thread_offset == 0 then stop_reset() end
 local address<const> = ram_base + thread_offset
-cop0.table_lookup_key = head.index
-cop0.table_assign_key = head.new_index
-cop0.table_length_key = head.length
 cop0.ram_end = ram_base + floor
 heap.publish_system_directory(management, image.buckets, image.bucket_count)
 if image_bind.bind_initial_image(management, header, ordinary_bank, system_bank, *system_fit, *cart0_fit, address) ~= 0 then stop_reset() end

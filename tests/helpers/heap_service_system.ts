@@ -12,7 +12,7 @@ import type { Blua32ExecutionBoot, ExecutionAddressSpace } from '../../machine/t
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { Thread } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField, ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
-import { COP0_TABLE_LOOKUP_KEY, COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LENGTH_KEY, LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { FIRMWARE_IMAGE_BACKING_BYTES_OFFSET, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, GC_DIAGNOSTIC_FAULTS_OFFSET, firmwareImageBackingOffset } from './firmware_heap_layout';
 import { registerReferenceGlobalName } from './global_bank_reference';
 import { EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, executionImageBindingOffset } from '../../machine/ts/spec/blua32/execution_domain';
@@ -129,9 +129,6 @@ export function admitTestHeapServiceCpu(cpu: CPU, executionAddressSpace: Executi
 	// These are the native reference's original permanent roots, in allocation order.
 	const index = stringPool.intern('__index'), newIndex = stringPool.intern('__newindex');
 	const length = stringPool.intern('__len'), mode = stringPool.intern('__mode');
-	cpu['cop0Words'][COP0_TABLE_LOOKUP_KEY] = index;
-	cpu['cop0Words'][COP0_TABLE_ASSIGN_KEY] = newIndex;
-	cpu['cop0Words'][COP0_TABLE_LENGTH_KEY] = length;
 	const error = stringPool.intern('error in error handling');
 	const remark = management + GC_DIAGNOSTIC_OFFSET, faults = management + GC_DIAGNOSTIC_FAULTS_OFFSET;
 	memory.writeRamRecordWord(remark + GcDiagnosticField.Mode, mode);

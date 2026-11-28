@@ -117,7 +117,7 @@ export class GcHeap {
 		this.controlOffset = management + HEAP_GC_CONTROL_OFFSET;
 		this.diagnosticOffset = management + GC_DIAGNOSTIC_OFFSET;
 		this.threads = new ThreadRecords(memory, arena, budget);
-		this.tables = new TableRecords(this, cpu['cop0Words']);
+		this.tables = new TableRecords(this);
 	}
 	public diagnosticWord(field: GcDiagnosticField): number {
 		return this.memory.readRamRecordWord(this.diagnosticOffset + field);

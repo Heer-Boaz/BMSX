@@ -5,7 +5,7 @@ import { TableRecords as PhysicalTableRecords } from '../../../toolchain/ts/firm
 import { RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { ceilLog2, nextPowerOfTwo } from '../../../machine/ts/machine/common/numeric';
-import { COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LOOKUP_KEY, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../../machine/ts/spec/blua32/cop0';
 import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
 import { LuaAllocationRecovery } from './lua_heap';
 import { GcDiagnosticField, gcPacedPhase, type GcHeap } from './gc_heap';
@@ -35,8 +35,7 @@ export class TableRecords extends PhysicalTableRecords {
 	private readonly directDensity = new ArrayDensity();
 	private readonly resizePlan = { array: 0, hash: 0, keepHash: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
-	public constructor(protected readonly heap: GcHeap, private readonly cop0: Uint32Array) { super(heap.memory); }
-	protected override get lookupKey(): number { return this.cop0[COP0_TABLE_LOOKUP_KEY]; }
+	public constructor(protected readonly heap: GcHeap) { super(heap.memory); }
 	protected adjustIntegerBand(words: number, hash: number, tag: ValueTag, word: number, delta: number): void {
 		if (hash < TableRecords.HASH_BAND_CAPACITY || tag !== ValueTag.Integer || (word | 0) <= 0) return;
 		const bin = 32 - Math.clz32(word - 1);
@@ -64,7 +63,7 @@ export class TableRecords extends PhysicalTableRecords {
 		const words = this.arrayAddress(record), tags = words + array * 4;
 		if (this.memory.readRamRecordByte(tags + slot) === ValueTag.Nil) {
 			const meta = this.newIndexMetatable(record);
-			if (meta !== 0 && !isNil(this.getStringKey(meta, this.cop0[COP0_TABLE_ASSIGN_KEY]))) return false;
+			if (meta !== 0 && !isNil(this.getStringKey(meta, this.heap.diagnosticWord(GcDiagnosticField.NewIndex)))) return false;
 		}
 		this.writeSlot(words, tags, slot, tag, word);
 		this.updateLengthHint(record, slot, tag !== ValueTag.Nil);
@@ -105,7 +104,7 @@ export class TableRecords extends PhysicalTableRecords {
 						}
 					}
 				}
-				if (!own) next = this.getStringKey(meta, this.cop0[COP0_TABLE_ASSIGN_KEY]);
+				if (!own) next = this.getStringKey(meta, this.heap.diagnosticWord(GcDiagnosticField.NewIndex));
 			}
 			const tag = valueTag(next);
 			if (tag === ValueTag.Table) {
