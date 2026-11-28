@@ -1,3 +1,4 @@
+import { canonicalTableKey, hashCanonicalTableKey } from '../../toolchain/ts/firmware/stock_table_key';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
@@ -148,7 +149,7 @@ test('tombstone-driven rebuild returns only retired capacity and preserves live 
 	const tables = nativeHeapReference(cpu).gc.tables, keys = new Int32Array(16);
 	let assigned = 0, collision = 0;
 	for (let id = -1; assigned !== keys.length || collision === 0; --id) {
-		const home = v.hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
+		const home = hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
 		if (keys[home] === 0) { keys[home] = id; ++assigned; }
 		else if (home === 0) collision = id;
 	}
@@ -190,12 +191,12 @@ test('hash deletion and replay retain backing while a hash slot can be reused', 
 	const tables = nativeHeapReference(cpu).gc.tables, keys = new Int32Array(4);
 	let assigned = 0;
 	for (let id = -1; assigned !== keys.length; --id) {
-		const home = v.hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
+		const home = hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
 		if (keys[home] === 0) { keys[home] = id; ++assigned; }
 	}
 	const table = createReferenceTable(cpu);
 	for (const key of keys) tables.setInteger(table, key, v.valueInteger(13));
-	const backing = tables.hashAddress(table), home = v.hashCanonicalTableKey(v.valueInteger(1)) & (keys.length - 1);
+	const backing = tables.hashAddress(table), home = hashCanonicalTableKey(v.valueInteger(1)) & (keys.length - 1);
 	tables.setInteger(table, keys[home], v.valueNil());
 	tables.setInteger(table, keys[(home + 1) & (keys.length - 1)], v.valueNil());
 	const used = nativeHeapReference(cpu).luaHeap.usedBytes(), saved = cpu.memory.captureSaveState();
@@ -347,13 +348,13 @@ test('Table mutation streams preserve raw words through collisions, growth and d
 	for (let i = 0; i < 20000; ++i) {
 		const key = keys[next() % keys.length], word = next();
 		const value = (word & 7) === 0 ? v.valueNil() : (word & 1) === 0 ? v.valueInteger(word | 0) : v.valueFloatBits(word);
-		nativeHeapReference(cpu).gc.tables.set(table, key, value); const canonical = v.canonicalTableKey(key);
+		nativeHeapReference(cpu).gc.tables.set(table, key, value); const canonical = canonicalTableKey(key);
 		if (v.isNil(value)) oracle.delete(canonical); else oracle.set(canonical, value);
 		assert.equal(nativeHeapReference(cpu).gc.tables.get(table, key), value);
 		if ((i & 255) === 0) {
 			const observed = new Map<v.Value, v.Value>(); nativeHeapReference(cpu).gc.tables.forEachStoredEntry(table, (k, val) => observed.set(k, val));
 			assert.deepEqual(observed, oracle);
-			for (const k of keys) assert.equal(nativeHeapReference(cpu).gc.tables.get(table, k), oracle.get(v.canonicalTableKey(k)) ?? v.valueNil());
+			for (const k of keys) assert.equal(nativeHeapReference(cpu).gc.tables.get(table, k), oracle.get(canonicalTableKey(k)) ?? v.valueNil());
 		}
 	}
 });

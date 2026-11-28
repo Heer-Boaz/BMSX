@@ -1,3 +1,4 @@
+#include "table_key_reference.h"
 #include "global_bank_reference.h"
 #include "gc_heap_reference.h"
 #include "machine/cpu/cpu.h"

@@ -1,3 +1,4 @@
+#include "support/table_key_reference.h"
 #include <unordered_set>
 #include "support/string_pool_reference.h"
 #include "machine/cpu/jit/runtime/block.h"

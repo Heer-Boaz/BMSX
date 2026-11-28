@@ -10,8 +10,9 @@ import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
 import { LuaAllocationRecovery } from './lua_heap';
 import { GcDiagnosticField, gcPacedPhase, type GcHeap } from './gc_heap';
 import type { StringId } from './string_pool';
+import { canonicalTableKey, hashCanonicalTableKey } from '../../../toolchain/ts/firmware/stock_table_key';
 import {
-	ValueTag, asInteger, canonicalTableKey, isNil, hashCanonicalTableKey, valueFromTag, valueInteger,
+	ValueTag, asInteger, isNil, valueFromTag, valueInteger,
 	valueIsNaN, valueNil, valuePayload, valueString, valueTable, valueTag, valueTagIsStorageReference, type Value,
 } from '../../../machine/ts/machine/cpu/value';
 

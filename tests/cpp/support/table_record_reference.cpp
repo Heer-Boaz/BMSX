@@ -1,3 +1,4 @@
+#include "table_key_reference.h"
 #include "table_record_reference.h"
 
 #include <algorithm>

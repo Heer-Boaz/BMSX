@@ -1,3 +1,4 @@
+#include "support/table_key_reference.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/builtin_values.h"
 #include "machine/cpu/cpu.h"
@@ -74,7 +75,7 @@ void storageAndFrames() {
 	// register view still belongs to the thread, not to the control record.
 	const FrameEntryControl entry{0x12345000u, 0x12345040u, 0x12340020u, FRAME_BANK_CART,
 		3, 2, CallResultPlacement::single(7), 4, 0x98765430u, 2, 8};
-	const std::array<u32, 14> expected{entry.function, entry.callSite, 0, UINT32_MAX,
+	const std::array<u32, 14> expected{entry.function, entry.callSite, 0, 0,
 		FRAME_BANK_CART | FRAME_EXTEND_RESULT_TOP, entry.pc, 3, 2, 7, entry.result.countWord(), 4,
 		entry.closure, 2, 8};
 	for (const u32 offset : {MAIN_RAM_SIZE - FRAME_CONTROL_BYTES, MAIN_RAM_SIZE - 12u}) {

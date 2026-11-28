@@ -1,3 +1,4 @@
+#include "support/table_key_reference.h"
 #include "support/firmware_heap_layout.h"
 #include "common/endian.h"
 #include "support/string_pool_reference.h"

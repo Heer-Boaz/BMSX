@@ -1,5 +1,6 @@
 import type { StringId } from '../../../machine/ts/machine/cpu/string_pool';
-import { hashCanonicalTableKey, valueFromTag, valueInteger, valueNil, type Value, type ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { hashCanonicalTableKey } from './stock_table_key';
+import { valueFromTag, valueInteger, valueNil, type Value, type ValueTag } from '../../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../../machine/ts/spec/blua32/execution_domain';
 import { CPU_FIXED_STACK_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';

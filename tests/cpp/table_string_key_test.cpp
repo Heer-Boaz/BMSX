@@ -1,3 +1,4 @@
+#include "support/table_key_reference.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"

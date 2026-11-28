@@ -4,8 +4,9 @@ import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../../machine/ts/spec/blua
 import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import type { StringId } from '../../../machine/ts/machine/cpu/string_pool';
+import { canonicalTableKey, hashCanonicalTableKey } from './stock_table_key';
 import {
-	ValueTag, asInteger, canonicalTableKey, isNil, hashCanonicalTableKey, valueFromTag, valueInteger,
+	ValueTag, asInteger, isNil, valueFromTag, valueInteger,
 	valueIsNaN, valueNil, valuePayload, valueString, valueTag, type Value,
 } from '../../../machine/ts/machine/cpu/value';
 import type { ValueWriteTarget } from '../../../machine/ts/machine/cpu/value_slots';

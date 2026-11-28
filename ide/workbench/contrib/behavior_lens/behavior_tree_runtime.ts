@@ -1,5 +1,6 @@
 import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
-import { asInteger, canonicalTableKey, isNil, valueInteger, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { canonicalTableKey } from '../../../../toolchain/ts/firmware/stock_table_key';
+import { asInteger, isNil, valueInteger, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
