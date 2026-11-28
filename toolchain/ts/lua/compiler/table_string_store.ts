@@ -98,11 +98,8 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.SHL, home, home, shift2);
 	emit(OpCode.ADD, words, words, home);
 	emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
-	emit(OpCode.EQ, 1, work, kind);
-	const sameKind = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(sameKind);
+	emit(OpCode.EQ, 0, work, kind);
 	emit(OpCode.STORE_MEM, kind, key, MemoryAccessKind.U8);
-	sameKind.target = instructions.length;
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);

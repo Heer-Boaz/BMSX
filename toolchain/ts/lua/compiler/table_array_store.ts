@@ -90,15 +90,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (displaced) {
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, record, MemoryAccessKind.Word), disp: slot });
 	} else emit(OpCode.STORE_MEM, word, record, MemoryAccessKind.Word);
-	if (origin.freshReceiver) {
-		emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
-	} else {
-		emit(OpCode.EQ, 1, hint, kind);
-		const unchanged = controlInstruction(origin, OpCode.JMP, 0, 0);
-		instructions.push(unchanged);
-		emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
-		unchanged.target = instructions.length;
-	}
+	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
+	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	field(hint, record, StockTableField.LengthHint);

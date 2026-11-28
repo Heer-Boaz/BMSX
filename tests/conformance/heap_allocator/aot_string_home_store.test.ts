@@ -126,7 +126,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 			if (row.op === OpCode.LE) ++active.comparisonsLE;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
-			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word) ++active.words;
+			if ((row.op === OpCode.STORE_MEM || row.op === OpCode.STORE_MEM_D) && row.c === MemoryAccessKind.Word) ++active.words;
 			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.U8) ++active.tagWrites;
 		}
 		return false;
@@ -146,7 +146,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true)]);
 	assert.deepEqual([...observations.values()].map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
-		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 1, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['HASH-LITERAL', 0, 1, 1, 3], ['ARRAY-LITERAL', 0, 1, 0, 2], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
+		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['HASH-LITERAL', 0, 1, 1, 3], ['ARRAY-LITERAL', 0, 1, 0, 2], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
 			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
 	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
 		assert.equal(row.comparisonsLE, 0, 'constant integer overwrite checks neither erasure nor a GC edge');
