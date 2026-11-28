@@ -3,7 +3,7 @@ import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spe
 import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
-import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
+import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreIntegerConstant } from './table_array_store';
@@ -12,23 +12,25 @@ import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 export const STRING_HOME_OVERWRITE_WORDS = 9;
 
 // The home hit falls straight through. Follow collision links in guest code
-// out of line; neither overwrite changes keys, links or the census.
+// out of line. Deletion retains the String key and links but retires a live entry.
 export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, miss: Instruction[]): Instruction | undefined {
-	if (origin.freshReceiver || rhs === null || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
+	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, miss: Instruction[], newIndexField: boolean): Instruction | undefined {
+	if (origin.freshReceiver || (rhs === null && origin.op !== OpCode.SETFIELD) || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
+	if (rhs === null) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, string, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit] = constants.map(index => -1 - index);
+	const [table, zero, float, string, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
 	};
-	const reject = (op: OpCode, test: 0 | 1, left: number, right: number) => {
+	const absent: Instruction[] = rhs === null ? [] : miss;
+	const reject = (op: OpCode, test: 0 | 1, left: number, right: number, exits = miss) => {
 		emit(op, test, left, right);
 		const branch = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(branch);
-		miss.push(branch);
+		exits.push(branch);
 	};
 	const field = (out: number, receiver: number, offset: StockTableField) => {
 		instructions.push({ ...controlInstruction(origin, OpCode.LOAD_MEM_D, out, receiver, MemoryAccessKind.Word), disp: offset >>> 2 });
@@ -49,8 +51,10 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.MOV, word, origin.a, ValueMoveKind.Tag);
 	reject(OpCode.EQ, 0, word, table);
 	const value = origin.c >= 0 ? origin.c : word;
-	if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
-	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+	if (rhs !== null) {
+		if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
+		emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+	}
 	if (rhs === undefined) reject(OpCode.LE, 1, kind, zero);
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 	if (rhs === undefined || typeof rhs === 'string') {
@@ -67,7 +71,7 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	field(capacity, words, StockTableField.Metatable);
 	reject(OpCode.EQ, 0, capacity, zero);
 	field(capacity, words, StockTableField.HashCapacity);
-	reject(OpCode.EQ, 1, capacity, zero);
+	reject(OpCode.EQ, 1, capacity, zero, absent);
 	field(words, words, StockTableField.HashStorage);
 
 	// This LOADK receives the bound String identity, independent of where
@@ -96,23 +100,45 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	instructions.push(tagMismatch);
 	emit(OpCode.ADD, tagAddress, tagAddress, capacity);
 	emit(OpCode.LOAD_MEM, work, tagAddress, MemoryAccessKind.U8);
-	reject(OpCode.EQ, 1, work, zero);
-	reject(OpCode.EQ, 1, work, dead); // Neither retained-key form is a live mapping.
+	reject(OpCode.EQ, 1, work, zero, absent);
+	reject(OpCode.EQ, 1, work, dead, absent); // Neither retained-key form is a live mapping.
 
-	emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
+	if (rhs === null) {
+		// String erasure retains the key and links. Larger hash planes
+		// publish their live census before the cleared value lanes.
+		emit(OpCode.LE, 1, capacity, censusLimit);
+		const noCensus = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(noCensus);
+		emit(OpCode.MUL, work, capacity, byteNodeBytes);
+		emit(OpCode.LE, 0, capacity, byteLimit);
+		emit(OpCode.MUL, work, capacity, wideNodeBytes);
+		emit(OpCode.ADD, work, words, work);
+		emit(OpCode.LOAD_MEM, word, work, MemoryAccessKind.Word);
+		emit(OpCode.SUB, word, word, one);
+		emit(OpCode.STORE_MEM, word, work, MemoryAccessKind.Word);
+		noCensus.target = instructions.length;
+		emit(OpCode.K0, word, 0);
+	} else emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
 	emit(OpCode.ADD, home, home, capacity);
 	emit(OpCode.SHL, home, home, shift2);
 	emit(OpCode.ADD, words, words, home);
 	emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
-	emit(OpCode.EQ, 0, work, kind);
-	emit(OpCode.STORE_MEM, kind, tagAddress, MemoryAccessKind.U8);
+	if (rhs !== null) emit(OpCode.EQ, 0, work, kind);
+	emit(OpCode.STORE_MEM, rhs === null ? word : kind, tagAddress, MemoryAccessKind.U8);
+	if (rhs === null && newIndexField) {
+		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
+		emit(OpCode.K1, word, 0);
+		emit(OpCode.ADD, words, words, absentOffset);
+		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.U8);
+	}
+	const finished = instructions.length;
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
 	// A numeric key can have the requested String's payload. Both mismatches
 	// start from the same node; compare both lanes at every successor.
 	payloadMismatch.target = tagMismatch.target = instructions.length;
-	reject(OpCode.EQ, 1, remaining, zero);
+	reject(OpCode.EQ, 1, remaining, zero, absent);
 	emit(OpCode.SUB, remaining, remaining, one);
 	emit(OpCode.MUL, work, capacity, nodeBytes);
 	emit(OpCode.ADD, work, words, work);
@@ -121,14 +147,15 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	instructions.push(wide);
 	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.U8);
-	reject(OpCode.LE, 1, byteLimit, home); // Signed byte sentinel.
+	reject(OpCode.LE, 1, byteLimit, home, absent); // Signed byte sentinel.
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	wide.target = instructions.length;
 	emit(OpCode.SHL, home, home, shift2);
 	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
-	reject(OpCode.LT, 1, home, zero);
+	reject(OpCode.LT, 1, home, zero, absent);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
+	if (rhs === null) for (const branch of absent) branch.target = finished;
 	if (otherKind) otherKind.target = instructions.length;
 	return hit;
 }

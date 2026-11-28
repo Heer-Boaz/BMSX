@@ -101,8 +101,23 @@ for i = 1, 150 do
 		break
 	end
 end
+local function verify_erase(n, expected_capacity)
+	local t = {}
+	for i = 1, n do t[-i] = i end
+	t.__newindex = 47
+	local header<const> = blua32.payload(t)
+	local cap<const>: *word = header + ${StockTableField.HashCapacity}
+	local planes<const>: *word = header + ${StockTableField.HashStorage}
+	local absent<const>: *u8 = header + ${StockTableField.NewIndexAbsent}
+	local live<const>: *word = *planes + *cap * (*cap <= 128 and 11 or 14)
+	local before<const>, method_present<const> = *live, *absent == 0
+	t.__newindex = nil
+	t.__newindex = nil -- already a tombstone; do not decrement twice
+	return *cap == expected_capacity and method_present and before == n + 1 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
+end
+local census_ok = verify_erase(90, 128) and verify_erase(150, 256)
 return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
-	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match, wide_result
+	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match, wide_result, census_ok
 `;
 
 const inputs = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
@@ -134,7 +149,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
-		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'HASH-LITERAL' || active.role === 'ARRAY-LITERAL' || active.role === 'CHANGE-KIND' || active.role === 'COLLIDED' || active.role === 'WIDE-CHAIN')) {
+		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'HASH-LITERAL' || active.role === 'ARRAY-LITERAL' || active.role === 'CHANGE-KIND' || active.role === 'COLLIDED' || active.role === 'WIDE-CHAIN' || active.role === 'ERASE')) {
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
@@ -165,7 +180,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
-		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true)]);
+		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
 	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
 	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;
@@ -176,13 +191,13 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(wide.tagLoads, 2, 'only the matching String payload needs key and value tag reads');
 	assert.deepEqual([wide.calls, wide.words], [0, 1]);
 	assert.deepEqual([...observations.values()].filter(row => row !== wide).map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
-		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 2], ['HASH-LITERAL', 0, 1, 1, 2], ['ARRAY-LITERAL', 0, 1, 0, 1], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
+		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 2], ['HASH-LITERAL', 0, 1, 1, 2], ['ARRAY-LITERAL', 0, 1, 0, 1], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 0, 1, 1, 2],
 			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 0, 1, 2, 3]]);
 	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
 		assert.equal(row.comparisonsLE, 0, 'constant integer overwrite checks neither erasure nor a GC edge');
 	assert.deepEqual([...observations.values()].filter(row => row.barrierLoads !== 0).map(row => [row.role, row.barrierLoads]),
 		[['REFERENCE', 1], ['HASH-LITERAL', 1], ['ARRAY-LITERAL', 1]]);
-	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
+	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0]);
 	for (const row of observations.values()) {
 		if (row.role === 'HASH-LITERAL') assert.equal(row.comparisonsLE, 0, 'the literal needs the receiver color check, not a scalar test');
 		if (row.role === 'ARRAY-LITERAL') assert.equal(row.comparisonsLE, 1, 'only the array bound needs an ordered comparison');

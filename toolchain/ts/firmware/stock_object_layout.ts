@@ -18,9 +18,11 @@ export const CLOSURE_CANONICAL = 4;
 // Firmware Table RAM ABI, matching table_creation_header in table_create.lua.
 // ArrayStorage identifies N payload words followed immediately by N kind bytes.
 export const STOCK_HASH_SLOT_BYTES = 10; // Two word and two byte planes before links.
+export const STOCK_HASH_CENSUS_LIMIT = 64;
 export const STOCK_HASH_BYTE_LINK_CAPACITY = 128;
 export const enum StockTableField {
 	Kind = 0,
+	NewIndexAbsent = 2,
 	Metatable = 8,
 	HashStorage = 12,
 	ArrayCapacity = 16,

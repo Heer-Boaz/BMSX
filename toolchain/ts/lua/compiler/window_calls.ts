@@ -443,7 +443,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
 			const stringMisses: Instruction[] = [];
 			const hit = stringProbe
-				? emitStringHomeOverwrite(instructions, instruction, storeBase, integerConstant, rhs, stringMisses)
+				? emitStringHomeOverwrite(instructions, instruction, storeBase, integerConstant, rhs, stringMisses, body.constants[instruction.b] === '__newindex')
 				: emitArraySlotStore(instructions, instruction, storeBase, integerConstant, rhs);
 			if (hit !== undefined && stringProbe)
 				maxStack = Math.max(maxStack, storeBase + STRING_HOME_OVERWRITE_WORDS);
