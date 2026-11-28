@@ -84,16 +84,16 @@ end
 
 -- A home hit falls through; only a key mismatch visits the collision links.
 -- A retained key is not sufficient: the value tag must be live.
-local field<const> = function(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag)
+local field<const> = function(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, sampled_hash)
 	local words<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
 	local absent<const> = may_erase and {} or misses
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
-	bytecode.emit_integer(code, home, 0)
-	branch_if(code, absent, isa.op_eq, 1, capacity, home)
+	bytecode.emit_integer(code, tmp, 0)
+	branch_if(code, absent, isa.op_eq, 1, capacity, tmp)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, words, words, offsetof(table_creation_header.hash_storage))
 	bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_payload)
-	if hash_register == nil then
+	if hash_register == nil and not sampled_hash then
 		bytecode.emit_integer(code, tmp, 3)
 		bytecode.emit_abc(code, isa.op_shr, home, key_word, tmp)
 	end
@@ -113,7 +113,8 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	bytecode.emit_abc(code, isa.op_add, tags, tags, words)
 	bytecode.emit_abc(code, isa.op_add, tags, tags, home)
 	bytecode.emit_abc(code, isa.op_load_mem, tmp, tags, isa.memory_u8)
-	bytecode.emit_integer(code, key_word, key_tag or types.string_tag)
+	if sampled_hash then bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_tag)
+	else bytecode.emit_integer(code, key_word, key_tag or types.string_tag) end
 	bytecode.emit_abc(code, isa.op_eq, 0, tmp, key_word)
 	local tag_mismatch<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bytecode.emit_abc(code, isa.op_add, tags, tags, capacity)
@@ -165,9 +166,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		if newindex or newindex_register ~= nil then
 			local ordinary = nil
 			if newindex_register ~= nil then
-				bytecode.emit_abc(code, isa.op_mov, tmp, key, isa.move_payload)
-				bytecode.emit_abc(code, isa.op_mov, key_word, newindex_register, isa.move_payload)
-				bytecode.emit_abc(code, isa.op_eq, 0, tmp, key_word)
+				bytecode.emit_abc(code, isa.op_eq, 0, key, newindex_register)
 				ordinary = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			end
 			bytecode.emit_abc(code, isa.op_mov, tmp, receiver, isa.move_payload)
@@ -224,7 +223,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	end
 	return hit
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
 	if not fresh then
@@ -254,9 +253,24 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		if non_integer ~= nil then
 			bytecode.patch_branch(code, non_integer, #code - non_integer)
 			bytecode.emit_integer(code, tmp, types.string_tag)
-			branch_if(code, misses, isa.op_eq, 0, scratch + 3, tmp)
+			local tag<const>, home<const> = scratch + 3, scratch + 4
+			bytecode.emit_abc(code, isa.op_eq, 0, tag, tmp)
+			local not_string<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.emit_abc(code, isa.op_mov, home, key, isa.move_payload)
+			bytecode.emit_integer(code, tmp, 3)
+			bytecode.emit_abc(code, isa.op_shr, home, home, tmp)
+			local ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, not_string, #code - not_string)
+			bytecode.emit_integer(code, tmp, types.false_tag)
+			branch_if(code, misses, isa.op_lt, 1, tag, tmp)
+			bytecode.emit_integer(code, tmp, types.true_tag)
+			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
+			bytecode.emit_abc(code, isa.op_mov, home, false_hash, 0)
+			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
+			bytecode.emit_abc(code, isa.op_mov, home, true_hash, 0)
+			bytecode.patch_branch(code, ready, #code - ready)
 		end
-		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag)
+		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 	end
 	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
 	return array_hit, field_hit
