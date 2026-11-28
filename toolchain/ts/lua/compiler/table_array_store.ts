@@ -41,8 +41,10 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const word = base, kind = base + 1, record = base + 2, tags = base + 3, hint = base + 4;
 	const index = dynamic ? base + 5 : fixedIndex;
 	const key = dynamic ? origin.b : fixedKey;
+	const dense = origin.literalKeyLane === 'denseSequence';
+	const reservedSequence = dense || origin.literalKeyLane === 'sequence';
 	if (dynamic) {
-		if (origin.literalKeyLane !== 'sequence') {
+		if (!reservedSequence) {
 			if (!keyTagInBase) emit(OpCode.MOV, word, key, ValueMoveKind.Tag);
 			reject(OpCode.EQ, 0, word, integer);
 			reject(OpCode.LE, 1, key, zero);
@@ -73,7 +75,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	field(tags, record, StockTableField.ArrayCapacity);
 	// A literal-list loop runs from 1 through the array size passed to
 	// its constructor. Capacity still locates the tag plane.
-	if (origin.literalKeyLane !== 'sequence') reject(OpCode.LE, 1, tags, index);
+	if (!reservedSequence) reject(OpCode.LE, 1, tags, index);
 	field(payloadAddress, record, StockTableField.ArrayStorage);
 	emit(OpCode.SHL, tags, tags, shift);
 	emit(OpCode.ADD, tags, tags, payloadAddress);
@@ -101,7 +103,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
 	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.
-	field(hint, record, StockTableField.LengthHint);
+	if (!dense) field(hint, record, StockTableField.LengthHint);
 	const emitFrontier = (previous: number, next: number) => {
 		if (dynamic) {
 			// Both frontier values are already in registers. Predicate the
@@ -120,7 +122,12 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		keep.target = instructions.length;
 		return keep;
 	};
-	if (rhs === undefined) {
+	if (dense) {
+		// A fresh non-nil sequence advances by exactly one, including
+		// after a preceding element used the out-of-line barrier.
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, key, record, MemoryAccessKind.Word),
+			disp: StockTableField.LengthHint >>> 2 });
+	} else if (rhs === undefined) {
 		emit(OpCode.EQ, 1, kind, zero);
 		const erase = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(erase);

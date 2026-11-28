@@ -17,8 +17,11 @@ function literalValue(expression: LuaExpression): ProgramConstant | undefined {
 
 export function tableLiteralData(expression: LuaTableConstructorExpression, keyed: boolean, constant: (value: ProgramConstant) => number) {
 	const fields = expression.fields;
+	let denseList = !keyed;
 	for (const field of fields) {
-		if (keyed && staticLuaTableFieldName(field) === null || literalValue(field.value) === undefined) return;
+		const value = literalValue(field.value);
+		if ((keyed && staticLuaTableFieldName(field) === null) || value === undefined) return;
+		if (value === null) denseList = false;
 	}
 	const length = fields.length * (keyed ? 2 : 1);
 	const bytes = new Uint8Array(length * 4);
@@ -33,5 +36,5 @@ export function tableLiteralData(expression: LuaTableConstructorExpression, keye
 		if (keyed) append(staticLuaTableFieldName(field)!);
 		append(literalValue(field.value)!);
 	}
-	return { bytes, rodataConstRelocs };
+	return { bytes, rodataConstRelocs, denseList };
 }

@@ -52,7 +52,7 @@ export type Instruction = {
 	disp?: number;
 	fieldGrowthSlots?: number;
 	freshReceiver?: boolean;
-	literalKeyLane?: 'string' | 'sequence';
+	literalKeyLane?: 'string' | 'sequence' | 'denseSequence';
 	format: InstructionFormat;
 	rkMask: number;
 	target: number | null;

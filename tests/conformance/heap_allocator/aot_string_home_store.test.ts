@@ -42,6 +42,9 @@ end
 local field1, field2 = fields(), fields()
 field1.a = 30
 if field2.a ~= 9 or field2.b ~= false or field2.c ~= nil or field2.d ~= 1.5 or field2.ram_probe ~= 'x' then return false end
+local holes = {1, false, nil, 4, 5, nil, 7, 8, nil}
+local sparse_header<const>: *word = blua32.payload(holes) + ${StockTableField.LengthHint}
+if *sparse_header ~= 2 or holes[7] ~= 7 or holes[3] ~= nil then return false end
 local first, second = names(), names()
 first[1] = false
 if second[1] ~= 'ram_probe' or blua32.payload(second[8]) ~= ram_id or #second ~= 8 or second[7] ~= 'f' then return false end
@@ -192,6 +195,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 				const next = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, row.pc + INSTRUCTION_BYTES);
 				assert.ok(next.op !== OpCode.LE || next.b !== row.a, 'a constructor-bound cursor needs no second capacity check');
 			}
+			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D)
+				assert.notEqual(row.disp, StockTableField.LengthHint >>> 2, 'dense literal stores advance length without reading it');
 			if (row.op === OpCode.LOADKR) {
 				++listReads;
 				listLookups.set(pc, (listLookups.get(pc) ?? 0) + 1);
