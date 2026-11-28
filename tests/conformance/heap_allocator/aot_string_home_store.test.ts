@@ -101,7 +101,7 @@ for i = 1, 150 do
 		break
 	end
 end
-local function verify_erase(n, expected_capacity)
+local function verify_erase(n, expected_capacity, replacement)
 	local t = {}
 	for i = 1, n do t[-i] = i end
 	t.__newindex = 47
@@ -115,7 +115,7 @@ local function verify_erase(n, expected_capacity)
 	local names = {'ordinary', '__newindex', '__newindex'}
 	for i = 1, 3 do
 		local k = names[i]
-		t[k] = nil -- DYNAMIC-ERASE
+		t[k] = replacement -- DYNAMIC-ERASE
 		if i == 1 and (*absent ~= 0 or t.ordinary ~= nil or *live ~= n + 1) then return false end
 	end
 	if *live ~= n or *absent ~= 1 or t.__newindex ~= nil then return false end

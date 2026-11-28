@@ -18,14 +18,15 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	if (origin.freshReceiver || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
-	if (rhs === null) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
+	const mayErase = rhs === null || rhs === undefined;
+	if (mayErase) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, string, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
 	};
-	const absent: Instruction[] = rhs === null ? [] : miss;
+	const absent: Instruction[] = mayErase ? [] : miss;
 	const reject = (op: OpCode, test: 0 | 1, left: number, right: number, exits = miss) => {
 		emit(op, test, left, right);
 		const branch = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -55,7 +56,6 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 		if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
 		emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
 	}
-	if (rhs === undefined) reject(OpCode.LE, 1, kind, zero);
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 	if (rhs === undefined || typeof rhs === 'string') {
 		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
@@ -103,7 +103,26 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	reject(OpCode.EQ, 1, work, zero, absent);
 	reject(OpCode.EQ, 1, work, dead, absent); // Neither retained-key form is a live mapping.
 
-	if (rhs === null) {
+	const erase = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
+	if (erase) {
+		emit(OpCode.EQ, 1, kind, zero);
+		instructions.push(erase);
+	}
+	if (rhs !== null) {
+		emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
+		emit(OpCode.ADD, home, home, capacity);
+		emit(OpCode.SHL, home, home, shift2);
+		emit(OpCode.ADD, words, words, home);
+		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
+		emit(OpCode.EQ, 0, work, kind);
+		emit(OpCode.STORE_MEM, kind, tagAddress, MemoryAccessKind.U8);
+	}
+	const clearTop = controlInstruction(origin, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
+	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
+	let finished = instructions.length;
+	if (rhs !== null) instructions.push(clearTop, hit);
+	if (erase) erase.target = instructions.length;
+	if (mayErase) {
 		// String erasure retains the key and links. Larger hash planes
 		// publish their live census before the cleared value lanes.
 		emit(OpCode.LE, 1, capacity, censusLimit);
@@ -118,14 +137,13 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 		emit(OpCode.STORE_MEM, word, work, MemoryAccessKind.Word);
 		noCensus.target = instructions.length;
 		emit(OpCode.K0, word, 0);
-	} else emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
-	emit(OpCode.ADD, home, home, capacity);
-	emit(OpCode.SHL, home, home, shift2);
-	emit(OpCode.ADD, words, words, home);
-	emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
-	if (rhs !== null) emit(OpCode.EQ, 0, work, kind);
-	emit(OpCode.STORE_MEM, rhs === null ? word : kind, tagAddress, MemoryAccessKind.U8);
-	if (rhs === null && (dynamic || newIndexField)) {
+		emit(OpCode.ADD, home, home, capacity);
+		emit(OpCode.SHL, home, home, shift2);
+		emit(OpCode.ADD, words, words, home);
+		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
+		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
+	}
+	if (mayErase && (dynamic || newIndexField)) {
 		let ordinaryKey: Instruction | undefined;
 		if (dynamic) {
 			// The canonical name is bound by the same image loader as every
@@ -142,10 +160,10 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.U8);
 		if (ordinaryKey) ordinaryKey.target = instructions.length;
 	}
-	const finished = instructions.length;
-	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
-	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(hit);
+	if (rhs === null) {
+		finished = instructions.length;
+		instructions.push(clearTop, hit);
+	} else if (erase) instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	// A numeric key can have the requested String's payload. Both mismatches
 	// start from the same node; compare both lanes at every successor.
 	payloadMismatch.target = tagMismatch.target = instructions.length;
@@ -166,7 +184,16 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
 	reject(OpCode.LT, 1, home, zero, absent);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
-	if (rhs === null) for (const branch of absent) branch.target = finished;
+	if (mayErase) {
+		for (const branch of absent) branch.target = rhs === null ? finished : instructions.length;
+		if (rhs === undefined) {
+			emit(OpCode.EQ, 1, kind, zero);
+			instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
+			const insert = controlInstruction(origin, OpCode.JMP, 0, 0);
+			instructions.push(insert);
+			miss.push(insert);
+		}
+	}
 	if (otherKind) otherKind.target = instructions.length;
 	return hit;
 }
