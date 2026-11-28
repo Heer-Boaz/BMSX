@@ -50,7 +50,7 @@ test('Table length reads a stable boundary without changing mappings', () => {
 		const table = makeTable(cpu, kind); cpu.rootThread.currentFrame!.registers.setTable(0, table);
 		const before = cpu.captureRuntimeState();
 		for (let repeat = 0; repeat < 3; ++repeat) {
-			assert.equal(cpu.tables.length(table), boundary, 'raw host query preserves its Number-returning contract');
+			assert.equal(nativeHeapReference(cpu).gc.tables.length(table), boundary, 'raw host query preserves its Number-returning contract');
 		}
 		assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), before), 'a length read does not change CPU control state');
 		assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), boundary, 'repeated reads reuse the computed boundary');
@@ -59,10 +59,10 @@ test('Table length reads a stable boundary without changing mappings', () => {
 	assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 1);
 	for (let k = 0; k < 300; ++k) nativeHeapReference(cpu).gc.tables.setStringKey(table, nativeHeapReference(cpu).stringPool.intern(`key${k}`), valueBool(true));
 	assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 1, 'hash redistribution preserves the logical seed');
-	assert.equal(cpu.tables.length(table), 4096);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 4096);
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 4097, valueBool(false)); assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 4097, 'adjacent append advances the cached boundary');
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 4097, valueNil()); assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 4096);
-	nativeHeapReference(cpu).gc.tables.clear(table); assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 0); assert.equal(cpu.tables.length(table), 0);
+	nativeHeapReference(cpu).gc.tables.clear(table); assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), 0); assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 0);
 	const hash = createReferenceTable(cpu, 0, 16); nativeHeapReference(cpu).gc.tables.setInteger(hash, 1, valueBool(false)); assert.equal(cpu.memory.readRamRecordWord(hash + TableHeader.Length), 1);
 	nativeHeapReference(cpu).gc.tables.setInteger(hash, 2, valueBool(false)); assert.equal(cpu.memory.readRamRecordWord(hash + TableHeader.Length), 2, 'eligible keys in preallocated hash storage use the same seed update');
 });

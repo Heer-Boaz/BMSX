@@ -64,7 +64,7 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 			table.set(bmsx::valueInteger(key), bmsx::valueInteger(key * 10));
 		}
 		const auto heapBytes = table.trackedHeapBytes();
-		require(bmsx::TableRecord::length(&table) == 7, "the numeric prefix includes values beyond array capacity");
+		require(table.length() == 7, "the numeric prefix includes values beyond array capacity");
 
 		for (const int key : {2, 4}) {
 			switch (route) {
@@ -73,7 +73,7 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 				case 2: table.setInteger(key, bmsx::valueNil()); break;
 				case 3: require(table.setIntegerArrayKey(key, bmsx::valueNil()), "integer fast deletion reaches an array slot"); break;
 			}
-			const auto boundary = bmsx::TableRecord::length(&table);
+			const auto boundary = table.length();
 			require((boundary == 0 || !bmsx::isNil(table.get(bmsx::valueInteger(boundary))))
 				&& bmsx::isNil(table.get(bmsx::valueInteger(boundary + 1))), "a hole permits any valid boundary");
 			require(table.getInteger(7) == bmsx::valueInteger(70), "deletion preserves the mapped hash tail");
@@ -84,15 +84,15 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 				case 2: table.setInteger(key, bmsx::valueBool(false)); break;
 				case 3: require(table.setIntegerArrayKey(key, bmsx::valueBool(false)), "integer fast refill reaches an array slot"); break;
 			}
-			require(bmsx::TableRecord::length(&table) == 7, "all setters refill through the array/hash boundary");
+			require(table.length() == 7, "all setters refill through the array/hash boundary");
 			require(table.getInteger(key) == bmsx::valueBool(false), "false is present in the prefix");
 			require(table.trackedHeapBytes() == heapBytes, "refilling an existing array slot does not allocate storage");
 		}
 
 		table.setInteger(9, bmsx::valueInteger(90));
-		require(bmsx::TableRecord::length(&table) == 7, "a later key does not bridge a missing numeric key");
+		require(table.length() == 7, "a later key does not bridge a missing numeric key");
 		table.setInteger(8, bmsx::valueInteger(80));
-		require(bmsx::TableRecord::length(&table) == 9, "filling a hash hole extends the same prefix");
+		require(table.length() == 9, "filling a hash hole extends the same prefix");
 	}
 }
 
@@ -101,22 +101,22 @@ void boundarySearchAndHashMix(bmsx::CPU& cpu) {
 	auto table = bmsx::test::allocateTableReference(cpu, 4096, 8);
 	for (int key = 4096; key >= 1; --key) table.setInteger(key, valueBool(false));
 	require(table.lengthHint() == 1, "descending writes do not scan the retained suffix");
-	require(TableRecord::length(&table) == 4096, "search finds the unique sequence boundary");
+	require(table.length() == 4096, "search finds the unique sequence boundary");
 	for (int repeat = 0; repeat < 8; ++repeat) {
 		table.setInteger(2048, valueNil()); table.setInteger(2048, valueBool(false));
 	}
 	require(table.lengthHint() == 4096, "a second read can reuse the boundary after a distant hole refills");
 	table.clearWeakEntries(false, true, [](Value) { return false; });
 	require(table.lengthHint() == 4096, "weak clearing need not rebuild the hint");
-	require(TableRecord::length(&table) == 0 && table.lengthHint() == 0, "reading length repairs a weak-cleared boundary");
+	require(table.length() == 0 && table.lengthHint() == 0, "reading length repairs a weak-cleared boundary");
 
 	auto sparse = bmsx::test::allocateTableReference(cpu, 0, 128);
 	for (int bit = 30; bit >= 0; --bit) sparse.setInteger(1 << bit, valueBool(false));
 		sparse.setInteger(INT32_MAX, valueBool(false));
 	sparse.set(valueFloat(2147483648.0f), valueBool(true));
-	require(TableRecord::length(&sparse) == INT32_MAX, "a larger Float key cannot extend the terminal Integer boundary");
+	require(sparse.length() == INT32_MAX, "a larger Float key cannot extend the terminal Integer boundary");
 	sparse.setInteger(INT32_MAX, valueNil());
-	const auto boundary = TableRecord::length(&sparse);
+	const auto boundary = sparse.length();
 	require(boundary < INT32_MAX && (boundary == 0 || !isNil(sparse.getInteger(boundary)))
 		&& isNil(sparse.getInteger(boundary + 1)), "terminal deletion finds another valid boundary");
 

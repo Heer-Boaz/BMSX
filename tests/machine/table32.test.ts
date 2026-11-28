@@ -327,14 +327,14 @@ test('compact Tables participate in incremental tracing, weak clearing and refer
 test('length candidates are bounded to signed-32 keys', () => {
 	const { cpu } = bootManagedTestSystem(tableRom);
 	const table = createReferenceTable(cpu);
-	assert.equal(cpu.tables.length(table), 0);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 0);
 	for (let i = 4096; i >= 1; --i) nativeHeapReference(cpu).gc.tables.setInteger(table, i, v.valueBool(true));
-	assert.equal(cpu.tables.length(table), 4096);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 4096);
 	nativeHeapReference(cpu).gc.tables.setInteger(table, -2147483648, v.valueInteger(7));
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 2147483647, v.valueInteger(8));
 	assert.equal(cpu.tables.getInteger(table, -2147483648), v.valueInteger(7));
 	assert.equal(cpu.tables.getInteger(table, 2147483647), v.valueInteger(8));
-	assert.equal(cpu.tables.length(table), 4096);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 4096);
 });
 
 test('Table mutation streams preserve raw words through collisions, growth and deletions', () => {

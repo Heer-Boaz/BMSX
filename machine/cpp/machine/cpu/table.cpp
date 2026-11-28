@@ -373,42 +373,6 @@ bool TableRecord::storePredictedStringKey(StringId key, Value value, int predict
 	return true;
 }
 
-i32 TableRecord::length(TableRecord* table) noexcept {
-	constexpr u32 maxBoundary = 0x7fffffffu;
-	const auto body = table->hashBody(table->hashSlots());
-	const auto hasIntegerKey = [&](u32 key) {
-		if (key <= table->arrayCapacity()) return table->values().tag(key - 1u) != ValueTag::Nil;
-		if (body.count == 0) return false;
-		const auto integer = valueInteger(static_cast<i32>(key));
-		const int node = body.findNode(integer, hashCanonicalTableKey(integer) & (body.count - 1u));
-		return node >= 0 && body.slots.tag(body.count + static_cast<u32>(node)) != ValueTag::Nil;
-	};
-	u32 low = table->lengthHint(), high;
-	if (low != 0 && !hasIntegerKey(low)) {
-		high = low;
-		low = 0;
-	} else if (low == maxBoundary) {
-		return static_cast<i32>(low);
-	} else {
-		if (!hasIntegerKey(low + 1)) {
-			return static_cast<i32>(low);
-		}
-		++low;
-		high = std::min(low * 2, maxBoundary);
-		while (low != maxBoundary && hasIntegerKey(high)) {
-			low = high;
-			high = std::min(low * 2, maxBoundary);
-		}
-	}
-	while (high - low > 1) {
-		const u32 middle = low + ((high - low) >> 1);
-		if (hasIntegerKey(middle)) low = middle;
-		else high = middle;
-	}
-	table->writeHeader(TableHeader::Length, low);
-	return static_cast<i32>(low);
-}
-
 bool TableRecord::loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value) {
 	if (body.slots.tag(slot) == ValueTag::Nil || body.slots.tag(slot + body.count) == ValueTag::Nil) return false;
 	key = body.slots.get(slot);

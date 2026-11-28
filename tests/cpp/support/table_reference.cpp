@@ -18,6 +18,42 @@ constexpr int32_t kTableHashNextEnd = -1;
 constexpr u32 kHashSlotBudgetBytes = 10u;
 } // namespace
 
+i32 NativeTableReference::length() noexcept {
+	constexpr u32 maxBoundary = 0x7fffffffu;
+	const auto body = hashBody(hashSlots());
+	const auto hasIntegerKey = [&](u32 key) {
+		if (key <= arrayCapacity()) return values().tag(key - 1u) != ValueTag::Nil;
+		if (body.count == 0) return false;
+		const auto integer = valueInteger(static_cast<i32>(key));
+		const int node = body.findNode(integer, hashCanonicalTableKey(integer) & (body.count - 1u));
+		return node >= 0 && body.slots.tag(body.count + static_cast<u32>(node)) != ValueTag::Nil;
+	};
+	u32 low = lengthHint(), high;
+	if (low != 0 && !hasIntegerKey(low)) {
+		high = low;
+		low = 0;
+	} else if (low == maxBoundary) {
+		return static_cast<i32>(low);
+	} else {
+		if (!hasIntegerKey(low + 1)) {
+			return static_cast<i32>(low);
+		}
+		++low;
+		high = std::min(low * 2, maxBoundary);
+		while (low != maxBoundary && hasIntegerKey(high)) {
+			low = high;
+			high = std::min(low * 2, maxBoundary);
+		}
+	}
+	while (high - low > 1) {
+		const u32 middle = low + ((high - low) >> 1);
+		if (hasIntegerKey(middle)) low = middle;
+		else high = middle;
+	}
+	writeHeader(TableHeader::Length, low);
+	return static_cast<i32>(low);
+}
+
 void NativeTableReference::setMetatableAddress(u32 address) {
 	m_heap.writeBarrier(m_address, GC_RECORD_LINK);
 	writeHeader(TableHeader::Metatable, address);

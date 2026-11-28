@@ -3,26 +3,16 @@ import { ValueTag } from './value';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
-type TableOpCode = OpCode.GETT | OpCode.SETT | OpCode.GETI | OpCode.SETI | OpCode.GETFIELD | OpCode.SETFIELD | OpCode.SELF | OpCode.LEN;
+type TableOpCode = OpCode.GETT | OpCode.SETT | OpCode.GETI | OpCode.SETI | OpCode.GETFIELD | OpCode.SETFIELD | OpCode.SELF;
 
 export function compiledTableSupports(op: number): op is TableOpCode {
 	return op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI
-		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.LEN;
+		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF;
 }
 
 export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number, tableCache: string,
 	r: JavaScriptRegisterCache, exit: number): string {
 	const a = page.a[word], b = page.b[word], c = page.c[word];
-	if (op === OpCode.LEN) {
-		const tag = `l${word}`, value = `v${word}`, failure = r.exit(exit);
-		return `const ${tag}=${r.tagOperand(b)},A=${r.wordOperand(b)};
-			let ${value};if(${tag}===${ValueTag.Table}){
-			if(tb.metatableAddress(A)!==0) ${failure}
-			${value}=tb.length(A);}
-			else if(${tag}===${ValueTag.String}){${value}=q.byteLength(A);}
-			else ${failure}
-			${r.writeInteger(a, value)}`;
-	}
 	const load = op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF;
 	const base = load ? b : a;
 	const key = load ? c : b;

@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { valuePayload as tableAddressPayload } from '../../../machine/ts/machine/cpu/value';
 import { valueInteger, valueNil, numberToHost } from '../../../machine/ts/machine/cpu/value';
 import { openScene, editPosition } from './studio_scene_authoring';
@@ -60,7 +61,7 @@ export async function runStudioNemesisScenes(test: StudioFixture) {
 	await test.capture?.('gameplay-editor');
 	await runMenuCommand('reboot');
 	await until(() => tasks.ready && harness.isCartActive() && world() !== valueNil()
-		&& guest.cpu.tables.length(tableAddressPayload(guest.readStringMember(world(), '_objects'))) >= 4
+		&& inspectStockTableBorder(guest.cpu.tables, tableAddressPayload(guest.readStringMember(world(), '_objects'))) >= 4
 		&& !runtime.completionCallPending(), 'Reboot installs the saved scene sources and publishes the root composition');
 	check(nemesisTitle(test) !== oldTitle, 'cold reboot created a fresh controller');
 	const intro = guest.readStringMember(registered('nemesis_s.intro'), 'presentation');

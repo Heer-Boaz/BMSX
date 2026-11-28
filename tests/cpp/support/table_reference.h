@@ -29,6 +29,7 @@ public:
 	void setInteger(int index, const Value& value);
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	void setMetatableAddress(u32 address);
+	i32 length() noexcept;
 	void clear();
 	void freeRecord();
 	size_t trackedHeapBytes() const;

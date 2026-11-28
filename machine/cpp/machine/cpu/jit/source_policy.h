@@ -15,7 +15,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::GETT:
 		case OpCode::GETI:
 		case OpCode::SELF:
-		case OpCode::LEN:
 		case OpCode::MFC0:
 		case OpCode::MTC0:
 		case OpCode::SVC:

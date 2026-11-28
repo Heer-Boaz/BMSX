@@ -49,7 +49,7 @@ end, fixture_bytes`;
 		0x7fffffff, -0x80000000];
 	for (const value of integers) assert.equal(read(encodeBinary(value)), v.valueInteger(value));
 	const sequence = v.valuePayload(read(encodeBinary(integers)));
-	assert.equal(cpu.tables.length(sequence), integers.length);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(sequence), integers.length);
 	for (const [index, value] of integers.entries()) assert.equal(cpu.tables.getInteger(sequence, index + 1), v.valueInteger(value));
 	for (const [value, expected] of [[null, v.valueNil()], [false, v.valueBool(false)], [true, v.valueBool(true)],
 		[0.25, v.valueFloat(0.25)], [Math.PI, v.valueFloat(Math.PI)], [-0, v.valueFloatBits(0x80000000)],

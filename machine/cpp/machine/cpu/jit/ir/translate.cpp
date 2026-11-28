@@ -31,7 +31,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::K1: return NativeLiteral{a, valueInteger(1)};
 	case OpCode::KSMI: return NativeLiteral{a, valueInteger(instruction.sbx())};
 	case OpCode::LOADKR: return NativePoolRead{a, static_cast<u16>(b)};
-	case OpCode::LEN: return NativeLength{a, static_cast<u16>(b)};
 	case OpCode::GETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Read};
 	case OpCode::SETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Write};
 	case OpCode::GETGL: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::Execution, NativeAccess::Read};

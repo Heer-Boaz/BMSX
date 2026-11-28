@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -79,6 +80,17 @@ assert(sized[9] == 83 and observed == 1)
 local dynamic_length = assert(load('return function(x) return #x end'))()
 assert(dynamic_length(sized) == 8 and observed == 2)
 assert(dynamic_length('abc') == 3 and dynamic_length({11, 12}) == 2)
+local sparse = {}
+for bit = 30, 0, -1 do sparse[1 << bit] = false end
+assert(#sparse == 1 << 30)
+sparse = {}
+for bit = 30, 0, -1 do sparse[1 << bit] = false end
+sparse[0x7fffffff] = false
+assert(dynamic_length(sparse) == 0x7fffffff)
+sparse[0x7fffffff] = nil
+local border = #sparse
+assert(sparse[border] ~= nil and sparse[border + 1] == nil)
+assert(not pcall(dynamic_length, false))
 local contiguous = {12, 13, 14}
 table.insert(contiguous, 15)
 assert(table.remove(contiguous) == 15 and table.remove(contiguous) == 14)
@@ -196,6 +208,9 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		assert.equal(bindings, bindCount);
 	}
 	const wide = valuePayload(values[0]), empty = valuePayload(values[16]), tables = cpu.tables;
+	const hint = tables.lengthHint(wide);
+	assert.equal(inspectStockTableBorder(tables, wide), 514);
+	assert.equal(tables.lengthHint(wide), hint);
 	assert.equal(tables.arrayCapacity(wide), 514);
 	assert.equal(tables.hashSize(wide), 1);
 	assert.equal(tables.getInteger(wide, 513), valueInteger(0));

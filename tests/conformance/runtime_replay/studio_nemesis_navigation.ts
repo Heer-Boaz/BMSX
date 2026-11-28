@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
 import { check, type StudioFixture } from './studio_fixture';
@@ -7,7 +8,7 @@ export function nemesisTitle(test: StudioFixture) {
 	const { guest } = test;
 	const world = guest.global(buildModuleExportSlotName('cartlib/world/world', []));
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
-	for (let index = 1; index <= guest.cpu.tables.length(objects); index++) {
+	for (let index = 1; index <= inspectStockTableBorder(guest.cpu.tables, objects); index++) {
 		const object = guest.cpu.tables.getInteger(objects, index);
 		if (guest.formatValue(guest.readStringMember(object, 'id')) === 'nemesis_s.title_screen') return object;
 	}

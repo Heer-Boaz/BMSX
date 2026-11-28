@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 import { isNil, numberToHost, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
@@ -75,7 +76,7 @@ export class ActorWorldGeometry {
 			packets.push({ image, x: 0, y: 0, width: image.width, height: image.height, color, flipH: false, flipV: false });
 		} else {
 			const tileArray = valuePayload(tiles);
-			for (let i = 1, length = guest.cpu.tables.length(tileArray); i <= length; i++) {
+			for (let i = 1, length = inspectStockTableBorder(guest.cpu.tables, tileArray); i <= length; i++) {
 				const tile = guest.cpu.tables.getInteger(tileArray, i), image = this.image(tile, item.actor.domain, guest);
 				packets.push({ image, x: numberToHost(guest.readStringMember(tile, 'offset_x')), y: numberToHost(guest.readStringMember(tile, 'offset_y')),
 					width: image.width, height: image.height, color, flipH: false, flipV: false });
@@ -138,7 +139,7 @@ export class ActorWorldGeometry {
 	}
 	public captureModels(renderer: Value, domain: ResourceDomain, guest: SuspendedGuestSession): void {
 		const view = guest.readStringMember(renderer, '_models'), models = valuePayload(guest.readStringMember(view, 'components'));
-		const count = guest.cpu.tables.length(models), visibility = valuePayload(guest.readStringMember(renderer, '_visible'));
+		const count = inspectStockTableBorder(guest.cpu.tables, models), visibility = valuePayload(guest.readStringMember(renderer, '_visible'));
 		for (let i = 1; i <= count; i++) {
 			if (!guest.isTruthy(guest.cpu.tables.getInteger(visibility, i))) continue;
 			const model = guest.cpu.tables.getInteger(models, i), owner = guest.readStringMember(model, 'owner');

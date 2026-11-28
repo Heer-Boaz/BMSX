@@ -102,8 +102,6 @@ public:
 	void resolveAssignment(Value key, const StringId& assignKey, TableLookupResult& result) const;
 	void resolveIntegerAssignment(int key, const StringId& assignKey, TableLookupResult& result) const;
 	void resolveStringAssignment(StringId key, const StringId& assignKey, TableLookupResult& result, int predicted = -1) const;
-	// Find a boundary and remember it after a search.
-	static i32 length(TableRecord* table) noexcept;
 	// Physical array positions followed by hash nodes, including vacant/dead slots.
 	size_t storedSlotCount() const { return arrayCapacity() + hashSlots(); }
 	// Constant-work inspection. Slot is in [0, storedSlotCount()); mutation invalidates

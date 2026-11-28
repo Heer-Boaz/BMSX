@@ -4,7 +4,6 @@
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
-#include "machine/cpu/value_length.h"
 
 #include <algorithm>
 
@@ -30,14 +29,6 @@ enum class NativeBlockTransition : u8 {
 #include "machine/cpu/cpu_calls.inl"
 #include "machine/cpu/cpu_memory.inl"
 #include "machine/cpu/cpu_control.inl"
-
-u32 CPU::readNativeLength(Memory* memory, const StringPool* strings, Value* operand) noexcept {
-	if (valueIsTable(*operand) && TableRecord(*memory, valuePayload(*operand)).metatableAddress() != 0u) return 0;
-	const auto length = measureValueLength(*operand, *strings, memory);
-	if (!length) return 0;
-	*operand = valueInteger(*length);
-	return 1;
-}
 
 i32 CPU::assignNativeTableField(CPU* cpu, u32 receiver, StringId key, const Value* value) noexcept {
 	return TableRecord(cpu->m_memory, receiver).tryAssignStringField(key, *value, cpu->m_cop0Words[COP0_TABLE_ASSIGN_KEY]);
@@ -303,12 +294,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::InvalidOperand:
 		case NativeBlockExit::InvalidConstant:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		case NativeBlockExit::Length: {
-			const auto length = exit->operands.length;
-			transition = cpu.executeLength(*frame, length.result, frame->registers.get(length.source))
-				? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
-			break;
-		}
 		case NativeBlockExit::ReadField:
 		case NativeBlockExit::ReadIndex:
 		case NativeBlockExit::ReadInteger: {

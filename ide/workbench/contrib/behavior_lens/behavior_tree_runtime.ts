@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 import { asInteger, canonicalTableKey, isNil, valueInteger, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
@@ -54,7 +55,7 @@ export function inspectBehaviorTreeInstance(
 			const defaults = valuePayload(guest.readStringMember(layout, 'initial_values'));
 			const slotsByKey = valuePayload(guest.readStringMember(layout, 'slots_by_key'));
 			const valueSlots = valuePayload(values);
-			const keyCount = guest.cpu.tables.length(keys);
+			const keyCount = inspectStockTableBorder(guest.cpu.tables, keys);
 			if (keyCount === 0) properties.text('BLACKBOARD', '{}', 'NO DECLARED KEYS.');
 			for (let slot = 1; slot <= keyCount; slot += 1) {
 				// Logical names use slots_by_key's table-key equality, not raw subtype identity.

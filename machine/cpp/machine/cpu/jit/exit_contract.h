@@ -28,7 +28,6 @@ enum class NativeBlockExit : u8 {
 	WriteIndex,
 	ReadInteger,
 	WriteInteger,
-	Length,
 	ControlFault,
 	ExceptionReturn,
 	WriteWords,
@@ -65,7 +64,6 @@ union NativeExitOperands {
 		std::optional<u16> reusePeerWord{};
 		u32 sourcePc = 0;
 	} table;
-	struct Length { u16 result, source; } length;
 	struct Memory {
 		u32 displacement;
 		u16 slot;

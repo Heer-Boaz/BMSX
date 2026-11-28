@@ -57,6 +57,5 @@ sljit_label* emitOwnStringSlotProbe(sljit_compiler*);
 sljit_label* emitIndexReadProbe(sljit_compiler*);
 
 // R0 = table address. Returns its verified array boundary or -1 for semantic lookup.
-sljit_label* emitTableLengthProbe(sljit_compiler*);
 
 } // namespace bmsx

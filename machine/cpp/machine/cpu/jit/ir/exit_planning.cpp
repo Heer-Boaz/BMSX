@@ -38,7 +38,6 @@ struct NativeCheckedExit {
 		BMSX_UNREACHABLE();
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
-	NativeExitPlan operator()(const NativeLength& length) const { return {NativeBlockExit::Length, {.length = {length.result, length.source}}}; }
 
 	NativeExitPlan operator()(const NativeVararg& placement) const {
 		return placement.requested == 0 ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::Vararg, {.vararg = placement}};

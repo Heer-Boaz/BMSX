@@ -56,7 +56,6 @@ import {
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
 	LUA_FAULT_REASON_METATABLE_LOOP,
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
-	LUA_FAULT_REASON_UNKNOWN,
 } from '../../spec/blua32/cop0';
 import {
 	BASE_OPERAND_A_BITS, BASE_OPERAND_BC_BITS, INSTRUCTION_BYTES, MAX_OPERAND_BITS,
@@ -522,28 +521,6 @@ export class CPU implements MappedPageInvalidator {
 		if (result.extraVisits === 0 && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
 		return result;
 	}
-	private executeLength(frame: CallFrame, destination: number, source: number): boolean {
-		const registers = frame.registers;
-		switch (registers.getTag(source)) {
-			case ValueTag.String:
-				this.setRegisterIntegerFast(frame, registers, destination, this.stringPool.byteLength(registers.getStringId(source)));
-				return false;
-			case ValueTag.Table: {
-				const record = registers.getPayload(source);
-				const method = this.tables.lengthMetamethod(record);
-				if (!isNil(method)) {
-					const operand = valueTable(record);
-					this.invokeTableMetamethod(frame, method, destination, SINGLE_CALL_RESULT, operand, operand);
-					return true;
-				}
-				const boundary = this.tables.length(record);
-				this.setRegisterIntegerFast(frame, registers, destination, boundary);
-				return false;
-			}
-			default: throw new LuaExecutionError(LUA_FAULT_REASON_UNKNOWN);
-		}
-	}
-
 	public reset(): void {
 		if (this.fixedInterruptDefersReset()) throw new Error('System IRQ must retire before reset.');
 		// Publish the last admitted execution context before detaching views.
@@ -3059,9 +3036,6 @@ export class CPU implements MappedPageInvalidator {
 					break;
 				case CompiledBlockExit.InvalidOperand:
 				case CompiledBlockExit.InvalidConstant: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				case CompiledBlockExit.Length:
-					if (this.executeLength(frame, exit.exitA, exit.exitB)) return;
-					break;
 				case CompiledBlockExit.ReadMemory:
 				case CompiledBlockExit.WriteMemory:
 				case CompiledBlockExit.WriteWords: {

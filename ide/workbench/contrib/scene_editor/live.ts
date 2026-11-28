@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { CPU } from '../../../../machine/ts/machine/cpu/cpu';
 import { asInteger, isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
@@ -85,7 +86,7 @@ export class SceneLiveService {
 			if (world === undefined) continue;
 			const worldHashId = guest.identityScalar(world, ValueTag.Table);
 			const objects = valuePayload(guest.readStringMember(world, '_objects'));
-			for (let index = 1, length = guest.cpu.tables.length(objects); index <= length; index++) {
+			for (let index = 1, length = inspectStockTableBorder(guest.cpu.tables, objects); index <= length; index++) {
 				const actor = guest.cpu.tables.getInteger(objects, index), scene = guest.readStringMember(actor, 'scene');
 				if (isNil(scene)) continue;
 				const plan = guest.readStringMember(scene, 'definition');
@@ -139,7 +140,7 @@ export class SceneLiveService {
 		const world = runtimeWorld(this.sources, this.guest, member.domain);
 		if (world === undefined || this.guest.identityScalar(world, ValueTag.Table) !== member.worldHashId) return false;
 		const objects = valuePayload(this.guest.readStringMember(world, '_objects'));
-		for (let index = 1, length = this.cpu.tables.length(objects); index <= length; index++) {
+		for (let index = 1, length = inspectStockTableBorder(this.cpu.tables, objects); index <= length; index++) {
 			const actor = this.cpu.tables.getInteger(objects, index);
 			if (this.guest.identityScalar(actor, ValueTag.Table) !== member.actorHashId) continue;
 			const scene = this.guest.readStringMember(actor, 'scene');

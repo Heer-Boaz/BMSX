@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../toolchain/ts/firmware/stock_table_border';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
@@ -60,11 +61,11 @@ test('Scene Inspect opens the exact normally initialized member in the existing 
 test('Inspect never constructs a registered Scene which normal gameplay has not initialized', async t => {
 	const f = await fixture(t, 'scenes/text.lua');
 	const world = runtimeWorld(f.sources, f.ide.guest, 0)!, objects = valuePayload(f.ide.guest.readStringMember(world, '_objects'));
-	const count = f.runtime.machine.cpu.tables.length(objects), identity = f.ide.guest.identityScalar(world, ValueTag.Table);
+	const count = inspectStockTableBorder(f.runtime.machine.cpu.tables, objects), identity = f.ide.guest.identityScalar(world, ValueTag.Table);
 	assert.equal(f.ide.sceneLive.select(f.authoring).status, 'not-live');
 	f.inspect();
 	assert.equal(f.part.activeGroup.panes.activePane === f.pane, true);
-	assert.equal(f.runtime.machine.cpu.tables.length(objects), count);
+	assert.equal(inspectStockTableBorder(f.runtime.machine.cpu.tables, objects), count);
 	assert.equal(f.ide.guest.identityScalar(runtimeWorld(f.sources, f.ide.guest, 0)!, ValueTag.Table), identity);
 	assert.equal(f.ide.fault.faultSnapshot, null);
 });

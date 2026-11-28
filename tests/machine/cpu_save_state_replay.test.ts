@@ -276,15 +276,15 @@ test('table boundary hints and mixed numeric hash layout survive restore without
 	setReferenceGlobal(cpu, key, valueTable(table));
 	const ram = cpu.memory.captureSaveState();
 	const state = cpu.captureRuntimeState();
-	assert.equal(cpu.tables.length(table), 64);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 64);
 	assert.deepEqual(cpu.captureRuntimeState(), state, 'inspection does not normalize a non-boundary hint');
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueNil()); nativeHeapReference(cpu).gc.tables.setInteger(table, 64, valueNil()); nativeHeapReference(cpu).gc.tables.setInteger(table, -32, valueInteger(999));
 	cpu.memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(state);
 	const restored = valuePayload(readStockGlobalValue(cpu.memory, key));
-	assert.equal(cpu.tables.length(restored), 64);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(restored), 64);
 	assert.equal(cpu.tables.getInteger(restored, -32), valueInteger(-32));
 	assert.deepEqual(cpu.captureRuntimeState(), state);
 	for (let n = -65; n >= -256; n--) nativeHeapReference(cpu).gc.tables.setInteger(restored, n, valueInteger(n));
-	assert.equal(cpu.tables.length(restored), 64, 'hash growth redistributes storage without changing the boundary');
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(restored), 64, 'hash growth redistributes storage without changing the boundary');
 });

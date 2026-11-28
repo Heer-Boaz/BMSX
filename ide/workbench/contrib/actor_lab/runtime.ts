@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 // Consumes the same-build cartlib layout in docs/cartlib_inspection_contract.md.
 import { isNil, numberToHost, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
@@ -45,7 +46,7 @@ export function findRuntimeActor(sources: RuntimeInstalledSourceState, guest: Su
 export function findWorldActor(guest: SuspendedGuestSession, world: Value | undefined, hashId: number): Value | undefined {
 	if (world === undefined) return;
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
-	for (let i = 1, length = guest.cpu.tables.length(objects); i <= length; i += 1) {
+	for (let i = 1, length = inspectStockTableBorder(guest.cpu.tables, objects); i <= length; i += 1) {
 		const actor = guest.cpu.tables.getInteger(objects, i);
 		if (guest.identityScalar(actor, ValueTag.Table) === hashId) return actor;
 	}
@@ -87,7 +88,7 @@ export class ActorRuntimeTree {
 			const id = guest.readStringMember(actor, 'id');
 			const root = this.node(guest, null, 0, 'actor', actor, actor, null, id, guest.isTruthy(guest.readStringMember(actor, 'active')));
 			const components = valuePayload(guest.readStringMember(actor, '_components'));
-			const componentCount = guest.cpu.tables.length(components);
+			const componentCount = inspectStockTableBorder(guest.cpu.tables, components);
 			this.kinds.length = componentCount + 1;
 			this.kinds.fill(-1);
 			const classes = valuePayload(guest.readStringMember(actor, '_components_by_class'));
@@ -97,7 +98,7 @@ export class ActorRuntimeTree {
 				const bucketValue = guest.cpu.tables.get(classes, type.value);
 				if (!isNil(bucketValue)) {
 					const bucket = valuePayload(bucketValue);
-					for (let j = 1, length = guest.cpu.tables.length(bucket); j <= length; j += 1) {
+					for (let j = 1, length = inspectStockTableBorder(guest.cpu.tables, bucket); j <= length; j += 1) {
 						const index = numberToHost(guest.readStringMember(guest.cpu.tables.getInteger(bucket, j), '_owner_component_index'));
 						this.kinds[index] = i;
 					}
@@ -113,7 +114,7 @@ export class ActorRuntimeTree {
 				let count = 0;
 				if (type === 0) {
 					const machines = valuePayload(guest.readStringMember(component, '_machines'));
-					for (let index = 1, length = guest.cpu.tables.length(machines); index <= length; index++) {
+					for (let index = 1, length = inspectStockTableBorder(guest.cpu.tables, machines); index <= length; index++) {
 						const machine = guest.cpu.tables.getInteger(machines, index);
 						const node = this.node(guest, branch, count++, 'machine', machine, machine, component, guest.readStringMember(machine, 'localdef_id'),
 							branch.active && guest.isTruthy(guest.readStringMember(component, '_started')));
@@ -196,7 +197,7 @@ export class ActorRuntimeTree {
 		const children = valuePayload(guest.readStringMember(state, 'states'));
 		const ids = valuePayload(guest.readStringMember(state, 'state_ids'));
 		const current = guest.readStringMember(state, 'current_id');
-		const stateCount = guest.cpu.tables.length(ids);
+		const stateCount = inspectStockTableBorder(guest.cpu.tables, ids);
 		for (let i = 1; i <= stateCount; i += 1) {
 			const id = guest.cpu.tables.getInteger(ids, i);
 			const child = guest.cpu.tables.get(children, id);

@@ -183,7 +183,6 @@ struct NativeTypePropagation::Transfer {
 	void operator()(const NativeJump& op) const {
 		if (op.link >= 0) result(ValueTag::Integer);
 	}
-	void operator()(const NativeLength&) const { result(ValueTag::Integer); }
 
 	NativeTagCheck check(size_t operand, ValueTag expected) const {
 		const auto type = input(operand);

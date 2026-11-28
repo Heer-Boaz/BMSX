@@ -1,5 +1,5 @@
 import { nextPowerOfTwo } from '../common/numeric';
-import { COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LENGTH_KEY, COP0_TABLE_LOOKUP_KEY, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../spec/blua32/cop0';
+import { COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LOOKUP_KEY, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../spec/blua32/cop0';
 import { LuaExecutionError } from './errors';
 import type { Memory } from '../memory/memory';
 import type { StringId } from './string_pool';
@@ -9,7 +9,6 @@ import {
 } from './value';
 import type { ValueWriteTarget } from './value_slots';
 
-const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
 const TABLE_STRING_HIT_BASE_NODES = 64;
 const TABLE_HASH_SLOT_BUDGET_BYTES = 10;
 // A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
@@ -302,15 +301,10 @@ export class TableRecords {
 	}
 	/** A table-valued __index can be inspected without executing a guest function. */
 	public indexParentTable(record: number): number {
-		const field = this.metafield(record, COP0_TABLE_LOOKUP_KEY);
-		return valueTag(field) === ValueTag.Table ? valuePayload(field) : 0;
-	}
-	public lengthMetamethod(record: number): Value {
-		return this.metafield(record, COP0_TABLE_LENGTH_KEY);
-	}
-	private metafield(record: number, register: typeof COP0_TABLE_LOOKUP_KEY | typeof COP0_TABLE_LENGTH_KEY): Value {
 		const meta = this.metatableAddress(record);
-		return meta !== 0 ? this.getStringKey(meta, this.cop0[register]) : valueNil();
+		if (meta === 0) return 0;
+		const field = this.getStringKey(meta, this.cop0[COP0_TABLE_LOOKUP_KEY]);
+		return valueTag(field) === ValueTag.Table ? valuePayload(field) : 0;
 	}
 	public resolveStringIndexCached(record: number, key: StringId, predicted: number, result: TableLookupResult, visitLimit = TABLE_INDEX_CHAIN_LIMIT): number {
 		const links = this.getStringKeyCached(record, key, predicted, result);
@@ -484,31 +478,6 @@ export class TableRecords {
 	protected updateLengthHint(record: number, slot: number, present: boolean): void {
 		const hint = this.lengthHint(record);
 		if (present ? slot === hint : slot + 1 === hint) this.writeHeader(record, TableHeader.Length, present ? hint + 1 : hint - 1);
-	}
-	private hasIntegerKey(record: number, key: number): boolean {
-		if (key <= this.arrayCapacity(record)) return !isNil(this.arrayValue(record, key - 1));
-		const index = this.findNodeIndex(record, valueInteger(key));
-		return index >= 0 && this.tagAt(record, this.hashValueSlot(record, index)) !== ValueTag.Nil;
-	}
-	public length(record: number): number {
-		let low = this.lengthHint(record), high: number;
-		if (low !== 0 && !this.hasIntegerKey(record, low)) { high = low; low = 0; }
-		else if (low === TABLE_MAX_ARRAY_INDEX) return low;
-		else {
-			if (!this.hasIntegerKey(record, low + 1)) return low;
-			++low;
-			high = Math.min(low * 2, TABLE_MAX_ARRAY_INDEX);
-			while (low !== TABLE_MAX_ARRAY_INDEX && this.hasIntegerKey(record, high)) {
-				low = high;
-				high = Math.min(low * 2, TABLE_MAX_ARRAY_INDEX);
-			}
-		}
-		while (high - low > 1) {
-			const middle = low + ((high - low) >>> 1);
-			if (this.hasIntegerKey(record, middle)) low = middle; else high = middle;
-		}
-		this.writeHeader(record, TableHeader.Length, low);
-		return low;
 	}
 	public storedSlotCount(record: number): number { return this.arrayCapacity(record) + this.hashSize(record); }
 	public loadStoredEntry(record: number, slot: number, target: ValueWriteTarget, destination: number): boolean {

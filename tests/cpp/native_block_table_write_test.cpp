@@ -669,7 +669,7 @@ void compactArraySlots(CPU& cpu, Memory& memory) {
 				require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source[1].pc
 					&& exit->nextPc == source[1].pc + INSTRUCTION_BYTES && registers.get(1) == v && table.getInteger(slot) == v,
 					"array writes and aliased loads transfer both raw planes without a table exit");
-				require(table.lengthHint() == model.lengthHint() && TableRecord::length(&table) == TableRecord::length(&model),
+				require(table.lengthHint() == model.lengthHint() && table.length() == model.length(),
 					"native append and deletion apply the same length effect as the scalar owner");
 				require(state.remainingCycles == 100 - write.baseCycles - read.baseCycles,
 					"array hint effects add no guest charge");

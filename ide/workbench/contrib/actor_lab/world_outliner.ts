@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { isNil, numberToHost, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -54,7 +55,7 @@ export class ActorWorldOutliner {
 		this.objectsRevision = objectsRevision; this.topologyRevision = topologyRevision;
 		const tree = this.tree;
 		const stamp = ++this.revision, objects = valuePayload(guest.readStringMember(world, '_objects'));
-		for (let i = 1, length = guest.cpu.tables.length(objects); i <= length; i++) {
+		for (let i = 1, length = inspectStockTableBorder(guest.cpu.tables, objects); i <= length; i++) {
 			const actor = guest.cpu.tables.getInteger(objects, i), parent = guest.readStringMember(actor, 'parent');
 			const hashId = guest.identityScalar(actor, ValueTag.Table);
 			let entry = this.members.get(hashId);

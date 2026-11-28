@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { TableHeader, TableLookupStatus } from '../../../machine/ts/machine/cpu/table';
 export { TableHeader, TableLookupStatus };
 import { TableRecords as PhysicalTableRecords } from '../../../machine/ts/machine/cpu/table';
@@ -35,6 +36,11 @@ export class TableRecords extends PhysicalTableRecords {
 	private readonly resizePlan = { array: 0, hash: 0, keepHash: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
 	public constructor(protected readonly heap: GcHeap, cop0: Uint32Array) { super(heap.memory, cop0); }
+	public length(record: number): number {
+		const border = inspectStockTableBorder(this, record);
+		if (border !== this.lengthHint(record)) this.writeHeader(record, TableHeader.Length, border);
+		return border;
+	}
 	public initialize(record: number, array: number, hash: number): void {
 		const memory = this.heap.memory;
 		const kind = ValueTag.Table | (this.heap.white() << 8) | (1 << (8 * TableHeader.NewIndexAbsent));

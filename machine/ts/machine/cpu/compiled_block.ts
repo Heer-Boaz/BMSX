@@ -41,7 +41,6 @@ export const enum CompiledBlockExit {
 	WriteIndex,
 	ReadInteger,
 	WriteInteger,
-	Length,
 	ControlFault,
 	WriteControl,
 	SupervisorCall,
@@ -63,7 +62,6 @@ for (const [op, exit] of [
 	[OpCode.GETFIELD, CompiledBlockExit.ReadField], [OpCode.SELF, CompiledBlockExit.ReadField],
 	[OpCode.GETT, CompiledBlockExit.ReadIndex],
 	[OpCode.GETI, CompiledBlockExit.ReadInteger],
-	[OpCode.LEN, CompiledBlockExit.Length],
 	[OpCode.LOAD_MEM, CompiledBlockExit.ReadMemory], [OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory],
 	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords], [OpCode.STORE_MEM_WORDS_D, CompiledBlockExit.WriteWords],
@@ -77,7 +75,7 @@ for (const [op, exit] of [
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
 	switch (exit) {
 		case CompiledBlockExit.ReadField: case CompiledBlockExit.ReadIndex:
-		case CompiledBlockExit.ReadInteger: case CompiledBlockExit.Length:
+		case CompiledBlockExit.ReadInteger:
 		case CompiledBlockExit.ReadUpvalue: case CompiledBlockExit.WriteUpvalue: case CompiledBlockExit.Vararg:
 			return true;
 		default:
@@ -190,7 +188,7 @@ const continuationOps = new Uint8Array(256);
 for (const op of [OpCode.GETFIELD, OpCode.SELF, OpCode.GETT, OpCode.GETI,
 	OpCode.SETUP, OpCode.VARARG, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
 	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D,
-	OpCode.CALL, OpCode.SVC, OpCode.LEN]) continuationOps[op] = 1;
+	OpCode.CALL, OpCode.SVC]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */
 export function compiledBlockHasContinuation(op: number, field: number): boolean {

@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
 // Consumes the same-build cartlib layout in docs/cartlib_inspection_contract.md.
 import { isNil, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
@@ -17,13 +18,13 @@ export function visitRuntimeComponents(
 	const tables = guest.cpu.tables;
 	const admitted = valuePayload(guest.readStringMember(registry.value, '_entries_by_id'));
 	const objects = valuePayload(guest.readStringMember(world.value, '_objects'));
-	for (let i = 1, count = tables.length(objects); i <= count; i++) {
+	for (let i = 1, count = inspectStockTableBorder(tables, objects); i <= count; i++) {
 		const object = tables.getInteger(objects, i);
 		const classes = valuePayload(guest.readStringMember(object, '_components_by_class'));
 		const bucket = tables.get(classes, type.value);
 		if (isNil(bucket)) continue;
 		const components = valuePayload(bucket);
-		for (let j = 1, length = tables.length(components); j <= length; j++) {
+		for (let j = 1, length = inspectStockTableBorder(tables, components); j <= length; j++) {
 			const component = tables.getInteger(components, j);
 			if (tables.get(admitted, guest.readStringMember(component, 'id')) === component) visit(component);
 		}

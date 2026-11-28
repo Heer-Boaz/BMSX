@@ -1,3 +1,4 @@
+import { inspectStockTableBorder } from '../../toolchain/ts/firmware/stock_table_border';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
@@ -57,7 +58,7 @@ test('Table stores sparse high-bit Integer words in the hash part', () => {
 
 	assert.equal(cpu.tables.get(table, highKey), valueInteger(11));
 	assert.equal(cpu.tables.get(table, tokenKey), valueInteger(22));
-	assert.equal(cpu.tables.length(table), 0);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 0);
 	assert.ok(nativeHeapReference(cpu).gc.tables.getTrackedHeapBytes(table) < 4096);
 });
 
@@ -69,7 +70,7 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 			nativeHeapReference(cpu).gc.tables.set(table, valueInteger(key), valueInteger(key * 10));
 		}
 		const heapBytes = nativeHeapReference(cpu).gc.tables.getTrackedHeapBytes(table);
-		assert.equal(cpu.tables.length(table), 7);
+		assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 7);
 
 		for (const key of [2, 4]) {
 			switch (route) {
@@ -89,7 +90,7 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 					assert.equal(cpu.tables.storeIntegerArrayKey(table, key, ValueTag.Nil, 0), true);
 					break;
 			}
-			const boundary = cpu.tables.length(table);
+			const boundary = nativeHeapReference(cpu).gc.tables.length(table);
 			assert.ok(boundary === 0 || cpu.tables.get(table, valueInteger(boundary)) !== valueNil());
 			assert.equal(cpu.tables.get(table, valueInteger(boundary + 1)), valueNil());
 			assert.equal(cpu.tables.getInteger(table, 7), valueInteger(70));
@@ -111,15 +112,15 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 					assert.equal(cpu.tables.storeIntegerArrayKey(table, key, ValueTag.False, 0), true);
 					break;
 			}
-			assert.equal(cpu.tables.length(table), 7);
+			assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 7);
 			assert.equal(cpu.tables.get(table, valueInteger(key)), valueBool(false));
 			assert.equal(nativeHeapReference(cpu).gc.tables.getTrackedHeapBytes(table), heapBytes);
 		}
 
 		nativeHeapReference(cpu).gc.tables.setInteger(table, 9, valueInteger(90));
-		assert.equal(cpu.tables.length(table), 7);
+		assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 7);
 		nativeHeapReference(cpu).gc.tables.setInteger(table, 8, valueInteger(80));
-		assert.equal(cpu.tables.length(table), 9);
+		assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 9);
 	});
 }
 
@@ -130,14 +131,16 @@ test('Table length remembers a boundary without scanning after distant writes', 
 	for (let key = 4096; key >= 1; key--) nativeHeapReference(cpu).gc.tables.setInteger(table, key, valueBool(false));
 	const hint = table + TableHeader.Length;
 	assert.equal(memory.readRamRecordWord(hint), 1);
-	assert.equal(cpu.tables.length(table), 4096);
+	assert.equal(inspectStockTableBorder(cpu.tables, table), 4096);
+	assert.equal(memory.readRamRecordWord(hint), 1, 'Studio inspection must not update the guest hint');
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 4096);
 	for (let repeat = 0; repeat < 8; repeat++) {
 		nativeHeapReference(cpu).gc.tables.setInteger(table, 2048, valueNil()); nativeHeapReference(cpu).gc.tables.setInteger(table, 2048, valueBool(false));
 	}
 	assert.equal(memory.readRamRecordWord(hint), 4096, 'LEN caches its result and distant holes do not disturb it');
 	// Erase the hinted entry without moving the hint (the weak-clearing owner).
 	nativeHeapReference(cpu).gc.tables.clearWeakEntries(table, false, true, () => false);
-	assert.equal(cpu.tables.length(table), 0, 'a stale nonzero hint is only a search seed');
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 0, 'a stale nonzero hint is only a search seed');
 	assert.equal(memory.readRamRecordWord(hint), 0);
 });
 
@@ -145,19 +148,19 @@ test('Table sparse hash boundaries include Integer boundaries up to INT32_MAX wi
 	const { cpu } = bootManagedTestSystem(tableRom);
 	const table = createReferenceTable(cpu, 0, 128);
 	for (let bit = 30; bit >= 0; bit--) nativeHeapReference(cpu).gc.tables.setInteger(table, 2 ** bit, valueBool(false));
-	assert.equal(cpu.tables.length(table), 2 ** 30);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 2 ** 30);
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 0x7fffffff, valueBool(false));
 	assert.equal(cpu.tables.getInteger(table, 0x7fffffff), valueBool(false));
-	const boundary = cpu.tables.length(table);
+	const boundary = nativeHeapReference(cpu).gc.tables.length(table);
 	assert.ok(boundary > 0 && boundary <= 0x7fffffff);
 	assert.notEqual(cpu.tables.getInteger(table, boundary), valueNil());
 	if (boundary < 0x7fffffff) assert.equal(cpu.tables.getInteger(table, boundary + 1), valueNil());
 	nativeHeapReference(cpu).gc.tables.set(table, valueFloat(2 ** 31), valueBool(true));
 	assert.equal(cpu.tables.get(table, valueFloat(2 ** 31)), valueBool(true));
 	assert.equal(cpu.tables.getInteger(table, 0x7fffffff), valueBool(false));
-	assert.equal(cpu.tables.length(table), boundary, 'the Float key outside the sequence range cannot change its boundary');
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), boundary, 'the Float key outside the sequence range cannot change its boundary');
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 0x7fffffff, valueNil());
-	assert.equal(cpu.tables.length(table), 2 ** 30);
+	assert.equal(nativeHeapReference(cpu).gc.tables.length(table), 2 ** 30);
 });
 
 test('table values come directly from the allocator-owned RAM block', () => {

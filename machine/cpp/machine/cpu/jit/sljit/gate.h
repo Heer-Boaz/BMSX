@@ -27,7 +27,6 @@ public:
 	void* stringReadProbe;
 	void* ownStringSlotProbe;
 	void* indexReadProbe;
-	void* tableLengthProbe;
 };
 sljit_label* emitNativeReturn(sljit_compiler*, sljit_label* bindWindow, sljit_label* semanticReturn);
 sljit_label* emitFixedResidentCall(sljit_compiler*, sljit_label* bindWindow, sljit_label* semanticCall);

@@ -1,6 +1,5 @@
 #include "machine/cpu/cpu.h"
 
-#include "machine/cpu/value_length.h"
 
 namespace bmsx {
 
@@ -69,22 +68,6 @@ bool CPU::loadTableIntegerIndex(CallFrame& frame, int destination, Value base, i
 	TableLookupResult result;
 	instructionBudgetRemaining -= static_cast<int>(TableRecord(m_memory, tableIndexAddress(base)).resolveIntegerIndex(index, m_cop0Words[COP0_TABLE_LOOKUP_KEY], result));
 	return finishTableRead(frame, destination, base, valueInteger(index), result);
-}
-
-bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {
-	if (valueIsTable(operand)) {
-		const Value method = TableRecord(m_memory, valuePayload(operand)).metatableField(m_cop0Words[COP0_TABLE_LENGTH_KEY]);
-		if (!isNil(method)) {
-			const std::array args{operand, operand};
-			invokeImplicit(frame, CallResultPlacement::single(destination), method, args);
-			return true;
-		}
-	}
-	const auto length = measureValueLength(operand, m_stringPool, &m_memory);
-	if (!length) throw LuaExecutionError(LUA_FAULT_REASON_UNKNOWN);
-	frame.registers.set(destination, valueInteger(*length));
-	frame.extendTop(destination + 1);
-	return false;
 }
 
 } // namespace bmsx

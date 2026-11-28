@@ -151,11 +151,6 @@ struct NativePoolRead {
 	NativeWordSource indexPlan = NativeWordSource::Dynamic;
 	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(index), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
-struct NativeLength {
-	NativeSlot result, source;
-	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(source), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
-};
-
 struct NativeGlobalAccess {
 	NativeSlot slot;
 	u32 index;
@@ -310,7 +305,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn, NativeReturnSite,
 	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
-	NativeLength, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
+	NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
 
 struct NativeSlotType {

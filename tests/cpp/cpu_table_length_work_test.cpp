@@ -82,17 +82,17 @@ void lengthReadRepairsBoundaryCache() {
 		Machine m(program,true); auto table=makeTable(m.cpu,test.kind); m.cpu.activeThread()->currentFrame->registers.set(0, valueTable(table.address()));
 		const auto before=m.cpu.captureRuntimeState(); const auto bytes=bmsx::LuaHeap(m.cpu).usedBytes();
 		for (int repeat=0;repeat<3;++repeat) {
-			require(TableRecord::length(&table)==test.boundary,"raw host query retains its Number-returning contract");
+			require(table.length()==test.boundary,"raw host query retains its Number-returning contract");
 		}
 		sameSnapshot(m.cpu.captureRuntimeState(),before);
 		require(table.lengthHint()==static_cast<u32>(test.boundary) && bmsx::LuaHeap(m.cpu).usedBytes()==bytes, "length caches its boundary without allocating");
 	}
 	Machine m(program,true);auto table=makeTable(m.cpu,Kind::Descending);require(table.lengthHint()==1,"descending writes retain seed1");
 	for (int i=0;i<300;++i) table.setStringKey(bmsx::test::StringPoolReference(m.cpu).intern("key"+std::to_string(i)),valueBool(true));
-	require(table.lengthHint()==1&&TableRecord::length(&table)==4096,"redistribution retains the sequence boundary");
+	require(table.lengthHint()==1&&table.length()==4096,"redistribution retains the sequence boundary");
 	table.setInteger(4097,valueBool(false));require(table.lengthHint()==4097,"an adjacent append advances the cached boundary");
 	table.setInteger(4097,valueNil());require(table.lengthHint()==4096,"deleting the boundary retreats the hint");
-	table.clear();require(table.lengthHint()==0&&TableRecord::length(&table)==0,"complete clear resets seed0");
+	table.clear();require(table.lengthHint()==0&&table.length()==0,"complete clear resets seed0");
 	auto hash=bmsx::test::allocateTableReference(m.cpu, 0,16);hash.setInteger(1,valueBool(false));require(hash.lengthHint()==1,"eligible integer in hash updates seed");
 	hash.setInteger(2,valueBool(false));require(hash.lengthHint()==2,"second eligible hash write advances one step");
 }
