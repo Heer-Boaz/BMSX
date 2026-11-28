@@ -972,13 +972,19 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 
 	local fields<const> = expression.fields
 	local call<const> = table_register + 1
-	if #fields ~= 0 then
+	-- Fresh array slots already contain nil. Only skip a literal list prefix:
+	-- after a keyed field, a later nil can erase a value at that index.
+	local first = 1
+	while first <= #fields and fields[first].key == nil and fields[first].value.kind == syntax.nil_literal_expression do
+		first = first + 1
+	end
+	if first <= #fields then
 		-- Keep the first link slot initialized while field expressions run.
 		-- Later iterations already have the preceding store's first result.
 		bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
 	end
-	local array_index = 1
-	for index = 1, #fields do
+	local array_index = first
+	for index = first, #fields do
 		state.free_register = call + 1
 		local field<const> = fields[index]
 		local receiver<const> = reserve_register(state)

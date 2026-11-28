@@ -74,7 +74,11 @@ local b, captured_b = read_b()
 assert(a == 3 and b == 30 and captured_a == add_a and captured_b == add_b and captured_a ~= captured_b)
 assert(add_a(4) == 7 and read_a() == 7 and read_b() == 30)
 assert(add_b(5) == 35 and read_a() == 7 and read_b() == 35)
-return wide, root, make, actual()
+local holes = assert(load('return {nil, nil, nil}'))
+assert(next(holes()) == nil)
+local mixed = assert(load('return {nil, nil, 9, [4] = 17, nil}'))()
+assert(mixed[3] == 9 and mixed[4] == nil)
+return wide, root, make, holes, actual()
 `;
 
 test('stock load lowers constructors and captured functions with TS/native parity', t => {
@@ -124,10 +128,20 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const values = runtime.readCompletionValues();
-	assert.equal(values.length, 16);
-	assert.deepEqual(values.slice(3, -1), expected);
+	assert.equal(values.length, 17);
+	assert.deepEqual(values.slice(4, -1), expected);
 	assert.equal(valueTag(values[0]), ValueTag.Table);
-	assert.equal(valueTag(values[15]), ValueTag.Table);
+	assert.equal(valueTag(values[16]), ValueTag.Table);
+	const holesProto = memory.readRamRecordWord(valuePayload(values[3]) + CLOSURE_PROTOTYPE_ADDRESS);
+	const holesPc = memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const holesEnd = holesPc + memory.readRamRecordWord(holesProto + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+	let holeCalls = 0;
+	for (let pc = holesPc; pc < holesEnd;) {
+		const op = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, pc);
+		if (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link || op.op === OpCode.JAL || op.op === OpCode.CALL) ++holeCalls;
+		pc = op.pc + INSTRUCTION_BYTES;
+	}
+	assert.equal(holeCalls, 1, 'only the constructor is called for an all-nil list');
 	const binder = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/function_binding');
 	assert.ok(binder?.codeAddress !== undefined);
 	for (const [closure, bindCount] of [[values[1], 1], [values[2], 2]] as const) {
@@ -149,7 +163,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		}
 		assert.equal(bindings, bindCount);
 	}
-	const wide = valuePayload(values[0]), empty = valuePayload(values[15]), tables = cpu.tables;
+	const wide = valuePayload(values[0]), empty = valuePayload(values[16]), tables = cpu.tables;
 	assert.equal(tables.arrayCapacity(wide), 514);
 	assert.equal(tables.hashSize(wide), 1);
 	assert.equal(tables.getInteger(wide, 513), valueInteger(0));
