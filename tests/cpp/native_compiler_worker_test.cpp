@@ -354,6 +354,7 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 		CpuMachine machine(image, false);
 		auto& cpu = machine.cpu;
 		// This bare image exercises binding and worker observation, not allocation.
+		test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), 4u);
 		{
 			const auto closure = test::seedTestRomClosure(cpu, machine.rom.functionAddresses[1]);
 			cpu.activeThread()->currentFrame->registers.set(1, bmsx::valueClosure(closure));
@@ -423,6 +424,7 @@ void imageReplacementRetiresBorrowedConstants() {
 	}
 	for (auto* machine : {&generated, &reference}) {
 		machine->memory.installSystemRom(replacement.bytes);
+		test::installFixtureOperands(machine->cpu, machine->addresses, machine->addresses.resolveSystemDomain());
 		machine->cpu.replaceExecutionImage(machine->addresses.resolveSystemDomain());
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], replacement.textAddress);
 	}
