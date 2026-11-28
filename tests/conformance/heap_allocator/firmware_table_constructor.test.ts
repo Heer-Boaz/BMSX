@@ -68,6 +68,13 @@ change(array,2,false)
 assert(array[2] == false and #array == 2)
 change(array,'outside',array)
 assert(array.outside == array)
+local seen = 0
+local record = { [1]=3, [3]=7, [false]=11, flag=13, [array]=17 }
+for k,v in pairs(record) do
+	seen = seen + v
+	record[k] = nil
+end
+assert(seen == 51 and next(record) == nil)
 local root = assert(load([=[
 return function(value)
 	local advance = false

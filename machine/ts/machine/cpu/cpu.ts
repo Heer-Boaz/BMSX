@@ -1121,7 +1121,7 @@ export class CPU implements MappedPageInvalidator {
 					page.tableCacheSlots[pageOffset] = -1;
 					page.operandByte[pageOffset] = 0;
 				}
-				if (op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
+				if (op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {

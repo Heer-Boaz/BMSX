@@ -410,7 +410,7 @@ return { read = read }
 	);
 });
 
-test('const module function call targets reject built-in table traversal', () => {
+test('const module function call targets reject a dynamic generic-for iterator', () => {
 	const moduleSource = `
 local function count(next, record)
 	local entries = 0
@@ -421,7 +421,7 @@ return { count = count }
 `;
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.count(1, 2)', 'state', moduleSource),
-		/forbidden static opcode ITERN \(table dispatch\)/,
+		/cannot call a dynamic iterator/,
 	);
 });
 

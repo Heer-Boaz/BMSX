@@ -452,23 +452,8 @@ To get a Boolean for `R1 < R2` in R0:
 
 Both paths take 6 cycles.
 
-### Table iteration {#sec-cpu-table-iteration}
-
-| Mnemonic | Opcode | Operands | Function | Cycles |
-|---|---:|---|---|---:|
-| ITERN | `0AH` | A iterator, state, control; B first result; C result count | One step of `next` over a table | 8 (+ C) |
-
-ITERN speeds up a `for … in pairs(t)` loop. R[A], R[A+1] and R[A+2] hold the
-iterator, the table and the control value (nil at the start). If R[A] is the
-built-in `next` and R[A+1] a table, ITERN performs one step: R[B] receives the
-next key, R[B+1] its value (if C ≥ 2), the other results nil, and the next
-instruction (a branch to the ordinary call of the iterator) is skipped. At the
-end all results are nil. This takes 8 + C cycles. Otherwise ITERN does nothing,
-takes 8 cycles, and the following branch calls the iterator.
-
-R[A+2] holds the position in the table between steps; do not change it. The
-rules for changing a table during `next` apply
-(@sec-bios-base-nexttable-key). C = 0 raises `INVALID_ARGUMENT` (10).
+Opcode `0AH` is reserved. For table traversal, call the BIOS iterator
+(@sec-bios-base-nexttable-key).
 
 ## Number details {#sec-cpu-numeric-result-details}
 

@@ -1,4 +1,4 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -6,24 +6,24 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { createTestHeapServiceCpu, compileHeapServiceSystem, linkHeapServiceEntry } from '../helpers/heap_service_system';
+import { createTestHeapServiceCpu, linkHeapServiceEntry } from '../helpers/heap_service_system';
 import { runCpuParity } from '../helpers/cpu_execution';
 import { isDeepStrictEqual } from 'node:util';
-import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { cartridgeSlots } from '../helpers/cartridge';
 
 test('compiled generic-for preserves next deletion, captured loop locals and ordinary iterator fallback', () => {
 	const source = `
-return function(next)
 local t = { [1] = 10, [3] = 30, [false] = 40 }
 local sum, captures = 0, {}
 for k, v, missing in next, t do
@@ -42,71 +42,19 @@ end
 local custom = 0
 for k, v in next, false do custom = custom + v end
 return sum, captures[1]() + captures[2]() + captures[3](), seeded, custom, calls
-end
 `;
 	for (const level of [0, 3] as const) {
-		const compiled = compileHeapServiceSystem(source, level);
-		const code = compiled.program.code;
-		let iterations = 0;
+		const { images } = compileCartlibProgram(source, { optLevel: level });
+		const code = images.cartImage.textBytes;
 		for (let offset = 0; offset < code.length; offset += INSTRUCTION_BYTES)
-			if (instructionOpcode(readLE32(code, offset)) === OpCode.ITERN) ++iterations;
-		assert.ok(iterations > 0, 'the compiler emits the guarded native iterator for ordinary next');
-		const image = linkTestSystemBlua32(compiled);
-		for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-			const { cpu } = createTestHeapServiceCpu(image, backend);
-			runGuestToHalt(cpu, 100_000);
-			const [closure] = materializeCpuCompletionValues(cpu);
-			cpu.beginCompletionCall(asClosure(closure, nativeHeapReference(cpu).gc), [valueBuiltinFunction(BuiltinFunctionId.Next)]);
-			runGuestToHalt(cpu, 100_000);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [80, 80, 55, 9, 2].map(valueInteger));
-		}
-	}
-});
-
-test('compiled ITERN resumes its physical table cursor and preserves its scalar fallback edge', () => {
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.ITERN, 0, 4, 3);
-	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.KSMI, 4, 0, 55);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
-	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
-		functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
-	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu } = createTestHeapServiceCpu(image, backend);
-		const frame = cpu.rootThread.frameAtDepth(0), registers = frame.registers;
-		const pc = frame.pc;
-		const table = createReferenceTable(cpu, 3, 2);
-		registers.setBuiltinFunction(0, BuiltinFunctionId.Next);
-		registers.setTable(1, table);
-		frame.top = 7;
-		const step = () => cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ITERN] + 3);
-		cpu.runUntilDepth(0, 1024 * (BASE_CYCLES[OpCode.ITERN] + 3 + BASE_CYCLES[OpCode.JMP]));
-		if (backend === CpuExecutionBackend.JavaScript) {
-			const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
-			assert.equal(entry.terminal.exit, CompiledBlockExit.IterateTable);
-			assert.equal(entry.terminal.skippedInstructionWidth, 2);
-		}
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueBool(false));
-		nativeHeapReference(cpu).gc.tables.setInteger(table, 3, valueInteger(33));
-		nativeHeapReference(cpu).gc.tables.setInteger(table, -4, valueInteger(99));
-		for (const [key, value] of [[valueInteger(1), valueBool(false)], [valueInteger(3), valueInteger(33)],
-			[valueInteger(-4), valueInteger(99)], [valueNil(), valueNil()]] as const) {
-			registers.setInteger(6, -7);
-			step();
-			assert.equal(frame.pc, pc + 3 * INSTRUCTION_BYTES);
-			assert.deepEqual([registers.get(4), registers.get(5), registers.get(6)], [key, value, valueNil()]);
-			if (key === valueInteger(1)) {
-				nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueNil());
-				assert.equal(registers.getTag(2), ValueTag.Nil);
-				assert.equal(registers.getPayload(2), 1);
-			}
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]);
-		}
-		registers.setInteger(2, 1);
-		cpu.runUntilDepth(0, 1);
-		assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
-		assert.equal(registers.get(4), valueNil());
+			assert.notEqual(instructionOpcode(readLE32(code, offset)), OpCode.ITERN);
+		const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes),
+			machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
+		runtime.boot();
+		let result = RunResult.Yielded;
+		for (let i = 0; i < 2048 && result === RunResult.Yielded; ++i) result = runtime.machine.scheduler.runCpuSlice(0, 20000);
+		assert.equal(result, RunResult.Halted);
+		assert.deepEqual(runtime.readCompletionValues(), [80, 80, 55, 9, 2].map(valueInteger));
 	}
 });
 

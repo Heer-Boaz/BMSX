@@ -4,7 +4,7 @@
 local set_metatable<const> = require('kernel/set_metatable')
 local active<const> = set_metatable({}, { __mode = 'k' })
 local scopes<const> = { active = active }
-local next<const> = __bmsx_next
+local next<const> = require('kernel/table_next')
 
 function scopes.open(thread, owner_frame)
 	local scope<const> = { thread = thread, owner_frame = owner_frame }

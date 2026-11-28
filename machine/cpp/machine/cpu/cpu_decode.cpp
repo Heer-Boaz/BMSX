@@ -169,7 +169,7 @@ void CPU::decodeInstructionWords(
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if (op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
+		if (op == static_cast<u8>(OpCode::ITERN) || op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
 				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM

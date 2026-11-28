@@ -18,7 +18,7 @@ local select_arguments<const> = function(selector, ...)
 	return blua32.argument_suffix(start - 1)
 end
 
-next = __bmsx_next
+next = require('kernel/table_next')
 type = function(value)
 	local tag<const> = blua32.tag(value)
 	if tag == types.nil_tag then return 'nil' end
