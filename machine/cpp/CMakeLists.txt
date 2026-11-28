@@ -292,7 +292,6 @@ add_library(bmsx_core STATIC
 	machine/cpu/closure.cpp
 	machine/cpu/upvalue.cpp
 	machine/cpu/global_bank.cpp
-	machine/cpu/table.cpp
 	machine/cpu/value.cpp
 	machine/execution_address_space.cpp
 	spec/blua32/pow.cpp
@@ -745,6 +744,7 @@ if(BMSX_BUILD_TESTS)
 		../../tests/cpp/support/heap_allocator_reference.cpp
 		../../tests/cpp/support/lua_heap_reference.cpp
 		../../tests/cpp/support/string_pool_reference.cpp
+		../../tests/cpp/support/table_record_reference.cpp
 		../../tests/cpp/support/table_reference.cpp
 		../../tests/cpp/support/thread_storage_reference.cpp
 	)

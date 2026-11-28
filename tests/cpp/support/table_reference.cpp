@@ -8,7 +8,7 @@
 #include "common/count_nonzero.h"
 #include "machine/common/numeric.h"
 #include "machine/cpu/errors.h"
-#include "machine/cpu/table_hash_lookup.inl"
+#include "table_hash_lookup.inl"
 
 namespace bmsx::test {
 
