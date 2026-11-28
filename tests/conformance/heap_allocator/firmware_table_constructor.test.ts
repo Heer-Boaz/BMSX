@@ -51,6 +51,7 @@ const expected = [
 	valueInteger(21), valueNil(), valueBool(false),
 ];
 const source = `
+bss store_phase: word
 local aot = function() ${body} end
 local actual = assert(load([=[${body}]=]))
 local compiled, dynamic = table.pack(aot()), table.pack(actual())
@@ -80,7 +81,12 @@ local wide = make_wide()
 -- there, including the conditionally skipped length update.
 local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
 local flags = {[false]=1,[true]=2}
+*store_phase = 1
 change(flags,false,41)
+change(flags,true,nil)
+*store_phase = 2
+change(flags,true,42)
+*store_phase = 0
 change(flags,true,nil)
 assert(flags[false] == 41 and flags[true] == nil)
 local array = {10,20}
@@ -280,6 +286,13 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
 	const { cpu, memory, scheduler } = runtime.machine;
+	const phase = images.cartSymbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'store_phase')!.address!;
+	const assign = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/bios_table_store')!.codeAddress;
+	const assignments = [0, 0, 0];
+	cpu.setExecutionHook((_domain, pc) => {
+		if (pc === assign) ++assignments[memory.readRamRecordWord(phase)];
+		return false;
+	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	const commands: string[] = [], rows: string[] = [];
 	let result = RunResult.Yielded;
 	const cycles = 20_000;
@@ -290,6 +303,8 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		commands.push(`E ${cycles}`);
 		rows.push(`${result} ${cycles - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 	}
+	cpu.setExecutionHook(null, 0, 0);
+	assert.deepEqual(assignments.slice(1), [0, 1], 'load(): overwrite and deletion stay in RAM code; reinsertion calls assign once');
 	const epc = cpu.readEpcWord();
 	const { systemSymbols, cartSymbols, cartImage } = images;
 	const faultSource = epc >= CART_ROM_BASE ? blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, epc)
