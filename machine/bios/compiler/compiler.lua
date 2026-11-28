@@ -1281,7 +1281,8 @@ local emit_assignment<const> = function(
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
 	local hit = nil
-	if target.kind == syntax.index_expression and (target.key_value == nil or target.immediate_index ~= nil) then
+	if call + 5 <= isa.max_wide_operand and target.kind == syntax.index_expression
+		and (target.key_value == nil or target.immediate_index ~= nil) then
 		if call + 6 > state.max_stack then state.max_stack = call + 6 end
 		hit = emit_array_store(instruction_words, receiver, key, value, call, target.immediate_index ~= nil)
 	end

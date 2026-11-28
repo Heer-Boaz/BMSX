@@ -59,7 +59,9 @@ end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
 local make_wide = assert(load('return {${'0,'.repeat(513)}77, label=88}'))
 local wide = make_wide()
-local change = assert(load('return function(t,k,v) t[k] = v end'))()
+-- Put the store scratch above r63: displaced words need a WIDE prefix
+-- there, including the conditionally skipped length update.
+local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
 local array = {10,20}
 change(array,2,42)
 assert(array[2] == 42 and #array == 2)

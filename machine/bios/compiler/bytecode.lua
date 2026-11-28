@@ -78,6 +78,17 @@ function bytecode.emit_abc(instruction_words, op, a, b, c)
 	instruction_words[#instruction_words + 1] = pack_word(op, a, b, c, ext)
 end
 
+-- Displaced memory words use the extension byte for the word offset,
+-- not register bits. High register bits therefore go directly into WIDE.
+function bytecode.emit_displaced_word(code, op, value, base, offset)
+	local high_value<const> = value >> isa.max_operand_bits
+	local high_base<const> = base >> isa.max_operand_bits
+	if high_value ~= 0 or high_base ~= 0 then
+		code[#code + 1] = pack_word(isa.op_wide, high_value, high_base, 0, 0)
+	end
+	code[#code + 1] = pack_word(op, value, base, isa.memory_word, offset >> 2)
+end
+
 function bytecode.emit_signed_abx(instruction_words, op, a, sbx)
 	local has_wide<const> = a >> isa.max_operand_bits ~= 0
 		or sbx < -base_sbx_sign_bit
