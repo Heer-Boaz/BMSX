@@ -102,7 +102,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		reject(OpCode.EQ, 0, hint, zero);
 		live.target = instructions.length;
 	}
-	emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
+	// A literal Integer is already the raw word consumed by STORE_MEM.
+	if (!(rhs && typeof rhs === 'object' && rhs.kind === 'integer')) emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
 	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, payloadAddress, payloadAddress, fixedByteIndex);
 	if (displaced) {
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, payloadAddress, MemoryAccessKind.Word), disp: slot });

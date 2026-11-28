@@ -352,8 +352,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		assert.equal(listReads, 16, 'two fresh lists read their eight bound constants in sequence');
 	}
 	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
-	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
-	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
+	assert.equal(arrayPayloadSources.length, 1, 'the dynamic array hit extracts only the receiver: its integer RHS already is a store word');
 	assert.equal(fixedArrayPayloadSources.length, 2, 'fixed-index overwrite retains its receiver for the length frontier too');
 	assert.notEqual(fixedArrayPayloadSources[0], fixedArrayPayloadSources[1]);
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;

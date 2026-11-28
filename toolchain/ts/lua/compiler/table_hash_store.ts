@@ -130,7 +130,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		instructions.push(erase);
 	}
 	if (rhs !== null) {
-		emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
+		// A literal Integer is already the raw word consumed by STORE_MEM.
+		if (!(rhs && typeof rhs === 'object' && rhs.kind === 'integer')) emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
 		emit(OpCode.ADD, home, home, capacity);
 		emit(OpCode.SHL, home, home, shift2);
 		emit(OpCode.ADD, words, words, home);
