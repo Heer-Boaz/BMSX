@@ -59,10 +59,14 @@ for index = 1, 12 do
 	assert(compiled[index] == dynamic[index])
 end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
-local fixed = assert(load("return function(t) t[false]=13; t[true]=nil; t[0]=19 end"))()
-local fixed_table = {[false]=1,[true]=2,[0]=3}
+local fixed = assert(load("return function(t) t[false]=13; t[true]=nil; t[0]=19; t[1.5]=23; t[2.0]=29; t[-2.0]=31 end"))()
+local fixed_table = {1,2,[false]=1,[true]=2,[0]=3,[1.5]=4,[-2]=5}
 fixed(fixed_table)
 assert(fixed_table[false]==13 and fixed_table[true]==nil and fixed_table[0]==19)
+assert(fixed_table[1.5]==23 and fixed_table[2]==29 and fixed_table[-2]==31)
+local seen = {}
+fixed(setmetatable({}, {__newindex = function(_, k, v) seen[k] = blua32.tag(k) end}))
+assert(seen[2] == blua32.tag(2.0) and seen[-2] == blua32.tag(-2.0))
 local make_list = assert(load('return function(f, ref) return {[1]=19, f(), ref, false} end'))()
 local ref = {}
 local list = make_list(function() collectgarbage('collect'); return nil end, ref)

@@ -1,4 +1,5 @@
 local hash_key<const> = require('kernel/table_reinsert').internal.hash_canonical_table_key
+local canonical_key<const> = require('kernel/table_grow').internal.canonical_key
 local types<const> = require('kernel/value_type')
 local startup<const> = require('bmsx/startup')
 local bytecode<const> = require('compiler/bytecode')
@@ -275,7 +276,15 @@ prepare_statement_operands = function(state, statement)
 		if target.kind == syntax.index_expression then
 			local key<const> = target.key_value
 			local kt<const> = blua32.tag(key)
-			if kt == types.false_tag or kt == types.true_tag or (kt == types.integer_tag and key <= 0) then
+			if kt == types.float_tag then
+				local word<const>, tag<const>, fault<const> = canonical_key(blua32.payload(key), kt)
+				if fault == nil then
+					if tag == types.integer_tag then target.integer_key = add_constant(state, word) end
+					if tag ~= types.integer_tag or word <= 0 then
+						target.hash_constant = add_constant(state, hash_key(tag, word))
+					end
+				end
+			elseif kt == types.false_tag or kt == types.true_tag or (kt == types.integer_tag and key <= 0) then
 				target.hash_constant = add_constant(state, hash_key(kt, blua32.payload(key)))
 			end
 		end
@@ -1324,8 +1333,8 @@ local emit_assignment<const> = function(
 	local rhs<const> = statement.value
 	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
-	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or target.immediate_index ~= nil)
-	local kt<const> = blua32.tag(target.key_value)
+	local kt<const> = target.integer_key and types.integer_tag or blua32.tag(target.key_value)
+	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or (kt == types.integer_tag and target.key_value > 0))
 	local field_path<const> = call + 7 <= isa.max_wide_operand
 		and (dynamic or kt == types.string_tag or target.hash_constant ~= nil)
 	if array_path or field_path then
@@ -1334,7 +1343,8 @@ local emit_assignment<const> = function(
 		local may_erase<const> = not scalar or rhs.kind == syntax.nil_literal_expression
 		local newindex_register
 		if field_path and dynamic and may_erase then newindex_register = constant_register(state, state.newindex_constant) end
-		array_hit, field_hit = store_hits(instruction_words, receiver, key, value, call, array_path, field_path,
+		local probe_key<const> = target.integer_key and constant_register(state, target.integer_key) or key
+		array_hit, field_hit = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
 			dynamic, scalar, false, may_erase, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt)
 	end
 	-- The outgoing prefix becomes live as operands are written. Its link
