@@ -134,6 +134,15 @@ for _, n in ipairs({4, 75, 150}) do
 end
 change_displaced(16)
 change_displaced(150)
+local seen_miss = 0
+local with_meta = setmetatable({3, known=4}, {__newindex=function() seen_miss = seen_miss + 1 end})
+change(with_meta,1,5)
+change(with_meta,'known',6)
+change(with_meta,'known',nil)
+change(with_meta,'known',nil)
+change(with_meta,1,nil)
+change(with_meta,1,nil)
+assert(with_meta.known == nil and with_meta[1] == nil and seen_miss == 2)
 change(array,'outside',array)
 assert(array.outside == array)
 local own = setmetatable({false, [false]=41, label=9}, {__index=function() return 88 end})

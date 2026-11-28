@@ -247,7 +247,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			const erased = valuePayload(readStockGlobalValue(memory, strings.find('erase_subject')!));
 			assert.equal(tables.getInteger(erased, 2), valueNil());
 			assert.equal(memory.readRamRecordWord(erased + StockTableField.LengthHint), 1);
-			assert.deepEqual(scalarHeaderLoads, [StockTableField.Metatable, StockTableField.ArrayCapacity,
+			assert.deepEqual(scalarHeaderLoads, [StockTableField.ArrayCapacity,
 				StockTableField.ArrayStorage, StockTableField.LengthHint]);
 			assert.equal(scalarStores, 1);
 			assert.deepEqual(changedTagWrites, [MemoryAccessKind.Word, MemoryAccessKind.U8]);

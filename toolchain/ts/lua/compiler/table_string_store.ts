@@ -68,8 +68,6 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 		reject(OpCode.EQ, 1, work, blackMask);
 		if (scalar) scalar.target = instructions.length;
 	}
-	field(capacity, words, StockTableField.Metatable);
-	reject(OpCode.EQ, 0, capacity, zero);
 	field(capacity, words, StockTableField.HashCapacity);
 	reject(OpCode.EQ, 1, capacity, zero, absent);
 	field(words, words, StockTableField.HashStorage);
@@ -185,14 +183,13 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	reject(OpCode.LT, 1, home, zero, absent);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	if (mayErase) {
-		for (const branch of absent) branch.target = rhs === null ? finished : instructions.length;
-		if (rhs === undefined) {
-			emit(OpCode.EQ, 1, kind, zero);
-			instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
-			const insert = controlInstruction(origin, OpCode.JMP, 0, 0);
-			instructions.push(insert);
-			miss.push(insert);
-		}
+		for (const branch of absent) branch.target = instructions.length;
+		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
+		// A missing String key and nil RHS is a no-op only without __newindex.
+		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
+		field(work, words, StockTableField.Metatable);
+		reject(OpCode.EQ, 0, work, zero);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	}
 	if (otherKind) otherKind.target = instructions.length;
 	return hit;

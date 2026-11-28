@@ -34,6 +34,10 @@ ${TEST_CART_TRANSFER_SOURCE}
 const source = `
 local rom_id<const>, ram_id<const> = blua32.payload('rom_probe'), blua32.payload('ram_probe')
 local rom, ram = {rom_probe = 21}, {ram_probe = 22}
+local sink = {}
+local meta = {__newindex=sink}
+local rom_meta<const>: *word = blua32.payload(rom) + ${StockTableField.Metatable}
+*rom_meta = blua32.payload(meta)
 rom.rom_probe = 31 -- ROM-HOME
 ram.ram_probe = 32 -- RAM-HOME
 local rom_result<const>, ram_result<const> = rom.rom_probe, ram.ram_probe
@@ -42,10 +46,15 @@ ram[chosen] = 42 -- DYNAMIC
 local dynamic_result<const> = ram.ram_probe
 local array = {1, 2}
 local i = dynamic_result - 40
+local array_meta<const>: *word = blua32.payload(array) + ${StockTableField.Metatable}
+*array_meta = blua32.payload(meta)
 array[i] = 97 -- ARRAY
 local element<const> = array[2]
 array[i] = nil
 local erased_length<const> = #array
+array[i] = 19
+if sink[i] ~= 19 or array[i] ~= nil then return false end
+*array_meta = 0
 array[i] = 98 -- REFILL
 local filled_length<const> = #array
 ram.ram_probe = rom -- REFERENCE

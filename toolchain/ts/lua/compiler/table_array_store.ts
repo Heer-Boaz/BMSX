@@ -68,10 +68,6 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		reject(OpCode.EQ, 1, tags, blackMask);
 		if (scalar) scalar.target = instructions.length;
 	}
-	if (!origin.freshReceiver) {
-		field(tags, record, StockTableField.Metatable);
-		reject(OpCode.EQ, 0, tags, zero);
-	}
 	field(tags, record, StockTableField.ArrayCapacity);
 	reject(OpCode.LE, 1, tags, index);
 	field(payloadAddress, record, StockTableField.ArrayStorage);
@@ -82,10 +78,16 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		emit(OpCode.SHL, hint, index, shift);
 		emit(OpCode.ADD, payloadAddress, payloadAddress, hint);
 	}
-	// With no metatable, an empty slot inside the allocated array needs
-	// neither __newindex dispatch nor growth. Its tag changes like any other.
+	// Only a hole can invoke __newindex. For a plain table the null
+	// metatable also leaves hint equal to the original nil tag.
 	if (!origin.freshReceiver) {
 		emit(OpCode.LOAD_MEM, hint, tags, MemoryAccessKind.U8);
+		emit(OpCode.EQ, 0, hint, zero);
+		const live = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(live);
+		field(hint, record, StockTableField.Metatable);
+		reject(OpCode.EQ, 0, hint, zero);
+		live.target = instructions.length;
 	}
 	emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
 	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, payloadAddress, payloadAddress, fixedByteIndex);

@@ -10,7 +10,7 @@ local branch_if<const> = function(code, misses, op, expected, a, b)
 	misses[#misses + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
-local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value, fresh)
+local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value)
 	bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag)
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
 	if not scalar_value then
@@ -23,14 +23,10 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 		branch_if(code, misses, isa.op_eq, 1, index, tmp)
 		bytecode.patch_branch(code, scalar, #code - scalar)
 	end
-	if fresh then return end
-	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.metatable))
-	-- A null RAM pointer is integer zero, not a false Lua value.
-	bytecode.emit_integer(code, index, 0)
-	branch_if(code, misses, isa.op_eq, 0, tmp, index)
+
 end
 
-local array<const> = function(code, misses, key, value, scratch)
+local array<const> = function(code, misses, key, value, scratch, fresh)
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, record, offsetof(table_creation_header.array_capacity))
@@ -44,6 +40,16 @@ local array<const> = function(code, misses, key, value, scratch)
 	bytecode.emit_abc(code, isa.op_add, capacity, capacity, index)
 	bytecode.emit_abc(code, isa.op_mul, tmp, index, tmp)
 	bytecode.emit_abc(code, isa.op_add, words, words, tmp)
+	if not fresh then
+		local zero<const> = scratch + 6
+		bytecode.emit_integer(code, zero, 0)
+		bytecode.emit_abc(code, isa.op_load_mem, tmp, capacity, isa.memory_u8)
+		bytecode.emit_abc(code, isa.op_eq, 0, tmp, zero)
+		local live<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.metatable))
+		branch_if(code, misses, isa.op_eq, 0, tmp, zero)
+		bytecode.patch_branch(code, live, #code - live)
+	end
 	bytecode.emit_abc(code, isa.op_mov, tmp, value, isa.move_payload)
 	bytecode.emit_abc(code, isa.op_store_mem, tmp, words, isa.memory_word)
 	bytecode.emit_abc(code, isa.op_store_mem, kind, capacity, isa.memory_u8)
@@ -70,6 +76,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
 	local absent<const> = may_erase and {} or misses
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
+	bytecode.emit_integer(code, home, 0)
 	branch_if(code, absent, isa.op_eq, 1, capacity, home)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, words, words, offsetof(table_creation_header.hash_storage))
 	bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_payload)
@@ -141,7 +148,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		bytecode.emit_abc(code, isa.op_store_mem, kind, words, isa.memory_word)
 		bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
 		if newindex or newindex_register ~= nil then
-			local ordinary
+			local ordinary = nil
 			if newindex_register ~= nil then
 				bytecode.emit_abc(code, isa.op_mov, tmp, key, isa.move_payload)
 				bytecode.emit_abc(code, isa.op_mov, key_word, newindex_register, isa.move_payload)
@@ -193,6 +200,10 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 			bytecode.emit_integer(code, tmp, types.nil_tag)
 			branch_if(code, misses, isa.op_eq, 0, kind, tmp)
 		end
+		bytecode.emit_abc(code, isa.op_mov, words, receiver, isa.move_payload)
+		bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, words, offsetof(table_creation_header.metatable))
+		bytecode.emit_integer(code, key_word, 0)
+		branch_if(code, misses, isa.op_eq, 0, tmp, key_word)
 		local finish<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 		bytecode.patch_branch(code, finish, hit - 1 - finish)
 	end
@@ -206,7 +217,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		bytecode.emit_integer(code, tmp, types.table_tag)
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
-	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, fresh)
+	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value)
 	local array_hit, field_hit, non_integer
 	if array_path then
 		if dynamic_key then
@@ -219,10 +230,10 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			else
 				branch_if(code, misses, isa.op_eq, 0, tag, tmp)
 			end
-			if fresh then bytecode.emit_integer(code, zero, 0) end
+			bytecode.emit_integer(code, zero, 0)
 			branch_if(code, misses, isa.op_le, 1, key, zero)
 		end
-		array_hit = array(code, misses, key, value, scratch)
+		array_hit = array(code, misses, key, value, scratch, fresh)
 	end
 	if field_path then
 		if non_integer ~= nil then
