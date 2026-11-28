@@ -969,40 +969,35 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 		local record<const> = reserve_register(state)
 		local words<const> = reserve_register(state)
 		local tags<const> = reserve_register(state)
-		local step<const> = reserve_register(state)
 		local one<const> = reserve_register(state)
 		local kind<const> = reserve_register(state)
 		local word<const> = reserve_register(state)
 		bytecode.emit_abc(instruction_words, isa.op_mov, record, table_register, isa.move_payload)
-		bytecode.emit_integer(instruction_words, words, offsetof(table_creation_header.array_storage))
-		bytecode.emit_abc(instruction_words, isa.op_add, words, record, words)
-		bytecode.emit_abc(instruction_words, isa.op_load_mem, words, words, isa.memory_word)
+		bytecode.emit_displaced_word(instruction_words, isa.op_load_mem_d, words, record, offsetof(table_creation_header.array_storage))
 		bytecode.emit_integer(instruction_words, tags, expression.array_size * 4 + first - 1)
 		bytecode.emit_abc(instruction_words, isa.op_add, tags, words, tags)
-		if first ~= 1 then
-			bytecode.emit_integer(instruction_words, step, (first - 1) * 4)
-			bytecode.emit_abc(instruction_words, isa.op_add, words, words, step)
-		end
-		bytecode.emit_integer(instruction_words, step, 4)
-		bytecode.emit_integer(instruction_words, one, 1)
+		if last > first then bytecode.emit_integer(instruction_words, one, 1) end
 		bytecode.emit_integer(instruction_words, kind, types.integer_tag)
+		local word_base = 1
 		for index = first, last do
 			local n<const> = fields[index].value.immediate_number
 			if n ~= 0 then
+				-- The displacement is an unsigned byte measured in words.
+				-- Zero payloads need neither a store nor a base advance.
+				if index - word_base > 255 then
+					bytecode.emit_integer(instruction_words, word, (index - word_base) * 4)
+					bytecode.emit_abc(instruction_words, isa.op_add, words, words, word)
+					word_base = index
+				end
 				bytecode.emit_integer(instruction_words, word, n)
-				bytecode.emit_abc(instruction_words, isa.op_store_mem, word, words, isa.memory_word)
+				bytecode.emit_displaced_word(instruction_words, isa.op_store_mem_d, word, words, (index - word_base) * 4)
 			end
 			bytecode.emit_abc(instruction_words, isa.op_store_mem, kind, tags, isa.memory_u8)
-			if index ~= last then
-				bytecode.emit_abc(instruction_words, isa.op_add, words, words, step)
-				bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, one)
-			end
+			if index ~= last then bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, one) end
 		end
 		if first == 1 then
-			bytecode.emit_integer(instruction_words, words, offsetof(table_creation_header.length))
-			bytecode.emit_abc(instruction_words, isa.op_add, words, record, words)
 			bytecode.emit_integer(instruction_words, word, last)
-			bytecode.emit_abc(instruction_words, isa.op_store_mem, word, words, isa.memory_word)
+			bytecode.emit_displaced_word(instruction_words, isa.op_store_mem_d, word, record, offsetof(table_creation_header.length))
 		end
 		first = last + 1
 	end

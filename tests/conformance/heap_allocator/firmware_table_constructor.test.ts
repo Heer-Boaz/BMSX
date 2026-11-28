@@ -57,7 +57,7 @@ for index = 1, 12 do
 	assert(compiled[index] == dynamic[index])
 end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
-local make_wide = assert(load('return {${'0,'.repeat(513)}77, label=88}'))
+local make_wide = assert(load('return {${'0,'.repeat(255)}19,23,${'0,'.repeat(255)}31,77, label=88}'))
 local wide = make_wide()
 -- Put the store scratch above r63: displaced words need a WIDE prefix
 -- there, including the conditionally skipped length update.
@@ -259,7 +259,8 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	assert.equal(tables.lengthHint(wide), hint);
 	assert.equal(tables.arrayCapacity(wide), 514);
 	assert.equal(tables.hashSize(wide), 1);
-	assert.equal(tables.getInteger(wide, 513), valueInteger(0));
+	for (const [index, word] of [[255, 0], [256, 19], [257, 23], [512, 0], [513, 31]])
+		assert.equal(tables.getInteger(wide, index), valueInteger(word));
 	assert.equal(tables.getInteger(wide, 514), valueInteger(77));
 	assert.equal(tables.getStringKey(wide, nativeHeapReference(cpu).stringPool.find('label')!), valueInteger(88));
 	assert.equal(tables.arrayCapacity(empty), 0);
