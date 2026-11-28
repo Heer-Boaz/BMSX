@@ -1,6 +1,6 @@
 import {
 	COP0_RAM_END, COP0_CONTEXT, COP0_EPC, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
-	COP0_TABLE_LOOKUP_KEY, COP0_STRING_INDEX_TABLE, cop0FieldImplemented,
+	COP0_STRING_INDEX_TABLE, cop0FieldImplemented,
 } from '../../../machine/ts/spec/blua32/cop0';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_TAG_OFFSET, BLUA32_FUNCTION_CODE, Blua32ConstantTag } from '../../../machine/ts/spec/blua32/image_format';
@@ -292,7 +292,7 @@ export function deriveBlua32FixedStack(
 						continue;
 					}
 					if (b !== COP0_STATUS && b !== COP0_EPC && b !== COP0_IRQ_VECTOR && b !== COP0_SYSTEM_VECTOR && b !== COP0_RAM_END
-						&& (b < COP0_TABLE_LOOKUP_KEY || b > COP0_STRING_INDEX_TABLE)) {
+						&& b !== COP0_STRING_INDEX_TABLE) {
 						reject('not a bounded direct-vector control write');
 					}
 					break;

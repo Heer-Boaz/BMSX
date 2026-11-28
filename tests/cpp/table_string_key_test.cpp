@@ -45,7 +45,7 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 	int prediction = slot;
 	require(table.readOwnStringField(collided, prediction) == valueInteger(22) && prediction != slot,
 		"a displaced own field repairs its site from the live collision chain");
-	require(table.tryAssignCachedStringField(incoming, valueBool(false), prediction, cpu.captureRuntimeState().tableAssignKeyWord) == slot
+	require(table.tryAssignCachedStringField(incoming, valueBool(false), prediction, bmsx::test::StringPoolReference(cpu).intern("__newindex")) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
 		"a displaced write hint cannot overwrite a different live key");
 	require(table.readOwnStringField(incoming, prediction) == valueBool(false) && prediction == slot,

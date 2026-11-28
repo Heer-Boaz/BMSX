@@ -28,7 +28,7 @@ import {
 	COP0_CAUSE,
 	COP0_EPC,
 	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_PREVIOUS_ACTIVE, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_CURRENT, COP0_EVENT_CYCLES,
-	COP0_TABLE_LOOKUP_KEY, COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LENGTH_KEY, COP0_STRING_INDEX_TABLE,
+	COP0_STRING_INDEX_TABLE,
 	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT, CPU_INTERRUPT_STATE_WINDOW,
 	COP0_LUA_FAULT_REASON,
 	COP0_STATUS,
@@ -196,9 +196,6 @@ export type CpuRuntimeState = {
 	epcWord: number;
 	badAddressWord: number;
 	luaFaultReasonWord: number;
-	tableLookupKeyWord: number;
-	tableAssignKeyWord: number;
-	tableLengthKeyWord: number;
 	stringIndexTableWord: number;
 	exceptionDomainWord: number;
 	nmiReturnCauseWord: number;
@@ -472,7 +469,7 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_EPC] = 0;
 		this.cop0Words[COP0_BAD_ADDRESS] = 0;
 		this.cop0Words[COP0_LUA_FAULT_REASON] = 0;
-		this.cop0Words.fill(0, COP0_TABLE_LOOKUP_KEY, COP0_STRING_INDEX_TABLE + 1);
+		this.cop0Words[COP0_STRING_INDEX_TABLE] = 0;
 		this.exceptionDomainWord = 0;
 		this.nmiReturnCauseWord = 0;
 		this.nmiReturnEpcWord = 0;
@@ -1263,9 +1260,6 @@ export class CPU implements MappedPageInvalidator {
 				return;
 			}
 			case COP0_EPC:
-			case COP0_TABLE_LOOKUP_KEY:
-			case COP0_TABLE_ASSIGN_KEY:
-			case COP0_TABLE_LENGTH_KEY:
 			case COP0_STRING_INDEX_TABLE: this.cop0Words[field] = value; return;
 			case COP0_EXEC: this.executeFunctionAddress(value); return;
 			case COP0_CONTEXT: this.activateRootContext(value); return;
@@ -3686,9 +3680,6 @@ export class CPU implements MappedPageInvalidator {
 			epcWord: this.cop0Words[COP0_EPC],
 			badAddressWord: this.cop0Words[COP0_BAD_ADDRESS],
 			luaFaultReasonWord: this.cop0Words[COP0_LUA_FAULT_REASON],
-			tableLookupKeyWord: this.cop0Words[COP0_TABLE_LOOKUP_KEY],
-			tableAssignKeyWord: this.cop0Words[COP0_TABLE_ASSIGN_KEY],
-			tableLengthKeyWord: this.cop0Words[COP0_TABLE_LENGTH_KEY],
 			stringIndexTableWord: this.cop0Words[COP0_STRING_INDEX_TABLE],
 			exceptionDomainWord: this.exceptionDomainWord,
 			nmiReturnCauseWord: this.nmiReturnCauseWord,
@@ -3775,9 +3766,6 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_EPC] = state.epcWord;
 		this.cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 		this.cop0Words[COP0_LUA_FAULT_REASON] = state.luaFaultReasonWord;
-		this.cop0Words[COP0_TABLE_LOOKUP_KEY] = state.tableLookupKeyWord;
-		this.cop0Words[COP0_TABLE_ASSIGN_KEY] = state.tableAssignKeyWord;
-		this.cop0Words[COP0_TABLE_LENGTH_KEY] = state.tableLengthKeyWord;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 		this.exceptionDomainWord = state.exceptionDomainWord;
 		this.nmiReturnCauseWord = state.nmiReturnCauseWord;

@@ -370,48 +370,6 @@ void periodicIndexChainKeepsThePartialTail() {
 		"the generated read publishes the same complete periodic fault as the scalar path");
 }
 
-void selectorWriteReachesTheNativeInheritedProbeInTheSameGrant() {
-	Program program(OpCode::GETFIELD, false);
-	const auto set = program.starts[0], read = program.starts[1], next = program.starts[2];
-	writeInstruction(program.image.text, set, static_cast<u8>(OpCode::MTC0), 1, COP0_TABLE_LOOKUP_KEY, 0);
-	writeInstruction(program.image.text, read, static_cast<u8>(OpCode::GETFIELD), 6, 0, 0);
-	Machine generated(program.image, false), scalar(program.image, true);
-	for (auto* m : {&generated, &scalar}) {
-		auto& cpu = m->cpu;
-		auto receiver = bmsx::test::allocateTableReference(cpu);
-		auto meta = bmsx::test::allocateTableReference(cpu, 0, 2);
-		auto original = bmsx::test::allocateTableReference(cpu, 0, 1);
-		auto replacement = bmsx::test::allocateTableReference(cpu, 0, 1);
-		bmsx::test::StringPoolReference strings(cpu);
-		const auto key = strings.intern("field");
-		const auto first = strings.intern("__index");
-		const auto other = strings.intern("authored lookup operand");
-		original.setStringKey(key, valueInteger(41));
-		replacement.setStringKey(key, valueInteger(73));
-		meta.setStringKey(first, valueTable(original.address()));
-		meta.setStringKey(other, valueTable(replacement.address()));
-		receiver.setMetatableAddress(meta.address());
-		auto registers = cpu.activeThread()->currentFrame->registers;
-		registers.set(0, valueTable(receiver.address()));
-		registers.set(1, valueInteger(other));
-	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	const auto* page = generated.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
-	const auto word = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page->nativeBlocks->entries[word + set] && page->nativeBlocks->entries[word + read],
-		"the selector write and its receiving read have real generated entries");
-#endif
-	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::MTC0)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_INDEX_VISIT_CYCLES;
-	test::runCpuParity(generated.cpu, scalar.cpu, cycles);
-	require(generated.cpu.instructionBudgetRemaining == 0
-		&& generated.cpu.readFramePc(0) == generated.rom.textAddress + next * INSTRUCTION_BYTES
-		&& generated.cpu.readFrameRegister(0, 6) == valueInteger(73),
-		"the inherited probe consumes the new word at the next instruction and pays exactly one visit");
-	sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-	require(test::sameLanguageRam(generated.cpu, scalar.cpu), "CP0 selectors do not change the stock RAM diagnostics");
-}
-
 void faultsOnce() {
 	for (bool wide : {false, true}) for (const auto [op, kind] : forms) for (bool cyclic : {false, true}) {
 		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
@@ -723,7 +681,7 @@ void stringReceiver() {
 int main() {
 	try {
 		grantsAndRestore(); exhaustedStringChainCharges(); growingStringHitCharges(); directIndexMemberWork(); periodicIndexChainKeepsThePartialTail(); faultsOnce(); warmedOneHopUsesLiveMappings();
-		selectorWriteReachesTheNativeInheritedProbeInTheSameGrant();
+
 		callableIndexUsesARealDetachedActivation(); builtinIndexPreservesResultAndFaultBoundaries();
 		suspendedIndexRestoresItsPlacement(); stringReceiver();
 	}

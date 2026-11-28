@@ -699,7 +699,7 @@ void testRuntimeSystemRebootBoundary() {
 	const auto boot = machine.executionAddressSpace.resolveSystemDomain();
 	const auto staticEnd = bmsx::test::fixtureImageStaticEnd(machine.executionAddressSpace, boot);
 	auto controlled = cpu.captureRuntimeState();
-	const bmsx::u32 cold = bmsx::test::provisionManagedFixture(cpu, staticEnd, controlled);
+	const bmsx::u32 cold = bmsx::test::provisionManagedFixture(cpu, staticEnd);
 	const bmsx::u32 warm = bmsx::test::allocateThreadRecordReference(cpu, 0u);
 	// Initial physical test data; neither context is selected by the host.
 	const bmsx::u32 pc = fixture.systemRom.textAddress;

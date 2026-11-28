@@ -2104,7 +2104,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		&& bmsx::LuaHeap(cpu).usedBytes() == initialBytes,
 		"nil to a missing field returns as a no-op when the metatable has no __newindex");
 	TableLookupResult absent;
-	spare.resolveStringAssignment(field, cpu.captureRuntimeState().tableAssignKeyWord, absent);
+	spare.resolveStringAssignment(field, bmsx::test::StringPoolReference(cpu).intern("__newindex"), absent);
 	require(absent.status == TableLookupStatus::Store && absent.slot == TABLE_HASH_UNPROBED && isNil(spare.getStringKey(field)),
 		"the no-op does not create a new hash node or a tombstone");
 	requireParity(native, scalar);

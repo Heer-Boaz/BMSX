@@ -141,9 +141,6 @@ struct CpuRuntimeState {
 	u32 epcWord = 0;
 	u32 badAddressWord = 0;
 	u32 luaFaultReasonWord = 0;
-	u32 tableLookupKeyWord = 0;
-	u32 tableAssignKeyWord = 0;
-	u32 tableLengthKeyWord = 0;
 	u32 stringIndexTableWord = 0;
 	u32 exceptionDomainWord = 0;
 	u32 nmiReturnCauseWord = 0;

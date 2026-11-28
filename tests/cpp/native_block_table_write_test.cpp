@@ -150,125 +150,6 @@ void numericFieldArithmeticKeepsNativeFrame(CPU& cpu, Memory& memory) {
 		"an observed Float update does not detour through the scalar VM");
 }
 
-void inheritedReadFollowsLiveOwners(CPU& cpu, Memory& memory) {
-	bmsx::test::StringPoolReference strings(cpu);
-	const StringId indexKey = strings.intern("__index");
-	auto controls = test::fixtureTableControls(cpu);
-	const StringId key = strings.intern("inherited method");
-	auto root = bmsx::test::allocateTableReference(cpu, 3, 4), middle = bmsx::test::allocateTableReference(cpu, 0, 1), holder = bmsx::test::allocateTableReference(cpu, 2, 4);
-	root.setInteger(1, valueInteger(123));
-	auto firstMeta = bmsx::test::allocateTableReference(cpu, 0, 1), secondMeta = bmsx::test::allocateTableReference(cpu, 0, 1);
-	firstMeta.setStringKey(indexKey, valueTable(middle.address()));
-	secondMeta.setStringKey(indexKey, valueTable(holder.address()));
-	root.setMetatableAddress(firstMeta.address());
-	middle.setMetatableAddress(secondMeta.address());
-	holder.setStringKey(key, valueInteger(41));
-
-	DecodedInstruction decoded{};
-	decoded.op = static_cast<u8>(OpCode::GETFIELD); decoded.width = 1; decoded.b = 1;
-	decoded.baseCycles = BASE_CYCLES[decoded.op]; decoded.tableCacheSlot() = -1;
-	const std::array instructions{NativeBlockInstruction{&decoded, 0x1000u}};
-	ValueSlots constants(1), registers(2);
-	const Value receiver = valueTable(root.address());
-	constants.set(0, valueString(key));
-	registers.set(1, receiver);
-	auto block = test::compileNative(instructions, memory, cpu.stringPool());
-	auto& hint = block->sideExits[0].tableRead;
-	NativeBlockRunState grant{.constants = constants.view(), .memory = &cpu.memory(), .cop0Words = controls.data()};
-	const auto read = [&](Value want, int hops, TableLookupStatus status = TableLookupStatus::Resolved) {
-		grant.remainingCycles = 100;
-		registers.set(0, valueInteger(73));
-		const auto* exit = block->run(registers.view(), grant);
-		if (status == TableLookupStatus::Resolved) {
-			require(exit->exit == NativeBlockExit::Continue && registers.get(0) == want && grant.remainingCycles == 100 - decoded.baseCycles - hops * TABLE_INDEX_VISIT_CYCLES,
-				"the native read follows the live path and charges each visit");
-			return;
-		}
-		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions[0].pc
-			&& exit->nextPc == instructions[0].pc + INSTRUCTION_BYTES && registers.get(0) == valueInteger(73)
-			&& grant.remainingCycles == 100 - decoded.baseCycles,
-			"the gate publishes the read boundary before resolving an unproved field");
-		TableLookupResult result;
-		root.resolveStringIndexCached(key, controls[COP0_TABLE_LOOKUP_KEY], hint.standalone, result);
-		require(result.status == status && result.value == want && result.extraVisits == static_cast<u32>(hops),
-			"the resolver follows live owners, preserves the raw result and counts each actual hop");
-	};
-	// Resolve an inherited field on a holder with an array prefix.
-	firstMeta.setStringKey(indexKey, valueTable(holder.address()));
-	read(valueInteger(41), 1);
-	read(valueInteger(41), 1);
-	const auto home = root.beginStringProbe(key).node;
-	StringId neighbor = 0;
-	for (int i = 0; i < 64 && !neighbor; ++i) {
-		const auto candidate = bmsx::test::StringPoolReference(cpu).intern("colliding receiver key " + std::to_string(i));
-		if (root.beginStringProbe(candidate).node == home) neighbor = candidate;
-	}
-	require(neighbor != 0u, "the receiver override must be displaced through a real hash link");
-	root.setStringKey(neighbor, valueInteger(99));
-	const auto ownSlot = root.setStringKey(key, valueBool(false));
-	block->sideExits[0].tableRead.standalone = -1;
-	require(ownSlot != static_cast<int>(hashCanonicalTableKey(valueString(key)) & 3u),
-		"the receiver's method is not in its home slot");
-	read(valueBool(false), 0);
-	require(hint.standalone == ownSlot, "following the live chain rediscovers the shadow");
-	firstMeta.setStringKey(indexKey, valueTable(middle.address()));
-	root.setStringKey(key, valueNil());
-	read(valueInteger(41), 2);
-	require(hint.standalone == ownSlot, "an inherited hit preserves the receiver hint");
-	const auto ram = memory.captureSaveState();
-	const auto state = cpu.captureRuntimeState();
-
-	// A generated and already-trained GETFIELD consumes the live selector
-	// on each actual miss, independently of the stock GC workspace.
-	const auto replacement = strings.intern("firmware-authored __index");
-	auto alternative = bmsx::test::allocateTableReference(cpu, 0, 2);
-	alternative.setStringKey(key, valueInteger(81));
-	firstMeta.setStringKey(replacement, valueTable(alternative.address()));
-	controls[COP0_TABLE_LOOKUP_KEY] = replacement;
-	read(valueInteger(81), 1);
-	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	controls[COP0_TABLE_LOOKUP_KEY] = state.tableLookupKeyWord;
-	read(valueInteger(41), 2);
-
-	holder.setStringKey(key, valueInteger(42));
-	read(valueInteger(42), 2);
-	for (int i = 0; i < 32; ++i) {
-		holder.setStringKey(bmsx::test::StringPoolReference(cpu).intern("holder rehash " + std::to_string(i)), valueInteger(i));
-		secondMeta.setStringKey(bmsx::test::StringPoolReference(cpu).intern("meta rehash " + std::to_string(i)), valueInteger(i));
-		root.setStringKey(bmsx::test::StringPoolReference(cpu).intern("receiver rehash " + std::to_string(i)), valueInteger(i));
-	}
-	read(valueInteger(42), 2);
-	// A live value at an intermediate table overrides the cached holder.
-	middle.setStringKey(key, valueBool(false));
-	read(valueBool(false), 1);
-	middle.setStringKey(key, valueNil());
-	root.setStringKey(key, valueInteger(43));
-	read(valueInteger(43), 0);
-	root.setStringKey(key, valueNil());
-	holder.setStringKey(key, valueNil());
-	read(valueNil(), 2);
-	secondMeta.setStringKey(indexKey, valueBool(true));
-	read(valueBool(true), 1, TableLookupStatus::Forward);
-
-	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	controls[COP0_TABLE_LOOKUP_KEY] = state.tableLookupKeyWord;
-	read(valueInteger(41), 2);
-	// Reuse object pages after dropping the holder edge. A recycled record
-	// is not a valid holder unless the live __index member leads to it.
-	secondMeta.setStringKey(indexKey, valueNil());
-	bmsx::test::GcHeap(cpu).collect(receiver, valueString(key));
-	require(bmsx::test::GcHeap(cpu).tableRecordAddress(holder.address()) == 0, "the old holder really retired");
-	// Request only object headers: backing allocations are a different owner
-	// and could occupy the freed address before an object can reuse it.
-	u32 reused = bmsx::test::allocateTableReference(cpu).address();
-	for (int i = 0; i < 8 && reused != holder.address(); ++i) reused = bmsx::test::allocateTableReference(cpu).address();
-	require(reused == holder.address(), "the probe actually reuses the old owner's guest address");
-	bmsx::test::NativeTableReference(bmsx::test::GcHeap(cpu), reused).setStringKey(key, valueInteger(44));
-	read(valueNil(), 1);
-	secondMeta.setStringKey(indexKey, valueTable(reused));
-	read(valueInteger(44), 2);
-}
-
 void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 	const auto key = bmsx::test::StringPoolReference(cpu).intern("native read field");
 	const auto indexKey = bmsx::test::StringPoolReference(cpu).intern("__index");
@@ -1056,7 +937,7 @@ int main() {
 		Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 		test::seedManagedHeapFixture(cpu);
-		inheritedReadFollowsLiveOwners(cpu, memory);
+
 		stringReadsFollowLiveTables(cpu, memory);
 		oneHopStringReadsProveTheCurrentPath(cpu, memory);
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);

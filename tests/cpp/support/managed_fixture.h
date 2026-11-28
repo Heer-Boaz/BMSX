@@ -28,7 +28,7 @@ inline u32 fixtureImageStaticEnd(const ExecutionAddressSpace& addresses, const B
 // admission. Reset semantics are tested separately with compiled BIOS ROMs.
 // The following allocator, diagnostic keys and Thread are test data; none
 // of this code is part of CPU reset or linked into a shipping core.
-inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd, CpuRuntimeState& state) {
+inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd) {
 	auto& memory = cpu.memory();
 	HeapAllocator arena(memory);
 	const u32 management = arena.managementOffset();
@@ -43,9 +43,6 @@ inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd, CpuRuntimeState& sta
 	const StringId index = strings.intern("__index");
 	const StringId newIndex = strings.intern("__newindex");
 	const StringId length = strings.intern("__len");
-	state.tableLookupKeyWord = index;
-	state.tableAssignKeyWord = newIndex;
-	state.tableLengthKeyWord = length;
 	const StringId mode = strings.intern("__mode");
 	const StringId errorInHandler = strings.intern("error in error handling");
 	std::array<StringId, LUA_FAULT_REASON_INDEX_NAN + 1u> faultIds{};
@@ -78,7 +75,7 @@ inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd, CpuRuntimeState& sta
 // Heap-only reference tests have no executable image or frame to admit.
 inline void seedManagedHeapFixture(CPU& cpu) {
 	auto state = cpu.captureRuntimeState();
-	const u32 root = provisionManagedFixture(cpu, DYNAMIC_RAM_BASE, state);
+	const u32 root = provisionManagedFixture(cpu, DYNAMIC_RAM_BASE);
 	state.rootThreadAddress = state.activeThreadAddress = state.completionThreadAddress = root;
 	cpu.restoreRuntimeState(state);
 }
@@ -161,7 +158,7 @@ inline void seedManagedFixture(CPU& cpu, ExecutionAddressSpace& addresses,
 	const auto& rawFrame = *raw.currentFrame;
 	const auto boot = addresses.resolveSystemDomain();
 	auto& memory = cpu.memory();
-	const u32 root = provisionManagedFixture(cpu, fixtureImageStaticEnd(addresses, boot), state);
+	const u32 root = provisionManagedFixture(cpu, fixtureImageStaticEnd(addresses, boot));
 	installFixtureOperands(cpu, addresses, boot);
 	Thread prepared(memory, root);
 	prepared.bindStack();
@@ -188,9 +185,6 @@ inline void seedManagedFixture(CPU& cpu, ExecutionAddressSpace& addresses,
 inline std::array<u32, 32> fixtureTableControls(const CPU& cpu) {
 	const auto state = cpu.captureRuntimeState();
 	std::array<u32, 32> words{};
-	words[COP0_TABLE_LOOKUP_KEY] = state.tableLookupKeyWord;
-	words[COP0_TABLE_ASSIGN_KEY] = state.tableAssignKeyWord;
-	words[COP0_TABLE_LENGTH_KEY] = state.tableLengthKeyWord;
 	words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 	return words;
 }

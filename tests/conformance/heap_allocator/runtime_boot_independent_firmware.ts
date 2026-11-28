@@ -21,7 +21,7 @@ import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET,
 	BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
 } from '../../../machine/ts/spec/blua32/image_format';
-import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CPU_FIXED_STACK_BASE, CPU_RESET_BANK_ADDRESS, RAM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { buildBlua32Image } from '../../../toolchain/ts/rompack/blua32_image_builder';
@@ -102,10 +102,6 @@ local other<const>: *u32 = ${inherited}
 other[0], other[${TableHeader.Array / 4}], other[${TableHeader.ArrayStorage / 4}] = ${ValueTag.Table}, 3, ${inheritedArray}
 local inherited_values<const>: *u32 = ${inheritedArray}
 inherited_values[2], inherited_values[3] = 113, ${ValueTag.Integer << 16}
-cop0.table_lookup_key = ${lookupKey}
-cop0.table_assign_key = ${lookupKey}
-cop0.string_index_table = ${inherited}
-
 -- Each linked ordinal maps to its own register window. The three
 -- resolved operand tables need not share an allocation.
 local globals<const>: *u32 = ${globalDescriptor}
@@ -179,23 +175,26 @@ return function(reused, exhausted, reclaimed)
 	local nodes<const>: *u32 = ${first}
 	local table_ref<const>: *value = reused + 0x50
 	local key_ref<const>: *value = reused + 0x58
-	local target<const>, key<const> = *table_ref, *key_ref
-	local old_array<const>, old_field<const> = target[2], target[key]
-	target[2] = 91
-	target[key] = 107
-	local own_array<const>, own_field<const>, size<const>, key_size<const> = target[2], target[key], #target, #key
-	local string_field<const> = key[3]
-	local inherited<const> = target[3]
-	cop0.table_lookup_key = 0
-	local disabled<const> = target[3] or 0
-	cop0.table_lookup_key = ${lookupKey}
-	target[3] = 137
+	local header<const>: *u32 = blua32.payload(*table_ref)
+	local arr<const>: *u32 = header[${TableHeader.ArrayStorage / 4}]
+	local fields<const>: *u32 = header[${TableHeader.HashStorage / 4}]
+	local text<const>: *u32 = blua32.payload(*key_ref)
+	local old_array<const>, old_field<const> = arr[1], fields[1]
+	arr[1], fields[1] = 91, 107
+	local own_array<const>, own_field<const> = arr[1], fields[1]
+	local size<const>, key_size<const> = header[${TableHeader.Length / 4}], text[${BLUA32_STRING_LENGTH_OFFSET / 4}]
+	local parent<const>: *u32 = header[${TableHeader.Metatable / 4}]
+	local bindings<const>: *u32 = parent[${TableHeader.HashStorage / 4}]
+	local other<const>: *u32 = bindings[1]
+	local inherited_values<const>: *u32 = other[${TableHeader.ArrayStorage / 4}]
+	local inherited<const> = inherited_values[2]
+	inherited_values[2] = 137
 	local initial_global<const> = independent_counter
 	independent_counter = 158
 	local initial_system<const> = irq
 	irq = 211
 	return reused, exhausted, nodes[2], nodes[${slotWords + 2}], reclaimed, old_array, old_field,
-		own_array, own_field, size, key_size, string_field, inherited, disabled, target[3],
+		own_array, own_field, size, key_size, inherited, inherited_values[2],
 		initial_global, independent_counter, initial_system, irq, 'read', 'k'
 end`;
 const modules = [['main', 'module<entry>\nreturn 0'], ['reset', reset],
@@ -265,14 +264,8 @@ try {
 		const midpoint = captureRuntimeSaveState(runtime);
 		writeFileSync(tsState, encodeRuntimeSaveState(midpoint));
 		commands.push('S', `x ${nativeState}`);
-		const result = [unreachable, 0, 31, 59, 73, 59, 79, 91, 107, 2, 1, 113, 113, 0, 137].map(valueInteger);
+		const result = [unreachable, 0, 31, 59, 73, 59, 79, 91, 107, 2, 1, 113, 137].map(valueInteger);
 		result.push(valueBool(false), valueInteger(158), valueBool(true), valueInteger(211), valueString(lookupKey), valueString(stringKey));
-		const ownOps = [OpCode.GETI, OpCode.GETT, OpCode.SETI, OpCode.SETT, OpCode.GETI, OpCode.GETT, OpCode.LEN, OpCode.LEN, OpCode.GETI];
-		const expectedTableOps = [...ownOps.map(op => [op, BASE_CYCLES[op]]),
-			[OpCode.GETI, BASE_CYCLES[OpCode.GETI] + TABLE_INDEX_VISIT_CYCLES],
-			[OpCode.GETI, BASE_CYCLES[OpCode.GETI]],
-			[OpCode.SETI, BASE_CYCLES[OpCode.SETI] + TABLE_INDEX_VISIT_CYCLES],
-			[OpCode.GETI, BASE_CYCLES[OpCode.GETI] + TABLE_INDEX_VISIT_CYCLES]];
 		function finish() {
 			const start = observations.length;
 			for (let step = 0; step < 256 && cpu.rootThread.address === CPU_RESET_BANK_ADDRESS; ++step) grant(1, RunResult.Yielded);
@@ -302,7 +295,7 @@ try {
 					literalLoads.push([bx, paid]);
 				}
 			}
-			assert.deepEqual(tableOps, expectedTableOps, 'the custom key controls exactly one extra charged visit');
+			assert.deepEqual(tableOps, [], 'independent firmware handles its own layout with ordinary memory instructions');
 			assert.deepEqual(globalOps, [OpCode.GETGL, OpCode.SETGL, OpCode.GETSYS, OpCode.SETSYS, OpCode.GETGL, OpCode.GETSYS]
 				.map(op => [op, BASE_CYCLES[op]]));
 			assert.deepEqual(literalLoads, stringSlots.map(slot => [slot, BASE_CYCLES[OpCode.LOADK]]));
