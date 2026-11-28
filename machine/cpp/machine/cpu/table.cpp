@@ -57,27 +57,6 @@ Value TableRecord::getHash(const Value& key) const {
 	return index < 0 ? valueNil() : body.slots.get(count + static_cast<u32>(index));
 }
 
-template <TableRecord::HashStore Policy>
-int TableRecord::assignHash(Value key, Value value, const StringId& assignKey, int nodeIndex) noexcept {
-	if (valueTagIsStorageReference(valueTag(value))) return HASH_STORE_DECLINED;
-	if constexpr (Policy == HashStore::ReturningField) {
-		// Leave the own lookup to the ordinary assignment when a String
-		// erase may change the firmware's method proof.
-		if (isNil(value) && m_memory->readRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE) != 1u) return HASH_STORE_DECLINED;
-	}
-	const u32 count = hashSlots();
-	const auto body = hashBody(count);
-	const u32 home = hashCanonicalTableKey(key) & (count - 1u);
-	if (nodeIndex == TABLE_HASH_UNPROBED) {
-		nodeIndex = -1;
-		if (count != 0u) {
-			if constexpr (Policy == HashStore::ReturningIndex) nodeIndex = body.findNode(key, home, true);
-			else nodeIndex = body.findString(asStringId(key), home);
-		}
-	}
-	return assignProbedHash(body, nodeIndex, value, assignKey);
-}
-
 int TableRecord::assignProbedHash(const HashBody& body, int nodeIndex, Value value, const StringId& assignKey) noexcept {
 	const bool erase = valueTag(value) == ValueTag::Nil;
 	const u32 count = body.count;
@@ -98,21 +77,6 @@ int TableRecord::assignProbedHash(const HashBody& body, int nodeIndex, Value val
 	const u32 meta = newIndexMetatable();
 	if (meta != 0u && !isNil(TableRecord(*m_memory, meta).getStringKey(assignKey))) return HASH_STORE_DECLINED;
 	return -1;
-}
-
-bool TableRecord::tryAssignIdentityHash(Value key, Value value, const StringId& assignKey) noexcept {
-	return assignHash<HashStore::ReturningIndex>(key, value, assignKey) != HASH_STORE_DECLINED;
-}
-
-bool TableRecord::tryAssignIntegerHash(i32 key, Value value, const StringId& assignKey) noexcept {
-	if (assignHash<HashStore::ReturningIndex>(valueInteger(key), value, assignKey) == HASH_STORE_DECLINED) return false;
-	const u32 slot = arraySlot(key);
-	if (slot != NO_ARRAY_SLOT) updateLengthHint(slot, !isNil(value));
-	return true;
-}
-
-int TableRecord::tryAssignStringField(StringId key, Value value, const StringId& assignKey) noexcept {
-	return assignHash<HashStore::ReturningField>(valueString(key), value, assignKey);
 }
 
 int TableRecord::tryAssignCachedStringField(StringId key, Value value, int predicted, const StringId& assignKey) noexcept {

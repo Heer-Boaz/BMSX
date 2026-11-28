@@ -389,7 +389,6 @@ private:
 	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, u32 prototype, int supplied) const;
 	void observeNativeCallTarget(CallFrame&, DecodedInstructionPage&, u32 pc);
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
-	static i32 assignNativeTableField(CPU*, u32 receiver, StringId key, const Value*) noexcept;
 	static int placeNativeVarargs(NativeBlockRunState*, int first, int requested) noexcept;
 	friend class NativeLowering;
 	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;

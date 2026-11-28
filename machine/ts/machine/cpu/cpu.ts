@@ -106,7 +106,7 @@ import { BuiltinFunctionId, BUILTIN_FUNCTION_COUNT } from '../../spec/blua32/bui
 import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
-	valueTable, valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag,
+	valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag,
 	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueString, valueBool, valueThread,
 	isNil, valueTag, valueTagIsStorageReference, valueToInteger,
 	type Value,
@@ -3560,6 +3560,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private callBuiltinFunction(id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
 		switch (id) {
+			case BuiltinFunctionId.Reserved0:
 			case BuiltinFunctionId.Reserved4:
 			case BuiltinFunctionId.Next:
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -3568,9 +3569,6 @@ export class CPU implements MappedPageInvalidator {
 				out.push(integer === null ? valueNil() : valueInteger(integer));
 				break;
 			}
-			case BuiltinFunctionId.GetMetatable:
-				this.runBuiltinGetMetatable(args, out);
-				break;
 			case BuiltinFunctionId.FrameCount:
 			case BuiltinFunctionId.FrameHeader:
 			case BuiltinFunctionId.GetFrameRegister:
@@ -3614,18 +3612,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-
-	private runBuiltinGetMetatable(args: BuiltinArgsView, out: BuiltinResults): void {
-		if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Table) {
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const metatable = this.tables.metatableAddress(args.registers.getPayload(args.base));
-		if (metatable) {
-			out.push(valueTable(metatable));
-		} else {
-			out.push(valueNil());
-		}
-	}
 
 	private runBuiltinStringByte(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers;

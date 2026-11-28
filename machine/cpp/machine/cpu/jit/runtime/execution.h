@@ -17,7 +17,7 @@ struct Blua32ExecutionImage;
 inline constexpr u32 NATIVE_BUILTIN_LEAF_LIMIT = static_cast<u32>(BuiltinFunctionId::Next);
 
 constexpr bool nativeBuiltinLeafId(u32 id) {
-	return id < NATIVE_BUILTIN_LEAF_LIMIT;
+	return id >= static_cast<u32>(BuiltinFunctionId::StringByte) && id < NATIVE_BUILTIN_LEAF_LIMIT;
 }
 
 // A leaf builtin either leaves CALL untouched for its ordinary semantic path,

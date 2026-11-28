@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -22,7 +21,7 @@ import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_BX, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
@@ -127,7 +126,7 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 6, 0, 0);
 	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.CALL, 0, 2, 2);
+	writeInstruction(text, 2, OpCode.CALL, 0, 3, 2);
 	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
@@ -136,18 +135,21 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 	const frame = js.rootThread.frameAtDepth(0), grant = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CALL] + 3;
 	for (let iteration = 0; iteration < 16; ++iteration) {
 		const byte = (iteration & 1) === 0;
-		const id = byte ? BuiltinFunctionId.StringByte : BuiltinFunctionId.GetMetatable;
+		const field = byte ? FrameField.Pc : FrameField.Top;
 		for (const cpu of [js, scalar]) {
 			const current = cpu.rootThread.frameAtDepth(0), control = RAM_BASE + current.controlOffset;
-			current.registers.setBuiltinFunction(0, id);
-			// String byte 1 overlaps Pc; the table metatable lane overlaps Top.
-			if (byte) current.registers.setString(1, control + FrameField.Pc - BLUA32_STRING_RECORD_HEADER_SIZE);
-			else current.registers.setTable(1, control + FrameField.Top - TableHeader.Metatable);
-			current.top = 2;
+			current.registers.setBuiltinFunction(0, BuiltinFunctionId.StringByte);
+			// The diagnostic string borrows the frame bytes. Its length
+			// aliases CallSite; its selected byte aliases Pc or Top.
+			const record = control + FrameField.CallSite - BLUA32_STRING_LENGTH_OFFSET;
+			cpu.memory.writeRamRecordWord(control + FrameField.CallSite, 64);
+			current.registers.setString(1, record);
+			current.registers.setInteger(2, control + field - record - BLUA32_STRING_RECORD_HEADER_SIZE + 1);
+			current.top = 3;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		assert.equal(runCpuParity(js, scalar, grant), RunResult.Yielded);
-		assert.equal(frame.registers.get(0), byte ? valueInteger(nextPc & 0xff) : valueTable(7));
+		assert.equal(frame.registers.get(0), valueInteger(byte ? nextPc & 0xff : 7));
 		assert.equal(frame.pc, nextPc);
 		assert.equal(frame.top, 1);
 	}

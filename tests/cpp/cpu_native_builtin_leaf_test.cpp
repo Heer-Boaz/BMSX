@@ -9,12 +9,10 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/managed_fixture.h"
-#include "support/table_allocation_reference.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "support/global_bank_reference.h"
 #endif
 #include <algorithm>
 #include <array>
@@ -22,7 +20,6 @@
 #include <limits>
 #include <stdexcept>
 
-using bmsx::test::NativeGlobalBankReference;
 
 namespace {
 using namespace bmsx;
@@ -56,8 +53,6 @@ struct Machine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	std::optional<bmsx::test::NativeTableReference> target;
-	std::optional<bmsx::test::NativeTableReference> meta;
 	Value expected = valueNil();
 	int observedSuccessors = 0;
 	Machine(const test::Blua32TestRom& r, bool scalar, bool observeSuccessor = false) : rom(r), memory(MemoryInit{r.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
@@ -84,14 +79,9 @@ struct Machine {
 			r.set(1, mode == 2 ? valueInteger(17) : valueString(bmsx::test::StringPoolReference(cpu).intern(std::string("A\xc3\xa9\xf0\x9f\x98\x80\0Z", 9))));
 			r.set(2, mode == 1 ? valueNil() : mode == 3 ? valueBool(false) : valueFloat(position));
 			expected = mode == 1 ? valueInteger(65) : position == 3 ? valueInteger(169) : position == 2 ? valueInteger(195) : valueNil();
-		} else {
-			target.emplace(bmsx::test::allocateTableReference(cpu, 0, 1)); meta.emplace(bmsx::test::allocateTableReference(cpu, 0, 1));
-			meta->setStringKey(bmsx::test::StringPoolReference(cpu).intern("field"), valueInteger(71));
-			target->setMetatableAddress(meta->address());
-			NativeGlobalBankReference::setGlobalByKey(cpu, bmsx::test::StringPoolReference(cpu).intern("target"), valueTable(target->address()));
-			r.set(1, mode == 3 ? valueInteger(17) : valueTable(target->address()));
-			r.set(2, mode == 1 ? valueNil() : mode == 2 ? valueBool(false) : valueTable(meta->address()));
-			expected = id == BuiltinFunctionId::GetMetatable ? valueTable(meta->address()) : valueTable(target->address());
+		} else if (id == BuiltinFunctionId::ToInteger) {
+			r.set(1, valueFloat(3.0f));
+			expected = valueInteger(3);
 		}
 	}
 	u32 marker() { return memory.readMappedU32LE(MARKER_ADDRESS); }
@@ -108,7 +98,7 @@ void parity(Machine& a, Machine& b) {
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false, int mode = 0, bool interrupt = false) {
-	const auto rom = image(results, id == BuiltinFunctionId::GetMetatable ? 2 : 3);
+	const auto rom = image(results, id == BuiltinFunctionId::ToInteger ? 2 : 3);
 	// A real observed successor is not an internal native entry. This retains
 	// the shared materialized gate contract, independently of inline leaf calls.
 	Machine machine(rom, false, true); machine.seed(id, mode);
@@ -168,9 +158,9 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 #endif
 
 void ordinaryCases() {
-	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable})
+	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::ToInteger})
 	for (const int results : {0, 1, 2, 3}) for (const bool wide : {false, true}) {
-		const auto rom = image(results, id == BuiltinFunctionId::GetMetatable ? 2 : 3, wide);
+		const auto rom = image(results, id == BuiltinFunctionId::ToInteger ? 2 : 3, wide);
 		Machine native(rom, false), scalar(rom, true); native.seed(id); scalar.seed(id);
 		for (const int grant : {0, 1, 2, 1, 3, 4, 16}) { test::runCpuParity(native.cpu, scalar.cpu, grant); parity(native, scalar); }
 		require(native.cpu.readCauseWord() == 0 && native.cpu.isHaltedUntilIrq(), "the ordinary route completes the actual builtin exactly once");
@@ -199,7 +189,8 @@ void ordinaryCases() {
 			require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"nonfinite Float positions fault through the ordinary builtin");
 	}
-	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable}) for (const bool wide : {false, true}) {
+	for (const bool wide : {false, true}) {
+		constexpr auto id = BuiltinFunctionId::StringByte;
 		const auto rom = image(2, 3, wide); Machine native(rom, false), scalar(rom, true);
 		const int bad = 3;
 		native.seed(id, bad); scalar.seed(id, bad);
@@ -214,7 +205,7 @@ void ordinaryCases() {
 int main() {
 	try {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable}) for (int results : {0, 1, 2}) {
+		for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::ToInteger}) for (int results : {0, 1, 2}) {
 			directGate(id, results, 64); directGate(id, results, 9); directGate(id, results, 64, true);
 		}
 		directGate(BuiltinFunctionId::CoroutineRunning, 2, 64);

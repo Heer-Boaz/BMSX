@@ -1,5 +1,5 @@
 export const enum BuiltinFunctionId {
-	GetMetatable = 0,
+	Reserved0 = 0,
 	StringByte = 1,
 	ToInteger = 2,
 	Next = 3,

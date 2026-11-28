@@ -33,7 +33,7 @@ type = function(value)
 	raise_error('Internal table metadata is not a language value.')
 end
 setmetatable = require('kernel/set_metatable')
-getmetatable = __bmsx_getmetatable
+getmetatable = require('kernel/get_metatable')
 rawget = require('kernel/rawget')
 rawset = function(target, key, value)
 	if blua32.argument_count() < 3 then

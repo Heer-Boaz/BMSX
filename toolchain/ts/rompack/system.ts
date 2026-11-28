@@ -51,7 +51,7 @@ export const SYSTEM_KERNEL_MODULES = [
 	'kernel/heap_floor', 'kernel/system_image_bind', 'kernel/live_image_bind', 'kernel/thread_frame_storage',
 	'kernel/bios_create_table', 'kernel/bios_concat', 'kernel/function_binding', 'kernel/allocate_record',
 	'kernel/table_next', 'kernel/table_read', 'kernel/value_length', 'kernel/bios_copy_table', 'kernel/bios_table_store', 'kernel/gc_barrier',
-	'kernel/table_grow', 'kernel/set_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable', 'kernel/rawget',
+	'kernel/table_grow', 'kernel/set_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable', 'kernel/get_metatable', 'kernel/rawget',
 	'kernel/byte_string_input',
 	'kernel/coroutine_control_ids', 'kernel/coroutine_control', 'kernel/coroutine_close', 'kernel/coroutine_yieldable',
 	'kernel/thread_create', 'kernel/frame_upvalue',

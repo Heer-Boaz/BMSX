@@ -13,13 +13,6 @@ bool CPU::executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& 
 		result = valueToInteger(args[0], integer) ? valueInteger(integer) : valueNil();
 		return true;
 	}
-	case BuiltinFunctionId::GetMetatable: {
-		const Value target = args[0];
-		if (!valueIsTable(target)) return false;
-		const u32 metatable = TableRecord(m_memory, valuePayload(target)).metatableAddress();
-		result = metatable ? valueTable(metatable) : valueNil();
-		return true;
-	}
 	case BuiltinFunctionId::StringByte: {
 		const Value sourceValue = args[0];
 		if (!valueIsString(sourceValue)) return false;

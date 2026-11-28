@@ -127,7 +127,7 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 						"the non-string key with identical payload occupies the probed node");
 				}
 				if (path == Path::InheritedFalse) { meta.setStringKey(index, valueTable(holder.address())); holder.setStringKey(key, valueFromTag(ValueTag::False, 37)); }
-				if (path == Path::Callable) meta.setStringKey(index, valueBuiltinFunction(BuiltinFunctionId::GetMetatable));
+				if (path == Path::Callable) meta.setStringKey(index, valueBuiltinFunction(BuiltinFunctionId::ToInteger));
 				if (path == Path::BadForward) meta.setStringKey(index, valueInteger(47));
 				if (path == Path::Loop) meta.setStringKey(index, valueTable(root.address()));
 				if (path == Path::TwoHops) {
@@ -175,7 +175,7 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 			const auto result = native.cpu.readFrameRegister(0, 4);
 			if (path == Path::NoMetatable || path == Path::EmptyMetatable || path == Path::IndexWordAlias) require(result == valueNil(), "an ordinary terminal miss commits nil");
 			if (path == Path::InheritedFalse) require(result == valueFromTag(ValueTag::False,37), "an inherited false is not absence");
-			if (path == Path::Callable) require(result == valueTable(TableRecord(native.cpu.memory(), valuePayload(native.cpu.readFrameRegister(0, 0))).metatableAddress()),
+			if (path == Path::Callable) require(isNil(result),
 				"the callable sees the original receiver after the own miss");
 			if (path == Path::BadForward) require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE && result == valueInteger(73),
 				"an invalid forwarded __index keeps its exact fault and unexecuted suffix");
@@ -985,10 +985,10 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		auto& owner = machine->cpu;
 		auto receiver = bmsx::test::asReferenceTable(owner.readFrameRegister(0, 7), bmsx::test::GcHeap(owner));
 		auto meta = bmsx::test::allocateTableReference(owner, 0, 1);
-		meta.setStringKey(bmsx::test::StringPoolReference(owner).intern("__index"), owner.createBuiltinFunction(BuiltinFunctionId::GetMetatable));
+		meta.setStringKey(bmsx::test::StringPoolReference(owner).intern("__index"), owner.createBuiltinFunction(BuiltinFunctionId::ToInteger));
 		receiver.setMetatableAddress(meta.address());
 	}
-	read(7, valueTable(TableRecord(cpu.memory(), valuePayload(cpu.readFrameRegister(0, 7))).metatableAddress()), 3, linkedSlot);
+	read(7, valueNil(), 3, linkedSlot);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	require(fieldExits == initialExits + 1, "only callable __index needs the semantic owner");
 #endif

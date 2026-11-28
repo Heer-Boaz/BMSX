@@ -13,7 +13,6 @@
 #include "support/closure_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/managed_fixture.h"
-#include "support/table_allocation_reference.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
@@ -62,8 +61,6 @@ struct Machine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	std::optional<bmsx::test::NativeTableReference> target;
-	std::optional<bmsx::test::NativeTableReference> meta;
 	Value expected = valueNil();
 	Machine(const test::Blua32TestRom& r, bool scalar) : rom(r),
 		memory(MemoryInit{r.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
@@ -87,12 +84,6 @@ struct Machine {
 		} else if (id == BuiltinFunctionId::ToInteger) {
 			r.set(13, valueFloat(position));
 			expected = position == 3 ? valueInteger(3) : valueNil();
-		} else {
-			target.emplace(bmsx::test::allocateTableReference(cpu)); meta.emplace(bmsx::test::allocateTableReference(cpu));
-			target->setMetatableAddress(meta->address());
-			r.set(13, mode == 3 ? valueInteger(17) : valueTable(target->address()));
-			r.set(14, mode == 1 ? valueNil() : mode == 2 ? valueBool(false) : valueTable(meta->address()));
-			expected = id == BuiltinFunctionId::GetMetatable ? valueTable(meta->address()) : valueTable(target->address());
 		}
 	}
 	void selectClosure() {
@@ -126,7 +117,7 @@ NativeBlock* preparedCaller(Machine& machine) {
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void rawContinuity(BuiltinFunctionId id, int results, int mode = 0, float position = 3, bool missing = false) {
-	const int arguments = id == BuiltinFunctionId::GetMetatable || id == BuiltinFunctionId::ToInteger || missing ? 2 : 3;
+	const int arguments = id == BuiltinFunctionId::ToInteger || missing ? 2 : 3;
 	const auto rom = image(results, arguments); Machine machine(rom, false); machine.seed(id, mode, position);
 	if (missing) machine.expected = valueInteger(65);
 	auto* frame = machine.cpu.rootThread()->currentFrame;
@@ -187,7 +178,7 @@ void completedDebtDoesNotRunTheSuccessor() {
 
 void mutableCalleesUseTheirCurrentIdentity() {
 	const auto rom=image(2,3);Machine machine(rom,false);auto* caller=preparedCaller(machine);
-	for(const auto id:{BuiltinFunctionId::StringByte,BuiltinFunctionId::GetMetatable,BuiltinFunctionId::CoroutineRunning}) {
+	for(const auto id:{BuiltinFunctionId::StringByte,BuiltinFunctionId::ToInteger,BuiltinFunctionId::CoroutineRunning}) {
 		machine.seed(id);auto* frame=machine.cpu.rootThread()->currentFrame;
 		NativeBlockRunState state{.constants=frame->executionImage->constPool,.frame=frame, .remainingCycles=64,.physicalTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
 		const auto* exit=caller->run(frame->registers, state);
@@ -218,7 +209,7 @@ void inlineInterruptStop(bool nmi, bool wide) {
 	auto* caller=preparedCaller(machine);auto* owner=frame->executionImage;auto* page=owner->nativeCodeLookup->find(rom.textAddress,0);
 	const auto& gate=nativeBlockGate();
 	NativeCpuRunState run(machine.cpu, 0);
-	run.enterFrame(*frame, 64);
+	run.enterFrame(*frame, *frame->executionImage, 64);
 	// The typed gate is an already-admitted native segment, not a fresh outer
 	// CPU IRQ admission. Its successful CALL must stop at the next instruction.
 	if(nmi) machine.cpu.requestNonMaskableInterrupt();else machine.irq.raise(1);
@@ -332,7 +323,7 @@ void grantsAndRestore() {
 int main() {
 	try {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		for (const auto id : {BuiltinFunctionId::StringByte,BuiltinFunctionId::GetMetatable})
+		for (const auto id : {BuiltinFunctionId::StringByte,BuiltinFunctionId::ToInteger})
 		for (const int results : {0,1,2}) rawContinuity(id,results);
 		rawContinuity(BuiltinFunctionId::ToInteger,2);
 		rawContinuity(BuiltinFunctionId::ToInteger,2,0,2.9f);

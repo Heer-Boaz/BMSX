@@ -51,21 +51,10 @@ public:
 	// Resolve once on the owner. A false result leaves every table lane
 	// untouched and returns the position for the System vector.
 	static constexpr i32 ARRAY_STORE_POSITION = -2;
-	// Returning probes also defer __newindex to the instruction owner.
-	bool tryAssignIdentityHash(Value key, Value value, const StringId& assignKey) noexcept;
-	bool tryAssignIntegerHash(i32 key, Value value, const StringId& assignKey) noexcept;
 	static constexpr i32 HASH_STORE_DECLINED = -2;
-	int tryAssignStringField(StringId key, Value value, const StringId& assignKey) noexcept;
 	int tryAssignCachedStringField(StringId key, Value value, int predicted, const StringId& assignKey) noexcept;
 	bool getIntegerArrayKey(int key, Value& value) const {
 		return getArraySlot(arraySlot(key), value);
-	}
-	bool tryAssignIntegerArrayKey(int key, const Value& value) {
-		const u32 slot = arraySlot(key);
-		if (valueTagIsStorageReference(valueTag(value)) || slot >= arrayCapacity()
-			|| (metatableAddress() != 0u && values().tag(slot) == ValueTag::Nil)) return false;
-		setArraySlot(slot, value);
-		return true;
 	}
 	Value getInteger(int index) const;
 	Value getStringKey(StringId key, u32* linkCycles = nullptr) const;
@@ -152,7 +141,6 @@ private:
 	int findNodeIndex(const Value& key, bool matchDead = false) const;
 	bool probeAssignment(const Value& key, int& position) const;
 	friend class test::NativeTableReference;
-	enum class HashStore : u8 { ReturningIndex, ReturningField };
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }
 	template<bool BulkWrite> struct ValueSlots {
@@ -222,8 +210,6 @@ private:
 	static Value findStringField(const HashBody& body, StringId key, int& slot, u32* linkCycles);
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
-	template <HashStore Policy>
-	int assignHash(Value key, Value value, const StringId& assignKey, int slot = TABLE_HASH_UNPROBED) noexcept;
 	int assignProbedHash(const HashBody& body, int nodeIndex, Value value, const StringId& assignKey) noexcept;
 	u32 newIndexMetatable() const;
 	void eraseHashNode(const HashBody& body, size_t index, Value key);

@@ -9,7 +9,6 @@ export interface LuaBootPrimitive {
 }
 
 export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
-	{ name: '__bmsx_getmetatable', id: BuiltinFunctionId.GetMetatable },
 	{ name: '__bmsx_string_byte', id: BuiltinFunctionId.StringByte },
 	{ name: '__bmsx_error', id: BuiltinFunctionId.Error },
 	{ name: '__bmsx_coroutine_status', id: BuiltinFunctionId.CoroutineStatus },

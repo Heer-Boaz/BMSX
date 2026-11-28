@@ -30,10 +30,6 @@ enum class NativeBlockTransition : u8 {
 #include "machine/cpu/cpu_memory.inl"
 #include "machine/cpu/cpu_control.inl"
 
-i32 CPU::assignNativeTableField(CPU* cpu, u32 receiver, StringId key, const Value* value) noexcept {
-	return TableRecord(cpu->m_memory, receiver).tryAssignStringField(key, *value, cpu->m_cop0Words[COP0_TABLE_ASSIGN_KEY]);
-}
-
 NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept {
 	state->publishRegisterBase();
 	const auto& call = exit->operands.call;

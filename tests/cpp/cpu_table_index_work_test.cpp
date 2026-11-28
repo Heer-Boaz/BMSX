@@ -589,7 +589,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 		Program program(OpCode::SELF, wide); Machine generated(program.image, false), scalar(program.image, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = bmsx::test::allocateTableReference(m->cpu, 0, 1), meta = bmsx::test::allocateTableReference(m->cpu, 0, 1);
-			meta.setStringKey(bmsx::test::StringPoolReference(m->cpu).intern("__index"), m->cpu.createBuiltinFunction(fault ? BuiltinFunctionId::Error : BuiltinFunctionId::GetMetatable));
+			meta.setStringKey(bmsx::test::StringPoolReference(m->cpu).intern("__index"), m->cpu.createBuiltinFunction(fault ? BuiltinFunctionId::Error : BuiltinFunctionId::ToInteger));
 			root.setMetatableAddress(meta.address());
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(57));
@@ -607,8 +607,8 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 				"faulting builtin indexer blames the original narrow/WIDE SELF and leaves its result untouched");
 		} else {
 			const Value result = frame->registers.get(6);
-			require(result == valueTable(TableRecord(generated.cpu.memory(), valuePayload(frame->registers.get(0))).metatableAddress())
-				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 2 - 1,
+			require(isNil(result)
+				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 1 - 1,
 				"the builtin sees the receiver Table and returns one result at its ordinary primitive price");
 		}
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());

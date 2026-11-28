@@ -17,7 +17,7 @@ const BUILTIN_COST_TIER1: BuiltinFunctionCost = { base: 1, perArg: 0, perRet: 0 
 const BUILTIN_COST_TIER2: BuiltinFunctionCost = { base: 2, perArg: 0, perRet: 0 };
 const BUILTIN_COST_TIER4: BuiltinFunctionCost = { base: 4, perArg: 0, perRet: 0 };
 export const BUILTIN_FUNCTIONS: readonly BuiltinFunction[] = [
-	{ id: BuiltinFunctionId.GetMetatable, cost: BUILTIN_COST_TIER2 },
+	{ id: BuiltinFunctionId.Reserved0, cost: BUILTIN_COST_TIER2 },
 	{ id: BuiltinFunctionId.StringByte, cost: BUILTIN_COST_TIER2 },
 	{ id: BuiltinFunctionId.ToInteger, cost: BUILTIN_COST_TIER1 },
 	{ id: BuiltinFunctionId.Next, cost: BUILTIN_COST_TIER1 },

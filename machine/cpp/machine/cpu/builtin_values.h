@@ -23,7 +23,7 @@ struct BuiltinFunction {
 };
 
 inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN_FUNCTION_COSTS {{
-	{ 2, 0, 0 }, // GetMetatable
+	{ 2, 0, 0 }, // Reserved0
 	{ 2, 0, 0 }, // StringByte
 	{ 1, 0, 0 }, // ToInteger
 	{ 1, 0, 0 }, // Next
