@@ -1,4 +1,4 @@
-import { StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -82,6 +82,15 @@ local wide = make_wide()
 local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
 local flags = {[false]=1,[true]=2}
 *store_phase = 1
+local color<const>: *u8 = blua32.payload(flags) + ${GC_COLOR_OFFSET}
+local previous_color = *color
+assert(blua32.tag(error) == ${ValueTag.BuiltinFunction} and blua32.tag(pcall) == ${ValueTag.CodeFunction})
+*color = previous_color | ${GC_COLOR_MASK}
+change(flags,false,pcall)
+assert(flags[false] == pcall)
+change(flags,false,error)
+assert(flags[false] == error)
+*color = previous_color
 change(flags,false,41)
 change(flags,true,nil)
 *store_phase = 2

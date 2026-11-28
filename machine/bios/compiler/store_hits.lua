@@ -20,7 +20,17 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 		bytecode.emit_displaced_word(code, isa.op_load_mem_d, index, record, offsetof(table_creation_header.kind))
 		bytecode.emit_integer(code, tmp, black_header_mask)
 		bytecode.emit_abc(code, isa.op_band, index, index, tmp)
-		branch_if(code, misses, isa.op_eq, 1, index, tmp)
+		bytecode.emit_abc(code, isa.op_eq, 0, index, tmp)
+		local not_black<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		-- Match gc_barrier.has_edge: ROM code and builtin identities do not
+		-- refer to collector storage, even when the receiver is black.
+		bytecode.emit_integer(code, tmp, types.thread_tag)
+		bytecode.emit_abc(code, isa.op_lt, 1, tmp, kind)
+		local immediate<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		bytecode.emit_integer(code, tmp, types.builtin_tag)
+		branch_if(code, misses, isa.op_eq, 0, kind, tmp)
+		bytecode.patch_branch(code, immediate, #code - immediate)
+		bytecode.patch_branch(code, not_black, #code - not_black)
 		bytecode.patch_branch(code, scalar, #code - scalar)
 	end
 
