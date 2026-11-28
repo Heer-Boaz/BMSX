@@ -1649,12 +1649,20 @@ dispatch_bound_page:
 				}
 			}
 #endif
-			goto dispatch_decode;
+			u32 pageOffset;
+			u8 refresh;
+			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+			refresh = decodedPage->refreshState[pageOffset];
+			// A failing decode has not issued an instruction in this domain.
+			// On a resident page, publish the domain once, not per scalar op.
+			if (!(refresh & DECODED_REFRESH_DECODE)) m_lastExecutionDomainId = image->executionDomainId;
+			goto dispatch_admit_word;
 
-dispatch_decode:
-			const u32 pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+[[maybe_unused]] dispatch_decode:
+			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+			refresh = decodedPage->refreshState[pageOffset];
+dispatch_admit_word:
 			decoded = &decodedPage->words[pageOffset];
-			const u8 refresh = decodedPage->refreshState[pageOffset];
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			[[maybe_unused]] bool rewritten = false;
 #endif
@@ -1665,6 +1673,7 @@ dispatch_decode:
 #endif
 				PUBLISH_SCALAR_FRONTIER();
 				if (!decodeInstruction(*frame, *image, *decodedPage, pageOffset, pc, !Instrumented)) continue;
+				m_lastExecutionDomainId = image->executionDomainId;
 				if constexpr (!Instrumented) {
 					canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
 					publishedTop = registerTop = frame->registerTop();
@@ -1674,7 +1683,6 @@ dispatch_decode:
 			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 			if constexpr (Instrumented) frame->writeControl(FrameField::Pc, nextPc);
 			else scalarFrame = frame;
-			m_lastExecutionDomainId = image->executionDomainId;
 			lastPc = nextPc - INSTRUCTION_BYTES;
 			uint8_t dispatchOp;
 			if constexpr (Instrumented) {
@@ -1896,7 +1904,6 @@ dispatch_instruction:
 					m_currentInstructionPc = successorPc;
 					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					scalarFrame = frame;
-					m_lastExecutionDomainId = IMAGE.executionDomainId;
 					lastPc = successorPc
 						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;
@@ -1952,7 +1959,6 @@ dispatch_instruction:
 					m_currentInstructionPc = successorPc;
 					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					scalarFrame = frame;
-					m_lastExecutionDomainId = IMAGE.executionDomainId;
 					lastPc = successorPc
 						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;

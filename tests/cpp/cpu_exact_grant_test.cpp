@@ -718,7 +718,8 @@ void registerJumpBetweenRoms() {
 		setup();
 		require(test::runCpuParity(cpu, scalar.cpu, 2 * cycles(OpCode::LOADK) + cycles(OpCode::JREG)) == RunResult::Yielded
 			&& cpu.readFramePc(0) == entry && cpu.readFrameRegister(0, 0) == expected
-			&& cpu.readFrameRegister(0, 2) == valueInteger(link),
+			&& cpu.readFrameRegister(0, 2) == valueInteger(link)
+			&& cpu.readLastExecutionDomain() == slot && scalar.cpu.readLastExecutionDomain() == slot,
 			"ordinary register linking retires the cartridge continuation before entering BIOS");
 		authority();
 		require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::LOADK)) == RunResult::Yielded

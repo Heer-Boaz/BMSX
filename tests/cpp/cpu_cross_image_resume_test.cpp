@@ -347,7 +347,7 @@ void oneStableGate(const Images& images, u32 slot, bool returning, bool cold, bo
 	const int grant = exhausted ? BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1 : 100;
 	const auto& gate = nativeBlockGate();
 	NativeCpuRunState run(m.cpu, targetDepth);
-	run.enterFrame(*frame, grant);
+	run.enterFrame(*frame, *sourceImage, grant);
 	// No CPU run loop surrounds this call. Only a same-stable-gate resume can
 	// execute the genuine guest marker instructions before the gate returns.
 	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, body, &frame->registers);
