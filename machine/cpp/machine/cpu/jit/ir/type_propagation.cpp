@@ -93,6 +93,7 @@ void NativeTypePropagation::require(Type type) {
 struct NativeTypePropagation::Transfer {
 	NativeTypePropagation& facts;
 	NativeRowValues values;
+	const NativeSlotValues& slots;
 	bool observesArithmetic;
 	bool inlineBuiltin;
 	bool invalidOperand = false;
@@ -278,6 +279,12 @@ struct NativeTypePropagation::Transfer {
 				? ValueTag::Float : ValueTag::Integer);
 		} else if (op.mode == NativeMemoryMode::Store && op.addressCheck != NativeTagCheck::Rejected) {
 			op.store = wordSource(1);
+		} else if (op.mode == NativeMemoryMode::StoreWords) {
+			for (int slot = op.slot; slot < op.slot + op.wordCount; ++slot) {
+				const auto type = facts.type(slots.current(slot));
+				if (!type || type->assumption != 0 || type->tag != ValueTag::Integer) return;
+			}
+			op.store = NativeWordSource::Integer;
 		}
 	}
 
@@ -309,7 +316,7 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 					define(rowValues.inputs[operand], valueTag(*constant));
 			}
 		}
-		Transfer transfer{*this, rowValues, observesArithmetic, block.inlineBuiltin};
+		Transfer transfer{*this, rowValues, values, observesArithmetic, block.inlineBuiltin};
 		std::visit(transfer, instruction.operation);
 		if (!transfer.invalidOperand) continue;
 		// A proven guest fault pays for the attempted instruction, but no

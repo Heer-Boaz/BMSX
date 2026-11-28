@@ -216,6 +216,23 @@ void feedbackDoesNotDependOnStoreAdjacency() {
 	}
 }
 
+void countedWordStoreProof() {
+	for (const auto producer : {OpCode::KSMI, OpCode::KFALSE, OpCode::MOV}) {
+		DecodedInstruction first{.a = 3, .op = static_cast<u8>(OpCode::KSMI)};
+		DecodedInstruction second{.a = 4, .b = 8, .op = static_cast<u8>(producer)};
+		DecodedInstruction store{.a = 3, .b = 7, .c = 2, .op = static_cast<u8>(OpCode::STORE_MEM_WORDS)};
+		const std::array source{NativeBlockInstruction{&first, 0x5300}, NativeBlockInstruction{&second, 0x5304},
+			NativeBlockInstruction{&store, 0x5308}};
+		const std::array runs{NativeBlockSource{source}};
+		NativeRegisterUses uses;
+		NativeIrRegion region;
+		region.build(runs, uses);
+		const auto& op = std::get<NativeMemoryAccess>(region.blocks().front().instructions.back().operation);
+		require(op.store == (producer == OpCode::KSMI ? NativeWordSource::Integer : NativeWordSource::Dynamic),
+			"a counted store omits tag admission only for a fully proven Integer range");
+	}
+}
+
 void decodedFieldsBecomeOperationsAndEffects() {
 	DecodedInstruction memory, call, rk;
 	memory.op = static_cast<u8>(OpCode::STORE_MEM_WORDS_D);
@@ -777,6 +794,7 @@ int main() {
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndCopiesDefineValues();
 		feedbackDoesNotDependOnStoreAdjacency();
+		countedWordStoreProof();
 		decodedFieldsBecomeOperationsAndEffects();
 		undefinedMoveKindDoesNotBecomeANumericWordMove();
 		successorsImportLogicalTypesBeforeLowering();
