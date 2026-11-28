@@ -156,6 +156,13 @@ for i = 1, 4 do
 	literals[k] = i -- SCALAR-HASH
 	if literals[k] ~= i then return false end
 end
+local builtin = coroutine.running
+if blua32.tag(builtin) ~= ${ValueTag.BuiltinFunction} then return false end
+local library = {[builtin] = 1}
+library[builtin] = 23 -- SCALAR-HASH
+if library[builtin] ~= 23 then return false end
+library[builtin] = nil -- SCALAR-HASH
+if library[builtin] ~= nil or next(library, builtin) ~= nil then return false end
 local captured = 1
 local object_keys = {{}, function() return captured end, coroutine.running()}
 for i = 1, 3 do

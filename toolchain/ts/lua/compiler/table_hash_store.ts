@@ -4,7 +4,7 @@ import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../.
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
-import { canonicalTableKey, hashCanonicalTableKey, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_MULTIPLIER, STOCK_KEY_HASH_RIGHT } from '../../firmware/stock_table_key';
+import { canonicalTableKey, hashCanonicalTableKey, STOCK_BUILTIN_HASH_MULTIPLIER, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_MULTIPLIER, STOCK_KEY_HASH_RIGHT } from '../../firmware/stock_table_key';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
@@ -37,9 +37,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
 	const polymorphic = hashOverwriteWords(origin) === 10;
 	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
-		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant) : [];
+		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.BuiltinFunction, STOCK_BUILTIN_HASH_MULTIPLIER].map(constant) : [];
 	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, builtin] = hashConstants.map(index => -1 - index);
+	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, builtin, builtinMultiplier] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
@@ -142,6 +142,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	let finished = instructions.length;
 	let retireObject: Instruction | undefined;
+	let eraseValue: number;
 	if (rhs !== null) instructions.push(clearTop, hit);
 	if (erase) erase.target = instructions.length;
 	if (mayErase) {
@@ -159,11 +160,11 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.STORE_MEM, word, work, MemoryAccessKind.Word);
 		noCensus.target = instructions.length;
 		if (polymorphic) {
-			// Table, Closure and Thread are the only object-key tags admitted below.
 			emit(OpCode.LE, 1, table, expectedTag);
 			retireObject = controlInstruction(origin, OpCode.JMP, 0, 0);
 			instructions.push(retireObject);
 		}
+		eraseValue = instructions.length;
 		emit(OpCode.K0, word, 0);
 		emit(OpCode.ADD, home, home, capacity);
 		emit(OpCode.SHL, home, home, shift2);
@@ -231,6 +232,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		// next(t, deletedKey) needs the former identity, but neither lane
 		// may keep the deleted object alive. Keep the chain link untouched.
 		retireObject.target = instructions.length;
+		// A builtin is an immutable numeric identity: keep its key lanes.
+		emit(OpCode.EQ, 1, expectedTag, builtin);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseValue! });
 		emit(OpCode.SHL, work, home, shift2);
 		emit(OpCode.ADD, work, words, work);
 		emit(OpCode.STORE_MEM, expectedTag, work, MemoryAccessKind.Word);
@@ -279,8 +283,12 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		object.target = instructions.length;
 		reject(OpCode.LT, 1, thread, word);
-		reject(OpCode.EQ, 1, word, builtin);
+		emit(OpCode.EQ, 0, word, builtin);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
+		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
+		emit(OpCode.ADD, home, key, one);
+		emit(OpCode.MUL, home, home, builtinMultiplier);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		array.target = instructions.length;
 	} else if (otherKind) otherKind.target = instructions.length;
 	return hit;
