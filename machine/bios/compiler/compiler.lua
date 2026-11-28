@@ -1,3 +1,4 @@
+local hash_key<const> = require('kernel/table_reinsert').internal.hash_canonical_table_key
 local types<const> = require('kernel/value_type')
 local startup<const> = require('bmsx/startup')
 local bytecode<const> = require('compiler/bytecode')
@@ -270,6 +271,13 @@ prepare_statement_operands = function(state, statement)
 		if target.kind == syntax.index_expression and target.key_value == nil
 			and not is_number_literal(rhs) and rhs.kind ~= syntax.boolean_literal_expression and state.newindex_constant == nil then
 			state.newindex_constant = add_constant(state, '__newindex')
+		end
+		if target.kind == syntax.index_expression then
+			local key<const> = target.key_value
+			local kt<const> = blua32.tag(key)
+			if kt == types.false_tag or kt == types.true_tag or (kt == types.integer_tag and key <= 0) then
+				target.hash_constant = add_constant(state, hash_key(kt, blua32.payload(key)))
+			end
 		end
 		prepare_path_operands(state, target, true)
 		prepare_value_operands(state, statement.value)
@@ -1317,8 +1325,9 @@ local emit_assignment<const> = function(
 	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
 	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or target.immediate_index ~= nil)
+	local kt<const> = blua32.tag(target.key_value)
 	local field_path<const> = call + 7 <= isa.max_wide_operand
-		and (dynamic or blua32.tag(target.key_value) == types.string_tag)
+		and (dynamic or kt == types.string_tag or target.hash_constant ~= nil)
 	if array_path or field_path then
 		local end_slot<const> = call + (field_path and 8 or 7)
 		if end_slot > state.max_stack then state.max_stack = end_slot end
@@ -1326,7 +1335,7 @@ local emit_assignment<const> = function(
 		local newindex_register
 		if field_path and dynamic and may_erase then newindex_register = constant_register(state, state.newindex_constant) end
 		array_hit, field_hit = store_hits(instruction_words, receiver, key, value, call, array_path, field_path,
-			dynamic, scalar, false, may_erase, target.key_value == '__newindex', newindex_register)
+			dynamic, scalar, false, may_erase, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt)
 	end
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.

@@ -59,6 +59,10 @@ for index = 1, 12 do
 	assert(compiled[index] == dynamic[index])
 end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
+local fixed = assert(load("return function(t) t[false]=13; t[true]=nil; t[0]=19 end"))()
+local fixed_table = {[false]=1,[true]=2,[0]=3}
+fixed(fixed_table)
+assert(fixed_table[false]==13 and fixed_table[true]==nil and fixed_table[0]==19)
 local make_list = assert(load('return function(f, ref) return {[1]=19, f(), ref, false} end'))()
 local ref = {}
 local list = make_list(function() collectgarbage('collect'); return nil end, ref)
