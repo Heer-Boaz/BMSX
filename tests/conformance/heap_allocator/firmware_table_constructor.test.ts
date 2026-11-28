@@ -106,6 +106,8 @@ local function change_displaced(count)
 	error('fixture needs a displaced node')
 end
 local erase_fields = assert(load('return function(t, v) t.ordinary = v; t.__newindex = nil end'))()
+local remove_key = assert(load('return function(t,k) t[k] = nil end'))()
+remove_key({}, 'unallocated')
 for _, n in ipairs({4, 75, 150}) do
 	local t = {ordinary=41,__newindex=function() error('retired') end}
 	for i=1,n do t[-i]=i end
@@ -115,6 +117,14 @@ for _, n in ipairs({4, 75, 150}) do
 	local absent<const>: *u8 = header + ${StockTableField.NewIndexAbsent}
 	local live<const>: *word = *storage + *cap * (*cap <= 128 and 11 or 14)
 	assert(*absent == 0)
+	change(t,'ordinary',nil)
+	assert(*absent == 0 and (*cap <= 64 or *live == n + 1))
+	remove_key(t,'__newindex')
+	remove_key(t,'__newindex')
+	change(t,'missing',nil)
+	assert(*absent == 1 and (*cap <= 64 or *live == n))
+	t.ordinary = 10
+	t.__newindex = 20
 	erase_fields(t,nil)
 	assert(*absent == 1 and (*cap <= 64 or *live == n))
 	assert(t.ordinary == nil and t.__newindex == nil)
