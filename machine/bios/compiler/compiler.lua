@@ -1280,7 +1280,7 @@ local emit_assignment<const> = function(
 	-- The receiver and key are evaluated before the RHS. Keep the sampled
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
-	local hit
+	local hit = nil
 	if target.kind == syntax.index_expression and (target.key_value == nil or target.immediate_index ~= nil) then
 		if call + 6 > state.max_stack then state.max_stack = call + 6 end
 		hit = emit_array_store(instruction_words, receiver, key, value, call, target.immediate_index ~= nil)

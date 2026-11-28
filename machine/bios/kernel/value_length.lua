@@ -9,7 +9,7 @@ local max_key<const> = 0x7fffffff
 local read_own<const> = require('kernel/table_read').read_own
 
 local present<const> = function(record, key)
-	local _, found = tables.probe_own(record, types.integer_tag, key)
+	local _<const>, found<const> = tables.probe_own(record, types.integer_tag, key)
 	return found
 end
 
