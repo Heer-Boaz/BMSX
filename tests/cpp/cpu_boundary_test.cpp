@@ -423,6 +423,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 		CpuMachine native(image), scalar(image);
 		for (auto* machine : {&native, &scalar}) {
 			{
+				test::reserveReferenceThreadFrame(test::GcHeap(machine->cpu), *machine->cpu.activeThread(), image.functions[0].maxStack);
 				const auto closure = test::seedTestRomClosure(machine->cpu, machine->rom.functionAddresses[1]);
 				machine->cpu.activeThread()->currentFrame->registers.set(4, bmsx::valueClosure(closure));
 			}
@@ -483,7 +484,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 			auto& cpu = machine->cpu;
 			require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_CALL_NON_FUNCTION
 				&& cpu.readEpcWord() == machine->rom.textAddress + 3u * INSTRUCTION_BYTES
-				&& cpu.readFrameRegister(0, 6) == valueInteger(1),
+				&& cpu.rootThread()->frameAtDepth(0)->registers.get(6) == valueInteger(1),
 				"native call failure commits its exact faulting PC and preserves the caller continuation");
 		}
 		require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
@@ -536,6 +537,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			});
 		}
 		{
+			test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), image.functions[0].maxStack);
 			const auto closure = test::seedTestMappedClosure(cpu, recordAddress);
 			cpu.activeThread()->currentFrame->registers.set(4, bmsx::valueClosure(closure));
 		}

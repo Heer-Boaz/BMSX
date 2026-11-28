@@ -1,11 +1,9 @@
 #include "common/endian.h"
-#include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/native_region_fixture.h"
-#include "support/table_record_reference.h"
 #include "machine/cpu/thread_record.h"
 #include "machine/devices/dma/controller.h"
 #include "machine/devices/irq/controller.h"
@@ -17,7 +15,6 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/managed_fixture.h"
-#include "support/table_allocation_reference.h"
 #include "support/gc_heap_reference.h"
 
 #include <array>
@@ -1226,12 +1223,12 @@ void changingSuccessorsDoNotRecompileStablePredecessors() {
 		&& machine.cpu.readCauseWord() == 0u, "independent native code survives repeated source rewrites without recompilation");
 }
 
-void cachedValuesReachFieldMemoryAndFaultOwners() {
+void cachedValuesReachMemoryAndFaultOwners() {
 	NativeBlockRunState nativeRunState;
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 1, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 2, 0, static_cast<u8>(MemoryAccessKind::Word));
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K0), 3, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::DIV), 4, 12, 13);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 10, 4, 0);
@@ -1240,19 +1237,18 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::ADD), 7, 6, 2);
 	writeInstruction(image.text, 8, static_cast<u8>(OpCode::MOV), 8, 0, 0);
 	writeInstruction(image.text, 9, static_cast<u8>(OpCode::MOV), 9, 7, 0);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::GETFIELD), 3, 8, 0);
+	writeInstruction(image.text, 10, static_cast<u8>(OpCode::LOAD_MEM), 3, 8, static_cast<u8>(MemoryAccessKind::Word));
 	writeInstruction(image.text, 11, static_cast<u8>(OpCode::MOV), 11, 10, 0);
 	writeInstruction(image.text, 12, static_cast<u8>(OpCode::JMP), 0, 63, 51, 255);
 	writeInstruction(image.text, 13, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 13, .maxStack = 14}, {.firstWord = 13, .wordCount = 1}};
-	image.constants = {std::string("stable")}; image.exceptionFunctionIndex = 1;
+	image.exceptionFunctionIndex = 1;
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x1000;
 	CpuMachine native(image), scalar(image, true);
 	for (auto* machine : {&native, &scalar}) {
-		auto table = bmsx::test::allocateTableReference(machine->cpu, 0, 2);
-		table.setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("stable"), valueInteger(22));
+		machine->memory.writeMappedWord(address + 8u, 22u);
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
-		frame.registers.set(1, valueTable(table.address())); frame.registers.set(5, valueInteger(address));
+		frame.registers.set(1, valueInteger(address + 8u)); frame.registers.set(5, valueInteger(address));
 		frame.registers.set(12, valueFloatBits(0x7f800000)); frame.registers.set(13, valueFloatBits(0x7f800000));
 		machine->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
 	}
@@ -1260,13 +1256,13 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
 	int loopCycles = 2; // Second F64LE transfer.
-	for (const auto op : {OpCode::MOV, OpCode::GETFIELD, OpCode::K0, OpCode::DIV, OpCode::MOV,
-		OpCode::STORE_MEM, OpCode::K1, OpCode::ADD, OpCode::MOV, OpCode::MOV, OpCode::GETFIELD, OpCode::MOV, OpCode::JMP})
+	for (const auto op : {OpCode::MOV, OpCode::LOAD_MEM, OpCode::K0, OpCode::DIV, OpCode::MOV,
+		OpCode::STORE_MEM, OpCode::K1, OpCode::ADD, OpCode::MOV, OpCode::MOV, OpCode::LOAD_MEM, OpCode::MOV, OpCode::JMP})
 		loopCycles += BASE_CYCLES[static_cast<u8>(op)];
 	require(block && block->sourceWords == 13, "cached values occupy one native block");
 	const auto* outcome = block->run(frame.registers, nativeRunState = {.constants = frame.executionImage->constPool, .frame = &frame, .memory = &native.cpu.memory(), .remainingCycles = loopCycles});
 	require(outcome->nextPc == native.rom.textAddress,
-		"cached table references, numbers and memory writes all reach the final native exit");
+		"cached addresses, numbers and memory writes all reach the final native exit");
 	scalar.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, scalar.rom.functionAddresses[0], scalar.rom.textAddress);
 	scalar.cpu.runUntilDepth(0, loopCycles);
 	require(native.memory.readMappedWord(address) == 0u && native.memory.readMappedWord(address + 4u) == 0x7ff80000u,
@@ -1276,13 +1272,13 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 		require(current.registers.get(2) == valueInteger(22) && current.registers.get(7) == valueInteger(23)
 			&& current.registers.get(3) == valueInteger(22) && current.registers.get(9) == valueInteger(23) && current.registers.get(11) == valueFloatBits(0x7fc00000)
 			&& current.registers.get(0) == current.registers.get(1) && current.registers.get(8) == current.registers.get(1),
-			"register pressure and pure conversion calls preserve raw references, dependent values and aliases");
+			"register pressure and pure conversion calls preserve addresses, dependent values and aliases");
 		current.registers.set(1, valueInteger(5)); current.writeControl(bmsx::FrameField::Top, 0);
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 		require(machine->cpu.runUntilDepth(0, 100) == RunResult::Halted
 			&& current.registers.get(0) == valueInteger(5) && current.registers.get(2) == valueInteger(22)
 			&& static_cast<bmsx::i32>(current.readControl(bmsx::FrameField::Top)) == 1 && machine->cpu.readEpcWord() == machine->rom.textAddress + INSTRUCTION_BYTES,
-			"a field side exit publishes the current cached tag and prefix without committing the failed destination");
+			"a misaligned word load publishes the current cached address and prefix without committing the failed destination");
 	}
 }
 
@@ -1400,7 +1396,7 @@ int main(int argc, char** argv) {
 		dmaMemorySpanRetiresGeneratedCode();
 		fatalHelperErrorsLeaveTheNativeFrameBeforeUnwinding();
 		changingSuccessorsDoNotRecompileStablePredecessors();
-		cachedValuesReachFieldMemoryAndFaultOwners();
+		cachedValuesReachMemoryAndFaultOwners();
 		wordProducerBoundariesMatchCompleteScalarState();
 		std::cout << "Compiled CPU memory tests passed\n";
 		return 0;
