@@ -103,7 +103,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
 	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.
-	if (!dense) field(hint, record, StockTableField.LengthHint);
+	if (!reservedSequence) field(hint, record, StockTableField.LengthHint);
 	const emitFrontier = (previous: number, next: number) => {
 		if (dynamic) {
 			// Both frontier values are already in registers. Predicate the
@@ -127,6 +127,15 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		// after a preceding element used the out-of-line barrier.
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, key, record, MemoryAccessKind.Word),
 			disp: StockTableField.LengthHint >>> 2 });
+	} else if (reservedSequence) {
+		// This slot has never held a live element. A nil literal cannot
+		// shorten the populated prefix; later stores must still respect holes.
+		emit(OpCode.EQ, 1, kind, zero);
+		const hole = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(hole);
+		field(hint, record, StockTableField.LengthHint);
+		emitFrontier(index, key);
+		hole.target = instructions.length;
 	} else if (rhs === undefined) {
 		emit(OpCode.EQ, 1, kind, zero);
 		const erase = controlInstruction(origin, OpCode.JMP, 0, 0);

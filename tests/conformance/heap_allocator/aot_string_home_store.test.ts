@@ -169,6 +169,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
+	const sparseLine = lines.findIndex(line => line.startsWith('local holes =')) + 1;
+	let sparseFrontierReads = 0;
 	const listLookups = new Map<number, number>();
 	let listReads = 0, listCapacities = 0;
 	const fieldLine = lines.findIndex(line => line.includes('return {a=3, b=false')) + 1;
@@ -188,6 +190,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
+		if (line === sparseLine && optLevel === 3) {
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			if (row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.LengthHint >>> 2)) ++sparseFrontierReads;
+		}
 		if (line === listLine) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.ArrayCapacity >>> 2)) {
@@ -248,6 +254,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
 	if (optLevel === 3) {
+		assert.equal(sparseFrontierReads, 6, 'only the six non-nil elements of the sparse list inspect its length frontier');
 		assert.equal(fieldReads, 40, 'two fresh records load ten key/value pairs each');
 		assert.equal(fieldTagTests, 0, 'the caller never probes a known string key as an integer array index');
 		for (const reads of listLookups.values()) assert.equal(reads % 8, 0, 'each emitted loop reuses one pool load for all eight elements');
