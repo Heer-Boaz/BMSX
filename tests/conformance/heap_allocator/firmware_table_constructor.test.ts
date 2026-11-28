@@ -80,8 +80,11 @@ local wide = make_wide()
 -- Put the store scratch above r63: displaced words need a WIDE prefix
 -- there, including the conditionally skipped length update.
 local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
-local flags = {[false]=1,[true]=2}
+local flags = {[false]=1,[true]=2,[0]=3,[-1234567]=4}
 *store_phase = 1
+change(flags,0,51)
+change(flags,-1234567,nil)
+assert(flags[0] == 51 and flags[-1234567] == nil)
 local color<const>: *u8 = blua32.payload(flags) + ${GC_COLOR_OFFSET}
 local previous_color = *color
 assert(blua32.tag(error) == ${ValueTag.BuiltinFunction} and blua32.tag(pcall) == ${ValueTag.CodeFunction})

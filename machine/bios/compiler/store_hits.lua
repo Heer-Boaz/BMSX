@@ -233,7 +233,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	end
 	return hit
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash, multiplier)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
 	if not fresh then
@@ -242,7 +242,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
 	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value)
-	local array_hit, field_hit, non_integer
+	local array_hit, field_hit, non_integer, hash_integer
 	if array_path then
 		if dynamic_key then
 			local tag<const> = scratch + 3
@@ -255,7 +255,10 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 				branch_if(code, misses, isa.op_eq, 0, tag, tmp)
 			end
 			bytecode.emit_integer(code, zero, 0)
-			branch_if(code, misses, isa.op_le, 1, key, zero)
+			if field_path then
+				bytecode.emit_abc(code, isa.op_le, 1, key, zero)
+				hash_integer = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			else branch_if(code, misses, isa.op_le, 1, key, zero) end
 		end
 		array_hit = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	end
@@ -278,6 +281,20 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_abc(code, isa.op_mov, home, false_hash, 0)
 			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
 			bytecode.emit_abc(code, isa.op_mov, home, true_hash, 0)
+			local boolean_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
+			-- Integer keys <= 0 never affect the array length frontier.
+			bytecode.emit_integer(code, tmp, 14)
+			bytecode.emit_abc(code, isa.op_shl, home, key, tmp)
+			bytecode.emit_integer(code, tmp, 18)
+			bytecode.emit_abc(code, isa.op_shr, tag, key, tmp)
+			bytecode.emit_abc(code, isa.op_bor, home, home, tag)
+			bytecode.emit_abc(code, isa.op_bxor, home, home, key)
+			bytecode.emit_abc(code, isa.op_mul, home, home, multiplier)
+			bytecode.emit_integer(code, tmp, 13)
+			bytecode.emit_abc(code, isa.op_shr, tag, home, tmp)
+			bytecode.emit_abc(code, isa.op_bxor, home, home, tag)
+			bytecode.patch_branch(code, boolean_ready, #code - boolean_ready)
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
 		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)

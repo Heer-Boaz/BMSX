@@ -1,4 +1,5 @@
-local hash_key<const> = require('kernel/table_reinsert').internal.hash_canonical_table_key
+local hash_layout<const> = require('kernel/table_reinsert').internal
+local hash_key<const> = hash_layout.hash_canonical_table_key
 local canonical_key<const> = require('kernel/table_grow').internal.canonical_key
 local types<const> = require('kernel/value_type')
 local startup<const> = require('bmsx/startup')
@@ -278,6 +279,7 @@ prepare_statement_operands = function(state, statement)
 			local kt<const> = blua32.tag(key)
 			if key == nil and state.false_hash == nil then
 				state.false_hash = add_constant(state, hash_key(types.false_tag, 0))
+				state.hash_multiplier = add_constant(state, hash_layout.hash_multiplier)
 				state.true_hash = add_constant(state, hash_key(types.true_tag, 0))
 			end
 			if kt == types.float_tag then
@@ -1354,7 +1356,7 @@ local emit_assignment<const> = function(
 		local probe_key<const> = target.integer_key and constant_register(state, target.integer_key) or key
 		array_hit, field_hit = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
 			dynamic, scalar, false, may_erase, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt,
-			dynamic and constant_register(state, state.false_hash), dynamic and constant_register(state, state.true_hash))
+			dynamic and constant_register(state, state.false_hash), dynamic and constant_register(state, state.true_hash), dynamic and constant_register(state, state.hash_multiplier))
 	end
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.
