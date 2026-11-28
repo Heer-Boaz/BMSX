@@ -1,5 +1,5 @@
 import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../firmware/stock_object_layout';
@@ -18,7 +18,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, slot * 4, dynamic ? 1 : origin.b, GC_COLOR_OFFSET, GC_COLOR_MASK, ValueTag.Integer].map(constant);
+	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, dynamic ? 1 : origin.b, GC_COLOR_OFFSET, GC_COLOR_MASK, ValueTag.Integer].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, colorOffset, colorMask, integer] = constants.map(index => -1 - index);
 	const miss: Instruction[] = [];
@@ -85,8 +86,10 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (dynamic) {
 		emit(OpCode.SHL, base + 6, index, shift);
 		emit(OpCode.ADD, record, record, base + 6);
-	} else if (slot !== 0) emit(OpCode.ADD, record, record, fixedByteIndex);
-	emit(OpCode.STORE_MEM, word, record, MemoryAccessKind.Word);
+	} else if (slot !== 0 && !displaced) emit(OpCode.ADD, record, record, fixedByteIndex);
+	if (displaced) {
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, record, MemoryAccessKind.Word), disp: slot });
+	} else emit(OpCode.STORE_MEM, word, record, MemoryAccessKind.Word);
 	if (origin.freshReceiver) {
 		emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	} else {

@@ -17,6 +17,7 @@ export const EXT_A_BITS = 2;
 export const EXT_B_BITS = 3;
 export const EXT_C_BITS = 3;
 export const EXT_BX_BITS = 8;
+export const MAX_DISPLACED_MEMORY_WORD_OFFSET = (1 << EXT_BX_BITS) - 1;
 
 export const BASE_OPERAND_A_BITS = MAX_OPERAND_BITS + EXT_A_BITS;
 export const BASE_OPERAND_BC_BITS = MAX_OPERAND_BITS + EXT_B_BITS;
