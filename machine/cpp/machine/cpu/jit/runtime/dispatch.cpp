@@ -401,7 +401,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		run->closureCallHeader = ClosureRecord::fixedCallHeader(frame->executionImage->executionDomainId);
 		state.constants = receivingCode->constPool;
 		if (!sameFrame) {
-			run->bindRamAliases(*frame->thread);
+			run->ramAliases = frame->thread->nativeRamAliases;
 			state.closure = frame->closureAddress();
 		}
 		state.remainingCycles = cpu.instructionBudgetRemaining;

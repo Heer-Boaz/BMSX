@@ -4,6 +4,18 @@
 
 namespace bmsx {
 
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+struct NativeRamAliases {
+	struct Span { u32 offset, bytes; };
+
+	u32 first;
+	u32 end;
+	u32 threadOffset;
+	Span values;
+	Span frames;
+};
+#endif
+
 struct Thread {
 	Thread(Memory& memory, u32 address = 0u);
 	void select(u32 address);
@@ -38,6 +50,7 @@ struct Thread {
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 	bool stackRequiresScalar() const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	NativeRamAliases nativeRamAliases{};
 	// A regular activation leaves the final control slot for exception entry.
 	u32 retainedFrameLimit() const { return boundFrameCapacity; }
 	CallFrame* retainedFrameForEntry(const CallFrame& caller, u32 nextDepth) const {

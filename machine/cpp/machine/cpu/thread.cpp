@@ -73,6 +73,17 @@ void Thread::bindStack(bool ifRelocated) {
 	for (auto* frame = currentFrame; frame; frame = frame->previous)
 		extent = std::max(extent, static_cast<size_t>(frame->readWindow(FrameField::StackBase) + frame->readWindow(FrameField::StackCapacity)));
 	stack = layout.slots(memory, extent > stackCapacity);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	auto& aliases = nativeRamAliases;
+	aliases.threadOffset = address & RAM_RECORD_WORD_MASK;
+	aliases.values = {stackOffset(), stackByteLength()};
+	aliases.frames = {boundFrameOffset, boundFrameCapacity * FRAME_CONTROL_BYTES};
+	aliases.end = std::max({aliases.threadOffset + static_cast<u32>(THREAD_HEAP_BYTES),
+		aliases.values.offset + aliases.values.bytes, aliases.frames.offset + aliases.frames.bytes});
+	// The fixed bank lies entirely in the unmapped interval.
+	aliases.first = address == CPU_RESET_BANK_ADDRESS ? MAIN_RAM_SIZE : aliases.end > MAIN_RAM_SIZE ? 0u
+		: std::min({aliases.threadOffset, aliases.values.offset, aliases.frames.offset});
+#endif
 	rebindRegisters();
 }
 

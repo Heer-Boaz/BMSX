@@ -1339,6 +1339,11 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 
 int main(int argc, char** argv) {
 	try {
+		if (argc == 2 && std::string_view(argv[1]) == "ram-aliases") {
+			generatedTransfersAliasRegisterBacking();
+			generatedProtectedRamFollowsContextWithinGrant();
+			return 0;
+		}
 		generatedQualifiedCartridgeReads();
 		if (argc == 2 && std::string_view(argv[1]) == "qualified-cartridge-reads") {
 			std::cout << "Qualified cartridge ROM reads passed\n";

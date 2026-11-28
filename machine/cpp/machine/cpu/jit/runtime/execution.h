@@ -4,6 +4,7 @@
 #include <optional>
 #include <type_traits>
 
+#include "machine/cpu/thread.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/jit/runtime/code_lookup.h"
 #include "spec/blua32/builtin.h"
@@ -28,16 +29,6 @@ enum class NativeBuiltinCallOutcome : u32 {
 	CompletedResume,
 };
 
-struct NativeRamAliases {
-	struct Span { u32 offset, bytes; };
-
-	u32 first;
-	u32 end;
-	u32 threadOffset;
-	Span values;
-	Span frames;
-};
-
 // A CPU grant owns this transient native frame. The register/cycle prefix is
 // shared with the standalone block ABI; only the CPU dispatcher uses the tail.
 struct NativeCpuRunState {
@@ -46,7 +37,6 @@ struct NativeCpuRunState {
 	~NativeCpuRunState();
 #endif
 	void enterFrame(CallFrame& frame, Blua32ExecutionImage& image, int budget);
-	void bindRamAliases(const Thread& thread) noexcept;
 	struct Replay {
 		u32 pc;
 		std::optional<NativeArithmeticFeedback> arithmetic;
