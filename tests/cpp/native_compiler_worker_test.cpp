@@ -7,6 +7,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/closure_fixture.h"
+#include "support/managed_fixture.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include <algorithm>
@@ -25,7 +26,7 @@ void require(bool value, const char* message) {
 
 // Assemble synthetic runs in the worker lane just as the CPU discovery pass
 // does. The fixture retains its original rows so tests can mutate them.
-NativeCompileSpecializationBuffer& captureRuns(NativeCompilerWorker& worker, std::span<const NativeBlockSource> runs) {
+void captureRuns(NativeCompilerWorker& worker, std::span<const NativeBlockSource> runs) {
 	size_t count = 0;
 	for (const auto& run : runs) count += run.instructions.size();
 	auto& workspace = worker.beginCapture(count);
@@ -39,7 +40,6 @@ NativeCompileSpecializationBuffer& captureRuns(NativeCompilerWorker& worker, std
 		workspace.sources.push_back({std::span(workspace.instructions).subspan(first),
 			run.skippedInstruction ? worker.captureInstruction(*run.skippedInstruction) : nullptr});
 	}
-	return workspace.specializations;
 }
 
 void copiedSourceAndDeferredPublication() {
@@ -142,43 +142,6 @@ void unpublishedCodeCanBeDiscarded() {
 	}
 }
 
-void rejectedFieldProofIsFrozenForWorker() {
-	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
-	IrqController irq(memory);
-	ExecutionAddressSpace addresses(memory);
-	CPU cpu(memory, irq, addresses);
-	constexpr u32 pc = 0x1000u;
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(0), .a = 2, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 3, .b = 2, .c = 1, .op = static_cast<u8>(OpCode::SUB)},
-	};
-	for (auto& row : decoded) {
-		row.width = 1;
-		row.baseCycles = BASE_CYCLES[row.op];
-	}
-	for (int i = 0; i < 4; ++i) decoded.back().observeNativeNumericTypes(valueInteger(8), valueInteger(3));
-	const std::array instructions{NativeBlockInstruction{&decoded[0], pc}, NativeBlockInstruction{&decoded[1], pc + INSTRUCTION_BYTES}};
-	const std::array sources{NativeBlockSource{instructions}};
-	NativeFieldProofFeedback sourceProfile;
-	for (int i = 0; i < 3; ++i) sourceProfile.contradict(0, ValueTag::Integer);
-	NativeCompilerWorker worker;
-	sourceProfile.appendSnapshot(pc, captureRuns(worker, sources).rejectedFieldProofs);
-	worker.submit(NativeCodeBindings(memory, cpu.stringPool(), &cpu));
-	sourceProfile.forget(0);
-	worker.wait();
-	auto blocks = worker.take();
-	require(blocks.size() == 2 && blocks.front()->sideExits.front().exit == NativeBlockExit::ReadField
-		&& !blocks.front()->sideExits.front().operands.table.resultProof,
-		"the worker retains the submitted rejection after the source profile drops it");
-	captureRuns(worker, sources);
-	worker.submit(NativeCodeBindings(memory, cpu.stringPool(), &cpu));
-	worker.wait();
-	auto next = worker.take();
-	require(next.size() == 1 && next.front()->sideExits.front().operands.table.resultProof == ValueTag::Integer
-		&& !blocks.front()->sideExits.front().operands.table.resultProof,
-		"the next job starts with empty profile lanes without changing the prior region's proof");
-}
-
 void callUsesTheCapturedTerminal() {
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
@@ -220,7 +183,7 @@ struct CpuMachine {
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES)),
 		  memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
 		  irq(memory), addresses(memory), cpu(memory, irq, addresses) {
-		cpu.reset();
+		test::seedManagedFixture(cpu, addresses, rom, image);
 		cpu.setNativeCompilationProfiling(true);
 		if (reference) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	}
@@ -624,7 +587,6 @@ int main() {
 	try {
 		copiedSourceAndDeferredPublication();
 		comparisonCapturesSkippedWideBody();
-		rejectedFieldProofIsFrozenForWorker();
 		unpublishedCodeCanBeDiscarded();
 		callUsesTheCapturedTerminal();
 		retainedDemandFollowsPhysicalRoots();

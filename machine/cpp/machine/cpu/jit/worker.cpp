@@ -55,7 +55,7 @@ void NativeCompilerWorker::run() {
 		lock.unlock();
 		const auto start = m_profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 		try {
-			m_blocks = m_compiler.compile(m_workspace.sources, m_bindings, m_options, m_workspace.specializations.view());
+			m_blocks = m_compiler.compile(m_workspace.sources, m_bindings, m_options, m_workspace.imageConstants);
 		} catch (...) {
 			// The worker cannot unwind into the CPU. Deliver the original error
 			// when the owner consumes this request; do not silently fall back.
@@ -78,7 +78,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompilerWorker::take() {
 	assert(ready());
 	auto blocks = std::move(m_blocks);
 	auto error = std::move(m_error);
-	m_workspace.specializations.clear();
+	m_workspace.imageConstants.clear();
 	m_state.store(State::Idle, std::memory_order_release);
 	if (error) std::rethrow_exception(error);
 	return blocks;

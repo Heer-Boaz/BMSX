@@ -174,8 +174,8 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	std::array<NativeCodeSourcePage, NATIVE_VERSION_REGION_MAX_PAGES> codePages;
 	size_t codePageCount = 0, instructionCount = 0;
 	bool immutableSource = true;
-	auto& specializations = workspace.specializations;
-	specializations.clear();
+	auto& imageConstants = workspace.imageConstants;
+	imageConstants.clear();
 	for (auto* source : pages) {
 		auto& page = source->page;
 		const auto& binding = page.mapping;
@@ -240,13 +240,12 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 		if (instructionCount != firstInstruction) {
 			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable};
 			immutableSource &= immutable;
-			page.fieldProofFeedback.appendSnapshot(pagePc, specializations.rejectedFieldProofs);
 		}
 	}
 	if (sources.empty()) return;
 	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
-	captureImageConstants(instructions.first(instructionCount), image.constPool, specializations.imageConstants);
+	captureImageConstants(instructions.first(instructionCount), image.constPool, imageConstants);
 	const auto bindingsPages = std::span(codePages).first(codePageCount);
 	NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -262,7 +261,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	}
 #endif
 	measurement.phase(&NativeCompilationProfile::compilationNanoseconds);
-	auto blocks = m_nativeCompiler.compile(sources, bindings, options, specializations.view());
+	auto blocks = m_nativeCompiler.compile(sources, bindings, options, imageConstants);
 	if (blocks.empty()) return;
 	measurement.finish();
 	if (!warmup) {

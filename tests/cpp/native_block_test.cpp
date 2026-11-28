@@ -15,6 +15,7 @@
 #include "support/value_bank.h"
 #include "support/closure_fixture.h"
 #include "support/managed_fixture.h"
+#include "machine/cpu/jit/source_policy.h"
 #include "support/table_allocation_reference.h"
 
 #include <array>
@@ -105,36 +106,10 @@ void independentEntriesBindTheirOwnValueBanks() {
 	require(helperRegion.expired() && leafRegion.expired(), "independent native bodies retire their own executable allocations");
 }
 
-void standaloneIteratorAdmitsItsFullWindow() {
-	constexpr u32 pc = 0x1000u;
-	constexpr auto itern = static_cast<u8>(OpCode::ITERN);
-	const DecodedInstruction decoded{.b = 4, .c = 2, .op = itern, .width = 1, .baseCycles = BASE_CYCLES[itern]};
-	const DecodedInstruction skipped{.op = static_cast<u8>(OpCode::HALT), .width = 1};
-	const std::array instructions{NativeBlockInstruction{&decoded, pc}};
-	const std::array sources{NativeBlockSource{instructions, &skipped}};
-	const auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()));
-	const auto& block = *blocks.front();
-	auto table = bmsx::test::allocateTableReference(cpu, 2, 0);
-	table.setInteger(1, valueBool(false));
-	const std::array initial{valueBuiltinFunction(BuiltinFunctionId::Next), valueTable(table.address()),
-		valueNil(), valueInteger(3), valueInteger(4), valueInteger(5)};
-	for (const size_t capacity : {1u, 5u, 6u}) {
-		auto registers = test::valueBank(initial);
-		NativeBlockRunState state{};
-		state.remainingCycles = 1;
-		state.physicalTop = 3;
-		const auto* exit = block.run(registers.view().subspan(0, capacity), state);
-		if (capacity < initial.size())
-			require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == pc
-				&& state.remainingCycles == 1 && state.physicalTop == 3 && test::matchesValues(registers.view(), initial),
-				"short standalone iterator windows admit neither its input reads nor its result writes");
-		else
-			require(exit->exit == NativeBlockExit::Continue && exit->nextPc == pc + 2u * INSTRUCTION_BYTES
-				&& state.remainingCycles == 1 - BASE_CYCLES[itern] - 2 && state.physicalTop == 6
-				&& isNil(registers.get(2)) && valuePayload(registers.get(2)) == 1
-				&& registers.get(4) == valueInteger(1) && registers.get(5) == valueBool(false),
-				"the same standalone entry executes directly with a complete window");
-	}
+void retiredTableOpcodesHaveNoNativeEntry() {
+	for (auto op : {OpCode::GETFIELD, OpCode::GETT, OpCode::GETI, OpCode::SELF, OpCode::LEN,
+		OpCode::ITERN, OpCode::SETFIELD, OpCode::SETT, OpCode::SETI})
+		require(!nativeBlockSupports(static_cast<u8>(op)), "reserved table operation admitted for compilation");
 }
 
 void entryAdmitsOnlyReachableSlots() {
@@ -905,7 +880,6 @@ void immutableIntegerOperandsKeepWordSemantics() {
 			const std::array constants{NativeImageConstant{0, valueInteger(immediate)},
 				NativeImageConstant{1, valueInteger(initial)}};
 			const auto pool = test::valueBank(std::array{constants[0].value, constants[1].value});
-			const auto spec = NativeCompileSpecializations{.imageConstants = constants};
 			for (const auto [left, right] : std::array<std::pair<i16, i16>, 3>{{{0, -1}, {-1, 0}, {-2, -1}}}) {
 				std::array<DecodedInstruction, 2> decoded{};
 				decoded[0].op = static_cast<u8>(OpCode::KSMI);
@@ -920,7 +894,7 @@ void immutableIntegerOperandsKeepWordSemantics() {
 				const std::array instructions{NativeBlockInstruction{&decoded[0], 0x1000u},
 					NativeBlockInstruction{&decoded[1], 0x1008u}};
 				const std::array sources{NativeBlockSource{instructions}};
-				const auto region = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, spec);
+				const auto region = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, constants);
 				auto& block = *region.front();
 				auto registers = test::valueBank(std::array{valueNil()});
 				NativeBlockRunState state{.constants = pool.view(), .remainingCycles = block.terminal.cycles};
@@ -1379,7 +1353,7 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 		valueString(bmsx::test::StringPoolReference(cpu).intern("field")), valueInteger(5), valueInteger(2)};
 	const auto constantsBank = test::valueBank(constants);
 	for (bool calling : {false, true}) for (int definitions = 0; definitions <= 4; ++definitions) {
-		for (auto terminal : {OpCode::JMP, OpCode::GETFIELD, OpCode::LOAD_MEM}) {
+		for (auto terminal : {OpCode::JMP, OpCode::LOAD_MEM}) {
 			std::array<DecodedInstruction, 6> decoded{};
 			std::array<NativeBlockInstruction, 6> source{};
 			size_t count = 0;
@@ -1398,7 +1372,7 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 			}
 			auto& last = decoded[count++]; last.op = static_cast<u8>(terminal);
 			last.a = 8; last.b = 12;
-			last.c = terminal == OpCode::GETFIELD ? 4 : static_cast<i16>(MemoryAccessKind::U32LE);
+			last.c = static_cast<i16>(MemoryAccessKind::U32LE);
 			last.setBx(0x8000);
 			for (size_t index = 0; index < count; ++index) {
 				decoded[index].width = 1; decoded[index].baseCycles = BASE_CYCLES[decoded[index].op];
@@ -1409,117 +1383,14 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 			NativeBlockRunState state{.constants = constantsBank.view(), .remainingCycles = grant, .physicalTop = -3};
 			const auto* exit = block->run(registers.view(), state);
 			require(exit->exit == (terminal == OpCode::JMP ? NativeBlockExit::Continue
-				: terminal == OpCode::GETFIELD ? NativeBlockExit::ReadField : NativeBlockExit::ReadMemory),
-				"normal, typed-table and bus exits reach the shared gate with the actual descriptor");
+				: NativeBlockExit::ReadMemory),
+				"normal and bus exits reach the shared gate with the actual descriptor");
 			require(test::matchesValues(registers.view(), expected), "shared exit maps preserve raw payloads and publish no unwritten register");
 			require(state.remainingCycles == grant - exit->cycles
 				&& state.physicalTop == (calling ? 16 : definitions == 0 ? -3 : definitions),
 				"the shared gate charges a segment once and preserves an unchanged register top");
 		}
 	}
-}
-
-void twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead() {
-	const auto x = bmsx::test::StringPoolReference(cpu).intern("two-field x");
-	const auto y = bmsx::test::StringPoolReference(cpu).intern("two-field y");
-	auto table = bmsx::test::allocateTableReference(cpu, 0, 2);
-	int xSlot = table.setStringKey(x, valueFloat(1.5f));
-	const int ySlot = table.setStringKey(y, valueInteger(2));
-	table.getStringKeyCached(x, xSlot);
-	const auto constants = test::valueBank(std::array{valueString(x), valueString(y)});
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 2, .b = 1, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(ySlot), .a = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 3, .b = 2, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
-	};
-	std::array<NativeBlockInstruction, decoded.size()> source;
-	for (size_t index = 0; index < decoded.size(); ++index) {
-		auto& inst = decoded[index];
-		inst.width = index == 2 ? 2 : 1;
-		inst.baseCycles = BASE_CYCLES[inst.op];
-		source[index] = {&inst, 0x9000u + static_cast<u32>(index + (index > 2)) * INSTRUCTION_BYTES};
-	}
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded.back().observeNativeNumericTypes(valueFloat(1.5f), valueInteger(2));
-	auto block = test::compileNative(source, memory, cpu.stringPool());
-	const int grant = block->terminal.cycles;
-	require(block->terminal.currentPc == source.back().pc, "both field proofs and their arithmetic share one native entry");
-	for (const auto failure : {-1, 0, 2}) {
-		table.setStringKey(x, failure == 0 ? valueInteger(4) : valueFloat(1.5f));
-		table.setStringKey(y, failure == 2 ? valueFloat(4.0f) : valueInteger(2));
-		ValueSlots registers(4);
-		registers.set(0, valueTable(table.address()));
-		registers.set(1, valueBool(true));
-		registers.set(2, valueBool(false));
-		registers.set(3, valueInteger(-7));
-		NativeBlockRunState state{};
-		state.constants = constants.view();
-		state.remainingCycles = grant;
-		state.physicalTop = 1;
-		const auto* exit = block->run(registers.view(), state);
-		if (failure < 0) {
-			require(exit == &block->terminal && registers.get(3) == valueFloat(3.5f)
-				&& registers.get(1) == valueInteger(2) && registers.get(2) == valueFloat(1.5f)
-				&& state.remainingCycles == 0 && state.physicalTop == 4,
-				"native sum consumes both proved values without confusing the reused guest slot");
-			continue;
-		}
-		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == source[failure].pc
-			&& exit->lastPc == source[failure].pc + (decoded[failure].width - 1u) * INSTRUCTION_BYTES
-			&& exit->nextPc == source[failure].pc + decoded[failure].width * INSTRUCTION_BYTES
-			&& state.remainingCycles == grant - exit->cycles && registers.get(3) == valueInteger(-7),
-			"the checked field exit names its original instruction, including the full WIDE span");
-		require(failure == 0 ? registers.get(1) == valueBool(true) && registers.get(2) == valueBool(false)
-			: registers.get(1) == valueFloat(1.5f) && registers.get(2) == valueFloat(1.5f),
-			"a failed proof leaves the destination of that field read untouched, including after its slot was used");
-	}
-}
-
-void reusedFieldAddressHonorsEachSite() {
-	const auto key = bmsx::test::StringPoolReference(cpu).intern("reused field");
-	const auto alternate = bmsx::test::StringPoolReference(cpu).intern("alternate field");
-	auto table = bmsx::test::allocateTableReference(cpu, 0, 2);
-	int slot = table.setStringKey(key, valueInteger(13));
-	const int alternateSlot = table.setStringKey(alternate, valueInteger(29));
-	table.getStringKeyCached(key, slot);
-	const auto constants = test::valueBank(std::array{valueString(key)});
-	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 4, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 3, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)},
-	};
-	std::array<NativeBlockInstruction, decoded.size()> source;
-	u32 pc = 0xa000u;
-	for (size_t index = 0; index < decoded.size(); ++index) {
-		auto& inst = decoded[index];
-		inst.width = index == 2 ? 2 : 1;
-		inst.baseCycles = BASE_CYCLES[inst.op];
-		source[index] = {&inst, pc};
-		pc += inst.width * INSTRUCTION_BYTES;
-	}
-	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
-		decoded.back().observeNativeNumericTypes(valueInteger(13), valueInteger(13));
-
-	auto block = test::compileNative(source, memory, cpu.stringPool());
-	const int grant = block->terminal.cycles;
-	require(block->terminal.currentPc == source.back().pc, "a repeated field can share the native segment through a receiver copy");
-	ValueSlots registers(5);
-	registers.set(0, valueTable(table.address()));
-	NativeBlockRunState state{.constants = constants.view(), .remainingCycles = grant};
-	require(block->run(registers.view(), state) == &block->terminal && registers.get(3) == valueInteger(26),
-		"both VM reads consume the checked address and produce their own results");
-	// The consuming callsite still owns its prediction.
-	block->sideExits[1].tableRead.standalone = alternateSlot;
-	registers.set(2, valueInteger(-3));
-	state.remainingCycles = grant;
-	const auto* mismatch = block->run(registers.view(), state);
-	require(mismatch == &block->sideExits[1] && mismatch->currentPc == source[2].pc
-		&& mismatch->lastPc == source[2].pc + INSTRUCTION_BYTES && state.remainingCycles == grant - mismatch->cycles
-		&& registers.get(1) == valueInteger(13) && registers.get(2) == valueInteger(-3),
-		"a live prediction split takes the consuming instruction's exact WIDE exit");
-
 }
 
 } // namespace
@@ -1531,7 +1402,7 @@ int main() {
 		multipleRegisterDefinitionsSurviveCallAndExit();
 		sharedExitMapsPublishRawValuesFromEitherRegisterBank();
 		independentEntriesBindTheirOwnValueBanks();
-		standaloneIteratorAdmitsItsFullWindow();
+		retiredTableOpcodesHaveNoNativeEntry();
 		entryAdmitsOnlyReachableSlots();
 		helperContinuationsReloadTheCurrentRegisterMap();
 		residentValuesCrossInternalComparisonBranches();
@@ -1553,8 +1424,6 @@ int main() {
 		dependentInstructionsWriteBackEveryLiveRegister();
 		truthinessAndConditionalExits();
 		typedCallExitPublishesPrefix();
-		twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead();
-		reusedFieldAddressHonorsEachSite();
 		std::cout << "Native block datapath tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

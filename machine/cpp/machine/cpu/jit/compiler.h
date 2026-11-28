@@ -48,7 +48,7 @@ public:
 	// Each source run is bounded by a decoded page; region edges may cross them.
 	std::vector<std::unique_ptr<NativeBlock>> compile(
 		std::span<const NativeBlockSource> sources,
-		const NativeCodeBindings& bindings, NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {});
+		const NativeCodeBindings& bindings, NativeCompilationOptions options = {}, std::span<const NativeImageConstant> imageConstants = {});
 
 private:
 	struct Workspace;

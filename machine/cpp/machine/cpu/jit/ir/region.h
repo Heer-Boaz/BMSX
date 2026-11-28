@@ -94,7 +94,7 @@ struct NativeIrBlock {
 class NativeIrRegion {
 public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
-		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {});
+		NativeCompilationOptions options = {}, std::span<const NativeImageConstant> imageConstants = {});
 	std::span<const NativeIrBlock> blocks() const { return m_blocks; }
 	std::span<const NativeIrExit> sideExits() const { return m_sideExits; }
 	std::span<const NativeIrExit> sideExits(const NativeIrBlock& block) const {

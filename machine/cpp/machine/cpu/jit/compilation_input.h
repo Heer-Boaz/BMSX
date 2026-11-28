@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <optional>
 #include <span>
-#include <vector>
 
 #include "machine/cpu/jit/limits.h"
 #include "machine/cpu/jit/exit_contract.h"
@@ -18,35 +17,9 @@ struct NativeBlockInstruction {
 	u32 pc;
 };
 
-struct NativeRejectedFieldProof {
-	u32 pc;
-	ValueTag tag;
-};
-
 struct NativeImageConstant {
 	u32 index;
 	Value value;
-};
-
-// Frozen image and profile inputs, separate from compilation topology.
-struct NativeCompileSpecializations {
-	std::span<const NativeRejectedFieldProof> rejectedFieldProofs{}; // sorted by PC
-	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
-};
-
-// Mutable capture storage stays with the active compiler lane. In the worker
-// lane the CPU fills it while Idle and the worker reads it while Compiling.
-struct NativeCompileSpecializationBuffer {
-	std::vector<NativeRejectedFieldProof> rejectedFieldProofs;
-	std::vector<NativeImageConstant> imageConstants;
-
-	void clear() {
-		rejectedFieldProofs.clear();
-		imageConstants.clear();
-	}
-	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants};
-	}
 };
 
 inline std::optional<Value> nativeImageConstant(std::span<const NativeImageConstant> constants, u32 index) {

@@ -96,7 +96,7 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 		const std::array sources{NativeBlockSource{rows}};
 		NativeRegisterUses uses;
 		NativeIrRegion region;
-		region.build(sources, uses, false, {.observesArithmetic = true}, {.imageConstants = constants});
+		region.build(sources, uses, false, {.observesArithmetic = true}, constants);
 		const auto& block = region.blocks().front();
 		require(block.instructions.size() == rows.size(), "numeric lowering retains the preceding instruction");
 		const auto& instruction = block.instructions.back();
@@ -707,7 +707,7 @@ void imageLiteralsProveNativeComparisonTypes() {
 	const auto verify = [&](std::span<const NativeImageConstant> constants, NativeComparisonStrategy expected) {
 		NativeRegisterUses uses;
 		NativeIrRegion region;
-		region.build(sources, uses, false, {}, {.imageConstants = constants});
+		region.build(sources, uses, false, {}, constants);
 		const auto instructions = region.blocks().front().instructions;
 		require(std::get<NativeComparisonStrategy>(std::get<NativeComparison>(instructions[1].operation).strategy) == expected,
 			"only the owning image's literal tags establish a direct native comparison");
@@ -730,7 +730,7 @@ void imageLiteralsProveNativeComparisonTypes() {
 			const std::array constant{NativeImageConstant{knownLeft ? 23u : 0u, valueFromTag(tag, 0x1234)}};
 			NativeRegisterUses uses;
 			NativeIrRegion region;
-			region.build(sources, uses, false, {}, {.imageConstants = constant});
+			region.build(sources, uses, false, {}, constant);
 			const auto& op = std::get<NativeComparison>(region.blocks().front().instructions[1].operation);
 			const auto& plan = std::get<NativeTaggedEquality>(op.strategy);
 			require(plan.tag == tag && plan.knownLeft == knownLeft, "equality consumes the proven nonnumeric operand");

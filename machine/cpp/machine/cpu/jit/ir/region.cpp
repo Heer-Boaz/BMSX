@@ -66,7 +66,7 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 }
 
 void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeRegisterUses& uses, bool cpuOwned,
-	NativeCompilationOptions options, NativeCompileSpecializations specializations) {
+	NativeCompilationOptions options, std::span<const NativeImageConstant> imageConstants) {
 	m_blocks.clear();
 	m_instructions.clear();
 	m_entryTypes.clear();
@@ -83,7 +83,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				&& (move->kind == ValueMoveKind::ReadBase || move->kind == ValueMoveKind::SetBase || move->kind == ValueMoveKind::AddBase))
 				operation = NativeReplay{};
 			if (const auto* load = std::get_if<NativeConstantLoad>(&operation)) {
-				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))
+				if (const auto constant = nativeImageConstant(imageConstants, load->index))
 					operation = NativeLiteral{load->result, *constant};
 			}
 			m_instructions.emplace_back(std::move(operation));
@@ -144,7 +144,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	}
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
-	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
+	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, imageConstants, options.observesArithmetic);
 	for (auto& block : m_blocks) {
 		auto& final = block.instructions.back();
 		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);

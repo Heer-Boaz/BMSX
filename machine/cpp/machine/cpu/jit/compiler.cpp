@@ -43,11 +43,11 @@ NativeCompiler::~NativeCompiler() = default;
 
 std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	std::span<const NativeBlockSource> sources,
-	const NativeCodeBindings& bindings, NativeCompilationOptions options, NativeCompileSpecializations specializations
+	const NativeCodeBindings& bindings, NativeCompilationOptions options, std::span<const NativeImageConstant> imageConstants
 ) {
 	if (!m_workspace) m_workspace = std::make_unique<Workspace>();
 	auto& [uses, ir, lowering] = *m_workspace;
-	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations);
+	ir.build(sources, uses, bindings.cpu != nullptr, options, imageConstants);
 	const auto plans = ir.blocks();
 	if (plans.empty()) return {};
 #if defined(BMSX_NATIVE_IR_TRACE)
@@ -81,7 +81,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants);
+	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, imageConstants);
 	for (size_t index = 0; index < plans.size(); ++index) {
 		compiler.beginBlock(index);
 		for (const auto& instruction : plans[index].instructions)

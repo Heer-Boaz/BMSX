@@ -22,7 +22,7 @@ struct DecodedInstructionPage;
 struct NativeSourceWorkspace {
 	std::vector<NativeBlockInstruction> instructions;
 	std::vector<NativeBlockSource> sources;
-	NativeCompileSpecializationBuffer specializations;
+	std::vector<NativeImageConstant> imageConstants;
 };
 
 // One immutable image owns one physical page namespace.
