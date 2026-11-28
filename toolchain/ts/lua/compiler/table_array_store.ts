@@ -71,7 +71,9 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		if (scalar) scalar.target = instructions.length;
 	}
 	field(tags, record, StockTableField.ArrayCapacity);
-	reject(OpCode.LE, 1, tags, index);
+	// A literal-list loop runs from 1 through the array size passed to
+	// its constructor. Capacity still locates the tag plane.
+	if (origin.literalKeyLane !== 'sequence') reject(OpCode.LE, 1, tags, index);
 	field(payloadAddress, record, StockTableField.ArrayStorage);
 	emit(OpCode.SHL, tags, tags, shift);
 	emit(OpCode.ADD, tags, tags, payloadAddress);

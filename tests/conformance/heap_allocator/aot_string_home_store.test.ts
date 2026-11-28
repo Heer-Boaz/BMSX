@@ -10,7 +10,7 @@ import { ValueTag, valueBool, valueInteger, valuePayload, valueTag } from '../..
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../machine/ts/spec/blua32/image_format';
-import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -167,7 +167,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
 	const listLookups = new Map<number, number>();
-	let listReads = 0;
+	let listReads = 0, listCapacities = 0;
 	const fieldLine = lines.findIndex(line => line.includes('return {a=3, b=false')) + 1;
 	let fieldReads = 0, fieldTagTests = 0;
 	const eraseLine = lines.findIndex(line => line.endsWith('-- DYNAMIC-ERASE')) + 1;
@@ -185,9 +185,17 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
-		if (line === listLine && decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op === OpCode.LOADKR) {
-			++listReads;
-			listLookups.set(pc, (listLookups.get(pc) ?? 0) + 1);
+		if (line === listLine) {
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.ArrayCapacity >>> 2)) {
+				++listCapacities;
+				const next = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, row.pc + INSTRUCTION_BYTES);
+				assert.ok(next.op !== OpCode.LE || next.b !== row.a, 'a constructor-bound cursor needs no second capacity check');
+			}
+			if (row.op === OpCode.LOADKR) {
+				++listReads;
+				listLookups.set(pc, (listLookups.get(pc) ?? 0) + 1);
+			}
 		}
 		if (line === fieldLine && optLevel === 3) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
@@ -238,6 +246,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		assert.equal(fieldReads, 40, 'two fresh records load ten key/value pairs each');
 		assert.equal(fieldTagTests, 0, 'the caller never probes a known string key as an integer array index');
 		for (const reads of listLookups.values()) assert.equal(reads % 8, 0, 'each emitted loop reuses one pool load for all eight elements');
+		assert.equal(listCapacities, 16, 'both list initializers exercised the inline array store');
 		assert.equal(listReads, 16, 'two fresh lists read their eight bound constants in sequence');
 	}
 	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
