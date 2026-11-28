@@ -216,6 +216,30 @@ void feedbackDoesNotDependOnStoreAdjacency() {
 	}
 }
 
+void loadAlignmentFollowsTheAddressValue() {
+	std::array<DecodedInstruction, 6> loads{};
+	std::array<NativeBlockInstruction, 6> rows{};
+	for (unsigned i = 0; i < loads.size(); ++i) {
+		auto& load = loads[i];
+		load.a = i == 3 ? 9 : 10;
+		load.b = 9;
+		load.c = static_cast<i16>(i == 0 ? MemoryAccessKind::U16LE : MemoryAccessKind::Word);
+		load.op = static_cast<u8>(OpCode::LOAD_MEM_D);
+		load.setBx(i);
+		load.width = 1;
+		rows[i] = {&load, 0x5400u + i * INSTRUCTION_BYTES};
+	}
+	const std::array runs{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
+	NativeRegisterUses uses;
+	NativeIrRegion region;
+	region.build(runs, uses);
+	const std::array expected{0, 0, 3, 3, 0, 3};
+	require(region.blocks().size() == expected.size(), "each memory continuation has a public entry");
+	for (unsigned i = 0; i < expected.size(); ++i)
+		require(region.blocks()[i].entryAlignment == expected[i],
+			"only a successful load from the unchanged base moves alignment to public admission");
+}
+
 void countedWordStoreProof() {
 	for (const auto producer : {OpCode::KSMI, OpCode::KFALSE, OpCode::MOV}) {
 		DecodedInstruction first{.a = 3, .op = static_cast<u8>(OpCode::KSMI)};
@@ -794,6 +818,7 @@ int main() {
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndCopiesDefineValues();
 		feedbackDoesNotDependOnStoreAdjacency();
+		loadAlignmentFollowsTheAddressValue();
 		countedWordStoreProof();
 		decodedFieldsBecomeOperationsAndEffects();
 		undefinedMoveKindDoesNotBecomeANumericWordMove();

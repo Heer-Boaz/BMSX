@@ -170,6 +170,24 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		if (block.completedCall)
 			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());
 	}
+	// Hoist a repeated alignment check to the public entry. Only the
+	// successful load edge may bypass it; any other local predecessor
+	// invalidates the offer. Displacements are multiples of four.
+	for (size_t target = 1; target < m_blocks.size(); ++target) {
+		const auto& previous = m_blocks[target - 1];
+		if (previous.successors[0] != target || !previous.nativeSuccessor) continue;
+		const auto* from = std::get_if<NativeMemoryAccess>(&previous.instructions.back().operation);
+		auto& next = m_blocks[target];
+		const auto* to = std::get_if<NativeMemoryAccess>(&next.instructions.front().operation);
+		if (!from || !to || from->mode != NativeMemoryMode::Load || to->mode != NativeMemoryMode::Load
+			|| from->address != to->address || to->address < 0 || from->slot == to->address) continue;
+		const auto mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(to->format)];
+		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)])
+			next.entryAlignment = mask;
+	}
+	for (size_t i = 0; i < m_blocks.size(); ++i)
+		for (const auto target : m_blocks[i].successors)
+			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
 	// Inherit the window only while its logical origin stays fixed. A rebased
 	// edge admits the new range itself, even around a basis-changing cycle.
 	m_flow.solve([&](size_t index) {

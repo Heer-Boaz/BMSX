@@ -60,6 +60,11 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	fault(shortGrant, replay, m_cache.state());
 	for (const auto type : ir.entryTypes)
 		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
+	if (ir.entryAlignment) {
+		emitPayload(std::get<NativeMemoryAccess>(ir.instructions.front().operation).address, SLJIT_R2);
+		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
+		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay, m_cache.state());
+	}
 	m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);
 }
 

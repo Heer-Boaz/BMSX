@@ -145,6 +145,38 @@ void publishedStoresObserveNewCodeWords() {
 	require(memory.readRamRecordByte(data) == 62 && published == 1, "the RAM owner publishes the completed byte");
 }
 
+void alignmentOnIndependentLoadEntry() {
+	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory);
+	ExecutionAddressSpace addresses(memory);
+	CPU cpu(memory, irq, addresses);
+	DecodedInstruction first{.a = 0, .b = 2, .c = static_cast<i16>(MemoryAccessKind::Word), .op = static_cast<u8>(OpCode::LOAD_MEM_D)};
+	first.width = 1;
+	first.baseCycles = BASE_CYCLES[first.op];
+	auto second = first;
+	second.a = 1;
+	second.setBx(1);
+	const std::array rows{NativeBlockInstruction{&first, 0x1000}, NativeBlockInstruction{&second, 0x1004}};
+	const std::array runs{NativeBlockSource{rows}};
+	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+	require(blocks.size() == 2, "each load is independently enterable");
+	ValueSlots slots(3);
+	constexpr u32 offset = DYNAMIC_RAM_BASE - RAM_BASE;
+	memory.writeRamRecordWord(offset, 11);
+	memory.writeRamRecordWord(offset + 4, 42);
+	slots.set(2, valueInteger(DYNAMIC_RAM_BASE));
+	NativeBlockRunState state{};
+	state.remainingCycles = 64;
+	blocks[0]->run(slots.view(), state);
+	require(slots.get(0) == valueInteger(11) && slots.get(1) == valueInteger(42), "aligned linked reads");
+	slots.set(1, valueNil());
+	slots.set(2, valueInteger(DYNAMIC_RAM_BASE + 2));
+	state.remainingCycles = 64;
+	const auto* exit = blocks[1]->run(slots.view(), state);
+	require(exit->nextPc == 0x1004 && isNil(slots.get(1)) && state.remainingCycles == 64,
+		"unaligned public entry replays the exact load without altering its destination or charging it twice");
+}
+
 void ramScalarDatapathsAndGuards() {
 	NativeBlockRunState nativeRunState;
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes), reference(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
@@ -1339,6 +1371,7 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 
 int main(int argc, char** argv) {
 	try {
+		alignmentOnIndependentLoadEntry();
 		if (argc == 2 && std::string_view(argv[1]) == "ram-aliases") {
 			generatedTransfersAliasRegisterBacking();
 			generatedProtectedRamFollowsContextWithinGrant();

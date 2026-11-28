@@ -214,7 +214,7 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM,
 			access.displacement);
 	const auto alignment = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)];
-	if (alignment) {
+	if (alignment && (m_instruction != 0 || !m_ir[m_current].entryAlignment)) {
 		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0, SLJIT_IMM, alignment);
 		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), slow, m_cache.state());
 	}
