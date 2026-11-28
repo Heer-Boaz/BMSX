@@ -615,12 +615,19 @@ void CPU::skipNextInstruction(CallFrame& frame) {
 	auto& image = *instructionImageForFrame(frame, pc);
 	DecodedInstructionPage& page = decodedPageForFrame(frame, image, pc);
 	const u32 offset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-	if ((page.refreshState[offset] & DECODED_REFRESH_DECODE) != 0u
-		&& !decodeInstruction(frame, image, page, offset, pc, false)) {
-		return;
+	u32 width;
+	if ((page.refreshState[offset] & DECODED_REFRESH_DECODE) == 0u) {
+		width = page.words[offset].width;
+	} else if (page.mapping.readBytes && offset + 1u < DECODED_PAGE_WORDS) {
+		// Both possible words are backed. A skip needs the length, not decoded operands.
+		const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
+		width = instructionOpcode(head) == static_cast<u8>(OpCode::WIDE) ? 2u : 1u;
+	} else {
+		// Preserve mapped fetch effects and cross-page WIDE body faults.
+		if (!decodeInstruction(frame, image, page, offset, pc, false)) return;
+		width = page.words[offset].width;
 	}
-	const u32 nextPc = pc + static_cast<u32>(page.words[offset].width) * INSTRUCTION_BYTES;
-	frame.writeControl(FrameField::Pc, nextPc);
+	frame.writeControl(FrameField::Pc, pc + width * INSTRUCTION_BYTES);
 }
 
 bool CPU::readFunctionRecord(
