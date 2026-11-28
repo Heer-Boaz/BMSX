@@ -499,7 +499,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 4, 4, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 7, 5, static_cast<u8>(MemoryAccessKind::Word));
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 0, 4, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 1, 2);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 6, 0, 0);
@@ -540,6 +540,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), image.functions[0].maxStack);
 			const auto closure = test::seedTestMappedClosure(cpu, recordAddress);
 			cpu.activeThread()->currentFrame->registers.set(4, bmsx::valueClosure(closure));
+			cpu.activeThread()->currentFrame->registers.set(5, valueInteger(recordAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET));
 		}
 		if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; },
 			nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
@@ -561,29 +562,29 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			"a call uses its closure-bound function record without rereading the mapped source");
 		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entries[2],
 			"no function-record reread means no source-write invalidation");
-		// Closure creation, unlike CALL, does read the record. Have that read
-		// replace the caller's next CALL while generated creation code is active.
+		// An explicit guest load of the same record does clock the device.
+		// Its write must retire the next CALL before the caller reaches it.
 		source.armed = false;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		if (!instrumented) test::waitForFixtureWorkerRequests(cpu);
 #endif
 		for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "closure creation remains runnable while warming");
+			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the mapped load remains runnable while warming");
 		}
 		if (!instrumented) test::waitForNativeEntry(cpu, page, 0);
 		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entries[0],
-			"the record read can retire generated closure creation code");
+			"the mapped load has a compiled entry");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		source.armed = true;
 		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && source.writes == 1
 			&& cpu.readFramePc(0) == DYNAMIC_RAM_BASE + 4u * INSTRUCTION_BYTES,
-			"closure creation completes before its modified successor executes");
+			"the mapped load completes before its modified successor executes");
 		if (!instrumented && page.nativeBlocks) {
-			require(!page.nativeBlocks->entries[2], "the rewritten CALL owner is retired during closure creation");
-			const auto& creation = page.nativeBlocks->entries[0];
-			require(!creation || creation->sourceWords <= 3u,
-				"creation code survives only when it does not depend on the rewritten CALL");
+			require(!page.nativeBlocks->entries[2], "the rewritten CALL owner is retired by the mapped read");
+			const auto& load = page.nativeBlocks->entries[0];
+			require(!load || load->sourceWords <= 3u,
+				"the load block survives only when it does not depend on the rewritten CALL");
 		}
 	}
 }
