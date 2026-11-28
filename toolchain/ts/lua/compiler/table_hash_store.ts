@@ -222,6 +222,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if (mayErase) {
 		for (const branch of absent) branch.target = instructions.length;
 		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
+		// A raw Float hit is already canonical. A miss is not proof of
+		// absence: integral Floats alias Integers, and NaN can raise.
+		if (polymorphic) reject(OpCode.EQ, 1, expectedTag, float);
 		// A missing key and nil RHS is a no-op only without __newindex.
 		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 		field(work, words, StockTableField.Metatable);
@@ -272,6 +275,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.BXOR, home, home, work);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		notInteger.target = instructions.length;
+		emit(OpCode.EQ, 1, word, float);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		emit(OpCode.LT, 0, word, table);
 		const object = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(object);

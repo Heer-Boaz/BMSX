@@ -151,12 +151,22 @@ local function verify_erase(n, expected_capacity, replacement)
 	t.__newindex = nil
 	return *cap == expected_capacity and method_present and before == n + 2 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
 end
-local literals = {[false]=1, [true]=2, [0]=3, [-7]=4, [1.5]=5}
-local dynamic_keys = {false, true, 0, -7}
-for i = 1, 4 do
+local literals = {[false]=1, [true]=2, [0]=3, [-7]=4, [1.5]=5, [-2.5]=8}
+local dynamic_keys = {false, true, 0, -7, -2.5}
+for i = 1, 5 do
 	local k = dynamic_keys[i]
 	literals[k] = i -- SCALAR-HASH
 	if literals[k] ~= i then return false end
+end
+local fractional = dynamic_keys[5]
+literals[fractional] = nil -- SCALAR-HASH
+if literals[-2.5] ~= nil then return false end
+local integral_keys = {-7.0, 1.0}
+local numeric = {[1]=9, [-7]=8}
+for i = 1, 2 do
+	local key = integral_keys[i]
+	numeric[key] = nil
+	if numeric[key] ~= nil then return false end
 end
 local functions = {coroutine.running, pcall}
 if blua32.tag(functions[1]) ~= ${ValueTag.BuiltinFunction} or blua32.tag(functions[2]) ~= ${ValueTag.CodeFunction} then return false end
