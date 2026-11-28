@@ -83,14 +83,32 @@ collided.ram_probe = 52
 local words<const>: *word = *backing
 local displaced<const> = words[index] == blua32.payload(other) and collided.ram_probe == 52
 collided.ram_probe = 53 -- COLLIDED
+local wide = {}
+for i = 1, 150 do wide['wide_' .. i] = i end
+local wide_record<const> = blua32.payload(wide)
+local wide_cap<const>: *word = wide_record + ${StockTableField.HashCapacity}
+local wide_storage<const>: *word = wide_record + ${StockTableField.HashStorage}
+local payloads<const>: *word = *wide_storage
+local tags<const>: *u8 = *wide_storage + 8 * *wide_cap
+local wide_result = false
+for i = 1, 150 do
+	local k<const> = 'wide_' .. i
+	local id<const> = blua32.payload(k)
+	local home<const> = (id >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & (*wide_cap - 1)
+	if tags[home] ~= ${ValueTag.String} or payloads[home] ~= id then
+		wide[k] = 151 -- WIDE-CHAIN
+		wide_result = *wide_cap > 128 and wide[k] == 151
+		break
+	end
+end
 return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
-	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match
+	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length, literals_match, wide_result
 `;
 
 const inputs = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
-const roles = ['ROM-HOME', 'RAM-HOME', 'DYNAMIC', 'ARRAY', 'REFILL', 'REFERENCE', 'HASH-LITERAL', 'ARRAY-LITERAL', 'CHANGE-KIND', 'ERASE', 'TOMBSTONE', 'COLLIDED'] as const;
+const roles = ['ROM-HOME', 'RAM-HOME', 'DYNAMIC', 'ARRAY', 'REFILL', 'REFERENCE', 'HASH-LITERAL', 'ARRAY-LITERAL', 'CHANGE-KIND', 'ERASE', 'TOMBSTONE', 'COLLIDED', 'WIDE-CHAIN'] as const;
 
-for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a live matched String home without firmware`, t => {
+for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live home and displaced String keys without firmware`, t => {
 	const system = linkManagedTestSystem(systemSource, optLevel);
 	const systemRomBytes = writeTestBlua32Rom(system);
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'string-home.lua'), [], {
@@ -115,7 +133,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
-		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'HASH-LITERAL' || active.role === 'ARRAY-LITERAL' || active.role === 'CHANGE-KIND')) {
+		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'HASH-LITERAL' || active.role === 'ARRAY-LITERAL' || active.role === 'CHANGE-KIND' || active.role === 'COLLIDED' || active.role === 'WIDE-CHAIN')) {
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
@@ -145,15 +163,21 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
-		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true)]);
-	assert.deepEqual([...observations.values()].map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
+		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true)]);
+	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;
+	// ROM placement determines chain length. Each successor costs a word link
+	// and a payload load; the initial home needs no link load.
+	assert.ok(wide.tagLoads >= 2);
+	assert.equal(wide.keyLoads, 1 + 2 * (wide.tagLoads - 1));
+	assert.deepEqual([wide.calls, wide.words], [0, 1]);
+	assert.deepEqual([...observations.values()].filter(row => row !== wide).map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
 		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 2, 0, 1], ['REFERENCE', 0, 1, 1, 2], ['HASH-LITERAL', 0, 1, 1, 2], ['ARRAY-LITERAL', 0, 1, 0, 1], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
-			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
+			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 0, 1, 2, 3]]);
 	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
 		assert.equal(row.comparisonsLE, 0, 'constant integer overwrite checks neither erasure nor a GC edge');
 	assert.deepEqual([...observations.values()].filter(row => row.barrierLoads !== 0).map(row => [row.role, row.barrierLoads]),
 		[['REFERENCE', 1], ['HASH-LITERAL', 1], ['ARRAY-LITERAL', 1]]);
-	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0]);
+	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
 	for (const row of observations.values()) {
 		if (row.role === 'HASH-LITERAL') assert.equal(row.comparisonsLE, 0, 'the literal needs the receiver color check, not a scalar test');
 		if (row.role === 'ARRAY-LITERAL') assert.equal(row.comparisonsLE, 1, 'only the array bound needs an ordered comparison');
