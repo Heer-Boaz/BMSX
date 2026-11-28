@@ -65,7 +65,7 @@ function fixture(optLevel: 0 | 3) {
 	}
 	function table(hash: number) {
 		const address = add(target => createReferenceTable(target, 0, hash));
-		const words = cpu.tables.hashAddress(address), tags = words + 8 * hash, links = tags + 2 * hash;
+		const words = nativeHeapReference(cpu).gc.tables.hashAddress(address), tags = words + 8 * hash, links = tags + 2 * hash;
 		const home = hashCanonicalTableKey(valueString(modeKey)) & (hash - 1);
 		function node(slot: number, keyTag: ValueTag, keyWord: number, tag: ValueTag, payload: number, next: number) {
 			word(words + 4 * slot, keyWord);
@@ -87,7 +87,7 @@ function fixture(optLevel: 0 | 3) {
 			memory.readRamRecordWord(control + GC_MODE_NODE), memory.readRamRecordWord(control + MODE_REMAINING)];
 	}
 	function begin(receiver: number, limit: number) {
-		const address = nativeHeapReference(oracle).gc.tableRecordAddress(oracle.tables.metatableAddress(receiver));
+		const address = nativeHeapReference(oracle).gc.tableRecordAddress(nativeHeapReference(oracle).gc.tables.metatableAddress(receiver));
 		const mode = nativeHeapReference(oracle).gc['probeTableMode'](receiver, limit), pending = +(mode < 0);
 		const { value, work } = nativeHeapReference(oracle).gc['modeProbe'];
 		const result = pending || !address ? [pending, ValueTag.Nil, 0, work] : [pending, valueTag(value), valuePayload(value), work];

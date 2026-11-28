@@ -3,7 +3,7 @@ import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { type Value, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';

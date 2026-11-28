@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { valueFloat, valueInteger, valueNil, valuePayload, valueString } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';

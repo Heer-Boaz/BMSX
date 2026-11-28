@@ -1,5 +1,5 @@
 import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import type { TableRecords } from '../../machine/ts/machine/cpu/table';
+import type { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { f32BitsToNumber } from '../../machine/ts/common/float32';
 import { formatInteger, formatFloat } from '../../machine/ts/common/number_format';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';

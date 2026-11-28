@@ -16,7 +16,7 @@ test('steady-state table deletion and reinsertion do not reserve guest heap', t 
 	runGuestToHalt(cpu, 10_000_000);
 	const kernel = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('churn_kernel')!), nativeHeapReference(cpu).gc);
 	const table = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('churn_values')!));
-	assert.equal(cpu.tables.storedSlotCount(table), 32);
+	assert.equal(nativeHeapReference(cpu).gc.tables.storedSlotCount(table), 32);
 	const profile = profileWarmGuestKernel(cpu, kernel, 128);
 	assert.equal(profile.reservations, 0);
 	assert.equal(profile.reservedBytes, 0);
@@ -33,11 +33,11 @@ test('a physical object address remains a deleted-key continuation', () => {
 	nativeHeapReference(cpu).gc.tables.set(table, keyValue, valueInteger(9));
 	for (let index = 1; index <= 8; index++) nativeHeapReference(cpu).gc.tables.setStringKey(table, nativeHeapReference(cpu).stringPool.intern(`other_${index}`), valueInteger(index));
 	const continuation = new ValueSlots(2);
-	cpu.tables.next(table, keyValue, continuation, 0);
+	nativeHeapReference(cpu).gc.tables.next(table, keyValue, continuation, 0);
 	assert.notEqual(continuation.getTag(0), ValueTag.Nil);
 	const expected = continuation.get(0);
 	nativeHeapReference(cpu).gc.tables.set(table, keyValue, valueNil());
-	cpu.tables.next(table, keyValue, continuation, 0);
+	nativeHeapReference(cpu).gc.tables.next(table, keyValue, continuation, 0);
 	assert.notEqual(continuation.getTag(0), ValueTag.Nil);
 	assert.equal(continuation.get(0), expected);
 });

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { CLOSURE_PROTOTYPE_ADDRESS, closureRecordBytes } from '../../machine/ts/machine/cpu/closure';
 import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { LuaAllocationMode } from '../helpers/native_heap/lua_heap';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, valueNil } from '../../machine/ts/machine/cpu/value';
 import { HEAP_PAGE_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_ROOT_BANKS_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../helpers/firmware_heap_layout';

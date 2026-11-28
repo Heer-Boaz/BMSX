@@ -102,7 +102,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const observedCallSite = cpu.readThreadFrameWord(owner, 0, FrameField.CallSite);
 	const flags = cpu.readThreadFrameWord(owner, 0, FrameField.Flags);
 	const weakOwner = weak ? valuePayload(caller.registers.get(0)) : 0;
-	const output = weak ? [cpu.tables.getInteger(weakOwner, 1)] : [
+	const output = weak ? [nativeHeapReference(cpu).gc.tables.getInteger(weakOwner, 1)] : [
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Function)),
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Pc)),
 		valueInteger(observedCallSite),
@@ -132,7 +132,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 			nativeHeapReference(cpu).gc.step(valueNil(), valueNil(), valueNil(), 0, false, 11);
 		assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Atomic);
 		assert.equal(nativeHeapReference(cpu).gc.isAlive(valuePayload(output[0])), false, 'the diagnostic result is weak-only while the producer is still stopped');
-		assert.equal(cpu.tables.getInteger(weakOwner, 1), output[0]);
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weakOwner, 1), output[0]);
 		caller.registers.set(slot, output[0]);
 	}
 	if (weak || refusal) {
@@ -221,7 +221,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 				assert.equal(cpu.readFrameRegister(depth - 1, instruction.a + i), i < output.length ? output[i] : valueNil());
 			if (weak) {
 				assert.equal(nativeHeapReference(cpu).stringPool.find(deadText), undefined, 'growth collected the extent blocker before retry');
-				assert.equal(cpu.tables.getInteger(weakOwner, 1), output[0]);
+				assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weakOwner, 1), output[0]);
 				assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(valuePayload(output[0])), valuePayload(output[0]));
 			}
 		}

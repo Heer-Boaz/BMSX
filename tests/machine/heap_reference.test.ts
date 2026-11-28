@@ -82,7 +82,7 @@ test('32-bit object payloads survive heap growth and collection', () => {
 		slots.words[i] = object; slots.tags[i] = ValueTag.Table;
 	}
 	nativeHeapReference(cpu).gc.collect();
-	for (let i = 0; i < slots.capacity; ++i) assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(slots.words[i]), valuePayload(cpu.tables.getInteger(roots, i + 1)));
+	for (let i = 0; i < slots.capacity; ++i) assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(slots.words[i]), valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(roots, i + 1)));
 	checkReferences(cpu);
 });
 
@@ -101,8 +101,8 @@ test('equally initialized CPUs have independent address spaces', () => {
 	assert.equal(a, b);
 	nativeHeapReference(first).gc.tables.setInteger(a, 1, valueInteger(73));
 	nativeHeapReference(second).gc.tables.setInteger(b, 1, valueInteger(85));
-	assert.equal(first.tables.getInteger(a, 1), valueInteger(73));
-	assert.equal(second.tables.getInteger(b, 1), valueInteger(85));
+	assert.equal(nativeHeapReference(first).gc.tables.getInteger(a, 1), valueInteger(73));
+	assert.equal(nativeHeapReference(second).gc.tables.getInteger(b, 1), valueInteger(85));
 });
 
 test('restore publishes physical roots and drops discarded future records', () => {
@@ -114,7 +114,7 @@ test('restore publishes physical roots and drops discarded future records', () =
 	createReferenceTable(cpu);
 	nativeHeapReference(cpu).gc.collect();
 	const saved = cpu.captureRuntimeState(), thread = cpu.rootThread.address, canonical = frame.closure;
-	const root = frame.registers.get(0), fourth = cpu.tables.getInteger(roots, 4);
+	const root = frame.registers.get(0), fourth = nativeHeapReference(cpu).gc.tables.getInteger(roots, 4);
 	const ram = cpu.memory.captureSaveState();
 	for (let iteration = 0; iteration < 64; ++iteration) {
 		const future = Array.from({ length: 12 }, () => createReferenceTable(cpu));
@@ -123,7 +123,7 @@ test('restore publishes physical roots and drops discarded future records', () =
 		assert.equal(cpu.rootThread.address, thread);
 		assert.equal(cpu.rootThread.currentFrame!.closure, canonical);
 		assert.equal(cpu.rootThread.currentFrame!.registers.get(0), root);
-		assert.equal(cpu.tables.getInteger(valuePayload(root), 4), fourth);
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(valuePayload(root), 4), fourth);
 		for (const object of future) assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(object), 0);
 		checkReferences(cpu);
 		assert.deepEqual(cpu.captureRuntimeState(), saved);
@@ -161,7 +161,7 @@ test('builtin functions retain their own ids outside the GC heap', () => {
 	assert.deepEqual(after, before);
 	cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	const restored = cpu.rootThread.currentFrame!.registers.getPayload(0);
-	for (const builtin of BUILTIN_FUNCTIONS) assert.equal(cpu.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
+	for (const builtin of BUILTIN_FUNCTIONS) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
 });
 
 

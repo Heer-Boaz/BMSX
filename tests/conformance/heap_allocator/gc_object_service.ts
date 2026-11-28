@@ -19,7 +19,7 @@ import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { GC_OBJECT_PREFIX, CLOSURE_CANONICAL } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { captureCount, CLOSURE_BINDING_FLAGS } from '../../../machine/ts/machine/cpu/closure';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { GcPhase } from '../../helpers/native_heap/gc_heap';
 import { HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from '../../helpers/firmware_heap_layout';

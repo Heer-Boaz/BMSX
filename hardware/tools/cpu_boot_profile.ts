@@ -3,7 +3,7 @@ import { Closure, CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, UPVALUE_RECORD_KIND 
 // in the headless runtime, not a whole-game peak or host RSS measurement.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
+import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
 import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_KIND } from '../../machine/ts/spec/blua32/image_format';

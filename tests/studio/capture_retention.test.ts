@@ -546,6 +546,6 @@ test('Hot Resume keeps a live ROM String key even after removing its last litera
 	assert.equal(nativeHeapReference(cpu).stringPool.intern('prior-key'), oldKey);
 	assert.equal(cpu.stringPool.toString(oldKey), 'prior-key');
 	const retained = valuePayload(table);
-	assert.equal(cpu.tables.getStringKey(retained, oldKey), valueInteger(42));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(retained, oldKey), valueInteger(42));
 	assert.equal(cpu.stringPool.toString(nativeHeapReference(cpu).stringPool.find('new-literal')!), 'new-literal');
 });

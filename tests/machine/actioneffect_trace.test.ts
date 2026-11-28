@@ -261,17 +261,17 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const channel = valuePayload(channelValue), results = valuePayload(resultsValue);
 	const strings = cpu.stringPool;
 	const readString = (table: number, index: number): string =>
-		strings.toString(asStringId(cpu.tables.getInteger(table, index)));
+		strings.toString(asStringId(nativeHeapReference(cpu).gc.tables.getInteger(table, index)));
 
 	assert.deepEqual([
-		cpu.tables.getInteger(results, 1),
-		cpu.tables.getInteger(results, 2),
-		cpu.tables.getInteger(results, 3),
-		cpu.tables.getInteger(results, 4),
-		cpu.tables.getInteger(results, 5),
-		cpu.tables.getInteger(results, 6),
-		cpu.tables.getInteger(results, 7),
-		cpu.tables.getInteger(results, 8),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 1),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 2),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 3),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 4),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 5),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 6),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 7),
+		nativeHeapReference(cpu).gc.tables.getInteger(results, 8),
 	], [false, false, false, false, false, false, true, true].map(valueBool));
 	assert.deepEqual(
 		[tagChecks, stateChecks, customGateCalls, cooldownCalculations, innerRuns],
@@ -280,9 +280,9 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	assert.equal(finalActiveCount, valueInteger(0));
 	assert.equal(readString(channel, 1), 'trace_owner.1');
 	assert.equal(readString(channel, 2), 'trace_owner');
-	assert.equal(cpu.tables.getInteger(channel, 3), valueInteger(16));
-	assert.equal(cpu.tables.getInteger(channel, 4), valueInteger(15));
-	const records = valuePayload(cpu.tables.getInteger(channel, 5));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 3), valueInteger(16));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 4), valueInteger(15));
+	const records = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(channel, 5));
 	const expectedTriggers = [
 		['on_cooldown', 'cooldown'],
 		['required_tag', 'required_tag_missing'],
@@ -293,44 +293,44 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 		['outer', 'accepted'],
 	] as const;
 	for (let index = 0; index < expectedTriggers.length; index += 1) {
-		const record = valuePayload(cpu.tables.getInteger(records, index + 1));
-		assert.equal(cpu.tables.getInteger(record, 1), valueInteger(index + 1));
+		const record = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, index + 1));
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(record, 1), valueInteger(index + 1));
 		assert.equal(readString(record, 3), 'trigger');
 		assert.equal(readString(record, 4), expectedTriggers[index][0]);
 		assert.equal(readString(record, 5), expectedTriggers[index][1]);
 	}
-	const nestedActivation = valuePayload(cpu.tables.getInteger(records, 8));
+	const nestedActivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 8));
 	assert.equal(readString(nestedActivation, 3), 'activate');
 	assert.equal(readString(nestedActivation, 4), 'nested');
-	assert.equal(cpu.tables.getInteger(nestedActivation, 5), valueInteger(1));
-	const nestedTrigger = valuePayload(cpu.tables.getInteger(records, 9));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(nestedActivation, 5), valueInteger(1));
+	const nestedTrigger = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 9));
 	assert.equal(readString(nestedTrigger, 3), 'trigger');
 	assert.equal(readString(nestedTrigger, 4), 'inner');
 	assert.equal(readString(nestedTrigger, 5), 'accepted');
-	const nestedDeactivation = valuePayload(cpu.tables.getInteger(records, 10));
+	const nestedDeactivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 10));
 	assert.equal(readString(nestedDeactivation, 3), 'deactivate');
 	assert.equal(readString(nestedDeactivation, 4), 'nested');
-	assert.equal(cpu.tables.getInteger(nestedDeactivation, 5), valueInteger(0));
-	const firstActivation = valuePayload(cpu.tables.getInteger(records, 11));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(nestedDeactivation, 5), valueInteger(0));
+	const firstActivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 11));
 	assert.equal(readString(firstActivation, 3), 'activate');
 	assert.equal(readString(firstActivation, 4), 'plain');
-	assert.equal(cpu.tables.getInteger(firstActivation, 5), valueInteger(1));
-	const secondActivation = valuePayload(cpu.tables.getInteger(records, 12));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(firstActivation, 5), valueInteger(1));
+	const secondActivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 12));
 	assert.equal(readString(secondActivation, 3), 'activate');
 	assert.equal(readString(secondActivation, 4), 'plain');
-	assert.equal(cpu.tables.getInteger(secondActivation, 5), valueInteger(2));
-	const retainedTrigger = valuePayload(cpu.tables.getInteger(records, 13));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(secondActivation, 5), valueInteger(2));
+	const retainedTrigger = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 13));
 	assert.equal(readString(retainedTrigger, 3), 'trigger');
 	assert.equal(readString(retainedTrigger, 4), 'plain');
 	assert.equal(readString(retainedTrigger, 5), 'accepted');
-	const firstDeactivation = valuePayload(cpu.tables.getInteger(records, 14));
+	const firstDeactivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 14));
 	assert.equal(readString(firstDeactivation, 3), 'deactivate');
 	assert.equal(readString(firstDeactivation, 4), 'plain');
-	assert.equal(cpu.tables.getInteger(firstDeactivation, 5), valueInteger(1));
-	const finalDeactivation = valuePayload(cpu.tables.getInteger(records, 15));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(firstDeactivation, 5), valueInteger(1));
+	const finalDeactivation = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 15));
 	assert.equal(readString(finalDeactivation, 3), 'deactivate');
 	assert.equal(readString(finalDeactivation, 4), 'plain');
-	assert.equal(cpu.tables.getInteger(finalDeactivation, 5), valueInteger(0));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(finalDeactivation, 5), valueInteger(0));
 
 	runCompletionClosure(cpu, runPlain, [valueInteger(20)]);
 	// Collection can shrink the shared stack. Count recorder bytes, not stack capacity.
@@ -338,11 +338,11 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const heapBefore = collectReferenceHeapBytes(cpu) - stack.capacity() * THREAD_STACK_SLOT_BYTES;
 	const recordedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(10_000)]);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES, heapBefore);
-	assert.equal(cpu.tables.getInteger(channel, 4), valueInteger(10_035));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 4), valueInteger(10_035));
 	for (let sequence = 10_020; sequence <= 10_035; sequence += 1) {
 		const slot = ((sequence - 1) % 16) + 1;
-		const record = valuePayload(cpu.tables.getInteger(records, slot));
-		assert.equal(cpu.tables.getInteger(record, 1), valueInteger(sequence));
+		const record = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, slot));
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(record, 1), valueInteger(sequence));
 		assert.equal(readString(record, 3), 'trigger');
 		assert.equal(readString(record, 5), 'accepted');
 	}
@@ -351,7 +351,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const activityHeapBefore = collectReferenceHeapBytes(cpu) - stack.capacity() * THREAD_STACK_SLOT_BYTES;
 	const activityRecordedCycles = runCompletionClosure(cpu, runActivity, [valueInteger(10_000)]);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES, activityHeapBefore);
-	assert.equal(cpu.tables.getInteger(channel, 4), valueInteger(30_075));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 4), valueInteger(30_075));
 
 	cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('dispose')!), nativeHeapReference(cpu).gc), []);
 	runGuestToHalt(cpu, 100_000);
@@ -377,7 +377,7 @@ test('ActionEffect activity facts observe the committed count and periodic lane'
 	const observations = valuePayload(observationList);
 	const strings = commitCpu.stringPool;
 	const readString = (table: number, index: number): string =>
-		strings.toString(asStringId(commitCpu.tables.getInteger(table, index)));
+		strings.toString(asStringId(nativeHeapReference(commitCpu).gc.tables.getInteger(table, index)));
 	const expected = [
 		['activate', 1],
 		['activate', 2],
@@ -385,14 +385,14 @@ test('ActionEffect activity facts observe the committed count and periodic lane'
 		['deactivate', 0],
 	] as const;
 	for (let index = 0; index < expected.length; index += 1) {
-		const observation = valuePayload(commitCpu.tables.getInteger(observations, index + 1));
+		const observation = valuePayload(nativeHeapReference(commitCpu).gc.tables.getInteger(observations, index + 1));
 		assert.equal(readString(observation, 1), expected[index][0]);
 		assert.equal(readString(observation, 2), 'periodic');
-		assert.equal(commitCpu.tables.getInteger(observation, 3), valueInteger(expected[index][1]));
-		assert.equal(commitCpu.tables.getInteger(observation, 4), valueInteger(expected[index][1]));
-		assert.equal(commitCpu.tables.getInteger(observation, 5), valueInteger(1));
-		assert.equal(commitCpu.tables.getInteger(observation, 6), valueInteger(125));
-		assert.equal(commitCpu.tables.getInteger(observation, 7), valueInteger(1));
+		assert.equal(nativeHeapReference(commitCpu).gc.tables.getInteger(observation, 3), valueInteger(expected[index][1]));
+		assert.equal(nativeHeapReference(commitCpu).gc.tables.getInteger(observation, 4), valueInteger(expected[index][1]));
+		assert.equal(nativeHeapReference(commitCpu).gc.tables.getInteger(observation, 5), valueInteger(1));
+		assert.equal(nativeHeapReference(commitCpu).gc.tables.getInteger(observation, 6), valueInteger(125));
+		assert.equal(nativeHeapReference(commitCpu).gc.tables.getInteger(observation, 7), valueInteger(1));
 	}
 });
 

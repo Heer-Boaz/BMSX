@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, type Value, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
@@ -92,8 +92,8 @@ function fixture(optLevel: 0 | 3) {
 		assert.deepEqual(out(3), [array, hash, +keepHash]);
 		assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), sizes);
 		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), charged);
-		assert.equal(cpu.tables.arrayAddress(record), arrayBase);
-		assert.equal(cpu.tables.hashAddress(record), hashBase);
+		assert.equal(nativeHeapReference(cpu).gc.tables.arrayAddress(record), arrayBase);
+		assert.equal(nativeHeapReference(cpu).gc.tables.hashAddress(record), hashBase);
 		return out(3);
 	}
 	return { cpu, oracle, memory, scratch, densityWords, same, begin, grant, finish, plan, out };

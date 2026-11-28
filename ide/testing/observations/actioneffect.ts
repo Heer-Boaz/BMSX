@@ -1,6 +1,6 @@
 import type { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 
-import type { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import type { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { asInteger, asStringId, valuePayload } from '../../../machine/ts/machine/cpu/value';
 export type ActionEffectTriggerOutcome = 'accepted' | 'cooldown' | 'required_tag_missing' | 'blocked_tag_present'
 	| 'required_state_missing' | 'blocked_state_present' | 'custom_gate';

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { TableHeader, TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { asInteger, isNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';

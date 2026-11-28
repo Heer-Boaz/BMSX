@@ -107,12 +107,11 @@ import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
 	valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag,
-	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueString, valueBool, valueThread,
-	isNil, valueTag, valueTagIsStorageReference, valueToInteger,
+	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBool, valueThread,
+	valueTag, valueTagIsStorageReference, valueToInteger,
 	type Value,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TableRecords } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, type FunctionPrototype } from './closure';
 import { UPVALUE_NEXT, UPVALUE_CHAIN_LIMIT } from './upvalue';
@@ -257,7 +256,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly inspectionThreadValues = new ValueSlots(0);
 	public readonly memory: Memory;
 
-	public readonly tables: TableRecords;
 	public readonly stringPool: StringPool;
 	private haltedUntilIrqFrameDepth = -1;
 	private haltedUntilIrqThread = 0;
@@ -358,7 +356,6 @@ export class CPU implements MappedPageInvalidator {
 		memory.setRamBusEnd(DYNAMIC_RAM_BASE);
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 		this.stringPool = new StringPool(memory);
-		this.tables = new TableRecords(memory, this.cop0Words);
 		this.systemGlobalBank = new GlobalBank(memory, CPU_FIXED_STACK_BASE + SYSTEM_GLOBAL_BANK_OFFSET);
 		this.globalBank = new GlobalBank(memory, CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET);
 		this.rootThread = new Thread(memory);

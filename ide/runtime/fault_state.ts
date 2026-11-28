@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import {
 	buildErrorStackString,
 	formatRuntimeErrorLocation,
@@ -137,7 +138,7 @@ function captureRuntimeCpuFaultFrames(
 	const cpu = runtime.machine.cpu;
 	const memory = runtime.machine.memory;
 	const frames = new Array<RuntimeCpuFaultFrame>(frameDepth);
-	const snapshot = new GuestValueSnapshot(cpu.stringPool, cpu.tables);
+	const snapshot = new GuestValueSnapshot(cpu.stringPool, stockTables(cpu.memory));
 	snapshot.begin();
 	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.

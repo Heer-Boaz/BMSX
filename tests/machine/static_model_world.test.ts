@@ -135,7 +135,7 @@ for (const optLevel of [3] as const) test(`static model pass consumes World memb
 	const { cpu } = createCartlibProgramHarness(source, { optLevel, modules });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-	const method = (name: string) => asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)), nativeHeapReference(cpu).gc);
+	const method = (name: string) => asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)), nativeHeapReference(cpu).gc);
 	runCompletionClosure(cpu, method('check'), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	const steady = profileWarmGuestKernel(cpu, method('steady'), 256);
@@ -166,7 +166,7 @@ return {model=function(id) return record end,
 	runGuestToHalt(cpu, 10_000_000);
 	const address = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('test_model_address')));
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-	const packet = asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('packet')), nativeHeapReference(cpu).gc);
+	const packet = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('packet')), nativeHeapReference(cpu).gc);
 	runCompletionClosure(cpu, packet, []);
 	const before = materializeCpuCompletionValues(cpu);
 	const changed: GLTFModel = { ...model, meshes: model.meshes.map((mesh, index) => index !== 0 ? mesh : {
@@ -177,7 +177,7 @@ return {model=function(id) return record end,
 	const replacement = packModelAsset(changed).buffer;
 	assert.equal(replacement.length, bytes.length);
 	cpu.memory.writeBytes(address, replacement);
-	runCompletionClosure(cpu, asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('renew')), nativeHeapReference(cpu).gc), []);
+	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('renew')), nativeHeapReference(cpu).gc), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	runCompletionClosure(cpu, packet, []);
 	const after = materializeCpuCompletionValues(cpu);

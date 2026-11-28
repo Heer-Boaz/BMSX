@@ -87,7 +87,7 @@ test('compiled LOADK, LOADKR and RK stores preserve the owning image literal', (
 			assert.equal(frames[i].pc, pc);
 			assert.equal(frames[i].registers.get(0), value);
 			assert.equal(frames[i].registers.get(1), value);
-			assert.equal(cpu.tables.getInteger(tables[i], 1), value);
+			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(tables[i], 1), value);
 		}
 	}
 });
@@ -119,8 +119,8 @@ test('negative integer keys use hash storage without disturbing the array', () =
 		cpu.runUntilDepth(0, 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT]);
 		assert.equal(r.getInteger(3), 73);
 		assert.equal(r.getInteger(4), 89);
-		assert.equal(cpu.tables.getInteger(table, key), valueInteger(89));
-		assert.equal(cpu.tables.getInteger(table, 1), valueInteger(61), 'the array lane remains untouched');
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, key), valueInteger(89));
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, 1), valueInteger(61), 'the array lane remains untouched');
 		assert.equal(r.getInteger(6), 61, 'inheritance still sees the live positive array value');
 		assert.equal(frame.pc, pc + 4 * INSTRUCTION_BYTES);
 	}
@@ -222,8 +222,8 @@ test('compiled array stores retain hints and length searches preserve live regis
 		assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 		const boundary = js.rootThread.frameAtDepth(0).registers.getInteger(3);
 		const table = js.rootThread.frameAtDepth(0).registers.getPayload(0);
-		assert.ok(boundary === 0 || js.tables.get(table, valueInteger(boundary)) !== valueNil());
-		assert.equal(js.tables.get(table, valueInteger(boundary + 1)), valueNil());
+		assert.ok(boundary === 0 || nativeHeapReference(js).gc.tables.get(table, valueInteger(boundary)) !== valueNil());
+		assert.equal(nativeHeapReference(js).gc.tables.get(table, valueInteger(boundary + 1)), valueNil());
 		if (value !== valueNil()) assert.equal(boundary, 5);
 		assert.equal(js.readFrameRegister(0, 4), valueInteger(boundary + 1), 'the live native definition survives the length helper');
 	}

@@ -106,8 +106,8 @@ for (const optLevel of [0, 3] as const) {
 		assert.equal(nativeHeapReference(f.cpu).gc.phase(), GcPhase.Sweep);
 		assert.equal(nativeHeapReference(f.cpu).gc.white(), white ^ 1);
 		assert.equal(f.memory.readRamRecordWord(f.beforeWork), initialWork + want);
-		for (let slot = 1; slot <= 2; ++slot) assert.equal(valueTag(f.cpu.tables.get(f.weak, valueInteger(slot))), ValueTag.Nil);
-		assert.equal(f.cpu.tables.get(f.weak, valueInteger(3)), valueTable(f.retained));
+		for (let slot = 1; slot <= 2; ++slot) assert.equal(valueTag(nativeHeapReference(f.cpu).gc.tables.get(f.weak, valueInteger(slot))), ValueTag.Nil);
+		assert.equal(nativeHeapReference(f.cpu).gc.tables.get(f.weak, valueInteger(3)), valueTable(f.retained));
 		for (const dead of [f.firstDead, f.secondDead])
 			assert.equal(nativeHeapReference(f.cpu).gc.tableRecordAddress(dead), dead, 'weak clear does not reclaim its referent');
 		f.compare();

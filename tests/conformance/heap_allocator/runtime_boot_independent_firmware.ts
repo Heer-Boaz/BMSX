@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { hashBytes, hashText } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { TableHeader } from '../../../machine/ts/machine/cpu/table';
+import { TableHeader } from '../../../toolchain/ts/firmware/stock_tables';
 import { THREAD_RECORD_KIND, ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
 import { ValueTag, valueBool, valueInteger, valuePayload, valueString, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';

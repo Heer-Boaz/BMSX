@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
+import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, hashCanonicalTableKey, valueString } from '../../machine/ts/machine/cpu/value';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -91,9 +91,9 @@ function fixture(optLevel: 0 | 3) {
 	}
 	function table(array: number, hash: number) {
 		const record = add(target => createReferenceTable(target, array, hash));
-		const arrayBase = cpu.tables.arrayAddress(record), hashBase = cpu.tables.hashAddress(record);
-		assert.equal(cpu.tables.arrayCapacity(record), array);
-		assert.equal(cpu.tables.hashSize(record), hash);
+		const arrayBase = nativeHeapReference(cpu).gc.tables.arrayAddress(record), hashBase = nativeHeapReference(cpu).gc.tables.hashAddress(record);
+		assert.equal(nativeHeapReference(cpu).gc.tables.arrayCapacity(record), array);
+		assert.equal(nativeHeapReference(cpu).gc.tables.hashSize(record), hash);
 		function arraySlot(slot: number, tag: ValueTag, payload: number) {
 			word(arrayBase + 4 * slot, payload);
 			byte(arrayBase + 4 * array + slot, tag);

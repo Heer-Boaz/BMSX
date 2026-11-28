@@ -251,7 +251,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		}
 		assert.equal(bindings, bindCount);
 	}
-	const wide = valuePayload(values[0]), empty = valuePayload(values[17]), tables = cpu.tables;
+	const wide = valuePayload(values[0]), empty = valuePayload(values[17]), tables = nativeHeapReference(cpu).gc.tables;
 	const hint = tables.lengthHint(wide);
 	assert.equal(inspectStockTableBorder(tables, wide), 514);
 	assert.equal(tables.lengthHint(wide), hint);

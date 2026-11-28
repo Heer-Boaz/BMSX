@@ -1,4 +1,4 @@
-import type { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import type { TableRecords } from './stock_tables';
 import { isNil } from '../../../machine/ts/machine/cpu/value';
 
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;

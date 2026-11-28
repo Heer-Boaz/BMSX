@@ -20,7 +20,7 @@ import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../toolchai
 import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { THREAD_INITIAL_VALUES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
-import { TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { GC_ASSIST_BYTES, GC_STEP_WORDS } from '../helpers/native_heap/lua_heap';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -49,7 +49,7 @@ test('incremental marking preserves changed table edges, metatables and final re
 		const item = createReferenceTable(cpu, 1, 1);
 		nativeHeapReference(cpu).gc.tables.setStringKey(item, field, valueBool(false)); nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(item));
 	}
-	const target = valuePayload(cpu.tables.getInteger(roots, 1000));
+	const target = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(roots, 1000));
 	const firstWork = nativeHeapReference(cpu).gc.step();
 	assert.ok(firstWork >= GC_STEP_WORDS);
 	assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Mark);
@@ -73,8 +73,8 @@ test('incremental marking preserves changed table edges, metatables and final re
 	while (nativeHeapReference(cpu).gc.active() && steps++ < 1000) nativeHeapReference(cpu).gc.step();
 	assert.ok(!nativeHeapReference(cpu).gc.active()); assert.ok(steps > 2, 'the graph was not collected in one call');
 	for (const id of expectedIds) assert.ok(allocatedObjectRecords(cpu).includes(id));
-	assert.equal(cpu.tables.getInteger(target, 1), valueTable(arrayChild)); assert.equal(cpu.tables.getStringKey(target, field), valueTable(fieldChild));
-	assert.equal(cpu.tables.metatableAddress(target), metatable); assert.equal(frame.registers.getPayload(1), rootChild);
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(target, 1), valueTable(arrayChild)); assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(target, field), valueTable(fieldChild));
+	assert.equal(nativeHeapReference(cpu).gc.tables.metatableAddress(target), metatable); assert.equal(frame.registers.getPayload(1), rootChild);
 	frame.registers.clear(frame.stackCapacity); frame.top = 0;
 	nativeHeapReference(cpu).gc.collect();
 	for (const id of expectedIds) assert.ok(!allocatedObjectRecords(cpu).includes(id));
@@ -915,8 +915,8 @@ test('final remark observes weak-to-strong changes through a shared metatable', 
 	const modeKey = nativeHeapReference(cpu).stringPool.intern('__mode');
 	let metatable = createReferenceTable(cpu, 0, 1);
 	nativeHeapReference(cpu).gc.tables.setStringKey(metatable, modeKey, valueString(nativeHeapReference(cpu).stringPool.intern('v')));
-	let weak = valuePayload(cpu.tables.getInteger(roots, 1000));
-	const following = valuePayload(cpu.tables.getInteger(roots, 999));
+	let weak = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(roots, 1000));
+	const following = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(roots, 999));
 	nativeHeapReference(cpu).gc.tables.setMetatableAddress(weak, metatable);
 	nativeHeapReference(cpu).gc.tables.setMetatableAddress(following, metatable);
 	const child = createReferenceTable(cpu), childValue = valueTable(child);
@@ -941,12 +941,12 @@ test('final remark observes weak-to-strong changes through a shared metatable', 
 	// Only the shared mode table is written, not the table holding the edge.
 	nativeHeapReference(cpu).gc.tables.setStringKey(metatable, modeKey, valueNil());
 	while (nativeHeapReference(cpu).gc.active()) nativeHeapReference(cpu).gc.step();
-	assert.equal(cpu.tables.getInteger(weak, 1), childValue);
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1), childValue);
 	assert.ok(nativeHeapReference(cpu).gc.tableRecordAddress(child), 'the shared weak-to-strong change is still seen after restore');
 	assert.equal(memory.readRamRecordWord(control + GC_WEAK_VISITS + GC_VISIT_COUNT), 0);
 	assert.equal(memory.readRamRecordWord(control + GC_THREAD_VISITS + GC_VISIT_COUNT), 0);
 	nativeHeapReference(cpu).gc.collect();
-	assert.equal(cpu.tables.getInteger(weak, 1), childValue);
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1), childValue);
 });
 
 test('changed objects wait for a finite second pass and retain later writes across restore', () => {
@@ -970,7 +970,7 @@ test('changed objects wait for a finite second pass and retain later writes acro
 	const target = cpu.rootThread.currentFrame!.registers.getPayload(0);
 	const late = createReferenceTable(cpu); nativeHeapReference(cpu).gc.tables.setInteger(target, 2, valueTable(late));
 	while (nativeHeapReference(cpu).gc.active()) nativeHeapReference(cpu).gc.step();
-	assert.equal(cpu.tables.getInteger(target, 2), valueTable(late));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(target, 2), valueTable(late));
 	assert.ok(allocatedObjectRecords(cpu).includes(late));
 });
 

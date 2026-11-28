@@ -207,7 +207,7 @@ return ok, result, trailing
 				assert.equal(result[2], valueNil());
 			} else {
 				assert.deepEqual(result, writing ? [valueBool(true), valueInteger(1), valueNil()] : [valueBool(true), valueInteger(73), valueInteger(1)]);
-				assert.equal(cpu.tables.getStringKey(forward, guard), valueInteger(writing ? 218 : 66));
+				assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(forward, guard), valueInteger(writing ? 218 : 66));
 			}
 			assert.equal(memory.readRamRecordWord(invoked), refusal ? 0 : 1);
 			observe('c', [result.length, ...result.flatMap(v => [valueTag(v), valuePayload(v)])].join(' '));

@@ -156,7 +156,7 @@ for (const [name, fixture] of [['plain', plain], ['rich', rich]] as const) {
 		const cpu = rom.run(id, 30_000_000);
 		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
 		for (const lane of name === 'plain' ? ['run', 'affine'] : ['run']) {
-			const kernel = asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(lane)!), nativeHeapReference(cpu).gc);
+			const kernel = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(lane)!), nativeHeapReference(cpu).gc);
 			const profile = profileWarmGuestKernel(cpu, kernel, 256);
 			assert.equal(profile.reservations, 0);
 			assert.equal(profile.reservedBytes, 0);

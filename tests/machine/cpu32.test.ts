@@ -178,9 +178,9 @@ test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and
 	cpu.restoreRuntimeState(state);
 	assert.equal(cpu.readFrameRegister(0,2),v.valueFloatBits(0xffa12345));
 	assert.equal(readStockGlobalValue(cpu.memory, saved),v.valueFloatBits(0xffa54321));assert.equal(readStockGlobalValue(cpu.memory, system, SYSTEM_GLOBAL_BANK_OFFSET),v.valueInteger(-2147483648));
-	const restored=v.valuePayload(readStockGlobalValue(cpu.memory, graphKey)),restoredChild=v.valuePayload(cpu.tables.getStringKey(restored, childKey));
+	const restored=v.valuePayload(readStockGlobalValue(cpu.memory, graphKey)),restoredChild=v.valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(restored, childKey));
 	assert.equal(restored,hash);assert.equal(restoredChild,childHash);
-	assert.equal(v.valuePayload(cpu.tables.getStringKey(restored, self)),restored);assert.equal(cpu.tables.metatableAddress(restoredChild),restored);
+	assert.equal(v.valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(restored, self)),restored);assert.equal(nativeHeapReference(cpu).gc.tables.metatableAddress(restoredChild),restored);
 	assert.deepEqual(cpu.captureRuntimeState(),state);
 	cpu.runUntilDepth(0,100);const result:v.Value[]=[];cpu.readCompletionValues(result);assert.equal(result[0],v.valueFloatBits(0xffa12345));
 	nativeHeapReference(cpu).gc.collect();assert.equal(v.valuePayload(readStockGlobalValue(cpu.memory, graphKey)),restored);

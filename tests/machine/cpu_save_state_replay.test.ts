@@ -49,7 +49,7 @@ for (const name of ['constant', 'table']) test(`checkpoint and GC retain a ${nam
 		nativeHeapReference(cpu).gc.tables.setInteger(weak, 1, cpu.readFrameRegister(0, 0));
 		setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.intern('weak'), valueTable(weak));
 		nativeHeapReference(cpu).gc.collect();
-		assert.ok(cpu.tables.getInteger(weak, 1) === cpu.readFrameRegister(0, 0), 'live caller locals remain heap roots across calls');
+		assert.ok(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1) === cpu.readFrameRegister(0, 0), 'live caller locals remain heap roots across calls');
 	}
 	const saved = cpu.captureRuntimeState();
 	cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -61,7 +61,7 @@ for (const name of ['constant', 'table']) test(`checkpoint and GC retain a ${nam
 	cpu.readCompletionValues(values);
 	assert.equal(values.length, 1);
 	if (name === 'constant') assert.deepEqual(values, [valueInteger(1)]);
-	else assert.ok(values[0] === cpu.tables.getInteger(valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak')!)), 1));
+	else assert.ok(values[0] === nativeHeapReference(cpu).gc.tables.getInteger(valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak')!)), 1));
 });
 
 test('a closure completion value refers to separate physical closure and capture records', () => {
@@ -146,10 +146,10 @@ test('restore retains weak referents until the original allocation-triggered col
 
 	const allocateUntilCollected = (): number => {
 		const current = valuePayload(readStockGlobalValue(cpu.memory, weakKey));
-		assert.ok(valueIsTable(cpu.tables.getInteger(current, 1)));
+		assert.ok(valueIsTable(nativeHeapReference(cpu).gc.tables.getInteger(current, 1)));
 		for (let count = 1; count < 4096; count += 1) {
 			createReferenceTable(cpu, 256, 0);
-			if (cpu.tables.getInteger(current, 1) === valueNil()) return count;
+			if (nativeHeapReference(cpu).gc.tables.getInteger(current, 1) === valueNil()) return count;
 		}
 		assert.fail('allocation did not reach the guest collection threshold');
 	};
@@ -218,9 +218,9 @@ test('CPU capture walks no language records; fresh restore reattaches a graph fr
 	assert.equal(nativeHeapReference(other).gc.tableRecordAddress(future), 0);
 	const restored = valuePayload(readStockGlobalValue(other.memory, key));
 	assert.equal(restored, root);
-	assert.notEqual(other.tables.getInteger(restored, 1), other.tables.getInteger(restored, 2));
-	const child = valuePayload(other.tables.getInteger(restored, 1024));
-	assert.equal(other.tables.getInteger(child, 1), rootValue);
+	assert.notEqual(nativeHeapReference(other).gc.tables.getInteger(restored, 1), nativeHeapReference(other).gc.tables.getInteger(restored, 2));
+	const child = valuePayload(nativeHeapReference(other).gc.tables.getInteger(restored, 1024));
+	assert.equal(nativeHeapReference(other).gc.tables.getInteger(child, 1), rootValue);
 	assert.deepEqual(other.memory.captureSaveState(), ram, 'rebinding must not write guest bytes');
 	assert.deepEqual(other.captureRuntimeState(), before);
 });
@@ -241,7 +241,7 @@ test('snapshot words preserve int32 and f32 bits, primitive tags and interned id
 	const state = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(state);
 	const restored = valuePayload(readStockGlobalValue(cpu.memory, key));
-	for (let index = 0; index < values.length; index += 1) assert.equal(cpu.tables.getInteger(restored, index + 1), values[index]);
+	for (let index = 0; index < values.length; index += 1) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(restored, index + 1), values[index]);
 	assert.deepEqual(cpu.captureRuntimeState(), state);
 });
 
@@ -261,7 +261,7 @@ test('deep cyclic guest graphs do not consume the host serialization stack', () 
 	cpu.restoreRuntimeState(state);
 	const restored = valuePayload(readStockGlobalValue(cpu.memory, key));
 	let current = restored;
-	for (let index = 0; index < 4096; index += 1) current = valuePayload(cpu.tables.getInteger(current, 1));
+	for (let index = 0; index < 4096; index += 1) current = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(current, 1));
 	assert.equal(current, restored);
 	assert.deepEqual(cpu.captureRuntimeState(), state);
 });
@@ -283,7 +283,7 @@ test('table boundary hints and mixed numeric hash layout survive restore without
 	cpu.restoreRuntimeState(state);
 	const restored = valuePayload(readStockGlobalValue(cpu.memory, key));
 	assert.equal(nativeHeapReference(cpu).gc.tables.length(restored), 64);
-	assert.equal(cpu.tables.getInteger(restored, -32), valueInteger(-32));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(restored, -32), valueInteger(-32));
 	assert.deepEqual(cpu.captureRuntimeState(), state);
 	for (let n = -65; n >= -256; n--) nativeHeapReference(cpu).gc.tables.setInteger(restored, n, valueInteger(n));
 	assert.equal(nativeHeapReference(cpu).gc.tables.length(restored), 64, 'hash growth redistributes storage without changing the boundary');

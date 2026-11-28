@@ -10,7 +10,7 @@ import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend } from '../../../machine/
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { TableHeader } from '../../../machine/ts/machine/cpu/table';
+import { TableHeader } from '../../../toolchain/ts/firmware/stock_tables';
 import { asStringId, valueBool, valueBuiltinFunction, valueInteger, valuePayload, ValueTag, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';

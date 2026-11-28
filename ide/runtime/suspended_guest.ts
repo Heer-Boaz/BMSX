@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain } from '../../machine/ts/machine/cpu/closure';
@@ -6,9 +7,9 @@ import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { StringId, StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import {
 	TABLE_INDEX_CHAIN_LIMIT,
-	TableLookupStatus,
+	TableLookupStatus, type TableRecords,
 	type TableLookupResult,
-} from '../../machine/ts/machine/cpu/table';
+} from '../../toolchain/ts/firmware/stock_tables';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, isTruthy, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -61,6 +62,7 @@ const METATABLE_LOOP_MESSAGE = 'Metatable __index loop detected while inspecting
 export class SuspendedGuestSession {
 	/** Borrowed Values are decoded only through this physical CPU's heap. */
 	public readonly cpu: CPU;
+	public readonly tables: TableRecords;
 	private readonly stringPool: StringPool;
 	public readonly stringIndex: StockStringIndex;
 	private readonly lookupResult: TableLookupResult = {
@@ -78,6 +80,7 @@ export class SuspendedGuestSession {
 
 	public constructor(private readonly runtime: Runtime) {
 		this.cpu = runtime.machine.cpu;
+		this.tables = stockTables(this.cpu.memory);
 		this.stringPool = this.cpu.stringPool;
 		this.stringIndex = new StockStringIndex(this.cpu.memory);
 	}
@@ -228,7 +231,7 @@ export class SuspendedGuestSession {
 			return valueNil();
 		}
 		const table = valuePayload(value);
-		this.cpu.tables.resolveStringIndex(table, key, this.lookupResult);
+		this.tables.resolveStringIndex(table, key, this.lookupResult);
 		if (this.lookupResult.status === TableLookupStatus.ChainExhausted) {
 			throw new Error(METATABLE_LOOP_MESSAGE);
 		}
@@ -252,7 +255,7 @@ export class SuspendedGuestSession {
 
 	/** Stored entries only: numeric/boolean/reference keys are not stringified into lookup keys. */
 	public visitTableEntries(value: SuspendedGuestValue, visitor: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void): void {
-		this.cpu.tables.forEachStoredEntry(valuePayload(value), visitor);
+		this.tables.forEachStoredEntry(valuePayload(value), visitor);
 	}
 
 	public visitTableStringMembers(
@@ -272,8 +275,8 @@ export class SuspendedGuestSession {
 		};
 		let current = valuePayload(value);
 		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
-			this.cpu.tables.forEachStoredEntry(current, visitEntry);
-			current = this.cpu.tables.indexParentTable(current);
+			this.tables.forEachStoredEntry(current, visitEntry);
+			current = this.tables.indexParentTable(current);
 			if (current === 0) return;
 		}
 		throw new Error(METATABLE_LOOP_MESSAGE);
@@ -311,7 +314,7 @@ export class SuspendedGuestSession {
 		const entry = this.entryScratch.get(depth);
 		parts.length = 0;
 		let entryCount = 0;
-		this.cpu.tables.next(table, valueNil(), entry, 0);
+		this.tables.next(table, valueNil(), entry, 0);
 		while (entry.getTag(0) !== ValueTag.Nil && entryCount < maxEntries) {
 			const key = entry.get(0);
 			parts.push(
@@ -328,7 +331,7 @@ export class SuspendedGuestSession {
 				)}`,
 			);
 			entryCount += 1;
-			this.cpu.tables.next(table, key, entry, 0);
+			this.tables.next(table, key, entry, 0);
 		}
 		if (entry.getTag(0) !== ValueTag.Nil) {
 			parts.push('…');

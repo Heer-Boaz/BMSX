@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from '../../toolchain/ts/rompack/blua32_media';
@@ -47,7 +48,7 @@ export class RuntimeEventHistory {
 	) {
 		this.buffer = new Array(capacity);
 		this.checkpoints = new Array(capacity);
-		this.snapshot = new GuestValueSnapshot(runtime.machine.cpu.stringPool, runtime.machine.cpu.tables);
+		this.snapshot = new GuestValueSnapshot(runtime.machine.cpu.stringPool, stockTables(runtime.machine.cpu.memory));
 		this.bindSources();
 	}
 

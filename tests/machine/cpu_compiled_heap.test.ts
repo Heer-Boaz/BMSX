@@ -52,5 +52,5 @@ return factory
 	const capture = valuePayload(values[0]);
 	nativeHeapReference(cpu).gc.collect(values[0]);
 	assert.equal(cpu.readClosureUpvalue(capture, 0), valueTable(table));
-	assert.equal(cpu.tables.getStringKey(table, payload), valueString(kept));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(table, payload), valueString(kept));
 });

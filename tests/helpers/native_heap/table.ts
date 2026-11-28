@@ -1,18 +1,18 @@
 import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
-import { TableHeader, TableLookupStatus } from '../../../machine/ts/machine/cpu/table';
+import { TableHeader, TableLookupStatus } from '../../../toolchain/ts/firmware/stock_tables';
 export { TableHeader, TableLookupStatus };
-import { TableRecords as PhysicalTableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords as PhysicalTableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { ceilLog2, nextPowerOfTwo } from '../../../machine/ts/machine/common/numeric';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_TABLE_ASSIGN_KEY, COP0_TABLE_LOOKUP_KEY, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../../machine/ts/spec/blua32/cop0';
 import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
 import { LuaAllocationRecovery } from './lua_heap';
 import { GcDiagnosticField, gcPacedPhase, type GcHeap } from './gc_heap';
 import type { StringId } from './string_pool';
 import {
 	ValueTag, asInteger, canonicalTableKey, isNil, hashCanonicalTableKey, valueFromTag, valueInteger,
-	valueIsNaN, valuePayload, valueString, valueTable, valueTag, valueTagIsStorageReference, type Value,
+	valueIsNaN, valueNil, valuePayload, valueString, valueTable, valueTag, valueTagIsStorageReference, type Value,
 } from '../../../machine/ts/machine/cpu/value';
 
 const TABLE_HASH_NEXT_END = -1;
@@ -35,7 +35,160 @@ export class TableRecords extends PhysicalTableRecords {
 	private readonly directDensity = new ArrayDensity();
 	private readonly resizePlan = { array: 0, hash: 0, keepHash: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
-	public constructor(protected readonly heap: GcHeap, cop0: Uint32Array) { super(heap.memory, cop0); }
+	public constructor(protected readonly heap: GcHeap, private readonly cop0: Uint32Array) { super(heap.memory); }
+	protected override get lookupKey(): number { return this.cop0[COP0_TABLE_LOOKUP_KEY]; }
+	protected adjustIntegerBand(words: number, hash: number, tag: ValueTag, word: number, delta: number): void {
+		if (hash < TableRecords.HASH_BAND_CAPACITY || tag !== ValueTag.Integer || (word | 0) <= 0) return;
+		const bin = 32 - Math.clz32(word - 1);
+		const address = words + TableRecords.hashNodeBytes(hash) + 4 * (1 + bin), memory = this.memory;
+		memory.writeRamRecordWord(address, memory.readRamRecordWord(address) + delta);
+	}
+	protected adjustHashLive(words: number, hash: number, delta: number): void {
+		if (hash <= TableRecords.HASH_CENSUS_LIMIT) return;
+		const memory = this.memory, address = words + TableRecords.hashNodeBytes(hash);
+		memory.writeRamRecordWord(address, memory.readRamRecordWord(address) + delta);
+	}
+	protected writeHeader(record: number, field: TableHeader, word: number): void { this.memory.writeRamRecordWord(record + field, word); }
+	private setEncoded(record: number, slot: number, tag: ValueTag, word: number): void {
+		const words = this.hashAddress(record), tags = words + 8 * this.hashSize(record);
+		this.writeSlot(words, tags, slot, tag, word);
+	}
+	protected writeSlot(words: number, tags: number, slot: number, tag: ValueTag, word: number): void {
+		this.memory.writeRamRecordWord(words + slot * 4, word);
+		this.memory.writeRamRecordByte(tags + slot, tag);
+	}
+	public storeIntegerArrayKey(record: number, index: number, tag: ValueTag, word: number): boolean {
+		if (valueTagIsStorageReference(tag)) return false;
+		const slot = this.integerArrayIndex(index), array = this.arrayCapacity(record);
+		if (slot < 0 || slot >= array) return false;
+		const words = this.arrayAddress(record), tags = words + array * 4;
+		if (this.memory.readRamRecordByte(tags + slot) === ValueTag.Nil) {
+			const meta = this.newIndexMetatable(record);
+			if (meta !== 0 && !isNil(this.getStringKey(meta, this.cop0[COP0_TABLE_ASSIGN_KEY]))) return false;
+		}
+		this.writeSlot(words, tags, slot, tag, word);
+		this.updateLengthHint(record, slot, tag !== ValueTag.Nil);
+		return true;
+	}
+	private newIndexMetatable(record: number): number {
+		const meta = this.metatableAddress(record);
+		return meta !== 0 && this.memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent) === 1 ? 0 : meta;
+	}
+	public resolveAssignment(record: number, key: Value, result: TableLookupResult,
+		fixedString = false): void {
+		const validKey = fixedString || (!isNil(key) && !valueIsNaN(key));
+		const stringKey = fixedString || valueTag(key) === ValueTag.String;
+		const arrayIndex = fixedString ? -1 : this.getArrayIndex(key);
+		const memory = this.memory;
+		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
+			const meta = this.newIndexMetatable(record);
+			let slot = meta === 0 ? TABLE_HASH_UNPROBED : -1;
+			let next = valueNil();
+			if (meta !== 0) {
+				let own = false;
+				if (validKey) {
+					const array = arrayIndex >= 0 ? this.arrayCapacity(record) : 0;
+					if (arrayIndex >= 0 && arrayIndex < array) {
+						const tags = this.arrayAddress(record) + 4 * array;
+						own = memory.readRamRecordByte(tags + arrayIndex) !== ValueTag.Nil;
+					} else {
+						const hash = this.hashSize(record);
+						if (hash !== 0) {
+							const words = this.hashAddress(record), tags = words + 8 * hash;
+							const home = hashCanonicalTableKey(key) & (hash - 1);
+							slot = stringKey ? this.findStringNodeIndex(valuePayload(key), home, hash, words, tags)
+								: this.probeHash(key, home, hash, words, tags, true);
+							if (slot >= 0) {
+								const prior = memory.readRamRecordByte(tags + hash + slot);
+								own = prior !== ValueTag.Nil && prior !== ValueTag.DeadKey;
+							}
+						}
+					}
+				}
+				if (!own) next = this.getStringKey(meta, this.cop0[COP0_TABLE_ASSIGN_KEY]);
+			}
+			const tag = valueTag(next);
+			if (tag === ValueTag.Table) {
+				record = valuePayload(next);
+				continue;
+			}
+			result.extraVisits = depth;
+			result.receiver = record;
+			result.value = next;
+			result.status = tag === ValueTag.Nil ? TableLookupStatus.Store
+				: tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction || tag === ValueTag.CodeFunction
+					? TableLookupStatus.Invoke
+				: TableLookupStatus.Forward;
+			result.slot = tag === ValueTag.Nil ? slot : -1;
+			return;
+		}
+		result.slot = -1; result.extraVisits = TABLE_INDEX_CHAIN_LIMIT - 1; result.status = TableLookupStatus.ChainExhausted;
+	}
+	protected setHash(record: number, key: Value, value: Value, resolved: number): number {
+		const tag = valueTag(value), word = valuePayload(value);
+		if (tag === ValueTag.Nil) return this.removeFromHash(record, key, resolved);
+		const keyTag = valueTag(key), keyWord = valuePayload(key);
+		const hash = this.hashSize(record), words = this.hashAddress(record), tags = words + 8 * hash;
+		const memory = this.memory;
+		let home = 0;
+		let index = resolved;
+		if (index === TABLE_HASH_UNPROBED) {
+			if (hash === 0) index = -1;
+			else {
+				home = hashCanonicalTableKey(key) & (hash - 1);
+				index = keyTag === ValueTag.String ? this.findStringNodeIndex(keyWord, home, hash, words, tags)
+					: this.probeHash(key, home, hash, words, tags, true);
+			}
+		}
+		if (index >= 0) {
+			const valueSlot = index + hash, prior = memory.readRamRecordByte(tags + valueSlot);
+			if (prior !== ValueTag.Nil && prior !== ValueTag.DeadKey) {
+				if (valueTagIsStorageReference(tag)) return TABLE_STORE_FIRMWARE - index;
+				this.writeSlot(words, tags, valueSlot, tag, word);
+				return index;
+			}
+		}
+		return TABLE_STORE_FIRMWARE - index;
+	}
+	public storePredictedStringKey(record: number, key: StringId, predicted: number, tag: ValueTag, word: number): boolean {
+		if (tag === ValueTag.Nil || valueTagIsStorageReference(tag) || predicted < 0) return false;
+		const hash = this.hashSize(record);
+		if (predicted >= hash) return false;
+		const memory = this.memory, words = this.hashAddress(record);
+		const tags = words + 8 * hash, keySlot = predicted, valueSlot = keySlot + hash;
+		if (memory.readRamRecordByte(tags + keySlot) !== ValueTag.String || memory.readRamRecordWord(words + keySlot * 4) !== key
+			|| memory.readRamRecordByte(tags + valueSlot) === ValueTag.Nil) return false;
+		this.writeSlot(words, tags, valueSlot, tag, word); return true;
+	}
+	protected eraseHashNode(record: number, index: number): ValueTag {
+		const words = this.hashAddress(record), hash = this.hashSize(record);
+		this.adjustHashLive(words, hash, -1);
+		const keySlot = index, valueSlot = hash + index, tag = this.tagAt(record, keySlot);
+		if (hash >= TableRecords.HASH_BAND_CAPACITY && tag === ValueTag.Integer)
+			this.adjustIntegerBand(words, hash, tag, this.memory.readRamRecordWord(words + 4 * keySlot), -1);
+		if (tag === ValueTag.Table || tag === ValueTag.Thread || tag === ValueTag.Closure) {
+			const hashId = this.wordAt(record, keySlot);
+			this.setEncoded(record, keySlot, ValueTag.Nil, tag); this.setEncoded(record, valueSlot, ValueTag.DeadKey, hashId);
+		} else {
+			this.setEncoded(record, valueSlot, ValueTag.Nil, 0);
+		}
+		return tag;
+	}
+	protected removeFromHash(record: number, key: Value, resolved: number): number {
+		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;
+		if (index < 0) return -1;
+		const tag = this.tagAt(record, this.hashValueSlot(record, index));
+		if (tag === ValueTag.Nil || tag === ValueTag.DeadKey) return -1;
+		// Only firmware compares the method key when the owner has no absence proof.
+		if (valueTag(key) === ValueTag.String
+			&& this.memory.readRamRecordByte(record + TableHeader.NewIndexAbsent) !== 1) return TABLE_STORE_FIRMWARE - index;
+		this.eraseHashNode(record, index);
+		return -1;
+	}
+	protected updateLengthHint(record: number, slot: number, present: boolean): void {
+		const hint = this.lengthHint(record);
+		if (present ? slot === hint : slot + 1 === hint) this.writeHeader(record, TableHeader.Length, present ? hint + 1 : hint - 1);
+	}
 	public length(record: number): number {
 		const border = inspectStockTableBorder(this, record);
 		if (border !== this.lengthHint(record)) this.writeHeader(record, TableHeader.Length, border);

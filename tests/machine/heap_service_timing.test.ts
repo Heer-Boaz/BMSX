@@ -184,7 +184,7 @@ test('the storage-window deadline is the hardware allowance, not the caller gran
 			advanceRuntimeTime(runtime, spent);
 		}
 		assert.equal(cpu.fixedInterruptActive(), false);
-		assert.equal(cpu.tables.get(table, valueInteger(-2)), valueInteger(2));
+		assert.equal(nativeHeapReference(cpu).gc.tables.get(table, valueInteger(-2)), valueInteger(2));
 		if (budget === 1) elapsed = paid;
 		else assert.equal(paid, elapsed);
 	}

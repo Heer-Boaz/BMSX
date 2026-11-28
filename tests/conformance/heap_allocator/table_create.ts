@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { HEAP_SERVICE_RESULT_OFFSET } from '../../../machine/ts/spec/bmsx/heap_service';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET } from '../../helpers/firmware_heap_layout';

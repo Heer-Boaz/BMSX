@@ -1,3 +1,4 @@
+import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { stockHeapManagementOffset } from '../../../toolchain/ts/firmware/stock_heap_layout';
 import { StockStringIndex } from '../../../toolchain/ts/firmware/stock_string_index';
@@ -10,7 +11,7 @@ import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_SHIFT, StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { hashCanonicalTableKey, ValueTag, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -115,7 +116,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;
-		const { tables } = cpu;
+		const tables = nativeHeapReference(cpu).gc.tables;
 		for (let i = 0; i < 1024 && !(cpu.activeCartridgeSlot() === 0 && cpu.isHaltedUntilIrq()); ++i) {
 			if (gxGpu.backendCommandDrainPending()) gxGpu.retireExecutedCommands();
 			runtime.frameScheduler.runCyclesToNextLogicalTick(65536);

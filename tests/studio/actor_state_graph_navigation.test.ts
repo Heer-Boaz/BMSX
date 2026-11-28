@@ -44,7 +44,7 @@ function fixture(worldSource = WORLD) {
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), font = new Font({ variant: 'tiny' });
 	const world = runtimeWorld(sources, guest, -1)!;
 	const actors = valuePayload(guest.readStringMember(world, '_objects'));
-	const actorHashId = valuePayload(guest.cpu.tables.getInteger(actors, 1));
+	const actorHashId = valuePayload(nativeHeapReference(guest.cpu).gc.tables.getInteger(actors, 1));
 	tree.update(sources, guest, -1, findRuntimeActor(sources, guest, -1, actorHashId));
 	const machine = tree.roots[0].children[0].children[0];
 	const target = captureActorTarget(-1, valuePayload(world), tree.roots, machine);

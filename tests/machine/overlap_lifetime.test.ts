@@ -142,11 +142,11 @@ end
 	test(`Overlap releases disposed actors, colliders and their stage after ${retire} retirement (O${optLevel})`, () => {
 		const cpu = rom.run(retirement, 20_000_000);
 		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		runCompletionClosure(cpu, asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('retire')!), nativeHeapReference(cpu).gc), []);
+		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('retire')!), nativeHeapReference(cpu).gc), []);
 		nativeHeapReference(cpu).gc.collect();
-		const weak = valuePayload(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('weak')!));
+		const weak = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('weak')!));
 		for (let index = 1; index <= 65; index += 1) {
-			assert.equal(cpu.tables.getInteger(weak, index), valueNil(), `retired object/geometry owner ${index} remained reachable`);
+			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil(), `retired object/geometry owner ${index} remained reachable`);
 		}
 	});
 }

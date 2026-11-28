@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
+import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
 import { valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE, MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
@@ -86,7 +86,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(cpu.instructionBudgetRemaining, remaining, `${kind}/${grant}: fixed charge once`);
 				assert.equal(frame.pc, base + starts[completed === 6 ? 0 : completed] * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(6), completed >= 3 ? valueInteger(boundary) : completed >= 2 ? valueTable(table) : valueInteger(91));
-				assert.equal(cpu.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'no future table mutation after exhausted LEN');
+				assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'no future table mutation after exhausted LEN');
 				assert.equal(frame.registers.get(8), completed >= 5 ? valueInteger(37) : valueNil(), 'cached live Number survives the helper and exact prefix admission');
 			}
 			assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), savedSeed); assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), heap);
@@ -120,7 +120,7 @@ for (const kind of ['ascending', 'descending'] as const) test(`published JS regi
 	assert.equal(exit.nextPc, base);
 	assert.equal(state.remainingCycles, 0);
 	assert.equal(frame.registers.getInteger(6), kind === 'ascending' ? 64 : 4096, 'resident LEN result is raw-published on completed Continue');
-	assert.equal(cpu.tables.getInteger(marker, 1), frame.registers.get(6)); assert.equal(frame.registers.get(8), valueInteger(37));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(marker, 1), frame.registers.get(6)); assert.equal(frame.registers.get(8), valueInteger(37));
 });
 
 for (const wide of [false, true]) test(`skipped LEN is neither charged nor executed (WIDE=${wide})`, () => {

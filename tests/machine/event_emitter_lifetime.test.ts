@@ -30,11 +30,11 @@ probe[1], probe[2] = owner, owner.events
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
 	nativeHeapReference(cpu).gc.collect();
-	assert.notEqual(cpu.tables.getInteger(probe, 2), valueNil());
+	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
 	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('owner')!, valueNil());
 	nativeHeapReference(cpu).gc.collect();
-	assert.equal(cpu.tables.getInteger(probe, 1), valueNil());
-	assert.equal(cpu.tables.getInteger(probe, 2), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
 });
 
 const recoveryVectors = {
@@ -275,7 +275,7 @@ return true`, { optLevel });
 			}
 			assert.equal(result, RunResult.Halted);
 			const retained = collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu);
-			for (let index = 1; index <= 64; index++) assert.equal(cpu.tables.getInteger(weak, index), valueNil());
+			for (let index = 1; index <= 64; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil());
 			if (batch === 0) first = retained;
 			assert.equal(retained, first, 'handled failures grew retained listener storage after warmup');
 		}
@@ -312,7 +312,7 @@ return true`, { optLevel });
 		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
 		nativeHeapReference(cpu).gc.collect();
 		const weak = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak')!));
-		for (let index = 1; index <= 3; index++) assert.equal(cpu.tables.getInteger(weak, index), valueNil(),
+		for (let index = 1; index <= 3; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil(),
 			'retired traversal nodes do not own subscribers or handler captures');
 		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('finish_traversal')!), nativeHeapReference(cpu).gc));
 		assert.equal(runCpuWithinBudget(cpu, 100000), RunResult.Halted);

@@ -116,7 +116,7 @@ test('dynamic names and values survive growth, collection and exact checkpoint r
 	cpu.restoreRuntimeState(anchor);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), usage, 'restore retains the logical count independently of capacity');
 	assert.deepEqual(cpu.captureRuntimeState(), anchor);
-	assert.equal(cpu.tables.getInteger(tableAddressPayload(readStockGlobalValue(cpu.memory, objectKey)), 1), valueInteger(42));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(tableAddressPayload(readStockGlobalValue(cpu.memory, objectKey)), 1), valueInteger(42));
 	assert.equal(cpu.stringPool.toString(nilKey), 'nil-name');
 	assert.equal(cpu.globalSlotCount, count + 259);
 });

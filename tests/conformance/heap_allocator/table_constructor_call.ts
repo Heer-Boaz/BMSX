@@ -218,8 +218,8 @@ end
 			assert.equal(asInteger(values[0]), expected);
 			assert.equal(valueTag(values[1]), tag);
 			if (tag === ValueTag.Table) {
-				assert.equal(cpu.tables.arrayCapacity(valuePayload(values[1])), 8);
-				assert.equal(cpu.tables.hashSize(valuePayload(values[1])), 4);
+				assert.equal(nativeHeapReference(cpu).gc.tables.arrayCapacity(valuePayload(values[1])), 8);
+				assert.equal(nativeHeapReference(cpu).gc.tables.hashSize(valuePayload(values[1])), 4);
 			}
 			commands.push('c');
 			rows.push(`2 ${ValueTag.Integer} ${valuePayload(values[0])} ${tag} ${valuePayload(values[1])}`);

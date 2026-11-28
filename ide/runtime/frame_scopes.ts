@@ -16,5 +16,5 @@ export function resolveFrameScopeRetirement(sources: RuntimeSourceState, guest: 
 }
 
 export function hasOpenFrameScopes(guest: SuspendedGuestSession, registry: number): boolean {
-	return guest.cpu.tables.nextStoredEntry(registry, 0, firstScope, 0, false) !== 0;
+	return guest.tables.nextStoredEntry(registry, 0, firstScope, 0, false) !== 0;
 }

@@ -133,7 +133,7 @@ for (const optLevel of [0, 3] as const) {
 		word(thread + ThreadField.FrameDepth, 1);
 		word(frame + FrameField.StackCapacity, 8);
 		const capturing = closure(cell(string('captured'))), queuedCell = cell(string('queued'));
-		const array = cpu.tables.arrayAddress(table);
+		const array = nativeHeapReference(cpu).gc.tables.arrayAddress(table);
 		word(array, string('array'));
 		byte(array + 8, ValueTag.String);
 		queue(thread); queue(table); queue(capturing); queue(queuedCell, UPVALUE_NEXT);
@@ -197,7 +197,7 @@ for (const optLevel of [0, 3] as const) {
 		for (const policy of [0, 1]) {
 			const { cpu, memory, control, word, byte, add, string, beginning, finish, frontier } = fixture(optLevel);
 			const table = add(target => createReferenceTable(target, 1, 0)), item = string('raw mode edge');
-			const array = cpu.tables.arrayAddress(table), epoch = memory.readRamRecordByte(nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET + 0xc) & 1;
+			const array = nativeHeapReference(cpu).gc.tables.arrayAddress(table), epoch = memory.readRamRecordByte(nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET + 0xc) & 1;
 			word(array, item);
 			byte(array + 4, ValueTag.String);
 			word(control + GC_TRACE_RECORD, table);

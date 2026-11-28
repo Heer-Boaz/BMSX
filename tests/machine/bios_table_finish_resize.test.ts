@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET } from '../../toolchain/ts/firmware/stock_object_layout';
-import { HASH_STORE_DECLINED, TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { HASH_STORE_DECLINED } from '../helpers/native_heap/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { type Value, hashCanonicalTableKey, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valuePayload, valueString, valueTable, valueTag } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -142,15 +143,15 @@ for (const opt of [0, 3] as const) {
 				for (const [k, v] of next) store.set(record, k, v);
 				return next;
 			});
-			const oldBase = f.cpu.tables.arrayAddress(record), charged = nativeHeapReference(f.cpu).luaHeap.usedBytes();
+			const oldBase = nativeHeapReference(f.cpu).gc.tables.arrayAddress(record), charged = nativeHeapReference(f.cpu).luaHeap.usedBytes();
 			const expected = f.begin(record, array, hash, keepHash, key, value);
 			let publication: ReturnType<typeof captureCpuCheckpoint> | undefined;
 			let checkpoint: ReturnType<typeof captureCpuCheckpoint> | undefined;
 			if (keepHash) {
-				for (let n = 0; n < 4096 && f.cpu.tables.arrayCapacity(record) !== array; ++n) f.grant(1);
+				for (let n = 0; n < 4096 && nativeHeapReference(f.cpu).gc.tables.arrayCapacity(record) !== array; ++n) f.grant(1);
 				assert.ok(!f.cpu.isHaltedUntilIrq());
-				assert.equal(f.cpu.tables.arrayCapacity(record), array);
-				assert.equal(f.cpu.tables.arrayAddress(record), oldBase, 'header count changed before its backing lane');
+				assert.equal(nativeHeapReference(f.cpu).gc.tables.arrayCapacity(record), array);
+				assert.equal(nativeHeapReference(f.cpu).gc.tables.arrayAddress(record), oldBase, 'header count changed before its backing lane');
 				assert.equal(nativeHeapReference(f.cpu).luaHeap.usedBytes(), charged);
 				publication = captureCpuCheckpoint(f.cpu);
 				// 31→32 starts with backwards overlapping tag copy. The top byte
@@ -176,7 +177,7 @@ for (const opt of [0, 3] as const) {
 				assert.ok(f.drain() > cycles);
 				f.verify(expected);
 			}
-			for (const [k, v] of [...mappings, [key, value]] as const) assert.equal(f.cpu.tables.get(record, k), v);
+			for (const [k, v] of [...mappings, [key, value]] as const) assert.equal(nativeHeapReference(f.cpu).gc.tables.get(record, k), v);
 		}
 	});
 
@@ -194,9 +195,9 @@ for (const opt of [0, 3] as const) {
 				nativeHeapReference(target).gc.tables.set(record, b, second);
 			});
 			const expected = f.begin(record, 0, 8, false, c, third, cppMirror);
-			for (let n = 0; n < 4096 && f.cpu.tables.hashSize(record) !== 8; ++n) f.grant(1);
-			assert.equal(f.cpu.tables.hashSize(record), 8);
-			const storage = f.cpu.tables.hashAddress(record), links = storage + 80;
+			for (let n = 0; n < 4096 && nativeHeapReference(f.cpu).gc.tables.hashSize(record) !== 8; ++n) f.grant(1);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.hashSize(record), 8);
+			const storage = nativeHeapReference(f.cpu).gc.tables.hashAddress(record), links = storage + 80;
 			// Wait for the new link lane to be initialized before observing the collision.
 			for (let n = 0; n < 4096 && f.memory.readRamRecordByte(links + 2) !== 0xff; ++n) f.grant(1);
 			assert.equal(f.memory.readRamRecordByte(links + 2), 0xff);
@@ -209,9 +210,9 @@ for (const opt of [0, 3] as const) {
 			assert.equal(expected, 7);
 			assert.equal(f.memory.readRamRecordByte(links + 2), 6, 'trigger owns home 7 after moving the prior collision');
 			assert.equal(f.memory.readRamRecordWord(record + TableHeader.Free), 5);
-			assert.equal(f.cpu.tables.get(record, a), first);
-			assert.equal(f.cpu.tables.get(record, b), second);
-			assert.equal(f.cpu.tables.get(record, c), third);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.get(record, a), first);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.get(record, b), second);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.get(record, c), third);
 			restoreCpuCheckpoint(f.cpu, checkpoint);
 			assert.equal(f.drain(), cycles);
 			f.verify(expected, cppMirror);
@@ -257,13 +258,13 @@ for (const opt of [0, 3] as const) {
 			while (arena.allocate(TableRecords.hashStorageBytes(hash), true)) { /* exhaust hash fits */ }
 		});
 		const before = nativeHeapReference(f.cpu).heapAllocator.occupiedBytes(), charged = nativeHeapReference(f.cpu).luaHeap.usedBytes();
-		const oldHash = f.cpu.tables.hashAddress(record);
+		const oldHash = nativeHeapReference(f.cpu).gc.tables.hashAddress(record);
 		const expected = f.begin(record, 31, hash, false, valueInteger(-1), valueBool(true));
 		assert.equal(expected, HASH_STORE_DECLINED);
 		for (let n = 0; n < 8192 && !f.cpu.isHaltedUntilIrq(); ++n) {
 			f.grant(1);
-			assert.equal(f.cpu.tables.arrayCapacity(record), 32);
-			assert.equal(f.cpu.tables.hashAddress(record), oldHash);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.arrayCapacity(record), 32);
+			assert.equal(nativeHeapReference(f.cpu).gc.tables.hashAddress(record), oldHash);
 		}
 		assert.equal(nativeHeapReference(f.cpu).heapAllocator.occupiedBytes(), before);
 		assert.equal(nativeHeapReference(f.cpu).luaHeap.usedBytes(), charged);

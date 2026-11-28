@@ -19,10 +19,10 @@ const watchBudget = 1_000_000;
 function bootWatchGuest() {
 	if (firmware === undefined) {
 		const linked = linkManagedTestSystem(`
-local ids<const> = require('kernel/heap_control_ids')
+local collector<const> = require('kernel/gc_full')
 while true do
 	halt_until_irq
-	blua32.svc(ids.collect_full)
+	collector.collect_full()
 end`, 3);
 		firmware = {
 			rom: writeTestBlua32Rom(linked),

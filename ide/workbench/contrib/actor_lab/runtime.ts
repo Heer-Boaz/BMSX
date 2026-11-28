@@ -46,8 +46,8 @@ export function findRuntimeActor(sources: RuntimeInstalledSourceState, guest: Su
 export function findWorldActor(guest: SuspendedGuestSession, world: Value | undefined, hashId: number): Value | undefined {
 	if (world === undefined) return;
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
-	for (let i = 1, length = inspectStockTableBorder(guest.cpu.tables, objects); i <= length; i += 1) {
-		const actor = guest.cpu.tables.getInteger(objects, i);
+	for (let i = 1, length = inspectStockTableBorder(guest.tables, objects); i <= length; i += 1) {
+		const actor = guest.tables.getInteger(objects, i);
 		if (guest.identityScalar(actor, ValueTag.Table) === hashId) return actor;
 	}
 }
@@ -88,24 +88,24 @@ export class ActorRuntimeTree {
 			const id = guest.readStringMember(actor, 'id');
 			const root = this.node(guest, null, 0, 'actor', actor, actor, null, id, guest.isTruthy(guest.readStringMember(actor, 'active')));
 			const components = valuePayload(guest.readStringMember(actor, '_components'));
-			const componentCount = inspectStockTableBorder(guest.cpu.tables, components);
+			const componentCount = inspectStockTableBorder(guest.tables, components);
 			this.kinds.length = componentCount + 1;
 			this.kinds.fill(-1);
 			const classes = valuePayload(guest.readStringMember(actor, '_components_by_class'));
 			for (let i = 0; i < COMPONENT_TYPES.length; i += 1) {
 				const type = readRuntimeLuaModuleExport(sources, guest, domain, COMPONENT_TYPES[i][0]);
 				if (type.kind !== 'value' || isNil(type.value)) continue;
-				const bucketValue = guest.cpu.tables.get(classes, type.value);
+				const bucketValue = guest.tables.get(classes, type.value);
 				if (!isNil(bucketValue)) {
 					const bucket = valuePayload(bucketValue);
-					for (let j = 1, length = inspectStockTableBorder(guest.cpu.tables, bucket); j <= length; j += 1) {
-						const index = numberToHost(guest.readStringMember(guest.cpu.tables.getInteger(bucket, j), '_owner_component_index'));
+					for (let j = 1, length = inspectStockTableBorder(guest.tables, bucket); j <= length; j += 1) {
+						const index = numberToHost(guest.readStringMember(guest.tables.getInteger(bucket, j), '_owner_component_index'));
 						this.kinds[index] = i;
 					}
 				}
 			}
 			for (let i = 1; i <= componentCount; i += 1) {
-				const component = guest.cpu.tables.getInteger(components, i);
+				const component = guest.tables.getInteger(components, i);
 				const type = this.kinds[i];
 				const id = guest.readStringMember(component, type === 1 ? 'tree_id' : 'id');
 				const branch = this.node(guest, root, i - 1, type === 1 ? 'tree' : 'component', component, component, component, id,
@@ -114,8 +114,8 @@ export class ActorRuntimeTree {
 				let count = 0;
 				if (type === 0) {
 					const machines = valuePayload(guest.readStringMember(component, '_machines'));
-					for (let index = 1, length = inspectStockTableBorder(guest.cpu.tables, machines); index <= length; index++) {
-						const machine = guest.cpu.tables.getInteger(machines, index);
+					for (let index = 1, length = inspectStockTableBorder(guest.tables, machines); index <= length; index++) {
+						const machine = guest.tables.getInteger(machines, index);
 						const node = this.node(guest, branch, count++, 'machine', machine, machine, component, guest.readStringMember(machine, 'localdef_id'),
 							branch.active && guest.isTruthy(guest.readStringMember(component, '_started')));
 						this.states(guest, node, machine, component);
@@ -197,10 +197,10 @@ export class ActorRuntimeTree {
 		const children = valuePayload(guest.readStringMember(state, 'states'));
 		const ids = valuePayload(guest.readStringMember(state, 'state_ids'));
 		const current = guest.readStringMember(state, 'current_id');
-		const stateCount = inspectStockTableBorder(guest.cpu.tables, ids);
+		const stateCount = inspectStockTableBorder(guest.tables, ids);
 		for (let i = 1; i <= stateCount; i += 1) {
-			const id = guest.cpu.tables.getInteger(ids, i);
-			const child = guest.cpu.tables.get(children, id);
+			const id = guest.tables.getInteger(ids, i);
+			const child = guest.tables.get(children, id);
 			const active = parent.active && (valuesEqual(current, id) || guest.isTruthy(guest.readStringMember(guest.readStringMember(child, 'definition'), 'is_concurrent')));
 			const node = this.node(guest, parent, i - 1, 'state', child, machine, component, id, active);
 			this.states(guest, node, machine, component);

@@ -306,7 +306,7 @@ for (const variant of ['tiny', 'msx'] as const) {
 }
 
 test('Event Details keeps actual snapshot-budget warnings inline rather than hiding them with scalar help', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), slots = new ValueSlots(1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, cpu.tables);
+	const { history, cpu } = fixture(t, 'tiny', 1), slots = new ValueSlots(1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables);
 	slots.setString(0, nativeHeapReference(cpu).stringPool.intern('x'.repeat(VALUE_SNAPSHOT_CHARACTERS + 1))); reader.begin();
 	const payload = reader.read(slots, 0); assert.ok(payload.kind === 'string'); assert.equal(payload.omitted, true);
 	const record = { ...history.at(history.firstSequence), payload }, properties = eventProperties(record);
@@ -321,7 +321,7 @@ test('Event Details keeps actual snapshot-budget warnings inline rather than hid
 });
 
 test('compact Event Details keeps an omitted stored key visible even when its captured value is complete', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, cpu.tables), slots = new ValueSlots(1);
+	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables), slots = new ValueSlots(1);
 	const payload = createReferenceTable(cpu, 0, 1);
 	nativeHeapReference(cpu).gc.tables.setStringKey(payload, nativeHeapReference(cpu).stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueInteger(7));
 	slots.setTable(0, payload); reader.begin();
@@ -340,7 +340,7 @@ test('compact Event Details keeps an omitted stored key visible even when its ca
 });
 
 test('Event Details carries actual omitted-key identity into descendants without blaming retained sibling values', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, cpu.tables), slots = new ValueSlots(1);
+	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables), slots = new ValueSlots(1);
 	const payload = createReferenceTable(cpu, 0, 1), nested = createReferenceTable(cpu, 1, 0); nativeHeapReference(cpu).gc.tables.setInteger(nested, 1, valueInteger(7));
 	nativeHeapReference(cpu).gc.tables.setStringKey(payload, nativeHeapReference(cpu).stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueTable(nested));
 	slots.setTable(0, payload); reader.begin();

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';

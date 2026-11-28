@@ -37,7 +37,7 @@ test('a dead coroutine is collected after its last stack roots return', () => {
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	nativeHeapReference(cpu).gc.collect();
 	const weak = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak_threads')!));
-	assert.equal(cpu.tables.getInteger(weak, 1), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1), valueNil());
 });
 
 for (const optimize of [0, 3] as const) test(`coroutine transfers place exact fixed, discarded and open results without heap growth (O${optimize})`, () => {

@@ -1,7 +1,7 @@
 import { nativeHeapReference } from './native_heap/reference';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { LuaAllocationMode } from './native_heap/lua_heap';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { valueNil } from '../../machine/ts/machine/cpu/value';
 
 /** The independent native Table constructor; production reaches the BIOS. */

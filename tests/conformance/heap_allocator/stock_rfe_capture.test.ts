@@ -1,3 +1,4 @@
+import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { stockHeapManagementOffset } from '../../../toolchain/ts/firmware/stock_heap_layout';
 import { StockStringIndex } from '../../../toolchain/ts/firmware/stock_string_index';
@@ -14,7 +15,7 @@ import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu
 import * as Closure from '../../../machine/ts/machine/cpu/closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_RECORD_MASK, GC_RECORD_SHIFT, GC_OBJECT_PREFIX } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { isOpen, load as capture, UPVALUE_HEAP_BYTES, UPVALUE_NEXT } from '../../../machine/ts/machine/cpu/upvalue';
 import { ValueTag, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { advanceRuntimeTime } from '../../../machine/ts/machine/runtime/cpu_executor';
@@ -92,7 +93,7 @@ test('RFE rescans a closed managed capture before stock Atomic clears weak value
 			const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, input);
 			runtime.boot();
 			const { cpu, memory, scheduler, gxGpu, irqController } = runtime.machine;
-			const { tables } = cpu;
+			const tables = nativeHeapReference(cpu).gc.tables;
 			const report = linked.layout.header.bssAddress;
 			for (let i = 0; i < 1024 && memory.readRamRecordWord(report) !== 1; ++i) {
 				if (gxGpu.backendCommandDrainPending()) gxGpu.retireExecutedCommands();

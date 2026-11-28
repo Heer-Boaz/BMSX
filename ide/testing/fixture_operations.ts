@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
 import { asFloat, asInteger, asStringId, isNil, isTruthy, valueInteger, valueIsInteger, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import type { FixtureTarget } from './target';
@@ -29,7 +30,7 @@ export class FixtureOperations {
 	public get observesPublication(): boolean { return this.wait?.kind === 'boundary'; }
 	public shouldStopAtPublication(): boolean {
 		return this.wait?.kind === 'boundary'
-			&& isTruthy(this.target.runtime.machine.cpu.tables.getStringKey(this.wait.receipt, this.stringIndex.find('reached')!));
+			&& isTruthy(stockTables(this.target.runtime.machine.cpu.memory).getStringKey(this.wait.receipt, this.stringIndex.find('reached')!));
 	}
 
 	/** The compiled context owns this protocol. Unknown operations are errors, not no-ops. */
@@ -78,7 +79,7 @@ export class FixtureOperations {
 			case 'ticks': ready = runtime.frameScheduler.lastTickSequence >= wait.target; break;
 			case 'input': ready = this.input.samples >= wait.target; break;
 			case 'boundary': {
-				const reached = runtime.machine.cpu.tables.getStringKey(wait.receipt, this.stringIndex.find('reached')!);
+				const reached = stockTables(runtime.machine.cpu.memory).getStringKey(wait.receipt, this.stringIndex.find('reached')!);
 				ready = isTruthy(reached) || runtime.frameScheduler.lastTickSequence >= wait.deadline;
 				if (ready) args[1] = reached;
 				break;

@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
@@ -14,7 +15,8 @@ import { isStockHeapIssuedObject } from './stock_heap_inspection';
 /** Inspect executable references on a stopped machine without deciding object liveness. */
 export function visitRuntimeExecutionRecords(cpu: CPU, visitClosure: (closure: number) => void,
 	visitThread?: (thread: number, frameDepth: number) => void): void {
-	const { memory, tables } = cpu;
+	const { memory } = cpu;
+	const tables = stockTables(cpu.memory);
 	const objects: number[] = [];
 	const upvalues: number[] = [];
 	const seen = new Set<number>();

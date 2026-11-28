@@ -551,7 +551,7 @@ end
 put_weak()`);
 	const weakValues = valuePayload(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('weak_values')));
 	nativeHeapReference(f.cpu).gc.tables.setMetatableAddress(weakValues, valuePayload(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('weak_meta'))));
-	const reference = f.cpu.tables.getInteger(weakValues, 1);
+	const reference = nativeHeapReference(f.cpu).gc.tables.getInteger(weakValues, 1);
 	assert.equal(valueTag(reference), ValueTag.Closure);
 	const retained = valuePayload(reference);
 	let visited = false;
@@ -565,7 +565,7 @@ put_weak()`);
 	const offset = source.indexOf('retained_value + 3');
 	f.model.pushEditOperations([{ offset, deleteLength: 'retained_value + 3'.length, text: 'retained_value + 7' }]);
 	assert.deepEqual(await f.service.resume().completion, { status: 'completed', applied: true });
-	assert.equal(f.cpu.tables.getInteger(weakValues, 1), reference);
+	assert.equal(nativeHeapReference(f.cpu).gc.tables.getInteger(weakValues, 1), reference);
 	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
 	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);

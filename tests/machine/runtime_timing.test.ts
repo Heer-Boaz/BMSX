@@ -87,7 +87,7 @@ import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { linkManagedTestSystem } from '../helpers/managed_system';
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_execution';
-import { TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 
 const PCRTC_SYNCH2_SLOW_WORD = 0x004f84bc;

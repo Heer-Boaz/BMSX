@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END } from '../helpers/firmware_heap_layout';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
@@ -108,8 +108,8 @@ for (const optLevel of [0, 3] as const) {
 			const oldArray = staged ? 1024 : 8, array = 2048, hash = staged ? 16 : 8;
 			const record = f.same(target => createReferenceTable(target, oldArray, hash));
 			const before = f.header(record), occupied = nativeHeapReference(f.cpu).luaHeap.usedBytes();
-			const oldBase = f.same(target => target.tables.arrayAddress(record));
-			const oldHash = f.same(target => target.tables.hashAddress(record));
+			const oldBase = f.same(target => nativeHeapReference(target).gc.tables.arrayAddress(record));
+			const oldHash = f.same(target => nativeHeapReference(target).gc.tables.hashAddress(record));
 			// Keep the following allocation live: the old backing must not
 			// be able to consume the top chunk and resize in place.
 			assert.ok(f.same(target => nativeHeapReference(target).heapAllocator.allocate(4096, true)));
@@ -134,11 +134,11 @@ for (const optLevel of [0, 3] as const) {
 		f.verify(record, before, occupied, [0, 0]);
 
 		const raw = f.same(target => createReferenceTable(target, 1, 0));
-		const base = f.same(target => target.tables.arrayAddress(raw));
+		const base = f.same(target => nativeHeapReference(target).gc.tables.arrayAddress(raw));
 		// The record port still decodes aliases and compares raw unsigned slots.
 		f.same(target => target.memory.writeRamRecordWord(raw + TableHeader.Array, 0x80000001));
 		const rawHeader = f.header(raw), rawOccupied = nativeHeapReference(f.cpu).luaHeap.usedBytes();
-		assert.ok(f.oracle.tables.arrayCapacity(raw) > 4);
+		assert.ok(nativeHeapReference(f.oracle).gc.tables.arrayCapacity(raw) > 4);
 		f.begin(raw + MAIN_RAM_SIZE, 4, 0, false, false);
 		f.finish();
 		f.verify(raw, rawHeader, rawOccupied, [0, base]);

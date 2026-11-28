@@ -1,3 +1,4 @@
+import { stockTables } from '../../../../toolchain/ts/firmware/stock_tables';
 import { StockStringIndex } from '../../../../toolchain/ts/firmware/stock_string_index';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
 
@@ -40,7 +41,7 @@ export class PlayEvidence implements FixtureOutput {
 	}
 	public captured(sequence: number): void { this.capture!.sequence = sequence; this.capture = undefined; this.revision++; }
 	public observeFsm(channel: number): void {
-		this.fsm = new FsmTransitionObservation(channel, this.runtime.machine.cpu.stringPool, this.runtime.machine.cpu.tables,
+		this.fsm = new FsmTransitionObservation(channel, this.runtime.machine.cpu.stringPool, stockTables(this.runtime.machine.cpu.memory),
 			(sequence, millisecondsWord, tick, lane, previous, target, outcome) => {
 				this.fsmTrace!.facts.push({ sequence, millisecondsWord, tick, lane, previous, target, outcome }); this.revision++;
 			}, 'rolling');
@@ -48,7 +49,7 @@ export class PlayEvidence implements FixtureOutput {
 		this.revision++;
 	}
 	public observeActionEffects(channel: number): void {
-		this.effects = new ActionEffectObservation(channel, this.runtime.machine.cpu.stringPool, this.runtime.machine.cpu.tables, {
+		this.effects = new ActionEffectObservation(channel, this.runtime.machine.cpu.stringPool, stockTables(this.runtime.machine.cpu.memory), {
 			trigger: (sequence, millisecondsWord, tick, effect, outcome) => {
 				this.effectTrace!.facts.push({ sequence, millisecondsWord, tick, effect, kind: 'trigger', outcome }); this.revision++;
 			},
@@ -67,8 +68,8 @@ export class PlayEvidence implements FixtureOutput {
 	public drain(): void {
 		if (this.restored) {
 			const cpu = this.runtime.machine.cpu, context = this.readContext();
-			const fsm = cpu.tables.getStringKey(context, this.stringIndex.find('fsm_recorder')!);
-			const effects = cpu.tables.getStringKey(context, this.stringIndex.find('actioneffect_recorder')!);
+			const fsm = stockTables(cpu.memory).getStringKey(context, this.stringIndex.find('fsm_recorder')!);
+			const effects = stockTables(cpu.memory).getStringKey(context, this.stringIndex.find('actioneffect_recorder')!);
 			if (!isNil(fsm)) { this.observeFsm(valuePayload(fsm)); this.fsm!.discardPublished(); }
 			if (!isNil(effects)) { this.observeActionEffects(valuePayload(effects)); this.effects!.discardPublished(); }
 			this.restored = false;

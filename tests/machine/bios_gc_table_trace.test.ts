@@ -106,9 +106,9 @@ function fixture(optLevel: 0 | 3) {
 	}
 	function table(array: number, hash: number) {
 		const record = add(target => createReferenceTable(target, array, hash));
-		const arrayBase = cpu.tables.arrayAddress(record), hashBase = cpu.tables.hashAddress(record);
-		assert.equal(cpu.tables.arrayCapacity(record), array);
-		assert.equal(cpu.tables.hashSize(record), hash);
+		const arrayBase = nativeHeapReference(cpu).gc.tables.arrayAddress(record), hashBase = nativeHeapReference(cpu).gc.tables.hashAddress(record);
+		assert.equal(nativeHeapReference(cpu).gc.tables.arrayCapacity(record), array);
+		assert.equal(nativeHeapReference(cpu).gc.tables.hashSize(record), hash);
 		function arraySlot(slot: number, tag: ValueTag, payload: number) {
 			word(arrayBase + 4 * slot, payload);
 			byte(arrayBase + 4 * array + slot, tag);

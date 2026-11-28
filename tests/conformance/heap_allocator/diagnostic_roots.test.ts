@@ -140,7 +140,7 @@ for (const optLevel of [0, 3] as const) {
 			assert.deepEqual(values, [...methods,
 				valueBool(false), valueString(fault), valueBool(false), valueString(error)],
 				'firmware fault and handler messages change without selecting a different metamethod');
-			assert.equal(cpu.tables.getStringKey(valuePayload(receiver), nativeHeapReference(cpu).stringPool.find('missing_assignment')!), valueNil(),
+			assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(valuePayload(receiver), nativeHeapReference(cpu).stringPool.find('missing_assignment')!), valueNil(),
 				'the selected __newindex ran instead of publishing a raw field');
 			observe('c', [values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
 			observe('Z', [cpu.readCauseWord(), cpu.readLuaFaultReasonWord(), cpu.readEpcWord()].join(' '));

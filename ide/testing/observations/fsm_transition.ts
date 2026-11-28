@@ -1,6 +1,6 @@
 import type { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 
-import type { TableRecords } from '../../../machine/ts/machine/cpu/table';
+import type { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { asInteger, asStringId, isTruthy, valuePayload } from '../../../machine/ts/machine/cpu/value';
 export type FsmTransitionSink = (sequence: number, millisecondsWord: number, observedTick: number,
 	lane: string, previous: string, target: string, outcome: 'committed' | 'rejected') => void;

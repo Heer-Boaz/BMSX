@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { TableHeader, TableRecords } from '../../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, valueInteger, valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { advanceRuntimeTime } from '../../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -78,7 +78,7 @@ test('ordinary stock hash erasure updates the method proof without reallocating'
 		writeFileSync(cartPath, cart);
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, input);
 		runtime.boot();
-		const { cpu, memory, gxGpu, scheduler } = runtime.machine, { tables } = cpu, { heapAllocator: arena } = nativeHeapReference(cpu);
+		const { cpu, memory, gxGpu, scheduler } = runtime.machine, tables = nativeHeapReference(cpu).gc.tables, { heapAllocator: arena } = nativeHeapReference(cpu);
 		for (let i = 0; i < 1024 && !(cpu.activeCartridgeSlot() === 0 && cpu.isHaltedUntilIrq()); ++i) {
 			if (gxGpu.backendCommandDrainPending()) gxGpu.retireExecutedCommands();
 			runtime.frameScheduler.runCyclesToNextLogicalTick(65536);

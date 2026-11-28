@@ -615,8 +615,8 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	const slot1Closure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	assert.notEqual(slot1Closure, slot0Closure, 'different execution domains own distinct canonical closures');
 	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
-	assert.equal(cpu.tables.get(closureTable, slot0Closure), valueInteger(77));
-	assert.equal(cpu.tables.get(closureTable, slot1Closure), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot0Closure), valueInteger(77));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot1Closure), valueNil());
 	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress });
 	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(222));
 	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
@@ -658,10 +658,10 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	const restoredClosure = readStockGlobalValue(cpu.memory, savedClosureName);
 	const restoredTable = valuePayload(readStockGlobalValue(cpu.memory, closureTableName));
 	assert.equal(restoredClosure, slot0Closure, 'restoring the heap retains the slot 0 closure address');
-	assert.equal(cpu.tables.get(restoredTable, restoredClosure), valueInteger(77));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredClosure), valueInteger(77));
 	const restoredPublishedClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	assert.notEqual(restoredPublishedClosure, restoredClosure);
-	assert.equal(cpu.tables.get(restoredTable, restoredPublishedClosure), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredPublishedClosure), valueNil());
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(222));
 	assert.equal(guest.linkedFunctionLocation(restoredClosure)!.domain, 0, 'wire restore retains the closure-bound domain');
@@ -715,8 +715,8 @@ test('distinct non-static closures remain distinct table keys through the runtim
 	const restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
 	assert.notEqual(restoredFirst, restoredSecond);
 	assert.deepEqual(cpu.captureClosureBinding(asClosure(restoredFirst, nativeHeapReference(cpu).gc)), cpu.captureClosureBinding(asClosure(restoredSecond, nativeHeapReference(cpu).gc)));
-	assert.equal(cpu.tables.get(restoredTable, restoredFirst), valueInteger(11));
-	assert.equal(cpu.tables.get(restoredTable, restoredSecond), valueInteger(22));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredFirst), valueInteger(11));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredSecond), valueInteger(22));
 });
 
 test('mixed static and non-static cartridge closures keep their identities across either save-state latch', () => {
@@ -770,8 +770,8 @@ test('mixed static and non-static cartridge closures keep their identities acros
 	let restoredCanonical = readStockGlobalValue(cpu.memory, canonicalName);
 	let restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
 	assert.notEqual(restoredDynamic, restoredCanonical);
-	assert.equal(cpu.tables.get(restoredTable, restoredDynamic), valueInteger(11));
-	assert.equal(cpu.tables.get(restoredTable, restoredCanonical), valueInteger(22));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
 
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 0);
 	cpu.requestNonMaskableInterrupt();
@@ -789,13 +789,13 @@ test('mixed static and non-static cartridge closures keep their identities acros
 	restoredCanonical = readStockGlobalValue(cpu.memory, canonicalName);
 	restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
 	assert.notEqual(restoredDynamic, restoredCanonical);
-	assert.equal(cpu.tables.get(restoredTable, restoredDynamic), valueInteger(11));
-	assert.equal(cpu.tables.get(restoredTable, restoredCanonical), valueInteger(22));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
 
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	runGuestToHalt(cpu, 100_000);
 	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureName), restoredCanonical);
-	assert.equal(cpu.tables.get(restoredTable, readStockGlobalValue(cpu.memory, selectedClosureName)), valueInteger(22));
+	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, readStockGlobalValue(cpu.memory, selectedClosureName)), valueInteger(22));
 });

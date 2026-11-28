@@ -226,7 +226,7 @@ for (const opt of [0, 3] as const) {
 			setReferenceGlobal(target, nativeHeapReference(target).stringPool.intern('scoped weak roots'), valueTable(weak));
 			for (let i = 0; i < 64 && nativeHeapReference(target).gc.phase() !== GcPhase.Atomic; ++i) nativeHeapReference(target).gc.step(valueNil(), valueNil(), valueNil(), 0, false, 4096);
 			assert.equal(nativeHeapReference(target).gc.phase(), GcPhase.Atomic);
-			return [weak, target.tables.arrayAddress(weak), removed];
+			return [weak, nativeHeapReference(target).gc.tables.arrayAddress(weak), removed];
 		});
 		const key = f.same(target => createReferenceTable(target, 0, 0)), value = valueString(f.same(target => nativeHeapReference(target).stringPool.intern('explicit value only')));
 		const operandOffset = f.publishRoots(f.garbage, valueTable(key), value);
@@ -245,8 +245,8 @@ for (const opt of [0, 3] as const) {
 		const stopped = captureCpuCheckpoint(cpu), cycles = f.finish(want);
 		assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Sweep);
 		assert.equal(nativeHeapReference(cpu).gc.epochWork(), epochWork + want);
-		assert.equal(cpu.tables.getInteger(weak, 1), valueTable(f.garbage));
-		assert.equal(cpu.tables.getInteger(weak, 2), valueNil());
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1), valueTable(f.garbage));
+		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 2), valueNil());
 		assert.notEqual(nativeHeapReference(cpu).gc.tableRecordAddress(removed), 0, 'Atomic did not sweep the record');
 		f.compare();
 		restoreCpuCheckpoint(cpu, stopped);

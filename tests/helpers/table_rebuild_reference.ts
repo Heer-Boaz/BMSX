@@ -1,6 +1,6 @@
 import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
 import { type GcHeap, GcDiagnosticField } from './native_heap/gc_heap';
-import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
+import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, hashCanonicalTableKey, valueFromTag, valueNil, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
 
 // Frozen host oracle for the original staged growth loop. The CPU no longer

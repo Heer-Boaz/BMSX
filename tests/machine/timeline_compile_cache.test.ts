@@ -33,11 +33,11 @@ compile()
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	assert.notEqual(cpu.tables.getInteger(probe, 1), valueNil());
-	assert.notEqual(cpu.tables.getInteger(probe, 2), valueNil());
+	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
+	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
 	nativeHeapReference(cpu).gc.collect();
-	assert.equal(cpu.tables.getInteger(probe, 1), valueNil());
-	assert.equal(cpu.tables.getInteger(probe, 2), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
 });
 
 for (const optLevel of [3] as const) test(`timeline step appliers reuse matching code without retaining abandoned closures (O${optLevel})`, () => {
@@ -70,13 +70,13 @@ end
 `, { optLevel });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	runCompletionClosure(cpu, asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('exercise')!), nativeHeapReference(cpu).gc), []);
-	const refs = valuePayload(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
-	assert.notEqual(cpu.tables.getInteger(refs, 1), valueNil());
-	assert.notEqual(cpu.tables.getInteger(refs, 2), valueNil());
+	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('exercise')!), nativeHeapReference(cpu).gc), []);
+	const refs = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
+	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(refs, 1), valueNil());
+	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(refs, 2), valueNil());
 	nativeHeapReference(cpu).gc.collect();
-	assert.equal(cpu.tables.getInteger(refs, 1), valueNil(), 'the cache must not retain unused appliers');
-	assert.equal(cpu.tables.getInteger(refs, 2), valueNil(), 'the cache must not retain unused writers');
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, 1), valueNil(), 'the cache must not retain unused appliers');
+	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, 2), valueNil(), 'the cache must not retain unused writers');
 });
 
 for (const optLevel of [3] as const) test(`timeline value factories reuse only equivalent track capabilities (O${optLevel})`, () => {
@@ -147,11 +147,11 @@ end
 `, { optLevel, modules: instrumentedModules });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	const refs = valuePayload(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
-	runCompletionClosure(cpu, asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('seed')!), nativeHeapReference(cpu).gc), []);
+	const refs = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
+	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('seed')!), nativeHeapReference(cpu).gc), []);
 	nativeHeapReference(cpu).gc.collect();
-	for (let index = 1; index <= 3; index++) assert.equal(cpu.tables.getInteger(refs, index), valueNil());
-	runCompletionClosure(cpu, asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('recreate')!), nativeHeapReference(cpu).gc), []);
-	assert.equal(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('compile_count')!), valueInteger(3),
+	for (let index = 1; index <= 3; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, index), valueNil());
+	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('recreate')!), nativeHeapReference(cpu).gc), []);
+	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('compile_count')!), valueInteger(3),
 		'an abandoned generated factory must be collected, then compiled on demand');
 });

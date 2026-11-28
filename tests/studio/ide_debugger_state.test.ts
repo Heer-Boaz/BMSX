@@ -507,13 +507,13 @@ return actor, advance
 	cpu.beginCompletionCall(closure, [values[0], valueInteger(100)]);
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, depth, 'completion', false, value => { completed = value; }), 'workbench');
 	cpu.runUntilDepth(depth, 80);
-	const partial = cpu.tables.getStringKey(actor, key);
+	const partial = nativeHeapReference(cpu).gc.tables.getStringKey(actor, key);
 	assert.ok(asInteger(partial) > 0 && asInteger(partial) < 100);
 	state.plans.setControlSuspended(true);
 	assert.equal(runtimeDebuggerExecutionRequested(state), false);
 	assert.equal(runtimeDebuggerExecutionIntent(state), HostExecutionIntent.None);
 	assert.equal(cpu.runUntilDepth(depth, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
-	assert.equal(cpu.tables.getStringKey(actor, key), partial);
+	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(actor, key), partial);
 	assert.equal(cpu.getFrameDepth(), depth + 1);
 	state.plans.setControlSuspended(false);
 	assert.equal(runtimeDebuggerExecutionRequested(state), true);
@@ -522,7 +522,7 @@ return actor, advance
 	state.plans.didExecute();
 	assert.equal(completed, true);
 	assert.equal(state.plans.mutationActive, false);
-	assert.equal(cpu.tables.getStringKey(actor, key), valueInteger(100));
+	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(actor, key), valueInteger(100));
 	assert.equal(cpu.getFrameDepth(), depth);
 });
 
@@ -575,7 +575,7 @@ end
 			return { request: { domain: -1, closure: asClosure(guest.global('request_boundary'), nativeHeapReference(cpu).gc), argumentCount: 0, args: () => [] },
 				condition: values => {
 					const receipt = valuePayload(values[0]), key = nativeHeapReference(cpu).stringPool.find('reached')!;
-					return () => cpu.tables.getStringKey(receipt, key) === valueBool(true);
+					return () => nativeHeapReference(cpu).gc.tables.getStringKey(receipt, key) === valueBool(true);
 				} };
 		},
 		prepare: () => {
@@ -661,7 +661,7 @@ end
 		isCurrent: () => true,
 		boundary: () => ({ request: { domain: -1, closure: asClosure(guest.global('request_boundary'), nativeHeapReference(cpu).gc), argumentCount: 0, args: () => [] },
 			condition: values => { const receipt = valuePayload(values[0]), key = nativeHeapReference(cpu).stringPool.find('reached')!;
-				return () => cpu.tables.getStringKey(receipt, key) === valueBool(true); } }),
+				return () => nativeHeapReference(cpu).gc.tables.getStringKey(receipt, key) === valueBool(true); } }),
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), nativeHeapReference(cpu).gc), argumentCount: 0, args: () => [] }),
 	}, () => {}, ready => { completed = ready; cpu.readCompletionValues(values); }, assert.fail);
 	for (let phase = 0; phase < 3; phase++) {

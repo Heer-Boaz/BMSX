@@ -1844,11 +1844,11 @@ test('CPU runtime snapshot preserves nested table object identities', () => {
 	cpu.restoreRuntimeState(snapshot);
 
 	const restoredRoot = valuePayload(readStockGlobalValue(cpu.memory, rootName));
-	const restoredChild = valuePayload(cpu.tables.getStringKey(restoredRoot, childKey));
-	const restoredObjectKey = cpu.tables.getStringKey(restoredRoot, objectKeyName);
+	const restoredChild = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(restoredRoot, childKey));
+	const restoredObjectKey = nativeHeapReference(cpu).gc.tables.getStringKey(restoredRoot, objectKeyName);
 	assert.notEqual(restoredChild, restoredRoot);
-	assert.equal(valuePayload(cpu.tables.getStringKey(restoredChild, parentKey)), restoredRoot);
-	assert.equal(valuePayload(cpu.tables.get(restoredRoot, restoredObjectKey)), restoredChild);
+	assert.equal(valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(restoredChild, parentKey)), restoredRoot);
+	assert.equal(valuePayload(nativeHeapReference(cpu).gc.tables.get(restoredRoot, restoredObjectKey)), restoredChild);
 });
 
 

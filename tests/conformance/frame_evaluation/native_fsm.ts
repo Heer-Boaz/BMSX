@@ -123,7 +123,7 @@ for (const optLevel of [0, 3] as const) {
 				if (phase >= 4) {
 					const bindings = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('fsm_bindings')!));
 					for (let index = 1; index <= 3; index++)
-						assert.equal(cpu.captureClosureBinding(asClosure(cpu.tables.getInteger(bindings, index), nativeHeapReference(cpu).gc)).functionAddress, primaryFunction);
+						assert.equal(cpu.captureClosureBinding(asClosure(nativeHeapReference(cpu).gc.tables.getInteger(bindings, index), nativeHeapReference(cpu).gc)).functionAddress, primaryFunction);
 				}
 			}
 			if (phase !== 8) cpu.clearHaltUntilIrq();

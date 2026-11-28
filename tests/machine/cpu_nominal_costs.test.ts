@@ -63,8 +63,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			for (const [after, slot, value] of [[1, 9, valueInteger(1)], [2, 10, valueFloat(8)], [3, 11, valueFloat(8)], [4, 12, valueInteger(1)], [5, 13, valueInteger(3)], [6, 14, valueInteger(17)], [7, 15, valueInteger(11)], [8, 16, valueInteger(17)], [12, 17, valueInteger(23)], [13, 20, valueInteger(31)], [15, 21, valueInteger(37)]]) {
 				assert.equal(r.get(slot), completed >= after ? value : valueNil(), `R${slot} at grant ${grant}`);
 			}
-			assert.equal(cpu.tables.getStringKey(table, key), valueInteger(completed >= 9 ? 23 : 17));
-			assert.equal(cpu.tables.getInteger(table, 1), valueInteger(completed >= 10 ? 23 : 11));
+			assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(table, key), valueInteger(completed >= 9 ? 23 : 17));
+			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, 1), valueInteger(completed >= 10 ? 23 : 11));
 			assert.equal(r.get(18), completed >= 12 ? valueTable(table) : valueNil());
 			assert.equal(readStockGlobalValue(cpu.memory, global, SYSTEM_GLOBAL_BANK_OFFSET), valueInteger(completed >= 14 ? 23 : 31));
 			assert.equal(readStockGlobalValue(cpu.memory, global), valueInteger(completed >= 16 ? 23 : 37));

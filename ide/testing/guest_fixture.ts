@@ -1,3 +1,4 @@
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
@@ -105,7 +106,7 @@ export class GuestFixture {
 	public readContext(): number {
 		const cpu = this.runtime.machine.cpu;
 		const execution = valuePayload(readStockGlobalValue(cpu.memory, this.stringIndex.find(EXECUTION_SLOT)!));
-		return valuePayload(cpu.tables.getStringKey(execution, this.stringIndex.find('context')!));
+		return valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find('context')!));
 	}
 
 	private beginCall(method: 'bind' | 'resume' | 'cancel', args: readonly Value[]): void {
@@ -114,7 +115,7 @@ export class GuestFixture {
 		const execution = valuePayload(readStockGlobalValue(cpu.memory, this.stringIndex.find(EXECUTION_SLOT)!));
 		this.returnThread = cpu.activeThread.address;
 		this.returnDepth = cpu.getFrameDepth();
-		cpu.beginCompletionCall(valuePayload(cpu.tables.getStringKey(execution, this.stringIndex.find(method)!)), args);
+		cpu.beginCompletionCall(valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find(method)!)), args);
 		this.callPending = true;
 	}
 }

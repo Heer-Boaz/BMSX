@@ -214,11 +214,11 @@ return draw.count,draw.commands[1],draw.commands[2],draw.commands[3],draw.comman
 `, optLevel);
 		assert.deepEqual(values, [4, 0x20000022, 0x20000011, 0x20000044, 0x20000033, 4].map(valueInteger));
 		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-		const steady = asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('steady')), nativeHeapReference(cpu).gc);
+		const steady = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('steady')), nativeHeapReference(cpu).gc);
 		const profile = profileWarmGuestKernel(cpu, steady, 128);
 		assert.equal(profile.reservations, 0, 'warm collection, mergesort and repeated packed submission allocate no guest heap');
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(128)]);
-		const clipped = asClosure(cpu.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('clipped')), nativeHeapReference(cpu).gc);
+		const clipped = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('clipped')), nativeHeapReference(cpu).gc);
 		const clippedProfile = profileWarmGuestKernel(cpu, clipped, 128);
 		assert.equal(clippedProfile.reservations, 0, 'warm clipped polygon generation and sorting allocate no guest heap');
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(256)]);
