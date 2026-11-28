@@ -65,6 +65,11 @@ function makeStructResolvedType(name: string, baseSize: number, baseAlignment: n
 		access: isElement ? baseAccess : null, struct: isElement ? baseStruct : null, dimensions };
 }
 
+export function stringArrayType(count: number): StructResolvedType {
+	const string = PRIMITIVE_STRUCT_TYPES.get('string')!;
+	return makeStructResolvedType('string', string.size, string.alignment, string.access, null, [count]);
+}
+
 export function indexedStructType(type: StructResolvedType): StructResolvedType {
 	if (type.dimensions.length === 0) throw new Error(`Type '${type.name}' is not an array.`);
 	return makeStructResolvedType(type.name, type.baseSize, type.baseAlignment, type.baseAccess, type.baseStruct, type.dimensions.slice(1));

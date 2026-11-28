@@ -141,7 +141,7 @@ import {
 } from './compiler/target_semantics';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { getMemoryAccessKindForName } from './memory_access_syntax';
-import { StructTypes, indexedStructType, type StructResolvedType } from './static/struct_types';
+import { StructTypes, indexedStructType, stringArrayType, type StructResolvedType } from './static/struct_types';
 import { evaluateStaticNumeric, type StaticNumericContext, type StaticNumericValue } from './static/numeric';
 import { visitStaticStorageShape } from './static/initializers';
 import { createCompilerStaticBindings } from './compiler/static_bindings';
@@ -3572,7 +3572,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitLoadRodataAddress(target: number, binding: RodataBinding, byteOffset: number): void {
 		const index = this.program.constValueRelocIndex('rodata_addr', binding.symbolIndex, byteOffset);
-		this.emitABx(OpCode.LOADK, target, index);
+		this.emitRelocatedPoolLoad(target, index);
 	}
 
 	private compileExpressionWithStaticClosureProto(
@@ -5385,6 +5385,30 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitTableCreation(receiver, creation, arrayCount, hashCount);
 		const fieldBase = Math.max(tempBase, receiver + 1);
 		this.tempTop = fieldBase;
+		// A literal String list is immutable input, not an immutable Table.
+		// Link the input exactly like a rodata string[]; LOADKR observes the
+		// installed image bindings, including names already interned in RAM.
+		if (this.program.optLevel === 3 && arrayCount >= 8 && hashCount === 0
+			&& expression.fields.every(field => field.value.kind === LuaSyntaxKind.StringLiteralExpression)) {
+			const type = stringArrayType(arrayCount);
+			const name = `$list:${this.protoId}:${this.code.length}`;
+			const binding = this.program.recordRodata(name, this.moduleId, name, type, this.encodeStorageInitializer(type, expression, '.rodata'));
+			const address = this.allocTemp(), index = this.allocTemp(), element = this.allocTemp();
+			this.emitLoadRodataAddress(address, binding, 0);
+			this.emitLoadConst(index, integerConstant(1));
+			const loop = this.code.length;
+			this.emitMemoryLoad(element, MemoryAccessKind.U32LE, undefined, address, 0);
+			this.emitABC(OpCode.LOADKR, element, element, 0);
+			this.emitABC(OpCode.SETT, receiver, index, element, RK_B | RK_C);
+			this.code[this.code.length - 1].freshReceiver = true;
+			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(4))), RK_B | RK_C);
+			this.emitABC(OpCode.ADD, index, index, this.encodeConstOperand(this.program.constIndex(integerConstant(1))), RK_B | RK_C);
+			this.emitABC(OpCode.LE, 1, index, this.encodeConstOperand(this.program.constIndex(integerConstant(arrayCount))), RK_B | RK_C);
+			this.emitAsBx(OpCode.JMP, 0, loop - (this.code.length + 1));
+			if (receiver !== target) this.emitABC(OpCode.MOV, target, receiver, ValueMoveKind.Copy);
+			this.tempTop = tempBase;
+			return;
+		}
 		let arrayIndex = 1;
 		for (let i = 0; i < expression.fields.length; i += 1) {
 			const field = expression.fields[i];

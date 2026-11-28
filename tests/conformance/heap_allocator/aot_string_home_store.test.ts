@@ -33,6 +33,12 @@ ${TEST_CART_TRANSFER_SOURCE}
 `;
 const source = `
 local rom_id<const>, ram_id<const> = blua32.payload('rom_probe'), blua32.payload('ram_probe')
+local function names()
+	return {'ram_probe','a','b','c','d','e','f','ram_probe'}
+end
+local first, second = names(), names()
+first[1] = false
+if second[1] ~= 'ram_probe' or blua32.payload(second[8]) ~= ram_id or #second ~= 8 or second[7] ~= 'f' then return false end
 local rom, ram = {rom_probe = 21}, {ram_probe = 22}
 local sink = {}
 local meta = {__newindex=sink}
@@ -153,6 +159,9 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
+	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
+	const listLookups = new Map<number, number>();
+	let listReads = 0;
 	const eraseLine = lines.findIndex(line => line.endsWith('-- DYNAMIC-ERASE')) + 1;
 	let dynamicEraseStores = 0;
 	const arrayTagSources = new Set<number>();
@@ -168,6 +177,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
+		if (line === listLine && decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op === OpCode.LOADKR) {
+			++listReads;
+			listLookups.set(pc, (listLookups.get(pc) ?? 0) + 1);
+		}
 		if (line === eraseLine) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC].includes(row.op));
@@ -208,6 +221,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
+	if (optLevel === 3) {
+		for (const reads of listLookups.values()) assert.equal(reads % 8, 0, 'each emitted loop reuses one pool load for all eight elements');
+		assert.equal(listReads, 16, 'two fresh lists read their eight bound constants in sequence');
+	}
 	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
 	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
 	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
