@@ -1,3 +1,5 @@
+module<const>
+
 local tables<const> = require('kernel/table_grow').internal
 local types<const> = require('kernel/value_type')
 local strings<const> = require('kernel/string_record')
@@ -11,12 +13,12 @@ local present<const> = function(record, key)
 	return found
 end
 
-return function(target)
+local measure<const> = function(target)
 	local kind<const>, record<const> = blua32.tag(target), blua32.payload(target)
-	if kind == types.string_tag then return strings.byte_length(record) end
+	if kind == types.string_tag then return strings.byte_length(record), false end
 	if kind ~= types.table_tag then
-		blua32.svc_value(fault.raised, 0)
-		return nil
+		blua32.fault(fault.raised, 0)
+		return nil, false
 	end
 	local header<const>: *table_creation_header = record
 	if header.metatable ~= 0 then
@@ -25,14 +27,15 @@ return function(target)
 		if count ~= 0 then
 			local words<const>: *u32 = meta.hash_storage
 			local tags<const>: *u8 = meta.hash_storage + 8 * count
-			local slot<const> = tables.find_hash_node(words, tags, count, types.string_tag, blua32.payload('__len'), false)
+			local head<const>: *root_head_input = layout.ram_base + layout.management_offset + layout.remark_head_offset
+			local slot<const> = tables.find_hash_node(words, tags, count, types.string_tag, head.length, false)
 			if slot >= 0 and tags[count + slot] ~= types.nil_tag then
 				local word<const>: *u32 = method_cell
 				local tag<const>: *u8 = method_cell + layout.value_cell_tag_offset
 				local cell<const>: *value = method_cell
 				*word, *tag = words[count + slot], tags[count + slot]
 				local method<const> = *cell
-				return (method(target, target))
+				return method, true
 			end
 		end
 	end
@@ -41,7 +44,7 @@ return function(target)
 	if low ~= 0 and not present(record, low) then
 		high, low = low, 0
 	else
-		if low == max_key or not present(record, low + 1) then return low end
+		if low == max_key or not present(record, low + 1) then return low, false end
 		low = low + 1
 		while true do
 			high = low > 0x3fffffff and max_key or low * 2
@@ -54,5 +57,7 @@ return function(target)
 		if present(record, middle) then low = middle else high = middle end
 	end
 	header.length = low
-	return low
+	return low, false
 end
+
+return { measure = measure, internal = { present = present } }

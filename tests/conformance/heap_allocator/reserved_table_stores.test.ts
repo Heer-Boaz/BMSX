@@ -28,6 +28,7 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 const cases = [
+	{ label: 'LEN', op: OpCode.LEN, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'ITERN', op: OpCode.ITERN, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'SETI', op: OpCode.SETI, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'SETT with an integral Float key', op: OpCode.SETT, read: 'target[key]', forwarded: false, opt: 0 },
@@ -38,7 +39,7 @@ const cases = [
 // exception vector, but author the retired SET encoding explicitly
 // in a reserved TEXT range instead of asking Lua assignment to emit it.
 function installRawStore(image: ReturnType<typeof linkManagedTestSystem>, symbol: string,
-	reservedWord: number, op: OpCode.ITERN | OpCode.SETI | OpCode.SETT | OpCode.SETFIELD, value: number, field: string): Uint8Array {
+	reservedWord: number, op: OpCode.LEN | OpCode.ITERN | OpCode.SETI | OpCode.SETT | OpCode.SETFIELD, value: number, field: string): Uint8Array {
 	const { layout, symbols } = image;
 	const index = symbols.metadata.functionIds.findIndex(id => id.endsWith(`/local:${symbol}`));
 	assert.ok(index >= 0);

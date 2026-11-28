@@ -1,7 +1,7 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
 import type { Blua32PreparedEntry, Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
-import { STOCK_CONCAT, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
+import { STOCK_CONCAT, STOCK_LENGTH, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
@@ -13,7 +13,7 @@ export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
 export const SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT = 0x00004000;
 
 export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
-	...BIOS_FUNCTION_SLOTS, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_FUNCTION_BINDING,
+	...BIOS_FUNCTION_SLOTS, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_LENGTH, STOCK_FUNCTION_BINDING,
 	{ path: 'kernel/gc_full', exportPathKey: 'collect_full', softwareResults: 0 },
 	{ path: 'kernel/gc_collect_step', exportPathKey: 'collect_step', softwareResults: 1 },
 	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE,

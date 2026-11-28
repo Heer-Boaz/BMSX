@@ -285,7 +285,7 @@ included; the skipped instruction takes no cycles.
 | `//`, `%`, `^` | `FLOORDIV`, `MOD`, `POW` |
 | `&`, `\|`, `~` | `BAND`, `BOR`, `BXOR` |
 | `<<`, `>>` | `SHL`, `SHR` |
-| Unary `-`, `not`, `#`, `~` | `UNM`, `NOT`, `LEN`, `BNOT` |
+| Unary `-`, `not`, `~` | `UNM`, `NOT`, `BNOT` |
 | `==`, `~=` | `EQ` |
 | `<`, `<=` | `LT`, `LE` |
 | `>`, `>=` | `LT`, `LE` with the operands exchanged |
@@ -398,13 +398,9 @@ is 0.
 | CONCAT | `1DH` | RK(B), RK(C) | B and C joined as text | 2 + length |
 | CONCATN | `1EH` | B first register, C count | R[B] to R[B+C−1] joined; "" if C = 0 | 3 + C + length |
 | NOT | `20H` | R[B] | true if B is nil or false, otherwise false | 2 |
-| LEN | `21H` | R[B] | Length of a String or Table | 3 |
+| Reserved | `21H` | — | Reserved Instruction exception | — |
 
 Only nil and false are false; 0, NaN and the empty string are true.
-
-LEN gives the number of bytes of a String, or the length of a Table: the first
-result of its `__len` method, or otherwise a border of its positive integer
-keys (see [table length](#sec-cpu-table-length)). Other values raise a fault.
 
 CONCAT and CONCATN take one cycle per byte of the result. A result must be
 shorter than 4 MiB, otherwise `OUT_OF_MEMORY`. The result is written when it is
@@ -735,8 +731,7 @@ length is n. A table with holes can have several borders: with keys 1, 3, 4 and
 5, both 1 and 5 are borders. Repeated reads without a change return the same
 border. Keep a count when holes are possible.
 
-LEN takes 3 cycles, whatever the size of the table; a `__len` method adds its
-own time.
+The length operator is software. Searching for a border and invoking a method consume the cycles of the instructions executed.
 
 #### Metatables {#sec-cpu-metatables-and-indexed-reads}
 

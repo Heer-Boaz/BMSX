@@ -1,5 +1,4 @@
 require('base')
-local value_length<const> = require('kernel/value_length')
 local table<const> = {}
 table.copy = require('kernel/bios_copy_table')
 
@@ -15,12 +14,12 @@ end
 table.insert = function(target, ...)
 	local argc<const> = select('#', ...)
 	if argc == 1 then
-		target[value_length(target) + 1] = select(1, ...)
+		target[#target + 1] = select(1, ...)
 		return
 	end
 	local position<const> = select(1, ...) // 1
 	local value<const> = select(2, ...)
-	local length<const> = value_length(target)
+	local length<const> = #target
 	for index = length, position, -1 do
 		target[index + 1] = target[index]
 	end
@@ -29,7 +28,7 @@ end
 
 
 table.remove = function(target, position_arg)
-	local length<const> = value_length(target)
+	local length<const> = #target
 	local position<const> = position_arg == nil and length or position_arg // 1
 	local removed<const> = target[position]
 	for index = position, length - 1 do
@@ -66,7 +65,7 @@ end
 
 
 table.concat = function(target, separator_arg, start_arg, end_arg)
-	local length<const> = value_length(target)
+	local length<const> = #target
 	local start_index<const> = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
 	local end_index<const> = end_arg == nil and length or normalize_index(end_arg, length, length)
 	if end_index < start_index then
@@ -107,7 +106,7 @@ end
 
 
 table.unpack = function(target, start_arg, end_arg)
-	local length<const> = value_length(target)
+	local length<const> = #target
 	local start_index<const> = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
 	local end_index<const> = end_arg == nil and length or normalize_index(end_arg, length, length)
 	if end_index < start_index then
@@ -162,7 +161,7 @@ end
 
 
 table.sort = function(target, compare)
-	local length<const> = value_length(target)
+	local length<const> = #target
 	if length < 2 then
 		return
 	end

@@ -74,7 +74,7 @@ import type {
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
-import { buildInitParticipantSlotName, programModuleExportKey, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
+import { buildInitParticipantSlotName, programModuleExportKey, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_LENGTH, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { OPCODE_NAMES } from './opcode_metadata';
 import { optimizeInstructions, removeUnreachable, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
@@ -5893,6 +5893,23 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return;
 		}
+		if (expression.operator === LuaUnaryOperator.Length) {
+			const binding = this.program.softwareFunctionTarget(STOCK_LENGTH);
+			if (binding === undefined) throw new Error('Length requires a linked BIOS software entry.');
+			const operand = this.allocTemp();
+			this.compileExpressionInto(expression.operand, operand, 1);
+			const call = this.allocTempBlock(3);
+			this.emitABC(OpCode.MOV, call + 1, operand, ValueMoveKind.Copy);
+			this.emitABC(OpCode.CALL, call, 2, 3);
+			this.code[this.code.length - 1].softwareCall = binding;
+			const plain = this.emitJumpPlaceholder(OpCode.JMPIFNOT, call + 1);
+			this.emitABC(OpCode.MOV, call + 1, operand, ValueMoveKind.Copy);
+			this.emitABC(OpCode.MOV, call + 2, operand, ValueMoveKind.Copy);
+			this.emitABC(OpCode.CALL, call, 3, 2);
+			this.patchJump(plain, this.code.length);
+			this.emitABC(OpCode.MOV, target, call, ValueMoveKind.Copy);
+			return;
+		}
 		const operandReg = this.allocTemp();
 		this.compileExpressionInto(expression.operand, operandReg, 1);
 		switch (expression.operator) {
@@ -5901,9 +5918,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			case LuaUnaryOperator.Not:
 				this.emitABC(OpCode.NOT, target, operandReg, 0);
-				return;
-			case LuaUnaryOperator.Length:
-				this.emitABC(OpCode.LEN, target, operandReg, 0);
 				return;
 			case LuaUnaryOperator.BitwiseNot:
 				this.emitABC(OpCode.BNOT, target, operandReg, 0);

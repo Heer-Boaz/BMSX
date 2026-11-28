@@ -166,6 +166,10 @@ export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',
 };
 
+export const STOCK_LENGTH: ProgramFunctionSymbol = {
+	path: 'kernel/value_length', exportPathKey: 'measure', softwareResults: 2, softwareLinkSymbol: 'measure_length',
+};
+
 export const STOCK_CONCAT: ProgramFunctionSymbol = {
 	path: 'kernel/bios_concat', exportPathKey: 'concat', softwareResults: 1, softwareLinkSymbol: 'concat_values',
 };

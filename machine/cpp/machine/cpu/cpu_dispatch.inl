@@ -181,6 +181,7 @@ DISPATCH_LABEL(GETI) {
 	DISPATCH_NEXT();
 }
 
+DISPATCH_LABEL(LEN)
 DISPATCH_LABEL(ITERN)
 DISPATCH_LABEL(SETI)
 DISPATCH_LABEL(SETT)
@@ -363,13 +364,6 @@ DISPATCH_LABEL(NOT) {
 	const int a = decoded->a;
 	const int b = decoded->b;
 	SET_REGISTER_FAST(a, valueBool(!isTruthy(REG(b))));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(LEN) {
-	PUBLISH_SCALAR_FRONTIER();
-	if (executeLength(FRAME, decoded->a, REG(decoded->b))) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 

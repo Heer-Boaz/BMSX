@@ -1120,7 +1120,7 @@ export class CPU implements MappedPageInvalidator {
 					page.tableCacheSlots[pageOffset] = -1;
 					page.operandByte[pageOffset] = 0;
 				}
-				if (op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
+				if (op === OpCode.LEN || op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
@@ -3278,7 +3278,7 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.HALT: this.haltUntilIrq(); return;
 				case OpCode.GETT:
 					this.loadTableIndex(registers.get(page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]), frame, a); return;
-				case OpCode.ITERN: case OpCode.SETT: case OpCode.SETI: case OpCode.SETFIELD:
+				case OpCode.LEN: case OpCode.ITERN: case OpCode.SETT: case OpCode.SETI: case OpCode.SETFIELD:
 					throw RESERVED_INSTRUCTION_SIGNAL;
 				case OpCode.ARGC:
 					this.setRegisterIntegerFast(frame, registers, a, frame.argumentCount);
@@ -3348,8 +3348,6 @@ export class CPU implements MappedPageInvalidator {
 						!registers.isTruthy(page.b[pageOffset]),
 					);
 					return;
-				case OpCode.LEN:
-					this.executeLength(frame, a, page.b[pageOffset]); return;
 				case OpCode.BNOT: {
 					const value = integerOperand(registers.get(page.b[pageOffset]));
 					this.setRegisterIntegerFast(frame, registers, a, ~value);

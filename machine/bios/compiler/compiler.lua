@@ -47,7 +47,6 @@ local opcode_by_comparison_operator<const> = {
 local opcode_by_unary_operator<const> = {
 	[syntax.unary_negate] = isa.op_unm,
 	[syntax.unary_not] = isa.op_not,
-	[syntax.unary_length] = isa.op_len,
 }
 
 local constant_register<const> = function(state, const_index)
@@ -1126,6 +1125,23 @@ emit_value = function(
 	end
 	if kind == syntax.unary_expression
 		and expression.constant_value == nil then
+		if expression.operator == syntax.unary_length then
+			local saved<const> = reserve_register(state)
+			local operand<const> = emit_value(state, instruction_words, expression.operand, saved, true)
+			local call<const> = reserve_register(state)
+			local arg<const> = reserve_register(state)
+			local other<const> = reserve_register(state)
+			bytecode.emit_abc(instruction_words, isa.op_mov, arg, operand, 0)
+			emit_software_call(state, instruction_words, call, startup.measure_length_pc, startup.measure_length_width, 2)
+			local plain<const> = bytecode.emit_signed_abx(instruction_words, isa.op_jmpifnot, arg, 0)
+			bytecode.emit_abc(instruction_words, isa.op_mov, arg, operand, 0)
+			bytecode.emit_abc(instruction_words, isa.op_mov, other, operand, 0)
+			bytecode.emit_abc(instruction_words, isa.op_call, call, 3, 2)
+			bytecode.patch_branch(instruction_words, plain, #instruction_words - plain)
+			bytecode.emit_abc(instruction_words, isa.op_mov, target, call, 0)
+			state.free_register = saved
+			return target
+		end
 		local operand_register<const> = emit_value(
 			state,
 			instruction_words,
