@@ -438,7 +438,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		} else if (operandBase !== undefined) {
 			const storeBase = operandBase;
 			const call = assignment!;
-			if (!windowFitsAt(storeBase, 2, call)) throw new Error('Table assignment has no encodable BIOS call window.');
 			const stringProbe = instruction.op === OpCode.SETFIELD || instruction.op === OpCode.SETT;
 			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
 			const stringMisses: Instruction[] = [];
@@ -451,47 +450,50 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of stringMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
-			const start = instructions.length;
-			// Define the link lane first so the outgoing formal prefix cannot
-			// expose an unwritten slot to an IRQ or collector.
-			instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase, 0),
-				controlInstruction(instruction, OpCode.MOV, storeBase + 1, instruction.a));
-			emitStoreKey(instructions, instruction, storeBase + 2);
-			emitPhysicalOperand(instructions, instruction, storeBase + 3, instruction.c);
-			const growth = instruction.fieldGrowthSlots ?? 0;
-			const extra = instruction.freshReceiver ? ~growth : growth;
-			instructions.push(controlInstruction(instruction, extra === 0 ? OpCode.K0 : OpCode.KSMI, storeBase + 4, extra));
-			const jump = prepareWindowCall(instructions, instruction, storeBase, call);
-			const placement = call.callee.placement;
-			const displacement = storeBase - placement;
-			// An unpublished constructor cannot call __newindex. Discard
-			// both assignment results at return, before restoring the base.
-			const kept = instruction.freshReceiver ? 0 : 2;
-			instructions.push(controlInstruction(instruction, OpCode.MOV, placement + kept, 0, ValueMoveKind.SetTopImmediate));
-			if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
-			softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: displacement,
-				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
-			if (!instruction.freshReceiver) {
-				// AsBx cannot name a high physical slot. The assignment ABI returns
-				// nil (not false) when there is no metamethod, so ABC EQ can use
-				// the existing outgoing key lane as its nil operand in that case.
-				const narrowCondition = storeBase <= MAX_ABX_REGISTER_A;
-				if (!narrowCondition) instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase + 2, 0),
-					controlInstruction(instruction, OpCode.EQ, 1, storeBase, storeBase + 2));
-				const assigned = { ...controlInstruction(instruction, narrowCondition ? OpCode.JMPIFNOT : OpCode.JMP,
-					narrowCondition ? storeBase : 0, 0), format: 'AsBx' as const, target: 0 };
-				instructions.push(assigned);
-				// R0/R1 carry the callable and the selected receiver. The original
-				// key and value are still below the borrowed window after recovery.
+			if (integerHit !== 'fallthrough' && hit !== 'fallthrough') {
+				if (!windowFitsAt(storeBase, 2, call)) throw new Error('Table assignment has no encodable BIOS call window.');
+				const start = instructions.length;
+				// Define the link lane first so the outgoing formal prefix cannot
+				// expose an unwritten slot to an IRQ or collector.
+				instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase, 0),
+					controlInstruction(instruction, OpCode.MOV, storeBase + 1, instruction.a));
 				emitStoreKey(instructions, instruction, storeBase + 2);
 				emitPhysicalOperand(instructions, instruction, storeBase + 3, instruction.c);
-				instructions.push(controlInstruction(instruction, OpCode.CALL, storeBase, 4, 1));
-				assigned.target = instructions.length;
-				instructions.push(controlInstruction(instruction, OpCode.MOV, storeBase, 0, ValueMoveKind.SetTopImmediate));
+				const growth = instruction.fieldGrowthSlots ?? 0;
+				const extra = instruction.freshReceiver ? ~growth : growth;
+				instructions.push(controlInstruction(instruction, extra === 0 ? OpCode.K0 : OpCode.KSMI, storeBase + 4, extra));
+				const jump = prepareWindowCall(instructions, instruction, storeBase, call);
+				const placement = call.callee.placement;
+				const displacement = storeBase - placement;
+				// An unpublished constructor cannot call __newindex. Discard
+				// both assignment results at return, before restoring the base.
+				const kept = instruction.freshReceiver ? 0 : 2;
+				instructions.push(controlInstruction(instruction, OpCode.MOV, placement + kept, 0, ValueMoveKind.SetTopImmediate));
+				if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
+				softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: displacement,
+					targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
+				if (!instruction.freshReceiver) {
+					// AsBx cannot name a high physical slot. The assignment ABI returns
+					// nil (not false) when there is no metamethod, so ABC EQ can use
+					// the existing outgoing key lane as its nil operand in that case.
+					const narrowCondition = storeBase <= MAX_ABX_REGISTER_A;
+					if (!narrowCondition) instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase + 2, 0),
+						controlInstruction(instruction, OpCode.EQ, 1, storeBase, storeBase + 2));
+					const assigned = { ...controlInstruction(instruction, narrowCondition ? OpCode.JMPIFNOT : OpCode.JMP,
+						narrowCondition ? storeBase : 0, 0), format: 'AsBx' as const, target: 0 };
+					instructions.push(assigned);
+					// R0/R1 carry the callable and the selected receiver. The original
+					// key and value are still below the borrowed window after recovery.
+					emitStoreKey(instructions, instruction, storeBase + 2);
+					emitPhysicalOperand(instructions, instruction, storeBase + 3, instruction.c);
+					instructions.push(controlInstruction(instruction, OpCode.CALL, storeBase, 4, 1));
+					assigned.target = instructions.length;
+					instructions.push(controlInstruction(instruction, OpCode.MOV, storeBase, 0, ValueMoveKind.SetTopImmediate));
+				}
+				if (hit !== undefined) hit.target = instructions.length;
+				if (integerHit) integerHit.target = instructions.length;
+				maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 5);
 			}
-			if (hit !== undefined) hit.target = instructions.length;
-			if (integerHit) integerHit.target = instructions.length;
-			maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 5);
 		} else if (entry !== undefined && tailTargetLoads?.has(i)) {
 			// Argument evaluation can raise Top through this outgoing lane.
 			// Define it without materializing the now-unused function address.

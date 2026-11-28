@@ -170,7 +170,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
 	const sparseLine = lines.findIndex(line => line.startsWith('local holes =')) + 1;
-	let sparseFrontierReads = 0;
+	let sparseFrontierReads = 0, sparseTagRegister = -1;
 	const listLookups = new Map<number, number>();
 	let listReads = 0, listCapacities = 0;
 	const fieldLine = lines.findIndex(line => line.includes('return {a=3, b=false')) + 1;
@@ -192,6 +192,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		active = observations.get(line!);
 		if (line === sparseLine && optLevel === 3) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			if (row.op === OpCode.MOV && row.c === ValueMoveKind.Tag) sparseTagRegister = row.a;
+			if (row.op === OpCode.LE) assert.notEqual(row.b, sparseTagRegister, 'scalar list elements need no runtime reference classification');
 			if (row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.LengthHint >>> 2)) ++sparseFrontierReads;
 		}
 		if (line === listLine) {

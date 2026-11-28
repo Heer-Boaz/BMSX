@@ -14,7 +14,7 @@ export type TableStoreConstant = (value: number | string) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | 'fallthrough' | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
@@ -61,7 +61,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
-	if (rhs === undefined || typeof rhs === 'string') {
+	if (!origin.scalarLiteralList && (rhs === undefined || typeof rhs === 'string')) {
 		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
 		if (scalar) {
 			emit(OpCode.LE, 1, kind, float);
@@ -150,6 +150,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	} else if (rhs === null) emitFrontier(key, index);
 	else emitFrontier(index, key);
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
+	if (miss.length === 0) return 'fallthrough';
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
 	for (const branch of miss) branch.target = instructions.length;
