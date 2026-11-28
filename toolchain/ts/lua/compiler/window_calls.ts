@@ -1,5 +1,5 @@
 import { COP0_CURRENT, COP0_EVENT_CYCLES, COP0_RAM_END, COP0_STATUS } from '../../../../machine/ts/spec/blua32/cop0';
-import { MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_EXT_REGISTER_A, RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import {
 	OpCode, OPCODE_RK_OPERANDS, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
@@ -444,9 +444,9 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				: instruction.b < 0 ? body.constants[-1 - instruction.b] : undefined;
 			// Canonicalize only the inline probe. emitStoreKey below must
 			// still deliver the original Float to a selected __newindex.
-			const intKey = key && typeof key === 'object' && key.kind === 'float' ? numberConstantInteger(key) : null;
+			const intKey = key && typeof key === 'object' && key.kind !== 'builtin' ? numberConstantInteger(key) : null;
 			const arrayKey = instruction.op === OpCode.SETI ? instruction.b
-				: intKey !== null && intKey > 0 && intKey <= MAX_EXT_REGISTER_BC ? intKey : undefined;
+				: intKey !== null && intKey > 0 ? intKey : undefined;
 			const hashProbe = arrayKey === undefined;
 			const hashMisses: Instruction[] = [];
 			const hit = hashProbe

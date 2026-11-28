@@ -154,6 +154,10 @@ local seen = 0
 local pair_method = {__newindex = function(t, k, v) seen = blua32.tag(k) end}
 local pair_meta<const>: *word = blua32.payload(pair) + ${StockTableField.Metatable}
 *pair_meta = blua32.payload(pair_method)
+pair[32768] = 12 -- LARGE-INDEX
+if seen ~= blua32.tag(32768) then return false end
+pair[32769.0] = 12 -- LARGE-INDEX
+if seen ~= blua32.tag(32769.0) then return false end
 pair[3.0] = 12
 if seen ~= blua32.tag(3.0) or pair[2] ~= 12 then return false end
 literals[false] = 11 -- SCALAR-HASH
@@ -185,6 +189,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
 	const scalarHashLines = new Set(lines.flatMap((line, i) => line.endsWith('-- SCALAR-HASH') ? [i + 1] : []));
+	const largeLines = new Set(lines.flatMap((line, i) => line.endsWith('-- LARGE-INDEX') ? [i + 1] : []));
+	const largeProbes = new Set<number>();
 	const scalarHashStores = new Set<number>();
 	let scalarHashLine = 0;
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
@@ -210,6 +216,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		scalarHashLine = line!;
+		if (largeLines.has(scalarHashLine)) {
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			if (row.op === OpCode.LOAD_MEM_D && row.disp === StockTableField.ArrayCapacity >>> 2) largeProbes.add(scalarHashLine);
+		}
 
 		if (scalarHashLines.has(scalarHashLine) && [OpCode.STORE_MEM, OpCode.STORE_MEM_D].includes(decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op))
 			scalarHashStores.add(scalarHashLine);
@@ -275,6 +285,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	}
 	assert.equal(result, RunResult.Halted);
 	const values = runtime.readCompletionValues();
+	assert.deepEqual(largeProbes, largeLines);
 	assert.deepEqual(scalarHashStores, scalarHashLines);
 	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
