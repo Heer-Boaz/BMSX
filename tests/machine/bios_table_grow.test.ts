@@ -204,8 +204,8 @@ for (const opt of [0, 3] as const) {
 		f.heap.setCollectionTarget(f.heap.capacity());
 		pressure(f, TableRecords.hashStorageBytes(2));
 		const white = f.gc.white(), backing = f.tables.hashAddress(receiver);
-		const reference = f.cloneNativeReference();
-		nativeHeapReference(reference).gc.tables.set(receiver, key, value);
+		const reference = nativeHeapReference(f.cloneNativeReference());
+		reference.gc.tables.set(receiver, key, value);
 
 		// Nothing puts these three Table values in a register/bank/parked
 		// head for the collector. They live only in the typed operand tuple.
@@ -223,9 +223,9 @@ for (const opt of [0, 3] as const) {
 		assert.equal(f.tables.get(receiver, oldKey), valueNil());
 		assert.equal(f.tables.get(receiver, key), value);
 		assert.equal(f.tables.hashAddress(receiver), backing, 'General takes the old home, before any replan');
-		assert.equal(f.tables.hashAddress(receiver), reference.tables.hashAddress(receiver));
-		assert.equal(f.arena.occupiedBytes(), nativeHeapReference(reference).heapAllocator.occupiedBytes());
-		assert.equal(f.heap.usedBytes(), nativeHeapReference(reference).luaHeap.usedBytes());
+		assert.equal(f.tables.hashAddress(receiver), reference.gc.tables.hashAddress(receiver));
+		assert.equal(f.arena.occupiedBytes(), reference.heapAllocator.occupiedBytes());
+		assert.equal(f.heap.usedBytes(), reference.luaHeap.usedBytes());
 		const expected = captureCpuCheckpoint(f.cpu).memory.ram;
 		restoreCpuCheckpoint(f.cpu, checkpoint);
 		f.finish();
@@ -243,20 +243,20 @@ for (const opt of [0, 3] as const) {
 		f.heap.setCollectionTarget(f.heap.capacity());
 		pressure(f, TableRecords.hashStorageBytes(2));
 		assert.equal(f.arena.allocate(TableRecords.hashStorageBytes(2), true), 0);
-		const reference = f.cloneNativeReference();
+		const reference = nativeHeapReference(f.cloneNativeReference());
 		// The native General String store passes the preference to the
 		// original allocation loop, then never restores it after recovery.
-		nativeHeapReference(reference).gc.tables.storeStringKey(receiver, valuePayload(key), ValueTag.Integer, 61, -2, 9);
+		reference.gc.tables.storeStringKey(receiver, valuePayload(key), ValueTag.Integer, 61, -2, 9);
 
 		f.begin(receiver, key, valueInteger(61), 0, 9, 1);
 		f.finish();
 		assert.equal(f.gc.tableRecordAddress(garbage), 0);
 		assert.notEqual(f.tables.hashAddress(receiver), old);
-		assert.equal(f.tables.hashAddress(receiver), reference.tables.hashAddress(receiver));
+		assert.equal(f.tables.hashAddress(receiver), reference.gc.tables.hashAddress(receiver));
 		assert.equal(f.tables.hashSize(receiver), 2, 'the previously refused extra=9 is not restored');
 		assert.equal(f.tables.get(receiver, keep), valueInteger(5));
 		assert.equal(f.tables.get(receiver, key), valueInteger(61));
-		assert.equal(f.arena.occupiedBytes(), nativeHeapReference(reference).heapAllocator.occupiedBytes());
+		assert.equal(f.arena.occupiedBytes(), reference.heapAllocator.occupiedBytes());
 	});
 
 	test(`terminal Scheduled BIOS refusal leaves the original Table unchanged at O${opt}`, () => {
