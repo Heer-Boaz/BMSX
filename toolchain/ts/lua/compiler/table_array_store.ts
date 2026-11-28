@@ -57,8 +57,13 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		reject(OpCode.EQ, 0, word, table);
 	}
 	const value = origin.c >= 0 ? origin.c : word;
-	if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
-	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+	if (rhs === null) {
+		// Nil has zero in both RAM lanes. One integer zero supplies both stores.
+		emit(OpCode.K0, kind, 0);
+	} else {
+		if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
+		emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+	}
 	// The constructor zeroed both planes. This list cursor visits each slot
 	// exactly once, so a literal nil already has its final representation.
 	const hole = origin.literalKeyLane === 'sequence' ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
@@ -96,11 +101,12 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		live.target = instructions.length;
 	}
 	// A literal Integer is already the raw word consumed by STORE_MEM.
-	if (!(rhs && typeof rhs === 'object' && rhs.kind === 'integer')) emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
+	const payload = rhs === null ? kind : word;
+	if (rhs !== null && !(rhs && typeof rhs === 'object' && rhs.kind === 'integer')) emit(OpCode.MOV, word, value, ValueMoveKind.Payload);
 	if (!dynamic && slot !== 0 && !displaced) emit(OpCode.ADD, payloadAddress, payloadAddress, fixedByteIndex);
 	if (displaced) {
-		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, payloadAddress, MemoryAccessKind.Word), disp: slot });
-	} else emit(OpCode.STORE_MEM, word, payloadAddress, MemoryAccessKind.Word);
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, payload, payloadAddress, MemoryAccessKind.Word), disp: slot });
+	} else emit(OpCode.STORE_MEM, payload, payloadAddress, MemoryAccessKind.Word);
 	if (!origin.freshReceiver) emit(OpCode.EQ, 0, hint, kind);
 	emit(OpCode.STORE_MEM, kind, tags, MemoryAccessKind.U8);
 	// As in the BIOS, publish the length frontier after the value lanes.

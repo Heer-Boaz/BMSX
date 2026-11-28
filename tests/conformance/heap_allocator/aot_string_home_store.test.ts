@@ -263,6 +263,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	let fieldReads = 0, fieldTagTests = 0;
 	const eraseLine = lines.findIndex(line => line.endsWith('-- DYNAMIC-ERASE')) + 1;
 	let dynamicEraseStores = 0;
+	const nilArrayLine = lines.indexOf('array[i] = nil') + 1;
+	const nilStoreSources: number[] = [];
 	const arrayTagSources = new Set<number>();
 	const arrayPayloadSources: number[] = [], fixedArrayPayloadSources: number[] = [];
 	let active: ReturnType<typeof observations.get>;
@@ -286,6 +288,10 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		if (scalarHashLines.has(scalarHashLine) && [OpCode.STORE_MEM, OpCode.STORE_MEM_D].includes(decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc).op))
 			scalarHashStores.add(scalarHashLine);
 		active = observations.get(line!);
+		if (line === nilArrayLine) {
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			if (row.op === OpCode.STORE_MEM) nilStoreSources.push(row.a);
+		}
 		if (line === sparseLine && optLevel === 3) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.U8) ++sparseTagWrites;
@@ -348,6 +354,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(result, RunResult.Halted);
 	const values = runtime.readCompletionValues();
 	assert.deepEqual(largeProbes, largeLines);
+	assert.equal(nilStoreSources.length, 2);
+	assert.equal(nilStoreSources[0], nilStoreSources[1], 'literal nil clears payload and tag from the same zero register');
 	assert.deepEqual(scalarHashStores, scalarHashLines);
 	assert.equal(edgeCalls, 1, 'a mutable reference written into a black table takes the firmware barrier path');
 	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
