@@ -80,7 +80,8 @@ void NativeBlockLink::disconnect() {
 void NativeBlock::linkFrom(const NativeBlockExitSite& source) {
 	auto& link = source.link;
 	link.disconnect();
-	sljit_set_jump_addr(link.patchAddress, reinterpret_cast<sljit_uw>(m_body), link.executableOffset);
+	const auto entry = link.admittedSlots >= m_requiredSlots ? m_windowAdmittedBody : m_body;
+	sljit_set_jump_addr(link.patchAddress, reinterpret_cast<sljit_uw>(entry), link.executableOffset);
 	link.target = this;
 	link.next = m_incoming;
 	if (m_incoming) m_incoming->previous = &link;

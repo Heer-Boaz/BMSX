@@ -17,6 +17,7 @@ void NativeLowering::beginBlock(size_t index) {
 	auto& entry = m_workspace.entries[index];
 	entry.planned = true;
 	const auto& ir = m_ir[index];
+	m_admittedSlots = ir.requiredSlots;
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
 	if (!ir.ownFieldAddresses.empty())
 		assignFieldAddressSpills(ir.ownFieldAddresses);
@@ -39,6 +40,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS | SLJIT_32, SLJIT_MEM1(NativeBlockAbi::state),
 			offsetof(NativeBlockRunState, windowWidth), SLJIT_R2, 0), replay, m_cache.state());
 	}
+	entry.windowAdmitted = ir.requiredSlots != 0 ? sljit_emit_label(m_compiler) : entry.guarded;
 	if (ir.requiredCaptures != 0) {
 		auto* c = m_compiler;
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, closure));
@@ -206,6 +208,9 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	auto* jump = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
 	auto* coldEntry = sljit_emit_label(m_compiler);
 	sljit_set_label(jump, coldEntry);
+	// A pure Continue link keeps the activation. A basis change invalidates
+	// its slot proof; the destination still checks every other entry condition.
+	exit.link.admittedSlots = m_admittedSlots;
 	m_workspace.external.push_back({jump, coldEntry, &exit.link});
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
 	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().leaveSegment));

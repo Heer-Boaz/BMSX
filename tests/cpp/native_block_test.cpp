@@ -184,6 +184,17 @@ void entryAdmitsOnlyReachableSlots() {
 		require(bank.get(1) == (linked ? valueInteger(1) : valueNil()) && bank.get(7) == valueFloatBits(0x7fc00019u),
 			"window admission preserves the source region's paid writes and the original operand");
 	}
+	// This predecessor admits a wider slot than the destination needs.
+	// The link may reuse that proof, but must still test the remaining grant.
+	decoded[0].a = 9;
+	auto admitted = test::compileNative(rows.first(2), memory, cpu.stringPool());
+	blocks[0]->linkFrom(admitted->terminal);
+	ValueSlots admittedBank(10);
+	NativeBlockRunState shortGrant{.remainingCycles = admitted->terminal.cycles + 1};
+	const auto* stopped = admitted->run(admittedBank.view(), shortGrant);
+	require(stopped->exit == NativeBlockExit::ScalarBoundary && stopped->nextPc == firstPc
+		&& shortGrant.remainingCycles == 1 && admittedBank.get(9) == valueInteger(1)
+		&& admittedBank.get(0) == valueNil(), "a linked slot proof never admits an underfunded successor");
 	ValueSlots wideBank(16);
 	NativeBlockRunState wideState{.remainingCycles = 32};
 	require(blocks[2]->run(wideBank.view(), wideState) == &blocks[2]->terminal && wideBank.get(15) == valueInteger(1)

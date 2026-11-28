@@ -135,6 +135,7 @@ private:
 	struct Entry {
 		State registers{};
 		sljit_label* guarded = nullptr;
+		sljit_label* windowAdmitted = nullptr;
 		sljit_label* proven = nullptr;
 		bool planned = false, fallthrough = false;
 	};
@@ -195,6 +196,7 @@ private:
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
 	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_fieldAddressSpills;
 	size_t m_current = 0, m_instruction = 0;
+	u32 m_admittedSlots = 0;
 	bool m_terminal = false;
 };
 

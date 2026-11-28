@@ -42,6 +42,7 @@ struct NativeBlockLink {
 	std::uintptr_t patchAddress = 0;
 	std::uintptr_t coldEntry = 0;
 	std::intptr_t executableOffset = 0;
+	u32 admittedSlots = 0;
 	NativeBlock* target = nullptr;
 	NativeBlockLink* previous = nullptr;
 	NativeBlockLink* next = nullptr;
@@ -198,6 +199,8 @@ private:
 	void execute(NativeCpuRunState& state) const;
 	NativeBlock() = default;
 	void* m_body = nullptr;
+	void* m_windowAdmittedBody = nullptr;
+	u32 m_requiredSlots = 0;
 	const NativeBlockGate* m_gate = nullptr;
 	NativeBlockLink* m_incoming = nullptr;
 };

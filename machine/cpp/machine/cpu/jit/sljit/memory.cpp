@@ -27,18 +27,18 @@ void NativeLowering::emitRamWordWriteWatch(NativeBlockExitSite& slow, sljit_s32 
 	sljit_emit_op1(c, SLJIT_MOV_U32, bits, 0, SLJIT_MEM1(bits), reinterpret_cast<sljit_sw>(m_bindings.ramWriteGroups));
 	auto* clear = codeWords ? sljit_emit_cmp(c, SLJIT_EQUAL, bits, 0, SLJIT_IMM, 0) : nullptr;
 	if (history != 0u) {
-		sljit_emit_op2(c, SLJIT_AND32, group, 0, bits, 0, SLJIT_IMM, history);
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, group, 0, SLJIT_IMM, 0), slow, m_cache.state());
+		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, bits, 0, SLJIT_IMM, history);
+		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), slow, m_cache.state());
 	}
 	if (!codeWords) return;
-	// Retire decoded words only if the write overlaps their exact mask.
+	// The same exact mask covers decoded code and observed private RAM words.
 	sljit_emit_op2(c, SLJIT_LSHR32, group, 0, address, addressArg, SLJIT_IMM, MAPPED_WATCH_GROUP_BYTE_SHIFT - 2u);
 	sljit_emit_op2(c, SLJIT_AND32, group, 0, group, 0, SLJIT_IMM, -4);
-	sljit_emit_op1(c, SLJIT_MOV32, bits, 0, SLJIT_MEM1(group), reinterpret_cast<sljit_sw>(m_bindings.ramCodeWatchWords));
+	sljit_emit_op1(c, SLJIT_MOV32, bits, 0, SLJIT_MEM1(group), reinterpret_cast<sljit_sw>(m_bindings.ramWatchWords));
 	sljit_emit_op2(c, SLJIT_LSHR32, group, 0, address, addressArg, SLJIT_IMM, 2);
 	sljit_emit_op2(c, SLJIT_MLSHR32, bits, 0, bits, 0, group, 0);
-	sljit_emit_op2(c, SLJIT_AND32, bits, 0, bits, 0, SLJIT_IMM, *codeWords);
-	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, bits, 0, SLJIT_IMM, 0), slow, m_cache.state());
+	sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, bits, 0, SLJIT_IMM, *codeWords);
+	fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), slow, m_cache.state());
 	sljit_set_label(clear, sljit_emit_label(c));
 }
 
@@ -215,8 +215,8 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 			access.displacement);
 	const auto alignment = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)];
 	if (alignment) {
-		sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R0, 0, SLJIT_IMM, alignment);
-		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0), slow, m_cache.state());
+		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0, SLJIT_IMM, alignment);
+		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), slow, m_cache.state());
 	}
 	if (width == 0) return; // Zero-count stores still require an aligned address.
 	if (width > m_bindings.ramBytes) {

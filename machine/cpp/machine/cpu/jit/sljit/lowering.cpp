@@ -223,6 +223,7 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 		return;
 	}
 	if (move.kind == ValueMoveKind::SetBase || move.kind == ValueMoveKind::AddBase) {
+		m_admittedSlots = 0;
 		const bool relative = move.kind == ValueMoveKind::AddBase;
 		const int displacement = static_cast<i16>(move.b);
 		emitTop(move.prefixTop);
@@ -396,6 +397,8 @@ void* NativeLowering::finish(size_t& codeBytes) {
 		throw std::bad_alloc();
 	codeBytes = sljit_get_generated_code_size(m_compiler);
 	for (size_t index = 0; index < m_blocks.size(); ++index) {
+		m_blocks[index]->m_requiredSlots = m_ir[index].requiredSlots;
+		m_blocks[index]->m_windowAdmittedBody = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].windowAdmitted));
 		m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
 	}
 	for (const auto& branch : m_workspace.external) {
