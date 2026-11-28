@@ -148,3 +148,17 @@ return calls,t.name
 test('a loaded field store deletes the mapping and honors __newindex on the next write', () => {
 	assert.deepEqual(materializeCpuCompletionValues(rom.run(retained)), [valueInteger(1), valueInteger(19)]);
 });
+
+const mixedKeys = rom.add(`
+local write = assert(load('return function(t,k,v) t[k]=v end'))()
+local t = {3, edge=7}
+write(t,1.0,11)
+write(t,false,22)
+write(t,'edge',false)
+write(t,'edge',nil)
+return t[1],t[false],t.edge,#t
+`);
+
+test('one loaded store preserves integral Float aliases, Boolean keys, and dynamic String deletion', () => {
+	assert.deepEqual(materializeCpuCompletionValues(rom.run(mixedKeys)), [valueInteger(11), valueInteger(22), valueNil(), valueInteger(1)]);
+});

@@ -1275,16 +1275,17 @@ local emit_assignment<const> = function(
 	-- The receiver and key are evaluated before the RHS. Keep the sampled
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
-	local hit = nil
+	local array_hit, field_hit
 	local rhs<const> = statement.value
 	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
-	if call + 5 <= isa.max_wide_operand and target.kind == syntax.index_expression
-		and (target.key_value == nil or target.immediate_index ~= nil) then
-		if call + 6 > state.max_stack then state.max_stack = call + 6 end
-		hit = store_hits.array(instruction_words, receiver, key, value, call, target.immediate_index ~= nil, scalar)
-	elseif call + 6 <= isa.max_wide_operand and blua32.tag(target.key_value) == types.string_tag and rhs.kind ~= syntax.nil_literal_expression then
-		if call + 7 > state.max_stack then state.max_stack = call + 7 end
-		hit = store_hits.field(instruction_words, receiver, key, value, call, scalar)
+	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
+	local array_path<const> = call + 5 <= isa.max_wide_operand and (dynamic or target.immediate_index ~= nil)
+	local field_path<const> = call + 6 <= isa.max_wide_operand and rhs.kind ~= syntax.nil_literal_expression
+		and (dynamic or blua32.tag(target.key_value) == types.string_tag)
+	if array_path or field_path then
+		local end_slot<const> = call + (field_path and 7 or 6)
+		if end_slot > state.max_stack then state.max_stack = end_slot end
+		array_hit, field_hit = store_hits(instruction_words, receiver, key, value, call, array_path, field_path, dynamic, scalar)
 	end
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.
@@ -1293,7 +1294,8 @@ local emit_assignment<const> = function(
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 2, key, 0)
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 3, value, 0)
 	emit_table_store(state, instruction_words, call, key, value)
-	if hit ~= nil then bytecode.patch_branch(instruction_words, hit, #instruction_words - hit) end
+	if array_hit ~= nil then bytecode.patch_branch(instruction_words, array_hit, #instruction_words - array_hit) end
+	if field_hit ~= nil then bytecode.patch_branch(instruction_words, field_hit, #instruction_words - field_hit) end
 	bytecode.emit_abc(instruction_words, isa.op_mov, temporary_base, 0, isa.move_set_top_immediate)
 	state.free_register = temporary_base
 end

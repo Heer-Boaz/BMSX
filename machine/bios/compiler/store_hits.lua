@@ -29,21 +29,9 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 	branch_if(code, misses, isa.op_eq, 0, tmp, index)
 end
 
-local array<const> = function(code, receiver, key, value, scratch, fixed_index, scalar_value)
+local array<const> = function(code, misses, key, value, scratch)
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
-	local misses<const> = {}
-	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_tag)
-	bytecode.emit_integer(code, tmp, types.table_tag)
-	branch_if(code, misses, isa.op_eq, 0, record, tmp)
-	if not fixed_index then
-		bytecode.emit_abc(code, isa.op_mov, index, key, isa.move_tag)
-		bytecode.emit_integer(code, tmp, types.integer_tag)
-		branch_if(code, misses, isa.op_eq, 0, index, tmp)
-		bytecode.emit_integer(code, tmp, 0)
-		branch_if(code, misses, isa.op_le, 1, key, tmp)
-	end
-	emit_receiver(code, misses, receiver, value, record, kind, tmp, index, scalar_value)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, record, offsetof(table_creation_header.array_capacity))
 	branch_if(code, misses, isa.op_lt, 1, capacity, key)
 	bytecode.emit_integer(code, tmp, 1)
@@ -71,21 +59,14 @@ local array<const> = function(code, receiver, key, value, scratch, fixed_index, 
 	bytecode.emit_abc(code, isa.op_eq, 1, tmp, key)
 	bytecode.emit_displaced_word(code, isa.op_store_mem_d, index, record, offsetof(table_creation_header.length))
 	bytecode.patch_branch(code, finish, #code - finish)
-	local hit<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
-	return hit
+	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
 -- A complete String identity match at its home slot needs no chain walk.
 -- A retained key is not sufficient: the value tag must be live.
-local field<const> = function(code, receiver, key, value, scratch, scalar_value)
+local field<const> = function(code, misses, key, value, scratch, scalar_value)
 	local words<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
-	local misses<const> = {}
-	bytecode.emit_abc(code, isa.op_mov, words, receiver, isa.move_tag)
-	bytecode.emit_integer(code, tmp, types.table_tag)
-	branch_if(code, misses, isa.op_eq, 0, words, tmp)
-	emit_receiver(code, misses, receiver, value, words, kind, tmp, home, scalar_value)
 	if not scalar_value then branch_if(code, misses, isa.op_eq, 1, kind, home) end -- home holds zero
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
 	branch_if(code, misses, isa.op_eq, 1, capacity, home)
@@ -122,8 +103,39 @@ local field<const> = function(code, receiver, key, value, scratch, scalar_value)
 	bytecode.emit_abc(code, isa.op_store_mem, key_word, words, isa.memory_word)
 	bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind)
 	bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
-	local hit<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
-	return hit
+	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
-return { array = array, field = field }
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value)
+	local misses<const> = {}
+	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
+	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_tag)
+	bytecode.emit_integer(code, tmp, types.table_tag)
+	branch_if(code, misses, isa.op_eq, 0, record, tmp)
+	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value)
+	local array_hit, field_hit, non_integer
+	if array_path then
+		if dynamic_key then
+			local tag<const> = scratch + 3
+			bytecode.emit_abc(code, isa.op_mov, tag, key, isa.move_tag)
+			bytecode.emit_integer(code, tmp, types.integer_tag)
+			if field_path then
+				bytecode.emit_abc(code, isa.op_eq, 0, tag, tmp)
+				non_integer = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			else
+				branch_if(code, misses, isa.op_eq, 0, tag, tmp)
+			end
+			branch_if(code, misses, isa.op_le, 1, key, zero)
+		end
+		array_hit = array(code, misses, key, value, scratch)
+	end
+	if field_path then
+		if non_integer ~= nil then
+			bytecode.patch_branch(code, non_integer, #code - non_integer)
+			bytecode.emit_integer(code, tmp, types.string_tag)
+			branch_if(code, misses, isa.op_eq, 0, scratch + 3, tmp)
+		end
+		field_hit = field(code, misses, key, value, scratch, scalar_value)
+	end
+	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
+	return array_hit, field_hit
+end

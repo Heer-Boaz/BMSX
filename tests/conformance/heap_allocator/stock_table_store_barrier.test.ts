@@ -56,6 +56,9 @@ local subject, value = store_subject, store_reference
 if *command == 1 or *command == 4 then
 	subject[1] = value
 	return subject[1], #subject
+elseif *command >= 9 then
+	loaded(subject, 'edge', value)
+	return subject.edge, #subject
 elseif *command >= 7 then
 	field(subject, value)
 	return subject.edge, #subject
@@ -115,7 +118,8 @@ test('stock table stores leave marked reference writes and displaced-node collis
 	for (const [label, mode, statement] of [['array reference', 1, 'subject[1] = value'], ['hash reference', 2, 'subject.edge = value'],
 		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4],
 		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6],
-		['load: field reference hit', 7], ['load: field reference barrier', 8]] as const) await t.test(label, () => {
+		['load: field reference hit', 7], ['load: field reference barrier', 8],
+		['load: dynamic String hit', 9], ['load: dynamic String barrier', 10]] as const) await t.test(label, () => {
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;
@@ -144,7 +148,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const color = (record: number) => memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;
 		memory.writeRamRecordByte(control + CollectorField.Phase, (memory.readRamRecordByte(control + CollectorField.Phase) & ~7) | markAgain);
 		recolor(reference, memory.readRamRecordByte(control + CollectorField.White) & 1);
-		recolor(receiver, mode === 4 || mode === 5 || mode === 7 ? 0 : 3);
+		recolor(receiver, mode === 4 || mode === 5 || mode === 7 || mode === 9 ? 0 : 3);
 		memory.writeRamRecordWord(control + CollectorField.TraceHead, 0);
 		memory.writeRamRecordWord(control + CollectorField.ChangedHead, 0);
 		memory.writeRamRecordPair(control + CollectorField.TraceRecord, mode === 3 ? receiver : 0, mode === 3 ? 2 : 0);
@@ -163,17 +167,18 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			const state = join(directory, `reference-${mode}.state`), trace = join(directory, `reference-${mode}.trace`);
 			writeFileSync(state, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 			const white = color(reference);
+			const needsBarrier = color(receiver) === GC_COLOR_MASK;
 			let calls = 0;
 			for (let i = 0; i < 4096 && tables.get(receiver, key) !== valueTable(reference); ++i) {
 				if (cpu.readFramePc(cpu.getFrameDepth() - 1) === assign.codeAddress) ++calls;
 				assert.equal(grant(1), RunResult.Yielded);
 				assert.equal(cpu.fixedInterruptActive(), false);
 			}
-			assert.equal(calls, mode === 6 || mode === 8 ? 1 : 0, 'only the black receiver needs the firmware barrier');
+			assert.equal(calls, needsBarrier ? 1 : 0, 'only the black receiver needs the firmware barrier');
 			assert.equal(tables.get(receiver, key), valueTable(reference));
-			assert.equal(color(reference), mode === 6 || mode === 8 ? 2 : white);
+			assert.equal(color(reference), needsBarrier ? 2 : white);
 			const traceHead = control + CollectorField.TraceHead;
-			const head = mode === 6 || mode === 8 ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
+			const head = needsBarrier ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
 			assert.equal(memory.readRamRecordWord(traceHead), head);
 			commands.push(`H ${traceHead} ${traceHead + 4}`); rows.push(String(hashBytes(memory.ramData(), traceHead, 4)));
 			assert.equal(grant(4096), RunResult.Halted);
