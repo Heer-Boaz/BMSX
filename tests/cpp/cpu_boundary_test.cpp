@@ -160,6 +160,7 @@ void nativeCodeWarmsWithinOneCpuSlice() {
 		}
 		CpuMachine machine(image);
 		if (calls) {
+			test::reserveReferenceThreadFrame(test::GcHeap(machine.cpu), *machine.cpu.activeThread(), image.functions[0].maxStack);
 			const auto closure = test::seedTestRomClosure(machine.cpu, machine.rom.functionAddresses[1]);
 			machine.cpu.activeThread()->currentFrame->registers.set(4, bmsx::valueClosure(closure));
 		}
@@ -289,6 +290,7 @@ void nativeHaltCommitsItsThreadAndFrameLatch() {
 		image.irqFunctionIndex = image.exceptionFunctionIndex = 1;
 		CpuMachine machine(image);
 		auto& cpu = machine.cpu;
+		test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), cpu.activeThread()->stackTop() + image.functions[2].maxStack);
 		const u32 entry = machine.rom.textAddress;
 		const u32 startPc = entry + (standalone ? 2u : 0u) * INSTRUCTION_BYTES;
 		for (int warmup = 0; warmup < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++warmup) {
@@ -603,8 +605,9 @@ void compactAndPaddedRomFunctionRecordsAgree() {
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
-		test::seedManagedFixture(cpu, addresses);
+		test::seedManagedFixture(cpu, addresses, rom, image);
 		if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
+		test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), 2u);
 		const u32 record = rom.functionAddresses[1];
 		{
 			const auto closure = test::seedTestRomClosure(cpu, record);
