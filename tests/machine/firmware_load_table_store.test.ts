@@ -42,8 +42,8 @@ test('load emits ordinary firmware table stores for constructor fields and assig
 		instructions.push(insn);
 		pc = insn.pc + INSTRUCTION_BYTES;
 	}
-	assert.ok(!instructions.some(({ op }) => op === OpCode.BAND),
-		'a literal numeric RHS cannot create a GC edge; no receiver-color mask in this chunk');
+	assert.ok(!instructions.some(({ op, disp }) => op === OpCode.LOAD_MEM_D && disp === 0),
+		'a literal numeric RHS cannot create a GC edge; no receiver-color load in this chunk');
 	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 2,
 		'only the two non-prefix constructor fields supply the no-metatable assignment hint');
 	assert.equal(instructions.filter(({ op, b, c }) => op === OpCode.CALL && b === encodeFixedValueCount(3) && c === encodeFixedValueCount(0)).length, 2, 'only assignments can invoke __newindex');
@@ -128,4 +128,23 @@ return chunk()
 test('a captured destination still names its old table throughout loaded constructor field evaluation', () => {
 	const cpu = rom.run(publication);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true), valueBool(false)]);
+});
+
+const retained = rom.add(`
+local write = assert(load('return function(t,v) t.name=v end'))()
+local t = {name=12}
+write(t,nil)
+local calls = 0
+setmetatable(t, {__newindex=function(receiver,key,value)
+  assert(receiver == t and key == 'name' and value == false)
+  calls = calls + 1
+end})
+write(t,false)
+setmetatable(t,nil)
+write(t,19)
+return calls,t.name
+`);
+
+test('a loaded field store deletes the mapping and honors __newindex on the next write', () => {
+	assert.deepEqual(materializeCpuCompletionValues(rom.run(retained)), [valueInteger(1), valueInteger(19)]);
 });

@@ -1187,7 +1187,7 @@ emit_value_register = function(state, instruction_words, expression)
 	return emit_value(state, instruction_words, expression, target, true)
 end
 
-local emit_array_store<const> = require('compiler/array_store')
+local store_hits<const> = require('compiler/store_hits')
 
 local emit_assignment<const> = function(
 	state,
@@ -1276,12 +1276,15 @@ local emit_assignment<const> = function(
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
 	local hit = nil
+	local rhs<const> = statement.value
+	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
 	if call + 5 <= isa.max_wide_operand and target.kind == syntax.index_expression
 		and (target.key_value == nil or target.immediate_index ~= nil) then
 		if call + 6 > state.max_stack then state.max_stack = call + 6 end
-		local rhs<const> = statement.value
-		local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
-		hit = emit_array_store(instruction_words, receiver, key, value, call, target.immediate_index ~= nil, scalar)
+		hit = store_hits.array(instruction_words, receiver, key, value, call, target.immediate_index ~= nil, scalar)
+	elseif call + 6 <= isa.max_wide_operand and blua32.tag(target.key_value) == types.string_tag and rhs.kind ~= syntax.nil_literal_expression then
+		if call + 7 > state.max_stack then state.max_stack = call + 7 end
+		hit = store_hits.field(instruction_words, receiver, key, value, call, scalar)
 	end
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.

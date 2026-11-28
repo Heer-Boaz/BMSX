@@ -37,7 +37,7 @@ const SYSTEM_MODULE_FILES = [
 	['string/pattern', 'machine/bios/string/pattern.lua'],
 	['compiler/api', 'machine/bios/compiler/api.lua'],
 	['compiler/arena', 'machine/bios/compiler/arena.lua'],
-	['compiler/array_store', 'machine/bios/compiler/array_store.lua'],
+	['compiler/store_hits', 'machine/bios/compiler/store_hits.lua'],
 	['compiler/bytecode', 'machine/bios/compiler/bytecode.lua'],
 	['compiler/compiler', 'machine/bios/compiler/compiler.lua'],
 	['compiler/lexer', 'machine/bios/compiler/lexer.lua'],

@@ -49,12 +49,16 @@ erase_subject = {41, 42}
 displacement_subject = { [${anchor}] = 11, [${displaced}] = 22, [${incoming}] = nil }
 store_key = ${incoming}
 local loaded = assert(load('return function(t,k,v) t[k]=v end'))()
+local field = assert(load('return function(t,v) t.edge=v end'))()
 mem[${IO_IRQ_MASK}] = 0
 while *command == 0 do halt_until_irq end
 local subject, value = store_subject, store_reference
 if *command == 1 or *command == 4 then
 	subject[1] = value
 	return subject[1], #subject
+elseif *command >= 7 then
+	field(subject, value)
+	return subject.edge, #subject
 elseif *command >= 5 then
 	loaded(subject, 1, value)
 	return subject[1], #subject
@@ -110,7 +114,8 @@ test('stock table stores leave marked reference writes and displaced-node collis
 	const sourceLines = source.split('\n');
 	for (const [label, mode, statement] of [['array reference', 1, 'subject[1] = value'], ['hash reference', 2, 'subject.edge = value'],
 		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4],
-		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6]] as const) await t.test(label, () => {
+		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6],
+		['load: field reference hit', 7], ['load: field reference barrier', 8]] as const) await t.test(label, () => {
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;
@@ -124,7 +129,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const strings = new StockStringIndex(memory);
 		const reference = valuePayload(readStockGlobalValue(memory, strings.find('store_reference')!));
 		const receiver = valuePayload(readStockGlobalValue(memory, strings.find(mode === 3 ? 'displacement_subject' : 'store_subject')!));
-		const key = mode === 2 ? valueString(strings.find('edge')!) : valueInteger(mode === 3 ? incoming : 1);
+		const key = mode === 2 || mode >= 7 ? valueString(strings.find('edge')!) : valueInteger(mode === 3 ? incoming : 1);
 		if (mode === 3) {
 			assert.equal(tables.hashSize(receiver), hashSlots);
 			const words = tables.hashAddress(receiver);
@@ -139,7 +144,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const color = (record: number) => memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;
 		memory.writeRamRecordByte(control + CollectorField.Phase, (memory.readRamRecordByte(control + CollectorField.Phase) & ~7) | markAgain);
 		recolor(reference, memory.readRamRecordByte(control + CollectorField.White) & 1);
-		recolor(receiver, mode === 4 || mode === 5 ? 0 : 3);
+		recolor(receiver, mode === 4 || mode === 5 || mode === 7 ? 0 : 3);
 		memory.writeRamRecordWord(control + CollectorField.TraceHead, 0);
 		memory.writeRamRecordWord(control + CollectorField.ChangedHead, 0);
 		memory.writeRamRecordPair(control + CollectorField.TraceRecord, mode === 3 ? receiver : 0, mode === 3 ? 2 : 0);
@@ -164,11 +169,11 @@ test('stock table stores leave marked reference writes and displaced-node collis
 				assert.equal(grant(1), RunResult.Yielded);
 				assert.equal(cpu.fixedInterruptActive(), false);
 			}
-			assert.equal(calls, mode === 6 ? 1 : 0, 'only the black receiver needs the firmware barrier');
+			assert.equal(calls, mode === 6 || mode === 8 ? 1 : 0, 'only the black receiver needs the firmware barrier');
 			assert.equal(tables.get(receiver, key), valueTable(reference));
-			assert.equal(color(reference), mode === 6 ? 2 : white);
+			assert.equal(color(reference), mode === 6 || mode === 8 ? 2 : white);
 			const traceHead = control + CollectorField.TraceHead;
-			const head = mode === 6 ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
+			const head = mode === 6 || mode === 8 ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
 			assert.equal(memory.readRamRecordWord(traceHead), head);
 			commands.push(`H ${traceHead} ${traceHead + 4}`); rows.push(String(hashBytes(memory.ramData(), traceHead, 4)));
 			assert.equal(grant(4096), RunResult.Halted);
