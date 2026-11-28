@@ -74,8 +74,9 @@ local b, captured_b = read_b()
 assert(a == 3 and b == 30 and captured_a == add_a and captured_b == add_b and captured_a ~= captured_b)
 assert(add_a(4) == 7 and read_a() == 7 and read_b() == 30)
 assert(add_b(5) == 35 and read_a() == 7 and read_b() == 35)
-local holes = assert(load('return {nil, nil, nil}'))
-assert(next(holes()) == nil)
+local holes = assert(load('return {nil, nil, nil}, {0, -7, 11}'))
+local empty_list, numbers = holes()
+assert(next(empty_list) == nil and #numbers == 3 and numbers[1] == 0 and numbers[2] == -7 and numbers[3] == 11)
 local mixed = assert(load('return {nil, nil, 9, [4] = 17, nil}'))()
 assert(mixed[3] == 9 and mixed[4] == nil)
 return wide, root, make, holes, actual()
@@ -141,7 +142,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		if (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link || op.op === OpCode.JAL || op.op === OpCode.CALL) ++holeCalls;
 		pc = op.pc + INSTRUCTION_BYTES;
 	}
-	assert.equal(holeCalls, 1, 'only the constructor is called for an all-nil list');
+	assert.equal(holeCalls, 2, 'the two literal lists call only their constructors, never table assignment');
 	const binder = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/function_binding');
 	assert.ok(binder?.codeAddress !== undefined);
 	for (const [closure, bindCount] of [[values[1], 1], [values[2], 2]] as const) {

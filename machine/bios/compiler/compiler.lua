@@ -978,6 +978,54 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	while first <= #fields and fields[first].key == nil and fields[first].value.kind == syntax.nil_literal_expression do
 		first = first + 1
 	end
+	-- A literal integer list prefix cannot run user code, resize its backing
+	-- or introduce a GC edge. Fill the preallocated lanes directly.
+	local last = first - 1
+	while last < #fields and fields[last + 1].key == nil and fields[last + 1].value.immediate_number ~= nil do
+		last = last + 1
+	end
+	if last >= first then
+		state.free_register = call
+		local record<const> = reserve_register(state)
+		local words<const> = reserve_register(state)
+		local tags<const> = reserve_register(state)
+		local step<const> = reserve_register(state)
+		local one<const> = reserve_register(state)
+		local kind<const> = reserve_register(state)
+		local word<const> = reserve_register(state)
+		bytecode.emit_abc(instruction_words, isa.op_mov, record, table_register, isa.move_payload)
+		bytecode.emit_integer(instruction_words, words, offsetof(table_creation_header.array_storage))
+		bytecode.emit_abc(instruction_words, isa.op_add, words, record, words)
+		bytecode.emit_abc(instruction_words, isa.op_load_mem, words, words, isa.memory_word)
+		bytecode.emit_integer(instruction_words, tags, expression.array_size * 4 + first - 1)
+		bytecode.emit_abc(instruction_words, isa.op_add, tags, words, tags)
+		if first ~= 1 then
+			bytecode.emit_integer(instruction_words, step, (first - 1) * 4)
+			bytecode.emit_abc(instruction_words, isa.op_add, words, words, step)
+		end
+		bytecode.emit_integer(instruction_words, step, 4)
+		bytecode.emit_integer(instruction_words, one, 1)
+		bytecode.emit_integer(instruction_words, kind, types.integer_tag)
+		for index = first, last do
+			local n<const> = fields[index].value.immediate_number
+			if n ~= 0 then
+				bytecode.emit_integer(instruction_words, word, n)
+				bytecode.emit_abc(instruction_words, isa.op_store_mem, word, words, isa.memory_word)
+			end
+			bytecode.emit_abc(instruction_words, isa.op_store_mem, kind, tags, isa.memory_u8)
+			if index ~= last then
+				bytecode.emit_abc(instruction_words, isa.op_add, words, words, step)
+				bytecode.emit_abc(instruction_words, isa.op_add, tags, tags, one)
+			end
+		end
+		if first == 1 then
+			bytecode.emit_integer(instruction_words, words, offsetof(table_creation_header.length))
+			bytecode.emit_abc(instruction_words, isa.op_add, words, record, words)
+			bytecode.emit_integer(instruction_words, word, last)
+			bytecode.emit_abc(instruction_words, isa.op_store_mem, word, words, isa.memory_word)
+		end
+		first = last + 1
+	end
 	if first <= #fields then
 		-- Keep the first link slot initialized while field expressions run.
 		-- Later iterations already have the preceding store's first result.
