@@ -26,7 +26,7 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 
 end
 
-local array<const> = function(code, misses, key, value, scratch, fresh)
+local array<const> = function(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, record, offsetof(table_creation_header.array_capacity))
@@ -56,16 +56,25 @@ local array<const> = function(code, misses, key, value, scratch, fresh)
 	-- Insertion at the frontier advances the hint; deleting the frontier
 	-- retracts it. Other overwrites leave it unchanged.
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.length))
-	bytecode.emit_integer(code, words, 0)
-	bytecode.emit_abc(code, isa.op_eq, 1, kind, words)
-	local erase<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	bytecode.emit_abc(code, isa.op_eq, 1, tmp, index)
-	bytecode.emit_displaced_word(code, isa.op_store_mem_d, key, record, offsetof(table_creation_header.length))
-	local finish<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	bytecode.patch_branch(code, erase, #code - erase)
-	bytecode.emit_abc(code, isa.op_eq, 1, tmp, key)
-	bytecode.emit_displaced_word(code, isa.op_store_mem_d, index, record, offsetof(table_creation_header.length))
-	bytecode.patch_branch(code, finish, #code - finish)
+	local erase, finish
+	if may_erase and not scalar_value then
+		bytecode.emit_integer(code, words, 0)
+		bytecode.emit_abc(code, isa.op_eq, 1, kind, words)
+		erase = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	end
+	if not (scalar_value and may_erase) then
+		bytecode.emit_abc(code, isa.op_eq, 1, tmp, index)
+		bytecode.emit_displaced_word(code, isa.op_store_mem_d, key, record, offsetof(table_creation_header.length))
+	end
+	if may_erase then
+		if erase ~= nil then
+			finish = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, erase, #code - erase)
+		end
+		bytecode.emit_abc(code, isa.op_eq, 1, tmp, key)
+		bytecode.emit_displaced_word(code, isa.op_store_mem_d, index, record, offsetof(table_creation_header.length))
+		if finish ~= nil then bytecode.patch_branch(code, finish, #code - finish) end
+	end
 	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
@@ -233,7 +242,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_integer(code, zero, 0)
 			branch_if(code, misses, isa.op_le, 1, key, zero)
 		end
-		array_hit = array(code, misses, key, value, scratch, fresh)
+		array_hit = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	end
 	if field_path then
 		if non_integer ~= nil then

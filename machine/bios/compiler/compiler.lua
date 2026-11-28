@@ -1061,7 +1061,7 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 			if scratch + 6 > state.max_stack then state.max_stack = scratch + 6 end
 			local scalar<const> = is_number_literal(field.value) or field.value.kind == syntax.boolean_literal_expression
 				or field.value.kind == syntax.nil_literal_expression
-			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true)
+			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true, field.value.kind == syntax.nil_literal_expression or not scalar)
 		end
 		emit_table_store(state, instruction_words, call, nil, nil)
 		if hit ~= nil then

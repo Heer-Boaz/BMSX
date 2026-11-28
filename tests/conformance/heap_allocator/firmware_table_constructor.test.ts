@@ -78,6 +78,10 @@ change(array,2,nil)
 assert(array[2] == nil and #array == 1)
 change(array,2,false)
 assert(array[2] == false and #array == 2)
+-- A known nil retracts the frontier; false is a live value and advances it.
+local frontier = assert(load('return function(t) t[2]=nil; local n=#t; t[2]=false; return n,#t end'))()
+local removed, filled = frontier(array)
+assert(removed == 1 and filled == 2 and array[2] == false)
 -- Exercise both link widths in the code emitted by load(). Choose a real
 -- displaced node, not a key whose hash merely might collide.
 local function change_displaced(count)
