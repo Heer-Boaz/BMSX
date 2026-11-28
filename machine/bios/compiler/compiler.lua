@@ -1047,11 +1047,16 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 		end
 		local hit
 		local scratch<const> = call + 4
-		if field.key == nil and scratch + 5 <= isa.max_wide_operand then
+		local field_key<const> = field.key
+		local fixed<const> = field_key ~= nil and field_key.constant_value
+		local dynamic<const> = field_key ~= nil and field_key.constant_value == nil and field_key.kind ~= syntax.nil_literal_expression
+		local array_key<const> = field_key == nil or (expression.array_size > 0 and
+			(dynamic or (blua32.tag(fixed) == types.integer_tag and fixed > 0 and fixed <= expression.array_size)))
+		if array_key and scratch + 5 <= isa.max_wide_operand then
 			if scratch + 6 > state.max_stack then state.max_stack = scratch + 6 end
 			local scalar<const> = is_number_literal(field.value) or field.value.kind == syntax.boolean_literal_expression
 				or field.value.kind == syntax.nil_literal_expression
-			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, false, scalar, true)
+			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true)
 		end
 		emit_table_store(state, instruction_words, call, nil, nil)
 		if hit ~= nil then

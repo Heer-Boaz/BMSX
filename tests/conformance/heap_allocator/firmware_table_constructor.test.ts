@@ -62,6 +62,9 @@ local make_list = assert(load('return function(f, ref) return {[1]=19, f(), ref,
 local ref = {}
 local list = make_list(function() collectgarbage('collect'); return nil end, ref)
 assert(list[1] == nil and list[2] == ref and list[3] == false)
+local keyed = assert(load('return function(k,v) return {11,22,[1]=33,[k]=v} end'))()
+assert(keyed(2,ref)[2] == ref and keyed(1,nil)[1] == nil)
+assert(keyed(0,15)[0] == 15 and keyed('named',false).named == false)
 local make_wide = assert(load('return {${'0,'.repeat(255)}19,23,${'0,'.repeat(255)}31,77, label=88}'))
 local wide = make_wide()
 -- Put the store scratch above r63: displaced words need a WIDE prefix

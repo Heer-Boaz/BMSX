@@ -127,6 +127,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			else
 				branch_if(code, misses, isa.op_eq, 0, tag, tmp)
 			end
+			if fresh then bytecode.emit_integer(code, zero, 0) end
 			branch_if(code, misses, isa.op_le, 1, key, zero)
 		end
 		array_hit = array(code, misses, key, value, scratch)
