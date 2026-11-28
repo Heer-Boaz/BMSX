@@ -2,7 +2,7 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/execution_image.h"
-#include "machine/cpu/table.h"
+#include "support/table_record_reference.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
 #include "machine/memory/memory.h"

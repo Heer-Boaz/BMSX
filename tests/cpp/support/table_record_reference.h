@@ -7,7 +7,7 @@
 
 #include "common/primitives.h"
 #include "machine/cpu/value.h"
-#include "machine/cpu/table_lookup.h"
+#include "table_lookup.h"
 #include "machine/memory/memory.h"
 
 namespace bmsx {

@@ -32,7 +32,6 @@
 #include "machine/cpu/execution_image.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/opcode.h"
-#include "machine/cpu/table.h"
 #include "machine/cpu/value.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/execution_domain.h"
@@ -76,7 +75,6 @@ enum class RamAperture : u8;
 class DeviceScheduler;
 struct MappedPageBinding;
 
-class TableRecord;
 class BuiltinResultsScratchScope {
 public:
 	BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept;

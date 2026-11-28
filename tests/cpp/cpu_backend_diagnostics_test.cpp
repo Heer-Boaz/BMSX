@@ -2,7 +2,7 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/table.h"
+#include "support/table_record_reference.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state/codec.h"
 #include "spec/blua32/instruction_format.h"

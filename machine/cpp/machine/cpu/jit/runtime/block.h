@@ -11,7 +11,6 @@
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/jit/limits.h"
-#include "machine/cpu/table_lookup.h"
 #include "spec/bmsx/cartridge.h"
 #if defined(BMSX_NATIVE_PERF_MAP)
 #include "spec/blua32/execution_domain.h"

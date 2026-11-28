@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/table.h"
+#include "table_record_reference.h"
 
 namespace bmsx {
 

@@ -3,7 +3,7 @@
 #include <span>
 
 #include "gc_heap_reference.h"
-#include "machine/cpu/table.h"
+#include "table_record_reference.h"
 #include "table_constructor_layout.h"
 
 namespace bmsx::test {

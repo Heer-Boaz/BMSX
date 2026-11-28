@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string_view>
 #include "support/string_pool_reference.h"
-#include "machine/cpu/table.h"
+#include "support/table_record_reference.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state.h"
 #include "machine/runtime/save_state/codec.h"

@@ -1,4 +1,5 @@
 #pragma once
+#include "table_record_reference.h"
 
 #include <array>
 #include <optional>
@@ -14,7 +15,6 @@
 
 namespace bmsx {
 class CPU;
-class TableRecord;
 } // namespace bmsx
 
 namespace bmsx::test {

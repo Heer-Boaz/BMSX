@@ -1,4 +1,4 @@
-#include "machine/cpu/table.h"
+#include "table_record_reference.h"
 
 #include <algorithm>
 #include <bit>

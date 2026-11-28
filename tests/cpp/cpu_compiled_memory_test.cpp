@@ -5,7 +5,7 @@
 #include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/native_region_fixture.h"
-#include "machine/cpu/table.h"
+#include "support/table_record_reference.h"
 #include "machine/cpu/thread_record.h"
 #include "machine/devices/dma/controller.h"
 #include "machine/devices/irq/controller.h"
