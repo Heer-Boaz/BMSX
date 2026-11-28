@@ -59,28 +59,4 @@ sljit_label* emitIndexReadProbe(sljit_compiler*);
 // R0 = table address. Returns its verified array boundary or -1 for semantic lookup.
 sljit_label* emitTableLengthProbe(sljit_compiler*);
 
-struct NativeTableIteratorScratch {
-private:
-	struct Layout {
-		u32 cursor, arrayEnd, hashStorage, hashCount, valueTag;
-		sljit_sw words, returnAddress;
-	};
-	static constexpr auto begin = (NativeBlockAbi::helperResultOffset + alignof(Layout) - 1)
-		& ~(alignof(Layout) - 1);
-	static_assert(begin + sizeof(Layout) <= NativeBlockAbi::stackBytes);
-public:
-	static constexpr auto cursor = begin + offsetof(Layout, cursor);
-	static constexpr auto arrayEnd = begin + offsetof(Layout, arrayEnd);
-	static constexpr auto hashStorage = begin + offsetof(Layout, hashStorage);
-	static constexpr auto hashCount = begin + offsetof(Layout, hashCount);
-	static constexpr auto valueTag = begin + offsetof(Layout, valueTag);
-	static constexpr auto words = begin + offsetof(Layout, words);
-	static constexpr auto returnAddress = begin + offsetof(Layout, returnAddress);
-};
-
-// In-frame ITERN leaf. R0 = raw table address, R1 = physical cursor.
-// Returns key/value tags in R0/R1, payloads in R2/R3, and the new cursor
-// in scratch. Exhaustion returns zero payloads, Nil tags and cursor zero.
-sljit_label* emitTableIteratorScan(sljit_compiler*);
-
 } // namespace bmsx

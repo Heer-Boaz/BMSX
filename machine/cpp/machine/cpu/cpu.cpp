@@ -1084,8 +1084,7 @@ void CPU::hardHalt() {
 void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, BuiltinResults& out) {
 	switch (fn.id) {
 		case BuiltinFunctionId::Next:
-			runBuiltinNextValue(args[0], args[1], out);
-			break;
+			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		case BuiltinFunctionId::ToInteger:
 		case BuiltinFunctionId::GetMetatable:
 		case BuiltinFunctionId::RawGet:
@@ -1124,33 +1123,6 @@ void CPU::runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPl
 	BuiltinResults& out = outScratch.get();
 	callBuiltinFunction(fn, arguments, out);
 	writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
-}
-
-void CPU::runBuiltinNextValue(Value target, Value key, BuiltinResults& out) {
-	if (!valueIsTable(target)) {
-		throw LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
-	}
-	Value nextKey;
-	Value nextValue;
-	TableRecord(m_memory, valuePayload(target)).nextEntry(key, nextKey, nextValue);
-	out.push_back(nextKey);
-	if (!isNil(nextKey)) out.push_back(nextValue);
-}
-
-bool CPU::stepTableIterator(ValueSpan& registers, int base, int destination, int count) {
-	if (registers.get(base) != valueBuiltinFunction(BuiltinFunctionId::Next)) return false;
-	const Value table = registers.get(base + 1), control = registers.get(base + 2);
-	if (!valueIsTable(table) || !isNil(control)) return false;
-	Value key, value;
-	const u32 cursor = TableRecord(m_memory, valuePayload(table)).nextStoredEntry(valuePayload(control), key, value);
-	registers.set(destination, key);
-	const int placed = count > 1 && cursor != 0 ? 2 : 1;
-	if (placed == 2) registers.set(destination + 1, value);
-	if (count > placed) registers.clear(destination + placed, count - placed);
-	// The language-view of the hidden control slot remains nil. The
-	// payload is a private cursor, carried by the normal frame state.
-	registers.set(base + 2, valueFromTag(ValueTag::Nil, cursor));
-	return true;
 }
 
 void CPU::runBuiltinError(BuiltinArgsView args) {

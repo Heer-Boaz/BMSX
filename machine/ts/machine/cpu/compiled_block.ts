@@ -50,7 +50,6 @@ export const enum CompiledBlockExit {
 	InvalidOperand,
 	WriteGlobal,
 	WriteSystemGlobal,
-	IterateTable,
 	StringOrder,
 	IndirectJump,
 	InstructionAddressFault,
@@ -153,7 +152,6 @@ emitters[OpCode.ARGC] = (p, w, r) => r.writeInteger(p.a[w], 'F.argumentCount');
 emitters[OpCode.JMP] = () => '';
 emitters[OpCode.JAL] = emitters[OpCode.JMP];
 emitters[OpCode.JREG] = emitters[OpCode.JMP];
-emitters[OpCode.ITERN] = emitters[OpCode.JMP];
 emitters[OpCode.JMPIF] = emitters[OpCode.JMP];
 emitters[OpCode.JMPIFNOT] = emitters[OpCode.JMP];
 emitters[OpCode.EQ] = emitters[OpCode.JMP];
@@ -179,7 +177,7 @@ export function compiledBlockSupports(op: number, a: number, c: number): boolean
 const blockBoundaryOps = new Uint8Array(256);
 for (const op of [OpCode.JMP, OpCode.JAL, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.JREG, OpCode.HALT,
 	OpCode.CALL, OpCode.RET, OpCode.SVC,
-	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
+	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE]) {
 	blockBoundaryOps[op] = 1;
 }
 
@@ -374,7 +372,6 @@ export function emitJavaScriptBlock(
 			break;
 		case OpCode.CALL: terminalExit = CompiledBlockExit.Call; break;
 		case OpCode.RET: terminalExit = CompiledBlockExit.Return; break;
-		case OpCode.ITERN: terminalExit = CompiledBlockExit.IterateTable; sourceWords += skippedInstructionWidth; break;
 		case OpCode.MTC0: terminalExit = cop0WriteRetiresControl(page.b[finalWord])
 			? CompiledBlockExit.WriteControl : CompiledBlockExit.Continue; break;
 		case OpCode.SVC: terminalExit = CompiledBlockExit.SupervisorCall; break;

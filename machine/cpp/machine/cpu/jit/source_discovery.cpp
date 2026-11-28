@@ -58,7 +58,7 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 					&& successor + page.words[successor].width <= DECODED_PAGE_WORDS) {
 					enqueue(successorPc + static_cast<u32>(page.words[successor].width) * INSTRUCTION_BYTES, true);
 					const auto& skipped = page.words[successor];
-					if (op != OpCode::ITERN && nativeComparisonPairsJump(skipped)) {
+					if (nativeComparisonPairsJump(skipped)) {
 						// This edge executes the fused JMP, not a separate entry.
 						// An independent predecessor can still enqueue the JMP itself.
 						enqueue(skipped.bx(), true);

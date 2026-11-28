@@ -50,7 +50,6 @@ struct NativeWindowExtent {
 	u32 operator()(const auto&) const { return slots.fixedExtent(); }
 	u32 operator()(const auto& op) const requires requires { op.terminalExit; } { return cpuOwned ? slots.fixedExtent() : 0; }
 	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
-	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
 	u32 operator()(const NativeVararg&) const { return 0; } // Placement admits its own range.
 	u32 operator()(const NativeControlAccess& op) const {
 		return op.mode == NativeControlMode::WriteSemantic ? 0 : slots.fixedExtent();

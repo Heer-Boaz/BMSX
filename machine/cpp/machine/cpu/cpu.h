@@ -305,8 +305,6 @@ private:
 	);
 	void runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement, BuiltinArgsView);
 	void callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, BuiltinResults& out);
-	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
-	bool stepTableIterator(ValueSpan& registers, int base, int destination, int count);
 	bool executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& result) noexcept;
 	void runBuiltinError(BuiltinArgsView args);
 	void decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records);

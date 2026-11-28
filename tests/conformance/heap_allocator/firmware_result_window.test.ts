@@ -48,7 +48,7 @@ local function caller(${weak ? 'owner' : ''})
 	${locals}
 	${weak ? '' : 'local thread = (__bmsx_coroutine_running())'}
 	halt_until_irq
-	return ${weak ? '__bmsx_next(owner, nil)' : '__bmsx_frame_header(thread, 0)'}
+	return ${weak ? '__bmsx_rawget(owner, 1)' : '__bmsx_frame_header(thread, 0)'}
 end
 return protect(caller${weak ? ', weak_owner()' : ''})
 `, 0);
@@ -64,7 +64,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 		for (let pc = caller.codeAddress; pc < caller.codeAddress + caller.codeByteCount; pc += INSTRUCTION_BYTES) {
 			const op = decodeBlua32InstructionAtPc(rom, SYSTEM_ROM_BASE, pc);
 			if (op.op !== OpCode.CALL || op.b !== supplied || op.c !== 0) continue;
-			const count = encodeFixedValueCount(fixedResults);
+			const count = encodeFixedValueCount(weak ? 240 : fixedResults);
 			assert.ok(op.a <= MAX_LOW_OPERAND);
 			writeInstruction(rom, (op.pc - SYSTEM_ROM_BASE) / INSTRUCTION_BYTES, OpCode.CALL,
 				op.a, op.b, count & MAX_LOW_OPERAND, count >>> MAX_OPERAND_BITS);
@@ -90,7 +90,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const instruction = decode();
 	assert.equal(instruction.op, OpCode.CALL);
 	assert.equal(valueTag(caller.registers.get(instruction.a)), ValueTag.BuiltinFunction);
-	assert.equal(valuePayload(caller.registers.get(instruction.a)), weak ? BuiltinFunctionId.Next : BuiltinFunctionId.FrameHeader);
+	assert.equal(valuePayload(caller.registers.get(instruction.a)), weak ? BuiltinFunctionId.RawGet : BuiltinFunctionId.FrameHeader);
 	const issue = caller.pc, successor = instruction.pc + INSTRUCTION_BYTES;
 	const stack = memory.readRamRecordWord(owner + ThreadField.StackBlock);
 	const controls = memory.readRamRecordWord(owner + ThreadField.FrameBlock);
@@ -98,7 +98,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const observedCallSite = cpu.readThreadFrameWord(owner, 0, FrameField.CallSite);
 	const flags = cpu.readThreadFrameWord(owner, 0, FrameField.Flags);
 	const weakOwner = weak ? valuePayload(caller.registers.get(instruction.a + 1)) : 0;
-	const output = weak ? [valueInteger(1), cpu.tables.getInteger(weakOwner, 1)] : [
+	const output = weak ? [cpu.tables.getInteger(weakOwner, 1)] : [
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Function)),
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Pc)),
 		valueInteger(observedCallSite),
@@ -112,17 +112,17 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	assert.ok(caller.stackBase + top > initialCapacity, 'the actual result, not merely its rounded bucket, exceeds backing');
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(nativeHeapReference(cpu).luaHeap.capacity());
 	if (weak) {
-		assert.equal(valueTag(output[1]), ValueTag.Table);
+		assert.equal(valueTag(output[0]), ValueTag.Table);
 		// Start with a clean heap, temporarily keeping the weak member
 		// during setup. The next epoch sees only the actual guest roots.
-		nativeHeapReference(cpu).gc.collect(output[1]);
+		nativeHeapReference(cpu).gc.collect(output[0]);
 		nativeHeapReference(cpu).luaHeap.setCollectionTarget(nativeHeapReference(cpu).luaHeap.capacity());
 		nativeHeapReference(cpu).stringPool.intern(deadText);
 		for (let step = 0; nativeHeapReference(cpu).gc.phase() !== GcPhase.Atomic && step < 4096; ++step)
 			nativeHeapReference(cpu).gc.step(valueNil(), valueNil(), valueNil(), 0, false, 11);
 		assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Atomic);
-		assert.equal(nativeHeapReference(cpu).gc.isAlive(valuePayload(output[1])), false, 'the next() value is weak-only while the producer is still stopped');
-		assert.equal(cpu.tables.getInteger(weakOwner, 1), output[1]);
+		assert.equal(nativeHeapReference(cpu).gc.isAlive(valuePayload(output[0])), false, 'the rawget() value is weak-only while the producer is still stopped');
+		assert.equal(cpu.tables.getInteger(weakOwner, 1), output[0]);
 	}
 	if (weak || refusal) {
 		if (refusal) nativeHeapReference(cpu).gc.collect();
@@ -210,8 +210,8 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 				assert.equal(cpu.readFrameRegister(depth - 1, instruction.a + i), i < output.length ? output[i] : valueNil());
 			if (weak) {
 				assert.equal(nativeHeapReference(cpu).stringPool.find(deadText), undefined, 'growth collected the extent blocker before retry');
-				assert.equal(cpu.tables.getInteger(weakOwner, 1), output[1]);
-				assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(valuePayload(output[1])), valuePayload(output[1]));
+				assert.equal(cpu.tables.getInteger(weakOwner, 1), output[0]);
+				assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(valuePayload(output[0])), valuePayload(output[0]));
 			}
 		}
 		hash(rt, owner, THREAD_HEAP_BYTES);

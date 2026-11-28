@@ -205,7 +205,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	// A lookup may finish without a VM observer. Decide from the result, not
 	// from the fact that the generated code needed help locating the value.
 	bool liveFrontier = kind == NativeBlockExit::ReadField || kind == NativeBlockExit::ReadIndex
-		|| kind == NativeBlockExit::ReadInteger || kind == NativeBlockExit::IterateTable;
+		|| kind == NativeBlockExit::ReadInteger;
 	if (!liveFrontier) {
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
@@ -269,41 +269,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			cpu.skipNextInstruction(*frame);
 			transition = NativeBlockTransition::Redispatch;
 			break;
-		case NativeBlockExit::IterateTable: {
-			const auto iterator = exit->operands.iterator;
-			if (cpu.stepTableIterator(frame->registers, iterator.base, iterator.first, iterator.count)) {
-				state.physicalTop = std::max(state.physicalTop, state.registerBase + static_cast<int>(iterator.first) + iterator.count);
-				state.remainingCycles -= iterator.count;
-				// Only a skip without a compiled following word reaches
-				// this path. The instruction fetch owner resolves it.
-				cpu.instructionBudgetRemaining = state.remainingCycles;
-				run->publishActivation(continuationPc);
-				liveFrontier = false;
-				cpu.skipNextInstruction(*frame);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-				++gateProfile.returns;
-#endif
-				return nullptr;
-			}
-			if (state.remainingCycles > 0) {
-				auto* page = NativeCodeLookup::findInRoot(run->codeRoot, continuationPc);
-				if (page && page->nativeBlocks) {
-					const auto& target = page->nativeBlocks->entries[(continuationPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-					if (target) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-						++gateProfile.resumes;
-#endif
-						return target->m_body;
-					}
-				}
-			}
-			cpu.instructionBudgetRemaining = state.remainingCycles;
-			run->publishActivation(continuationPc);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++gateProfile.returns;
-#endif
-			return nullptr;
-		}
+
 		case NativeBlockExit::Vararg:
 			if (cpu.executeVararg(*frame, exit->operands.vararg.first, exit->operands.vararg.requested))
 				transition = NativeBlockTransition::Redispatch;

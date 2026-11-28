@@ -156,14 +156,6 @@ struct NativeLength {
 	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(source), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 
-struct NativeTableIterator : NativeExitOperands::Iterator {
-	static constexpr auto terminalExit = NativeBlockExit::IterateTable;
-	u8 skipWidth = 0;
-	constexpr bool ownsSkip() const { return skipWidth != 0; }
-	constexpr NativeSlotAccess slots() const {
-		return {.writes = {first, count}, .readsRange = {base, 3}};
-	}
-};
 struct NativeGlobalAccess {
 	NativeSlot slot;
 	u32 index;
@@ -318,7 +310,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn, NativeReturnSite,
 	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
-	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
+	NativeLength, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
 
 struct NativeSlotType {

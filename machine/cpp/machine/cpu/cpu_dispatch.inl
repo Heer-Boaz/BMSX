@@ -123,15 +123,6 @@ DISPATCH_LABEL(K1) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(ITERN) {
-	if (stepTableIterator(FRAME.registers, decoded->a, decoded->b, decoded->c)) {
-		CYCLES_ADD(decoded->c);
-		EXTEND_TOP(decoded->b + decoded->c);
-		DISPATCH_SKIP_NEXT();
-	}
-	DISPATCH_NEXT();
-}
-
 DISPATCH_LABEL(KSMI) {
 	const int a = decoded->a;
 	const int sbx = decoded->sbx();
@@ -190,6 +181,7 @@ DISPATCH_LABEL(GETI) {
 	DISPATCH_NEXT();
 }
 
+DISPATCH_LABEL(ITERN)
 DISPATCH_LABEL(SETI)
 DISPATCH_LABEL(SETT)
 DISPATCH_LABEL(SETFIELD) {

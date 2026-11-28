@@ -164,11 +164,10 @@ function verifyRomControlFlow(directory: Blua32RomFunctionDirectory, code: Uint8
 			}
 			if (op !== OpCode.JMP && op !== OpCode.JAL && op !== OpCode.JREG && op !== OpCode.RET && op !== OpCode.RFE && op <= OpCode.HALT) {
 				if (next >= end) throw new Error('BLua32 function falls through the end of its TEXT extent.');
-				if (op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE || op === OpCode.ITERN) {
+				if (op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE) {
 					const skippedWide = instructionOpcode(readLE32(code, codeOffset + next - textAddress)) === OpCode.WIDE;
 					if (next + (skippedWide ? 2 : 1) * INSTRUCTION_BYTES >= end)
-						throw new Error(op === OpCode.ITERN ? 'Invalid BLua32 program in ROM: ITERN skips past the end of its function.'
-							: 'BLua32 comparison skips past the end of its function.');
+						throw new Error('BLua32 comparison skips past the end of its function.');
 				}
 			}
 			pc = next;
@@ -331,8 +330,7 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 			return c === ReturnSource.Registers ? 0 : a + 1;
 		case OpCode.SVC:
 			return a + (b === 0 ? 1 : b);
-		case OpCode.ITERN:
-			return Math.max(a + 3, b + c);
+		case OpCode.ITERN: return 0;
 		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:
 			// Tagged stores target only RAM; no device can postpone the source read.
 			return c === MemoryAccessKind.Value ? Math.max(a, b) + 1 : Math.max(0, b + 1);

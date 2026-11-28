@@ -12,7 +12,7 @@ xpcall = blua32.closure(entries.protected_xcall)
 local heap<const> = require('kernel/gc_full'); collectgarbage = function() heap.collect_full() end
 setmetatable = require([[kernel/set_metatable]])
 error = raise
-next = __bmsx_next`;
+next = require("kernel/table_next")`;
 
 export function compileCoroutineTest(body: string, optLevel: 0 | 3) {
 	const source = `require('boot')\ncoroutine = require('coroutine')\n${body}`;

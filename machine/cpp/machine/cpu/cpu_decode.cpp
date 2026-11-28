@@ -23,7 +23,7 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		case OpCode::JREG:
 			return static_cast<u16>(row.c == static_cast<int>(RegisterJumpMode::Link) ? std::max<int>(row.a, row.b) + 1 : row.a + 1);
 		case OpCode::ITERN:
-			return static_cast<u16>(std::max(row.a + 3, row.b + row.c));
+			return 0;
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
 			if (row.c == static_cast<u8>(MemoryAccessKind::Value))
 				return static_cast<u16>(std::max(row.a + 1, row.b + 1));
@@ -130,9 +130,6 @@ void CPU::decodeInstructionWords(
 				&& decoded.c < 0 && (static_cast<size_t>(-1 - decoded.c) >= constantCount
 					|| image.constPool.tag(-1 - decoded.c) == ValueTag::UnboundStringLiteral));
 		switch (static_cast<OpCode>(op)) {
-			case OpCode::ITERN:
-				invalidImageOperand = rawC == 0u;
-				break;
 			case OpCode::GETSYS: case OpCode::SETSYS:
 				invalidImageOperand = resetBankSelected() || decodedBx >= image.systemNameCount;
 				break;
