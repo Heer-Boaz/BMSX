@@ -174,8 +174,9 @@ local saved = *color
 *color = saved | ${GC_COLOR_MASK}
 black_table[1] = coroutine.running -- SCALAR-HASH
 black_table.name = pcall -- SCALAR-HASH
-*color = saved
 if black_table[1] ~= coroutine.running or black_table.name ~= pcall then return false end
+black_table.name = literals -- BLACK-EDGE
+if black_table.name ~= literals then return false end
 local functions = {coroutine.running, pcall}
 if blua32.tag(functions[1]) ~= ${ValueTag.BuiltinFunction} or blua32.tag(functions[2]) ~= ${ValueTag.CodeFunction} then return false end
 for i = 1, 2 do
@@ -250,6 +251,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const largeLines = new Set(lines.flatMap((line, i) => line.endsWith('-- LARGE-INDEX') ? [i + 1] : []));
 	const largeProbes = new Set<number>();
 	const scalarHashStores = new Set<number>();
+	const edgeLine = lines.findIndex(line => line.endsWith('-- BLACK-EDGE')) + 1;
+	let edgeCalls = 0;
 	let scalarHashLine = 0;
 	const listLine = lines.findIndex(line => line.startsWith("	return {'ram_probe'")) + 1;
 	const sparseLine = lines.findIndex(line => line.startsWith('local holes =')) + 1;
@@ -269,6 +272,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	cpu.setExecutionHook((_domain, pc) => {
 		if (pc < CART_ROM_BASE) {
 			if (pc === assign.codeAddress) assert.ok(!scalarHashLines.has(scalarHashLine), lines[scalarHashLine - 1]);
+			if (pc === assign.codeAddress && scalarHashLine === edgeLine) ++edgeCalls;
 			if (pc === assign.codeAddress && active !== undefined) ++active.calls;
 			return false;
 		}
@@ -345,6 +349,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const values = runtime.readCompletionValues();
 	assert.deepEqual(largeProbes, largeLines);
 	assert.deepEqual(scalarHashStores, scalarHashLines);
+	assert.equal(edgeCalls, 1, 'a mutable reference written into a black table takes the firmware barrier path');
 	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
