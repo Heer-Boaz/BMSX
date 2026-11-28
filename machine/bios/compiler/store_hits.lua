@@ -10,7 +10,7 @@ local branch_if<const> = function(code, misses, op, expected, a, b)
 	misses[#misses + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
-local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value)
+local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value, fresh)
 	bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag)
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
 	if not scalar_value then
@@ -23,6 +23,7 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 		branch_if(code, misses, isa.op_eq, 1, index, tmp)
 		bytecode.patch_branch(code, scalar, #code - scalar)
 	end
+	if fresh then return end
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.metatable))
 	-- A null RAM pointer is integer zero, not a false Lua value.
 	bytecode.emit_integer(code, index, 0)
@@ -105,13 +106,15 @@ local field<const> = function(code, misses, key, value, scratch, scalar_value)
 	bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
 	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
-	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_tag)
-	bytecode.emit_integer(code, tmp, types.table_tag)
-	branch_if(code, misses, isa.op_eq, 0, record, tmp)
-	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value)
+	if not fresh then
+		bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_tag)
+		bytecode.emit_integer(code, tmp, types.table_tag)
+		branch_if(code, misses, isa.op_eq, 0, record, tmp)
+	end
+	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, fresh)
 	local array_hit, field_hit, non_integer
 	if array_path then
 		if dynamic_key then

@@ -936,6 +936,7 @@ local emit_binary_expression<const> = function(
 	return target
 end
 
+local store_hits<const> = require('compiler/store_hits')
 local emit_table_constructor<const> = function(state, instruction_words, expression, target, target_is_temporary)
 	local temporary_base<const> = state.free_register
 	-- A fixed destination can still be read by a field expression. Keep the
@@ -1044,7 +1045,19 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 		if value_register ~= value then
 			bytecode.emit_abc(instruction_words, isa.op_mov, value_register, value, 0)
 		end
+		local hit
+		local scratch<const> = call + 4
+		if field.key == nil and scratch + 5 <= isa.max_wide_operand then
+			if scratch + 6 > state.max_stack then state.max_stack = scratch + 6 end
+			local scalar<const> = is_number_literal(field.value) or field.value.kind == syntax.boolean_literal_expression
+				or field.value.kind == syntax.nil_literal_expression
+			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, false, scalar, true)
+		end
 		emit_table_store(state, instruction_words, call, nil, nil)
+		if hit ~= nil then
+			bytecode.patch_branch(instruction_words, hit, #instruction_words - hit)
+			bytecode.emit_abc(instruction_words, isa.op_mov, call + 1, 0, isa.move_set_top_immediate)
+		end
 	end
 	if table_register ~= target then
 		bytecode.emit_abc(instruction_words, isa.op_mov, target, table_register, 0)
@@ -1202,7 +1215,6 @@ emit_value_register = function(state, instruction_words, expression)
 	return emit_value(state, instruction_words, expression, target, true)
 end
 
-local store_hits<const> = require('compiler/store_hits')
 
 local emit_assignment<const> = function(
 	state,

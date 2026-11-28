@@ -58,6 +58,10 @@ for index = 1, 12 do
 	assert(compiled[index] == dynamic[index])
 end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
+local make_list = assert(load('return function(f, ref) return {[1]=19, f(), ref, false} end'))()
+local ref = {}
+local list = make_list(function() collectgarbage('collect'); return nil end, ref)
+assert(list[1] == nil and list[2] == ref and list[3] == false)
 local make_wide = assert(load('return {${'0,'.repeat(255)}19,23,${'0,'.repeat(255)}31,77, label=88}'))
 local wide = make_wide()
 -- Put the store scratch above r63: displaced words need a WIDE prefix
