@@ -149,3 +149,46 @@ for (const opt of [0, 3] as const) test(`ordinary table assignment resolves the 
 	const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
 	assert.deepEqual(execFileSync(native, [image, trace, snapshot], { encoding: 'utf8' }).trimEnd().split('\n'), expected);
 });
+
+test('ordinary guest table growth reports OOM without publishing the refused entry on either core', t => {
+	const dir = mkdtempSync(join(tmpdir(), 'bmsx-table-store-oom-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const rom = writeTestBlua32Rom(linkManagedTestSystem(`
+bss occupied: u8[3600000]
+occupied[0] = 1
+local startup<const> = require('bmsx/startup')
+local protect<const> = blua32.closure(startup.protected_call)
+local target<const> = {}
+local next_key = 1
+local function fill()
+	while true do
+		target[next_key] = next_key
+		next_key = next_key + 1
+	end
+end
+local ok, message = protect(fill)
+return not ok and message == 'Out of memory.', next_key > 1,
+	target[next_key] == nil, target[next_key - 1] == next_key - 1
+`, 3));
+	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, {
+		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
+	});
+	runtime.boot();
+	const { cpu, memory, scheduler } = runtime.machine;
+	const commands: string[] = [], expected: string[] = [];
+	let result = RunResult.Yielded;
+	for (let i = 0; result === RunResult.Yielded && i < 4096; ++i) {
+		result = scheduler.runCpuSlice(0, 65536, undefined, CpuRunKind.Scheduled);
+		commands.push('E 65536');
+		expected.push([result, 65536 - cpu.instructionBudgetRemaining, memory.ramBusEnd(), cpu.activeCartridgeSlot()].join(' '));
+	}
+	assert.equal(result, RunResult.Halted);
+	const values = runtime.readCompletionValues();
+	assert.deepEqual(values, Array(4).fill(valueBool(true)));
+	const image = join(dir, 'system.rom'), trace = join(dir, 'trace');
+	writeFileSync(image, rom);
+	writeFileSync(trace, [...commands, 'c'].join('\n'));
+	expected.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
+	assert.deepEqual(execFileSync(nativeConformanceRunner('bmsx_heap_service_conformance_runner'), [image, trace, join(dir, 'checkpoint')],
+		{ encoding: 'utf8' }).trimEnd().split('\n'), expected);
+});
