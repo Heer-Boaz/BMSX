@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { CPU_RESET_BANK_ADDRESS } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
@@ -71,11 +72,15 @@ export function bootManagedTestSystem(linked: LinkedSystemBlua32Image,
 	runtime.boot();
 	const { cpu } = runtime.machine;
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-	let bootBudget = 1_000_000;
-	for (let grant = 0; grant < 32 && cpu.readFrameFunctionAddress(0) !== start && bootBudget > 0; ++grant) {
-		assert.equal(cpu.runUntilDepth(0, bootBudget), RunResult.Yielded);
-		bootBudget = cpu.instructionBudgetRemaining;
+	const entryPc = linked.layout.functions[startup].codeAddress;
+	cpu.setExecutionHook((_domain, pc) => pc === entryPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	let result = RunResult.Yielded, remaining = 1_000_000;
+	while (result === RunResult.Yielded && remaining > 0) {
+		result = cpu.runUntilDepth(0, remaining);
+		remaining = cpu.instructionBudgetRemaining;
 	}
+	assert.equal(result, RunResult.ExecutionStopped);
+	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(cpu.readFrameFunctionAddress(0), start, 'the BIOS transferred to the managed System startup');
 	assert.notEqual(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
 	return runtime.machine;
