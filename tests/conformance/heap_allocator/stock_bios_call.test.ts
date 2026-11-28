@@ -71,6 +71,7 @@ halt_until_irq
 		const arena = nativeHeapReference(cpu).heapAllocator;
 		let entryOccupied: number | undefined;
 		let injected = false, returnedToConstructor = false;
+		const seed = join(dir, 'allocator-irq.state');
 		cpu.setExecutionHook((_domain, pc) => {
 			if (!cpu.isUserMode() || cpu.activeCartridgeSlot() !== 0 || memory.readMappedU32LE(out) !== 0) return false;
 			if (entryOccupied === undefined && pc === firstPc) entryOccupied = arena.occupiedBytes();
@@ -85,19 +86,41 @@ halt_until_irq
 				irqController.raise(IRQ_VBLANK);
 				assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
 				injected = true;
+				return true;
 			}
 			assert.equal(memory.readMappedU32LE(out + 4), 0, 'the allocating IRQ callback has not run');
 			return false;
 		}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		for (let grant = 0; grant < 2048 && memory.readMappedU32LE(out + 8) === 0; ++grant) {
+		for (let grant = 0; grant < 2048 && !injected; ++grant) {
 			if (gxGpu.backendCommandDrainPending()) gxGpu.retireExecutedCommands();
 			runtime.frameScheduler.runCyclesToNextLogicalTick(65536);
+		}
+		assert.ok(injected, 'stopped at the raised IRQ before leaving the allocation');
+		writeFileSync(seed, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
+		const commands = ['X'], observations: string[] = [];
+		for (let grant = 0; grant < 2048 && memory.readMappedU32LE(out + 8) === 0; ++grant) {
+			if (gxGpu.backendCommandDrainPending()) {
+				gxGpu.retireExecutedCommands();
+				commands.push('>');
+			}
+			commands.push('p 65536');
+			const { scheduler } = runtime.machine, frames = runtime.frameScheduler;
+			const before = scheduler.nowCycles, tick = frames.lastTickSequence;
+			const done = frames.runCyclesToNextLogicalTick(65536);
+			observations.push([Number(done), scheduler.nowCycles - before, frames.lastTickSequence - tick, Number(cpu.isHaltedUntilIrq())].join(' '));
 		}
 		const state = cpu.captureRuntimeState();
 		assert.ok(injected && returnedToConstructor, `no mid-allocation IRQ and return to constructor 0x${firstPc.toString(16)} in user mode: `
 			+ `domain ${state.executionCartridgeSlot}, last PC 0x${state.lastPc.toString(16)}, `
 			+ `cause 0x${state.causeWord.toString(16)}, EPC 0x${state.epcWord.toString(16)}, fault ${state.luaFaultReasonWord}`);
 		assert.deepEqual([0, 1, 2].map(i => memory.readMappedU32LE(out + 4 * i)), [42, 37, 437]);
+		for (let i = 0; i < 3; ++i) commands.push(`M ${out + 4 * i}`);
+		const trace = join(dir, 'irq.trace'), cart = join(dir, 'cart.rom');
+		writeFileSync(trace, commands.join('\n'));
+		writeFileSync(cart, writeTestBlua32Rom(linked));
+		const observed = execFileSync(nativeConformanceRunner('bmsx_machine_conformance_runner'),
+			[join(dir, 'system', 'bmsx-bios.rom'), trace, seed, cart], { encoding: 'utf8' }).trimEnd().split('\n');
+		assert.deepEqual(observed, [...observations, '42 0', '37 0', '437 0'], 'native resume delivers the allocating callback after publication');
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
