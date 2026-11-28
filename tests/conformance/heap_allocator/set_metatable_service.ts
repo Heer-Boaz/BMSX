@@ -77,7 +77,7 @@ try {
 		const entry = memory.readRamRecordWord(valuePayload(operation) + CLOSURE_PROTOTYPE_ADDRESS);
 		const newAddress = valuePayload(replacement), target = valuePayload(receiver), old = addr('old');
 		const args = [operation, receiver, replacement];
-		const warm = [valueBuiltinFunction(BuiltinFunctionId.RawGet), receiver, replacement];
+		const warm = [valueBuiltinFunction(BuiltinFunctionId.ToInteger), receiver, replacement];
 		// Warm the protected operation independently of the mutation under test.
 		runCompletionClosure(cpu, invalid, warm, 1024);
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i) runCompletionClosure(cpu, normal, warm, 1024);

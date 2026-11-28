@@ -12,7 +12,7 @@ enum class BuiltinFunctionId : uint8_t {
 	StringByte = 1,
 	ToInteger = 2,
 	Next = 3,
-	RawGet = 4,
+	Reserved4 = 4,
 
 	Error = 5,
 

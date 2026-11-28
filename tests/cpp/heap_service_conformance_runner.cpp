@@ -452,7 +452,7 @@ int main(int argc, char** argv) {
 						auto& frame = *cpu.activeThread()->currentFrame;
 						const u32 closure = frame.readControl(FrameField::Closure);
 						const std::array original{frame.registers.get(0), frame.registers.get(1), frame.registers.get(2)};
-						const std::array warm{valueBuiltinFunction(BuiltinFunctionId::RawGet), original[1], original[2]};
+						const std::array warm{valueBuiltinFunction(BuiltinFunctionId::ToInteger), original[1], original[2]};
 						frame.registers.set(0, warm[0]);
 						for (int visit = 0; visit < 128; ++visit) {
 							if (visit != 0) cpu.beginCompletionCall(closure, {warm.data(), warm.size()});

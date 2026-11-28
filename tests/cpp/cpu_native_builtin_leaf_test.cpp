@@ -92,12 +92,6 @@ struct Machine {
 			r.set(1, mode == 3 ? valueInteger(17) : valueTable(target->address()));
 			r.set(2, mode == 1 ? valueNil() : mode == 2 ? valueBool(false) : valueTable(meta->address()));
 			expected = id == BuiltinFunctionId::GetMetatable ? valueTable(meta->address()) : valueTable(target->address());
-			if (id == BuiltinFunctionId::RawGet) {
-				const Value key = valueString(bmsx::test::StringPoolReference(cpu).intern("field"));
-				if (!mode) target->set(key, valueBool(false));
-				r.set(2, key);
-				expected = mode ? valueNil() : valueBool(false);
-			}
 		}
 	}
 	u32 marker() { return memory.readMappedU32LE(MARKER_ADDRESS); }
@@ -136,7 +130,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	caller->terminal.continuationCells[0] = &marker;
 	const auto& gate = nativeBlockGate();
 	NativeCpuRunState run(machine.cpu, 0);
-	run.enterFrame(*frame, grant);
+	run.enterFrame(*frame, *owner, grant);
 	// The typed gate models an already admitted segment, not outer-loop IRQ admission.
 	if (interrupt) machine.cpu.requestNonMaskableInterrupt();
 	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, page->nativeCode[word], &frame->registers);
@@ -174,7 +168,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 #endif
 
 void ordinaryCases() {
-	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable, BuiltinFunctionId::RawGet})
+	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable})
 	for (const int results : {0, 1, 2, 3}) for (const bool wide : {false, true}) {
 		const auto rom = image(results, id == BuiltinFunctionId::GetMetatable ? 2 : 3, wide);
 		Machine native(rom, false), scalar(rom, true); native.seed(id); scalar.seed(id);
@@ -223,8 +217,6 @@ int main() {
 		for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable}) for (int results : {0, 1, 2}) {
 			directGate(id, results, 64); directGate(id, results, 9); directGate(id, results, 64, true);
 		}
-		directGate(BuiltinFunctionId::RawGet, 2, 64);
-		directGate(BuiltinFunctionId::RawGet, 2, 64, false, 1);
 		directGate(BuiltinFunctionId::CoroutineRunning, 2, 64);
 #endif
 		#if defined(BMSX_ENABLE_NATIVE_BLOCKS)

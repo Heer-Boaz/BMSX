@@ -27,7 +27,7 @@ inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN
 	{ 2, 0, 0 }, // StringByte
 	{ 1, 0, 0 }, // ToInteger
 	{ 1, 0, 0 }, // Next
-	{ 1, 0, 0 }, // RawGet
+	{ 1, 0, 0 }, // Reserved4
 	{ 2, 0, 0 },
 	{ 4, 0, 0 },
 	{ 4, 0, 0 },

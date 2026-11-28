@@ -138,7 +138,7 @@ for (const opt of [0, 3] as const) {
 				next.push([tick, valueInteger(87)], [valueInteger(-100), tick]);
 				if (hash === 1024) next.push([valueInteger(59), valueBool(false)], [valueInteger(64), valueInteger(815)],
 					[valueBool(false), valueInteger(98)], [valueBool(true), tick], [valueFloatBits(0xbf400000), valueInteger(17)],
-					[valueBuiltinFunction(BuiltinFunctionId.RawGet), valueInteger(6)], [valueTable(createReferenceTable(target)), valueInteger(217)]);
+					[valueBuiltinFunction(BuiltinFunctionId.ToInteger), valueInteger(6)], [valueTable(createReferenceTable(target)), valueInteger(217)]);
 				for (const [k, v] of next) store.set(record, k, v);
 				return next;
 			});

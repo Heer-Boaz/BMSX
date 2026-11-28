@@ -5,6 +5,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { BLUA32_FUNCTION_MAX_STACK_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
+import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, registerWindowBucket } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
@@ -29,8 +31,8 @@ import { GcPhase } from '../../helpers/native_heap/gc_heap';
 
 const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
-const locals = Array.from({ length: 49 }, (_, index) => `local r${index} = ${index + 1}`).join('\n');
-const fixedResults = 80;
+const locals = (count: number) => Array.from({ length: count }, (_, index) => `local r${index} = ${index + 1}`).join('\n');
+const fixedResults = 240;
 const deadText = 'unreachable room for completed CALL results '.repeat(256);
 
 for (const kind of ['open', 'fixed', 'refusal', 'weak'] as const) test(`firmware places a completed ${kind} CALL result without repeating the producer`, t => {
@@ -45,10 +47,10 @@ local function weak_owner()
 end
 ` : ''}
 local function caller(${weak ? 'owner' : ''})
-	${locals}
-	${weak ? '' : 'local thread = (__bmsx_coroutine_running())'}
+	${locals(weak || kind === 'fixed' ? 49 : 241)}
+	local thread = (__bmsx_coroutine_running())
 	halt_until_irq
-	return ${weak ? '__bmsx_rawget(owner, 1)' : '__bmsx_frame_header(thread, 0)'}
+	return ${weak ? '__bmsx_get_frame_register(thread, 0, 0)' : '__bmsx_frame_header(thread, 0)'}
 end
 return protect(caller${weak ? ', weak_owner()' : ''})
 `, 0);
@@ -59,12 +61,14 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 		const slot = linked.symbols.metadata.functionIds.findIndex(id => id.endsWith(':caller'));
 		assert.ok(slot >= 0);
 		const caller = linked.layout.functions[slot];
-		const supplied = 3;
+		// Reserve a diagnostic register without making it live.
+		if (weak) writeLE32(rom, caller.address - SYSTEM_ROM_BASE + BLUA32_FUNCTION_MAX_STACK_OFFSET, caller.maxStack + 1);
+		const supplied = weak ? 4 : 3;
 		let patched = false;
 		for (let pc = caller.codeAddress; pc < caller.codeAddress + caller.codeByteCount; pc += INSTRUCTION_BYTES) {
 			const op = decodeBlua32InstructionAtPc(rom, SYSTEM_ROM_BASE, pc);
 			if (op.op !== OpCode.CALL || op.b !== supplied || op.c !== 0) continue;
-			const count = encodeFixedValueCount(weak ? 240 : fixedResults);
+			const count = encodeFixedValueCount(fixedResults);
 			assert.ok(op.a <= MAX_LOW_OPERAND);
 			writeInstruction(rom, (op.pc - SYSTEM_ROM_BASE) / INSTRUCTION_BYTES, OpCode.CALL,
 				op.a, op.b, count & MAX_LOW_OPERAND, count >>> MAX_OPERAND_BITS);
@@ -90,14 +94,14 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const instruction = decode();
 	assert.equal(instruction.op, OpCode.CALL);
 	assert.equal(valueTag(caller.registers.get(instruction.a)), ValueTag.BuiltinFunction);
-	assert.equal(valuePayload(caller.registers.get(instruction.a)), weak ? BuiltinFunctionId.RawGet : BuiltinFunctionId.FrameHeader);
+	assert.equal(valuePayload(caller.registers.get(instruction.a)), weak ? BuiltinFunctionId.GetFrameRegister : BuiltinFunctionId.FrameHeader);
 	const issue = caller.pc, successor = instruction.pc + INSTRUCTION_BYTES;
 	const stack = memory.readRamRecordWord(owner + ThreadField.StackBlock);
 	const controls = memory.readRamRecordWord(owner + ThreadField.FrameBlock);
 	const initialCapacity = thread.stackRegisters.capacity(), initialTop = caller.top;
 	const observedCallSite = cpu.readThreadFrameWord(owner, 0, FrameField.CallSite);
 	const flags = cpu.readThreadFrameWord(owner, 0, FrameField.Flags);
-	const weakOwner = weak ? valuePayload(caller.registers.get(instruction.a + 1)) : 0;
+	const weakOwner = weak ? valuePayload(caller.registers.get(0)) : 0;
 	const output = weak ? [cpu.tables.getInteger(weakOwner, 1)] : [
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Function)),
 		valueInteger(cpu.readThreadFrameWord(owner, 0, FrameField.Pc)),
@@ -109,10 +113,16 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const selected = instruction.c === 0 ? output.length : instruction.c - 1;
 	const top = instruction.a + selected;
 	const required = caller.stackBase + registerWindowBucket(top);
-	assert.ok(caller.stackBase + top > initialCapacity, 'the actual result, not merely its rounded bucket, exceeds backing');
+	assert.ok(caller.stackBase + top > initialCapacity, `base=${caller.stackBase} top=${top} actual=${initialTop} capacity=${initialCapacity} registerCapacity=${caller.registers.capacity()}`);
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(nativeHeapReference(cpu).luaHeap.capacity());
 	if (weak) {
 		assert.equal(valueTag(output[0]), ValueTag.Table);
+		// Read a physical register outside the live extent. It is observable
+		// through the diagnostic builtin but is not a collector root.
+		const slot = caller.registers.capacity() - 1;
+		assert.ok(slot >= initialTop, `slot ${slot} must be outside top ${initialTop}`);
+		caller.registers.setInteger(instruction.a + 2, depth - 1);
+		caller.registers.setInteger(instruction.a + 3, slot);
 		// Start with a clean heap, temporarily keeping the weak member
 		// during setup. The next epoch sees only the actual guest roots.
 		nativeHeapReference(cpu).gc.collect(output[0]);
@@ -121,8 +131,9 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 		for (let step = 0; nativeHeapReference(cpu).gc.phase() !== GcPhase.Atomic && step < 4096; ++step)
 			nativeHeapReference(cpu).gc.step(valueNil(), valueNil(), valueNil(), 0, false, 11);
 		assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Atomic);
-		assert.equal(nativeHeapReference(cpu).gc.isAlive(valuePayload(output[0])), false, 'the rawget() value is weak-only while the producer is still stopped');
+		assert.equal(nativeHeapReference(cpu).gc.isAlive(valuePayload(output[0])), false, 'the diagnostic result is weak-only while the producer is still stopped');
 		assert.equal(cpu.tables.getInteger(weakOwner, 1), output[0]);
+		caller.registers.set(slot, output[0]);
 	}
 	if (weak || refusal) {
 		if (refusal) nativeHeapReference(cpu).gc.collect();
@@ -191,7 +202,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	const commandCut = commands.length, rowCut = rows.length;
 	function finish(rt: Runtime) {
 		const { cpu, memory } = rt.machine;
-		for (let step = 0; cpu.fixedInterruptActive() && step < 65_536; ++step)
+		for (let step = 0; cpu.fixedInterruptActive() && step < 262_144; ++step)
 			assert.equal(grant(rt, 1).result, RunResult.Yielded);
 		assert.equal(cpu.fixedInterruptActive(), false);
 		assert.equal(cpu.activeThread.address, owner);

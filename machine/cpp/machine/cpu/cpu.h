@@ -372,11 +372,6 @@ private:
 		}
 		return registers.get(static_cast<size_t>(rk));
 	}
-	u32 tableIndexAddress(Value base) const;
-	void invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	bool finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result);
-	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
-	bool loadTableIntegerIndex(CallFrame& frame, int destination, Value base, int index);
 
 	struct FunctionActivation { Blua32ExecutionImage* image; FunctionCallEntry function; };
 	FunctionActivation resolveFunctionActivation(u32 closure, u32 codeFunction);

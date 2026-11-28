@@ -71,7 +71,7 @@ change(array,'outside',array)
 assert(array.outside == array)
 local own = setmetatable({false, [false]=41, label=9}, {__index=function() return 88 end})
 assert(rawget(own, 1.0) == false and rawget(own, false) == 41 and rawget(own, 'label') == 9)
-assert(rawget(own, nil) == nil and rawget(own, 'missing') == nil and not pcall(rawget, own))
+assert(rawget(own, nil) == nil and rawget(own, blua32.float_from_bits(0x7fa12345)) == nil and rawget(own, 'missing') == nil and not pcall(rawget, own))
 local lookup = assert(load('return function(t,k) return t[k] end'))()
 local via = {}
 local child = setmetatable({}, {__index=via})

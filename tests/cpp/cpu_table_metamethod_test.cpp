@@ -101,31 +101,6 @@ void rawKeysAndReadForwarding() {
 	}
 }
 
-void rawGetDistinguishesExplicitKeysFromMissingArguments() {
-	for (const Value key : {valueNil(), valueFloatBits(0xffa01234u)}) for (bool supplied : {false, true}) {
-		Program program(OpCode::CALL, true);
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
-			auto root = bmsx::test::allocateTableReference(m->cpu, 0, 1), meta = bmsx::test::allocateTableReference(m->cpu, 0, 1);
-			meta.setStringKey(bmsx::test::StringPoolReference(m->cpu).intern("__index"), m->cpu.createBuiltinFunction(BuiltinFunctionId::Error));
-			root.setMetatableAddress(meta.address());
-			auto* frame = m->cpu.activeThread()->currentFrame;
-			frame->registers.set(0, m->cpu.createBuiltinFunction(BuiltinFunctionId::RawGet));
-			frame->registers.set(1, valueTable(root.address()));
-			frame->registers.set(2, key);
-			frame->setTop(2 + supplied);
-		}
-		parity(generated, scalar, 1);
-		if (supplied) {
-			require(generated.cpu.readCauseWord() == 0 && isNil(generated.cpu.readFrameRegister(0, 0)),
-				"rawget of explicit nil or NaN misses without invoking __index");
-		} else {
-			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
-				&& generated.cpu.readEpcWord() == generated.rom.textAddress, "rawget reports a missing key at its CALL");
-		}
-	}
-}
-
 void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	Program program(OpCode::GETT, false);
 	constexpr u32 handler = 72;
@@ -463,7 +438,7 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 
 int main() {
 	try {
-		rawKeysAndReadForwarding(); rawGetDistinguishesExplicitKeysFromMissingArguments();
+		rawKeysAndReadForwarding();
 		stringForwardingUsesLiveStringReceiverAndVisitBound(); tableValuedNewIndexAndOwnOverwrite();
 		stringIndexUsesTheRestoredControlWord();
 		fixedFieldAssignmentReusesTheTerminalProof();

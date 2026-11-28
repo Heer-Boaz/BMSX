@@ -3560,6 +3560,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private callBuiltinFunction(id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
 		switch (id) {
+			case BuiltinFunctionId.Reserved4:
 			case BuiltinFunctionId.Next:
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			case BuiltinFunctionId.ToInteger: {
@@ -3569,9 +3570,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case BuiltinFunctionId.GetMetatable:
 				this.runBuiltinGetMetatable(args, out);
-				break;
-			case BuiltinFunctionId.RawGet:
-				this.runBuiltinRawGet(args, out);
 				break;
 			case BuiltinFunctionId.FrameCount:
 			case BuiltinFunctionId.FrameHeader:
@@ -3629,12 +3627,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private runBuiltinRawGet(args: BuiltinArgsView, out: BuiltinResults): void {
-		const registers = args.registers, base = args.base;
-		if (args.length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const address = registers.getPayload(base);
-		this.tables.load(address, registers.getTag(base + 1), registers.getPayload(base + 1), out, 0);
-	}
 	private runBuiltinStringByte(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers;
 		const base = args.base;

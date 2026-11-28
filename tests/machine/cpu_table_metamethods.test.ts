@@ -11,7 +11,7 @@ import { ValueTag, valueBool, valueClosure, valueFloatBits, valueInteger, valueN
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { COP0_STRING_INDEX_TABLE, LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
-	LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+	LUA_FAULT_REASON_INDEX_NON_TABLE } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../machine/ts/spec/blua32/opcode';
@@ -87,31 +87,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				if (!length) assert.equal(tables.get(source, originalKey), valueNil(), 'hook did not fall through to raw assignment');
 				if (replay === 0) restoreCpuCheckpoint(cpu, pending);
 			}
-		}
-	});
-
-	test(`rawget distinguishes missing arguments from explicit nil and NaN keys (${backend})`, () => {
-		for (const [supplied, key, fault] of [
-			[1, valueNil(), LUA_FAULT_REASON_INVALID_ARGUMENT],
-			[2, valueNil(), 0],
-			[2, valueFloatBits(0x7fa12345), 0],
-		] as const) {
-			const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-			writeInstruction(text, 0, OpCode.CALL, 0, supplied + 1, 2);
-			writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-			writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
-			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 },
-				{ firstWord: 2, wordCount: 1 }], exceptionFunctionIndex: 1 });
-			const { cpu } = createTestSystemCpu(image, backend);
-			const frame = cpu.rootThread.currentFrame!, table = createReferenceTable(cpu);
-			nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(87));
-			frame.registers.setBuiltinFunction(0, BuiltinFunctionId.RawGet);
-			frame.registers.setTable(1, table);
-			frame.registers.set(2, key);
-			cpu.runUntilDepth(0, 1);
-			assert.equal(cpu.readLuaFaultReasonWord(), fault);
-			if (fault === 0) assert.equal(frame.registers.get(0), valueNil());
-			assert.equal(cpu.tables.getInteger(table, 1), valueInteger(87));
 		}
 	});
 

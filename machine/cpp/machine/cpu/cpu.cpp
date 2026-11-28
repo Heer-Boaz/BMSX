@@ -1083,11 +1083,11 @@ void CPU::hardHalt() {
 
 void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, BuiltinResults& out) {
 	switch (fn.id) {
+		case BuiltinFunctionId::Reserved4:
 		case BuiltinFunctionId::Next:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		case BuiltinFunctionId::ToInteger:
 		case BuiltinFunctionId::GetMetatable:
-		case BuiltinFunctionId::RawGet:
 		case BuiltinFunctionId::StringByte: {
 			Value result;
 			if (!executeBuiltinLeaf(fn.id, args, result)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

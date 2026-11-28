@@ -23,7 +23,7 @@ local setmeta<const> = require('kernel/set_metatable')
 local startup<const> = require('bmsx/startup')
 local tags<const> = require('kernel/value_type')
 local protect<const> = blua32.closure(startup.protected_call)
-local rawget<const> = __bmsx_rawget
+local rawget<const> = require('kernel/rawget')
 local write<const> = function(t, k, v, extra)
 	local method<const>, receiver<const> = assign(t, k, v, extra)
 	if method then method(receiver, k, v) end
