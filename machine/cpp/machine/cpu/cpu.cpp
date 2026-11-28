@@ -1859,7 +1859,8 @@ dispatch_instruction:
 						DISPATCH_CONTINUE();
 					}
 					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = decodedPageForFrame(FRAME, IMAGE, successorPc);
+					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
+						? *decodedPage : decodedPageForFrame(FRAME, IMAGE, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {
@@ -1914,7 +1915,8 @@ dispatch_instruction:
 						DISPATCH_CONTINUE();
 					}
 					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = decodedPageForFrame(FRAME, IMAGE, successorPc);
+					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
+						? *decodedPage : decodedPageForFrame(FRAME, IMAGE, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {

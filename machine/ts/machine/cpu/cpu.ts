@@ -1074,12 +1074,13 @@ export class CPU implements MappedPageInvalidator {
 			return true;
 		}
 		const nextPc = (pc + width * INSTRUCTION_BYTES) >>> 0;
-		if (this.instructionImageForFrame(frame, nextPc) !== image || observed?.has(nextPc)) return true;
-		const nextPage = this.decodedPageForFrame(frame, nextPc);
+		const nextPageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >>> 2;
+		const samePage = nextPageOffset > pageOffset;
+		if (observed?.has(nextPc) || (!samePage && this.instructionImageForFrame(frame, nextPc) !== image)) return true;
+		const nextPage = samePage ? page : this.decodedPageForFrame(frame, nextPc);
 		if (!nextPage.cacheable) {
 			return true;
 		}
-		const nextPageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >>> 2;
 		const nextRefreshState = nextPage.refreshState[nextPageOffset];
 		if ((nextRefreshState & DECODED_REFRESH_DECODE) !== 0) {
 			if (nextPageOffset === DECODED_PAGE_WORDS - 1) {
@@ -2413,8 +2414,8 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		const pc = frame.pc;
-		const secondPage = this.decodedPageForFrame(frame, pc);
 		const secondPageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
+		const secondPage = secondPageOffset > pageOffset ? page : this.decodedPageForFrame(frame, pc);
 		if ((secondPage.refreshState[secondPageOffset] & DECODED_REFRESH_DECODE) !== 0) {
 			if (!this.decodeInstruction(
 				frame,
