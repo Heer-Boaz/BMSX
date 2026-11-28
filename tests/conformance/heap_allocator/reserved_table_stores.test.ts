@@ -25,10 +25,7 @@ import { runGuestToHalt } from '../../helpers/cpu_execution';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
-const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner', {
-	buildDirectory: join(tmpdir(), 'bmsx-native-table-window'),
-	configure: ['-DCMAKE_BUILD_TYPE=Release', '-DBMSX_ENABLE_NATIVE_BLOCKS=ON', '-DBMSX_NATIVE_GATE_PROFILE=ON'],
-});
+const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 const cases = [
 	{ label: 'SETI', op: OpCode.SETI, read: 'target[1]', forwarded: false, opt: 3 },
@@ -97,7 +94,7 @@ return ok, result, ${scenario.read}
 	assert.equal(tables.arrayCapacity(receiver), 0);
 	assert.equal(tables.hashSize(receiver), 0);
 
-	const dir = mkdtempSync(join(tmpdir(), 'table-storage-window-'));
+	const dir = mkdtempSync(join(tmpdir(), 'reserved-table-stores-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const romPath = join(dir, 'system.rom'), trace = join(dir, 'trace'), seed = join(dir, 'seed');
 	writeFileSync(romPath, rom);
