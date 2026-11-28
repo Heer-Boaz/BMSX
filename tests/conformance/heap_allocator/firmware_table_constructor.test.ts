@@ -68,6 +68,17 @@ change(array,2,false)
 assert(array[2] == false and #array == 2)
 change(array,'outside',array)
 assert(array.outside == array)
+local observed = 0
+local sized = setmetatable({}, {__len = function(a,b)
+	assert(a == b)
+	observed = observed + 1
+	return 8, 99
+end})
+table.insert(sized, 83)
+assert(sized[9] == 83 and observed == 1)
+local contiguous = {12, 13, 14}
+table.insert(contiguous, 15)
+assert(table.remove(contiguous) == 15 and table.remove(contiguous) == 14)
 local seen = 0
 local record = { [1]=3, [3]=7, [false]=11, flag=13, [array]=17 }
 for k,v in pairs(record) do
