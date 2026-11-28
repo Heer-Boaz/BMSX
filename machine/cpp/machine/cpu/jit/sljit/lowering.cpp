@@ -44,7 +44,6 @@ void NativeLowering::Workspace::clear() {
 	ramMisses.clear();
 	localIoWrites.clear();
 	singleStringReads.clear();
-	stringStoreMisses.clear();
 }
 
 NativeLowering::~NativeLowering() {
@@ -374,7 +373,6 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	emitNumericWordMisses();
 	emitLocalIoWrites();
 	emitSingleStringReads();
-	emitStringStoreMisses();
 	for (auto& exit : m_workspace.coldExits) {
 		exit.label = sljit_emit_label(m_compiler);
 		m_cache.emitState(exit.state);

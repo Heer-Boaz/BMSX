@@ -16,10 +16,10 @@ import { asInteger, valueInteger, valueNil, valuePayload, valueString, valueTabl
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { COP0_EXEC, COP0_RAM_END, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_STORAGE_WINDOW, CPU_CAUSE_CODE_TRAP, CPU_STATUS_INHIBIT_RESET, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_EXEC, COP0_RAM_END, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_CODE_TRAP, CPU_STATUS_INHIBIT_RESET, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
 import { EXECUTION_DOMAIN_COUNT, EXECUTION_IMAGE_BINDINGS_OFFSET, EXECUTION_IMAGE_BINDING_SIZE, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, GLOBAL_BANK_OFFSET, GlobalBankField, SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK, SYSTEM_GLOBAL_BANK_OFFSET, executionDomainBit, executionImageBindingOffset } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionLowB, instructionOpcode, MAX_LOW_OPERAND, MAX_OPERAND_BITS } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionLowB, instructionOpcode, MAX_LOW_OPERAND, MAX_OPERAND_BITS, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { FIRMWARE_IMAGE_BACKING_BYTES_OFFSET, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, FIRMWARE_IMAGE_BACKING_SIZE, FIRMWARE_IMAGE_BACKINGS_OFFSET, GC_ROOT_BANKS_OFFSET, firmwareImageBackingOffset, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../../helpers/firmware_heap_layout';
 import { IO_IRQ_FLAGS, IO_IRQ_MASK, IO_SYS_CONTROL, IO_SYS_STATUS, SYS_CONTROL_RESET, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from '../../../machine/ts/spec/bmsx/io';
@@ -31,6 +31,7 @@ import type { OptimizationLevel } from '../../../toolchain/ts/lua/compiler/optim
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { linkCartBlua32Image } from '../../../toolchain/ts/rompack/blua32_linker';
+import { blua32SourceRangeAtPc } from '../../../toolchain/ts/rompack/blua32_symbols';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
@@ -48,8 +49,9 @@ const backingBytes = EXECUTION_DOMAIN_COUNT * FIRMWARE_IMAGE_BACKING_SIZE;
 const namespaceBytes = GLOBAL_BANK_OFFSET + GlobalBankField.Count + 4 - SYSTEM_GLOBAL_BANK_OFFSET;
 
 function compileCartridge(system: Uint8Array, source: string, path: string, optLevel: OptimizationLevel) {
-	const program = compileLuaChunkToProgram(parseLuaChunk(source, path), [], { entrySource: source, optLevel });
-	return linkCartBlua32Image(readBlua32BiosImports(system), encodeCompiledProgramObject(program), program.metadata,
+	const bios = readBlua32BiosImports(system);
+	const program = compileLuaChunkToProgram(parseLuaChunk(source, path), [], { entrySource: source, optLevel, biosFunctions: bios.functions });
+	return linkCartBlua32Image(bios, encodeCompiledProgramObject(program), program.metadata,
 		CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 }
 
@@ -97,6 +99,8 @@ function verifySystemExec(rom: string, native: string, out: string): void {
 	cpu.setExecutionHook(null, 0, 0);
 	const root = cpu.rootThread.address;
 	assert.notEqual(root, CPU_RESET_BANK_ADDRESS);
+	assert.notEqual(cpu.captureRuntimeState().causeWord, CPU_CAUSE_CODE_SYSCALL,
+		'System EXEC preparation did not enter the exception vector');
 	const stack = memory.readRamRecordWord(root + ThreadField.StackCapacity);
 	assert.ok(stack >= readLE32(system, target + BLUA32_FUNCTION_MAX_STACK_OFFSET),
 		'the BIOS allocated startup backing before handing off the instruction');
@@ -615,9 +619,9 @@ function verifyWarmReset(rom: string, native: string, dir: string, optLevel: Opt
 	assert.deepEqual(preserved.map(([base, len]) => fingerprint(base, len)), beforeReset, 'hardware reset must not run the language cleanup');
 	const oldSlot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
 	trace.observe('l');
-	for (let i = 0; i < 4096 && isOpen(memory, cell); ++i) rawGrant(1);
-	assert.equal(isOpen(memory, cell), false, 'guest retired the capture open bit');
-	assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), oldSlot, 'the capture payload store has not issued');
+	for (let i = 0; i < 4096 && memory.readRamRecordWord(indexWord) !== 0; ++i) rawGrant(1);
+	assert.equal(isOpen(memory, cell), true, 'reset does not traverse the abandoned coroutine to close captures');
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), oldSlot, 'old capture storage is untouched at the checkpoint');
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
 	assert.equal(cpu.captureRuntimeState().previousRootContextWord, root);
 	assert.equal(memory.readRamRecordWord(indexTag), ValueTag.Nil);
@@ -652,41 +656,31 @@ function verifyWarmReset(rom: string, native: string, dir: string, optLevel: Opt
 	trace.replay('independent cold boot and native hardware history', rom);
 	commands.splice(0, commands.length, 'X', ...tail);
 	expected.splice(0, expected.length, ...tailResults);
-	trace.replay('TS to native warm retirement', rom, tsPartial);
+	trace.replay('TS to native fresh bootstrap', rom, tsPartial);
 	applyRuntimeSaveState(rt, decodeRuntimeSaveState(readFileSync(nativePartial), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
 	commands.length = 0;
 	expected.length = 0;
 	finishWarmBoot();
-	assert.deepEqual(expected, tailResults, 'C++→TS partial warm retire');
+	assert.deepEqual(expected, tailResults, 'C++→TS partial bootstrap');
 
 	applyRuntimeSaveState(rt, partial);
 	commands.splice(0, commands.length, 'X');
 	expected.length = 0;
-	assert.equal(cpu.captureRuntimeState().statusWord & CPU_STATUS_INHIBIT_RESET, CPU_STATUS_INHIBIT_RESET);
+	assert.equal(cpu.captureRuntimeState().statusWord & CPU_STATUS_INHIBIT_RESET, 0);
 	for (let request = 0; request < 2; ++request) {
 		memory.writeMappedWord(IO_SYS_CONTROL, SYS_CONTROL_RESET);
 		trace.observe(`O ${IO_SYS_CONTROL} ${SYS_CONTROL_RESET}`);
 	}
 	const secondBefore = scheduler.nowCycles, secondTick = frames.lastTickSequence;
-	const held = frames.stepInstruction(1);
-	trace.observe('d', [held, scheduler.nowCycles - secondBefore, +(frames.lastTickSequence !== secondTick),
+	const restarted = frames.stepInstruction(1);
+	trace.observe('d', [restarted, scheduler.nowCycles - secondBefore, +(frames.lastTickSequence !== secondTick),
 		+cpu.fixedInterruptActive(), memory.readIoU32(IO_IRQ_FLAGS),
 		arena.occupiedBytes(), nativeHeapReference(cpu).luaHeap.usedBytes()].join(' '));
-	assert.ok(scheduler.nowCycles >= secondBefore);
-	assert.equal(rt.machine.systemController.hasResetRequest(), true, 'a second RESET remains pending');
-	assert.equal(cpu.captureRuntimeState().previousActiveContextWord, active);
+	assert.equal(rt.machine.systemController.hasResetRequest(), false, 'RESET was accepted in the fixed bank');
+	assert.equal(scheduler.nowCycles, 0);
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-	assert.notEqual(cpu.getFrameDepth(), 1, 'the old reset vector has not been entered again');
-	// The request remains coalesced until the ordinary receiving firmware
-	// releases inhibit. At that boundary it resets once with a new previous bank.
-	for (let i = 0; i < 4096 && rt.machine.systemController.hasResetRequest(); ++i) runFrame(1024);
-	assert.equal(rt.machine.systemController.hasResetRequest(), false, `pending at cycle ${scheduler.nowCycles}, inhibit ${cpu.systemResetInhibited()}, board ${cpu.rootThread.address.toString(16)}, PC ${cpu.readFramePc(cpu.getFrameDepth()-1).toString(16)}`);
-	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-	assert.equal(cpu.captureRuntimeState().previousRootContextWord, root);
-	assert.equal(cpu.captureRuntimeState().previousActiveContextWord, root,
-		'only the newly published context can be reset next');
 	finishWarmBoot();
-	trace.replay('coalesced reset waits across an interrupted RAM mutation', rom, tsPartial);
+	trace.replay('reissued RESET restarts an incomplete bootstrap', rom, tsPartial);
 }
 
 function verifyResetDuringTableGrowth(rom: string, native: string, dir: string, optLevel: OptimizationLevel): void {
@@ -702,8 +696,27 @@ function verifyResetDuringTableGrowth(rom: string, native: string, dir: string, 
 		*progress = values[1] + values[1024] + values[1025]
 		halt_until_irq
 	`;
+	const bios = readBlua32BiosImports(system);
+	const assign = bios.functions.find(entry => entry.path === 'kernel/bios_table_store' && entry.exportPathKey === 'assign');
+	assert.ok(assign?.codeAddress !== undefined);
 	const image = compileCartridge(system, source, 'reset-table-growth-cart.lua', optLevel);
+	const line = source.split('\n').findIndex(text => text.trim() === 'values[1025] = 17') + 1;
+	let issue = 0, successor = 0;
+	for (const [i, fn] of image.layout.functions.entries()) {
+		const site = image.symbols.metadata.softwareFramesByFunction[i]?.calls.find(call =>
+			call.biosTarget?.path === assign.path && call.biosTarget.exportPathKey === assign.exportPathKey
+			&& blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress,
+				fn.codeAddress + call.wordOffset * INSTRUCTION_BYTES)?.start.line === line);
+		if (site !== undefined) {
+			issue = fn.codeAddress + site.wordOffset * INSTRUCTION_BYTES;
+			successor = fn.codeAddress + site.continuationWordOffset * INSTRUCTION_BYTES;
+			break;
+		}
+	}
+	assert.notEqual(issue, 0, 'the table growth statement has a linked ordinary BIOS call');
 	const cart = writeTestBlua32Rom(image), cartPath = join(dir, 'reset-growth-cart.rom');
+	const write = decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, issue);
+	assert.deepEqual([write.op, write.c], [OpCode.JREG, RegisterJumpMode.Link]);
 	writeFileSync(cartPath, cart);
 	const rt = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, input);
 	const { cpu, memory, scheduler, gxGpu, systemController } = rt.machine, frames = rt.frameScheduler;
@@ -738,27 +751,21 @@ function verifyResetDuringTableGrowth(rom: string, native: string, dir: string, 
 		assert.equal(result, RunResult.Yielded);
 	}
 	const stopped = cpu.activeThread, frame = stopped.currentFrame!, depth = stopped.frameDepth;
-	const decode = () => decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, frame.pc);
-	for (let i = 0; i < 32 && decode().op !== OpCode.SETI && decode().op !== OpCode.SETT; ++i) issueGrant();
-	const issue = frame.pc, write = decode();
-	assert.ok(write.op === OpCode.SETI || write.op === OpCode.SETT);
-	const receiver = valuePayload(frame.registers.get(write.a));
-	const successor = write.pc + INSTRUCTION_BYTES;
+	for (let i = 0; i < 128 && frame.pc !== issue; ++i) issueGrant();
+	assert.equal(frame.pc, issue);
+	const receiver = valuePayload(frame.registers.get(1));
+	assert.equal(frame.registers.get(write.a), valueInteger(assign.codeAddress));
+	assert.deepEqual([frame.registers.get(1), frame.registers.get(2), frame.registers.get(3), frame.registers.get(4)],
+		[valueTable(receiver), valueInteger(1025), valueInteger(17), valueInteger(0)]);
 	assert.equal(memory.readRamRecordWord(receiver + TableHeader.Array), 1024);
 	issueGrant();
-	assert.equal(cpu.fixedInterruptActive(), true);
-	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_STORAGE_WINDOW);
-	assert.equal(cpu.readEpcWord(), issue);
-	assert.equal(cpu.readThreadFrameWord(stopped.address, depth - 1, FrameField.Pc), successor);
-	const request = cpu.activeThread.currentFrame!;
-	assert.equal(request.argumentCount, 6);
-	assert.equal(request.registers.get(5), valueInteger(-1));
-	assert.deepEqual([request.registers.get(0), request.registers.get(1), request.registers.get(2), request.registers.get(3)],
-		[valueTable(receiver), valueInteger(1025), valueInteger(17), valueInteger(0)]);
-	assert.equal(valueTag(request.registers.get(4)), ValueTag.Integer);
-	trace.observe('Z', `${CPU_CAUSE_CODE_STORAGE_WINDOW} 0 ${issue}`);
+	assert.equal(cpu.fixedInterruptActive(), false);
+	assert.equal(cpu.isUserMode(), true);
+	assert.equal(cpu.activeThread, stopped);
+	assert.equal(stopped.frameDepth, depth);
+	assert.equal(frame.pc, assign.codeAddress);
+	assert.equal(frame.registers.get(write.b), valueInteger(successor));
 	function partialTransfer() {
-		if (!cpu.fixedInterruptActive()) return false;
 		// The firmware's own staged rebuild job holds the candidate backing.
 		// Do not infer progress from a host continuation.
 		const storage = memory.readRamRecordWord(scratch + 16);
@@ -770,17 +777,14 @@ function verifyResetDuringTableGrowth(rom: string, native: string, dir: string, 
 	}
 	for (let i = 0; i < 4096 && !partialTransfer(); ++i) grant(31);
 	assert.equal(partialTransfer(), true, 'stop between actual Array tag-plane stores, before publishing the new header');
+	assert.equal(cpu.fixedInterruptActive(), false);
 	const storage = memory.readRamRecordWord(scratch + 16);
 	fingerprint(receiver, 36);
 	fingerprint(storage + 4 * 2048, 1024);
+	assert.equal(cpu.systemResetInhibited(), false);
 	memory.writeMappedWord(IO_SYS_CONTROL, SYS_CONTROL_RESET);
 	trace.observe(`O ${IO_SYS_CONTROL} ${SYS_CONTROL_RESET}`);
-	const beforeHeld = scheduler.nowCycles;
-	for (let i = 0; i < 8 && scheduler.nowCycles === beforeHeld; ++i) grant(31);
-	assert.ok(scheduler.nowCycles > beforeHeld, 'the in-flight guest instruction still consumes cycles');
 	assert.equal(systemController.hasResetRequest(), true);
-	assert.equal(cpu.rootThread.address, root);
-	assert.equal(cpu.fixedInterruptActive(), true);
 	trace.observe('l');
 	trace.observe('s');
 	trace.observe(`x ${nativeState}`);
@@ -792,19 +796,22 @@ function verifyResetDuringTableGrowth(rom: string, native: string, dir: string, 
 		assert.equal(systemController.hasResetRequest(), false);
 		assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
 		assert.equal(cpu.captureRuntimeState().previousRootContextWord, root);
-		assert.equal(memory.readRamRecordWord(receiver + TableHeader.ArrayStorage), storage);
-		assert.equal(memory.readRamRecordWord(receiver + TableHeader.Array), 2048);
-		assert.equal(cpu.tables.get(receiver, valueInteger(1)), valueInteger(4));
-		assert.equal(cpu.tables.get(receiver, valueInteger(1024)), valueInteger(1027));
-		assert.equal(cpu.tables.get(receiver, valueInteger(1025)), valueInteger(17));
+		assert.ok(partialTransfer(), 'RESET entered before the abandoned backing was published');
 		fingerprint(receiver, 36);
 		fingerprint(storage, 5 * 2048);
+		// Erase the old progress marker so that a fresh cart must actually run.
+		memory.writeMappedWord(progress, 0);
+		trace.observe(`O ${progress} 0`);
+		for (let i = 0; i < 1024 && memory.readMappedWord(progress) !== 1024; ++i) grant(65536);
+		assert.equal(cpu.activeCartridgeSlot(), 0);
+		assert.equal(memory.readMappedWord(progress), 1024, 'fresh heap supports constructing the table again');
+
 	}
 	finish();
 	const tail = commands.slice(first), tailResults = expected.slice(observations);
 	commands.push('u', ...tail);
 	expected.push(...tailResults);
-	trace.replay('native hardware reset after Array publication and native rewind', rom);
+	trace.replay('native RESET abandons partial Array publication and reboots after rewind', rom);
 	commands.splice(0, commands.length, 'X', ...tail);
 	expected.splice(0, expected.length, ...tailResults);
 	trace.replay('TS→C++ reset pending midway through Array tag move', rom, tsState);
@@ -825,7 +832,7 @@ function verifyWarmFloor(rom: string, native: string, dir: string, optLevel: Opt
 	writeFileSync(replacementPath, replacement);
 	const blockerText = 'J'.repeat(0x340000);
 	const shortLiteral = 'Old cartridge binding is the only remaining root for this canonical RAM String.';
-	const label = retainsBlocker ? 'terminal' : 'reclaimed';
+	const label = retainsBlocker ? 'rooted' : 'unreachable';
 	// A physical placement fixture need not match a multi-megabyte literal.
 	// Put its only canonical root below the proposed floor with an ordinary
 	// allocator extent, and release that extent before the binding.
@@ -914,11 +921,10 @@ halt_until_irq`;
 	assert.equal(memory.ramBusEnd(), initialFloor);
 	assert.equal(memory.readRamRecordWord(cartBacking), oldImageRecord);
 	commands.push('X', `^ ${replacementPath}`);
-	// The privilege handoff can consume one arbitrary cycle at a time. Cut a
-	// genuine stopped collector phase, rather than its entry/return boundary.
-	for (let i = 0; i < 20000 && gc.phase() !== GcPhase.Sweep; ++i) grant(64);
-	assert.equal(gc.phase(), GcPhase.Sweep, 'checkpoint while the stopped collector is traversing the object list');
-	assert.equal(memory.readRamRecordWord(cartBinding + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET), outgoingStrings, 'stopped marking borrows the still-installed String backing');
+	// Firmware discards the outgoing maps before publishing the new aperture.
+	// Checkpoint here, while the fixed bank has no managed cart binding.
+	for (let i = 0; i < 20000 && memory.readRamRecordWord(cartBinding + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET) !== 0; ++i) grant(64);
+	assert.equal(memory.readRamRecordWord(cartBinding + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET), 0);
 	assert.equal(memory.ramBusEnd(), initialFloor);
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
 	trace.observe(`x ${nativePartial}`);
@@ -926,20 +932,12 @@ halt_until_irq`;
 	const start = commands.length, before = expected.length;
 	function finishFloorRecovery() {
 		for (let i = 0; i < 4096 && memory.ramBusEnd() === initialFloor && !cpu.isHaltedUntilIrq(); ++i) grant(1024);
-		assert.equal(gc.phase(), GcPhase.Pause, 'the stopped floor pass finished its collection');
-		assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-		assert.equal(memory.ramBusEnd(), retainsBlocker ? initialFloor : newFloor);
-		assert.equal(cpu.isHaltedUntilIrq(), retainsBlocker);
+		assert.equal(memory.ramBusEnd(), newFloor, 'neither a rooted nor an unreachable old object can block the new floor');
+		assert.equal(cpu.isHaltedUntilIrq(), false);
 		assert.equal(cpu.captureRuntimeState().hardHalted, false);
 		trace.observe('F', 0);
-		assert.equal(nativeHeapReference(cpu).stringPool.find(literal), alias, 'outgoing image-only canonical root survives the stopped pass');
-		if (!retainsBlocker) assert.equal(nativeHeapReference(cpu).stringPool.find(blockerText), undefined);
-		if (retainsBlocker) {
-			assert.equal(memory.readRamRecordWord(cartBacking), oldImageRecord);
-			assert.equal(memory.readIoU32(IO_SYS_STATUS) & (SYS_STATUS_SUPERVISOR_ACTIVE | SYS_STATUS_SUPERVISOR_RESUMABLE),
-				SYS_STATUS_SUPERVISOR_ACTIVE, 'terminal refusal parked in a non-resumable hardware supervisor fault');
-			trace.observe(`M ${IO_SYS_STATUS}`, `${memory.readIoU32(IO_SYS_STATUS)} 0`);
-		}
+		assert.equal(nativeHeapReference(cpu).stringPool.find(literal), undefined, 'old cart RAM literal is no longer interned');
+		assert.equal(memory.readRamRecordWord(cartBacking), 0);
 		fingerprint(cartBinding, EXECUTION_IMAGE_BINDING_SIZE);
 		fingerprint(cartBacking, FIRMWARE_IMAGE_BACKING_SIZE);
 		fingerprint(alias - RAM_BASE, 16);
@@ -951,34 +949,16 @@ halt_until_irq`;
 	trace.replay(label + ': native floor from shared cart state', rom, seedPath);
 	commands.splice(0, commands.length, 'X', ...tail);
 	expected.splice(0, expected.length, ...tailResults);
-	trace.replay(label + ': TS to native stopped floor replay', replacementPath, tsPartial);
+	trace.replay(label + ': TS to native fresh floor replay', replacementPath, tsPartial);
 	applyRuntimeSaveState(rt, decodeRuntimeSaveState(readFileSync(nativePartial), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
 	commands.length = 0;
 	expected.length = 0;
 	finishFloorRecovery();
 	assert.deepEqual(expected, tailResults, 'native to TS cold-bank floor replay');
 
-	if (retainsBlocker) {
-		assert.equal(cpu.systemResetInhibited(), false, 'a completed refusal no longer owns the reset interlock');
-		// Reinstall the original firmware; this is a fresh system reset, not
-		// an exit from the terminal supervisor or a host retry of the floor.
-		memory.installSystemRom(readFileSync(rom));
-		rt.rebootSystem();
-		commands.unshift('X');
-		trace.observe(`^ ${rom}`);
-		assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-		assert.equal(cpu.captureRuntimeState().previousRootContextWord, root);
-		assert.equal(memory.readRamRecordWord(cartBacking), oldImageRecord);
-		for (let i = 0; i < 4096 && cpu.rootThread.address === CPU_RESET_BANK_ADDRESS; ++i) grant(1024);
-		assert.equal(cpu.rootThread.address, root);
-		assert.equal(memory.ramBusEnd(), initialFloor);
-		fingerprint(cartBinding, EXECUTION_IMAGE_BINDING_SIZE);
-		fingerprint(cartBacking, FIRMWARE_IMAGE_BACKING_SIZE);
-		trace.replay('terminal refusal leaves the previous image intact for a new system reset', replacementPath, tsPartial);
-	}
 }
 
-function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: OptimizationLevel, reclaim: boolean): void {
+function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: OptimizationLevel, fits: boolean): void {
 	const original = readFileSync(rom);
 	const header = readLE32(original, BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET);
 	const globals = readLE32(original, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET);
@@ -986,7 +966,7 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	assert.ok(globals > 0);
 	// Enlarge the binding span without changing the program's original name
 	// ordinals. Repeated Name IDs are valid and must bind to the same slot.
-	const ordinals = 8192;
+	const ordinals = 16384;
 	const mapped = (original.length + 3) & ~3;
 	const replacement = new Uint8Array(mapped + 4 * ordinals);
 	replacement.set(original);
@@ -994,9 +974,8 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	for (let slot = globals; slot < ordinals; ++slot) writeLE32(replacement, mapped + 4 * slot, readLE32(original, names));
 	writeLE32(replacement, header + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, mapped);
 	writeLE32(replacement, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, ordinals);
-	const label = reclaim ? 'binding-reclaimed' : 'binding-terminal';
+	const label = fits ? 'binding-admitted' : 'binding-terminal';
 	const replacementPath = join(dir, label + '.rom');
-	writeFileSync(replacementPath, replacement);
 	const cart = writeTestBlua32Rom(compileCartridge(original, `mem[${IO_IRQ_MASK}] = 0\nhalt_until_irq`, 'warm-binding-cart.lua', optLevel));
 	const cartPath = join(dir, label + '.cart');
 	writeFileSync(cartPath, cart);
@@ -1004,6 +983,12 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	const { cpu, memory, scheduler, gxGpu } = rt.machine, arena = nativeHeapReference(cpu).heapAllocator, frames = rt.frameScheduler;
 	const { gc } = nativeHeapReference(cpu);
 	const management = arena.managementOffset(), installed = executionImageBindingOffset(SYSTEM_EXECUTION_DOMAIN_ID);
+	// Leave less room in the incoming arena than the ordinal map alone
+	// requires. Only the *new* image can cause a warm admission failure.
+	const tightFloor = RAM_BASE + management - 0x8000;
+	if (!fits) writeLE32(replacement, header + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
+		tightFloor - readLE32(replacement, header + BLUA32_IMAGE_BSS_ADDRESS_OFFSET));
+	writeFileSync(replacementPath, replacement);
 	const backing = firmwareImageBackingOffset(management, SYSTEM_EXECUTION_DOMAIN_ID);
 	const seedPath = join(dir, label + '.seed'), tsPartial = join(dir, label + '.ts'), nativePartial = join(dir, label + '.cpp');
 	const trace = new Trace(native, join(dir, label + '.trace'), cartPath);
@@ -1026,14 +1011,14 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	assert.equal(cpu.activeCartridgeSlot(), 0);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	assert.equal(gc.phase(), GcPhase.Pause);
-	const root = cpu.rootThread.address, floor = memory.ramBusEnd(), white = gc.white();
+	const root = cpu.rootThread.address, floor = memory.ramBusEnd();
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(nativeHeapReference(cpu).luaHeap.capacity());
 	const deadText = 'unreachable warm-reset binding blocker: ' + 'a'.repeat(0x28000);
-	if (reclaim) assert.ok(nativeHeapReference(cpu).stringPool.intern(deadText) >= RAM_BASE);
+	if (fits) assert.ok(nativeHeapReference(cpu).stringPool.intern(deadText) >= RAM_BASE);
 	while (arena.allocate(8192, true) !== 0) { /* non-GC allocations eliminate the remaining large free extents */ }
 	assert.equal(gc.phase(), GcPhase.Pause);
 	assert.equal(nativeHeapReference(cpu).luaHeap.allocationDebt(4 * ordinals), 0, 'the fixture isolates physical refusal from logical admission');
-	const fullEpochs = gc.fullEpochs(), oldBinding = memory.readRamRecordWord(installed);
+	const oldBinding = memory.readRamRecordWord(installed);
 	const oldBacking = memory.readRamRecordWord(backing);
 	assert.notEqual(oldBinding, 0);
 	assert.equal(oldBacking, oldBinding);
@@ -1045,14 +1030,10 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	assert.equal(memory.readRamRecordWord(backing), oldBacking);
 	trace.observe('X');
 	trace.observe('^ ' + replacementPath);
-	for (let i = 0; i < 8192 && gc.phase() === GcPhase.Pause && !cpu.isHaltedUntilIrq(); ++i) grant(16);
-	assert.equal(gc.phase(), GcPhase.Mark, 'the initial binding physically refused and entered guest collection');
+	for (let i = 0; i < 8192 && memory.readRamRecordWord(backing) !== 0; ++i) grant(16);
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-	assert.equal(memory.ramBusEnd(), floor, 'the requested floor did not need a recovery epoch');
-	assert.equal(memory.readRamRecordWord(installed), 0, 'after retiring the old binding, before publishing the incoming binding');
-	assert.deepEqual(memory.ramData().subarray(backing, backing + FIRMWARE_IMAGE_BACKING_SIZE), new Uint8Array(FIRMWARE_IMAGE_BACKING_SIZE));
-	assert.equal(memory.readRamRecordWord(management + GLOBAL_BANK_OFFSET), 0, 'recovery precedes registering the incoming names');
-	assert.equal(memory.readRamRecordWord(management + SYSTEM_GLOBAL_BANK_OFFSET), 0);
+	assert.equal(memory.readRamRecordWord(installed), 0, 'old map discarded before incoming binding publication');
+	assert.equal(memory.readRamRecordWord(backing), 0);
 	trace.observe('l');
 	trace.observe('s');
 	trace.observe(`x ${nativePartial}`);
@@ -1061,12 +1042,9 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	function finish() {
 		for (let i = 0; i < 32768 && !cpu.isHaltedUntilIrq() &&
 			(memory.readRamRecordWord(installed) === 0 || cpu.rootThread.address === CPU_RESET_BANK_ADDRESS); ++i) grant(2048);
-		assert.equal(gc.phase(), GcPhase.Pause);
-		assert.equal(gc.white(), white ^ 1, 'one fresh mark/sweep, not a second recovery epoch');
-		assert.equal(gc.fullEpochs(), fullEpochs, 'allocation recovery is not an explicit Full collection');
-		assert.equal(memory.ramBusEnd(), floor);
+		assert.equal(memory.ramBusEnd(), fits ? floor : tightFloor);
 		const base = memory.readRamRecordWord(installed);
-		if (reclaim) {
+		if (fits) {
 			assert.equal(cpu.rootThread.address, root);
 			assert.ok(base >= RAM_BASE);
 			assert.equal(nativeHeapReference(cpu).stringPool.find(deadText), undefined);
@@ -1097,7 +1075,7 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	applyRuntimeSaveState(rt, decodeRuntimeSaveState(readFileSync(nativePartial), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
 	commands.length = 0; expected.length = 0; finish();
 	assert.deepEqual(expected, tailResults, 'native to TS initial binding replay');
-	if (!reclaim) {
+	if (!fits) {
 		// Another hardware RESET must be accepted even after a boot refusal.
 		// Leave the same ROM mounted: the proof is entering RESET, not giving
 		// the unsuccessful image more storage or calling rebootSystem directly.
@@ -1119,7 +1097,7 @@ function verifyWarmBinding(rom: string, native: string, dir: string, optLevel: O
 	}
 }
 
-function verifySelectedCartFloor(rom: string, native: string, dir: string, optLevel: OptimizationLevel): void {
+function verifySelectedCartFloor(rom: string, native: string, dir: string, optLevel: OptimizationLevel, wide = false): void {
 	const system = readFileSync(rom);
 	const payload = 'socket one cartridge literal';
 	const cartSource = `bss report: word[0x2000]
@@ -1133,6 +1111,8 @@ halt_until_irq
 	const slot1 = compileCartridge(system, cartSource, 'selected-slot1.lua', optLevel);
 	const other = writeTestBlua32Rom(slot0);
 	const selected = writeTestBlua32Rom(slot1);
+	const entrySlots = 4097;
+	if (wide) writeLE32(selected, slot1.startupFunctionAddress - CART_ROM_BASE + BLUA32_FUNCTION_MAX_STACK_OFFSET, entrySlots);
 	// Slot 0 has a real, distinct image but no startup vector; the stock
 	// scanner must launch slot 1 and use slot 1's mapped section records.
 	writeLE32(other, BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET, 0);
@@ -1145,14 +1125,27 @@ halt_until_irq
 	const frames = runtime.frameScheduler;
 	const installed = executionImageBindingOffset(1);
 	let preExec: Uint8Array | undefined;
+	let growthRequests = 0;
 	cpu.setExecutionHook((_domain, pc) => {
 		const word = readLE32(system, pc);
-		if (instructionOpcode(word) === OpCode.MTC0 && instructionLowB(word) === COP0_EXEC
+		const opcode = instructionOpcode(word);
+		if (opcode === OpCode.SVC || (opcode === OpCode.WIDE && instructionOpcode(readLE32(system, pc + INSTRUCTION_BYTES)) === OpCode.SVC)) {
+			const { a } = decodeBlua32InstructionAtPc(system, SYSTEM_ROM_BASE, pc);
+			const registers = cpu.activeThread.currentFrame!.registers;
+			if (registers.get(a) === valueInteger(0x10006)) { // Firmware's stopped entry preparation.
+				++growthRequests;
+				assert.equal(registers.get(a + 1), valueInteger(entrySlots));
+				assert.ok(memory.readRamRecordWord(installed) > RAM_BASE,
+					'ordinary image binding completed before the parked context needs backing');
+			}
+		}
+		if (opcode === OpCode.MTC0 && instructionLowB(word) === COP0_EXEC
 			&& asInteger(cpu.activeThread.currentFrame!.registers.get((word >>> (2 * MAX_OPERAND_BITS)) & MAX_LOW_OPERAND)) >= CART_ROM_BASE) {
 			assert.equal(cpu.captureRuntimeState().executionResidencyMask & executionDomainBit(1), 0,
 				'the slot has no host execution image before the transfer');
 			assert.ok(memory.readRamRecordWord(installed) > RAM_BASE);
 			assert.ok(memory.readRamRecordWord(installed + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET) > RAM_BASE);
+			if (wide) assert.ok(cpu.rootThread.stackRegisters.capacity() >= entrySlots);
 			preExec = memory.ramData().slice(installed, installed + EXECUTION_IMAGE_BINDING_SIZE);
 		}
 		return false;
@@ -1169,6 +1162,7 @@ halt_until_irq
 	}
 	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(cpu.activeCartridgeSlot(), 1);
+	assert.equal(growthRequests, wide ? 1 : 0, 'only an entry that exceeds the active backing stops for stack preparation');
 	assert.ok(preExec !== undefined, 'the BIOS wrote the operand binding before EXEC');
 	assert.deepEqual(memory.ramData().slice(installed, installed + EXECUTION_IMAGE_BINDING_SIZE), preExec,
 		'EXEC does not replace the firmware-installed operand binding');
@@ -1260,17 +1254,18 @@ test('stock System ROM resets and admits a warm physical RAM boundary', async t 
 				['System EXEC consumes its existing frame backing', () => verifySystemExec(rom, native, output)],
 				['System startup and cartridge CALL resume after register-window growth', () => verifyRegisterWindowGrowth(rom, native, output, optLevel)],
 				['selected socket 1 supplies its own DATA/BSS extent', () => verifySelectedCartFloor(rom, native, output, optLevel)],
+				['wide slot-1 entry only stops for unavailable backing', () => verifySelectedCartFloor(rom, native, output, optLevel, true)],
 				['rejected cartridge EXEC accepts a new hardware RESET', () => verifyResetAfterRejectedExec(rom, native, output, optLevel)],
 				['cold diagnostic refusal accepts a new hardware RESET', () => verifyColdRefusal(rom, native, output)],
 				['string.char handles fixed, open and protected argument windows', () => verifyStringChar(rom, native, output, optLevel)],
 				['select and ordinary protected calls preserve exact result windows', () => verifySelect(rom, native, output, optLevel)],
 				['fixed exception bridge preserves the original tagged Lua error', () => verifyExceptionBridge(rom, native, output, optLevel)],
-				['warm reset retires a live capture; native rewind and reissued reset', () => verifyWarmReset(rom, native, output, optLevel)],
-				['RESET waits for the active Array tag-plane move and publication', () => verifyResetDuringTableGrowth(rom, native, output, optLevel)],
-				['warm floor retries after collecting an unreachable blocker', () => verifyWarmFloor(rom, native, output, optLevel, false)],
-				['warm floor refuses a second time while the mounted image still owns its String', () => verifyWarmFloor(rom, native, output, optLevel, true)],
-				['warm System binding allocation uses the reclaimed extent after physical refusal', () => verifyWarmBinding(rom, native, output, optLevel, true)],
-				['warm System binding allocation parks without publishing after the final physical refusal', () => verifyWarmBinding(rom, native, output, optLevel, false)],
+				['warm reset abandons a live capture; native rewind and reissued reset', () => verifyWarmReset(rom, native, output, optLevel)],
+				['RESET abandons a partial Array tag-plane move and boots a fresh heap', () => verifyResetDuringTableGrowth(rom, native, output, optLevel)],
+				['warm floor replaces an outgoing arena containing unreachable objects', () => verifyWarmFloor(rom, native, output, optLevel, false)],
+				['warm floor replaces an outgoing arena even when the mounted image owned its String', () => verifyWarmFloor(rom, native, output, optLevel, true)],
+				['warm System binding succeeds despite exhausted outgoing arena', () => verifyWarmBinding(rom, native, output, optLevel, true)],
+				['oversize incoming System binding parks without publication and can reset', () => verifyWarmBinding(rom, native, output, optLevel, false)],
 			] as const;
 			for (const [description, run] of cases) {
 				await level.test(description, () => {

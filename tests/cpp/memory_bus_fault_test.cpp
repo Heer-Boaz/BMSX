@@ -131,7 +131,7 @@ void testPublicRamBusAperture() {
 		memory.bindMappedPage(end, signals, binding);
 		require(binding.readBytes == nullptr && !memory.bindMappedReadView(end, 4u, signals, view), "private pages supply no direct bus backing");
 	}
-	for (const u32 address : {end, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 0x4000u, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4u}) {
+	for (const u32 address : {CPU_FIXED_FRAME_ADDRESS, CPU_CONTROL_RAM_END - 4u}) {
 		memory.writeRamRecordWord(address, 0x89abcdefu);
 		for (const u32 width : {BUS_FAULT_ACCESS_U8, BUS_FAULT_ACCESS_U16, BUS_FAULT_ACCESS_U32, BUS_FAULT_ACCESS_WORD, BUS_FAULT_ACCESS_F32, BUS_FAULT_ACCESS_F64}) {
 			memory.clearBusFault(); const u32 sequence = memory.readBusFaultSequence();
@@ -163,20 +163,27 @@ void testPublicRamBusAperture() {
 		require(memory.readMappedBusU32LE(address, MAPPED_BUS_INSTRUCTION_FETCH) == 0u, "private RAM supplies no instruction word");
 		requireBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, address);
 	}
-	memory.clearBusFault(); memory.writeMappedU32LE(end - 3u, 0u);
-	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, end - 3u);
-	require(memory.readRamRecordWord(end - 4u) == 0x87655678u, "a crossing U32 commits no partial bytes");
-	memory.clearBusFault(); memory.writeMappedF64LE(end - 4u, 1.0);
-	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64, end);
-	require(memory.readRamRecordWord(end - 4u) == 0u && memory.readRamRecordWord(end) == 0x89abcdefu,
-		"F64 retains its admitted first cycle but cannot write its private second cycle");
-	memory.setRamBusEnd(end + MAPPED_PAGE_BYTE_SIZE); memory.clearBusFault();
-	require(memory.readMappedU32LE(end) == 0x89abcdefu, "a larger live end exposes newly assigned static RAM");
-	memory.setRamBusEnd(end); memory.clearBusFault();
-	require(memory.readMappedU32LE(end) == 0u, "shrinking the end revokes ordinary RAM access");
+	constexpr u32 control = CPU_FIXED_FRAME_ADDRESS;
+	memory.writeRamRecordWord(control - 4u, 0x87655678u);
+	memory.clearBusFault(); memory.writeMappedU32LE(control - 3u, 0u);
+	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, control - 3u);
+	require(memory.readRamRecordWord(control - 4u) == 0x87655678u, "a crossing U32 commits no partial bytes");
+	memory.clearBusFault(); memory.writeMappedF64LE(control - 4u, 1.0);
+	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64, control);
+	require(memory.readRamRecordWord(control - 4u) == 0u && memory.readRamRecordWord(control) == 0x89abcdefu,
+		"F64 retires the low word before its high word faults on CPU control RAM");
+
+	memory.clearBusFault(); const u32 sequence = memory.readBusFaultSequence();
+	memory.writeMappedU32LE(end, 0x76543210u);
+	require(memory.readMappedU32LE(end) == 0x76543210u && memory.readBusFaultSequence() == sequence,
+		"ordinary CPU data loads and stores reach the heap above the fetch and DMA aperture");
+	memory.setRamBusEnd(end + MAPPED_PAGE_BYTE_SIZE);
+	require(memory.readMappedBusU32LE(end, MAPPED_BUS_INSTRUCTION_FETCH) == 0x76543210u,
+		"extending the bus aperture admits instruction fetch");
+	memory.setRamBusEnd(end);
+	require(memory.readMappedBusU32LE(end, MAPPED_BUS_INSTRUCTION_FETCH) == 0u,
+		"shrinking the bus aperture revokes fetch without revoking CPU data access");
 	requireBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, end);
-	memory.writeRamRecordWord(end, 0x76543210u);
-	require(memory.readRamRecordWord(end) == 0x76543210u, "the physical record port is independent of the public aperture");
 }
 
 void testDmaPublicRamBusAperture() {

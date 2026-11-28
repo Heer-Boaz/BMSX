@@ -12,7 +12,7 @@ local strings<const> = require('kernel/gc_strings') -- S:244-254,438-442 R:247-2
 local _bindings<const> = require('kernel/image_string_bindings') -- T:997-1010 C:290-305; physical String operand record
 local records<const> = require('kernel/dlmalloc_record') -- L:148-152 N:156-166
 local names<const> = require('kernel/global_bank') -- G:71-109 H:59-101
-local frame_storage<const> = require('kernel/thread_frame_storage')
+local ids<const> = require('kernel/heap_control_ids')
 local retire<const> = require('kernel/thread_retire')
 
 local string_constant_tag<const> = 4 -- F:67-75
@@ -218,7 +218,7 @@ local bind_initial_image<const> = function(management, header, ordinary_bank, sy
 	return (bind_image(management, header, ordinary_bank, system_bank, system_bytes, cart0_bytes, 0, root, -1, 0))
 end
 
-local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, cart1_bytes, startup, owner)
+local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, cart1_bytes, startup)
 	local management<const> = layout.management_offset
 	local state<const> = layout.ram_base + management
 	local system_bank<const> = state + layout.system_global_bank_offset
@@ -239,9 +239,15 @@ local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, 
 	if slots == 0 then slots = 1 end
 	if slots > ram_bytes // 5 then return 0 end
 
-	local reservation<const> = frame_storage.prepare_frame_space(management, owner, slots, 2, 0, remaining)
-	if reservation == 0 then retire.prepare_exec(management, owner) end
-	return reservation
+	local owner<const> = cop0.current
+	local thread<const>: *stopped_thread = owner
+	-- A running Thread cannot move the register planes it is using. The
+	-- launcher's Control bank already has the spare required by EXEC.
+	if slots > thread.stack_capacity then
+		return (blua32.svc_value(ids.prepare_cartridge_entry, slots, remaining))
+	end
+	retire.prepare_exec(management, owner)
+	return 0
 end
 
 return {

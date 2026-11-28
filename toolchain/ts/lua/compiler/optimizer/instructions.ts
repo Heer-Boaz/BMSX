@@ -18,12 +18,16 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	c: instruction.c,
 	disp: instruction.disp,
 	fieldGrowthSlots: instruction.fieldGrowthSlots,
+	freshReceiver: instruction.freshReceiver,
 	format: instruction.format,
 	rkMask: instruction.rkMask,
 	target: instruction.target,
 	branchTargets: instruction.branchTargets,
 	callProtoIndex: instruction.callProtoIndex,
 	tableConstructor: instruction.tableConstructor,
+	softwareCall: instruction.softwareCall,
+	borrowedPrefix: instruction.borrowedPrefix,
+	readSoftwareLink: instruction.readSoftwareLink,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
 	boundFunctionProto: instruction.boundFunctionProto,
 	unknownFunctionBinding: instruction.unknownFunctionBinding,
@@ -209,7 +213,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 
 // A dead result is not permission to remove an instruction that can raise a Lua fault.
 export const createsTable = (instruction: Instruction): boolean =>
-	instruction.op === OpCode.SVC && instruction.tableConstructor === true;
+	instruction.op === OpCode.CALL && instruction.tableConstructor === true;
 
 export const isPureInstruction = (instruction: Instruction): boolean => {
 	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
@@ -229,8 +233,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.ARGC:
 		case OpCode.VARARG:
 			return true;
-		case OpCode.SVC:
-			// These two compiler-produced operations construct an unshared object.
+		case OpCode.CALL:
 			return createsTable(instruction) || instruction.boundFunctionProto !== undefined;
 		default:
 			return false;

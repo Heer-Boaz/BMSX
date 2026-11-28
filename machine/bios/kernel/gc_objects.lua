@@ -35,18 +35,6 @@ local thread_bytes<const> = 80 -- I:28 J:13
 local value_slot_bytes<const> = 5 -- I:29 J:14
 local frame_bytes<const> = 56 -- F:21 G:34
 local thread_control_count_mask<const> = (1 << 18) - 1 -- I:34 J:27
-struct table_record
-	kind_header: u32 -- A:33-35 D:26-28
-	gray: u32 -- A:34 D:27
-	metatable: addr -- A:34 D:27
-	hash_storage: addr -- A:137,166 D:55
-	array_capacity: u32 -- A:132,167 D:57
-	hash_slots: u32 -- A:133,168 D:58
-	length: u32 -- A:34 D:27
-	free: i32 -- A:34 D:27
-	array_storage: addr -- A:136,166 D:56
-end
-
 struct thread_record
 	before_stack: u32[6] -- I:21-22 J:20-21
 	value_block: addr -- I:22,120 J:21,59
@@ -58,16 +46,16 @@ struct thread_record
 end
 
 local free_table<const> = function(arena, occupied, address, hash_first) -- T:782 C:842 A:165,170 B:508,514
-	local table<const>: *table_record = ram_base + (address & ram_word_mask) -- A:120 B:508 D:55-58
+	local table<const>: *table_creation_header = ram_base + (address & ram_word_mask) -- A:120 B:508 D:55-58
 	if hash_first ~= 0 then -- A:166-168 B:509-511; preserve the C++ release order
 		local hash<const> = table.hash_storage -- B:509 D:55
-		if hash ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, hash - ram_base, hash_slot_charge * table.hash_slots, occupied) end -- B:510,73-75 D:58
+		if hash ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, hash - ram_base, hash_slot_charge * table.hash_capacity, occupied) end -- B:510,73-75 D:58
 		local array<const> = table.array_storage -- B:511 D:56
 		if array ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, array - ram_base, array_slot_charge * table.array_capacity, occupied) end -- B:511 D:57
 	else -- A:166-168 B:509-511; preserve the TS release order
 		local array<const>, hash<const> = table.array_storage, table.hash_storage -- A:136-137,166
 		if array ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, array - ram_base, array_slot_charge * table.array_capacity, occupied) end -- A:132,167
-		if hash ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, hash - ram_base, hash_slot_charge * table.hash_slots, occupied) end -- A:133,168
+		if hash ~= 0 then allocator.bmsx_dlmalloc_release_record(arena, hash - ram_base, hash_slot_charge * table.hash_capacity, occupied) end -- A:133,168
 	end
 	allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, table_header_charge, occupied) -- A:171-172 B:515-516
 end

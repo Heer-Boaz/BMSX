@@ -8,23 +8,24 @@ import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { valueBool, valueFromTag, valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { MAPPED_BUS_MASTER_CPU } from '../../../machine/ts/machine/memory/bus_signals';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeCheckpointState, captureRuntimeSaveState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_U32, BUS_FAULT_UNMAPPED, IO_CART_SELECT, IO_SYS_BUS_FAULT_ACCESS, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE } from '../../../machine/ts/spec/bmsx/io';
 import { CART_ROM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../../toolchain/ts/lua/compiler';
-import { StockFirmwareOperand } from '../../../toolchain/ts/lua/compiler/program';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { linkCartBlua32Image } from '../../../toolchain/ts/rompack/blua32_linker';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
+import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
 import { runGuestToHalt } from '../../helpers/cpu_execution';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
 import { FIRMWARE_DATA_OFFSET } from '../../helpers/firmware_heap_layout';
@@ -35,6 +36,51 @@ import { nativeHeapReference } from '../../helpers/native_heap/reference';
 
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
+
+test('O3 Closure binding retains a parent capture used only by a lexical child', t => {
+	const { images } = compileCartlibProgram(`
+local function owner(a, b)
+	local function factory(delta)
+		local chosen<const> = a + delta
+		local function child() return chosen * 100 + b end
+		return child
+	end
+	return factory
+end
+local make<const> = owner(3, 47)
+local left<const>, right<const> = make(1), make(2)
+return left(), right()
+`, { optLevel: 3 });
+	const { functionDisplayNames } = images.cartSymbols.metadata;
+	const parent = images.cartImage.functions[functionDisplayNames.indexOf('factory')];
+	const child = images.cartImage.functions[functionDisplayNames.indexOf('child')];
+	assert.equal(parent.upvalues.length, 2, 'the parent must retain the second capture even without GETUP for it');
+	assert.deepEqual(child.upvalues.filter(capture => !capture.inStack).map(capture => capture.index), [1]);
+	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes),
+		machineModel: PSX_MACHINE_SPEC }, input);
+	runtime.boot();
+	const { cpu, memory, scheduler } = runtime.machine;
+	const commands: string[] = [], rows: string[] = [];
+	let result = RunResult.Yielded;
+	for (let pulse = 0; pulse < 1024 && result === RunResult.Yielded; ++pulse) {
+		const budget = 8192;
+		result = scheduler.runCpuSlice(0, budget, undefined, CpuRunKind.Scheduled);
+		commands.push(`E ${budget}`);
+		rows.push(`${result} ${budget - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
+	}
+	assert.equal(result, RunResult.Halted);
+	assert.equal(cpu.readLuaFaultReasonWord(), 0);
+	assert.deepEqual(runtime.readCompletionValues(), [valueInteger(447), valueInteger(547)]);
+	commands.push('c');
+	rows.push(`2 ${ValueTag.Integer} 447 ${ValueTag.Integer} 547`);
+	const dir = mkdtempSync(join(tmpdir(), 'bmsx-forwarded-capture-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const system = join(dir, 'system.rom'), cart = join(dir, 'cart.rom'), trace = join(dir, 'trace');
+	writeFileSync(system, images.systemRomBytes);
+	writeFileSync(cart, images.cartRomBytes);
+	writeFileSync(trace, commands.join('\n'));
+	assert.deepEqual(execFileSync(native, [system, trace, '-', cart], { encoding: 'utf8' }).trimEnd().split('\n'), rows);
+});
 
 for (const optLevel of [0, 3] as const) test(`computed immutable Function addresses bind through the ordinary BIOS at O${optLevel}`, t => {
 	const source = `
@@ -52,13 +98,15 @@ return from_address, from_address == callable, ordinary, rejected, payload
 	const functionNamed = (name: string) => linked.layout.functions[linked.symbols.metadata.functionDisplayNames.indexOf(name)];
 	const callable = functionNamed('protected_call'), ordinary = functionNamed('protected_failure'), binder = functionNamed('computed');
 	const { textBytes, header } = linked.layout;
-	const syscalls: number[][] = [];
+	const binderPc = linked.biosImports.functions.find(symbol => symbol.path === 'kernel/function_binding')!.codeAddress;
+	const calls: number[] = [];
 	for (let pc = binder.codeAddress; pc < binder.codeAddress + binder.codeByteCount;) {
 		const instruction = decodeBlua32InstructionAtPc(textBytes, header.textAddress, pc);
-		if (instruction.op === OpCode.SVC) syscalls.push([instruction.b, instruction.c]);
+		assert.notEqual(instruction.op, OpCode.SVC);
 		pc = instruction.pc + INSTRUCTION_BYTES;
+		if (instruction.op === OpCode.JAL) calls.push(pc + instruction.sbx * INSTRUCTION_BYTES);
 	}
-	assert.deepEqual(syscalls, [[2, 0]]);
+	assert.deepEqual(calls, [binderPc]);
 	const rom = writeTestBlua32Rom(linked);
 	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
@@ -115,7 +163,9 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 		const system = linkManagedTestSystem(socket < 0 ? source : `mem[${IO_CART_SELECT}] = ${socket}\n` + MANAGED_CART_LAUNCH, optLevel);
 		const systemRomBytes = writeTestBlua32Rom(system);
 		const cart = socket >= 0 ? (() => {
-			const program = compileLuaChunkToProgram(parseLuaChunk(source, 'wide-capture.lua'), [], { entrySource: source, optLevel });
+			const program = compileLuaChunkToProgram(parseLuaChunk(source, 'wide-capture.lua'), [], {
+				entrySource: source, optLevel, biosFunctions: system.biosImports.functions,
+			});
 			return linkCartBlua32Image(system.biosImports, encodeCompiledProgramObject(program), program.metadata,
 				CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 		})() : null;
@@ -127,6 +177,7 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 		if (alternate !== null) {
 			// Identical bus address, different descriptor span in the other socket.
 			writeLE32(alternate, target.address - CART_ROM_BASE + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 1);
+			writeLE32(alternate, target.upvalueTableAddress - CART_ROM_BASE, 0xffffffff);
 		}
 		const slots = socket === 1 ? cartridgeSlots(alternate, cartRomBytes) : cartridgeSlots(cartRomBytes);
 		const runtime = new Runtime({ systemRomBytes, cartridgeSlots: slots, machineModel: PSX_MACHINE_SPEC }, input);
@@ -137,15 +188,18 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 		assert.equal(cpu.activeCartridgeSlot(), socket);
 		cpu.clearHaltUntilIrq();
 		const frame = cpu.activeThread.currentFrame!;
+		const owner = cpu.activeThread.address, depth = cpu.getFrameDepth();
+		const binderPc = system.biosImports.functions.find(symbol => symbol.path === 'kernel/function_binding')!.codeAddress;
 		const slice = (cycles: number) => scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
+		const isLink = (op: ReturnType<typeof decodeBlua32InstructionAtPc>) => op.op === OpCode.JAL
+			|| (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link);
 		let issue = decodeBlua32InstructionAtPc(layout.textBytes, textAddress, frame.pc);
-		for (let i = 0; i < 16 && issue.op !== OpCode.SVC; ++i) {
+		for (let i = 0; i < 16 && !isLink(issue); ++i) {
 			assert.equal(slice(1), RunResult.Yielded);
 			issue = decodeBlua32InstructionAtPc(layout.textBytes, textAddress, frame.pc);
 		}
-		assert.deepEqual([issue.op, issue.b, issue.c], [OpCode.SVC, 2, 0]);
-		assert.equal(frame.registers.get(issue.a), valueInteger(StockFirmwareOperand.BindFunction));
-		assert.equal(frame.registers.get(issue.a + 1), valueInteger(target.address));
+		assert.ok(isLink(issue));
+		assert.equal(frame.registers.get(1), valueInteger(target.address));
 		const { heapAllocator: arena, luaHeap } = nativeHeapReference(cpu);
 		const workspace = arena.managementOffset() + FIRMWARE_DATA_OFFSET;
 		const cells = workspace + newCellsOffset, bits = workspace + missingOffset;
@@ -174,12 +228,14 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 		}
 		const initialPages = history.capture(memory, null);
 		const logicalBeforeReservation = luaHeap.usedBytes();
-		assert.equal(grant(1), BASE_CYCLES[OpCode.SVC]);
-		assert.ok(cpu.fixedInterruptActive());
-		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
-		assert.equal(cpu.readEpcWord(), issue.pc + INSTRUCTION_BYTES);
+		assert.equal(grant(1), BASE_CYCLES[issue.op]);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(frame.pc, binderPc);
+		assert.equal(frame.registers.get(0), valueInteger(issue.pc + INSTRUCTION_BYTES));
 		for (let n = 0; n < 8192 && memory.readRamRecordWord(bits + 48) === 0; ++n) grant(127);
-		assert.ok(cpu.fixedInterruptActive());
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(cpu.activeThread.address, owner);
+		assert.equal(cpu.getFrameDepth(), depth);
 		assert.equal(memory.readRamRecordWord(bits + 48), 0xffffffff, '416 descriptors staged');
 		assert.equal(memory.readRamRecordWord(bits + 64), 0, 'the final descriptor is not yet staged');
 		assert.equal(memory.readRamRecordWord(cells), 0, 'reservation has not issued a Cell');
@@ -190,7 +246,9 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 		writeFileSync(stagedSeed, encodeRuntimeSaveState(partial));
 		const split = commands.length;
 		for (let n = 0; n < 8192 && memory.readRamRecordWord(cells + 32 * 4) === 0; ++n) grant(221);
-		assert.ok(cpu.fixedInterruptActive());
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(cpu.activeThread.address, owner);
+		assert.equal(cpu.getFrameDepth(), depth);
 		assert.equal(memory.readRamRecordWord(bits + 64), 1, 'the final descriptor went into the last bitmap word');
 		assert.notEqual(memory.readRamRecordWord(cells + 32 * 4), 0);
 		assert.equal(memory.readRamRecordWord(cells + (names.length - 1) * 4), 0);
@@ -203,16 +261,16 @@ for (const optLevel of [0, 3] as const) for (const socket of [-1, 0, 1] as const
 			for (let n = 0; n < 4096 && cpu.getFrameDepth(); ++n) grant(289);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			assert.deepEqual(runtime.readCompletionValues(), [valueInteger(expected)]);
-			commands.push('C');
-			rows.push(String(expected));
+			commands.push('c');
+			rows.push(`1 ${ValueTag.Integer} ${expected}`);
 			const probe = RAM_BASE + cells + 32 * 4, savedCell = memory.readRamRecordWord(probe);
 			const faults = memory.readBusFaultSequence();
 			assert.notEqual(savedCell, 0);
-			assert.equal(memory.readMappedWord(probe), 0);
-			memory.writeMappedWord(probe, 0);
-			assert.equal(memory.readBusFaultSequence(), faults + 2);
+			assert.equal(memory.readMappedWord(probe), savedCell, 'ordinary CPU data can read the firmware workspace');
+			assert.equal(memory.readMappedBusU32LE(probe, MAPPED_BUS_MASTER_CPU), 0, 'the unqualified physical aperture stays unchanged');
+			assert.equal(memory.readBusFaultSequence(), faults + 1);
 			assert.equal(memory.readRamRecordWord(probe), savedCell);
-			commands.push(`M ${probe}`, `O ${probe} 0`);
+			commands.push(`M ${probe}`);
 			rows.push('0 1');
 			const first = memory.ramBusEnd() - RAM_BASE, last = memory.ramData().length;
 			commands.push(`H ${first} ${last}`);
@@ -267,6 +325,7 @@ return false, result == 'Out of memory.', result == 'Invalid argument.'
 `, optLevel);
 	const rom = writeTestBlua32Rom(system);
 	const { functions, textBytes, header } = system.layout;
+	const binderPc = system.biosImports.functions.find(symbol => symbol.path === 'kernel/function_binding')!.codeAddress;
 	const prototype = functions.find(fn => fn.upvalues.length === 2 && fn.numParams === 0)!;
 	const captureA = readLE32(rom, prototype.upvalueTableAddress);
 	const captureB = readLE32(rom, prototype.upvalueTableAddress + 4);
@@ -290,14 +349,15 @@ return false, result == 'Out of memory.', result == 'Invalid argument.'
 		const frame = cpu.activeThread.currentFrame!;
 		const slice = (cycles: number) => scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
 		let issue = decodeBlua32InstructionAtPc(textBytes, header.textAddress, frame.pc);
-		for (let i = 0; i < 16 && issue.op !== OpCode.SVC; ++i) {
+		for (let i = 0; i < 16 && issue.op !== OpCode.JAL; ++i) {
 			assert.equal(slice(1), RunResult.Yielded);
 			issue = decodeBlua32InstructionAtPc(textBytes, header.textAddress, frame.pc);
 		}
-		assert.deepEqual([issue.op, issue.b, issue.c], [OpCode.SVC, 2, 0]);
-		const token = valueInteger(StockFirmwareOperand.BindFunction);
-		assert.equal(frame.registers.get(issue.a), token);
-		assert.equal(frame.registers.get(issue.a + 1), valueInteger(prototype.address));
+		const link = issue.pc + INSTRUCTION_BYTES;
+		assert.equal(issue.op, OpCode.JAL);
+		assert.equal(link + issue.sbx * INSTRUCTION_BYTES, binderPc);
+		assert.equal(frame.registers.get(1), valueInteger(prototype.address));
+		const linkSlot = frame.registerStackBase;
 		const { heapAllocator: arena, luaHeap } = nativeHeapReference(cpu);
 		const workspace = arena.managementOffset() + FIRMWARE_DATA_OFFSET;
 		const oldWork = new Uint8Array(memory.ramData().subarray(workspace, workspace + workspaceBytes));
@@ -323,31 +383,41 @@ return false, result == 'Out of memory.', result == 'Invalid argument.'
 			return result;
 		}
 		assert.equal(grant(1), RunResult.Yielded);
-		assert.ok(cpu.fixedInterruptActive());
-		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(frame.pc, binderPc);
+		let returned = false;
+		if (fits) cpu.setInstructionObserver({ points: [new Set([link]), new Set(), new Set()], observe(_domain, _pc, registers) {
+			assert.equal(cpu.fixedInterruptActive(), false);
+			assert.equal(valueTag(registers.get(0)), ValueTag.Closure);
+			returned = true;
+		} });
 		let outcome = RunResult.Yielded;
-		for (let i = 0; i < 2048 && cpu.fixedInterruptActive() && outcome === RunResult.Yielded; ++i) {
+		for (let i = 0; i < 8192 && !cpu.fixedInterruptActive() && !returned && outcome === RunResult.Yielded; ++i) {
 			if (!fits) {
 				assert.equal(frame.openUpvalueHead, openHead);
-				assert.equal(frame.registers.get(issue.a), token);
+				assert.equal(cpu.activeThread.stackRegisters.get(linkSlot), valueInteger(link));
 				assert.equal(arena.occupiedBytes(), physical);
 				assert.equal(luaHeap.usedBytes(), logical);
 			}
-			outcome = grant(1024);
+			outcome = grant(fits ? 1024 : sampled < count - 8 ? 97 : 1);
 		}
 		assert.equal(sampled, count);
 		assert.equal(memory.readBusFaultSequence(), bus + +unmapped);
 		if (fits) {
+			assert.ok(returned, `the largest admitted capture span must return at its issuing link (cause ${cpu.readCauseWord()}, fault ${cpu.readLuaFaultReasonWord()}, EPC 0x${cpu.readEpcWord().toString(16)})`);
 			assert.equal(memory.readRamRecordWord(workspace + missingOffset + 31 * 4), 0xffffffff);
 			assert.notEqual(memory.readRamRecordWord(workspace + newCellsOffset + 1023 * 4), 0);
 		} else {
+			assert.equal(cpu.fixedInterruptActive(), true, 'only actual failure enters the exception vector');
+			assert.equal(cpu.readCauseWord(), unmapped ? CPU_CAUSE_CODE_DATA_BUS_ERROR : CPU_CAUSE_CODE_SYSCALL);
 			assert.deepEqual(memory.ramData().subarray(workspace, workspace + workspaceBytes), oldWork);
 			assert.equal(arena.occupiedBytes(), physical);
 			assert.equal(luaHeap.usedBytes(), logical);
 		}
-		assert.equal(cpu.captureRuntimeState().hardHalted, unmapped);
 		if (unmapped) {
-			assert.equal(outcome, RunResult.Halted);
+			assert.equal(outcome, RunResult.Yielded);
+			commands.push('Z');
+			rows.push(`${CPU_CAUSE_CODE_DATA_BUS_ERROR} 0 ${cpu.readEpcWord()}`);
 			for (const [address, value] of [
 				[IO_SYS_BUS_FAULT_CODE, BUS_FAULT_UNMAPPED], [IO_SYS_BUS_FAULT_ADDR, descriptors + 4 * (count - 1)],
 				[IO_SYS_BUS_FAULT_ACCESS, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32],
@@ -357,7 +427,7 @@ return false, result == 'Out of memory.', result == 'Invalid argument.'
 				rows.push(`${value} 0`);
 			}
 		} else {
-			for (let i = 0; i < 128 && outcome === RunResult.Yielded; ++i) outcome = grant(1024);
+			for (let i = 0; i < 4096 && outcome === RunResult.Yielded; ++i) outcome = grant(1024);
 			assert.equal(outcome, RunResult.Halted);
 			const values = runtime.readCompletionValues();
 			assert.deepEqual(values, fits ? [valueBool(true), valueInteger(708)] : [valueBool(false), valueBool(!invalid), valueBool(invalid)]);
@@ -366,7 +436,7 @@ return false, result == 'Out of memory.', result == 'Invalid argument.'
 		}
 		const first = memory.ramBusEnd() - RAM_BASE, end = memory.ramData().length;
 		commands.push('F', `H ${first} ${end}`);
-		rows.push(String(+unmapped), String(hashBytes(memory.ramData(), first, end - first)));
+		rows.push('0', String(hashBytes(memory.ramData(), first, end - first)));
 		writeFileSync(trace, commands.join('\n'));
 		assert.deepEqual(execFileSync(native, [systemFile, trace, seed], { encoding: 'utf8' }).trimEnd().split('\n'), rows);
 	});

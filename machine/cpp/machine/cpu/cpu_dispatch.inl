@@ -190,20 +190,12 @@ DISPATCH_LABEL(GETI) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(SETI) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	const int rkC = decoded->c;
-	const Value tableValue = REG(a);
-	const Value& value = readRK(IMAGE, FRAME.registers, rkC);
-	if (valueIsTable(tableValue)
-		&& TableRecord(m_memory, valuePayload(tableValue)).tryAssignIntegerArrayKey(b, value)) {
-		DISPATCH_NEXT();
-	}
+DISPATCH_LABEL(SETI)
+DISPATCH_LABEL(SETT)
+DISPATCH_LABEL(SETFIELD) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableIntegerIndex(FRAME, tableValue, b, value)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
+	enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(GETFIELD)
@@ -234,35 +226,6 @@ DISPATCH_LABEL(SELF) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(SETFIELD) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.setfield;
-#endif
-	const Value base = REG(decoded->a);
-	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->b)));
-	const Value value = readRK(IMAGE, FRAME.registers, decoded->c);
-	int& predicted = TABLE_CACHE_SLOT();
-	// A direct non-reference overwrite does not observe the frame.
-	const bool isTable = valueIsTable(base);
-	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
-	if (isTable) {
-		TableRecord table(m_memory, valuePayload(base));
-		if constexpr (!Instrumented) {
-			const int slot = table.tryAssignCachedStringField(key, value, predicted, m_cop0Words[COP0_TABLE_ASSIGN_KEY]);
-			if (slot != TableRecord::HASH_STORE_DECLINED) {
-				predicted = slot;
-				DISPATCH_NEXT();
-			}
-		} else if (table.storePredictedStringKey(key, value, predicted)) {
-			DISPATCH_NEXT();
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableFieldIndexCached(FRAME, predicted, base, key, value, extraHashSlots)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
 DISPATCH_LABEL(HALT) {
 	PUBLISH_SCALAR_FRONTIER();
 	haltUntilIrq();
@@ -285,24 +248,6 @@ DISPATCH_LABEL(GETT) {
 	}
 	PUBLISH_SCALAR_FRONTIER();
 	if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(SETT) {
-	const int a = decoded->a;
-	const int rkB = decoded->b;
-	const int rkC = decoded->c;
-	const Value tableValue = REG(a);
-	const Value& key = readRK(IMAGE, FRAME.registers, rkB);
-	const Value& value = readRK(IMAGE, FRAME.registers, rkC);
-	if (valueIsTable(tableValue)
-		&& valueIsInteger(key)
-		&& TableRecord(m_memory, valuePayload(tableValue)).tryAssignIntegerArrayKey(asInteger(key), value)) {
-		DISPATCH_NEXT();
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableIndex(FRAME, tableValue, key, value)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }

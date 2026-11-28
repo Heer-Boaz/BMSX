@@ -1,6 +1,7 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
 import type { Blua32PreparedEntry, Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
+import { STOCK_CONCAT, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
@@ -11,8 +12,13 @@ export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
 /** Bounded growth headroom keeps system RODATA stable during Hot Resume. */
 export const SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT = 0x00004000;
 
-export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> =
-	BIOS_FUNCTION_SLOTS;
+export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
+	...BIOS_FUNCTION_SLOTS, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_FUNCTION_BINDING,
+	{ path: 'kernel/gc_full', exportPathKey: 'collect_full', softwareResults: 0 },
+	{ path: 'kernel/gc_collect_step', exportPathKey: 'collect_step', softwareResults: 1 },
+	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE,
+	{ path: 'kernel/vblank_irq', exportPathKey: 'dispatch' },
+];
 
 // The firmware creates this initial frame before its regular startup.
 export const BIOS_PREPARED_ENTRY: Blua32PreparedEntry = {
@@ -41,12 +47,12 @@ export const BIOS_MANAGED_ENTRIES: readonly ManagedEntry[] = [
 ];
 
 export const SYSTEM_KERNEL_MODULES = [
-	'kernel/heap_control_ids', 'kernel/heap_control_call', 'kernel/image_control_call', 'kernel/gc_collect_step', 'kernel/gc_full',
+	'kernel/heap_control_ids', 'kernel/fault_control', 'kernel/image_control_call', 'kernel/gc_collect_step', 'kernel/gc_full',
 	'kernel/heap_floor', 'kernel/system_image_bind', 'kernel/live_image_bind', 'kernel/thread_frame_storage',
-	'kernel/bios_create_table', 'kernel/allocate_record',
-	'kernel/bios_table_ids', 'kernel/bios_table_call', 'kernel/bios_copy_table', 'kernel/gc_barrier',
+	'kernel/bios_create_table', 'kernel/bios_concat', 'kernel/function_binding', 'kernel/allocate_record',
+	'kernel/bios_copy_table', 'kernel/bios_table_store', 'kernel/gc_barrier',
 	'kernel/table_grow', 'kernel/set_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable',
-	'kernel/string_control_call', 'kernel/byte_string_input',
+	'kernel/byte_string_input',
 	'kernel/coroutine_control_ids', 'kernel/coroutine_control', 'kernel/coroutine_close', 'kernel/coroutine_yieldable',
 	'kernel/thread_create', 'kernel/frame_upvalue',
 	'kernel/dlmalloc', 'kernel/dlmalloc_record', 'kernel/gc_strings',
@@ -57,7 +63,7 @@ export const SYSTEM_KERNEL_MODULES = [
 	'kernel/closure_create', 'kernel/canonical_closure_index', 'kernel/table_reserve_growth', 'kernel/table_prepare_rebuild',
 	'kernel/table_publish_growth', 'kernel/table_finish_resize', 'kernel/table_reinsert',
 	'kernel/table_assignment', 'kernel/table_resize', 'kernel/table_plan', 'kernel/table_insert_existing',
-	'kernel/allocate_captured_closure', 'kernel/closure_capture_create', 'kernel/gc_maintenance', 'kernel/gc_vblank', 'kernel/gc_step',
+	'kernel/allocate_captured_closure', 'kernel/closure_capture_create', 'kernel/vblank_irq', 'kernel/gc_maintenance', 'kernel/gc_vblank', 'kernel/gc_step',
 	'kernel/gc_mark_quantum', 'kernel/gc_atomic_quantum', 'kernel/gc_sweep_quantum', 'kernel/gc_epoch',
 	'kernel/gc_runtime_layout', 'kernel/global_bank', 'kernel/gc_root_inputs', 'kernel/gc_pace', 'kernel/heap_admission', 'kernel/word_arithmetic', 'kernel/value_type',
 	'kernel/allocate_string_slice', 'kernel/string_slice', 'kernel/string_char_bytes', 'kernel/number_bytes', 'kernel/boot_image_admission', 'kernel/gc_stopped_roots',

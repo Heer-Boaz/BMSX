@@ -20,15 +20,9 @@ export function compactUnusedUpvalues(
 	const childProtos = new Set<number>();
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];
-		switch (instruction.op) {
-			case OpCode.GETUP:
-			case OpCode.SETUP:
-				remap[instruction.b] = 1;
-				continue;
-			case OpCode.SVC:
-				break;
-			default:
-				continue;
+		if (instruction.op === OpCode.GETUP || instruction.op === OpCode.SETUP) {
+			remap[instruction.b] = 1;
+			continue;
 		}
 		if (instruction.unknownFunctionBinding) {
 			// An indirectly addressed function record can capture any upvalue in the creating frame.

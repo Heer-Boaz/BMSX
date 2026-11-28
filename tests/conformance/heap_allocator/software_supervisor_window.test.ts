@@ -11,10 +11,8 @@ import { valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
@@ -22,7 +20,7 @@ import { cartridgeSlots } from '../../helpers/cartridge';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
-test('ordinary software calls can create values through the existing supervisor window', t => {
+test('nested software calls create Strings and Tables on the same physical register window', t => {
 	const mix = Array.from({ length: 50 }, (_, i) => `x = x + ${i + 1}`).join('\n');
 	const linked = linkManagedTestSystem(`bss marker: word
 local function make(x)
@@ -43,13 +41,20 @@ return saved, string, table`, 3);
 	const caller = symbols.metadata.functionIds.indexOf('module:main/entry');
 	assert.equal(symbols.metadata.softwareFramesByFunction[index]?.entry, true);
 	const { codeAddress, codeByteCount } = layout.functions[index];
+	const targets = new Set(linked.biosImports.functions.filter(symbol => symbol.path === 'kernel/bios_create_table'
+		|| symbol.path === 'kernel/bios_concat').map(symbol => symbol.codeAddress));
+	assert.equal(targets.size, 2);
 	const sites = new Map<number, number>();
 	for (let pc = codeAddress; pc < codeAddress + codeByteCount;) {
 		const row = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc);
 		assert.notEqual(row.op, OpCode.CALL);
 		assert.notEqual(row.op, OpCode.RET);
+		assert.notEqual(row.op, OpCode.SVC);
 		const next = row.pc + INSTRUCTION_BYTES;
-		if (row.op === OpCode.SVC) sites.set(next, row.a);
+		if (row.op === OpCode.JAL) {
+			const target = next + row.sbx * INSTRUCTION_BYTES;
+			if (targets.has(target)) sites.set(target, next);
+		}
 		pc = next;
 	}
 	assert.equal(sites.size, 2);
@@ -59,12 +64,20 @@ return saved, string, table`, 3);
 	{ sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
 	const { cpu, scheduler, memory } = runtime.machine;
-	const folder = mkdtempSync(join(tmpdir(), 'bmsx-software-svc-window-'));
+	const folder = mkdtempSync(join(tmpdir(), 'bmsx-software-bios-window-'));
 	t.after(() => rmSync(folder, { recursive: true, force: true }));
 	const rom = join(folder, 'system.rom'), trace = join(folder, 'trace'), state = join(folder, 'state');
 	writeFileSync(rom, romBytes);
 	const commands: string[] = [], rows: string[] = [], entered = new Set<number>();
-	let firstTrap = -1;
+	cpu.setInstructionObserver({ points: [new Set(sites.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
+		if (registers.get(0) !== valueInteger(sites.get(pc)!)) return; // boot and other callers also use these ROM bodies
+		entered.add(pc);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		const owner = cpu.activeThread.address, frame = cpu.getFrameDepth() - 1;
+		assert.ok((cpu.readThreadFrameWord(owner, frame, FrameField.RegisterBase) & FRAME_WINDOW_MASK) > 0);
+		assert.equal(cpu.readThreadFrameWord(owner, frame, FrameField.Function), layout.functions[caller].address);
+	} });
+	let firstEntry = -1;
 	for (let grant = 0; grant < 8192; ++grant) {
 		const before = cpu.readFramePc(cpu.getFrameDepth() - 1);
 		const budget = before >= codeAddress && before < codeAddress + codeByteCount ? 1 : 31;
@@ -72,18 +85,8 @@ return saved, string, table`, 3);
 		commands.push(`E ${budget}`);
 		rows.push(`${result} ${budget - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 		if (result === RunResult.Halted) break;
-		if (!cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_SYSCALL) continue;
-		const pc = cpu.readEpcWord(), logical = sites.get(pc);
-		if (logical === undefined || entered.has(pc)) continue;
-		entered.add(pc);
-		const stopped = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-		const frame = cpu.readThreadFrameDepth(stopped) - 1;
-		const basis = cpu.readThreadFrameWord(stopped, frame, FrameField.RegisterBase) & FRAME_WINDOW_MASK;
-		assert.ok(basis > 0);
-		assert.equal(cpu.readThreadFrameWord(stopped, frame, FrameField.Function), layout.functions[caller].address);
-		assert.equal(cpu.readFrameRegister(cpu.getFrameDepth() - 1, 1), valueInteger(basis + logical));
-		if (firstTrap < 0) {
-			firstTrap = commands.length;
+		if (firstEntry < 0 && entered.size !== 0) {
+			firstEntry = commands.length;
 			writeFileSync(state, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 		}
 	}
@@ -97,7 +100,7 @@ return saved, string, table`, 3);
 	commands.push('c');
 	rows.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
 	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
-	for (const [script, expected] of [[commands, rows], [['X', ...commands.slice(firstTrap)], rows.slice(firstTrap)]] as const) {
+	for (const [script, expected] of [[commands, rows], [['X', ...commands.slice(firstEntry)], rows.slice(firstEntry)]] as const) {
 		writeFileSync(trace, script.join('\n'));
 		assert.deepEqual(execFileSync(native, [rom, trace, state], { encoding: 'utf8' }).trim().split('\n'), expected);
 	}

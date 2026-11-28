@@ -18,4 +18,13 @@ void GlobalBank::bind() {
 	m_values = ValueSpan(m_memory, payloads, payloads + 4u * capacity, capacity);
 }
 
+PrivateRamWriteWatch GlobalBank::valueStorageWrites() {
+	return {
+		m_descriptor + static_cast<u32>(Bank::Values) - RAM_BASE,
+		static_cast<u32>(Bank::Count) - static_cast<u32>(Bank::Values),
+		this,
+		+[](void* context) { static_cast<GlobalBank*>(context)->bind(); },
+	};
+}
+
 } // namespace bmsx

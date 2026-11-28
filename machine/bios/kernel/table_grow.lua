@@ -40,16 +40,6 @@ local cpp_policy<const> = 1 -- K:95-102; use the existing C++ color-write policy
 local array_store<const> = -2
 local unprobed<const> = -3
 
-struct growth_receiver
-	before_hash_storage: u32[3] -- T:35-36 C:309 H:55
-	hash_storage: addr -- T:138,806 C:370 H:55
-	array: u32 -- T:133,762 C:309 H:55
-	hash: u32 -- T:134,762 C:309 H:55
-	length: u32 -- T:135,1104 C:784 H:55
-	before_array_storage: u32
-	array_storage: addr
-end
-
 struct growth_operands
 	receiver: addr -- P:806-809,853 Q:197-198,248-249
 	key_tag: u32 -- P:806-809,853 Q:197-198,248-249
@@ -96,27 +86,60 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 	local tag_bytes<const>: *u8 = tags
 	local links<const> = tags + 2 * hash
 	local home<const> = hash_slots.internal.hash_canonical_table_key(kt, kw) & (hash - 1)
-	local identity<const> = match_dead and (kt == table_tag or kt == closure_tag or kt == thread_tag)
 	local slot = home -- T:208,228 C:98,129
 	for remaining = hash, 1, -1 do -- T:208,228 C:99,117
 		if slot < 0 then break end -- T:208,228 C:99,117
 		local tag<const> = tag_bytes[slot] -- T:209,229 C:102
 		if tag == kt then -- T:210,230 C:103
 			if payloads[slot] == kw then return slot end -- T:210,230 C:104
-		elseif identity and tag == 0 and payloads[slot] == kt then -- T:211-213 C:105
+		elseif tag == 0 and match_dead then -- T:211-213 C:105
 			local value_slot<const> = slot + hash -- T:212 C:106
-			if tag_bytes[value_slot] == dead_key and payloads[value_slot] == kw then return slot end -- T:212-213 C:107
+			if tag_bytes[value_slot] == dead_key and payloads[slot] == kt and payloads[value_slot] == kw then
+				if kt == table_tag or kt == closure_tag or kt == thread_tag then return slot end
+			end -- T:212-213 C:107
 		end
 		slot = hash_slots.internal.hash_next(links, hash, slot) -- T:216,231 C:109
 	end
 	return -1
 end
 
+-- The caller retains the original tagged key for a callable __newindex.
+-- Only the own-slot probe and eventual stored key use these lanes.
+local canonical_key<const> = function(kw, kt)
+	if kt == nil_tag then return kw, kt, index_nil end
+	if kt <= true_tag then return 0, kt, nil end
+	if kt == float_tag then
+		local key<const> = blua32.float_from_bits(kw)
+		if key ~= key then return kw, kt, index_nan end
+		local integer<const> = word_arithmetic.float_to_word(kw)
+		if key == integer then return integer, integer_tag, nil end
+	end
+	return kw, kt, nil
+end
+
+local probe_own<const> = function(record, kt, kw)
+	local header<const>: *table_creation_header = record
+	local array<const> = header.array_capacity
+	if kt == integer_tag and kw > 0 and kw <= array then
+		local tags<const>: *u8 = header.array_storage + 4 * array
+		return array_store, tags[kw - 1] ~= nil_tag
+	end
+	local hash<const> = header.hash_capacity
+	if hash == 0 then return -1, false end
+	local words<const> = header.hash_storage
+	local tags_address<const> = words + 8 * hash
+	local slot<const> = find_hash_node(words, tags_address, hash, kt, kw, true)
+	if slot < 0 then return slot, false end
+	local tags<const>: *u8 = tags_address
+	local tag<const> = tags[hash + slot]
+	return slot, tag ~= nil_tag and tag ~= dead_key
+end
+
 -- Ordinary instruction faults already have the matching node (or -1).
 -- RawSet and post-collection retries still own their first/current probe.
 local store_hash<const> = function(management, record, hash, kt, kw, vt, vw, selected) -- P:850-855 Q:246-250 T:509-568 C:740-761,787-845
 	if hash == 0 then return false end -- T:542,552 C:793,829; no hash probe without backing
-	local header<const>: *growth_receiver = ram_base + (record & ram_word_mask) -- T:138 C:793
+	local header<const>: *table_creation_header = ram_base + (record & ram_word_mask) -- T:138 C:793
 	local words<const> = ram_base + (header.hash_storage & ram_word_mask) -- T:536 C:792
 	local tags<const> = words + 8 * hash -- T:536 C:791
 	local tag_bytes<const>: *u8 = tags
@@ -161,8 +184,8 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 	local parked<const>: *u32 = ram_base + head + layout.remark_parked_assignment_offset -- P:5257-5259 Y:3263-3265
 	local record<const>, kt<const>, kw<const> = operands.receiver, operands.key_tag, operands.key_word -- P:845-853 Q:240-249
 	local vt<const>, vw<const> = operands.value_tag, operands.value_word -- P:853 Q:249
-	local table<const>: *growth_receiver = ram_base + (record & ram_word_mask) -- T:121 Q:248
-	local old_array<const>, old_hash<const> = table.array, table.hash -- T:762 C:309
+	local table<const>: *table_creation_header = ram_base + (record & ram_word_mask) -- T:121 Q:248
+	local old_array<const>, old_hash<const> = table.array_capacity, table.hash_capacity -- T:762 C:309
 	local scratch<const> = management + layout.table_plan_offset -- T:670-756 C:155-246; raw density/bands, then reservation request
 	local density<const>: *growth_density = ram_base + scratch -- T:774-778 C:325-330
 	local request<const>: *growth_request = ram_base + scratch -- P:693-704,714-715 Q:105-124,128-129; same phase-disjoint bytes
@@ -278,90 +301,64 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 	end
 end
 
--- A Storage Window exception supplies the resolved own assignment before
--- a barrier, slot move, or reservation changes RAM. Only a failed insertion
--- publishes the operands for allocation assistance and recovery.
-local store_resolved<const> = function(receiver, key, value, extra, cycles, selected)
+-- Only a failed insertion publishes stopped assignment operands for the
+-- allocator. A method probe passes its exact slot, including tombstones.
+local store_own<const> = function(record, kt, kw, vt, vw, extra, cycles, selected, mode)
 	local management<const> = layout.management_offset
-	local record<const> = blua32.payload(receiver)
-	local kt<const>, kw<const> = blua32.tag(key), blua32.payload(key)
-	local vt<const>, vw<const> = blua32.tag(value), blua32.payload(value)
-	local header<const>: *growth_receiver = record
-	if selected == array_store then
+	local header<const>: *table_creation_header = record
+	local positive_integer<const> = kt == integer_tag and kw > 0
+	if selected == array_store or (selected == unprobed and positive_integer and kw <= header.array_capacity) then
 		local words<const> = header.array_storage
-		assignment.overwrite_table_value(management, record, words, words + 4 * header.array, kw - 1, vt, vw)
-		local hint<const> = header.length
-		if vt == nil_tag and kw == hint then header.length = kw - 1
-		elseif vt ~= nil_tag and kw - 1 == hint then header.length = kw end
-		return true
-	end
+		assignment.overwrite_table_value(management, record, words, words + 4 * header.array_capacity, kw - 1, vt, vw)
 	-- Erasure basis: a6026e2c3e6309350ebd4abd0683685601ae86e5
 	-- Table (TS 516,641-660; C++ 30-50,86-88,132-136). A resolved String
 	-- delete keeps its key and chain. The same leaf owns the RAWSET case.
-	if vt == nil_tag then
-		if selected >= 0 then
-			local hash<const> = header.hash
-			local planes<const> = header.hash_storage
-			local tags<const> = planes + 8 * hash
-			local new_index<const>: *u32 = ram_base + management + layout.remark_head_offset + layout.remark_new_index_offset
-			weak_entries.internal.mark_hash_node_dead(record, planes, tags, hash, selected, kt, kw, *new_index)
-		end
-		return true
-	end
-	if store_hash(management, record, header.hash, kt, kw, vt, vw, selected) then return true end
-	local operands<const>: *growth_operands = ram_base + management + layout.remark_head_offset + layout.remark_receiver_offset
-	operands.receiver, operands.key_tag, operands.key_word = record, kt, kw
-	operands.value_tag, operands.value_word = vt, vw
-	return (grow_table(management, cycles, extra, scheduled_mode))
-end
-
--- No metamethod lookup precedes this own assignment.
-local raw_set<const> = function(record, target_tag, kw, kt, vw, vt)
-	if target_tag ~= table_tag then return invalid_argument end
-	local management<const> = layout.management_offset
-	if kt == nil_tag then
-		return index_nil
-	elseif kt <= true_tag then
-		kw = 0
-	elseif kt == float_tag then
-		local key<const> = blua32.float_from_bits(kw)
-		if key ~= key then return index_nan end
-		local integer<const> = word_arithmetic.float_to_word(kw)
-		if key == integer then kt, kw = integer_tag, integer end
-	end
-	local header<const>: *growth_receiver = record
-	local positive_integer<const> = kt == integer_tag and kw > 0
-	if positive_integer and kw <= header.array then
-		local planes<const> = header.array_storage
-		assignment.overwrite_table_value(management, record, planes, planes + 4 * header.array, kw - 1, vt, vw)
 	elseif vt == nil_tag then
-		local hash<const> = header.hash
+		local hash<const> = header.hash_capacity
 		if hash ~= 0 then
 			local planes<const> = header.hash_storage
-			local tags<const> = planes + 8 * hash
-			local slot<const> = find_hash_node(planes, tags, hash, kt, kw, false)
+			local tags_address<const> = planes + 8 * hash
+			local slot<const> = selected == unprobed and find_hash_node(planes, tags_address, hash, kt, kw, false) or selected
 			if slot >= 0 then
-				local tags_bytes<const>: *u8 = tags
-				if tags_bytes[slot + hash] ~= nil_tag then
+				local tags<const>: *u8 = tags_address
+				local prior<const> = tags[hash + slot]
+				if prior ~= nil_tag and prior ~= dead_key then
 					local new_index<const>: *u32 = ram_base + management + layout.remark_head_offset + layout.remark_new_index_offset
-					weak_entries.internal.mark_hash_node_dead(record, planes, tags, hash, slot, kt, kw, *new_index)
+					weak_entries.internal.mark_hash_node_dead(record, planes, tags_address, hash, slot, kt, kw, *new_index)
 				end
 			end
 		end
-	elseif not store_hash(management, record, header.hash, kt, kw, vt, vw, unprobed) then
+	else
+		-- Both the existing-node store and the insertion/growth epilogue
+		-- publish the integer length hint. Only array stores and erasures
+		-- still owe that update below.
+		if store_hash(management, record, header.hash_capacity, kt, kw, vt, vw, selected) then return true end
 		local operands<const>: *growth_operands = ram_base + management + layout.remark_head_offset + layout.remark_receiver_offset
 		operands.receiver, operands.key_tag, operands.key_word = record, kt, kw
 		operands.value_tag, operands.value_word = vt, vw
-		if not grow_table(management, cop0.event_cycles, 0, general_mode) then return out_of_memory end
+		return (grow_table(management, cycles or cop0.event_cycles, extra, mode))
 	end
 	if positive_integer then
 		local hint<const> = header.length
 		if vt == nil_tag and kw == hint then header.length = kw - 1
 		elseif vt ~= nil_tag and kw - 1 == hint then header.length = kw end
 	end
+	return true
+end
+
+-- No metamethod lookup precedes this own assignment.
+local raw_set<const> = function(record, target_tag, kw, kt, vw, vt)
+	if target_tag ~= table_tag then return invalid_argument end
+	local word<const>, tag<const>, fault<const> = canonical_key(kw, kt)
+	if fault ~= nil then return fault end
+	if not store_own(record, tag, word, vt, vw, 0, nil, unprobed, general_mode) then return out_of_memory end
 end
 
 return {
-	internal = { borrow_collection_roots = borrow_collection_roots, store_hash = store_hash, find_hash_node = find_hash_node },
-	grow_table = grow_table, raw_set = raw_set, store_resolved = store_resolved,
+	internal = {
+		borrow_collection_roots = borrow_collection_roots, store_hash = store_hash, find_hash_node = find_hash_node,
+		canonical_key = canonical_key, probe_own = probe_own, store_own = store_own, unprobed = unprobed,
+		scheduled_mode = scheduled_mode,
+	},
+	grow_table = grow_table, raw_set = raw_set,
 }

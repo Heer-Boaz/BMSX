@@ -74,7 +74,6 @@ export function visitInstructionUses<T>(
 			break;
 		case OpCode.SVC:
 			visitRegisterRange(state, visitor, instruction.a, Math.max(1, instruction.b));
-			visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosureUpvalues, state, visitor);
 			break;
 		case OpCode.LOADKR:
 		case OpCode.LOAD_MEM_D:
@@ -153,7 +152,9 @@ export function visitInstructionUses<T>(
 			break;
 		case OpCode.CALL: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a);
-			visitRegisterRange(state, visitor, instruction.a, count + 1);
+			const borrowed = instruction.borrowedPrefix ?? 0;
+			visitRegisterRange(state, visitor, instruction.a - borrowed, borrowed + count + 1);
+			visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosureUpvalues, state, visitor);
 			break;
 		}
 		case OpCode.RET: {

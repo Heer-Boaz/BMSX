@@ -1,3 +1,4 @@
+import { writeReferenceGlobalRoot } from '../helpers/global_bank_reference';
 import { initialize } from '../helpers/native_heap/upvalue_record';
 import { GC_CHANGED_HEAD, GC_MODE_META, GC_REMARK_VISIT_STATE, GC_TRACE_HEAD, GC_TRACE_RECORD, GcPhase } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -5,40 +6,34 @@ import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_BITS, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { TableHeader } from '../../machine/ts/machine/cpu/table';
 import { UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
 import { ValueTag, valueFromTag } from '../../machine/ts/machine/cpu/value';
-import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_MARK_WORK_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
-import { encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import { deriveBlua32FixedStack } from '../../toolchain/ts/rompack/blua32_fixed_stack';
-import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';
 import { storeUpvalueReference, writeBlackClosedValueReference, writeClosedValueReference } from '../helpers/upvalue_store_reference';
-import { compileTestSystemWithHeap, createTestHeapServiceCpu } from '../helpers/heap_service_system';
+import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
 
-const BARRIER = 'kernel/gc_barrier', entrySource = 'halt_until_irq';
+import { firmwareProbeResult, grantFirmwareProbe, issueFirmwareProbe, linkFirmwareProbe } from '../helpers/ordinary_firmware_probe';
+
+const BARRIER = 'kernel/gc_barrier';
+const leaves = [
+	{ path: 'kernel/gc_control', member: 'internal.phase', arity: 1 },
+	{ path: BARRIER, member: 'mark_global_write', arity: 7 },
+	...Object.entries({ write_table_assignment: 10, write_black_table_assignment: 10, write_barrier: 4,
+		write_closed_value: 7, write_black_closed_value: 7, store_closed_value: 7, table_entries_moved: 3 })
+		.map(([member, arity]) => ({ path: BARRIER, member, arity, result: false as const })),
+];
 const modules = ['kernel/dlmalloc', 'kernel/gc_control', 'kernel/gc_strings', 'kernel/gc_mark', BARRIER].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source, chunk: parseLuaChunk(source, path) };
 });
 
 function fixture(optLevel: 0 | 3) {
-	const compiled = compileTestSystemWithHeap(parseLuaChunk(entrySource), modules, { entrySource, optLevel, programDomain: 'system' });
-	const linked = linkTestSystemBlua32(compiled), object = encodeCompiledProgramObject(compiled);
-	const entries = new Map<string, number>();
-	for (const { path, exportPathKey, slotName } of object.sections.rodata.moduleExports) {
-		const phase = path === 'kernel/gc_control' && exportPathKey === 'internal.phase';
-		if (!phase && (path !== BARRIER || exportPathKey.startsWith('internal.'))) continue;
-		const index = linked.symbols.metadata.functionIds.indexOf(object.link.symbols.exportProtoIdBySlot[slotName]);
-		assert.ok(index >= 0);
-		entries.set(phase ? 'phase' : exportPathKey, index);
-	}
-	const { valueSlots, frames } = deriveBlua32FixedStack(linked.image, [...entries.values()]);
-	assert.ok(valueSlots <= CPU_FIXED_VALUE_COUNT && frames <= CPU_FIXED_FRAME_COUNT);
+	const linked = linkFirmwareProbe(optLevel, modules, leaves);
 	const { cpu, memory } = createTestHeapServiceCpu(linked), oracle = createTestHeapServiceCpu(linked).cpu;
 	runGuestToHalt(cpu, 10_000);
 	runGuestToHalt(oracle, 10_000);
@@ -64,23 +59,21 @@ function fixture(optLevel: 0 | 3) {
 		for (const mem of [memory, oracle.memory]) mem.writeRamRecordByte(address, value);
 	}
 	function begin(name: string, ...args: number[]) {
-		assert.ok(cpu.beginHeapService(linked.image.functions[entries.get(name)!].address, [control, ...args]));
+		issueFirmwareProbe(cpu, [control, ...args], leaves.findIndex(leaf => leaf.member === name));
 	}
-	function grant(cycles: number) {
-		assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
-		assert.ok(cpu.instructionBudgetRemaining < cycles);
-		return cycles - cpu.instructionBudgetRemaining;
-	}
+	function grant(cycles: number) { return grantFirmwareProbe(cpu, cycles); }
 	function finish(cycles = 128) {
 		let elapsed = 0;
-		for (let i = 0; i < 1024 && cpu.heapServiceActive(); ++i) elapsed += grant(cycles);
-		return [cpu.heapServiceResult(), elapsed];
+		while (!cpu.isHaltedUntilIrq()) elapsed += grant(cycles);
+		return [firmwareProbeResult(cpu), elapsed];
 	}
 	function invoke(name: string, ...args: number[]) {
 		begin(name, ...args);
-		const expectedWork = nativeHeapReference(oracle).stringPool.takeMarkWork();
-		assert.equal(finish()[0], expectedWork, name);
+		const result = finish()[0];
+		if (name === 'mark_global_write') assert.equal(result, nativeHeapReference(oracle).stringPool.takeMarkWork(), name);
 		compare(name);
+		if (name === 'write_table_assignment' || name === 'write_black_table_assignment')
+			assert.equal(nativeHeapReference(cpu).stringPool.takeMarkWork(), nativeHeapReference(oracle).stringPool.takeMarkWork());
 	}
 	function pendingString(id: number) {
 		byte(id + 1, 0x74); // The test selects epoch 1 for the new mark.
@@ -117,7 +110,7 @@ for (const optLevel of [0, 3] as const) {
 			byte(table + GC_COLOR_OFFSET, 0xb4);
 			word(table + GC_RECORD_LINK, 0xbafab678);
 			const pending = pendingString(carried);
-			nativeHeapReference(oracle).gc.writeGlobalRoot(ValueTag.Table, table);
+			writeReferenceGlobalRoot(nativeHeapReference(oracle).gc, ValueTag.Table, table);
 			invoke('mark_global_write', arena, metadata, ValueTag.Table, table, 0, pending);
 			if (queue) assert.equal(memory.readRamRecordWord(control + queue), indexOfRecord(table));
 			else assert.equal(memory.readRamRecordByte(table + GC_COLOR_OFFSET), 0xb4);
@@ -126,12 +119,12 @@ for (const optLevel of [0, 3] as const) {
 		word(control + EPOCH_WORK, 17);
 		byte(value + 1, 0x74);
 		const pending = pendingString(carried);
-		nativeHeapReference(oracle).gc.writeGlobalRoot(ValueTag.String, value);
+		writeReferenceGlobalRoot(nativeHeapReference(oracle).gc, ValueTag.String, value);
 		invoke('mark_global_write', arena, metadata, ValueTag.String, value, 0, pending);
 		assert.equal(memory.readRamRecordWord(control + EPOCH_WORK), 19);
 		phase(GcPhase.Mark);
 		byte(thread + GC_COLOR_OFFSET, 0x68);
-		nativeHeapReference(oracle).gc.writeGlobalRoot(ValueTag.Float, thread);
+		writeReferenceGlobalRoot(nativeHeapReference(oracle).gc, ValueTag.Float, thread);
 		invoke('mark_global_write', arena, metadata, ValueTag.Float, thread, 0, 0);
 		assert.equal(memory.readRamRecordWord(control + GC_TRACE_HEAD), indexOfRecord(thread), 'TS direct entry uses the admitted record kind');
 		phase(GcPhase.Mark);
@@ -142,13 +135,13 @@ for (const optLevel of [0, 3] as const) {
 		assert.equal(memory.readRamRecordByte(thread + GC_COLOR_OFFSET), 0x68);
 		for (let selector = 0; selector < 8; ++selector) {
 			byte(control, 0xf8 | selector);
-			begin('phase');
+			begin('internal.phase');
 			assert.equal(finish()[0], nativeHeapReference(oracle).gc.phase(), `physical phase selector ${selector}`);
 		}
 	});
 
 	test(`BLua Table and closed Upvalue barriers choose new edges or requeue at O${optLevel}`, () => {
-		const { memory, oracle, arena, control, metadata, add, word, byte, invoke, pendingString, phase } = fixture(optLevel);
+		const { memory, oracle, arena, control, metadata, management, add, word, byte, invoke, pendingString, phase } = fixture(optLevel);
 		const table = add(target => createReferenceTable(target));
 		const key = add(target => createReferenceTable(target));
 		const value = add(target => createReferenceTable(target));
@@ -166,33 +159,33 @@ for (const optLevel of [0, 3] as const) {
 		byte(key + GC_COLOR_OFFSET, 0);
 		byte(value + GC_COLOR_OFFSET, 0);
 		word(control + EPOCH_WORK, 23);
-		const pending = pendingString(carried);
+		word(management + HEAP_STRING_MARK_WORK_OFFSET, pendingString(carried));
 		nativeHeapReference(oracle).gc.writeTableAssignment(table, ValueTag.Table, value, valueFromTag(ValueTag.Table, key));
-		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 1, ValueTag.Table, key, 0, pending);
+		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 1, ValueTag.Table, key, 0);
 		assert.equal(memory.readRamRecordWord(control + GC_TRACE_HEAD), indexOfRecord(value));
 		assert.equal(memory.readRamRecordWord(value + GC_RECORD_LINK), indexOfRecord(key), 'key edge precedes the new value');
 		assert.equal(memory.readRamRecordWord(control + EPOCH_WORK), 24);
 		byte(stringKey + 1, 0);
 		byte(stringValue + 1, 0);
-		const pendingBoth = pendingString(carried);
+		word(management + HEAP_STRING_MARK_WORK_OFFSET, pendingString(carried));
 		nativeHeapReference(oracle).gc.writeTableAssignment(table, ValueTag.String, stringValue, valueFromTag(ValueTag.String, stringKey));
-		invoke('write_black_table_assignment', arena, metadata, table, ValueTag.String, stringValue, 1, ValueTag.String, stringKey, 0, pendingBoth);
+		invoke('write_black_table_assignment', arena, metadata, table, ValueTag.String, stringValue, 1, ValueTag.String, stringKey, 0);
 		assert.equal(memory.readRamRecordWord(control + EPOCH_WORK), 27, 'credit both new String marks and carried work once');
 		word(table + TableHeader.Metatable, key);
 		byte(value + GC_COLOR_OFFSET, 0);
-		const pendingAgain = pendingString(carried);
+		word(management + HEAP_STRING_MARK_WORK_OFFSET, pendingString(carried));
 		nativeHeapReference(oracle).gc.writeTableAssignment(table, ValueTag.Table, value);
-		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 0, 0, 0, 0, pendingAgain);
+		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 0, 0, 0, 0);
 		assert.equal(memory.readRamRecordWord(control + GC_CHANGED_HEAD), indexOfRecord(table));
 		assert.equal(memory.readRamRecordByte(value + GC_COLOR_OFFSET), 0, 'a metatable requires a rescan');
 		byte(table + GC_COLOR_OFFSET, 3);
-		const pendingIgnored = pendingString(carried);
+		word(management + HEAP_STRING_MARK_WORK_OFFSET, pendingString(carried));
 		nativeHeapReference(oracle).gc.writeTableAssignment(table, ValueTag.BuiltinFunction, value);
-		invoke('write_table_assignment', arena, metadata, table, ValueTag.BuiltinFunction, value, 0, 0, 0, 0, pendingIgnored);
+		invoke('write_table_assignment', arena, metadata, table, ValueTag.BuiltinFunction, value, 0, 0, 0, 0);
 		assert.equal(memory.readRamRecordByte(table + GC_COLOR_OFFSET), 3, 'no edge, no rescan');
 		byte(table + GC_COLOR_OFFSET, 2);
 		nativeHeapReference(oracle).gc.writeTableAssignment(table, ValueTag.Table, value);
-		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 0, 0, 0, 0, 0);
+		invoke('write_table_assignment', arena, metadata, table, ValueTag.Table, value, 0, 0, 0, 0);
 		assert.equal(memory.readRamRecordByte(value + GC_COLOR_OFFSET), 0, 'only a black owner admits the barrier');
 
 		phase(GcPhase.MarkAgain);
@@ -230,16 +223,14 @@ for (const optLevel of [0, 3] as const) {
 		type Write = [offset: number, width: number, value: number];
 		function watch(mem: typeof memory): Write[] {
 			const trace: Write[] = [];
-			const writeWord = mem.writeRamRecordWord.bind(mem), writeByte = mem.writeRamRecordByte.bind(mem);
-			t.mock.method(mem, 'writeRamRecordWord', (address: number, data: number) => {
-				writeWord(address, data);
-				const offset = address & RAM_RECORD_WORD_MASK;
-				if (addresses.has(offset)) trace.push([offset, 4, mem.readRamRecordWord(offset)]);
+			for (const address of addresses) mem.watchRamByte(address);
+			const disconnect = mem.onRamWrite(offset => {
+				const byte = offset === mark || offset === color || offset === tagLane;
+				trace.push([offset, byte ? 1 : 4, byte ? mem.readRamRecordByte(offset) : mem.readRamRecordWord(offset)]);
 			});
-			t.mock.method(mem, 'writeRamRecordByte', (address: number, data: number) => {
-				writeByte(address, data);
-				const offset = address & (MAIN_RAM_SIZE - 1);
-				if (addresses.has(offset)) trace.push([offset, 1, mem.readRamRecordByte(offset)]);
+			t.after(() => {
+				disconnect();
+				for (const address of addresses) mem.unwatchRamByte(address);
 			});
 			return trace;
 		}
@@ -265,7 +256,7 @@ for (const optLevel of [0, 3] as const) {
 
 			begin('store_closed_value', arena, metadata, cell, ValueTag.String, value, 1);
 			for (let i = 0; i < 1024 && actual.length < stop; ++i) grant(1);
-			assert.ok(cpu.heapServiceActive(), 'the accepted activation can stop between its writes');
+			assert.ok(!cpu.isHaltedUntilIrq(), 'the accepted activation can stop between its writes');
 			assert.deepEqual(actual, expected.slice(0, stop));
 			assert.equal(memory.readRamRecordWord(wordLane), 73);
 			assert.equal(memory.readRamRecordByte(tagLane), ValueTag.Integer);
@@ -296,7 +287,7 @@ for (const optLevel of [0, 3] as const) {
 		nativeHeapReference(oracle).gc.tableEntriesMoved(mode);
 		begin('table_entries_moved', mode, 0);
 		for (let i = 0; i < 128 && memory.readRamRecordWord(control + GC_TRACE_RECORD) !== 0; ++i) grant(1);
-		assert.equal(cpu.heapServiceActive(), true);
+		assert.equal(!cpu.isHaltedUntilIrq(), true);
 		assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), 0);
 		assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD + 4), 0x742, 'pair publication is ordered');
 		assert.equal(memory.readRamRecordWord(control + GC_CHANGED_HEAD), 0x177);

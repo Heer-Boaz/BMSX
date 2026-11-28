@@ -417,6 +417,9 @@ function monitor.enter()
 	local saved_status<const> = entry.status
 	local saved_cause<const> = entry.cause
 	local saved_epc<const> = entry.epc
+	-- RFE resumes the dispatch point; the monitor reports where NMI actually interrupted.
+	local sampled<const>: *addr = exception_bridge.monitor_nmi_epc
+	local display_epc<const> = (saved_cause & cause_nmi) ~= 0 and *sampled or saved_epc
 	local saved_bad_address<const> = entry.bad_address
 	local saved_lua_fault_reason<const> = entry.lua_fault_reason
 	local saved_irq_mask<const> = entry.irq_mask
@@ -459,7 +462,7 @@ function monitor.enter()
 	monitor_commands.open(
 		saved_status,
 		saved_cause,
-		saved_epc,
+		display_epc,
 		saved_bad_address,
 		saved_lua_fault_reason,
 		saved_irq_mask,

@@ -105,4 +105,23 @@ int main() {
 		"a one-slot copy preserves raw float bits and consumes the tag's public word watch");
 	require(dirty(privateWord) && dirty(publicWord) && !dirty(boundary + 2u * page),
 		"copying consumes only the destination history pages");
+
+	int observed = 0;
+	const std::array<PrivateRamWriteWatch, 1> observation{{
+		{privateWord, 8u, &observed, +[](void* count) { ++*static_cast<int*>(count); }},
+	}};
+	watches.bindPrivateWrites(observation);
+	watches.disarmHistoryWrites();
+	memory.writeRamRecordWord(privateWord + 8u, 6u);
+	require(observed == 0, "nearby private RAM is not observed");
+	memory.writeRamRecordByte(privateWord + 1u, 7u);
+	require(observed == 1 && counter.code == 4, "a subword private write publishes data without invalidating code");
+	memory.clearMappedPageWriteWatches();
+	watches.armHistoryWrites();
+	memory.writeRamRecordPair(privateWord, 8u, 9u);
+	require(observed == 2 && dirty(privateWord) && counter.code == 4,
+		"an exact pair publishes once, survives a code clear, and still dirties the history page");
+	memory.writeRamRecordWord(privateWord + 4u, 10u);
+	require(observed == 3, "private observation survives earlier writes and the first history admission");
+	watches.bindPrivateWrites({});
 }

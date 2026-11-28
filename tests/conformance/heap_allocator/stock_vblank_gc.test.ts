@@ -27,12 +27,10 @@ const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: (
 const length = 0x120000;
 const source = `bss observation: u32[8]
 local irq_flags<const>: *word = ${IO_IRQ_FLAGS}
-local irq_ack<const>: *word = ${IO_IRQ_ACK}
-function irq()
-	local pending<const> = *irq_flags & ${IRQ_VBLANK}
+function irq(accepted)
+	local pending<const> = accepted & ${IRQ_VBLANK}
 	if pending ~= 0 then
 		observation[3] = pending
-		*irq_ack = pending
 		observation[7] = *irq_flags & pending
 		observation[2] = observation[2] + 1
 	end
@@ -67,7 +65,7 @@ const arenaOccupiedOffset = 0x400 + 0x1ac;
 
 function verify(romPath: string, native: string, output: string, optLevel: 0 | 3): void {
 	const system = readFileSync(romPath);
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'vblank-cart.lua'), [], { entrySource: source, optLevel });
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'vblank-cart.lua'), [], { entrySource: source, optLevel, biosFunctions: readBlua32BiosImports(system).functions });
 	const linked = linkCartBlua32Image(readBlua32BiosImports(system), encodeCompiledProgramObject(compiled), compiled.metadata,
 		CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 	const cartridge = writeTestBlua32Rom(linked), cartPath = join(output, 'irq-cart.rom');
@@ -166,13 +164,14 @@ function verify(romPath: string, native: string, output: string, optLevel: 0 | 3
 	for (let i = 0; i < 32768 && traceCursor().every((word, index) => word === beforeTrace[index]); ++i) grant(1);
 	const partialCycle = scheduler.nowCycles;
 	assert.notDeepEqual(traceCursor(), beforeTrace, 'collection advanced before capture');
-	assert.ok(cpu.fixedInterruptActive(), 'ordinary BIOS instructions still own the IRQ');
+	assert.equal(cpu.fixedInterruptActive(), false, 'GC executes after RFE on the waiting coroutine');
+	assert.ok(cpu.isUserMode());
 	assert.equal(memory.readRamRecordWord(management + GC_ROOT_BANKS_OFFSET + 4),
 		interruptedThread, 'firmware scans the suspended context, not its own IRQ frames');
 	assert.equal(memory.readRamRecordWord(completionCount), 0, 'the IRQ requires no host completion roots');
 	fingerprint(completionCount, 12);
 	assert.equal(report(Report.Calls), 0, 'the cart has not seen the interrupt while the BIOS collects');
-	assert.equal(flags() & IRQ_VBLANK, IRQ_VBLANK, 'BIOS has not acknowledged the pending cart interrupt');
+	assert.equal(flags() & IRQ_VBLANK, 0, 'the fixed entry acknowledged the source before ordinary maintenance');
 	observeState();
 	const tsPath = join(output, 'partial.ts'), cppPath = join(output, 'partial.native'), script = join(output, 'trace');
 	const history = new RamHistory();
@@ -191,7 +190,7 @@ function verify(romPath: string, native: string, output: string, optLevel: 0 | 3
 		// The suspended cursor above proves work even if the new epoch has
 		// the same total as the preceding explicit collection.
 		assert.equal(report(Report.Calls), 1, `multiple masked edges coalesced to one cart callback (PC ${cpu.lastPc.toString(16)}, CAUSE ${cpu.readCauseWord().toString(16)})`);
-		assert.equal(report(Report.Pending), IRQ_VBLANK, 'the cart observed its own pending source before acknowledging');
+		assert.equal(report(Report.Pending), IRQ_VBLANK, 'the cart receives the posted source after acknowledgement');
 		assert.equal(report(Report.AfterAck), 0);
 		assert.equal(flags() & IRQ_VBLANK, 0);
 		assert.equal(report(Report.Length), length);
@@ -246,11 +245,11 @@ function verify(romPath: string, native: string, output: string, optLevel: 0 | 3
 	assert.ok(systemIrqInstruction(stored.cpuState.lastPc, stored.cpuState.lastExecutionDomainId), 'native executes that same System vector');
 }
 
-test('stock PCRTC VBlank runs BIOS collection before cartridge IRQ acknowledgment', async t => {
+test('stock PCRTC VBlank posts an event; the waiting coroutine runs collection then its callback', async t => {
 	t.mock.method(WebAssembly, 'Instance', () => assert.fail('stock boot and collection must not instantiate the allocator oracle'));
 	mkdirSync('tmp', { recursive: true });
 	const dir = mkdtempSync(join('tmp', 'stock-vblank-gc-'));
-	const native = nativeConformanceRunner('bmsx_machine_conformance_runner', { buildDirectory: join(dir, 'native') });
+	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	let failed = false;
 	for (const optLevel of [0, 3] as const) await t.test(`O${optLevel}`, () => {
 		const output = join(dir, `O${optLevel}`);

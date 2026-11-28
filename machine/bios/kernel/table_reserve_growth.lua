@@ -9,21 +9,13 @@ local ram_base<const> = 0x08000000 -- A:58,61-68 B:56,59-66 M:6
 local ram_word_mask<const> = 0x003ffffc -- M:7-9 T:120 C:255,257; record-port address decode
 local sign_bit<const> = 0x80000000 -- T:810 C:260; unsigned order of the record capacity
 
-struct growth_table_header
-	before_hash: u32[3] -- T:33-34 H:26-27
-	hash_storage: addr -- T:34,137 H:27,55
-	array_slots: u32 -- T:34,132 H:27,57
-	before_array_storage: u32[3] -- T:33-34 H:26-27
-	array_storage: addr -- T:34,52,136 H:27,43,56
-end
-
 struct table_growth_result
 	hash_storage: addr -- T:806,823 C:255,274,280; retained/allocated local
 	array_storage: addr -- T:809,824 C:258,274,280; retained/allocated local
 end
 
 local reserve_table_growth<const> = function(state, table_address, array_slots, hash_slots, hash_bytes, keep_hash, staged_growth, result_offset) -- T:801-802 C:248-250
-	local record<const>: *growth_table_header = ram_base + (table_address & ram_word_mask) -- T:120,803-804,808 C:255,257 M:9
+	local record<const>: *table_creation_header = ram_base + (table_address & ram_word_mask) -- T:33-34,120,803-804,808 C:255,257 H:26-27 M:9
 	local storage = 0 -- T:806 C:255
 	if keep_hash ~= 0 then -- T:806 C:255
 		storage = record.hash_storage -- T:804,806,137 H:55 C:255
@@ -34,8 +26,8 @@ local reserve_table_growth<const> = function(state, table_address, array_slots, 
 	if hash_slots ~= 0 and storage == 0 then return 0 end -- T:807 C:256
 	-- TS samples the old array extent before reserving hash; C++ reads it
 	-- here. The admitted Table record is disjoint from allocator mutations.
-	local old_slots<const> = record.array_slots -- T:803,132 C:257 H:57
-	local old_base<const> = record.array_storage -- T:808,136 C:257 H:56
+	local old_slots<const> = record.array_capacity -- T:34,132,803 C:257 H:55,57
+	local old_base<const> = record.array_storage -- T:34,52,136,808 C:257 H:43,56
 	local base = old_base -- T:809 C:258
 	if (array_slots ~ sign_bit) > (old_slots ~ sign_bit) then -- T:808,810 C:259-260; caller already computed the original stagedGrowth selector
 		local bytes<const> = array_slots * 5 -- T:811-812 C:261

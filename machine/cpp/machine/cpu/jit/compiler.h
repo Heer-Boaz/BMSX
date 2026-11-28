@@ -23,7 +23,7 @@ struct NativeCodeBindings {
 	u8* ram = nullptr;
 	const u32* ramBusEnd = nullptr;
 	const u32* ramWriteGroups = nullptr;
-	const u32* ramCodeWatchWords = nullptr;
+	const u32* ramWatchWords = nullptr;
 	const Span<const u8>* systemRom = nullptr;
 	const Span<const u8>* cartridgeRom = nullptr;
 	std::array<const Span<const u8>*, CARTRIDGE_SLOT_COUNT> qualifiedCartridgeRoms{};

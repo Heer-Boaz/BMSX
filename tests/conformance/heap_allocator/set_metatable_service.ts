@@ -16,9 +16,8 @@ import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_hist
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeSaveState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
@@ -129,20 +128,23 @@ try {
 			assert.equal(actual.length, expected.length, mode);
 		};
 
-		for (let i = 0; !cpu.fixedInterruptActive() && i < 256; ++i) assert.equal(grant(), RunResult.Yielded);
-		assert.ok(cpu.fixedInterruptActive());
-		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
-		const owner = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), depth = cpu.rootThread.frameDepth - 1;
-		assert.equal(cpu.readThreadFrameWord(owner, depth, FrameField.Function), entry);
+		const owner = cpu.activeThread.address;
+		const inside = () => cpu.readThreadFrameWord(owner, cpu.getFrameDepth() - 1, FrameField.Function) === entry;
+		for (let i = 0; !inside() && i < 256; ++i) {
+			assert.equal(grant(), RunResult.Yielded);
+			assert.equal(cpu.fixedInterruptActive(), false);
+		}
+		assert.ok(inside(), 'the ordinary BIOS call owns the operation');
 		assert.equal(memory.readRamRecordWord(metatable), old);
-		const nextPc = cpu.readEpcWord();
-		for (let i = 0; memory.readRamRecordWord(changed) === priorGray && i < 256; ++i) grant();
-		assert.ok(cpu.fixedInterruptActive());
+		for (let i = 0; memory.readRamRecordWord(changed) === priorGray && i < 256; ++i) {
+			grant();
+			assert.equal(cpu.fixedInterruptActive(), false);
+		}
+		assert.equal(cpu.activeThread.address, owner);
 		assert.equal(memory.readRamRecordWord(changed), targetGray);
 		assert.equal(memory.readRamRecordByte(color), 2);
 		assert.equal(memory.readRamRecordWord(link), (visitBits | priorGray) >>> 0);
 		assert.equal(memory.readRamRecordWord(metatable), old, 'backward barrier publishes before the new metatable');
-		assert.equal(cpu.readThreadFrameWord(owner, depth, FrameField.Pc), nextPc);
 		const raw = target & RAM_RECORD_WORD_MASK;
 		hash(raw, raw + TableHeader.Metatable + 4);
 		hash(control, stringMarkWork + 4);
@@ -151,8 +153,10 @@ try {
 		writeFileSync(tsSave, encodeRuntimeSaveState(mid));
 		const split = commands.length;
 		function finish() {
-			for (let i = 0; cpu.fixedInterruptActive() && i < 256; ++i) grant();
-			assert.equal(cpu.fixedInterruptActive(), false);
+			for (let i = 0; memory.readRamRecordWord(metatable) === old && i < 256; ++i) {
+				grant();
+				assert.equal(cpu.fixedInterruptActive(), false);
+			}
 			assert.equal(memory.readRamRecordWord(metatable), newAddress);
 			assert.equal(memory.readRamRecordWord(changed), targetGray);
 			assert.equal(memory.readRamRecordWord(stringMarkWork), 7, 'a table edge never spends String mark work');
@@ -165,7 +169,7 @@ try {
 		finish();
 		const prefix = commands.slice(0, split), before = expected.slice(0, split);
 		const tail = commands.slice(split), after = expected.slice(split);
-		reproduce('architectural vector', ['X', 'l', ...prefix, 's', `x ${cppSave}`, ...tail, 'u', ...tail], [...before, ...after, ...after]);
+		reproduce('ordinary BIOS call', ['X', 'l', ...prefix, 's', `x ${cppSave}`, ...tail, 'u', ...tail], [...before, ...after, ...after]);
 		reproduce('TS to C++', ['X', ...tail], after, tsSave);
 		history.restore(memory, history.capture(memory, midRam), midRam);
 		applyRuntimeCheckpointState(runtime, mid, RuntimeRestoreOrigin.HistorySeek);
@@ -211,7 +215,7 @@ try {
 			hash(control, stringMarkWork + 4);
 			reproduce(invalidArgument ? 'protected invalid' : 'protected clear', ['X', ...commands], expected);
 		}
-		console.log(`SETMETATABLE:PASS O${optLevel} ordinary System vector, Changed-before-word, rewind/portable, protected invalid and missing`);
+		console.log(`SETMETATABLE:PASS O${optLevel} ordinary firmware call, Changed-before-word, rewind/portable, protected invalid and missing`);
 	}
 	rmSync(folder, { recursive: true });
 } catch (error) {

@@ -65,7 +65,6 @@ export type SystemControllerState = {
 };
 
 export class SystemController {
-	private resetRequested = false;
 	private supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	private supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	private supervisorResumable = false;
@@ -92,7 +91,7 @@ export class SystemController {
 
 	public reset(): void {
 		this.scheduler.cancelDeviceService(DEVICE_SERVICE_SYSTEM);
-		this.resetRequested = false;
+		this.cpu.setSystemResetInput(false);
 		this.supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 		this.supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 		this.supervisorResumable = false;
@@ -298,22 +297,22 @@ export class SystemController {
 	}
 
 	public requestReset(): void {
-		this.resetRequested = true;
+		this.cpu.setSystemResetInput(true);
 	}
 
 	public hasResetRequest(): boolean {
-		return this.resetRequested;
+		return this.cpu.systemResetInput();
 	}
 
 	public takeResetRequest(): boolean {
-		const requested = this.resetRequested;
-		this.resetRequested = false;
+		const requested = this.cpu.systemResetInput();
+		this.cpu.setSystemResetInput(false);
 		return requested;
 	}
 
 	public captureState(): SystemControllerState {
 		return {
-			resetRequested: this.resetRequested,
+			resetRequested: this.cpu.systemResetInput(),
 			supervisorPhase: this.supervisorPhase,
 			supervisorTransitionTarget: this.supervisorTransitionTarget,
 			supervisorResumable: this.supervisorResumable,
@@ -328,7 +327,7 @@ export class SystemController {
 	}
 
 	public restoreState(state: SystemControllerState): void {
-		this.resetRequested = state.resetRequested;
+		this.cpu.setSystemResetInput(state.resetRequested);
 		this.supervisorPhase = state.supervisorPhase;
 		this.supervisorTransitionTarget = state.supervisorTransitionTarget;
 		this.supervisorResumable = state.supervisorResumable;

@@ -50,7 +50,6 @@ public:
 	Value get(const Value& key) const;
 	// Resolve once on the owner. A false result leaves every table lane
 	// untouched and returns the position for the System vector.
-	bool tryAssignOwn(Value key, Value value, int& position);
 	static constexpr i32 ARRAY_STORE_POSITION = -2;
 	// Returning probes also defer __newindex to the instruction owner.
 	bool tryAssignIdentityHash(Value key, Value value, const StringId& assignKey) noexcept;

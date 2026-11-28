@@ -83,26 +83,29 @@ end
 
 -- No re-admission here: generated stores have a black-owner gate. Only
 -- insertion supplies a key; overwrites trace just the new value.
-local write_black_table_assignment<const> = function(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror, pending) -- T:219,222 C:125,134,137 H:139
+local write_black_table_assignment<const> = function(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror) -- T:219,222 C:125,134,137 H:139
 	local meta<const>: *u32 = ram_base + ((table + table_metatable) & ram_word_mask) -- T:222 C:126,137 B:120,122 D:195
 	if control_layout.internal.phase(control) == phase_mark_again and *meta == 0 then -- T:222 C:126,137
+		local latch<const>: *u32 = ram_base + control - layout.control_offset + layout.string_mark_work_offset
+		local carried<const> = *latch
+		local pending = carried
 		if inserted_key ~= 0 then -- T:223 C:138; C++ Entry takes the key unconditionally
 			local _<const>, work<const> = mark.mark_value(control, arena, metadata, key_tag, key_payload, trace_head, cpp_mirror) -- T:223 C:138
 			pending = pending + work -- T:223,225 C:138,140; explicit String work latch
 		end
 		local _<const>, work<const> = mark.mark_value(control, arena, metadata, tag, payload, trace_head, cpp_mirror) -- T:224 C:127,139
 		credit_barrier_marks(control, pending + work) -- T:225 C:128,140
-		return 0 -- T:225 C:128,140; return the drained work latch
+		if carried ~= 0 then *latch = 0 end
+		return -- T:225 C:128,140; return the drained work latch
 	end
 	mark.enqueue(control, table, record_link, changed_head, cpp_mirror) -- T:226 C:129-130,141-142
-	return pending -- T:227 C:132,144; no credit on rescan
+	-- No pending credit is consumed on rescan.
 end
 
-local write_table_assignment<const> = function(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror, pending) -- T:219 C:134 H:129,133
-	if not has_edge(tag) and (inserted_key == 0 or not has_edge(key_tag)) then return pending end -- T:220 C:135-136 H:130; disjoint edge predicates are pure
-	if mark_color(table) ~= black then return pending end -- T:221 C:135-136 H:130
-	local remaining<const> = write_black_table_assignment(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror, pending) -- T:222-226 C:137-142 H:131
-	return remaining -- T:227 C:144; fixed scalar result
+local write_table_assignment<const> = function(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror) -- T:219 C:134 H:129,133
+	if not has_edge(tag) and (inserted_key == 0 or not has_edge(key_tag)) then return end -- T:220 C:135-136 H:130; disjoint edge predicates are pure
+	if mark_color(table) ~= black then return end -- T:221 C:135-136 H:130
+	write_black_table_assignment(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror) -- T:222-226 C:137-142 H:131
 end
 
 local write_black_closed_value<const> = function(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:232 C:146 H:140

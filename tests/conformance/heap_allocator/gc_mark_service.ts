@@ -27,7 +27,7 @@ return fixture_live.answer
 const boot = {
 	path: 'fixture_mark_boot',
 	source: `
-local gc_ids<const> = require('kernel/heap_control_ids'); fixture_collect = function() blua32.svc(gc_ids.collect_full) end
+local heap<const> = require('kernel/gc_full'); fixture_collect = function() heap.collect_full() end
 fixture_live = { answer = 41 }
 fixture_weak = require([[kernel/set_metatable]])({ { answer = 23 }, fixture_live }, { __mode = 'v' })
 `,

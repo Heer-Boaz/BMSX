@@ -1,7 +1,5 @@
 local types<const> = require('kernel/value_type')
-local system_calls<const> = require('kernel/heap_control_ids')
-local create_table<const> = system_calls.create_table
-local bind_function<const> = system_calls.bind_function
+local startup<const> = require('bmsx/startup')
 local bytecode<const> = require('compiler/bytecode')
 local isa<const> = require('bmsx/blua32')
 local semantic<const> = require('compiler/semantic')
@@ -13,6 +11,19 @@ local op_getup<const> = isa.op_getup
 -- Generated functions use the namespace operations, not the mutable public bindings.
 local read_global<const> = require('kernel/get_global_entry')
 local write_global<const> = require('kernel/set_global_entry')
+
+local events<const> = require('kernel/interrupts')
+local dispatch<const> = require('kernel/vblank_irq').dispatch
+
+-- Loaded chunks may have a private _ENV. Hardware events belong to the
+-- running cartridge, not to the chunk's environment.
+local deliver_callback<const> = function()
+	local flags<const> = dispatch(0)
+	if flags then
+		local handler<const> = read_global('irq')
+		if handler then handler(flags) end
+	end
+end
 
 local opcode_by_binary_operator<const> = {
 	[syntax.binary_add] = isa.op_add,
@@ -117,7 +128,7 @@ prepare_path_operands = function(state, expression, writing)
 			expression.index,
 			key_value
 		)
-		if immediate_index ~= nil then
+		if immediate_index ~= nil and (not writing or blua32.tag(key_value) == types.integer_tag) then
 			expression.immediate_index = immediate_index
 			return
 		end
@@ -280,6 +291,13 @@ prepare_statement_operands = function(state, statement)
 			prepare_block_operands(state, clause.block)
 		end
 		return
+	end
+	if kind == syntax.while_statement or kind == syntax.numeric_for_statement then
+		if state.delivery_constant == nil then
+			state.delivery_constant = add_constant(state, deliver_callback)
+			state.pending_constant = add_constant(state, events.callback_pending)
+			state.zero_constant = add_constant(state, 0)
+		end
 	end
 	if kind == syntax.while_statement then
 		prepare_value_operands(state, statement.condition)
@@ -827,6 +845,44 @@ local emit_comparison_expression<const> = function(
 	return target
 end
 
+local emit_software_call<const> = function(state, instructions, base, pc, width, results)
+	local extent<const> = base + width
+	if extent > state.max_stack then state.max_stack = extent end
+	if base ~= 0 then bytecode.emit_add_base(instructions, base) end
+	bytecode.emit_integer(instructions, 0, pc)
+	bytecode.emit_abc(instructions, isa.op_jreg, 0, 0, isa.register_jump_link)
+	bytecode.emit_abc(instructions, isa.op_mov, results, 0, isa.move_set_top_immediate)
+	if base ~= 0 then bytecode.emit_add_base(instructions, -base) end
+end
+
+local emit_table_store<const> = function(state, instructions, call, original_key, original_value)
+	-- Constructor fields have no original-key lane: the receiver is still private.
+	bytecode.emit_integer(instructions, call + 4, original_key == nil and -1 or 0)
+	emit_software_call(state, instructions, call, startup.assign_table_pc, startup.assign_table_width, original_key == nil and 1 or 2)
+	if original_key ~= nil then
+		-- The firmware returns only the method and its resolved receiver. The
+		-- method still receives the originally evaluated key and value.
+		local no_method<const> = bytecode.emit_signed_abx(instructions, isa.op_jmpifnot, call, 0)
+		bytecode.emit_abc(instructions, isa.op_mov, call + 2, original_key, 0)
+		bytecode.emit_abc(instructions, isa.op_mov, call + 3, original_value, 0)
+		bytecode.emit_abc(instructions, isa.op_call, call, 3 + isa.fixed_value_count_bias, isa.fixed_value_count_bias)
+		bytecode.patch_branch(instructions, no_method, #instructions - no_method)
+	end
+end
+
+local emit_concat_operands
+emit_concat_operands = function(state, instructions, expression)
+	if expression.kind == syntax.binary_expression and expression.operator == syntax.binary_concat then
+		emit_concat_operands(state, instructions, expression.left)
+		emit_concat_operands(state, instructions, expression.right)
+	else
+		local slot<const> = reserve_register(state)
+		local produced<const> = emit_value(state, instructions, expression, slot, true)
+		if produced ~= slot then bytecode.emit_abc(instructions, isa.op_mov, slot, produced, 0) end
+		state.free_register = slot + 1
+	end
+end
+
 local emit_binary_expression<const> = function(
 	state,
 	instruction_words,
@@ -835,6 +891,19 @@ local emit_binary_expression<const> = function(
 	target_is_temporary
 )
 	local operator<const> = expression.operator
+	if operator == syntax.binary_concat then
+		local temporary_base<const> = state.free_register
+		local first<const> = target_is_temporary and target + 1 == temporary_base and target or temporary_base
+		state.free_register = first
+		emit_concat_operands(state, instruction_words, expression)
+		local call<const> = reserve_register(state)
+		local count<const> = reserve_register(state)
+		bytecode.emit_integer(instruction_words, count, call - first)
+		emit_software_call(state, instruction_words, call, startup.concat_values_pc, startup.concat_values_width, 1)
+		bytecode.emit_abc(instruction_words, isa.op_mov, target, call, 0)
+		state.free_register = temporary_base
+		return target
+	end
 	if operator == syntax.binary_and or operator == syntax.binary_or then
 		return emit_logical_expression(
 			state,
@@ -899,31 +968,39 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	local hash_hint<const> = reserve_register(state)
 	bytecode.emit_integer(instruction_words, array_hint, expression.array_size)
 	bytecode.emit_integer(instruction_words, hash_hint, expression.hash_size)
-	bytecode.emit_integer(instruction_words, table_register, create_table)
-	bytecode.emit_abc(instruction_words, isa.op_svc, table_register, 3, 0)
+	emit_software_call(state, instruction_words, table_register, startup.construct_table_pc, startup.construct_table_width, 1)
 
 	local fields<const> = expression.fields
+	local call<const> = table_register + 1
+	if #fields ~= 0 then
+		-- Keep the first link slot initialized while field expressions run.
+		-- Later iterations already have the preceding store's first result.
+		bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
+	end
 	local array_index = 1
 	for index = 1, #fields do
-		state.free_register = table_register + 1
+		state.free_register = call + 1
 		local field<const> = fields[index]
-		local key_register
+		local receiver<const> = reserve_register(state)
+		bytecode.emit_abc(instruction_words, isa.op_mov, receiver, table_register, 0)
+		local key_register<const> = reserve_register(state)
 		if field.key ~= nil then
-			-- Evaluating the RHS can mutate a local/capture used as the key.
-			key_register = reserve_register(state)
 			local key<const> = emit_value(state, instruction_words, field.key, key_register, true)
 			if key_register ~= key then
 				bytecode.emit_abc(instruction_words, isa.op_mov, key_register, key, 0)
 			end
-		end
-		-- Like the ROM compiler, each constructor field contributes one Value.
-		local value<const> = emit_value(state, instruction_words, field.value, reserve_register(state), true)
-		if key_register ~= nil then
-			bytecode.emit_abc(instruction_words, isa.op_sett, table_register, key_register, value)
 		else
-			bytecode.emit_abc(instruction_words, isa.op_seti, table_register, array_index, value)
+			bytecode.emit_integer(instruction_words, key_register, array_index)
 			array_index = array_index + 1
 		end
+		-- Each field contributes one Value. This fresh unpublished table has
+		-- no metatable, so the store cannot select a callback.
+		local value_register<const> = reserve_register(state)
+		local value<const> = emit_value(state, instruction_words, field.value, value_register, true)
+		if value_register ~= value then
+			bytecode.emit_abc(instruction_words, isa.op_mov, value_register, value, 0)
+		end
+		emit_table_store(state, instruction_words, call, nil, nil)
 	end
 	if table_register ~= target then
 		bytecode.emit_abc(instruction_words, isa.op_mov, target, table_register, 0)
@@ -967,10 +1044,9 @@ emit_value = function(
 			result = reserve_register(state)
 		end
 		local operand<const> = reserve_register(state)
-		bytecode.emit_integer(instruction_words, result, bind_function)
 		bytecode.emit_abc(instruction_words, isa.op_mov, operand,
 			constant_register(state, expression.function_address_constant_index), 0)
-		bytecode.emit_abc(instruction_words, isa.op_svc, result, 2, 0)
+		emit_software_call(state, instruction_words, result, startup.bind_function_pc, startup.bind_function_width, 1)
 		if result ~= target then
 			bytecode.emit_abc(instruction_words, isa.op_mov, target, result, 0)
 		end
@@ -1106,114 +1182,59 @@ local emit_assignment<const> = function(
 			)
 			return
 		end
-		if target.environment_key ~= nil then
-			local temporary_base<const> = reserve_register(state)
+		if target.environment_key == nil then
+			local target_register<const> = identifier_register(state, target)
 			local value_register<const> = emit_value(
 				state,
 				instruction_words,
 				statement.value,
-				temporary_base,
-				true
+				target_register,
+				false
 			)
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_sett,
-				environment_register(state),
-				constant_register(
-					state,
-					target.constant_index
-				),
-				value_register
-			)
-			state.free_register = temporary_base
+			if value_register ~= target_register then
+				bytecode.emit_abc(instruction_words, isa.op_mov, target_register, value_register, 0)
+			end
 			return
 		end
-		local target_register<const> = identifier_register(state, target)
-		local value_register<const> = emit_value(
-			state,
-			instruction_words,
-			statement.value,
-			target_register,
-			false
-		)
-		if value_register ~= target_register then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_mov,
-				target_register,
-				value_register,
-				0
-			)
-		end
-		return
 	end
-	local temporary_base<const> = reserve_register(state)
-	local target_table_register<const> = emit_path(
-		state,
-		instruction_words,
-		target.base,
-		temporary_base,
-		true
-	)
-	local target_index_register
-	if target.kind == syntax.index_expression
-		and target.key_value == nil then
-		local index_target = temporary_base
-		if target_table_register == temporary_base then
-			index_target = reserve_register(state)
-		end
-		target_index_register = emit_value(
-			state,
-			instruction_words,
-			target.index,
-			index_target,
-			true
-		)
-		if index_target ~= temporary_base
-			and target_index_register ~= index_target then
-			state.free_register = index_target
-		end
-	end
-	local value_target_register = temporary_base
-	if target_table_register == temporary_base
-		or target_index_register == temporary_base then
-		value_target_register = reserve_register(state)
-	end
-	local assignment_value_register<const> = emit_value(
-		state,
-		instruction_words,
-		statement.value,
-		value_target_register,
-		true
-	)
-	if target_index_register ~= nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_sett,
-			target_table_register,
-			target_index_register,
-			assignment_value_register
-		)
-	elseif target.immediate_index ~= nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_seti,
-			target_table_register,
-			target.immediate_index,
-			assignment_value_register
-		)
+
+	local temporary_base<const> = state.free_register
+	local receiver
+	if target.environment_key ~= nil then
+		receiver = environment_register(state)
 	else
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_sett,
-			target_table_register,
-			constant_register(
-				state,
-				target.constant_index
-			),
-			assignment_value_register
-		)
+		receiver = reserve_register(state)
+		local produced<const> = emit_path(state, instruction_words, target.base, receiver, true)
+		if produced ~= receiver then
+			bytecode.emit_abc(instruction_words, isa.op_mov, receiver, produced, 0)
+		end
 	end
+	local key
+	if target.kind == syntax.index_expression and target.key_value == nil then
+		key = reserve_register(state)
+		local produced<const> = emit_value(state, instruction_words, target.index, key, true)
+		if produced ~= key then bytecode.emit_abc(instruction_words, isa.op_mov, key, produced, 0) end
+	elseif target.immediate_index ~= nil then
+		key = reserve_register(state)
+		bytecode.emit_integer(instruction_words, key, target.immediate_index)
+	else
+		key = constant_register(state, target.constant_index)
+	end
+	local value<const> = reserve_register(state)
+	local produced<const> = emit_value(state, instruction_words, statement.value, value, true)
+	if produced ~= value then bytecode.emit_abc(instruction_words, isa.op_mov, value, produced, 0) end
+
+	-- The receiver and key are evaluated before the RHS. Keep the sampled
+	-- operands below the firmware link so its scratch cannot overwrite them.
+	local call<const> = state.free_register
+	-- The outgoing prefix becomes live as operands are written. Its link
+	-- lane must not expose a discarded reference before the jump.
+	bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
+	bytecode.emit_abc(instruction_words, isa.op_mov, call + 1, receiver, 0)
+	bytecode.emit_abc(instruction_words, isa.op_mov, call + 2, key, 0)
+	bytecode.emit_abc(instruction_words, isa.op_mov, call + 3, value, 0)
+	emit_table_store(state, instruction_words, call, key, value)
+	bytecode.emit_abc(instruction_words, isa.op_mov, temporary_base, 0, isa.move_set_top_immediate)
 	state.free_register = temporary_base
 end
 
@@ -1503,6 +1524,17 @@ local emit_if_statement<const> = function(state, instruction_words, statement)
 	patch_jumps(instruction_words, end_jumps)
 end
 
+local emit_backedge_poll<const> = function(state, instructions)
+	local tmp<const> = reserve_register(state)
+	bytecode.emit_abc(instructions, isa.op_load_mem, tmp, constant_register(state, state.pending_constant), isa.memory_word)
+	bytecode.emit_abc(instructions, isa.op_eq, 1, tmp, constant_register(state, state.zero_constant))
+	local clear<const> = bytecode.emit_signed_abx(instructions, isa.op_jmp, 0, 0)
+	bytecode.emit_abc(instructions, isa.op_mov, tmp, constant_register(state, state.delivery_constant), 0)
+	bytecode.emit_abc(instructions, isa.op_call, tmp, isa.fixed_value_count_bias, isa.fixed_value_count_bias)
+	bytecode.patch_branch(instructions, clear, #instructions - clear)
+	state.free_register = tmp
+end
+
 local emit_while_statement<const> = function(state, instruction_words, statement)
 	local loop_start<const> = #instruction_words + 1
 	local exit_jumps<const> = {}
@@ -1518,6 +1550,7 @@ local emit_while_statement<const> = function(state, instruction_words, statement
 	loop_stack[#loop_stack + 1] = break_jumps
 	emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
+	emit_backedge_poll(state, instruction_words)
 	local back_jump<const> = bytecode.emit_signed_abx(
 		instruction_words,
 		isa.op_jmp,
@@ -1705,6 +1738,7 @@ local emit_numeric_for_statement<const> = function(
 		index_register,
 		step_register
 	)
+	emit_backedge_poll(state, instruction_words)
 	local back_jump<const> = bytecode.emit_signed_abx(
 		instruction_words,
 		isa.op_jmp,

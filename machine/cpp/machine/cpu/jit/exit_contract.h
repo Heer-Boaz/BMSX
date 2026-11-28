@@ -64,10 +64,7 @@ union NativeExitOperands {
 		i16 value, receiver, key;
 		std::optional<ValueTag> resultProof{};
 		std::optional<u16> reusePeerWord{};
-		union {
-			u32 sourcePc = 0; // read feedback
-			u8 extraHashSlots; // write operand
-		};
+		u32 sourcePc = 0;
 	} table;
 	struct Length { u16 result, source; } length;
 	struct Iterator { u16 base, first, count; } iterator;

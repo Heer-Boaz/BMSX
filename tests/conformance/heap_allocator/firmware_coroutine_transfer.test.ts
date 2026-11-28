@@ -30,10 +30,10 @@ local function body(first, empty, last)
 end
 ${codeEntry ? `
 local entries<const> = require('bmsx/startup')
-local heap<const> = require('kernel/heap_control_ids')
+local heap<const> = require('kernel/gc_full')
 local protected<const> = blua32.closure(entries.protected_call)
 local thread<const> = co.create(protected)
-blua32.svc(heap.collect_full)
+heap.collect_full()
 halt_until_irq
 local ok, a, b, c = co.resume(thread, body, 41, nil, 55)
 local resumed, protected_ok, d, e, f, g = co.resume(thread, 77, nil, 88)

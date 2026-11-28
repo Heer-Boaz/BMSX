@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
+import { isRamStringId } from '../../../machine/ts/machine/cpu/string_pool';
+import { ValueTag, valueBool, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
+import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
+import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../machine/ts/spec/blua32/image_format';
+import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
+import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
+import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
+import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
+import { blua32SourceRangeAtPc } from '../../../toolchain/ts/rompack/blua32_symbols';
+import { linkTestCartBlua32, writeTestBlua32Rom } from '../../helpers/blua32';
+import { cartridgeSlots } from '../../helpers/cartridge';
+import { parseLuaChunk } from '../../helpers/cpu_test_harness';
+import { linkManagedTestSystem, TEST_CART_TRANSFER_SOURCE } from '../../helpers/managed_system';
+import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
+
+const systemSource = `
+local intern = require('string/from_bytes')
+rodata preexisting_string: u8[9] = {114, 97, 109, 95, 112, 114, 111, 98, 101}
+string_home_seed = intern(preexisting_string, 9)
+${TEST_CART_TRANSFER_SOURCE}
+`;
+const source = `
+local rom_id<const>, ram_id<const> = blua32.payload('rom_probe'), blua32.payload('ram_probe')
+local rom, ram = {rom_probe = 21}, {ram_probe = 22}
+rom.rom_probe = 31 -- ROM-HOME
+ram.ram_probe = 32 -- RAM-HOME
+local rom_result<const>, ram_result<const> = rom.rom_probe, ram.ram_probe
+local chosen = ram_result == 32 and 'ram_probe' or 'rom_probe'
+ram[chosen] = 42 -- DYNAMIC
+local dynamic_result<const> = ram.ram_probe
+local array = {1, 2}
+local i = dynamic_result - 40
+array[i] = 97 -- ARRAY
+local element<const> = array[2]
+array[i] = nil
+local erased_length<const> = #array
+array[i] = 98 -- REFILL
+local filled_length<const> = #array
+ram.ram_probe = rom -- REFERENCE
+local same_reference<const> = ram.ram_probe == rom
+ram.ram_probe = false -- CHANGE-KIND
+local changed<const> = ram.ram_probe
+ram.ram_probe = nil -- ERASE
+local ram_table<const> = blua32.payload(ram)
+local ram_capacity<const>: *word = ram_table + ${StockTableField.HashCapacity}
+local ram_backing<const>: *word = ram_table + ${StockTableField.HashStorage}
+local ram_home<const> = (ram_id >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & (*ram_capacity - 1)
+local ram_words<const>: *word = *ram_backing
+local ram_tags<const>: *u8 = *ram_backing + 8 * *ram_capacity
+local tombstone<const> = ram_words[ram_home] == ram_id
+	and ram_tags[ram_home] == ${ValueTag.String} and ram_tags[*ram_capacity + ram_home] == ${ValueTag.Nil}
+ram.ram_probe = 43 -- TOMBSTONE
+
+local collided = {empty_a = nil, empty_b = nil, empty_c = nil, empty_d = nil}
+local record<const> = blua32.payload(collided)
+local capacity<const>: *word = record + ${StockTableField.HashCapacity}
+local backing<const>: *word = record + ${StockTableField.HashStorage}
+local index<const> = (ram_id >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & (*capacity - 1)
+local other
+local keys = {'a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p'}
+for i = 1, #keys do
+	local key<const> = keys[i]
+	local word<const> = blua32.payload(key)
+	if ((word >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & (*capacity - 1)) == index then other = key; break end
+end
+collided[other] = 51
+collided.ram_probe = 52
+local words<const>: *word = *backing
+local displaced<const> = words[index] == blua32.payload(other) and collided.ram_probe == 52
+collided.ram_probe = 53 -- COLLIDED
+return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
+	tombstone, displaced, #rom, #ram, #collided, changed, dynamic_result, same_reference, element, erased_length, filled_length
+`;
+
+const inputs = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
+const roles = ['ROM-HOME', 'RAM-HOME', 'DYNAMIC', 'ARRAY', 'REFILL', 'REFERENCE', 'CHANGE-KIND', 'ERASE', 'TOMBSTONE', 'COLLIDED'] as const;
+
+for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a live matched String home without firmware`, t => {
+	const system = linkManagedTestSystem(systemSource, optLevel);
+	const systemRomBytes = writeTestBlua32Rom(system);
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'string-home.lua'), [], {
+		entrySource: source, optLevel, biosFunctions: system.biosImports.functions,
+		// Store constants need WIDE RK operands in a cart with a populated constant pool.
+		installedConstants: Array.from({ length: 300 }, (_, i) => `literal_${i}`),
+	});
+	const { cartImage, cartRomBytes, cartSymbols } = linkTestCartBlua32(system.biosImports, compiled);
+	const assign = system.biosImports.functions.find(entry => entry.path === 'kernel/bios_table_store')!;
+	const lines = source.split('\n');
+	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
+		{ role, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0 }]));
+	let active: ReturnType<typeof observations.get>;
+	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, inputs);
+	runtime.boot();
+	const { cpu, memory, scheduler } = runtime.machine;
+	cpu.setExecutionHook((_domain, pc) => {
+		if (pc < CART_ROM_BASE) {
+			if (pc === assign.codeAddress && active !== undefined) ++active.calls;
+			return false;
+		}
+		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
+		active = observations.get(line!);
+		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'CHANGE-KIND')) {
+			assert.ok(cpu.isUserMode());
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC, OpCode.MFC0, OpCode.MTC0].includes(row.op));
+			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
+			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
+			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word) ++active.words;
+			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.U8) ++active.tagWrites;
+		}
+		return false;
+	}, SYSTEM_EXECUTION_DOMAIN_MASK | executionDomainBit(0), 0);
+	const commands: string[] = [], trace: string[] = [];
+	let result = RunResult.Yielded;
+	for (let grant = 0; grant < 2048 && result === RunResult.Yielded; ++grant) {
+		result = scheduler.runCpuSlice(0, 4096, undefined, CpuRunKind.Scheduled);
+		commands.push('E 4096');
+		trace.push(`${result} ${4096 - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
+	}
+	assert.equal(result, RunResult.Halted);
+	const values = runtime.readCompletionValues();
+	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
+	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
+	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
+	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
+		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2)]);
+	assert.deepEqual([...observations.values()].map(({ role, calls, words, keyLoads, tagLoads }) => [role, calls, words, keyLoads, tagLoads]),
+		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 1, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
+			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
+	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
+	commands.push('c');
+	trace.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
+	const dir = mkdtempSync(join(tmpdir(), 'bmsx-string-home-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const systemPath = join(dir, 'system'), cartPath = join(dir, 'cart'), script = join(dir, 'trace');
+	writeFileSync(systemPath, systemRomBytes);
+	writeFileSync(cartPath, cartRomBytes);
+	writeFileSync(script, commands.join('\n'));
+	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
+	assert.deepEqual(execFileSync(native, [systemPath, script, '-', cartPath], { encoding: 'utf8' }).trimEnd().split('\n'), trace);
+});

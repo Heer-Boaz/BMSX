@@ -43,7 +43,7 @@ local admit_vblank_collection<const> = function(state, waiting, rebuilding) -- T
 		if high == 0 and (free ~ sign_bit) > (low ~ sign_bit) then return 0 end -- T:905 C:947
 		*assist = 1 -- T:906 C:948
 	end
-	-- Waiting is the interrupted CPU state, not the IRQ handler's own state.
+	-- Use the larger marking allowance at a wait point, not on a running loop's backedge.
 	local idle_mark<const> = (current == mark or current == mark_again) and waiting ~= 0 -- T:908 C:951
 	return idle_mark and 4 * step_words or step_words -- T:909-910 C:952-953; the caller runs this quantum
 end

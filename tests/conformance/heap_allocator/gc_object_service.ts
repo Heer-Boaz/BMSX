@@ -48,7 +48,7 @@ const boot = {
 	path: 'fixture_sweep_boot',
 	source: `
 local co<const> = require('coroutine')
-local gc_ids<const> = require('kernel/heap_control_ids'); fixture_collect = function() blua32.svc(gc_ids.collect_full) end
+local heap<const> = require('kernel/gc_full'); fixture_collect = function() heap.collect_full() end
 local make_dead_thread<const> = function(count)
 	return co.create(function()
 		count = count + 1

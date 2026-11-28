@@ -77,7 +77,7 @@ local intern<const> = function(address, count)
 		return id, nil
 	end
 
-	local offset<const>, published<const> = allocation.reserve_string_record(management, metadata, count, 0, cop0.event_cycles, false)
+	local offset<const>, published<const> = allocation.reserve_string_record(management, metadata, count, 0, cop0.event_cycles)
 	if offset == 0 then
 		if published then collector.finish_operation(management, 0) end
 		return nil, out_of_memory

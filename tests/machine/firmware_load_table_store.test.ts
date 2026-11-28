@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
+import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
+import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
+import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
+import { asClosure } from '../helpers/native_heap/gc_heap';
+import { nativeHeapReference } from '../helpers/native_heap/reference';
+
+const rom = createCartlibCaseRom('', { optLevel: 3 });
+
+const direct = rom.add(`
+local chunk<const> = assert(load([=[
+  local t = { 11, name = 22, [3] = 33 }
+  t.name = 9
+  t[4] = 5
+  return t.name, t[4], t[1], t[3]
+]=]))
+return chunk, chunk()
+`);
+
+test('load emits ordinary firmware table stores for constructor fields and assignment', () => {
+	const cpu = rom.run(direct);
+	const [fn, ...results] = materializeCpuCompletionValues(cpu);
+	assert.deepEqual(results, [9, 5, 11, 33].map(valueInteger));
+
+	const { memory } = cpu;
+	const closure = asClosure(fn, nativeHeapReference(cpu).gc);
+	const prototype = memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
+	const start = memory.readRamRecordWord(prototype + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const end = start + memory.readRamRecordWord(prototype + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+	const instructions = [];
+	for (let pc = start; pc < end;) {
+		const insn = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, pc);
+		instructions.push(insn);
+		pc = insn.pc + INSTRUCTION_BYTES;
+	}
+	assert.equal(instructions.filter(({ op, c }) => op === OpCode.JREG && c === RegisterJumpMode.Link).length, 6);
+	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 3,
+		'only the three unpublished constructor fields supply the no-metatable assignment hint');
+	assert.equal(instructions.filter(({ op }) => op === OpCode.CALL).length, 2, 'only assignments with a possible metamethod have a callable branch');
+	assert.ok(!instructions.some(({ op }) => op === OpCode.SETT || op === OpCode.SETI || op === OpCode.SETFIELD || op === OpCode.SVC));
+});
+
+const forwarded = rom.add(`
+local seen = 0
+local count = 0
+local payload<const> = {}
+local replacement<const> = {}
+local resolved<const> = {}
+local original<const> = setmetatable({}, { __newindex = resolved })
+setmetatable(resolved, { __newindex = function(receiver, key, value)
+  assert(receiver == resolved and key == 2 and math.type(key) == 'float' and value == payload)
+  count = count + 1
+  return false, 99
+end })
+local env<const> = {
+  original = original, replacement = replacement, payload = payload,
+  mark = function(digit, value) seen = 10 * seen + digit; return value end,
+}
+setmetatable(env, { __newindex = function(receiver, key, value)
+  assert(receiver == env and key == 'created' and value == payload)
+  count = count + 10
+end })
+local chunk<const> = assert(load([=[
+  local receiver = original
+  local key = 2.0
+  local index = function() return mark(1, key) end
+  local update = function()
+    receiver = replacement
+    key = 9
+    return mark(2, payload)
+  end
+  receiver[index()] = update()
+  receiver[4] = 13
+  original[2.0] = payload
+  created = payload
+  return replacement[4], original[2], created
+]=], '=table-metatable', 't', env))
+local status, value, unseen, absent = pcall(chunk)
+return status, value, unseen, absent, seen, count
+`);
+
+test('loaded assignment samples the lvalue before the RHS and forwards the original tagged key to the resolved method', () => {
+	const cpu = rom.run(forwarded);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [
+		valueBool(true), valueInteger(13), valueNil(), valueNil(), valueInteger(12), valueInteger(12),
+	]);
+});
+
+const vararg = rom.add(`
+local make<const> = assert(load([=[
+  return function(t, ...)
+    t[1] = (...)
+    t[2] = 8
+    return t[1], t[2], ...
+  end
+]=]))
+return pcall(make(), { 7 }, nil, false, 9, nil)
+`);
+
+test('ordinary table stores leave loaded lexical values and open vararg returns intact', () => {
+	const cpu = rom.run(vararg);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [
+		valueBool(true), valueNil(), valueInteger(8), valueNil(), valueBool(false), valueInteger(9), valueNil(),
+	]);
+});
+
+const publication = rom.add(`
+local chunk<const> = assert(load([=[
+  local old = {}
+  local t = old
+  local observe = function() return t end
+  t = { before = observe(), after = observe() }
+  return t.before == old, t.after == old, t == old
+]=]))
+return chunk()
+`);
+
+test('a captured destination still names its old table throughout loaded constructor field evaluation', () => {
+	const cpu = rom.run(publication);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true), valueBool(false)]);
+});

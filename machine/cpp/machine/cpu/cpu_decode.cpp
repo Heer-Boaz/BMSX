@@ -156,12 +156,7 @@ void CPU::decodeInstructionWords(
 				invalidImageOperand |= rawC >= constantCount || image.constPool.tag(rawC) != ValueTag::String;
 				decoded.tableCacheSlot() = -1;
 				break;
-			case OpCode::SETFIELD:
-				invalidImageOperand |= rawB >= constantCount || image.constPool.tag(rawB) != ValueTag::String;
-				decoded.tableCacheSlot() = -1;
-				break;
 			case OpCode::GETT:
-			case OpCode::SETT:
 				decoded.tableCacheSlot() = -1;
 				break;
 			case OpCode::JMP:
@@ -174,9 +169,10 @@ void CPU::decodeInstructionWords(
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if ((op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
+		if (op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
+			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
-				&& ((static_cast<OpCode>(op) == OpCode::LOAD_MEM && rawC != static_cast<u32>(MemoryAccessKind::ContextWord))
+				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM
 					|| static_cast<OpCode>(op) == OpCode::STORE_MEM
 					|| static_cast<OpCode>(op) == OpCode::LOAD_MEM_D
 					|| static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {
@@ -213,8 +209,7 @@ void CPU::decodeInstructionWords(
 		return;
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (instructionCacheable && nativeBlockSupports(decoded.op) && (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)
-		&& (decoded.op != static_cast<u8>(OpCode::LOAD_MEM) || decoded.c != static_cast<int>(MemoryAccessKind::ContextWord))) {
+	if (instructionCacheable && nativeBlockSupports(decoded.op) && (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)) {
 		decoded.dispatchOp = nativeWarmDispatch(decoded);
 		page.nativeVisits[pageOffset] = 0;
 	}

@@ -4,7 +4,7 @@ module<const>
 -- T/C: CPU capture preparation, search, and linking; L/R: LuaHeap reservation;
 -- S/N: Closure words; U/V: Cell words; F/H: frame controls; P/Q: GC predicates;
 -- D/I: descriptor format; M: RAM; E: faults; J: object words; K/B: C++ Closure ABI.
--- Sample each descriptor once on the interrupted context's mapped bus.
+-- Sample each descriptor once on the mapped bus selected by the issuer.
 -- The bus fault precedes descriptor-index validation and any reservation.
 -- Both temporary address planes belong to the pinned caller, not the arena.
 -- They survive a failed attempt and any collector work between attempts.
@@ -129,7 +129,8 @@ local prepare_closure<const> = function(state, frame, binding, descriptor_addres
 	local staged<const> = count <= capture_limit -- T:4085,4111 C:3023,3050; retain only if the fixed plan fits
 	local missing, index, plan = 0, 0, 0 -- T:4088-4089 C:3026-3027
 	while index < count do -- T:4089 C:3027
-		local word<const> = blua32.context_word(descriptor_address + 4 * index) -- T:4084,4099-4100 C:3024,3038-3039
+		local descriptor<const>: *u32 = descriptor_address + 4 * index -- T:4084,4099-4100 C:3024,3038-3039
+		local word<const> = *descriptor -- T:4084,4099-4100 C:3024,3038-3039
 		local capture<const> = word & index_mask -- T:4100 C:3039
 		local reference -- T:4104,4109 C:3043,3047
 		if (word & in_stack) ~= 0 then -- T:4101 C:3040

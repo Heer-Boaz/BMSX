@@ -377,6 +377,10 @@ int main(int argc, char** argv) {
 					std::cout << scheduler.nowCycles() << '\n';
 					break;
 				}
+				case '>':
+					if (!runtime.machine.gxGpu.backendCommandDrainPending()) throw std::runtime_error("Expected completed GPU command prefix");
+					runtime.machine.gxGpu.retireExecutedCommands();
+					break;
 				case 'p': {
 					i64 cycles;
 					trace >> cycles;

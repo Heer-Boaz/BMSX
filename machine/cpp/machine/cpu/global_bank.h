@@ -22,6 +22,7 @@ public:
 	const ValueSpan& values() { return m_values; }
 	void bind();
 	void detach() { m_values = {}; }
+	PrivateRamWriteWatch valueStorageWrites();
 
 private:
 	friend class test::NativeGlobalBankReference;

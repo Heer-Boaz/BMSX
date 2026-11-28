@@ -10,6 +10,7 @@ import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END } from '../helpers/firmware_heap_layout';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
+import { StockTableField } from '../../toolchain/ts/firmware/stock_object_layout';
 import { StructTypes } from '../../toolchain/ts/lua/static/struct_types';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';
@@ -104,11 +105,14 @@ for (const optLevel of [0, 3] as const) {
 	test(`table growth matches staged native reservation and destructive native resize at O${optLevel}`, () => {
 		const f = fixture(optLevel);
 		for (const staged of [true, false]) {
-			const oldArray = staged ? 1024 : 8, array = staged ? 2048 : 256, hash = staged ? 16 : 8;
+			const oldArray = staged ? 1024 : 8, array = 2048, hash = staged ? 16 : 8;
 			const record = f.same(target => createReferenceTable(target, oldArray, hash));
 			const before = f.header(record), occupied = nativeHeapReference(f.cpu).luaHeap.usedBytes();
 			const oldBase = f.same(target => target.tables.arrayAddress(record));
 			const oldHash = f.same(target => target.tables.hashAddress(record));
+			// Keep the following allocation live: the old backing must not
+			// be able to consume the top chunk and resize in place.
+			assert.ok(f.same(target => nativeHeapReference(target).heapAllocator.allocate(4096, true)));
 			f.same(target => target.memory.writeRamRecordWord(oldBase, 0x378422bc));
 			let base: number;
 			if (staged) {
@@ -182,13 +186,16 @@ const pins = [
 ] as const;
 
 test('the Table growth body maps the mirrored physical phase and its word lanes', () => {
-	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture([port]));
+	const owner = 'machine/bios/kernel/table_create.lua';
+	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture([owner, port]));
+	workspace.updateFile(owner, readFileSync(owner, 'utf8'));
 	const file = workspace.updateFile(port, source);
 	const span = file.chunk.body.get(file.chunk.body.length - 1).span;
 	const types = new StructTypes(workspace.getSnapshot(), { value: () => undefined, storage: () => undefined });
 	for (const [name, size, fields] of [
-		['growth_table_header', TableRecords.HEADER_BYTES,
-			[['hash_storage', TableHeader.HashStorage], ['array_slots', TableHeader.Array], ['array_storage', TableHeader.ArrayStorage]]],
+		['table_creation_header', TableRecords.HEADER_BYTES,
+			[['hash_storage', TableHeader.HashStorage], ['metatable', StockTableField.Metatable], ['array_capacity', StockTableField.ArrayCapacity],
+			['length', StockTableField.LengthHint], ['array_storage', StockTableField.ArrayStorage]]],
 		['table_growth_result', 8, [['hash_storage', 0], ['array_storage', 4]]],
 	] as const) {
 		const type = types.resolve(port, { name, arrayLengths: [], span });

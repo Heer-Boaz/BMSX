@@ -107,16 +107,20 @@ interrupt sources.
 At handoff the BIOS reads the selected cartridge's DATA run address and byte
 count, and its BSS address and byte count. For sections that fit in RAM, it
 rounds the larger exclusive end up to a 4 KiB boundary, using at least
-`08040000H` even when the cartridge has no mapped sections. With system
-reset inhibited, it makes the range available and writes
+`08040000H` even when the cartridge has no mapped sections. It makes the range available and writes
 [`RAM_END`](cpu.md#sec-cpu-ram-end). The BIOS also prepares the selected
-program's global-name and String operands while reset is inhibited.
+program's global-name and String operands.
 If the range or operands cannot be prepared, the BIOS does not start the
-cartridge. Otherwise it releases reset inhibition and writes the
+cartridge. Otherwise it writes the
 startup-function address to [`EXEC`](cpu.md#sec-cpu-exec). EXEC uses those
 operands; it does not prepare them.
 The section contents are copied or cleared by the cartridge's own startup
 instructions, not by either CP0 write.
+
+RESET abandons the running program. From its fixed reset bank the BIOS
+initializes a new heap, globals, image bindings and initial thread. It does
+not traverse the abandoned heap: RESET can interrupt even an allocation or
+a table resize. Retention of physical RAM is not retention of Lua objects.
 
 ### EXEC {#sec-memory-exec-and-cartridge-entry}
 
@@ -324,8 +328,8 @@ See [closures](cpu.md#sec-cpu-closures-and-captured-variables) and the
 ## BIOS functions {#sec-blua-programs-locating-bios-call-targets}
 
 The [BIOS functions](blua-programs.md#sec-blua-programs-named-bios-function-imports)
-are records at fixed positions in the function table of System ROM. Record s is
-at:
+have records at fixed positions in the function table of System ROM. Record s
+is at:
 
 ```text
 function table = word at (word at 00000020H) + 10H
@@ -345,3 +349,9 @@ local sine = sin_turn32(0x40000000) -- 65536
 
 The end of the BIOS's static storage is the BSS address (`48H`) plus the BSS
 size (`4CH`) of the System ROM program header.
+
+The [table constructor](bios-table.md#sec-bios-table-construction) is a direct
+entry. Jump to the address in the first word of its record instead of making
+a callable value from the record. Use the register width at offset `0CH` to
+prepare its window. Jumping between cartridge code and System ROM does not
+change the selected cartridge or the current execution mode.

@@ -160,3 +160,22 @@ end)
 	runGuestToHalt(cpu, 30_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
 });
+
+test('loaded while and numeric-for loops service pending BIOS work without HALT', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local wake<const>: *word = 0x08040000
+local env<const> = { post = function() *wake = 1 end, pending = function() return *wake end }
+local run<const> = assert(load([=[
+	local i = 0
+	post()
+	while i < 2 do i = i + 1 end
+	local after_while = pending()
+	post()
+	for j = 1, 2 do i = i + j end
+	return after_while, pending(), i
+]=], '=poll', 't', env))
+return run()
+`);
+	runGuestToHalt(cpu, 10_000_000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [0, 0, 5].map(valueInteger));
+});

@@ -93,7 +93,7 @@ is still no room, the operation raises `Out of memory.` See
 | Area | Start | Use |
 |---|---|---|
 | I/O | `08000000H` | Device registers |
-| BIOS static storage | `08040000H` | BIOS DATA and BSS |
+| BIOS static storage | `08040000H` | BIOS callback-pending word, DATA and BSS |
 | Program static storage | After the BIOS BSS | Program DATA and BSS |
 | BLua storage | `RAM_END` | Values of the program and the BIOS |
 | BIOS work area | `083FC000H` | 16 KiB |

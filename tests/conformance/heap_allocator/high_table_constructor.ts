@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { executionDomainBit } from '../../../machine/ts/spec/blua32/execution_domain';
 import { CART_ROM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -35,8 +35,11 @@ const folder = mkdtempSync('/tmp/bmsx-high-constructor-');
 try {
 	const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
 	for (const optLevel of [0, 3] as const) {
-		const cart = compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, optLevel });
 		const system = linkManagedTestSystem(TEST_CART_TRANSFER_SOURCE, optLevel);
+		const biosFunctions = system.biosImports.functions;
+		const target = biosFunctions.find(entry => entry.path === 'kernel/bios_create_table' && entry.exportPathKey === 'construct');
+		assert.ok(target?.codeAddress !== undefined);
+		const cart = compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, optLevel, biosFunctions });
 		const { layout, ...linked } = linkCartBlua32Image(system.biosImports, encodeCompiledProgramObject(cart), cart.metadata,
 			CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 		const cartRomBytes = writeTestBlua32Rom({ layout, ...linked });
@@ -46,13 +49,12 @@ try {
 		let callPc = code.codeAddress;
 		for (; callPc < code.codeAddress + code.codeByteCount;) {
 			const op = decodeBlua32InstructionAtPc(layout.textBytes, textAddress, callPc);
-			if (op.op === OpCode.SVC) break;
+			if (op.op === OpCode.JREG && op.c === RegisterJumpMode.Link) break;
 			callPc = op.pc + INSTRUCTION_BYTES;
 		}
 		assert.ok(callPc < code.codeAddress + code.codeByteCount);
 		const call = decodeBlua32InstructionAtPc(layout.textBytes, textAddress, callPc);
-		assert.ok(call.a > 4095);
-		assert.deepEqual([call.op, call.b, call.c], [OpCode.SVC, 3, 0]);
+		assert.deepEqual([call.op, call.a, call.b, call.c], [OpCode.JREG, 0, 0, RegisterJumpMode.Link]);
 
 		const runtime = new Runtime({
 			systemRomBytes, cartridgeSlots: cartridgeSlots(cartRomBytes),
@@ -82,11 +84,15 @@ try {
 			rows.push(`${result} ${spent} ${+cpu.fixedInterruptActive()} ${arena.occupiedBytes()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
 			return spent;
 		}
-		assert.equal(cpu.readFrameRegister(caller(), call.a), valueInteger(0));
-		assert.equal(cpu.readFrameRegister(caller(), call.a + 1), valueInteger(5));
-		assert.equal(cpu.readFrameRegister(caller(), call.a + 2), valueInteger(3));
-		assert.ok(grant(1) >= BASE_CYCLES[OpCode.SVC]);
-		assert.ok(cpu.fixedInterruptActive());
+		const frame = cpu.activeThread.currentFrame!;
+		const base = frame.registerStackBase - frame.stackBase;
+		assert.ok(base > 4095);
+		assert.equal(valuePayload(cpu.readFrameRegister(caller(), 0)), target.codeAddress);
+		assert.equal(cpu.readFrameRegister(caller(), 1), valueInteger(5));
+		assert.equal(cpu.readFrameRegister(caller(), 2), valueInteger(3));
+		assert.ok(grant(1) >= BASE_CYCLES[OpCode.JREG]);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(cpu.readFramePc(caller()), target.codeAddress);
 		for (let i = 0; i < 256 && cpu.getFrameDepth(); ++i) grant(191);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const values = runtime.readCompletionValues();
@@ -100,7 +106,7 @@ try {
 		writeFileSync(trace, commands.join('\n'));
 		const seen = execFileSync(native, [rom, trace, seed, cartRom], { encoding: 'utf8' }).trimEnd().split('\n');
 		assert.deepEqual(seen, rows);
-		console.log(`HIGH-TABLE-CONSTRUCTOR:PASS O${optLevel} R${call.a} (original cartridge window, exact TS/C++ grants and heap)`);
+		console.log(`HIGH-TABLE-CONSTRUCTOR:PASS O${optLevel} base ${base} (ordinary BIOS call, exact TS/C++ grants and heap)`);
 	}
 	rmSync(folder, { recursive: true });
 } catch (error) {

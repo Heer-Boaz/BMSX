@@ -40,6 +40,7 @@ export const MAX_EXT_REGISTER_A = (MAX_WIDE << BASE_OPERAND_A_BITS) | MAX_BASE_O
 export const MAX_EXT_REGISTER_BC = (MAX_WIDE << BASE_OPERAND_BC_BITS) | MAX_BASE_OPERAND_BC;
 export const MAX_EXT_REGISTER = MAX_EXT_REGISTER_BC;
 export const MAX_EXT_CONST = (1 << (MAX_OPERAND_BITS + EXT_B_BITS - 1)) - 1;
+export const MAX_WIDE_RK_CONST = MAX_EXT_REGISTER_BC >>> 1;
 export const MAX_EXT_BX = (MAX_WIDE << BASE_BX_BITS) | MAX_BASE_BX;
 
 export function signExtend(value: number, bits: number): number {

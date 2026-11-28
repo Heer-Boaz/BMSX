@@ -11,7 +11,7 @@ import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { integerConstant } from '../../../toolchain/ts/lua/number';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
+import { FRAME_CONTROL_BYTES } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueNil, valueString } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
@@ -20,12 +20,12 @@ import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeCheck
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { COP0_EXEC, COP0_RAM_END, COP0_STATUS, CPU_CAUSE_CODE_SYSCALL, CPU_STATUS_INHIBIT_RESET } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_EXEC, COP0_RAM_END, COP0_STATUS, CPU_STATUS_INHIBIT_RESET } from '../../../machine/ts/spec/blua32/cop0';
 import { GC_TRACE_CONTEXT_OFFSET, GcTraceContextField, HEAP_GC_CONTROL_OFFSET } from '../../helpers/firmware_heap_layout';
 import {
 	IO_CART_SELECT, IO_SYS_CONTROL, SYS_CONTROL_RESET,
 } from '../../../machine/ts/spec/bmsx/io';
-import { CPU_FIXED_FRAME_ADDRESS, CPU_INTERRUPTED_CONTEXT_ADDRESS, DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_FRAME_ADDRESS, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_RESET_BANK_ADDRESS, DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
@@ -40,7 +40,6 @@ import { GcPhase } from '../../helpers/native_heap/gc_heap';
 
 const cartSource = 'bss records: word[0x10000]\nrecords[0] = 37\nreturn records[0]';
 const sentinel = 0x5eedaa55;
-const maxInstructionCycles = Math.max(...BASE_CYCLES);
 
 // An in-image transfer with already reserved frame storage needs neither
 // target image materialization nor a heap Closure for the entry.
@@ -178,8 +177,6 @@ try {
 	for (const optLevel of [0, 3] as const) {
 		const bios = linkManagedTestSystem(MANAGED_CART_LAUNCH, optLevel);
 		const systemRomBytes = writeTestBlua32Rom(bios);
-		const entry = bios.symbols.functionAddresses[bios.symbols.metadata.functionIds.indexOf('module:main/entry')];
-		assert.ok(entry, 'the linked launcher has a main entry');
 		const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource), [], { entrySource: cartSource, optLevel });
 		const pair = linkTestCartBlua32(bios.biosImports, cart);
 		const otherSource = cartSource.replace('0x10000', '0x8000');
@@ -203,17 +200,16 @@ try {
 			const allocatorState = heapAllocator.allocatorStateOffset(), arena = bindReferenceDlmalloc(memory, allocatorState);
 			const control = management + HEAP_GC_CONTROL_OFFSET;
 			const traceLimit = management + GC_TRACE_CONTEXT_OFFSET + GcTraceContextField.Limit;
-			const parked = () => cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_SYSCALL
-				&& cpu.readThreadFrameWord(cpu.rootThread.address, cpu.rootThread.frameDepth - 1, FrameField.Function) === entry;
-			for (let i = 0; i < 262144 && !parked(); ++i) {
+			for (let i = 0; i < 262144 && (cpu.rootThread.address === CPU_RESET_BANK_ADDRESS || cpu.systemResetInhibited()); ++i) {
 				assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 			}
-			assert.ok(parked(), `launcher did not issue the floor request: cause ${cpu.readCauseWord()} EPC ${cpu.readEpcWord()} root ${cpu.rootThread.address}, entry ${entry}`);
-			const oldFloor = memory.ramBusEnd(), owner = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-			const caller = cpu.rootThread.frameDepth - 1;
-			const successor = cpu.readThreadFrameWord(owner, caller, FrameField.Pc);
-			assert.equal(cpu.readEpcWord(), successor);
-			assert.equal(decodeBlua32InstructionAtPc(bios.layout.textBytes, bios.layout.header.textAddress, successor - INSTRUCTION_BYTES).op, OpCode.SVC);
+			assert.notEqual(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
+			assert.equal(cpu.systemResetInhibited(), false, 'managed startup released the reset interlock');
+			const admitting = () => !cpu.fixedInterruptActive() && cpu.systemResetInhibited();
+			for (let i = 0; i < 32768 && !admitting(); ++i)
+				assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+			assert.equal(cpu.systemResetInhibited(), true, 'the launcher is about to admit the floor');
+			const oldFloor = memory.ramBusEnd(), owner = cpu.activeThread.address;
 			const bss = pair.cartImage.header.bssAddress;
 			const floor = RAM_BASE + heapAllocator.floorOffset(bss + pair.cartImage.header.bssByteCount);
 			assert.ok(floor > oldFloor);
@@ -257,22 +253,25 @@ try {
 				observe(`H ${first} ${end}`, hashBytes(memory.ramData(), first, end - first));
 			}
 			function step(cycles: number) {
-				const held = cpu.fixedInterruptActive();
 				const result = scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
 				const consumed = cycles - cpu.instructionBudgetRemaining;
-				// One admitted instruction can cross the grant, not a host GC cycle charge.
-				if (held) assert.ok(consumed > 0 && consumed < cycles + maxInstructionCycles, `EXEC uses ordinary BIOS grants: paid ${consumed}/${cycles}`);
 				observe(`E ${cycles}`, `${result} ${consumed} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 				return result;
 			}
-			assert.equal(gc.phase(), scenario === 'reclaimed' ? GcPhase.Mark : GcPhase.Pause, 'SVC entry does not run the collector');
+			assert.equal(gc.phase(), scenario === 'reclaimed' ? GcPhase.Mark : GcPhase.Pause, 'the floor call has not run the collector');
 			function assertHeld() {
-				assert.ok(parked(), 'floor recovery remains within the architectural exception');
-				assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), successor);
+				assert.equal(cpu.activeThread.address, owner, 'floor recovery executes in the original context');
+				assert.equal(cpu.fixedInterruptActive(), false);
+				assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), 0);
+				assert.equal(cpu.systemResetInhibited(), true);
 				assert.equal(memory.ramBusEnd(), oldFloor, 'do not publish the floor before the activation returns');
 				assert.equal(cpu.activeCartridgeSlot(), SYSTEM_EXECUTION_DOMAIN_ID);
 				assert.equal(memory.readRamRecordWord(bss), sentinel, 'target BSS is untouched during floor service');
 			}
+			const atControlWrite = (field: number) => {
+				const instruction = decodeBlua32InstructionAtPc(bios.layout.textBytes, bios.layout.header.textAddress, cpu.readFramePc(cpu.getFrameDepth() - 1));
+				return instruction.op === OpCode.MTC0 && instruction.b === field;
+			};
 			assertHeld();
 			if (scenario === 'admission') {
 				for (let i = 0; i < 1024 && arena.floor() !== floor - RAM_BASE; ++i) {
@@ -295,12 +294,13 @@ try {
 			writeFileSync(partialPath, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 			observeRam(control, CPU_FIXED_FRAME_ADDRESS - RAM_BASE + FRAME_CONTROL_BYTES);
 			observeRam(CPU_INTERRUPTED_CONTEXT_ADDRESS - RAM_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS - RAM_BASE + 4);
-			observe('Z', `${CPU_CAUSE_CODE_SYSCALL} 0 ${successor}`);
+			observe('Z', `${cpu.readCauseWord()} ${cpu.readLuaFaultReasonWord()} ${cpu.readEpcWord()}`);
 			const traceStart = trace.length, expectedStart = expected.length;
 
 			function finishTransfer() {
 				let epochs = 0, phase = gc.phase();
-				for (let i = 0; i < 32768 && cpu.fixedInterruptActive(); ++i) {
+				const decision = scenario === 'refused' ? COP0_STATUS : COP0_RAM_END;
+				for (let i = 0; i < 32768 && !atControlWrite(decision); ++i) {
 					assertHeld();
 					// Observe Pause at the end of each real String sweep before
 					// the next step can start the next epoch of the same call.
@@ -314,6 +314,7 @@ try {
 					}
 					phase = next;
 				}
+				assert.ok(atControlWrite(decision), 'the ordinary caller reached the floor decision');
 				assert.equal(cpu.fixedInterruptActive(), false);
 				assert.equal(gc.phase(), GcPhase.Pause);
 				assert.equal(epochs, scenario === 'admission' ? 0 : scenario === 'reclaimed' ? 2 : 1);

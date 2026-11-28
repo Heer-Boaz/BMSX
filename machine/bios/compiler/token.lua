@@ -47,6 +47,7 @@ local token<const> = {
 	ellipsis = 46,
 	left_brace = 47,
 	right_brace = 48,
+	concat = 49,
 }
 
 token.keyword_by_text = {
@@ -118,6 +119,7 @@ token.name = {
 	[token.comma] = ',',
 	[token.dot] = '.',
 	[token.ellipsis] = '...',
+	[token.concat] = '..',
 	[token.colon] = ':',
 	[token.semicolon] = ';',
 	[token.string] = 'string',

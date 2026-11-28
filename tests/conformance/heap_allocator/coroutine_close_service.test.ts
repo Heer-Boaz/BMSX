@@ -14,9 +14,8 @@ import { valueBool, valueInteger, valueNil, valuePayload, valueString, valueTag 
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { runGuestToHalt } from '../../helpers/cpu_test_harness';
@@ -29,6 +28,7 @@ import { nativeHeapReference } from '../../helpers/native_heap/reference';
 const source = `
 local close<const> = require('coroutine').close
 local create<const> = require('coroutine').create
+local isyieldable<const> = require('coroutine').isyieldable
 local coroutine_entries<const> = require('bmsx/startup')
 local resume<const> = blua32.closure(coroutine_entries.coroutine_resume)
 local suspend<const> = blua32.closure(coroutine_entries.coroutine_yield)
@@ -64,6 +64,14 @@ function close_running()
   local ok, reason = protect(close, (__bmsx_coroutine_running()))
   return ok, reason
 end
+
+function check_yieldable(thread)
+  return isyieldable(), isyieldable(thread)
+end
+
+function yieldable_with_nil()
+  return protect(isyieldable, nil)
+end
 `;
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 
@@ -85,19 +93,23 @@ for (const optLevel of [0, 3] as const) {
 		assert.equal(status(), ThreadStatus.Suspended);
 		assert.equal(Upvalue.isOpen(memory, capture), true);
 		assert.equal(Upvalue.load(memory, capture), valueInteger(209));
+		assert.deepEqual(runtime.callClosure(asClosure(global('check_yieldable'), nativeHeapReference(cpu).gc), [target]),
+			[valueBool(false), valueBool(true)]);
+		assert.deepEqual(runtime.callClosure(asClosure(global('yieldable_with_nil'), nativeHeapReference(cpu).gc)),
+			[valueBool(false), valueString(nativeHeapReference(cpu).stringPool.find('Invalid argument.')!)]);
 
 		cpu.beginCompletionCall(asClosure(global('close_fixed'), nativeHeapReference(cpu).gc), [target]);
 		const owner = cpu.activeThread.address;
 		const usage = nativeHeapReference(cpu).luaHeap.usedBytes(), occupied = nativeHeapReference(cpu).heapAllocator.occupiedBytes();
-		let successor = 0, stopped = false;
+		let stopped = false;
 		for (let step = 0; step < 8192 && !stopped; ++step) {
 			assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
-			if (!cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_SYSCALL) continue;
-			assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
+			stopped = !Upvalue.isOpen(memory, capture) && read(ThreadField.FrameDepth) !== 0;
+			if (!stopped) continue;
+			assert.equal(cpu.fixedInterruptActive(), false, 'close retires the capture in ordinary firmware');
+			assert.equal(cpu.activeThread.address, owner);
 			assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), usage);
 			assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), occupied);
-			successor = cpu.readEpcWord();
-			stopped = !Upvalue.isOpen(memory, capture) && read(ThreadField.FrameDepth) !== 0;
 		}
 		assert.ok(stopped, 'checkpoint after the first capture write and before physical frame retirement');
 		assert.equal(status(), ThreadStatus.Suspended);
@@ -108,17 +120,14 @@ for (const optLevel of [0, 3] as const) {
 		const bank = read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, slotBytes = read(ThreadField.StackCapacity) * 5;
 		const commands = ['X'], expected: string[] = [];
 
-		function finish(checkPlacement: boolean): number {
+		function finish(singleStep: boolean): number {
 			let total = 0;
 			for (let step = 0; step < 16384; ++step) {
-				const grant = checkPlacement ? 1 : 117;
-				const before = cpu.fixedInterruptActive();
+				const grant = singleStep ? 1 : 117;
 				const result = scheduler.runCpuSlice(0, grant, undefined, CpuRunKind.Scheduled);
 				const cycles = grant - cpu.instructionBudgetRemaining;
 				total += cycles;
-				if (before && !cpu.fixedInterruptActive() && checkPlacement)
-					assert.equal(cpu.readFramePc(cpu.getFrameDepth() - 1), successor, 'RFE resumes the public close function');
-				if (!checkPlacement) {
+				if (!singleStep) {
 					commands.push(`L ${grant}`);
 					expected.push(`${result} ${cycles} ${nativeHeapReference(cpu).gc.fullEpochs()} ${nativeHeapReference(cpu).gc.phase()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
 				}

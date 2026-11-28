@@ -70,7 +70,8 @@ CPU::CPU(
 	, m_irqView(memory)
 	, m_transferViews{Thread{memory}, Thread{memory}}
 	, m_systemGlobalBank(memory, CPU_FIXED_STACK_BASE + SYSTEM_GLOBAL_BANK_OFFSET)
-	, m_globalBank(memory, CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET) {
+	, m_globalBank(memory, CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET)
+	, m_globalBankWrites{m_systemGlobalBank.valueStorageWrites(), m_globalBank.valueStorageWrites()} {
 	m_memory.setRamBusEnd(DYNAMIC_RAM_BASE);
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 	m_builtinResultScratch.reserve(1);
@@ -86,6 +87,7 @@ CPU::CPU(
 	}
 	m_activeThread = &m_rootView;
 	m_memory.attachMappedPageInvalidator(*this);
+	m_memory.ramWriteWatches().bindPrivateWrites(m_globalBankWrites);
 }
 
 static_assert(CPU_RESET_BANK_ADDRESS + THREAD_HEAP_BYTES == CPU_RESET_BANK_END);

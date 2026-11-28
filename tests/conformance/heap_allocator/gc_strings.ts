@@ -23,7 +23,7 @@ fixture_collect()
 return #keep
 `;
 
-const boot = { path: 'fixture_gc_boot', source: "local gc_ids<const> = require('kernel/heap_control_ids'); fixture_collect = function() blua32.svc(gc_ids.collect_full) end" };
+const boot = { path: 'fixture_gc_boot', source: "local heap<const> = require('kernel/gc_full'); fixture_collect = function() heap.collect_full() end" };
 
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 mkdirSync('tmp', { recursive: true });

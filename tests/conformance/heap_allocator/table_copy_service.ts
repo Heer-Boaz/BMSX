@@ -4,18 +4,19 @@ import { createReferenceTable } from '../../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { TableHeader, TableRecords } from '../../../machine/ts/machine/cpu/table';
-import { asInteger, isNil, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { asInteger, isNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeSaveState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, HEAP_PAGE_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
+import { HEAP_PAGE_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
@@ -54,11 +55,13 @@ assert(source[1024] == 1024)
 return 37
 `;
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
-const directory = mkdtempSync(join('tmp', 'bmsx-table-copy-'));
+const directory = mkdtempSync(join(tmpdir(), 'bmsx-table-copy-'));
 try {
-	const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner');
+	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	for (const optLevel of [0, 3] as const) {
 		const { images } = compileCartlibProgram(cartSource, { optLevel });
+		const copyFunction = images.systemImage.functions[images.systemSymbols.metadata.functionIds.indexOf('module:kernel/bios_copy_table/module/local:copy')];
+		assert.ok(copyFunction, 'the System ROM links the actual public copy body');
 		const rom = join(directory, `O${optLevel}.rom`), cart = join(directory, `O${optLevel}-cart.rom`);
 		writeFileSync(rom, images.systemRomBytes);
 		writeFileSync(cart, images.cartRomBytes);
@@ -69,20 +72,25 @@ try {
 			runtime.boot();
 			const { cpu, memory, scheduler } = runtime.machine, { heapAllocator: arena, gc } = nativeHeapReference(cpu);
 			const run = (cycles: number) => scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
-			const systemVector = () => cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_SYSCALL;
-			const atCopy = () => systemVector() && cpu.activeThread.frameAtDepth(0).registers.get(0) === valueInteger(0x10020);
-			for (let i = 0; i < 200_000 && !atCopy(); ++i) run(23);
-			assert.ok(atCopy(), 'public Table copy entered the ordinary System vector');
+			cpu.setExecutionHook((_domain, pc) => pc === copyFunction.codeAddress, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+			let stopped = RunResult.Yielded;
+			for (let i = 0; i < 1024 && stopped === RunResult.Yielded; ++i) stopped = run(8192);
+			assert.equal(stopped, RunResult.ExecutionStopped, 'the Cart called the public System ROM function');
+			cpu.setExecutionHook(null, 0, 0);
+			assert.equal(cpu.isUserMode(), true);
+			assert.equal(cpu.fixedInterruptActive(), false);
+			assert.equal(cpu.activeThread.address, cpu.rootThread.address);
 			const source = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('copy_source')!));
 			const member = nativeHeapReference(cpu).stringPool.find('__newindex')!;
 			const tables = nativeHeapReference(cpu).gc.tables;
 			assert.equal(tables.arrayCapacity(source), 1024);
 			assert.ok(!isNil(tables.getStringKey(source, member)));
 			assert.equal(memory.readRamRecordByte(source + TableHeader.NewIndexAbsent), 0);
-			const owner = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), caller = cpu.rootThread.frameDepth - 1;
-			const successor = cpu.readEpcWord();
-			const inCopy = () => systemVector() && cpu.readEpcWord() === successor;
-			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), successor);
+			const owner = cpu.activeThread.address, frame = cpu.activeThread.frameDepth - 1, caller = frame - 1;
+			const successor = cpu.readThreadFrameWord(owner, caller, FrameField.Pc);
+			const inCopy = () => cpu.readThreadFrameDepth(owner) > frame
+				&& cpu.readThreadFrameWord(owner, frame, FrameField.Function) === copyFunction.address;
+			assert.ok(inCopy());
 
 			// Source is rooted and before the first allocation in the firmware.
 			// Occupy *physical* slots; the recovered case frees a real dead
@@ -102,12 +110,13 @@ try {
 				const result = run(cycles);
 				const used = cycles - cpu.instructionBudgetRemaining;
 
-				observe(`J ${cycles} 1`, `${result} ${used} ${+cpu.fixedInterruptActive()} ${arena.occupiedBytes()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
+				observe(`E ${cycles}`, `${result} ${used} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 				return result;
 			}
 			for (let i = 0; i < 8192 && gc.phase() !== GcPhase.Strings; ++i) {
 				assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), successor, 'caller cannot execute while assistance is pending');
 				assert.ok(inCopy());
+				assert.equal(cpu.fixedInterruptActive(), false, 'the allocator runs in the normal thread throughout recovery');
 				grant(151);
 			}
 			assert.equal(gc.phase(), GcPhase.Strings);
@@ -127,8 +136,10 @@ try {
 				for (let i = 0; i < 64 && result !== RunResult.Halted; ++i) result = grant(limit);
 				assert.equal(result, RunResult.Halted);
 				const completion = scenario === 'oom' ? 41 : 37;
-				assert.equal(asInteger(runtime.readCompletionValues()[0]), completion);
-				observe('C', completion);
+				const values = runtime.readCompletionValues();
+				assert.equal(values.length, 1);
+				assert.equal(asInteger(values[0]), completion);
+				observe('c', `1 ${valueTag(values[0])} ${valuePayload(values[0])}`);
 				if (scenario !== 'oom') {
 					const copy = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('copy_result')!));
 					assert.ok(isNil(tables.getStringKey(copy, member)));

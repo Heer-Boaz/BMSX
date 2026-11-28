@@ -59,12 +59,12 @@ export function allocateFrameSlots(
 				bands[a] = 1;
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
 				if (b === 1 && c === 1) discardCalls[a] = 1;
-				else fixed.fill(1, a, a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
+				else fixed.fill(1, a - (instruction.borrowedPrefix ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
+				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.SVC:
 				// The saved context exposes the contiguous operand window.
 				if (b > 1) fixed.fill(1, a, a + b);
-				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.VARARG:
 				bands[a] = 1;

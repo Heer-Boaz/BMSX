@@ -57,52 +57,6 @@ Value TableRecord::getHash(const Value& key) const {
 	return index < 0 ? valueNil() : body.slots.get(count + static_cast<u32>(index));
 }
 
-bool TableRecord::tryAssignOwn(Value rawKey, Value value, int& position) {
-	if (isNil(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
-	if (valueIsNaN(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
-	const Value key = canonicalTableKey(rawKey);
-	const u32 index = arraySlot(key);
-	const bool reference = valueTagIsStorageReference(valueTag(value));
-	if (index < arrayCapacity()) {
-		position = ARRAY_STORE_POSITION;
-		if (reference) return false;
-		setArraySlot(index, value);
-		return true;
-	}
-	const bool present = !isNil(value);
-	if (!present) {
-		if (position == TABLE_HASH_UNPROBED) position = findNodeIndex(key);
-		if (position >= 0) {
-			const auto body = hashBody(hashSlots());
-			const auto prior = body.slots.tag(body.count + static_cast<u32>(position));
-			if (prior != ValueTag::Nil && prior != ValueTag::DeadKey) {
-				// The unresolved method proof belongs to the erased table, not its metatable.
-				if (valueIsString(key) && m_memory->readRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE) != 1u) return false;
-				eraseHashNode(body, position, body.slots.get(position));
-			}
-		}
-		position = -1;
-	} else {
-		if (reference && position != TABLE_HASH_UNPROBED) return false;
-		const u32 count = hashSlots();
-		const auto body = hashBody(count);
-		if (position == TABLE_HASH_UNPROBED) {
-			position = -1;
-			if (count != 0u) {
-				const u32 home = hashCanonicalTableKey(key) & (count - 1u);
-				position = valueIsString(key) ? body.findString(asStringId(key), home) : body.findNode(key, home, true);
-			}
-		}
-		if (position < 0 || reference) return false;
-		const u32 slot = count + static_cast<u32>(position);
-		const auto prior = body.slots.tag(slot);
-		if (prior == ValueTag::Nil || prior == ValueTag::DeadKey) return false;
-		body.slots.set(slot, value);
-	}
-	if (index != NO_ARRAY_SLOT) updateLengthHint(index, present);
-	return true;
-}
-
 template <TableRecord::HashStore Policy>
 int TableRecord::assignHash(Value key, Value value, const StringId& assignKey, int nodeIndex) noexcept {
 	if (valueTagIsStorageReference(valueTag(value))) return HASH_STORE_DECLINED;

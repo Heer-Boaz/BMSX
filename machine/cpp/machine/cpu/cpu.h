@@ -214,6 +214,8 @@ public:
 	void requestRegisterWindow(u32 valueEnd, u32 frameEnd, u32 deadline);
 	bool fixedInterruptActive() const { return m_activeThread == &m_irqView; }
 	bool fixedInterruptDefersReset() const { return fixedInterruptActive() && (m_runSignals & RunHardHalted) == 0u; }
+	bool systemResetInput() const { return m_systemResetInput; }
+	void setSystemResetInput(bool requested) { m_systemResetInput = requested; }
 	bool systemResetInhibited() const {
 		return (m_cop0Words[COP0_STATUS] & CPU_STATUS_INHIBIT_RESET) != 0u || fixedInterruptDefersReset();
 	}
@@ -353,7 +355,6 @@ private:
 	void enterGlobalReferenceStore(CallFrame& issuer, const ValueSpan& bank, u32 slot, Value value);
 	void beginStringComparison(CallFrame& frame, StringId a, StringId b, bool inclusive, bool expected);
 	void advanceStringComparison(CallFrame& frame);
-	bool enterStorageWindowException(u32 receiver, Value key, Value value, u8 extraHashSlots, int position);
 	int closeFixedWindow(CallFrame& frame, u32 address);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced, bool fromArguments = false);
@@ -378,10 +379,6 @@ private:
 	bool finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
 	bool loadTableIntegerIndex(CallFrame& frame, int destination, Value base, int index);
-	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
-	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
-	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
-	bool storeTableFieldIndexCached(CallFrame&, int& predictedSlot, Value base, StringId key, Value value, u8 extraHashSlots);
 	bool executeLength(CallFrame& frame, int destination, Value operand);
 
 	struct FunctionActivation { Blua32ExecutionImage* image; FunctionCallEntry function; };
@@ -495,6 +492,7 @@ private:
 	int m_haltedUntilIrqFrameDepth = -1;
 	u32 m_haltedUntilIrqThreadAddress = 0u;
 	bool m_interruptEventPending = false;
+	bool m_systemResetInput = false; // Board latch, serialized by SystemController.
 	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
@@ -545,6 +543,7 @@ private:
 
 	GlobalBank m_systemGlobalBank;
 	GlobalBank m_globalBank;
+	std::array<PrivateRamWriteWatch, 2> m_globalBankWrites;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	DiagnosticExecutionProfile m_diagnosticExecutionProfile;
 #endif

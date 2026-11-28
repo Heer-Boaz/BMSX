@@ -221,15 +221,18 @@ for (const unaligned of [false, true]) test(unaligned
 	writeInstruction(raw, 1, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(raw, 3, OpCode.RET, 0, 1, 0);
 	writeInstruction(raw, 4, OpCode.RFE, 0, 0, 0);
-	for (const mode of [2, 3, 4, 5]) {
-		writeInstruction(raw, 2, OpCode.JREG, 0, 0, mode);
+	// The retired table-store encodings also fault at the prefix, even
+	// with no table or String operands in this raw image.
+	for (const [opcode, mode] of [[OpCode.JREG, 2], [OpCode.JREG, 3], [OpCode.JREG, 4], [OpCode.JREG, 5],
+		[OpCode.SETT, 0], [OpCode.SETI, 0], [OpCode.SETFIELD, 0]] as const) {
+		writeInstruction(raw, 2, opcode, 0, 0, mode);
 		const invalid = linkRawTestSystemBlua32({ text: raw, verifiedControlFlow: false, exceptionFunctionIndex: 1,
 			functions: [{ firstWord: 0, wordCount: 4, maxStack: 1 }, { firstWord: 4, wordCount: 1 }] });
 		const machine = new Runtime({ systemRomBytes: invalid.romBytes, cartridgeSlots: cartridgeSlots(),
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: CpuExecutionBackend.Interpreter }, input);
 		machine.boot();
 		const { cpu, scheduler, memory } = machine.machine;
-		const rows = [OpCode.K1, OpCode.JREG].map(op => {
+		const rows = [OpCode.K1, opcode].map(op => {
 			const outcome = scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled);
 			assert.equal(outcome, RunResult.Yielded);
 			assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[op]);

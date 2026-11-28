@@ -2,7 +2,7 @@ import { RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../spec/blua32
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CART_READ_QUALIFIER, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
 import { StringPool, type StringId } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -39,7 +39,6 @@ import {
 	CPU_CAUSE_CODE_SYSCALL,
 	CPU_CAUSE_CODE_REGISTER_WINDOW,
 	CPU_CAUSE_CODE_REFERENCE_STORE,
-	CPU_CAUSE_CODE_STORAGE_WINDOW,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
 	CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	CPU_CAUSE_CODE_TRAP,
@@ -51,7 +50,6 @@ import {
 	CPU_STATUS_RFE_RESTORE_MASK,
 	CPU_STATUS_SYSTEM_ENTRY,
 	CPU_STATUS_USER_MODE_CURRENT, CPU_STATUS_INHIBIT_RESET,
-	LUA_FAULT_REASON_ASSIGN_NON_TABLE,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
@@ -63,7 +61,7 @@ import {
 } from '../../spec/blua32/cop0';
 import {
 	BASE_OPERAND_A_BITS, BASE_OPERAND_BC_BITS, INSTRUCTION_BYTES, MAX_OPERAND_BITS,
-	instructionBranchTarget, instructionBx, instructionFieldExtraHashSlots, instructionLowB, instructionOpcode, instructionSignedBx, signExtend,
+	instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode, instructionSignedBx, signExtend,
 } from '../../spec/blua32/instruction_format';
 import {
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
@@ -113,12 +111,12 @@ import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
 	valueTable, valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag,
-	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueString, valueBool, valueThread,
+	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueString, valueBool, valueThread,
 	isNil, valueTag, valueTagIsStorageReference, valueToInteger,
 	type Value,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TABLE_HASH_UNPROBED, TABLE_INDEX_CHAIN_LIMIT, TABLE_STORE_FIRMWARE,
+import { TABLE_INDEX_CHAIN_LIMIT,
 	TableLookupStatus, TableRecords, type TableLookupResult } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, type FunctionPrototype } from './closure';
@@ -159,7 +157,7 @@ import {
 	type Blua32RomFunctionDirectory,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FRAME_COMPLETION, FRAME_EXTEND_RESULT_TOP, FrameField, frameBankWord, frameExecutionBank, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame, frameCaptureCount, registerWindowBucket } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FRAME_COMPLETION, FRAME_EXTEND_RESULT_TOP, FrameField, frameBankWord, frameExecutionBank, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, selectedCallResultCount, CallFrame, frameCaptureCount, registerWindowBucket } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus } from './thread';
 import { invokeThreadDiagnostic, ThreadField, THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES } from './thread_record';
@@ -286,6 +284,7 @@ export class CPU implements MappedPageInvalidator {
 	private nmiReturnLuaFaultReasonWord = 0;
 	private nmiReturnExceptionDomainWord = 0;
 	private nonMaskableInterruptPending = false;
+	private systemResetInputHigh = false; // Board latch, serialized by SystemController.
 	private yieldRequested = false;
 	private threadSwitchRequested = false;
 	private executionHook: ExecutionHook | null = null;
@@ -523,62 +522,6 @@ export class CPU implements MappedPageInvalidator {
 		this.instructionBudgetRemaining -= this.tables.resolveStringIndexCached(this.tableIndexAddress(base), key, page.tableCacheSlots[pageOffset], result);
 		if (result.extraVisits === 0 && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
 		return result;
-	}
-	private storeTableIndex(frame: CallFrame, base: Value, key: Value, value: Value): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		const tables = this.tables;
-		const canonical = canonicalTableKey(key);
-		let receiver = valuePayload(base);
-		let selected = TABLE_HASH_UNPROBED;
-		if (tables.metatableAddress(receiver) !== 0) {
-			const assignment = this.tableLookupResult;
-			tables.resolveAssignment(receiver, canonical, assignment);
-			if (this.finishTableAssignment(frame, key, value, assignment)) return true;
-			receiver = assignment.receiver;
-			selected = assignment.slot;
-		}
-		const slot = tables.tryStore(receiver, canonical, value, selected);
-		if (slot >= -1) return false;
-		this.enterTableStorageFault(receiver, canonical, value, 0, TABLE_STORE_FIRMWARE - slot);
-		return true;
-	}
-
-	private enterTableStorageFault(receiver: number, key: Value, value: Value, extra: number, placement: number): void {
-		const cycles = this.remainingDeviceCycles();
-		const vector = this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_STORAGE_WINDOW,
-			this.currentInstructionPc, valueTable(receiver), key, value, valueInteger(extra), 6);
-		if (vector !== null) {
-			vector.registers.setInteger(4, cycles);
-			vector.registers.setInteger(5, placement);
-		}
-	}
-
-	private finishTableAssignment(frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
-		this.charge(assignment.extraVisits * TABLE_INDEX_VISIT_CYCLES);
-		if (assignment.status === TableLookupStatus.Store) return false;
-		if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		if (assignment.status === TableLookupStatus.Forward) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		this.invokeTableMetamethod(frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value);
-		return true;
-	}
-	private storeTableFieldIndexCached(frame: CallFrame, base: Value, page: DecodedInstructionPage, pageOffset: number, key: StringId, value: Value): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		const tables = this.tables, record = valuePayload(base);
-		const tag = valueTag(value), word = valuePayload(value);
-		if (tables.storePredictedStringKey(record, key, page.tableCacheSlots[pageOffset], tag, word)) return false;
-		const assignment = this.tableLookupResult, field = valueString(key);
-		tables.resolveAssignment(record, field, assignment, true);
-		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
-		const extraHashSlots = assignment.extraVisits === 0 ? page.operandByte[pageOffset] : 0;
-		const slot = tables.tryStore(assignment.receiver, field, value, assignment.slot);
-		if (slot < -1) {
-			const placement = TABLE_STORE_FIRMWARE - slot;
-			if (assignment.extraVisits === 0 && placement >= 0) page.tableCacheSlots[pageOffset] = placement;
-			this.enterTableStorageFault(assignment.receiver, field, value, extraHashSlots, placement);
-			return true;
-		}
-		if (assignment.extraVisits === 0) page.tableCacheSlots[pageOffset] = slot;
-		return false;
 	}
 	private executeLength(frame: CallFrame, destination: number, source: number): boolean {
 		const registers = frame.registers;
@@ -1174,13 +1117,12 @@ export class CPU implements MappedPageInvalidator {
 					? signExtend(rawB, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawB;
 				page.c[pageOffset] = (rkOperands & RK_OPERAND_C) !== 0
 					? signExtend(rawC, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawC;
-				if (op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.GETT || op === OpCode.SETT) {
+				if (op === OpCode.GETFIELD || op === OpCode.SELF || op === OpCode.GETT) {
 					page.tableCacheSlots[pageOffset] = -1;
-					page.operandByte[pageOffset] = op === OpCode.SETFIELD ? instructionFieldExtraHashSlots(sourceWord, width) : 0;
+					page.operandByte[pageOffset] = 0;
 				}
-				if ((op === OpCode.JREG && rawC > RegisterJumpMode.Link)
-					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM)
-						&& (op !== OpCode.LOAD_MEM || rawC !== MemoryAccessKind.ContextWord))) {
+				if (op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
+					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
 					const constantCount = image.constWords.length;
@@ -1189,8 +1131,7 @@ export class CPU implements MappedPageInvalidator {
 						|| (page.b[pageOffset] < 0 && image.constTags[-1 - page.b[pageOffset]] === ValueTag.UnboundStringLiteral)
 						|| (page.c[pageOffset] < 0 && image.constTags[-1 - page.c[pageOffset]] === ValueTag.UnboundStringLiteral)
 						|| ((op === OpCode.GETFIELD || op === OpCode.SELF)
-							&& (rawC >= constantCount || image.constTags[rawC] !== ValueTag.String))
-						|| (op === OpCode.SETFIELD && (rawB >= constantCount || image.constTags[rawB] !== ValueTag.String))) {
+							&& (rawC >= constantCount || image.constTags[rawC] !== ValueTag.String))) {
 						page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
 					}
 				}
@@ -1378,6 +1319,14 @@ export class CPU implements MappedPageInvalidator {
 		return this.fixedInterruptDefersReset() || (this.cop0Words[COP0_STATUS] & CPU_STATUS_INHIBIT_RESET) !== 0;
 	}
 
+	public systemResetInput(): boolean {
+		return this.systemResetInputHigh;
+	}
+
+	public setSystemResetInput(requested: boolean): void {
+		this.systemResetInputHigh = requested;
+	}
+
 	public isCartridgeExecutionActive(): boolean {
 		return this.activeExecutionDomainId >= 0;
 	}
@@ -1418,10 +1367,9 @@ export class CPU implements MappedPageInvalidator {
 		const value = wordOperand(frame.registers.get(source));
 		switch (field) {
 			case COP0_STATUS: {
-				const writeMask = this.executingSystemRom() ? -1 : ~CPU_STATUS_INHIBIT_RESET;
-				const previous = this.cop0Words[COP0_STATUS], status = (previous & ~writeMask) | (value & writeMask);
-				this.cop0Words[COP0_STATUS] = status;
-				if ((previous & ~status & CPU_STATUS_INHIBIT_RESET) !== 0) this.requestYield();
+				const previous = this.cop0Words[COP0_STATUS];
+				this.cop0Words[COP0_STATUS] = value;
+				if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) !== 0 && this.systemResetInputHigh) this.requestYield();
 				return;
 			}
 			case COP0_EPC:
@@ -2732,8 +2680,8 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private dataAperture(address: number, bytes: number): RamAperture {
-		return ((address < CPU_CONTROL_RAM_END && address + bytes > CPU_FIXED_FRAME_ADDRESS)
-			|| (address & CART_READ_QUALIFIER) !== 0) && !this.isUserMode() && this.executingSystemRom()
+		return address < CPU_CONTROL_RAM_END && address + bytes > CPU_FIXED_FRAME_ADDRESS
+			&& !this.isUserMode() && this.executingSystemRom()
 			? RamAperture.SystemData : RamAperture.CpuData;
 	}
 
@@ -2763,14 +2711,6 @@ export class CPU implements MappedPageInvalidator {
 			case MemoryAccessKind.U32LE: value = valueInteger(this.memory.readMappedU32LE(address, undefined, aperture) | 0); break;
 			case MemoryAccessKind.F32LE: value = valueFloatBits(this.memory.readMappedU32LE(address, undefined, aperture)); break;
 			case MemoryAccessKind.F64LE: value = valueFloat(this.memory.readMappedF64LE(address, aperture)); break;
-			case MemoryAccessKind.ContextWord:
-				if (this.isUserMode() || !this.executingSystemRom() || !this.fixedInterruptActive()) {
-					this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-					return;
-				}
-				value = valueInteger(this.memory.readMappedBusU32LE(address,
-					CPU.executionBusSignalsForDomain((this.exceptionDomainWord | 0) as ExecutionDomainId)));
-				break;
 		}
 		if (this.memory.readBusFaultSequence() !== faultSequence) {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -3151,18 +3091,6 @@ export class CPU implements MappedPageInvalidator {
 						? valueInteger(exit.exitC) : this.readRKValue(registers, image, exit.exitC), frame, exit.exitA)) return;
 					break;
 				}
-				case CompiledBlockExit.WriteField:
-				case CompiledBlockExit.WriteInteger:
-				case CompiledBlockExit.WriteIndex: {
-					const base = registers.get(exit.exitA), value = this.readRKValue(registers, image, exit.exitC);
-					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constWords[exit.exitB])
-						: exit.exit === CompiledBlockExit.WriteInteger ? valueInteger(exit.exitB) : this.readRKValue(registers, image, exit.exitB);
-					const invoked = valueTag(key) === ValueTag.String
-						? this.storeTableFieldIndexCached(frame, base, exit.page, exit.exitWord, valuePayload(key), value)
-						: this.storeTableIndex(frame, base, key, value);
-					if (invoked) return;
-					break;
-				}
 			}
 			// Device/builtin operations may change execution control. Consume those
 			// boundaries in the ordinary CPU loop, without re-running the opcode.
@@ -3342,13 +3270,6 @@ export class CPU implements MappedPageInvalidator {
 					else this.bumpRegisterTop(frame, a);
 					return;
 				}
-				case OpCode.SETI: {
-					const base = registers.get(a), index = page.b[pageOffset], value = this.readRKValue(registers, image, page.c[pageOffset]);
-					if (valueTag(base) !== ValueTag.Table || !this.tables.storeIntegerArrayKey(valuePayload(base), index, valueTag(value), valuePayload(value))) {
-						this.storeTableIndex(frame, base, valueInteger(index), value);
-					}
-					return;
-				}
 				case OpCode.GETFIELD:
 				case OpCode.SELF: {
 					const b = page.b[pageOffset], base = registers.get(b), key = image.constWords[page.c[pageOffset]];
@@ -3365,15 +3286,11 @@ export class CPU implements MappedPageInvalidator {
 					this.finishTableRead(frame, a, base, valueString(key), result);
 					return;
 				}
-				case OpCode.SETFIELD:
-					this.storeTableFieldIndexCached(frame, registers.get(a), page, pageOffset, image.constWords[page.b[pageOffset]], this.readRKValue(registers, image, page.c[pageOffset]));
-					return;
 				case OpCode.HALT: this.haltUntilIrq(); return;
 				case OpCode.GETT:
 					this.loadTableIndex(registers.get(page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]), frame, a); return;
-				case OpCode.SETT:
-					this.storeTableIndex(frame, registers.get(a), this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]));
-					return;
+				case OpCode.SETT: case OpCode.SETI: case OpCode.SETFIELD:
+					throw RESERVED_INSTRUCTION_SIGNAL;
 				case OpCode.ARGC:
 					this.setRegisterIntegerFast(frame, registers, a, frame.argumentCount);
 					return;

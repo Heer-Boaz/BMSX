@@ -13,3 +13,14 @@ export const GC_GRAY_INDEX_BITS = 19;
 export const GC_GRAY_INDEX_MASK = (1 << GC_GRAY_INDEX_BITS) - 1;
 
 export const CLOSURE_CANONICAL = 4;
+
+// Firmware Table RAM ABI, matching table_creation_header in table_create.lua.
+// ArrayStorage identifies N payload words followed immediately by N kind bytes.
+export const enum StockTableField {
+	Metatable = 8,
+	HashStorage = 12,
+	ArrayCapacity = 16,
+	HashCapacity = 20,
+	LengthHint = 24,
+	ArrayStorage = 32,
+}

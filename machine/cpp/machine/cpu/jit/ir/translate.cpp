@@ -45,7 +45,8 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 			? !implemented ? NativeControlMode::ReadFault : cop0ReadAsZero(b) ? NativeControlMode::ReadZero : NativeControlMode::ReadWord
 			: !implemented || cop0WriteRetiresControl(b) ? NativeControlMode::WriteSemantic
 			: b == COP0_EPC ? NativeControlMode::WriteWord : NativeControlMode::ConsumeWord;
-		return NativeControlAccess{a, static_cast<u16>(b), mode, op == OpCode::MTC0 || !cop0UserReadable(b)};
+		const bool privileged = (op == OpCode::MTC0 || !cop0UserReadable(b));
+		return NativeControlAccess{a, static_cast<u16>(b), mode, privileged};
 	}
 	case OpCode::LOAD_MEM: case OpCode::LOAD_MEM_D:
 		return NativeMemoryAccess{a, b, op == OpCode::LOAD_MEM_D ? instruction.bx() * 4u : 0u,
@@ -70,12 +71,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		return NativeTableAccess{.value = static_cast<i16>(a), .receiver = b, .key = c, .mode = NativeTableMode::ReadMethod,
 			.keyKind = NativeTableKey::Field, .resultTag = {}, .predictedSlot = instruction.tableCacheSlot(),
 			.readPlan = NativeTableReadPlan::StringLookup};
-	case OpCode::SETT:
-		return NativeTableAccess{c, static_cast<i16>(a), b, NativeTableMode::Write, NativeTableKey::Value, {}, instruction.tableCacheSlot()};
-	case OpCode::SETI:
-		return NativeTableAccess{c, static_cast<i16>(a), b, NativeTableMode::Write, NativeTableKey::Integer, {}};
-	case OpCode::SETFIELD:
-		return NativeTableAccess{c, static_cast<i16>(a), b, NativeTableMode::Write, NativeTableKey::Field, {}, instruction.tableCacheSlot()};
 	case OpCode::ADD: case OpCode::SUB: case OpCode::MUL: {
 		const auto observed = instruction.nativeNumericTypes();
 		NativeArithmeticHint hint;

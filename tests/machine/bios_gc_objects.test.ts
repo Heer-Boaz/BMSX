@@ -7,37 +7,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FRAME_CONTROL_BYTES } from '../../machine/ts/machine/cpu/call_state';
 import { closureRecordBytes } from '../../machine/ts/machine/cpu/closure';
-import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES, ThreadField, ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
 import { UPVALUE_HEAP_BYTES } from '../../machine/ts/machine/cpu/upvalue';
 import { ValueTag, valueInteger, valueNil, valueThread } from '../../machine/ts/machine/cpu/value';
-import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from '../helpers/firmware_heap_layout';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { deriveBlua32FixedStack } from '../../toolchain/ts/rompack/blua32_fixed_stack';
-import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
+import { firmwareProbeResult, grantFirmwareProbe, issueFirmwareProbe, linkFirmwareProbe } from '../helpers/ordinary_firmware_probe';
+import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
-import { linkManagedTestSystem } from '../helpers/managed_system';
 import { allocateThreadRecordReference, reserveThreadStorageReference } from '../helpers/thread_allocation_reference';
 
 const OBJECT_HEAD = 0x6c, OBJECT_COUNT = 0x70, SWEEP_LINK = 0x74;
 const OBJECTS = 'kernel/gc_objects';
-const entrySource = `collector_probe = function() end
-halt_until_irq`;
-
 function fixture(optLevel: 0 | 3) {
-	const linked = linkManagedTestSystem(entrySource, optLevel);
-	const { object } = linked;
-	const exported = object.sections.rodata.moduleExports.find(entry => entry.path === OBJECTS && entry.exportPathKey === 'sweep_objects');
-	assert.ok(exported);
-	const entry = linked.symbols.metadata.functionIds.indexOf(object.link.symbols.exportProtoIdBySlot[exported.slotName]);
-	assert.ok(entry >= 0);
-	const { valueSlots, frames } = deriveBlua32FixedStack(linked.layout, [entry]);
-	assert.ok(valueSlots <= CPU_FIXED_VALUE_COUNT && frames <= CPU_FIXED_FRAME_COUNT);
-	const rom = { romBytes: writeTestBlua32Rom(linked) };
-	const { cpu, memory } = createTestSystemCpu(rom), oracle = createTestSystemCpu(rom).cpu;
+	const linked = linkFirmwareProbe(optLevel, [], [{ path: OBJECTS, member: 'sweep_objects', arity: 7 }]);
+	const record = linked.image.functions.find(fn => fn.address === linked.vectors.entryFunctionAddress)!;
+	const prototype = { ...record, functionAddress: record.address, recordUpvalueCount: record.upvalues.length,
+		executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID };
+	const { cpu, memory } = createTestHeapServiceCpu(linked), oracle = createTestHeapServiceCpu(linked).cpu;
 	runGuestToHalt(cpu, 1_000_000);
 	runGuestToHalt(oracle, 1_000_000);
 	const management = nativeHeapReference(cpu).heapAllocator.managementOffset();
@@ -71,17 +62,14 @@ function fixture(optLevel: 0 | 3) {
 		for (const mem of [memory, oracle.memory]) mem.writeRamRecordWord(control + SWEEP_LINK, link);
 	}
 	function begin(allowance: number, growing = 0, compact = 0, hashFirst = 0) {
-		assert.ok(cpu.beginHeapService(linked.layout.functions[entry].address,
-			[control, arena, occupied, growing, compact, hashFirst, allowance]));
+		issueFirmwareProbe(cpu, [control, arena, occupied, growing, compact, hashFirst, allowance]);
 	}
 	function grant(cycles: number) {
-		assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
-		assert.ok(cpu.instructionBudgetRemaining < cycles, 'retired a BIOS instruction');
+		assert.ok(grantFirmwareProbe(cpu, cycles) > 0);
 	}
 	function finish() {
-		for (let i = 0; i < 1024 && cpu.heapServiceActive(); ++i) grant(512);
-		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		return cpu.heapServiceResult();
+		for (let i = 0; i < 1024 && !cpu.isHaltedUntilIrq(); ++i) grant(512);
+		return firmwareProbeResult(cpu);
 	}
 	function step(allowance: number, growing = 0, compact = false) {
 		begin(allowance, growing, +compact);
@@ -89,7 +77,7 @@ function fixture(optLevel: 0 | 3) {
 		compare();
 	}
 	compare();
-	return { cpu, oracle, memory, control, occupied, allocate, cell, color, setCursor, compare,
+	return { cpu, oracle, memory, prototype, control, occupied, allocate, cell, color, setCursor, compare,
 		begin, grant, finish, step };
 }
 
@@ -118,7 +106,7 @@ for (const optLevel of [0, 3] as const) {
 		assert.equal(memory.readRamRecordWord(control + OBJECT_COUNT), inventory, 'the removed count is local to the service');
 		assert.equal(memory.readRamRecordWord(occupied), charged);
 		assert.equal(nativeHeapReference(cpu).heapAllocator.allocationBytes(backing), backingBytes, 'the first backing is still allocated');
-		assert.ok(cpu.heapServiceActive());
+		assert.ok(!cpu.isHaltedUntilIrq());
 		const partial = captureCpuCheckpoint(cpu);
 		for (let i = 0; i < 4096 && memory.readRamRecordWord(occupied) === charged; ++i) grant(1);
 		assert.equal(memory.readRamRecordWord(occupied), charged - 3 * 5, 'TS retires array before hash');
@@ -164,7 +152,7 @@ for (const optLevel of [0, 3] as const) {
 	});
 
 	test(`BLua retires physical kinds and compacts inside one resumable quantum at O${optLevel}`, () => {
-		const { cpu, oracle, memory, control, occupied, allocate, cell, color, setCursor, compare,
+		const { cpu, oracle, memory, prototype, control, occupied, allocate, cell, color, setCursor, compare,
 			begin, grant, finish } = fixture(optLevel);
 		const deadThread = allocate(target => {
 			const address = allocateThreadRecordReference(target, 0);
@@ -174,12 +162,6 @@ for (const optLevel of [0, 3] as const) {
 		});
 		function closure(captures: number, latched: boolean, kind = ValueTag.Closure) {
 			return allocate(target => {
-				let existing = 0;
-				nativeHeapReference(target).gc.visitObjectRecords(null, (_, record) => {
-					if (target.memory.readRamRecordByte(record) === ValueTag.Closure) existing = record;
-				});
-				assert.ok(existing !== 0, 'firmware entry owns a real Closure prototype');
-				const prototype = target.captureClosureBinding(existing);
 				const address = allocateClosureRecordReference(target, captures, latched);
 				initializeClosure(target.memory, address, prototype, false, nativeHeapReference(target).gc.white(), captures, latched);
 				target.memory.writeRamRecordByte(address, kind);
@@ -233,7 +215,7 @@ for (const optLevel of [0, 3] as const) {
 			[deadCell, table, ordinary, opaque, fewerCaptures, deadThread].map(address => [address, inventory, published, 1]));
 		begin(allowance, growing, 1);
 		for (let i = 0; i < 8192 && memory.readRamRecordByte(fewerCaptures) !== 0; ++i) grant(1);
-		assert.ok(cpu.heapServiceActive());
+		assert.ok(!cpu.isHaltedUntilIrq());
 		assert.equal(memory.readRamRecordByte(fewerCaptures), 0);
 		assert.equal(nativeHeapReference(cpu).heapAllocator.issuedObjectStart(fewerCaptures - RAM_BASE - GC_OBJECT_PREFIX), true,
 			'the kind byte is cleared before the allocator releases its chunk');
@@ -316,9 +298,10 @@ for (const optLevel of [0, 3] as const) {
 			assert.equal(nativeHeapReference(cpu).gc.threadRecordAddress(dead), 0);
 			const fresh = allocateThreadRecordReference(cpu, 0);
 			assert.equal(fresh, dead, 'the allocator really reused the object address');
-			const view = cpu.bindThread(fresh);
+			// Select the firmware-authored context as a CONTEXT write does.
+			const view = cpu.bindThread(fresh, true);
 			assert.equal(view.frameDepth, 0);
-			assert.equal(view.currentFrame, null, 'no stale ordinary frame belongs to this Thread');
+			assert.ok(view.currentFrame === null, 'no stale ordinary frame belongs to this Thread');
 			assert.equal(view.stackRegisters.get(0), valueNil(), 'the new record supplies its own Value plane');
 			assert.equal(view.status, ThreadStatus.New);
 			return memory.ramData().slice(fresh - RAM_BASE, fresh - RAM_BASE + THREAD_HEAP_BYTES);

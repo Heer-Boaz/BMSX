@@ -82,7 +82,7 @@ chooses the cartridge. See
 | Area | Address | Use |
 |---|---|---|
 | I/O | `08000000H`–`0803FFFFH` | I/O registers |
-| BIOS | From `08040000H` to the end of the BIOS BSS | BIOS DATA and BSS |
+| BIOS | From `08040000H` to the end of the BIOS BSS | BIOS callback-pending word, DATA and BSS |
 
 The remaining RAM holds the cartridge's sections and the storage for BLua values. Part
 of VRAM is reserved for the BIOS screen and system texture. See

@@ -614,7 +614,8 @@ void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
 		registers.set(0, valueTable(full.address()));
 		block->sideExits[0].tableStore.standalone = 0;
 		auto& watches = memory.ramWriteWatches();
-		require(!watches.anyWatched(), "exercise the miss without any code watches");
+		require(!watches.anyWatched(header, oldHeader.size()) && !watches.anyWatched(backing, oldBacking.size()),
+			"neither the descriptor nor its hash storage has a code watch");
 		for (const bool history : {false, true}) {
 			if (history) watches.armHistoryWrites();
 			state.remainingCycles = 100;

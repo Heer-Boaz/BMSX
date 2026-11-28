@@ -40,8 +40,8 @@ struct CpuMachine {
 	ExecutionAddressSpace addresses;
 	CPU cpu;
 
-	CpuMachine(const test::Blua32TestImage& image, bool scalar = false)
-		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image))
+	CpuMachine(const test::Blua32TestImage& image, bool scalar = false, u32 bssBytes = 0)
+		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image, bssBytes))
 		, memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		test::seedManagedFixture(cpu, addresses);
@@ -80,11 +80,10 @@ void rawReadsRetainFullWords() {
 	for (u32 i = 0; i < fields.size(); ++i) writeInstruction(image.text, i + 1, static_cast<u8>(OpCode::MFC0), i, fields[i], 0);
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::ADD), 9, 1, 8);
 	writeInstruction(image.text, 8, static_cast<u8>(OpCode::JMP), 0, 63, 55, 255);
-	writeInstruction(image.text, 32, static_cast<u8>(OpCode::MTC0), 0, COP0_STATUS, 0);
 	writeInstruction(image.text, 48, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	writeInstruction(image.text, 49, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 10}, {.firstWord = 32, .wordCount = 1}, {.firstWord = 48, .wordCount = 2}};
-	image.exceptionFunctionIndex = 2;
+	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 10}, {.firstWord = 48, .wordCount = 2}};
+	image.exceptionFunctionIndex = 1;
 	for (u32 word : {0u, 0x80000000u, 0xffffffffu, 0xa5a55a5au}) {
 		CpuMachine native(image), scalar(image, true);
 		for (auto* m : {&native, &scalar}) {
@@ -108,16 +107,19 @@ void rawReadsRetainFullWords() {
 		requireParity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 2) == valueInteger(word + 1u), "compiled reads consume the live registerfile, not captured words");
 		for (auto* m : {&native, &scalar}) {
-			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
-			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress + 32u * INSTRUCTION_BYTES);
-			m->cpu.runUntilDepth(0, 1); frame.registers.set(0, valueInteger(73)); frame.registers.set(8, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
-			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+			auto state = m->cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_USER_MODE_CURRENT;
+			m->cpu.restoreRuntimeState(state);
+			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
+			frame.registers.set(0, valueInteger(73)); frame.registers.set(8, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
+			frame.writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
 			m->cpu.runUntilDepth(0, 18);
 		}
 		requireParity(native, scalar);
-		require(native.cpu.readFrameRegister(0, 0) == valueInteger(73) && native.cpu.readFrameRegister(0, 8) == valueInteger(1)
-			&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 9 && native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES,
-			"a hot valid MFC0's privilege exit publishes its pending K1 prefix, not the unexecuted destination");
+		const auto& issuer = *native.cpu.rootThread()->frameAtDepth(0);
+		require(issuer.registers.get(0) == valueInteger(73) && issuer.registers.get(8) == valueInteger(1)
+			&& static_cast<bmsx::i32>(issuer.readControl(bmsx::FrameField::Top)) == 9
+			&& native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE && native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES,
+			"user execution faults at MFC0 Status even in a warm System ROM block, before writing the destination");
 	}
 }
 
@@ -233,6 +235,34 @@ void statusWriteRechecksInterrupts() {
 		&& native.cpu.readEpcWord() == native.cpu.readFramePc(0), "the generated Status write cannot link across IRQ arbitration");
 }
 
+void releaseChecksResetInputBeforeSuccessor() {
+	test::Blua32TestImage image; image.text.resize(3 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MTC0), 0, COP0_STATUS, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 1, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
+	CpuMachine native(image), scalar(image, true);
+	for (auto* m : {&native, &scalar}) {
+		m->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
+		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 400);
+	}
+	for (bool resetRequested : {false, true}) {
+		for (auto* m : {&native, &scalar}) {
+			auto state = m->cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_INHIBIT_RESET;
+			m->cpu.restoreRuntimeState(state);
+			auto* frame = m->cpu.activeThread()->currentFrame;
+			frame->registers.set(1, valueInteger(73));
+			frame->writeControl(FrameField::Pc, m->rom.textAddress);
+			m->cpu.setSystemResetInput(resetRequested);
+		}
+		test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MTC0)] + BASE_CYCLES[static_cast<u8>(OpCode::K1)]);
+		requireParity(native, scalar);
+		require(native.cpu.captureRuntimeState().statusWord == 0u && native.cpu.readFrameRegister(0, 1) == valueInteger(resetRequested ? 73 : 1)
+			&& native.cpu.readFramePc(0) == native.rom.textAddress + (resetRequested ? 1u : 2u) * INSTRUCTION_BYTES,
+			"clearing Status reset inhibit yields before the successor only for an active board request");
+	}
+}
+
 test::Blua32TestImage faultLoopImage(OpCode op, bool wide) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MTC0), 0, COP0_STATUS, 0);
@@ -240,12 +270,12 @@ test::Blua32TestImage faultLoopImage(OpCode op, bool wide) {
 	if (wide) writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 1, 0);
 	writeInstruction(image.text, wide ? 3 : 2, static_cast<u8>(op), 12, 44, 0);
 	writeInstruction(image.text, wide ? 4 : 3, static_cast<u8>(OpCode::JMP), 0, 63, wide ? 61 : 62, 255);
-	writeInstruction(image.text, 16, static_cast<u8>(OpCode::GETGL), 0, 0, 0);
+	writeInstruction(image.text, 16, static_cast<u8>(OpCode::LOAD_MEM), 0, 63, static_cast<u8>(MemoryAccessKind::Word), 7u << 3);
 	writeInstruction(image.text, 17, static_cast<u8>(OpCode::MTC0), 0, COP0_STATUS, 0);
 	writeInstruction(image.text, 18, static_cast<u8>(OpCode::WIDE), 255, 255, 255);
 	writeInstruction(image.text, 19, static_cast<u8>(OpCode::RFE), 63, 63, 63, 255);
 	image.functions = {{.firstWord = 0, .wordCount = wide ? 5u : 4u, .maxStack = 16}, {.firstWord = 16, .wordCount = 4, .maxStack = 1}};
-	image.exceptionFunctionIndex = 1; image.globalNames = {"returnStatus"};
+	image.exceptionFunctionIndex = 1; image.constants = {static_cast<i32>(DYNAMIC_RAM_BASE)};
 	return image;
 }
 
@@ -255,12 +285,12 @@ void unknownFieldStillFaultsAfterAnEarlierGuard() {
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MFC0), 12, 44, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
 	image.functions[0].wordCount = 5;
-	CpuMachine native(image), scalar(image, true);
+	CpuMachine native(image, false, sizeof(u32)), scalar(image, true, sizeof(u32));
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
 		frame.registers.set(12, valueTable(bmsx::test::allocateTableReference(m->cpu).address()));
-		NativeGlobalBankReference::setGlobalByKey(m->cpu, *bmsx::test::StringPoolReference(m->cpu).find("returnStatus"), valueInteger(8)); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 900);
-		NativeGlobalBankReference::setGlobalByKey(m->cpu, *bmsx::test::StringPoolReference(m->cpu).find("returnStatus"), valueInteger(0));
+		m->memory.writeRamRecordWord(DYNAMIC_RAM_BASE, 8); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 900);
+		m->memory.writeRamRecordWord(DYNAMIC_RAM_BASE, 0);
 		require(m->cpu.runUntilDepth(0, 20) == RunResult::Halted, "a late unknown selector still hard-halts after the earlier guard succeeds");
 	}
 	requireParity(native, scalar);
@@ -271,11 +301,11 @@ void unknownFieldStillFaultsAfterAnEarlierGuard() {
 }
 
 void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoot) {
-	const auto image = faultLoopImage(op, wide); CpuMachine native(image), scalar(image, true);
+	const auto image = faultLoopImage(op, wide); CpuMachine native(image, false, sizeof(u32)), scalar(image, true, sizeof(u32));
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
 		frame.registers.set(12, valueTable(bmsx::test::allocateTableReference(m->cpu).address()));
-		NativeGlobalBankReference::setGlobalByKey(m->cpu, *bmsx::test::StringPoolReference(m->cpu).find("returnStatus"), valueInteger(0xa5a5a408u | CPU_STATUS_INHIBIT_RESET));
+		m->memory.writeRamRecordWord(DYNAMIC_RAM_BASE, 0xa5a5a408u | CPU_STATUS_INHIBIT_RESET);
 	}
 	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
 	requireParity(native, scalar);
@@ -301,20 +331,21 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 	requireParity(native, scalar);
 #endif
 	for (auto* m : {&native, &scalar}) {
-		if (returnIntoRoot) {
-			for (int step = 0; step < 8 && m->cpu.activeThread()->frameDepth() > 1; ++step) m->cpu.runUntilDepth(0, 1);
-			require(m->cpu.activeThread()->frameDepth() == 1, "the warmed handler must return before revisiting it from an ordinary frame");
+		const u32 vectorPc = m->rom.textAddress + 16u * INSTRUCTION_BYTES;
+		for (int step = 0; step < 8 && !(m->cpu.fixedInterruptActive() && m->cpu.readFramePc(0) == vectorPc); ++step)
 			m->cpu.runUntilDepth(0, 1);
-			m->cpu.writeEpcWord(m->rom.textAddress + 18u * INSTRUCTION_BYTES);
-		}
-		if (op == OpCode::MTC0) m->cpu.activeThread()->firstFrame->registers.set(12, valueInteger(-1));
-		NativeGlobalBankReference::setGlobalByKey(m->cpu, *bmsx::test::StringPoolReference(m->cpu).find("returnStatus"), valueInteger(0));
+		require(m->cpu.fixedInterruptActive() && m->cpu.readFramePc(0) == vectorPc, "reach the fixed vector before it samples the Status operand");
+		if (returnIntoRoot) m->cpu.writeEpcWord(m->rom.textAddress + 18u * INSTRUCTION_BYTES);
+		if (op == OpCode::MTC0) m->cpu.rootThread()->firstFrame->registers.set(12, valueInteger(-1));
+		m->memory.writeRamRecordWord(DYNAMIC_RAM_BASE, 0);
+		m->cpu.setSystemResetInput(true);
 		// Clearing reset inhibit hands control back before the vector's RFE.
 		// That hardware boundary is distinct from the later rejected opcode.
-		require(m->cpu.runUntilDepth(0, 20) == RunResult::Yielded && m->cpu.getFrameDepth() == 2
-			&& m->cpu.isExceptionFrame(1) && m->cpu.readFramePc(1) == m->rom.textAddress + 18u * INSTRUCTION_BYTES
+		require(m->cpu.runUntilDepth(0, 20) == RunResult::Yielded && m->cpu.fixedInterruptActive()
+			&& m->cpu.isExceptionFrame(0) && m->cpu.readFramePc(0) == m->rom.textAddress + 18u * INSTRUCTION_BYTES
 			&& m->cpu.captureRuntimeState().statusWord == 0u,
 			"clearing reset inhibit yields before the accepted vector's WIDE RFE");
+		m->cpu.setSystemResetInput(false);
 	}
 	requireParity(native, scalar);
 	for (auto* m : {&native, &scalar}) {
@@ -449,7 +480,7 @@ int main() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		rawNativeControlWrites();
 #endif
-		rawReadsRetainFullWords(); writesConvertWithoutChangingSources(); statusWriteRechecksInterrupts();
+		rawReadsRetainFullWords(); writesConvertWithoutChangingSources(); statusWriteRechecksInterrupts(); releaseChecksResetInputBeforeSuccessor();
 		unknownFieldStillFaultsAfterAnEarlierGuard();
 		for (const auto op : {OpCode::MFC0, OpCode::MTC0}) for (const bool wide : {false, true}) privilegeFaultsAndExceptionReturns(op, wide, false);
 		privilegeFaultsAndExceptionReturns(OpCode::MFC0, false, true);

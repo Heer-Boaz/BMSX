@@ -5,7 +5,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FrameField, FRAME_WINDOW_MASK } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
 import { valueBool, valueInteger, valueNil, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
@@ -15,7 +14,6 @@ import {
 	applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeCheckpointState, captureRuntimeSaveState, RuntimeRestoreOrigin,
 } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET,
@@ -24,9 +22,10 @@ import {
 } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
+import { blua32SourceRangeAtPc } from '../../../toolchain/ts/rompack/blua32_symbols';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
@@ -83,10 +82,12 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	t.after(() => rmSync(output, { recursive: true, force: true }));
 	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	const { images } = compileCartlibProgram(source, { optLevel: 3 });
-	const { systemImage, systemSymbols } = images;
-	const receiver = systemImage.functions[systemSymbols.metadata.functionIds.indexOf(
-		'module:kernel/heap_control_call/module/static:kernel__heap_control_call__receive',
-	)];
+	const { systemImage } = images;
+	const target = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/bios_create_table'
+		&& symbol.exportPathKey === 'construct');
+	assert.ok(target?.codeAddress !== undefined);
+	const receiver = systemImage.functions.find(fn => fn.codeAddress === target.codeAddress);
+	assert.ok(receiver);
 	let calls = 0, returns = 0;
 	for (let pc = receiver.codeAddress; pc < receiver.codeAddress + receiver.codeByteCount;) {
 		const op = decodeBlua32InstructionAtPc(systemImage.textBytes, systemImage.header.textAddress, pc);
@@ -107,30 +108,43 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	const commands: string[] = [], rows: string[] = [];
 	let result = RunResult.Yielded;
 	const cycles = 20_000;
-	for (let grant = 0; result !== RunResult.Halted && grant < 1_000; ++grant) {
+	// Lexing and compiling the 514-field literal include ordinary firmware
+	// calls for the compiler's own table writes.
+	for (let grant = 0; result !== RunResult.Halted && grant < 1_536; ++grant) {
 		result = scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
 		commands.push(`E ${cycles}`);
 		rows.push(`${result} ${cycles - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 	}
-	assert.equal(result, RunResult.Halted);
+	const epc = cpu.readEpcWord();
+	const { systemSymbols, cartSymbols, cartImage } = images;
+	const faultSource = epc >= CART_ROM_BASE ? blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, epc)
+		: blua32SourceRangeAtPc(systemSymbols, systemImage.header.textAddress, epc);
+	assert.equal(result, RunResult.Halted,
+		`cause=${cpu.readCauseWord()}, fault=${cpu.readLuaFaultReasonWord()}, EPC=${epc.toString(16)} ${JSON.stringify(faultSource)}`);
+	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const values = runtime.readCompletionValues();
 	assert.equal(values.length, 16);
 	assert.deepEqual(values.slice(3, -1), expected);
 	assert.equal(valueTag(values[0]), ValueTag.Table);
 	assert.equal(valueTag(values[15]), ValueTag.Table);
+	const binder = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/function_binding');
+	assert.ok(binder?.codeAddress !== undefined);
 	for (const [closure, bindCount] of [[values[1], 1], [values[2], 2]] as const) {
 		assert.equal(valueTag(closure), ValueTag.Closure);
 		const proto = memory.readRamRecordWord(valuePayload(closure) + CLOSURE_PROTOTYPE_ADDRESS);
 		const first = memory.readRamRecordWord(proto + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 		const end = first + memory.readRamRecordWord(proto + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		let bindings = 0;
+		let previous: ReturnType<typeof decodeBlua32InstructionAtPc> | undefined;
 		for (let pc = first; pc < end;) {
 			const instruction = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, pc);
-			if (instruction.op === OpCode.SVC) {
-				assert.equal(instruction.b, 2);
+			assert.notEqual(instruction.op, OpCode.SVC);
+			if (instruction.op === OpCode.JREG && instruction.c === RegisterJumpMode.Link
+				&& previous?.op === OpCode.KSMI && previous.sbx === binder.codeAddress) {
 				bindings += 1;
 			}
+			previous = instruction;
 			pc = instruction.pc + INSTRUCTION_BYTES;
 		}
 		assert.equal(bindings, bindCount);
@@ -172,19 +186,12 @@ return sum, add, raw, blua32.payload(false)
 		cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
 	const { cpu, memory, scheduler } = runtime.machine;
-	const binding = valueInteger(0x1000c); // Software token: kernel/heap_control_ids.bind_function.
-	let owner = 0, depth = 0;
-	cpu.setExecutionHook(() => {
-		if (!cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_SYSCALL
-			|| cpu.readFrameRegister(cpu.getFrameDepth() - 1, 0) !== binding) return false;
-		const stopped = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-		const frames = cpu.readThreadFrameDepth(stopped);
-		// The loader itself is in System ROM. Target the subsequent SVC
-		// emitted in RAM by the running compiler for the child closure.
-		if (cpu.readThreadFrameWord(stopped, frames - 1, FrameField.Function) < DYNAMIC_RAM_BASE) return false;
-		owner = stopped;
-		depth = frames;
-		return true;
+	const binder = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/function_binding');
+	assert.ok(binder?.codeAddress !== undefined);
+	cpu.setExecutionHook((_domain, pc) => {
+		// The loader itself is in System ROM. Target the subsequent raw
+		// call emitted in RAM by the running compiler for the child closure.
+		return pc === binder.codeAddress && cpu.activeThread.currentFrame!.functionAddress >= DYNAMIC_RAM_BASE;
 	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	let result = RunResult.Yielded;
 	for (let grant = 0; grant < 1000 && result === RunResult.Yielded; ++grant)
@@ -192,11 +199,13 @@ return sum, add, raw, blua32.payload(false)
 	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(result, RunResult.ExecutionStopped);
 
-	const vector = cpu.getFrameDepth() - 1, epc = cpu.readEpcWord();
-	const slot = valuePayload(cpu.readFrameRegister(vector, 1));
-	assert.equal(cpu.readFrameRegister(vector, 2), valueInteger(1));
-	const base = cpu.readThreadFrameWord(owner, depth - 1, FrameField.StackBase) & FRAME_WINDOW_MASK;
-	const prototype = valuePayload(cpu.bindThread(owner).stackRegisters.get(base + slot + 1));
+	assert.equal(cpu.fixedInterruptActive(), false);
+	const frame = cpu.activeThread.currentFrame!, owner = cpu.activeThread.address, depth = cpu.getFrameDepth();
+	const linkSlot = frame.registerStackBase, link = frame.registers.get(0);
+	const issue = decodeBlua32InstructionAtPc(memory.ramData(), RAM_BASE, valuePayload(link) - INSTRUCTION_BYTES);
+	assert.equal(issue.op, OpCode.JREG);
+	assert.equal(issue.c, RegisterJumpMode.Link);
+	const prototype = valuePayload(frame.registers.get(1));
 	assert.ok(prototype >= DYNAMIC_RAM_BASE);
 	const fields = [BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET,
 		BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET]
@@ -221,9 +230,10 @@ return sum, add, raw, blua32.payload(false)
 	for (let step = 0; step < 1024 && reads.length === 0; ++step)
 		assert.equal(grant(1), RunResult.Yielded);
 	assert.deepEqual(reads, fields.slice(0, 1));
-	assert.equal(cpu.fixedInterruptActive(), true);
-	assert.equal(cpu.readEpcWord(), epc, 'the stopped caller still owns the ordinary SVC successor');
-	assert.equal(cpu.bindThread(owner).stackRegisters.get(base + slot), binding, 'no closure is published after only the first read');
+	assert.equal(cpu.fixedInterruptActive(), false);
+	assert.equal(cpu.activeThread.address, owner);
+	assert.equal(cpu.getFrameDepth(), depth);
+	assert.equal(cpu.activeThread.stackRegisters.get(linkSlot), link, 'no closure is published after only the first read');
 	commands.push('P');
 	rows.push(`${cpu.getFrameDepth()} ${cpu.readFramePc(cpu.getFrameDepth() - 1)}`);
 	writeFileSync(tsState, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));

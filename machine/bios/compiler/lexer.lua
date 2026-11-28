@@ -351,12 +351,15 @@ function lexer.next(state)
 			state.token_literal = scan_number(state, line, column)
 			return
 		end
-		if following == ascii_dot and state.index + 2 <= state.length
-			and byte(state.source, state.index + 2) == ascii_dot then
+		if following == ascii_dot then
 			advance(state)
 			advance(state)
-			advance(state)
-			state.token_kind = token.ellipsis
+			if state.current_code == ascii_dot then
+				advance(state)
+				state.token_kind = token.ellipsis
+			else
+				state.token_kind = token.concat
+			end
 			return
 		end
 	end

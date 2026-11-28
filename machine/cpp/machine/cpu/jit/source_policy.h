@@ -5,7 +5,6 @@
 
 #include "machine/cpu/decoded_instruction.h"
 #include "spec/blua32/cop0.h"
-#include "spec/blua32/memory_access_kind.h"
 
 namespace bmsx {
 
@@ -14,9 +13,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 	switch (static_cast<OpCode>(op)) {
 		case OpCode::MOV:
 		case OpCode::GETT:
-		case OpCode::SETT:
 		case OpCode::GETI:
-		case OpCode::SETI:
 		case OpCode::SELF:
 		case OpCode::LEN:
 		case OpCode::MFC0:
@@ -67,7 +64,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::CALL:
 		case OpCode::RET:
 		case OpCode::GETFIELD:
-		case OpCode::SETFIELD:
 		case OpCode::LOAD_MEM:
 		case OpCode::LOAD_MEM_D:
 		case OpCode::STORE_MEM:
@@ -137,7 +133,6 @@ inline bool nativeSourceCanEmit(const DecodedInstruction& instruction) {
 
 	switch (static_cast<OpCode>(instruction.op)) {
 		case OpCode::MFC0: return instruction.b != COP0_EVENT_CYCLES;
-		case OpCode::LOAD_MEM: return instruction.c != static_cast<int>(MemoryAccessKind::ContextWord);
 		case OpCode::JMP: return instruction.a == 0;
 		case OpCode::MOV: return instruction.c <= static_cast<int>(ValueMoveKind::SetTopImmediate);
 		case OpCode::RET: return instruction.c == static_cast<int>(ReturnSource::Registers);

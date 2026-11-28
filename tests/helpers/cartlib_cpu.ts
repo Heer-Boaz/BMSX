@@ -212,6 +212,7 @@ export function compileCartlibProgram(
 		entrySource: cartEntrySource,
 		optLevel,
 		programDomain: 'cart',
+		biosFunctions: system.linked.biosImports.functions,
 		traceStatements,
 		preloadModules,
 	});

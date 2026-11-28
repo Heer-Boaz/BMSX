@@ -21,7 +21,7 @@ NativeCodeBindings::NativeCodeBindings(Memory& memory, StringPool& pool, CPU* cp
 	std::span<const NativeCodeSourcePage> sourcePages, bool historyWriteWatches)
 	: ramBytes(memory.ramByteCount()), ram(memory.ramData()), ramBusEnd(memory.ramBusEndAddress()),
 	  ramWriteGroups(memory.ramWriteWatches().groupData()),
-	  ramCodeWatchWords(memory.ramWriteWatches().codeWordMasks()),
+	  ramWatchWords(memory.ramWriteWatches().watchedWordMasks()),
 	  systemRom(&memory.systemRomStorage()),
 	  cartridgeRom(&memory.cartridgeController().cpuRomStorage()),
 	  strings(&pool), cpu(cpu), sourcePages(sourcePages), historyWriteWatches(historyWriteWatches) {

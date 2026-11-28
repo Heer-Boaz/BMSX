@@ -40,8 +40,6 @@ export function linkFirmwareProbe(
 		exceptionVectors: new Set([index]), interruptible: false,
 	});
 	assert.ok(valueSlots <= CPU_FIXED_VALUE_COUNT && frames <= CPU_FIXED_FRAME_COUNT);
-	bindBlua32CodeFunctions(linked.image);
-	linked.romBytes.set(linked.image.bytes, linked.image.address);
 	return linked;
 }
 

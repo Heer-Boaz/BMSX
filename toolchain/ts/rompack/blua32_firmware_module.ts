@@ -1,5 +1,6 @@
 import {
 	ValueMoveKind,
+	RegisterJumpMode,
 	ReturnSource,
 	EXT_A_BITS,
 	EXT_B_BITS,
@@ -33,6 +34,7 @@ import {
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
+import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CPU_INTERRUPT_STATE_WINDOW } from '../../../machine/ts/spec/blua32/cop0';
 import { CPU_INTERRUPT_STATE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -78,6 +80,8 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\tmove_float_bits = ${ValueMoveKind.FloatBits},`,
 	`\tmove_float_from_bits = ${ValueMoveKind.FloatFromBits},`,
 	`\tmove_payload = ${ValueMoveKind.Payload},`,
+	`\tmove_add_base = ${ValueMoveKind.AddBase},`,
+	`\tmove_set_top_immediate = ${ValueMoveKind.SetTopImmediate},`,
 	`\top_knil = ${OpCode.KNIL},`,
 	`\top_kfalse = ${OpCode.KFALSE},`,
 	`\top_ktrue = ${OpCode.KTRUE},`,
@@ -86,7 +90,8 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_itern = ${OpCode.ITERN},`,
 	`\top_ksmi = ${OpCode.KSMI},`,
 	`\top_gett = ${OpCode.GETT},`,
-	`\top_sett = ${OpCode.SETT},`,
+	`\top_load_mem = ${OpCode.LOAD_MEM},`,
+	`\tmemory_word = ${MemoryAccessKind.Word},`,
 	`\top_add = ${OpCode.ADD},`,
 	`\top_sub = ${OpCode.SUB},`,
 	`\top_mul = ${OpCode.MUL},`,
@@ -103,6 +108,8 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_jmp = ${OpCode.JMP},`,
 	`\top_jmpif = ${OpCode.JMPIF},`,
 	`\top_jmpifnot = ${OpCode.JMPIFNOT},`,
+	`\top_jreg = ${OpCode.JREG},`,
+	`\tregister_jump_link = ${RegisterJumpMode.Link},`,
 	`\top_call = ${OpCode.CALL},`,
 	`\top_argc = ${OpCode.ARGC},`,
 	`\top_svc = ${OpCode.SVC},`,
@@ -113,7 +120,6 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_ret = ${OpCode.RET},`,
 	`\treturn_extra_arguments = ${ReturnSource.ExtraArguments},`,
 	`\top_geti = ${OpCode.GETI},`,
-	`\top_seti = ${OpCode.SETI},`,
 	'}',
 	'',
 ].join('\n');

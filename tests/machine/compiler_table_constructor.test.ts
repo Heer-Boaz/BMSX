@@ -1,29 +1,51 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
-import { INSTRUCTION_BYTES, MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, MIN_SIGNED_BX, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { INSTRUCTION_BYTES, MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, MIN_SIGNED_BX, RegisterJumpMode, ValueMoveKind, signExtend } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { compileLuaChunkToProgram, type CompiledProgram } from '../../toolchain/ts/lua/compiler';
-import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import type { Instruction, OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { allocateFrameSlots } from '../../toolchain/ts/lua/compiler/optimizer/frame_slots';
 import { computeMaxRegister, isPureInstruction } from '../../toolchain/ts/lua/compiler/optimizer/instructions';
 import { collectInstructionDefs, collectInstructionUses } from '../../toolchain/ts/lua/compiler/optimizer/liveness';
-import { encodeWideIntegerLoad } from '../../toolchain/ts/lua/compiler/wide_integer';
+import { encodeWideIntegerLoad, MAX_ABX_REGISTER_A } from '../../toolchain/ts/lua/compiler/wide_integer';
 import { decodeBlua32InstructionAtPc, type DecodedInstruction } from '../../toolchain/ts/rompack/blua32_instruction_decode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { compileLuaSource, parseLuaChunk } from '../helpers/cpu_test_harness';
+import type { LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import { linkTestCartBlua32, writeTestBlua32Rom } from '../helpers/blua32';
+import { cartridgeSlots } from '../helpers/cartridge';
+import { parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { linkManagedTestSystem } from '../helpers/managed_system';
 
-function body(compiled: CompiledProgram, functionName?: string): DecodedInstruction[] {
-	const index = functionName === undefined ? compiled.entryProtoIndex
-		: compiled.metadata.protoIds.findIndex(id => id.endsWith(`:${functionName}`));
+const system = linkManagedTestSystem('return {}', 3);
+const imports = system.biosImports;
+const constructor = imports.functions.find(entry => entry.path === 'kernel/bios_create_table' && entry.exportPathKey === 'construct');
+assert.ok(constructor?.codeAddress !== undefined && constructor.softwareWidth !== undefined);
+const constructorPc = constructor.codeAddress;
+const constructorWidth = constructor.softwareWidth;
+const assignment = imports.functions.find(entry => entry.path === 'kernel/bios_table_store' && entry.exportPathKey === 'assign');
+assert.ok(assignment?.codeAddress !== undefined && assignment.softwareWidth !== undefined);
+const assignmentPc = assignment.codeAddress;
+const assignmentWidth = assignment.softwareWidth;
+
+type LinkedCode = Pick<LinkedBlua32Image, 'layout' | 'symbols'>;
+
+function compileConstructorCart(entrySource: string, path: string, optLevel: OptimizationLevel = 0): LinkedCode {
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource, path), [],
+		{ entrySource, programDomain: 'cart', optLevel, biosFunctions: imports.functions });
+	const { cartImage, cartSymbols } = linkTestCartBlua32(imports, compiled);
+	return { layout: cartImage, symbols: cartSymbols };
+}
+
+function body({ layout, symbols }: LinkedCode, functionName?: string): DecodedInstruction[] {
+	const index = functionName === undefined ? symbols.metadata.functionDisplayNames.indexOf('entry')
+		: symbols.metadata.functionIds.findIndex(id => id.endsWith(`:${functionName}`));
 	assert.ok(index >= 0, functionName);
-	const { code, protos } = compiled.program;
-	const { entryPC, codeLen, maxStack } = protos[index];
+	const { codeAddress, codeByteCount, maxStack } = layout.functions[index];
 	const result: DecodedInstruction[] = [];
-	for (let pc = entryPC; pc < entryPC + codeLen;) {
-		const decoded = decodeBlua32InstructionAtPc(code, 0, pc);
+	for (let pc = codeAddress; pc < codeAddress + codeByteCount;) {
+		const decoded = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc);
 		if (decoded.op === OpCode.CALL && decoded.b !== 0) assert.ok(decoded.a + decoded.b <= maxStack);
 		result.push(decoded);
 		pc = decoded.pc + INSTRUCTION_BYTES;
@@ -40,22 +62,50 @@ function integer(instruction: DecodedInstruction): number {
 	}
 }
 
-function tableCall(instructions: readonly DecodedInstruction[]): number {
-	return instructions.findIndex((instruction, index) => instruction.op === OpCode.SVC && instruction.b === 3
-		&& instructions[index - 1].op === OpCode.K0 && instructions[index - 1].a === instruction.a);
+function callsTo(image: LinkedCode, instructions: readonly DecodedInstruction[], codeAddress: number): number[] {
+	const sites: number[] = [];
+	for (const [index, instruction] of instructions.entries()) {
+		if (instruction.op !== OpCode.JREG || instruction.c !== RegisterJumpMode.Link) continue;
+		const target = instructions[index - 1];
+		if (target.op !== OpCode.LOADK || target.a !== instruction.a) continue;
+		const literal = image.layout.constants[target.bx];
+		if (typeof literal === 'object' && literal !== null && literal.kind === 'integer' && literal.word === codeAddress) {
+			sites.push(index);
+		}
+	}
+	return sites;
 }
 
-function tableCapacities(instructions: readonly DecodedInstruction[], site: number): number[] {
+function tableWindow(instructions: readonly DecodedInstruction[], site: number) {
+	assert.notEqual(site, undefined, 'the jump targets a linked BIOS entry');
 	const call = instructions[site];
-	assert.equal(call.op, OpCode.SVC);
-	assert.equal(call.b, 3);
-	assert.equal(call.c, 0);
-	const binding = instructions[site - 1];
-	assert.equal(binding.op, OpCode.K0);
-	assert.equal(binding.a, call.a);
-	const args = instructions.slice(site - 3, site - 1);
-	assert.deepEqual(args.map(arg => arg.a), [call.a + 1, call.a + 2]);
+	assert.deepEqual([call.op, call.a, call.b, call.c], [OpCode.JREG, 0, 0, RegisterJumpMode.Link]);
+	assert.ok(instructions.every(instruction => instruction.op !== OpCode.SVC));
+	const preceding = instructions[site - 2];
+	const rebased = preceding.op === OpCode.MOV && preceding.c === ValueMoveKind.AddBase;
+	return {
+		base: rebased ? signExtend(preceding.b, preceding.rkBitsB) : 0,
+		end: site - (rebased ? 2 : 1),
+	};
+}
+
+function tableCapacities(instructions: readonly DecodedInstruction[], { base, end }: ReturnType<typeof tableWindow>): number[] {
+	const args = instructions.slice(end - 2, end);
+	assert.deepEqual(args.map(arg => arg.a), [base + 1, base + 2]);
 	return args.map(integer);
+}
+
+function fieldAssignments(image: LinkedCode, code: readonly DecodedInstruction[], tableRegister: number) {
+	assert.ok(code.every(({ op }) => op !== OpCode.SETT && op !== OpCode.SETI && op !== OpCode.SETFIELD));
+	return callsTo(image, code, assignmentPc).map(site => {
+		const { base, end } = tableWindow(code, site);
+		const [receiver, key, value, extra] = code.slice(end - 4, end);
+		assert.deepEqual([receiver.a, key.a, value.a, extra.a], [base + 1, base + 2, base + 3, base + 4]);
+		assert.deepEqual([receiver.op, receiver.b], [OpCode.MOV, tableRegister], 'each field updates the constructed receiver');
+		assert.equal(key.op, OpCode.LOADK);
+		assert.equal(value.op, OpCode.MOV);
+		return { pc: code[site].pc, key: image.layout.constants[key.bx], valueRegister: value.b };
+	});
 }
 
 const source = `
@@ -82,54 +132,56 @@ return empty, hinted, prepared, effects, virtual
 `;
 
 for (const opt of [0, 2, 3] as const) {
-	test(`the constructor uses the original SVC window and preserves table sizing at O${opt}`, () => {
-		const compiled = compileLuaSource(source, 'bioscall-shapes.lua', opt);
-		const empty = body(compiled, 'empty');
-		assert.deepEqual(empty.slice(0, 5).map(instruction => instruction.op), [OpCode.K0, OpCode.K0, OpCode.K0, OpCode.SVC, OpCode.RET]);
-		assert.deepEqual(tableCapacities(empty, 3), [0, 0]);
-		assert.equal(empty[3].a, empty[4].a, 'a free suffix needs no result move');
-		const hinted = body(compiled, 'hinted');
-		assert.deepEqual(tableCapacities(hinted, tableCall(hinted)),
-			opt === 3 ? [1, 1] : [0, 0]);
-		const virtual = body(compiled, 'virtual');
-		assert.equal((tableCall(virtual) >= 0), opt !== 3);
+	test(`ordinary BIOS construction preserves sizing and RHS sequencing at O${opt}`, () => {
+		const image = compileConstructorCart(source, 'constructor-shapes.lua', opt);
+		const empty = body(image, 'empty');
+		const [emptySite] = callsTo(image, empty, constructorPc);
+		const emptyWindow = tableWindow(empty, emptySite);
+		assert.deepEqual(tableCapacities(empty, emptyWindow), [0, 0]);
+		const firstReturn = empty.findIndex(instruction => instruction.op === OpCode.RET);
+		assert.equal(empty[firstReturn].a, emptyWindow.base, 'a free suffix needs no result move');
+		assert.ok(empty.slice(emptySite + 1, firstReturn).every(instruction =>
+			instruction.op === OpCode.MOV && instruction.c === ValueMoveKind.SetTopImmediate));
+		const hinted = body(image, 'hinted');
+		assert.deepEqual(tableCapacities(hinted, tableWindow(hinted, callsTo(image, hinted, constructorPc)[0])), opt === 3 ? [1, 1] : [0, 0]);
+		const virtual = body(image, 'virtual');
+		assert.equal(callsTo(image, virtual, constructorPc).length, opt === 3 ? 0 : 1);
 		if (opt === 3) {
 			assert.deepEqual(virtual.map(instruction => instruction.op), [OpCode.ADD, OpCode.RET]);
 			assert.deepEqual([virtual[0].b, virtual[0].c], [0, 1]);
 		}
-	});
 
-	test(`constructor preparation never reorders RHS effects or clobbers live operands at O${opt}`, () => {
-		const compiled = compileLuaSource(source, 'bioscall-order.lua', opt);
-		const record = body(compiled, 'prepared');
-		const site = tableCall(record);
-		assert.deepEqual(tableCapacities(record, site), [0, 2]);
+		const record = body(image, 'prepared');
+		const [site] = callsTo(image, record, constructorPc);
+		const window = tableWindow(record, site);
+		assert.deepEqual(tableCapacities(record, window), [0, 2]);
 		const reads = record.filter(instruction => instruction.op === OpCode.GETFIELD);
-		const stores = record.filter(instruction => instruction.op === OpCode.SETFIELD);
+		const stores = fieldAssignments(image, record, window.base);
 		assert.equal(reads.length, 2);
-		assert.equal(stores.length, 2);
-		assert.deepEqual(reads.map(instruction => instruction.a), stores.map(instruction => instruction.c));
+		assert.deepEqual(stores.map(store => store.key), ['left', 'right']);
+		assert.deepEqual(reads.map(instruction => instruction.a), stores.map(store => store.valueRegister));
 		assert.equal(reads.every(instruction => instruction.pc < record[site].pc), opt === 3);
-		assert.ok(stores.every(instruction => instruction.a === record[site].a));
 		if (opt === 3) {
-			const { a } = record[site];
-			assert.ok(reads.every(instruction => instruction.a < a), 'both prepared RHS roots remain live');
+			assert.ok(reads.every(instruction => instruction.a < window.base), 'both prepared RHS roots remain live');
 		}
-		const effects = body(compiled, 'effects');
-		const allocation = tableCall(effects);
-		const calls = effects.filter((instruction, index) => index !== allocation && instruction.op === OpCode.CALL);
-		const writes = effects.filter(instruction => instruction.op === OpCode.SETFIELD);
+		const effects = body(image, 'effects');
+		const [allocation] = callsTo(image, effects, constructorPc);
+		const effectWindow = tableWindow(effects, allocation);
+		assert.deepEqual(tableCapacities(effects, effectWindow), [0, 2]);
+		const calls = effects.filter(instruction => instruction.op === OpCode.CALL && instruction.c === 2);
+		const writes = fieldAssignments(image, effects, effectWindow.base);
 		assert.equal(calls.length, 2);
-		assert.equal(writes.length, 2);
+		assert.deepEqual(writes.map(store => store.key), ['left', 'right']);
+		assert.deepEqual(calls.map(instruction => instruction.a), writes.map(store => store.valueRegister));
 		assert.ok(effects[allocation].pc < calls[0].pc && calls[0].pc < writes[0].pc
 			&& writes[0].pc < calls[1].pc && calls[1].pc < writes[1].pc);
 	});
 }
 
-test('only a constructor recognized by the compiler is removable; its SVC keeps the explicit liveness window', () => {
-	const instruction: Instruction = { op: OpCode.SVC, format: 'ABC', a: 9, b: 3, c: 0, rkMask: 0, target: null, tableConstructor: true };
+test('marked constructor IR is removable unlike ordinary calls, and preserves its argument prefix', () => {
+	const instruction: Instruction = { op: OpCode.CALL, format: 'ABC', a: 9, b: 3, c: 2, rkMask: 0, target: null, tableConstructor: true };
 	assert.deepEqual(collectInstructionUses(instruction, 15, () => []), [9, 10, 11]);
-	assert.deepEqual(collectInstructionDefs(instruction, 15), [9, 10, 11]);
+	assert.deepEqual(collectInstructionDefs(instruction, 15), [9, 10, 11, 12, 13, 14, 15]);
 	assert.equal(computeMaxRegister([instruction]), 11);
 	assert.equal(isPureInstruction(instruction), true);
 	assert.equal(isPureInstruction({ ...instruction, tableConstructor: undefined }), false);
@@ -143,52 +195,40 @@ test('only a constructor recognized by the compiler is removable; its SVC keeps 
 	assert.ok(allocated.maxStack < 16, 'unrelated registers can still move');
 });
 
-test('step through the software vector keeps an effect even when its result is discarded', () => {
-	const entrySource = `
-local function collect()
-	local ignored = blua32.svc_value(65553)
-	local finished = blua32.svc_value(65553)
-	return finished
-end
-return collect`;
-	for (const optLevel of [0, 3] as const) {
-		const lowered = body(compileLuaChunkToProgram(parseLuaChunk(entrySource), [],
-			{ entrySource, programDomain: 'system', optLevel }), 'collect');
-		assert.equal(tableCall(lowered), -1);
-		assert.deepEqual(lowered.filter(instruction => instruction.op === OpCode.SVC).map(op => op.b), [1, 1]);
-		assert.equal(lowered.some(instruction => instruction.op === OpCode.CALL), false);
+test('the linked System constructor is reached by a direct JAL', () => {
+	const instructions = body(system);
+	const jump = instructions.find(instruction => instruction.op === OpCode.JAL);
+	assert.ok(jump);
+	assert.equal(jump.pc + (jump.sbx + 1) * INSTRUCTION_BYTES, constructorPc);
+	assert.ok(instructions.every(instruction => instruction.op !== OpCode.CALL && instruction.op !== OpCode.SVC));
+});
+
+test('an unlinked constructor is a compiler diagnostic instead of a supervisor fallback', () => {
+	const entrySource = 'return {}';
+	for (const programDomain of ['system', 'cart'] as const) {
+		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, programDomain }),
+			/Table construction requires a linked BIOS software entry\./);
 	}
 });
 
-test('a zero SVC result can differ from its nonzero operation operand', () => {
-	const entrySource = `
-local function bind(address)
-	if blua32.svc_value(65542, address) ~= 0 then
-		return 17
-	end
-	return 29
-end
-return bind`;
-	for (const optLevel of [0, 3] as const) {
-		const lowered = body(compileLuaChunkToProgram(parseLuaChunk(entrySource), [],
-			{ entrySource, programDomain: 'system', optLevel }), 'bind');
-		const issue = lowered.findIndex(instruction => instruction.op === OpCode.SVC);
-		assert.ok(issue >= 0);
-		assert.equal(lowered[issue].b, 2);
-		assert.ok(lowered.slice(issue + 1).some(instruction => instruction.op === OpCode.EQ));
+test('assignment without a linked guest routine cannot emit a native table opcode', () => {
+	for (const store of ['target.field = 1', 'target[2] = 1', 'target[key] = 1']) {
+		const entrySource = 'local target, key = ...\n' + store;
+		for (const programDomain of ['system', 'cart'] as const) {
+			assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, programDomain }),
+				/Table assignment requires a linked BIOS software entry\./);
+		}
 	}
 });
 
-test('slot compaction keeps the complete saved SVC argument window', () => {
-	const svc: Instruction = { op: OpCode.SVC, format: 'ABC', a: 9, b: 7, c: 0, rkMask: 0, target: null };
-	const setup = Array.from({ length: svc.b }, (_, index) =>
-		({ ...svc, op: OpCode.K1, a: svc.a + index, b: 0 }));
-	const use = { ...svc, op: OpCode.MOV, a: 17, b: svc.a, c: ValueMoveKind.Copy };
-	const allocated = allocateFrameSlots([...setup, svc, use], 18, 0, () => []);
-	assert.ok(allocated);
-	assert.deepEqual([...allocated.slots.slice(9, 16)], [9, 10, 11, 12, 13, 14, 15]);
-	assert.equal(allocated.instructions[7].a, 9);
-	assert.ok(allocated.maxStack < 18);
+test('a managed export named assign does not provide the physical table-store ABI', () => {
+	const entrySource = 'local target = ...; target.field = 1';
+	for (const optLevel of [0, 3] as const) {
+		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(entrySource), [], {
+			entrySource, programDomain: 'system', optLevel,
+			linkedStaticExports: [{ path: 'kernel/bios_table_store', exportPathKey: 'assign' }],
+		}), /Table assignment requires a linked BIOS software entry\./);
+	}
 });
 
 test('static fixed modules may not construct a managed Table', () => {
@@ -201,58 +241,87 @@ test('static fixed modules may not construct a managed Table', () => {
 });
 
 test('literal capacities travel as tagged Integer values rather than instruction fields', () => {
-	const explicit = compileLuaSource(`return {${'0,'.repeat(513)}}`);
+	const explicit = compileConstructorCart(`return {${'0,'.repeat(513)}}`, 'constructor-capacity.lua');
 	const code = body(explicit);
-	assert.deepEqual(tableCapacities(code, tableCall(code)), [513, 0]);
-	assert.throws(() => compileLuaSource(`return {${'0,'.repeat(MAX_EXT_REGISTER_BC + 1)}}`),
+	assert.deepEqual(tableCapacities(code, tableWindow(code, callsTo(explicit, code, constructorPc)[0])), [513, 0]);
+	assert.throws(() => compileConstructorCart(`return {${'0,'.repeat(MAX_EXT_REGISTER_BC + 1)}}`, 'constructor-overflow.lua'),
 		/constructor capacity exceeds 32767 slots/);
 });
 
 test('inlining rebases the complete constructor window without changing its width', () => {
-	const compiled = compileLuaSource(`
+	const image = compileConstructorCart(`
 local function make(v) return {v} end
 local kept = 17
 local t = make(kept)
 return kept, t
-`, 'inline-bioscall.lua', 3);
-	const instructions = body(compiled);
-	const site = tableCall(instructions);
-	assert.ok(site >= 0, 'the allocating callee was inlined into the entry body');
-	assert.equal(instructions.filter(instruction => instruction.op === OpCode.CALL).length, 0);
-	assert.deepEqual(tableCapacities(instructions, site), [1, 0]);
+`, 'constructor-inline.lua', 3);
+	const instructions = body(image);
+	const [site] = callsTo(image, instructions, constructorPc);
+	const window = tableWindow(instructions, site);
+	const [store] = callsTo(image, instructions, assignmentPc);
+	assert.ok(store > site);
+	assert.ok(instructions.every((instruction, i) => instruction.op !== OpCode.CALL
+		|| (i > store && instruction.b === 4 && instruction.c === 1)), 'only the optional metamethod call can remain');
+	assert.ok(window.base > 0, 'the inlined constructor preserves the outer register prefix');
+	assert.deepEqual(tableCapacities(instructions, window), [1, 0]);
 });
 
-test('a constructor above 4100 locals keeps the token and hints in its existing high register window', () => {
-	const locals = Array.from({ length: 4100 }, (_, index) => `v${index}`).join(',');
+const wideLocals = Array.from({ length: 4100 }, (_, index) => `v${index}`).join(',');
+
+test('a constructor above 4100 locals uses the linked construction and assignment widths', () => {
 	for (const opt of [0, 2, 3] as const) {
-		const compiled = compileLuaSource(`local ${locals}\nreturn {0,1,0,1,0; x=1,y=0,z=1}`, 'high-table.lua', opt);
-		const proto = compiled.program.protos[compiled.entryProtoIndex];
-		const instructions = body(compiled);
-		const site = tableCall(instructions);
-		assert.ok(site >= 0);
-		const call = instructions[site], token = instructions[site - 1];
-		assert.deepEqual([call.a, call.b, call.c], [4100, 3, 0]);
-		assert.equal(proto.maxStack, call.a + 3, 'Integer materialization uses no extra slot');
-		assert.equal(token.op, OpCode.K0);
-		assert.equal(token.a, call.a);
+		const image = compileConstructorCart(`local ${wideLocals}\nreturn {0,1,0,1,0; x=1,y=0,z=1}`, 'high-table.lua', opt);
+		const { maxStack } = image.layout.functions[image.symbols.metadata.functionDisplayNames.indexOf('entry')];
+		const instructions = body(image);
+		const { base, end } = tableWindow(instructions, callsTo(image, instructions, constructorPc)[0]);
+		assert.equal(base, 4100);
+		const writes = callsTo(image, instructions, assignmentPc);
+		assert.equal(writes.length, 8);
+		assert.equal(maxStack, Math.max(base + constructorWidth,
+			...writes.map(site => tableWindow(instructions, site).base + assignmentWidth)));
+		const initialized = instructions.findLastIndex((instruction, i) => i < end && instruction.op === OpCode.KNIL) + 1;
+		assert.deepEqual(new Set(instructions.slice(initialized, end).map(instruction => instruction.a)), new Set([base + 1, base + 2]));
 	}
+});
+
+test('an assignment above the ABx register limit forwards its original tagged key and value', () => {
+	const image = linkManagedTestSystem(`
+local set_meta<const> = require('kernel/set_metatable')
+local selected = {}
+local result = 0
+local receiver = set_meta(selected, {__newindex = function(target, key, value)
+	if target == selected and key == 2 and blua32.tag(key) == ${ValueTag.Float} then
+		result = value
+	end
+end})
+local key, value = 2.0, 57
+local ${wideLocals}
+local high_receiver = receiver
+high_receiver[key] = value
+return result
+`, 0);
+	const instructions = body(image);
+	assert.ok(instructions.some(row => row.op === OpCode.EQ && row.b > MAX_ABX_REGISTER_A && row.c > MAX_ABX_REGISTER_A),
+		'the actual high-lane method selection cannot use JMPIFNOT');
+	const runtime = new Runtime({
+		systemRomBytes: writeTestBlua32Rom(image), cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+	}, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
+	runtime.boot();
+	runGuestToHalt(runtime.machine.cpu, 4_194_304);
+	assert.deepEqual(runtime.readCompletionValues(), [valueInteger(57)]);
 });
 
 test('the high Integer encoding uses the top ABC register and remains one skip target', () => {
 	const register = MAX_EXT_REGISTER_A;
-	const value = MIN_SIGNED_BX;
-	const encoding = encodeWideIntegerLoad(register, value, true);
-	for (const skip of [false, true]) {
-		const text = new Uint8Array(encoding.byteLength + 3 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.K0, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.EQ, skip ? 0 : 1, 0, 0);
-		text.set(encoding, 2 * INSTRUCTION_BYTES);
-		writeInstruction(text, text.byteLength / INSTRUCTION_BYTES - 1, OpCode.HALT, 0, 0, 0);
-		const image = linkRawTestSystemBlua32({ text, functions: [{
-			firstWord: 0, wordCount: text.byteLength / INSTRUCTION_BYTES, maxStack: register + 1,
-		}] });
-		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-		assert.equal(cpu.runUntilDepth(0, 1024), RunResult.Halted);
-		assert.equal(cpu.readFrameRegister(0, register), skip ? valueNil() : valueInteger(value));
+	const encoding = encodeWideIntegerLoad(register, MIN_SIGNED_BX, true);
+	const enter = decodeBlua32InstructionAtPc(encoding, 0, 0);
+	const bypass = decodeBlua32InstructionAtPc(encoding, 0, INSTRUCTION_BYTES);
+	assert.deepEqual([enter.op, bypass.op], [OpCode.JMP, OpCode.JMP]);
+	assert.equal(enter.pc + (enter.sbx + 1) * INSTRUCTION_BYTES, 2 * INSTRUCTION_BYTES);
+	assert.equal(bypass.pc + (bypass.sbx + 1) * INSTRUCTION_BYTES, encoding.byteLength);
+	for (let pc = 2 * INSTRUCTION_BYTES; pc < encoding.byteLength;) {
+		const instruction = decodeBlua32InstructionAtPc(encoding, 0, pc);
+		assert.equal(instruction.a, register);
+		pc = instruction.pc + INSTRUCTION_BYTES;
 	}
 });

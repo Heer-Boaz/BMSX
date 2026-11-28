@@ -18,18 +18,9 @@ local band_capacity<const> = 1024 -- T:97 H:46
 local next_end<const> = -1 -- T:17 C:17,590
 local full<const> = -1 -- T:612,614,809 C:573,638
 
-struct existing_hash_table
-	before_hash_storage: u32[3] -- T:35-36 H:26-28
-	hash_storage: addr -- T:36,138,806 H:27,55
-	array: u32 -- T:36 H:27
-	hash: u32 -- T:36,134,805 C:370 H:27,58
-	length: u32 -- T:36 H:27
-	free: i32 -- T:36,136,615 C:639-640 H:27,60
-end
-
 local insert_hash_without_growth<const> = function(control, record, kt, kw, vt, vw, replace_color_byte) -- T:602-636,805-809 C:369-373,636-645
-	local header<const>: *existing_hash_table = ram_base + (record & ram_word_mask) -- T:121,136,138 C:370 H:240-241
-	local hash<const> = header.hash -- T:761-762,805 C:309,369-370 H:58; the rooted Table's layout did not change in collection
+	local header<const>: *table_creation_header = ram_base + (record & ram_word_mask) -- T:121,136,138 C:370 H:240-241
+	local hash<const> = header.hash_capacity -- T:761-762,805 C:309,369-370 H:58; the rooted Table's layout did not change in collection
 	if hash == 0 then return full end -- T:805 C:369; unlike an existing home, zero buckets have no candidate
 	local words<const> = ram_base + (header.hash_storage & ram_word_mask) -- T:138,806 C:370 H:55,247
 	local tag_base<const> = words + 8 * hash -- T:806 H:267,280

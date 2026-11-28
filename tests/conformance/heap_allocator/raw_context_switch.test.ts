@@ -13,7 +13,7 @@ import { valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { COP0_CAUSE, COP0_CONTEXT, COP0_CURRENT, COP0_EPC, COP0_STATUS, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_IRQ, CPU_CAUSE_NMI, CPU_STATUS_USER_MODE_CURRENT } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_CAUSE, COP0_CONTEXT, COP0_CURRENT, COP0_EPC, COP0_RAM_END, COP0_STATUS, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_IRQ, CPU_CAUSE_NMI, CPU_STATUS_USER_MODE_CURRENT } from '../../../machine/ts/spec/blua32/cop0';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_FUNCTION_CODE, BLUA32_FUNCTION_FLAGS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
@@ -118,6 +118,7 @@ function assemble(user: boolean) {
 			load(3, CPU_STATUS_USER_MODE_CURRENT);
 			instructions.push([OpCode.MTC0, 3, COP0_STATUS, 0]);
 			instructions.push([OpCode.MFC0, 4, COP0_CURRENT, 0]);
+			instructions.push([OpCode.MFC0, 6, COP0_RAM_END, 0]);
 			load(0, contexts[0]);
 			instructions.push([OpCode.MTC0, 0, COP0_CURRENT, 0]);
 			load(5, dataWord);
@@ -268,6 +269,8 @@ for (const user of [false, true]) test(user ? 'User mode reads CURRENT and CPU d
 			grant(rt); // MFC0 CURRENT is readable without changing the selected bank.
 			assert.equal(cpu.isUserMode(), true);
 			assert.equal(cpu.readFrameRegister(1, 4), valueInteger(b));
+			grant(rt);
+			assert.equal(cpu.readFrameRegister(1, 6), valueInteger(memory.ramBusEnd()));
 			grant(rt); // load the requested A address
 			const writePc = cpu.readFramePc(1);
 			grant(rt); // denied MTC0; RFE must still resume B in user mode.

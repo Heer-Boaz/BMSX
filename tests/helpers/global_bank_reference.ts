@@ -13,7 +13,7 @@ const GLOBAL_NAME_BUDGET_BYTES = 9;
 
 // A GlobalBank has no weak lanes. Admission already classified this
 // pair as a collector edge; only a marking epoch needs the insertion.
-function writeGlobalRoot(gc: GcHeap, tag: ValueTag, word: number): void {
+export function writeReferenceGlobalRoot(gc: GcHeap, tag: ValueTag, word: number): void {
 	const phase = gc.phase();
 	if (phase < GcPhase.Mark || phase > GcPhase.Atomic) return;
 	if (tag === ValueTag.String) {
@@ -32,7 +32,7 @@ function writeGlobalRoot(gc: GcHeap, tag: ValueTag, word: number): void {
 export function writeReferenceGlobalSlot(gc: GcHeap, bank: GlobalBank, slot: number, value: Value): void {
 	const tag = valueTag(value), word = valuePayload(value);
 	bank.slots.setEncoded(slot, tag, word);
-	if (valueTagIsStorageReference(tag)) writeGlobalRoot(gc, tag, word);
+	if (valueTagIsStorageReference(tag)) writeReferenceGlobalRoot(gc, tag, word);
 }
 
 export function clearReferenceGlobalBank(gc: GcHeap, bank: GlobalBank): void {
@@ -53,13 +53,13 @@ function growReferenceBank(bank: GlobalBank, oldBase: number, base: number, capa
 	ram.fill(0, offset, offset + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
 	ram.copyWithin(offset, source, source + 4 * count);
 	memory.invalidateRamWrite(offset, STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Values, base + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Capacity, capacity);
 	bank.slots.bindRam(memory, offset + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity, capacity, true);
 	for (let slot = 0; slot < count; ++slot) {
 		const key = memory.readRamRecordWord(base + 4 * slot);
 		memory.writeRamRecordWord(base + 4 * (capacity + stockGlobalNameBucket(memory, base, capacity, key)), slot + 1);
 	}
+	memory.writeRamRecordWord(descriptor + GlobalBankField.Values, base + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
+	memory.writeRamRecordWord(descriptor + GlobalBankField.Capacity, capacity);
 }
 
 export function registerReferenceGlobalName(gc: GcHeap, bank: GlobalBank, key: StringId, pending: Value = valueNil()): number {
@@ -85,7 +85,7 @@ export function registerReferenceGlobalName(gc: GcHeap, bank: GlobalBank, key: S
 	memory.writeRamRecordWord(base + 4 * (capacity + bucket), slot + 1);
 	memory.writeRamRecordWord(descriptor + GlobalBankField.Count, slot + 1);
 	gc.budget.replaceRecord(oldBase, 0, GLOBAL_NAME_BUDGET_BYTES);
-	writeGlobalRoot(gc, ValueTag.String, key);
+	writeReferenceGlobalRoot(gc, ValueTag.String, key);
 	return slot;
 }
 

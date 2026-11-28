@@ -30,7 +30,8 @@ import { CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../machine/ts/spec/bmsx/mem
 import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram, type SystemCompileOptions } from '../../toolchain/ts/lua/compiler';
 import type { ProgramModule } from '../../toolchain/ts/lua/compiler/passes/module_contract';
-import { SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
+import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
+import { BIOS_FUNCTION_EXPORTS, SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import { allocateThreadRecordReference, reserveThreadFrameReference } from './thread_allocation_reference';
@@ -50,8 +51,8 @@ let heapServiceTestModules: readonly FixtureModule[] | undefined;
 let biosUtilityTestModules: readonly FixtureModule[] | undefined;
 
 export function loadHeapServiceTestModules(): readonly FixtureModule[] {
-	return heapServiceTestModules ??= [...SYSTEM_KERNEL_MODULES, 'string/from_bytes'].map(path => {
-		const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
+	return heapServiceTestModules ??= [...SYSTEM_KERNEL_MODULES, 'kernel/interrupts', 'string/from_bytes', 'bmsx/blua32'].map(path => {
+		const source = path === 'bmsx/blua32' ? BLUA32_FIRMWARE_MODULE_SOURCE : readFileSync(`machine/bios/${path}.lua`, 'utf8');
 		return { path, source, chunk: parseLuaChunk(source, path).chunk };
 	});
 }
@@ -70,7 +71,7 @@ export function compileTestSystemWithHeap(chunk: LuaChunk, modules: readonly Pro
 	const fixturePaths = new Set(modules.map(module => module.path));
 	const firmware = loadHeapServiceTestModules().filter(module => !fixturePaths.has(module.path));
 	return compileLuaChunkToProgram(chunk, [...firmware, ...modules], {
-		...options, preloadModules: [...SYSTEM_KERNEL_MODULES, ...(options.preloadModules ?? [])],
+		...options, linkedStaticExports: [...BIOS_FUNCTION_EXPORTS.filter(entry => entry.softwareResults !== undefined), ...(options.linkedStaticExports ?? [])], preloadModules: [...SYSTEM_KERNEL_MODULES, ...(options.preloadModules ?? [])],
 	});
 }
 

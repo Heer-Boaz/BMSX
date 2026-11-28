@@ -8,16 +8,15 @@ import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { TableHeader, TableRecords } from '../../../machine/ts/machine/cpu/table';
-import { ValueTag, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../../machine/ts/machine/cpu/value';
+import { ValueTag, valueInteger, valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { advanceRuntimeTime } from '../../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_STORAGE_WINDOW } from '../../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { IO_IRQ_MASK } from '../../../machine/ts/spec/bmsx/io';
-import { CART_ROM_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../../toolchain/ts/lua/compiler';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
@@ -59,17 +58,21 @@ return rawget(child, 'before') == nil and target.before == 19 and child.after or
 `;
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 
-test('stock hash erasure gives only unresolved String method proofs to firmware', async t => {
+test('ordinary stock hash erasure updates the method proof without reallocating', async t => {
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-table-erase-'));
 	t.after(() => rmSync(directory, { recursive: true, force: true }));
 	execFileSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts',
 		'--mode', 'bios', '-respath', 'machine/bios/res', '--debug', '-O3', '--output-dir', directory,
 		'--store-dir', join(directory, 'store')], { encoding: 'utf8' });
 	const systemPath = join(directory, 'system', 'bmsx-bios.debug.rom'), system = readFileSync(systemPath);
+	const bios = readBlua32BiosImports(system);
+	const assign = bios.functions.find(entry => entry.path === 'kernel/bios_table_store' && entry.exportPathKey === 'assign')!;
 	const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner', { buildDirectory: join(directory, 'native') });
 	for (const optLevel of [0, 3] as const) await t.test(`O${optLevel}`, () => {
-		const program = compileLuaChunkToProgram(parseLuaChunk(source, 'table-erase.lua'), [], { entrySource: source, optLevel });
-		const linked = linkCartBlua32Image(readBlua32BiosImports(system), encodeCompiledProgramObject(program), program.metadata,
+		const program = compileLuaChunkToProgram(parseLuaChunk(source, 'table-erase.lua'), [], {
+			entrySource: source, optLevel, biosFunctions: bios.functions,
+		});
+		const linked = linkCartBlua32Image(bios, encodeCompiledProgramObject(program), program.metadata,
 			CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 		const cart = writeTestBlua32Rom(linked), cartPath = join(directory, `O${optLevel}.rom`);
 		writeFileSync(cartPath, cart);
@@ -114,10 +117,10 @@ test('stock hash erasure gives only unresolved String method proofs to firmware'
 			observe(`H ${first} ${first + TableRecords.HEADER_BYTES}`, hashBytes(memory.ramData(), first, TableRecords.HEADER_BYTES));
 		};
 		const stages = [
-			{ fn: 'erase_other', key: 'other', op: OpCode.SETT, firmware: true, missing: false, proof: 0 },
-			{ fn: 'erase_missing', key: 'missing', op: OpCode.SETFIELD, firmware: false, missing: true, proof: 0 },
-			{ fn: 'erase_method', key: '__newindex', op: OpCode.SETFIELD, firmware: true, missing: false, proof: 1 },
-			{ fn: 'erase_proved', key: 'proved', op: OpCode.SETFIELD, firmware: false, missing: false, proof: 1 },
+			{ fn: 'erase_other', key: 'other', missing: false, proof: 0 },
+			{ fn: 'erase_missing', key: 'missing', missing: true, proof: 0 },
+			{ fn: 'erase_method', key: '__newindex', missing: false, proof: 1 },
+			{ fn: 'erase_proved', key: 'proved', missing: false, proof: 1 },
 		];
 		// Both cores execute the real warm-up before attempting each erase.
 		for (let i = 0; i < 64 && !cpu.isHaltedUntilIrq(); ++i) grant(4096);
@@ -128,15 +131,21 @@ test('stock hash erasure gives only unresolved String method proofs to firmware'
 		for (const stage of stages) {
 			const index = linked.symbols.metadata.functionIds.findIndex(id => id.endsWith(`/decl:${stage.fn}`));
 			assert.ok(index >= 0);
-			const fn = linked.layout.functions[index].address;
+			const fn = linked.layout.functions[index];
+			const [call] = linked.symbols.metadata.softwareFramesByFunction[index]!.calls;
+			assert.equal(call.biosTarget?.path, assign.path);
+			const callPc = fn.codeAddress + call.wordOffset * INSTRUCTION_BYTES;
+			const successor = fn.codeAddress + call.continuationWordOffset * INSTRUCTION_BYTES;
+			const instruction = decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, callPc);
+			assert.equal(instruction.op, OpCode.JREG);
+			assert.equal(instruction.c, RegisterJumpMode.Link);
 			const atStore = () => {
 				const frame = cpu.activeThread.currentFrame!;
-				return frame.functionAddress === fn && decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, frame.pc).op === stage.op;
+				return frame.functionAddress === fn.address && frame.pc === callPc;
 			};
 			for (let i = 0; i < 4096 && !atStore(); ++i) assert.equal(grant(1), RunResult.Yielded);
 			assert.ok(atStore(), stage.fn);
-			const frame = cpu.activeThread.currentFrame!, pc = frame.pc, depth = cpu.getFrameDepth();
-			const next = decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, pc).pc + INSTRUCTION_BYTES;
+			const thread = cpu.activeThread, depth = cpu.getFrameDepth();
 			const keyId = nativeHeapReference(cpu).stringPool.find(stage.key)!;
 			const old = tables.getStringKey(receiver, keyId);
 			assert.equal(old === valueNil(), stage.missing);
@@ -144,29 +153,20 @@ test('stock hash erasure gives only unresolved String method proofs to firmware'
 			const occupied = arena.occupiedBytes(), charged = nativeHeapReference(cpu).luaHeap.usedBytes();
 
 			assert.equal(grant(1), RunResult.Yielded);
-			assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[stage.op]);
-			assert.equal(cpu.fixedInterruptActive(), stage.firmware);
-			if (stage.firmware) {
-				assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_STORAGE_WINDOW);
-				assert.equal(cpu.readEpcWord(), pc);
-				assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), frame.thread.address);
-				assert.equal(cpu.readThreadFrameDepth(frame.thread.address), depth);
-				assert.equal(decodeBlua32InstructionAtPc(cart, CART_ROM_BASE, pc).op, stage.op);
-				assert.equal(digest(), before, 'entry changed no hash lane or occupancy');
-				assert.equal(readProof(), oldProof, 'entry did not publish a proof');
-				const packet = cpu.activeThread.currentFrame!;
-				assert.equal(packet.argumentCount, 6);
-				assert.deepEqual([0, 1, 2].map(i => packet.registers.get(i)), [valueTable(receiver), valueString(keyId), valueNil()]);
-				const slot = Array.from({ length: hash }, (_, i) => i).find(i =>
-					memory.readRamRecordByte(backing + 8 * hash + i) === ValueTag.String
-					&& memory.readRamRecordWord(backing + 4 * i) === keyId)!;
-				assert.equal(packet.registers.get(5), valueInteger(slot));
-				observe('Z', `${cpu.readCauseWord()} ${cpu.readLuaFaultReasonWord()} ${cpu.readEpcWord()}`);
-				observeErase();
-				for (let i = 0; i < 4096 && cpu.fixedInterruptActive(); ++i) assert.equal(grant(1), RunResult.Yielded);
+			assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.JREG]);
+			assert.equal(cpu.readFramePc(depth - 1), assign.codeAddress);
+			assert.equal(cpu.activeThread.address, thread.address);
+			assert.equal(cpu.fixedInterruptActive(), false);
+			assert.equal(digest(), before, 'the linked jump changed no hash lane or occupancy');
+			assert.equal(readProof(), oldProof, 'the linked jump did not publish a proof');
+			observeErase();
+			for (let i = 0; i < 4096 && cpu.readFramePc(depth - 1) !== successor; ++i) {
+				assert.equal(grant(1), RunResult.Yielded);
 				assert.equal(cpu.fixedInterruptActive(), false);
+				assert.equal(cpu.activeThread.address, thread.address);
+				assert.equal(cpu.getFrameDepth(), depth);
 			}
-			assert.equal(cpu.readFramePc(depth - 1), next);
+			assert.equal(cpu.readFramePc(depth - 1), successor);
 			assert.equal(tables.getStringKey(receiver, keyId), valueNil());
 			assert.equal(readProof(), stage.proof);
 			assert.equal(memory.readRamRecordWord(liveWord), oldLive - +!stage.missing);

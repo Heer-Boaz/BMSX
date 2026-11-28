@@ -223,6 +223,9 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		if (startupSymbols.includes(symbol)) throw new Error(`System startup symbol '${symbol}' is already defined.`);
 		startupSymbols.push(symbol);
 	}
+	if (options.domain === 'system') for (const { softwareLinkSymbol } of options.biosExports) {
+		if (softwareLinkSymbol !== undefined) startupSymbols.push(`${softwareLinkSymbol}_pc`, `${softwareLinkSymbol}_width`);
+	}
 	const generatedModules = startupSymbols.length !== 0
 		? [...options.generatedLuaModules, systemStartupLayoutModule(startupSymbols)]
 		: options.generatedLuaModules;
@@ -350,6 +353,12 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		if (userIrq !== undefined) values.set('user_irq', linked.layout.functions[userIrq].address);
 		bridge = options.exceptionBridge === undefined ? undefined : resolveStaticEntry(options.exceptionBridge, 'Exception bridge');
 		if (bridge !== undefined) values.set('exception_bridge', linked.layout.functions[bridge].address);
+	}
+	for (const [slot, { softwareLinkSymbol }] of options.biosExports.entries()) {
+		if (softwareLinkSymbol === undefined) continue;
+		const entry = linked.layout.functions[slot];
+		values.set(`${softwareLinkSymbol}_pc`, entry.codeAddress);
+		values.set(`${softwareLinkSymbol}_width`, entry.maxStack);
 	}
 	if (startupSymbols.length !== 0)
 		applyBlua32LinkValues(linked, object.link.constValueRelocs, SYSTEM_STARTUP_MODULE_PATH, values);

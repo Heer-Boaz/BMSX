@@ -22,6 +22,7 @@ import {
 	IO_INP_CTRL,
 	IO_INP_STATUS,
 	IO_IRQ_FLAGS,
+	IO_IRQ_MASK,
 	IRQ_VBLANK,
 } from '../../machine/ts/spec/bmsx/io';
 import {
@@ -82,10 +83,7 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../machine/ts/spec/blua32/cop0';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
+import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { linkManagedTestSystem } from '../helpers/managed_system';
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_execution';
@@ -339,9 +337,9 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 
 test('a full collection spans CPU grants and resumes its outstanding fresh epoch after restore', () => {
 	const image = linkManagedTestSystem(`
-local ids<const> = require('kernel/heap_control_ids')
+local collector<const> = require('kernel/gc_full')
 halt_until_irq
-blua32.svc(ids.collect_full)
+collector.collect_full()
 return 1
 `, 0);
 	const runtime = new Runtime({ systemRomBytes: writeTestBlua32Rom(image), cartridgeSlots: cartridgeSlots(),
@@ -361,23 +359,22 @@ return 1
 		const result = step();
 		assert.ok(result === InstructionStepResult.Advanced || result === InstructionStepResult.Executed);
 	};
-	const explicitCollection = () => cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_SYSCALL;
+	const owner = cpu.activeThread.address;
+	const explicitCollection = () => gc.fullEpochs() !== 0;
+	const assertInCall = () => {
+		assert.equal(cpu.activeThread.address, owner);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		assert.equal(memory.readIoU32(IO_IRQ_MASK), 0);
+	};
 	for (let steps = 0; !explicitCollection() && steps < 4096; ++steps) assert.notEqual(step(), InstructionStepResult.Blocked);
 	assert.ok(explicitCollection());
-	const context = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-	const caller = cpu.readThreadFrameDepth(context) - 1, pc = cpu.readEpcWord();
-	const callPc = () => cpu.readThreadFrameWord(context, caller, FrameField.Pc);
-	assert.equal(gc.fullEpochs(), 0, 'the System vector starts before firmware selects the epochs');
-	for (let steps = 0; !gc.fullEpochs() && steps < 128; ++steps) stepFirmware();
 	assert.equal(gc.fullEpochs(), 2);
-	assert.throws(() => cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, cpu.readThreadFrameWord(context, caller, FrameField.Function)));
-	assert.equal(gc.fullEpochs(), 2, 'the rejected call must not displace either outstanding epoch');
-	assert.equal(callPc(), pc);
+	assertInCall();
 	for (let i = 0; i < 8; ++i) {
 		const clock = runtime.machine.scheduler.nowCycles;
 		stepFirmware();
 		assert.ok(runtime.machine.scheduler.nowCycles > clock);
-		assert.equal(callPc(), pc);
+		assertInCall();
 	}
 	const snapshot = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const finish = () => {
@@ -399,7 +396,7 @@ return 1
 				assert.notEqual(gc.tableRecordAddress(floating), 0, 'floating garbage survived the first epoch');
 				reachedFresh = true;
 			}
-			if (explicitCollection()) assert.equal(callPc(), pc);
+			if (explicitCollection()) assertInCall();
 		}
 		assert.ok(reachedFresh && costs.filter(cost => cost > 0).length > 4);
 		assert.equal(gc.tableRecordAddress(floating), 0);

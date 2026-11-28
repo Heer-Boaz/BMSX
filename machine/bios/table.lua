@@ -1,9 +1,6 @@
 require('base')
 local table<const> = {}
-local ids<const> = require('kernel/bios_table_ids')
-table.copy = function(source)
-	return blua32.svc_value(ids.copy, source)
-end
+table.copy = require('kernel/bios_copy_table')
 
 table.pack = function(...)
 	local packed<const> = { n = select('#', ...) }

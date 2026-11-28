@@ -1,6 +1,6 @@
 import { textToByteString } from '../../../machine/ts/common/byte_string';
 import { integerConstant, type NumberConstant } from '../lua/number';
-import type { LinkedProgramConstant, Proto } from '../lua/compiler/program';
+import { STOCK_CALLBACK_PENDING_ADDRESS, type LinkedProgramConstant, type Proto } from '../lua/compiler/program';
 import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
 import { LexicalDeclarationKind, StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import type { SourceRange } from '../lua/source_range';
@@ -720,7 +720,10 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		const target = reloc.target;
 		if (target.kind === 'bios_function') {
 			if (input.domain !== 'cart') throw new Error('A System image cannot import BIOS functions.');
-			constants[reloc.constIndex] = { kind: 'code_function', word: input.biosImports[target.importIndex].functionAddress };
+			const entry = input.biosImports[target.importIndex];
+			constants[reloc.constIndex] = entry.codeAddress === undefined
+				? { kind: 'code_function', word: entry.functionAddress }
+				: integerConstant(entry.codeAddress);
 			continue;
 		}
 		const slot = target.kind === 'proto' ? functionSlotByProtoIndex[target.protoIndex]
@@ -776,7 +779,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		const upvalues = currentProto === null
 			? input.previous!.image.functions[slot].upvalues
 			: currentProto.upvalueDescs;
-		const publicCode = input.domain === 'system' && slot < input.biosExports.length;
+		const publicCode = input.domain === 'system' && slot < input.biosExports.length
+			&& input.biosExports[slot].softwareResults === undefined;
 		const immutableCode = publicCode || codeTargets.has(slot);
 		if ((publicCode && !record.staticClosure) || (immutableCode && upvalues.length !== 0))
 			throw new Error(`BLua32 code function '${functionLayout.functionIds[slot]}' must be immutable and capture-free.`);
@@ -982,11 +986,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			functionProtoIndices: functionLayout.protoIndexBySlot,
 			biosImports: {
 				cartridgeStaticRamBase: input.bssAddress + bss.byteCount,
-				functions: input.biosExports.map((entry, index) => ({
-					path: entry.path,
-					exportPathKey: entry.exportPathKey,
-					functionAddress: functionAddresses[index],
-				})),
+				functions: input.biosExports.map((entry, index) => {
+					const { address: functionAddress, codeAddress, maxStack } = layout.functions[index];
+					return entry.softwareResults === undefined ? { ...entry, functionAddress }
+						: { ...entry, functionAddress, codeAddress, softwareWidth: maxStack };
+				}),
 			},
 			startupFunctionAddress: functionAddressByProtoIndex[object.vectors.resetProtoIndex],
 			irqFunctionAddress: functionAddressByProtoIndex[object.vectors.irqProtoIndex],
@@ -1014,7 +1018,8 @@ export function linkSystemBlua32Image(
 	biosExports: ReadonlyArray<Blua32BiosFunctionExport>,
 	previous?: Blua32LinkBaseline,
 ): LinkedSystemBlua32Image {
-	const dataAddress = DYNAMIC_RAM_BASE;
+	const dataAddress = biosExports.some(symbol => symbol.path === 'kernel/vblank_irq' && symbol.exportPathKey === 'dispatch')
+		? STOCK_CALLBACK_PENDING_ADDRESS + 4 : DYNAMIC_RAM_BASE;
 	const bssAddress = dataAddress + object.sections.data.bytes.byteLength;
 	assertStaticRamFits(
 		dataAddress,

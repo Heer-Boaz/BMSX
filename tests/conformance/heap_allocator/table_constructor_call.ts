@@ -5,15 +5,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { asInteger, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { asInteger, valueBool, valueFloat, valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeSaveState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_MASK, CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
+import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { executionDomainBit } from '../../../machine/ts/spec/blua32/execution_domain';
+import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { CART_ROM_BASE, HEAP_PAGE_SIZE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
@@ -46,13 +46,28 @@ ${TEST_CART_TRANSFER_SOURCE}`;
 		const linkedSystem = linkManagedTestSystem(system, opt,
 			[...loadTestBiosUtilityModules(), ...BASE_FIRMWARE_MODULES, { path: 'tty/console', source: 'return {}' }], BIOS_FUNCTION_EXPORTS);
 		const systemRomBytes = writeTestBlua32Rom(linkedSystem);
+		const biosFunctions = linkedSystem.biosImports.functions;
+		const entry = biosFunctions.find(symbol => symbol.path === 'kernel/bios_create_table' && symbol.exportPathKey === 'construct');
+		assert.ok(entry?.codeAddress !== undefined);
 		const linkCart = (entrySource: string) => {
-			const program = compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, optLevel: opt });
+			const program = compileLuaChunkToProgram(parseLuaChunk(entrySource), [], { entrySource, optLevel: opt, biosFunctions });
 			return linkCartBlua32Image(linkedSystem.biosImports, encodeCompiledProgramObject(program), program.metadata,
 				CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 		};
 		const linkedCart = linkCart(source);
 		const cartRomBytes = writeTestBlua32Rom(linkedCart);
+		const { metadata, functionAddresses } = linkedCart.symbols;
+		const frames = metadata.softwareFramesByFunction;
+		const isConstructor = (call: NonNullable<typeof frames[number]>['calls'][number]) =>
+			call.biosTarget?.path === entry.path && call.biosTarget.exportPathKey === entry.exportPathKey;
+		const constructorFunction = frames.findIndex(frame => frame?.calls.some(isConstructor));
+		assert.notEqual(constructorFunction, -1);
+		const constructor = frames[constructorFunction]!.calls.find(isConstructor)!;
+		const fn = linkedCart.layout.functions.find(record => record.address === functionAddresses[constructorFunction])!;
+		const original = fn.codeAddress + constructor.wordOffset * INSTRUCTION_BYTES;
+		const decoded = decodeBlua32InstructionAtPc(linkedCart.layout.textBytes, linkedCart.layout.header.textAddress, original);
+		assert.equal(decoded.op, OpCode.JREG);
+		assert.equal(decoded.c, RegisterJumpMode.Link);
 		const rom = join(dir, `O${opt}.rom`);
 		writeFileSync(rom, systemRomBytes);
 		const cart = join(dir, `O${opt}-cart.rom`);
@@ -64,17 +79,6 @@ ${TEST_CART_TRANSFER_SOURCE}`;
 
 			const framePc = () => cpu.readFramePc(cpu.getFrameDepth() - 1);
 			const run = (cycles: number) => scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
-			const instructions = linkedCart.layout.functions.map(fn => {
-				const code: (ReturnType<typeof decodeBlua32InstructionAtPc> & { start: number })[] = [];
-				for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
-					const op = decodeBlua32InstructionAtPc(linkedCart.layout.textBytes, linkedCart.layout.header.textAddress, pc);
-					code.push({ ...op, start: pc });
-					pc = op.pc + 4;
-				}
-				return code;
-			});
-			const constructor = instructions.find(code => code.some(op => op.op === OpCode.SETFIELD))!.find(op => op.op === OpCode.SVC)!;
-			const original = constructor.start;
 			cpu.setExecutionHook((_domain, at) => at === original, executionDomainBit(0), 0);
 			for (let i = 0; i < 256 && framePc() !== original; ++i) run(4096);
 			assert.equal(framePc(), original);
@@ -99,22 +103,26 @@ ${TEST_CART_TRANSFER_SOURCE}`;
 				observe(`J ${cycles} 1`, `${result} ${used} ${+cpu.fixedInterruptActive()} ${arena.occupiedBytes()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
 				return used;
 			}
-			assert.ok(grant(1) >= BASE_CYCLES[OpCode.SVC]);
-			assert.equal(cpu.readCauseWord() & CPU_CAUSE_CODE_MASK, CPU_CAUSE_CODE_SYSCALL);
+			const owner = cpu.activeThread.address, depth = cpu.getFrameDepth();
+			assert.ok(grant(1) >= BASE_CYCLES[OpCode.JREG]);
+			assert.equal(cpu.fixedInterruptActive(), false);
+			assert.equal(framePc(), entry.codeAddress);
 			for (let i = 0; i < 4096 && gc.phase() !== GcPhase.Strings; ++i) {
-				assert.ok(cpu.fixedInterruptActive());
+				assert.equal(cpu.fixedInterruptActive(), false, 'allocation recovery stays in the ordinary BIOS call');
 				grant(57);
 			}
 			assert.equal(gc.phase(), GcPhase.Strings);
+			assert.equal(cpu.activeThread.address, owner);
+			assert.equal(cpu.getFrameDepth(), depth);
 			const interrupted = captureRuntimeSaveState(runtime);
 			const interruptedRam = history.capture(memory, baseline);
 			writeFileSync(partial, encodeRuntimeSaveState(interrupted));
 			const prefixLength = trace.length;
 			function finish() {
-				assert.ok(cpu.fixedInterruptActive());
-				for (let i = 0; i < 4096 && cpu.fixedInterruptActive(); ++i) grant(127);
 				assert.equal(cpu.fixedInterruptActive(), false);
-				for (let i = 0; i < 16 && cpu.getFrameDepth() !== 0; ++i) grant(4096);
+				for (let i = 0; i < 4096 && cpu.getFrameDepth() !== 0; ++i) grant(127);
+				assert.equal(cpu.fixedInterruptActive(), false);
+				assert.equal(cpu.getFrameDepth(), 0);
 				const values = runtime.readCompletionValues();
 				if (scenario === 'oom') {
 					assert.equal(asInteger(values[0]), -9);
@@ -159,16 +167,10 @@ ${TEST_CART_TRANSFER_SOURCE}`;
 		}
 		const protectedSource = `
 return function()
-local function create(array, hash) return blua32.svc_value(0, array, hash) end
-local bad_tag, e1 = pcall(create, false, 0)
-local bad_range, e2 = pcall(create, 32768, 0)
-local bad_float, e3 = pcall(create, 1.5, 0)
-local t<const> = create(8, 3)
-t[1] = 183
-if bad_tag or bad_range or bad_float or type(e1) ~= 'string' or e1 ~= e2 or e1 ~= e3 then
-	return -1, t
-end
-return t[1], t
+	local function create() return {183; x=0, y=0, z=0} end
+	local ok, result = pcall(create)
+	if ok then return result[1], result end
+	return result == 'Invalid argument.' and -17 or -1, result
 end
 `;
 		const protectedBytes = writeTestBlua32Rom(linkCart(protectedSource));
@@ -183,26 +185,47 @@ end
 		for (let i = 0; i < 256 && bootResult !== RunResult.Halted; ++i)
 			bootResult = scheduler.runCpuSlice(0, 8192, undefined, CpuRunKind.Direct);
 		assert.equal(bootResult, RunResult.Halted);
-		const [entry] = runtime.readCompletionValues();
-		assert.equal(valueTag(entry), ValueTag.Closure);
-		cpu.beginCompletionCall(valuePayload(entry));
-		writeFileSync(protectedSeed, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
-		const commands = ['X'], rows: string[] = [];
+		const [closure] = runtime.readCompletionValues();
+		assert.equal(valueTag(closure), ValueTag.Closure);
+		cpu.beginCompletionCall(valuePayload(closure));
+		cpu.setExecutionHook((_domain, at) => at === entry.codeAddress, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+		const run = () => scheduler.runCpuSlice(0, 8192, undefined, CpuRunKind.Direct);
 		let result = RunResult.Yielded;
-		for (let i = 0; i < 128 && result !== RunResult.Halted; ++i) {
-			result = scheduler.runCpuSlice(0, 8192, undefined, CpuRunKind.Direct);
-			commands.push('J 8192 0');
-			rows.push(`${result} ${8192 - cpu.instructionBudgetRemaining} ${+cpu.fixedInterruptActive()} ${nativeHeapReference(cpu).heapAllocator.occupiedBytes()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
+		for (let i = 0; i < 128 && result === RunResult.Yielded; ++i) result = run();
+		assert.equal(result, RunResult.ExecutionStopped);
+		cpu.setExecutionHook(null, 0, 0);
+		assert.equal(cpu.fixedInterruptActive(), false);
+		const call = captureRuntimeSaveState(runtime);
+		for (const [arraySize, expected, tag] of [
+			[valueBool(false), -17, ValueTag.String], [valueFloat(1.5), -17, ValueTag.String],
+			[valueInteger(32768), -17, ValueTag.String], [valueInteger(8), 183, ValueTag.Table],
+		] as const) {
+			applyRuntimeSaveState(runtime, call);
+			const registers = cpu.activeThread.currentFrame!.registers;
+			registers.set(1, arraySize);
+			assert.equal(registers.get(2), valueInteger(3));
+			writeFileSync(protectedSeed, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
+			const commands = ['X'], rows: string[] = [];
+			result = RunResult.Yielded;
+			for (let i = 0; i < 128 && result === RunResult.Yielded; ++i) {
+				result = run();
+				commands.push('J 8192 0');
+				rows.push(`${result} ${8192 - cpu.instructionBudgetRemaining} ${+cpu.fixedInterruptActive()} ${nativeHeapReference(cpu).heapAllocator.occupiedBytes()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
+			}
+			assert.equal(result, RunResult.Halted);
+			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
+			const values = runtime.readCompletionValues();
+			assert.equal(asInteger(values[0]), expected);
+			assert.equal(valueTag(values[1]), tag);
+			if (tag === ValueTag.Table) {
+				assert.equal(cpu.tables.arrayCapacity(valuePayload(values[1])), 8);
+				assert.equal(cpu.tables.hashSize(valuePayload(values[1])), 4);
+			}
+			commands.push('c');
+			rows.push(`2 ${ValueTag.Integer} ${valuePayload(values[0])} ${tag} ${valuePayload(values[1])}`);
+			writeFileSync(protectedTrace, commands.join('\n'));
+			assert.deepEqual(execFileSync(native, [rom, protectedTrace, protectedSeed, protectedCart], { encoding: 'utf8' }).trimEnd().split('\n'), rows);
 		}
-		assert.equal(result, RunResult.Halted);
-		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
-		const values = runtime.readCompletionValues();
-		assert.equal(asInteger(values[0]), 183);
-		assert.equal(valueTag(values[1]), ValueTag.Table);
-		commands.push('c');
-		rows.push(`2 ${ValueTag.Integer} 183 ${ValueTag.Table} ${valuePayload(values[1])}`);
-		writeFileSync(protectedTrace, commands.join('\n'));
-		assert.deepEqual(execFileSync(native, [rom, protectedTrace, protectedSeed, protectedCart], { encoding: 'utf8' }).trimEnd().split('\n'), rows);
 		console.log(`BIOS-CREATE-TABLE:PASS O${opt} invalid protected arguments and tagged result`);
 
 	}

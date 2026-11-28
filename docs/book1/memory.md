@@ -29,12 +29,20 @@ significant byte is at the lowest address.
 | Cartridge ROM | `10000000H` | `30000000H` | 512 MiB area |
 | Cartridge RAM | `30000000H` | `30F00000H` | 15 MiB area |
 | Cartridge I/O | `30F00000H` | `31000000H` | 1 MiB area |
-| — | `31000000H` | `100000000H` | Unused |
+| — | `31000000H` | `100000000H` | Unmapped except for the read aliases below |
 
 The sizes are those of the address areas. The fitted memory is smaller: the
 console has 4 MiB of main RAM at `08000000H`–`083FFFFFH`, and the amount of ROM
 and RAM on a cartridge depends on the cartridge. Addresses `08400000H` to
 `0FFFFFFFH` contain no memory.
+
+Ordinary cartridge addresses use the socket selected by `CART_SELECT`.
+A CPU byte, halfword or word load can instead select the socket without
+changing `CART_SELECT`: set bit 30, put the socket number in bit 31 and
+leave the cartridge address in bits 29–0. For example, add `C0000000H` to
+a cartridge RAM address to read socket 1. This alias maps only fitted ROM
+and RAM, in either CPU mode. It does not map cartridge I/O and cannot be
+used for a store, instruction fetch or DMA.
 
 Separate from the address space:
 
@@ -50,7 +58,7 @@ Main RAM is divided as follows:
 | Use | Start | End (exclusive) | Size |
 |---|---|---|---|
 | I/O area | `08000000H` | `08040000H` | 256 KiB |
-| System DATA and BSS | `08040000H` | End of system BSS | Set by the BIOS |
+| BIOS static storage | `08040000H` | End of system BSS | Callback-pending word followed by System DATA and BSS with the standard BIOS |
 | Program DATA and BSS | Chosen by the program | End of program BSS | Set by the program |
 | BLua storage | `RAM_END` | `083FC000H` | CPU data access; not a fetch or DMA area |
 | System work area | `083FC000H` | `08400000H` | 16 KiB, including the fixed CPU bank below |

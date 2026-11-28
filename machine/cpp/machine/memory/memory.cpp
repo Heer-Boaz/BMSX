@@ -131,7 +131,8 @@ void Memory::attachMappedPageInvalidator(MappedPageInvalidator& invalidator) {
 }
 
 void Memory::detachMappedPageInvalidator() {
-	clearMappedPageWriteWatches();
+	m_ramPageWriteWatches.bindPrivateWrites({});
+	m_cartridgeController.clearMappedPageWriteWatches();
 	m_cartridgeController.detachMappedPageInvalidator();
 	m_mappedPageInvalidator = nullptr;
 }
@@ -797,7 +798,7 @@ bool Memory::bindMappedReadView(uint32_t addr, size_t length, MappedBusSignals b
 
 const u8* Memory::readBankedCartridgeBytes(u32 address, size_t length, RamAperture aperture) const {
 	const u32 bus = address & CART_READ_ADDRESS_MASK;
-	if (bus < CART_ROM_BASE || bus > (aperture == RamAperture::SystemData ? CART_RAM_END : CART_ROM_END) - length) return nullptr;
+	if (bus < CART_ROM_BASE || bus > (aperture == RamAperture::Bus ? CART_ROM_END : CART_RAM_END) - length) return nullptr;
 	Span<const u8> bytes;
 	return m_cartridgeController.bindMappedReadView(bus, length,
 		mappedBusSignalsForCartridgeSlot(address >> CART_READ_SLOT_SHIFT), bytes) ? bytes.data() : nullptr;

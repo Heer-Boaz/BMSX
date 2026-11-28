@@ -12,22 +12,17 @@ local coroutine_transfer<const> = require('kernel/coroutine_transfer')
 local retire<const> = require('kernel/thread_retire')
 local barrier<const> = require('kernel/gc_barrier')
 local globals<const> = require('kernel/global_bank')
-local table_growth<const> = require('kernel/table_grow')
-local binding<const> = require('kernel/function_binding')
-local strings<const> = require('kernel/string_control_call')
+local events<const> = require('kernel/interrupts')
 local firmware_ids<const> = require('kernel/heap_control_ids')
-local table_ids<const> = require('kernel/bios_table_ids')
+local fault_control<const> = require('kernel/fault_control')
 local thread_ids<const> = require('kernel/coroutine_control_ids')
 local value_tags<const> = require('kernel/value_type')
-local table_calls<const> = require('kernel/bios_table_call')
 local thread_calls<const> = require('kernel/coroutine_control')
-local heap_control<const> = require('kernel/heap_control_call')
 local image_control<const> = require('kernel/image_control_call')
 local syscall<const> = 8 << 2
 local trap<const> = 13 << 2
 local register_window<const> = 14 << 2
 local reference_store<const> = 15 << 2
-local storage_window<const> = 16 << 2
 local explicit_error<const> = 8
 local out_of_memory<const> = 9
 local string_tag<const> = 5
@@ -54,6 +49,7 @@ struct monitor_entry_state
 end
 
 bss monitor_entry: monitor_entry_state
+bss monitor_nmi_epc: addr
 
 local frame_width<const> = function(address)
 	local entry<const>: *launch_function_record = address
@@ -130,46 +126,49 @@ end
 -- prefix. Ordinary traps still supply their original shorter argument list.
 local enter<const> = function(values, depth, instruction, source_cycles, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14)
 	local state<const>: *u32 = isa.interrupt_state_address
-	local cause<const> = *state == isa.interrupt_state_window and register_window or cop0.cause
+	local cause = *state == isa.interrupt_state_window and register_window or cop0.cause
+	local pending<const>: *word = events.monitor_pending
+	if (cause & nmi) ~= 0 then
+		local wake<const>: *word = events.callback_pending
+		local sampled<const>: *addr = monitor_nmi_epc
+		*sampled = cop0.epc
+		*pending = 1
+		*wake = 1
+		blua32.rfe()
+	elseif cause == syscall and values == events.monitor_request and depth == nil and *pending ~= 0 then
+		-- The monitor needs supervisor control registers, but the physical
+		-- NMI never enters it on top of the interrupted software operation.
+		*pending = 0
+		cause = nmi
+	end
 	if cause == reference_store then
 		if blua32.argument_count() == 2 then globals.store_reference(cop0.bad_address, depth, values)
 		else barrier.store_closed_upvalue(cop0.bad_address, values) end
 		blua32.rfe()
 	end
 	local denied_window<const> = cause == register_window
-	local denied_storage<const> = cause == storage_window
 	local interrupted<const>: *addr = layout.interrupted_context_address
 	local transfer_fault
-	if denied_storage and table_growth.store_resolved(values, depth, instruction, source_cycles, r4, r5) then
-		local context<const>: *stopped_thread = *interrupted
-		local depth<const> = context.frame_depth & control_count_mask
-		local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-		cop0.epc = frame.pc
-		blua32.rfe()
-	end
+	local fault_site
+	local fault_deadline
 	if cause == syscall and *interrupted ~= 0 then
 		local handled, fault = false, nil
 		if blua32.tag(values) == value_tags.integer_tag then
-			if (values == firmware_ids.create_table and depth ~= nil)
-				or (values >= firmware_ids.collect_full and values <= firmware_ids.heap_capacity) then
+			if values == fault_control.raised and depth ~= nil then
+				local owner<const> = *interrupted
+				local context<const>: *stopped_thread = owner
+				local frame_depth<const> = context.frame_depth & control_count_mask
+				local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (frame_depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
+				local words<const>: *u32 = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + depth + 1)
+				handled, fault = true, words[0]
+				-- A physical link follows the issuing jump word; CALL already
+				-- recorded the address of the issuing instruction itself.
+				fault_site = instruction >= 2 and words[1] - 4 or frame.call_site
+				if instruction == 3 then fault_deadline = words[2] end
+			elseif values == thread_ids.set_frame_upvalue then
 				handled = true
-				fault = heap_control.receive(*interrupted, values, depth, instruction)
-			elseif (values == firmware_ids.string_concat and depth ~= nil) or values == firmware_ids.string_from_bytes
-				or (values >= firmware_ids.string_slice and values <= firmware_ids.string_index) then
-				handled = true
-				fault = strings.receive(*interrupted, values, depth, instruction)
-			elseif values >= table_ids.copy and values <= table_ids.namespace then
-				handled = true
-				fault = table_calls.receive(*interrupted, values, depth, instruction)
-			elseif values >= thread_ids.create and values <= thread_ids.yieldable then
-				handled = true
-				fault = thread_calls.receive(*interrupted, values, depth, instruction, vectors.protected_handler)
-			elseif values == firmware_ids.bind_function then
-				handled = true
-				r10 = cop0.event_cycles
-				fault = binding.receive(*interrupted, depth, instruction, r10)
-			elseif (values >= firmware_ids.admit_floor and values <= firmware_ids.reserve_entry)
-				or values == firmware_ids.bind_live_image then
+				fault = thread_calls.receive(*interrupted, depth, instruction)
+			elseif values == firmware_ids.prepare_cartridge_entry or values == firmware_ids.bind_live_image then
 				handled = true
 				fault = image_control.receive(*interrupted, values, depth, instruction)
 			end
@@ -208,9 +207,8 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			end
 		elseif window.recover(values, depth, instruction, source_cycles) then blua32.rfe() end
 	end
-	local denied_backing<const> = denied_window or denied_storage
-	local reason<const> = transfer_fault or (denied_backing and out_of_memory) or cop0.lua_fault_reason
-	local raised<const> = cause == trap or denied_backing or transfer_fault ~= nil
+	local reason<const> = transfer_fault or (denied_window and out_of_memory) or cop0.lua_fault_reason
+	local raised<const> = cause == trap or denied_window or transfer_fault ~= nil
 	local payload, tag = 0, 0
 	if raised then
 		if reason == explicit_error then
@@ -223,8 +221,7 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			local fault_ids<const>: *u32 = diagnostics.fault_ids
 			payload, tag = fault_ids[reason], string_tag
 		end
-		local deadline<const> = denied_window and source_cycles or (denied_storage and r4
-			or ((cause == syscall and values == firmware_ids.bind_function) and r10 or 0))
+		local deadline<const> = fault_deadline or (denied_window and source_cycles) or 0
 		local caught<const>, resume_pc<const>, resume_context<const> = protected.catch_fault(*interrupted, payload, tag, deadline)
 		if caught then
 			if resume_context then *interrupted = resume_context end
@@ -251,8 +248,8 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			entry.status = cop0.status
 			-- A physical Window fault is still visible in SYSTEM. The stock
 			-- monitor presents the language error after recovery was denied.
-			entry.cause = (denied_backing or transfer_fault ~= nil) and trap or cause
-			entry.epc = cop0.epc
+			entry.cause = (denied_window or transfer_fault ~= nil) and trap or cause
+			entry.epc = fault_site or cop0.epc
 			entry.bad_address = cop0.bad_address
 			entry.lua_fault_reason = reason
 			entry.irq_mask = *irq_mask
@@ -270,6 +267,6 @@ end
 
 return {
 	enter = enter, prepare = prepare, frame_width = frame_width,
-	monitor_ready = monitor_ready, monitor_entry = monitor_entry, take_trap_value = take_trap_value,
+	monitor_ready = monitor_ready, monitor_entry = monitor_entry, monitor_nmi_epc = monitor_nmi_epc, take_trap_value = take_trap_value,
 	internal = { transfer_context = transfer_context },
 }

@@ -17,15 +17,6 @@ local bin_count<const> = 32 -- T:50 C:196,205
 local included_slots<const> = 64 -- T:686,764-767 C:167,313
 local staged_array_threshold<const> = 1024 -- T:846-847 C:258-259
 
-struct table_plan_header
-	before_hash: u32[3] -- T:34 H:27
-	hash_storage: addr -- T:34,137,694 H:27,55
-	array: u32 -- T:34,132,694 H:27,57
-	hash: u32 -- T:34,137,694 H:27,58
-	before_array_storage: u32[2] -- T:34,132,693 H:27
-	array_storage: addr -- T:34,133,693 H:27,56
-end
-
 struct table_plan_scratch
 	cursor: u32 -- T:40 J:6; ArrayDensity.scanned in TS
 	live: u32 -- T:40 J:6
@@ -66,7 +57,7 @@ local count_nonzero_bytes<const> = function(first, stop) -- T:679-680 C:160 N:12
 end
 
 local count_array_range<const> = function(record, capacity, scratch_offset, last) -- T:675-683 C:155-164
-	local header<const>: *table_plan_header = ram_base + (record & ram_mask) -- T:675 C:156 H:56-57
+	local header<const>: *table_creation_header = ram_base + (record & ram_mask) -- T:675 C:156 H:56-57
 	local d<const>: *table_plan_scratch = ram_base + scratch_offset -- T:675 C:155 J:6
 	local tags<const> = ram_base + (header.array_storage & ram_mask) + 4 * capacity -- T:676 C:156 H:56-57
 	local cursor = d.cursor -- T:677 C:158
@@ -85,9 +76,9 @@ local count_array_range<const> = function(record, capacity, scratch_offset, last
 end
 
 local spend_census_grant<const> = function(record, scratch_offset, cycles) -- T:685-689 C:166-171
-	local header<const>: *table_plan_header = ram_base + (record & ram_mask) -- T:685 C:166 H:57
+	local header<const>: *table_creation_header = ram_base + (record & ram_mask) -- T:685 C:166 H:57
 	local d<const>: *table_plan_scratch = ram_base + scratch_offset -- T:685 C:166 J:6
-	local capacity<const> = header.array -- T:685 C:166 H:57
+	local capacity<const> = header.array_capacity -- T:685 C:166 H:57
 	local cursor<const> = d.cursor -- T:686 C:167
 	local paid_start<const> = cursor > included_slots and cursor or included_slots -- T:686 C:167
 	local largest<const> = (capacity + 3) >> 2 -- T:686 C:168; C++ caps before multiplying
@@ -114,8 +105,8 @@ local count_integer_key<const> = function(scratch_offset, count_bins, index) -- 
 end
 
 local plan_rehash<const> = function(record, key_tag, key_word, extra_hash_slots, counted, scratch_offset) -- T:690-757 C:173-246
-	local header<const>: *table_plan_header = ram_base + (record & ram_mask) -- T:693-694 C:174,187 H:55,57-58
-	local capacity<const>, hash<const> = header.array, header.hash -- T:693 C:174,187
+	local header<const>: *table_creation_header = ram_base + (record & ram_mask) -- T:34,132-133,137,693-694 C:174,187 H:27,55-58
+	local capacity<const>, hash<const> = header.array_capacity, header.hash_capacity -- T:693 C:174,187
 	local words<const> = ram_base + (header.hash_storage & ram_mask) -- T:694 C:174-175 H:55
 	local tags<const>: *u8 = words + 8 * hash -- T:694 C:175 H:264-266
 	local added<const> = key_tag == integer_tag and key_word > 0 and key_word - 1 or no_array_slot -- T:692 C:176 H:200-202

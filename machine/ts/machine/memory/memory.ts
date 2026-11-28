@@ -559,7 +559,7 @@ export class Memory {
 	private readQualifiedCartridge(addr: number, width: 1 | 2 | 4, aperture: RamAperture): number | null {
 		if ((addr & CART_READ_QUALIFIER) === 0) return null;
 		const address = addr & CART_READ_ADDRESS_MASK;
-		if (address < CART_ROM_BASE || address > (aperture === RamAperture.SystemData ? CART_RAM_END : CART_ROM_END) - width) return null;
+		if (address < CART_ROM_BASE || address > (aperture === RamAperture.Bus ? CART_ROM_END : CART_RAM_END) - width) return null;
 		const signals = mappedBusSignalsForCartridgeSlot(addr >>> CART_READ_SLOT_SHIFT);
 		const controller = this.cartridgeController;
 		switch (width) {

@@ -1,15 +1,9 @@
-local irq_ack_register<const>: *word = 0x08000004
 local irq_mask_register<const>: *word = 0x08000008
 
 local handlers<const> = {}
 local irq_dispatcher<const> = {}
 
--- One retained callback slot corresponds to one physical IRQ source bit. The
--- dispatcher walks only asserted, unmasked sources instead of scanning every
--- registered subsystem on every interrupt. Each source is acknowledged before
--- its callback so an edge raised during the callback remains pending. The
--- callback owner also owns the corresponding hardware mask bit. Physical
--- source words live in the compile-time cartlib/irq/source contract.
+-- FLAGS was acknowledged when the BIOS posted the delivery.
 function irq_dispatcher.register(source, handler)
 	handlers[source] = handler
 	*irq_mask_register = *irq_mask_register | source
@@ -24,12 +18,11 @@ end
 -- can unmask its source. Bare-metal carts remain free to define their own irq()
 -- instead of requiring this dispatcher.
 function irq(flags)
-	local pending = flags & *irq_mask_register
+	local pending = flags
 	while pending ~= 0 do
 		local source<const> = pending & (0 - pending)
 		local handler<const> = handlers[source]
-		*irq_ack_register = source
-		handler(source)
+		if handler ~= nil then handler(source) end
 		pending = pending - source
 	end
 end

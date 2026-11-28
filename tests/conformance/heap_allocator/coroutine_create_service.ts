@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ThreadField, ThreadStatus, THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueBool, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, valueThread, ValueTag } from '../../../machine/ts/machine/cpu/value';
@@ -15,10 +16,7 @@ import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_hist
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, applyRuntimeSaveState, captureRuntimeSaveState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionOpcode } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { runGuestToHalt } from '../../helpers/cpu_execution';
@@ -71,7 +69,9 @@ try {
 			for (let i = 0; i < entries.length; ++i) gc.tables.set(anchor, valueInteger(i + 1), entries[i]);
 			setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.intern('coroutine-create-test-anchor'), valueTable(anchor));
 			if (failure) {
-				gc.collect(closure, valueTable(anchor));
+				// The reference collector can compact Threads, but it does
+				// not own the CPU's active register view. Preserve that bank.
+				gc.collect(closure, valueTable(anchor), valueNil(), cpu.activeThread.address);
 				heap.setCollectionTarget(heap.capacity());
 				// Warm both the ordinary wrapper and its error handler before
 				// concentrating the OOM fixture on the Thread reservation.
@@ -98,6 +98,8 @@ try {
 			const originalWhite = gc.white();
 			const faultId = failure ? nativeHeapReference(cpu).stringPool.find(invalid ? 'Invalid argument.' : 'Out of memory.')! : 0;
 			const owner = cpu.activeThread.address;
+			const createFunction = valueTag(create) === ValueTag.CodeFunction ? valuePayload(create)
+				: memory.readRamRecordWord(valuePayload(create) + CLOSURE_PROTOTYPE_ADDRESS);
 			const file = join(directory, `O${optLevel}-${name}`), nativePartial = `${file}.native`;
 			writeFileSync(`${file}.seed`, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 			const trace: string[] = [], expected: string[] = [];
@@ -111,17 +113,13 @@ try {
 			const history = new RamHistory();
 			history.start(memory);
 			const baseline = history.capture(memory, null);
-			for (let i = 0; i < 256 && !cpu.fixedInterruptActive(); ++i) assert.equal(grant(1), RunResult.Yielded);
-			assert.ok(cpu.fixedInterruptActive());
-			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
-			assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
-			const caller = cpu.readThreadFrameDepth(owner) - 1, next = cpu.readEpcWord();
-			assert.equal(instructionOpcode(memory.readMappedU32LE(next - INSTRUCTION_BYTES)), OpCode.SVC);
-			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), next);
-			const vector = cpu.activeThread.currentFrame!, destination = valuePayload(vector.registers.get(1));
-			assert.equal(vector.argumentCount, 3);
-			assert.equal(vector.registers.get(2), valueInteger(1));
-			assert.equal(cpu.readThreadRegister(owner, caller, destination + 1), closure);
+			const atCreate = () => !cpu.fixedInterruptActive() && cpu.activeThread.address === owner
+				&& cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1) === createFunction;
+			for (let i = 0; i < 256 && !atCreate(); ++i) assert.equal(grant(1), RunResult.Yielded);
+			assert.ok(atCreate(), 'the public constructor enters on the caller context');
+			const caller = cpu.readThreadFrameDepth(owner) - 1;
+			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.ArgumentCount), 1);
+			assert.equal(cpu.readThreadRegister(owner, caller, 0), closure);
 			assert.equal(arena.occupiedBytes(), before);
 			assert.equal(heap.usedBytes(), logical);
 			if (fixed) {
@@ -136,9 +134,10 @@ try {
 				for (let i = 0; i < 8192 && !gc.active(); ++i) assert.equal(grant(57), RunResult.Yielded);
 				assert.ok(gc.active(), 'exhausted reservation started a fresh recovery epoch');
 			}
-			assert.ok(cpu.fixedInterruptActive());
+			assert.equal(cpu.fixedInterruptActive(), false, 'the mutation and its checkpoint remain ordinary firmware execution');
+			assert.equal(cpu.activeThread.address, owner);
+			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Function), createFunction);
 			if (fixed) assert.equal(heap.usedBytes(), logical);
-			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), next);
 			const partial = captureRuntimeSaveState(runtime), partialRam = history.capture(memory, baseline), prefix = trace.length;
 			writeFileSync(`${file}.partial`, encodeRuntimeSaveState(partial));
 			function finish() {

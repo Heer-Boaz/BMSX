@@ -1,10 +1,15 @@
 local byte<const> = __bmsx_string_byte
 local char<const> = require('string/char')
 local to_integer<const> = __bmsx_tointeger
-local ids<const> = require('kernel/heap_control_ids')
+local slices<const> = require('kernel/allocate_string_slice')
+local layout<const> = require('kernel/gc_runtime_layout')
+local tags<const> = require('kernel/value_type')
+local raise_error<const> = __bmsx_error
 local table<const> = require('table')
 local concat<const> = table.concat
 local string<const> = {}
+
+bss substring_result: value
 
 string.from_bytes = require('string/from_bytes')
 
@@ -56,7 +61,7 @@ string.lower = function(value)
 	return map_ascii_case(value, ascii_upper_a, ascii_upper_z, ascii_case_delta)
 end
 
-
+-- In [string/base.lua:22-32](machine/bios/string/base.lua#L22-L32) maakt `map_ascii_case` (voor `upper`/`lower`) per teken een string van één teken, zet die in een tabel en doet daarna `concat`. Onder je principe is dat toegestaan: de gast betaalt het in cycli. Maar het laat zien dat de BIOS nu een **prestatierelevante bibliotheek** is. Elke inefficiëntie daarin kost elke cart gastcycli, net zoals een trage `memcpy` in libc elk programma vertraagt. Dat is een reden om BIOS-routines voortaan te behandelen zoals een libc-auteur dat doet: hete paden zonder tussentijdse allocaties.
 string.sub = function(value, start_arg, end_arg)
 	local length<const> = #value
 	local start_index = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
@@ -73,7 +78,25 @@ string.sub = function(value, start_arg, end_arg)
 	if start_index == 1 and end_index == length then
 		return value
 	end
-	return blua32.svc_value(ids.string_slice, value, to_integer(start_index), to_integer(end_index))
+	local first<const>, last<const> = to_integer(start_index), to_integer(end_index)
+	if blua32.tag(value) ~= tags.string_tag or first == nil or last == nil then
+		raise_error('Invalid argument.')
+	end
+
+	local system<const>: *word = 0x080101f4
+	local cart0<const>: *word = 0x080101f8
+	local cart1<const>: *word = 0x080101fc
+	local id<const>, fault<const> = slices.intern_slice(layout.management_offset, blua32.payload(value),
+		first - 1, last - first + 1, cop0.event_cycles, *system, *cart0, *cart1)
+	if fault ~= 0 or id == 0 then
+		raise_error(fault ~= 0 and 'Invalid argument.' or 'Out of memory.')
+	end
+	local payload<const>: *u32 = substring_result
+	local tag<const>: *u8 = substring_result + layout.value_cell_tag_offset
+	*payload, *tag = id, tags.string_tag
+	local slot<const>: *value = substring_result
+	local result<const> = *slot
+	return result
 end
 
 

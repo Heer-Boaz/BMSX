@@ -68,7 +68,7 @@ public:
 		return m_supervisorPhase != SYSTEM_SUPERVISOR_PHASE_USER;
 	}
 	void requestReset();
-	bool hasResetRequest() const { return m_resetRequested; }
+	bool hasResetRequest() const;
 	bool takeResetRequest();
 	SystemControllerState captureState() const;
 	void restoreState(const SystemControllerState& state);
@@ -97,7 +97,6 @@ private:
 	GxGpu& m_gpu;
 	ImgDecController& m_imgDec;
 	AudioController& m_audio;
-	bool m_resetRequested = false;
 	u8 m_supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	u8 m_supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	bool m_supervisorResumable = false;

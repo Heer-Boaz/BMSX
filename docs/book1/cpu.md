@@ -169,9 +169,7 @@ ending in `_D`; ABC by all others.
 
 WIDE precedes an instruction and supplies the upper bits of its operands: for
 ABC, A from bit 8 and B, C from bit 9; for displacement, A, B, C from bit 6; for
-Bx, A from bit 6 and Bx bits 25–20 (from the WIDE B field). The EXT byte of a
-WIDE before `SETFIELD` requests 0 to 255 extra hash slots when the table must
-grow; for other instructions it is ignored.
+Bx, A from bit 6 and Bx bits 25–20 (from the WIDE B field). The EXT byte of WIDE is ignored.
 
 For `CLOSURE`, WIDE C bits 1–0 give A bits 13–12, and WIDE C bit 5 selects the
 register form (Bx is a register holding the function-record address); without
@@ -703,9 +701,9 @@ table of that set. A new name starts as nil. An index outside the table raises
 
 | Instructions | Key |
 |---|---|
-| `GETT`, `SETT` | RK operand |
-| `GETI`, `SETI` | Integer in the instruction |
-| `GETFIELD`, `SETFIELD`, `SELF` | String constant |
+| `GETT` | RK operand |
+| `GETI` | Integer in the instruction |
+| `GETFIELD`, `SELF` | String constant |
 
 Reads accept a table, or a string (read through the string table). Other values
 raise `INDEX_NON_TABLE`. Writes accept only a table; other values raise
@@ -810,16 +808,12 @@ and the time of the called function.
 | Instruction | Opcode | Operands | Function | Cycles |
 |---|---:|---|---|---:|
 | `GETT` | `0EH` | A, B, C | R(A) = R(B)[RK(C)] | 16 |
-| `SETT` | `0FH` | A, B, C | R(A)[RK(B)] = RK(C) | 16 |
 | `GETI` | `3AH` | A, B, C | R(A) = R(B)[C] | 8 |
-| `SETI` | `3BH` | A, B, C | R(A)[B] = RK(C) | 8 |
 | `GETFIELD` | `3CH` | A, B, C | R(A) = R(B)[K(C)] | 16 |
-| `SETFIELD` | `3DH` | A, B, C | R(A)[K(B)] = RK(C) | 16 |
 | `SELF` | `3EH` | A, B, C | R(A+1) = R(B); R(A) = R(B)[K(C)] | 17 |
 
-When an insertion needs more room, the table is enlarged within the
-instruction; this takes extra time depending on the size of the table. If no
-memory can be obtained, `OUT_OF_MEMORY` is raised and the table is unchanged.
+Table assignment uses ordinary guest instructions and BIOS subroutines.
+Encodings 0FH, 3BH and 3DH raise Reserved Instruction; none writes a table.
 
 ## Example: zero signs and inherited fields {#sec-cpu-worked-values-signed-zero-and-inherited-fields}
 
@@ -994,9 +988,10 @@ WIDE, an unreadable function record, or an EXEC of a function that is not STATIC
 interrupt enable. System programs start with Status = 1, cartridge programs with
 Status = 3.
 
-`MTC0` and `RFE` work only in supervisor mode. User code can read `CURRENT`
-and `EVENT_CYCLES` with `MFC0`. Other user-mode CP0 accesses raise Coprocessor
-Unusable.
+`RFE` works only in supervisor mode. In user mode, `MFC0` can read
+`CURRENT`, `EVENT_CYCLES` and `RAM_END`. All other user-mode CP0 accesses, including every `MTC0`, raise
+Coprocessor Unusable. Calling code in System ROM does not change mode
+or grant access to Status.
 
 ### Registers {#sec-cpu-cp0-fields}
 
@@ -1006,7 +1001,7 @@ For `MFC0` and `MTC0`, A is the register and B the CP0 register number.
 |---:|---|---|---|
 | 8 | `BadAddress` | Read | Ignored |
 | 9 | `LuaFaultReason` | Read | Ignored |
-| 12 | `Status` | Read | Write; bit 8 is restricted to System ROM |
+| 12 | `Status` | Read | Write (supervisor only) |
 | 13 | `Cause` | Read | Ignored |
 | 14 | `EPC` | Read | Write |
 | 15 | `EXEC` | 0 | Start an addressed static function; see below |
@@ -1019,16 +1014,15 @@ For `MFC0` and `MTC0`, A is the register and B the CP0 register number.
 
 An unimplemented CP0 selector stops the CPU (hard halt).
 
-Status bit 8 (`00000100H`) inhibits system reset. In supervisor mode, only an
-instruction executing from System ROM in the System execution domain can
-change this bit; other Status writes leave it unchanged. A pending reset
-request is not cleared by changing this bit. See
+Status bit 8 (`00000100H`) inhibits system reset. Only supervisor mode can write Status, regardless of the instruction address. A pending reset request is not cleared by
+changing bit 8. See
 [[System — Reset](system.md#sec-system-reset-requests)]{.content-visible when-format="html"}[Book I, §12.10]{.content-visible when-format="pdf"}.
 
 #### RAM_END {#sec-cpu-ram-end}
 
 `RAM_END` sets the exclusive end of main RAM for instruction fetch and DMA.
-It does not limit ordinary CPU data loads and stores.
+It can be read in either execution mode. It does not limit ordinary CPU
+data loads and stores.
 A supervisor instruction may write it only when it executes from System ROM
 in the System execution domain. Otherwise the write raises Coprocessor
 Unusable.

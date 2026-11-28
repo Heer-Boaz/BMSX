@@ -11,16 +11,18 @@ local admission<const> = require('kernel/heap_admission') -- P:1312 Q:4474; budg
 local cycles_per_word<const> = 3 -- X:2645-2647 Y:2602-2605; allowance only, never a CPU charge
 
 local collect_full<const> = function() -- C:1230-1243 T:1134-1144
+	local executing_thread<const> = cop0.current
 	local management<const> = layout.management_offset -- P:1307 Q:4468; the BIOS owns this RAM
 	local control<const> = management + layout.control_offset -- C:1234,1241 T:1136,1142
 	local epochs<const>: *u8 = layout.ram_base + control + control_layout.internal.full_epochs_offset -- C:1234,1241 T:1136,1142
 	*epochs = control_layout.internal.active(control) and 2 or 1 -- C:1234 T:1136
-	root_inputs.publish(management) -- C:1124,1261-1277,1300-1313; read the stopped context
+	root_inputs.publish(management) -- C:1124,1261-1277,1300-1313
 	repeat -- X:2642-2644 Y:2598-2601; the guest loop continues across CPU grants
 		local words = cop0.event_cycles // cycles_per_word -- X:2645-2647 Y:2602-2605; sampled hardware horizon
 		if words < 1 then words = 1 end -- X:2645-2647 Y:2602-2605
 		if words > collector.step_words then words = collector.step_words end -- X:2645-2647 Y:2602-2605
-		collector.step(management, words, 0, 1, 0) -- C:1239-1241 T:1139-1141; compact live thread backing only on a full collection
+		-- A running collector cannot move the stack it is executing on.
+		collector.step(management, words, executing_thread, 1, 0) -- C:1239-1241 T:1139-1141
 		if not control_layout.internal.active(control) then *epochs = *epochs - 1 end -- C:1241 T:1142
 	until *epochs == 0 -- X:2643-2654 Y:2600-2609
 	root_inputs.release_string_work(management) -- C:1284,1312-1314 T:1183,1210-1211

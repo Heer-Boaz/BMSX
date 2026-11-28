@@ -84,32 +84,32 @@ void NativeGlobalBankReference::clear(GcHeap heap) {
 		const u32 capacity = memory.readRamRecordWord(descriptor + static_cast<u32>(Bank::Capacity));
 		heap.budget.releaseRecord(payloads - NAME_AND_BUCKET_BYTES_PER_SLOT * capacity, GLOBAL_NAME_BUDGET_BYTES * m_bank.count());
 	}
-	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Values), 0u);
 	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Capacity), 0u);
+	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Values), 0u);
 	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Count), 0u);
 	m_bank.detach();
 }
 
 void NativeGlobalBankReference::grow(u32 oldBase, u32 base, u32 capacity, u32 count) {
 	auto& memory = m_bank.m_memory;
-	auto& values = m_bank.m_values;
 	const u32 descriptor = m_bank.m_descriptor;
-	const ConstValueSpan prior = values;
 	const u32 offset = base & RAM_RECORD_WORD_MASK;
 	std::memset(memory.ramData() + offset, 0, NAME_AND_BUCKET_BYTES_PER_SLOT * capacity);
 	if (count != 0u)
 		std::memcpy(memory.ramData() + offset, memory.ramData() + (oldBase & RAM_RECORD_WORD_MASK), 4u * count);
 	memory.invalidateRamWrite(offset, NAME_AND_BUCKET_BYTES_PER_SLOT * capacity);
 	const u32 payloads = base + NAME_AND_BUCKET_BYTES_PER_SLOT * capacity;
-	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Values), payloads);
-	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Capacity), capacity);
-	values = ValueSpan(memory, payloads, payloads + 4u * capacity, capacity);
-	values.copyFrom(prior, 0, 0, count);
+	ValueSpan values(memory, payloads, payloads + 4u * capacity, capacity);
+	values.copyFrom(m_bank.m_values, 0, 0, count);
 	values.clear(count, capacity - count);
 	for (u32 slot = 0; slot < count; ++slot) {
 		const auto key = memory.readRamRecordWord(base + 4u * slot);
 		memory.writeRamRecordWord(base + 4u * (capacity + bucketFor(memory, base, capacity, key)), slot + 1u);
 	}
+	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Values), payloads);
+	memory.writeRamRecordWord(descriptor + static_cast<u32>(Bank::Capacity), capacity);
+	// Raw ROM fixtures may construct a separate bank view for name setup.
+	m_bank.m_values = values;
 }
 
 u32 NativeGlobalBankReference::registerName(GcHeap heap, StringId key, Value pending) {

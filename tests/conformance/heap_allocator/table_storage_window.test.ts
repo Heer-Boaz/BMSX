@@ -14,7 +14,7 @@ import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { COP0_EPC, CPU_CAUSE_CODE_STORAGE_WINDOW } from '../../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
+import { BASE_OPERAND_BC_BITS, EXT_B_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind, VALUE_MEMORY_TAG_OFFSET } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../../machine/ts/spec/blua32/opcode';
 import { CPU_INTERRUPTED_CONTEXT_ADDRESS, DYNAMIC_RAM_BASE, RAM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -33,20 +33,43 @@ const native = nativeConformanceRunner('bmsx_heap_service_conformance_runner', {
 });
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 const cases = [
-	{ label: 'SETI', op: OpCode.SETI, source: 'receiver[1] = value', read: 'target[1]', forwarded: false, refuse: false, opt: 3 },
-	{ label: 'SETT canonicalizes the selected key', op: OpCode.SETT, source: 'receiver[key] = value', read: 'target[key]', forwarded: false, refuse: false, opt: 0 },
-	{ label: 'SETFIELD charges and preserves __newindex selection', op: OpCode.SETFIELD, source: 'receiver.missing = value', read: 'target.missing', forwarded: true, refuse: false, opt: 0 },
-	{ label: 'SETT OOM does not publish the missing entry', op: OpCode.SETT, source: 'receiver[key] = value', read: 'target[key]', forwarded: false, refuse: true, opt: 0 },
+	{ label: 'SETI', op: OpCode.SETI, read: 'target[1]', forwarded: false, refuse: false, opt: 3 },
+	{ label: 'SETT canonicalizes the selected key', op: OpCode.SETT, read: 'target[key]', forwarded: false, refuse: false, opt: 0 },
+	{ label: 'SETFIELD charges and preserves __newindex selection', op: OpCode.SETFIELD, read: 'target.missing', forwarded: true, refuse: false, opt: 0 },
+	{ label: 'SETT OOM does not publish the missing entry', op: OpCode.SETT, read: 'target[key]', forwarded: false, refuse: true, opt: 0 },
 ] as const;
 
+// Use the managed guest for boot, the protected call and the real BIOS
+// exception vector, but author the architectural SET instruction explicitly
+// in a reserved TEXT range instead of asking Lua assignment to emit it.
+function installRawStore(image: ReturnType<typeof linkManagedTestSystem>, symbol: string,
+	reservedWord: number, op: OpCode.SETI | OpCode.SETT | OpCode.SETFIELD, value: number, field: string): Uint8Array {
+	const { layout, symbols } = image;
+	const index = symbols.metadata.functionIds.findIndex(id => id.endsWith(`/local:${symbol}`));
+	assert.ok(index >= 0);
+	const pc = layout.functions[index].codeAddress + reservedWord * INSTRUCTION_BYTES;
+	const word = (pc - layout.header.textAddress) / INSTRUCTION_BYTES;
+	assert.equal(decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc).op, OpCode.HALT);
+	if (op === OpCode.SETFIELD) {
+		const key = layout.constants.indexOf(field);
+		assert.ok(key >= 0);
+		assert.equal(decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc + INSTRUCTION_BYTES).op, OpCode.HALT);
+		writeInstruction(layout.textBytes, word, OpCode.WIDE, 0, key >>> BASE_OPERAND_BC_BITS, 0, 17);
+		writeInstruction(layout.textBytes, word + 1, op, 0, key & MAX_LOW_OPERAND, value,
+			((key >>> MAX_OPERAND_BITS) & ((1 << EXT_B_BITS) - 1)) << EXT_C_BITS);
+	} else writeInstruction(layout.textBytes, word, op, 0, 1, value);
+	return writeTestBlua32Rom(image);
+}
+
 for (const scenario of cases) test(`managed storage-window exception: ${scenario.label}`, t => {
-	const rom = writeTestBlua32Rom(linkManagedTestSystem(`
+	const image = linkManagedTestSystem(`
 local entries<const> = require('bmsx/startup')
 local protect<const> = blua32.closure(entries.protected_call)
 ${scenario.forwarded ? "local set_meta<const> = require('kernel/set_metatable')" : ''}
 local function issue(receiver, key, value)
 	halt_until_irq
-	${scenario.source}
+	halt_until_irq
+	${scenario.op === OpCode.SETFIELD ? 'halt_until_irq' : ''}
 	return 23
 end
 local target = {}
@@ -54,7 +77,8 @@ local receiver = ${scenario.forwarded ? 'set_meta({}, { __newindex = target })' 
 local key = 1025.0
 local ok, result = protect(issue, receiver, key, 61)
 return ok, result, ${scenario.read}
-`, scenario.opt));
+`, scenario.opt);
+	const rom = installRawStore(image, 'issue', 1, scenario.op, 2, 'missing');
 	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
 	const { cpu, memory, scheduler } = runtime.machine, { tables } = nativeHeapReference(cpu).gc;
@@ -147,18 +171,22 @@ return ok, result, ${scenario.read}
 
 test('warm generated SETFIELD hands its only missing store to ordinary firmware', t => {
 	const image = linkManagedTestSystem(`
+local function store(receiver, value)
+	halt_until_irq
+	halt_until_irq
+end
 local present = { grow = 1 }
 local empty = {}
 local receiver = present
 for i = 1, 129 do
 	if i == 129 then receiver = empty end
-	receiver.grow = 183
+	store(receiver, 183)
 end
 local first = receiver.grow
-receiver.grow = 14
+store(receiver, 14)
 return first + receiver.grow
 `, 0);
-	const rom = writeTestBlua32Rom(image);
+	const rom = installRawStore(image, 'store', 0, OpCode.SETFIELD, 1, 'grow');
 	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
 	const { cpu } = runtime.machine;
@@ -222,7 +250,7 @@ test('a bare System ROM controls retirement of a table store without backing', t
 	const offset = table - RAM_BASE;
 	writeFileSync(trace, `E 4096\nZ\nC\nH ${offset} ${offset + TableRecords.HEADER_BYTES}\nH ${management} ${management + bytes}\n`);
 	assert.deepEqual(execFileSync(native, [rom, trace, join(dir, 'unused.state')], { encoding: 'utf8' }).trimEnd().split('\n'), [
-		`${result} ${4096 - cpu.instructionBudgetRemaining} 0 ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`,
+		`${result} ${4096 - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`,
 		`${CPU_CAUSE_CODE_STORAGE_WINDOW} 0 ${successor}`, '91',
 		String(hashBytes(memory.ramData(), offset, TableRecords.HEADER_BYTES)),
 		String(hashBytes(memory.ramData(), management, bytes)),

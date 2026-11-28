@@ -4,8 +4,8 @@ module<const>
 -- T/C: CPU; I/J: Thread view; R/S: Thread record; F/G: Frame words;
 -- U/V/W: Upvalue; H/K: GC handle admission; P: object words; M: RAM.
 -- A/B: arena and GC lane offsets.
--- The processor has already stopped the old execution bank. This code owns
--- its guest RAM, not the stopped CPU latches or discarded host frame views.
+-- Keep each frame's guest storage live until its open cells are closed.
+-- Retirement does not alter the CPU latches or any derived host frame view.
 local layout<const> = require('kernel/gc_runtime_layout') -- A:8,11 B:13 K:21
 local allocator<const> = require('kernel/dlmalloc') -- H:140-143 K:253-256
 local captures<const> = require('kernel/gc_capture_trace') -- T:4303,4307 C:2982,2986 H:154-156 K:292-294 U:39-60 V:42-62
@@ -98,6 +98,18 @@ local retire_open_cells<const> = function(control, arena, frame_address, first_s
 	return closed -- T:4312 C:2991
 end
 
+local close_scope<const> = function(first)
+	-- An ordinary register link changes the working basis, not the lexical
+	-- frame whose absolute capture slots are being retired.
+	local thread<const>: *stopped_thread = cop0.current
+	local depth<const> = thread.frame_depth & frame_count_mask
+	local address<const> = ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
+	local frame<const>: *stopped_frame = address
+	local first_slot<const> = first == 0 and 0 or (frame.stack_base & frame_window_mask) + first - 1
+	local management<const> = layout.management_offset
+	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, address, first_slot)
+end
+
 local retire_thread_frames<const> = function(control, arena, address, retained_depth) -- T:864-867 C:3199-3202
 	local thread<const>: *stopped_thread = address -- T:864 I:42-43 C:3199 J:31
 	local depth = thread.frame_depth & frame_count_mask -- T:864 I:14 C:3199 S:27
@@ -166,4 +178,4 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 end
 
 return { retire_threads = retire_threads, retire_thread_frames = retire_thread_frames, retire_open_cells = retire_open_cells,
-	prepare_exec = prepare_exec }
+	close_scope = close_scope, prepare_exec = prepare_exec }

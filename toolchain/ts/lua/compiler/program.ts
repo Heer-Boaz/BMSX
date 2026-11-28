@@ -12,10 +12,10 @@ export type ProgramConstant = null | boolean | NumberConstant | string | { reado
 /** An immutable physical Function reference is introduced by the executable linker. */
 export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number };
 
+export const STOCK_CALLBACK_PENDING_ADDRESS = 0x08040000;
+
 // Software ABI used by language lowering, not interpreted by either CPU.
 export const enum StockFirmwareOperand {
-	CreateTable = 0,
-	Concat = 1,
 	BindFunction = 0x1000c,
 }
 
@@ -103,6 +103,7 @@ export type ProgramSoftwareFrameDebug = {
 		endWordOffset: number;
 		baseDelta: number;
 		targetProtos: readonly number[];
+		biosTarget?: { path: string; exportPathKey: string; width: number };
 		liveAfter: readonly number[];
 		targetLiveWordRanges: readonly ProgramWordRange[];
 	}[];
@@ -153,6 +154,32 @@ export type ProgramModuleExport = {
 export type ProgramFunctionSymbol = {
 	path: string;
 	exportPathKey: string;
+	/** Fixed-result physical calling convention; the exported entry receives its link in R0. */
+	softwareResults?: number;
+	/** Emit the raw entry and width into the firmware's generated linkage module. */
+	softwareLinkSymbol?: string;
+	/** Exact linked physical register width, only present on imported software entries. */
+	softwareWidth?: number;
+};
+
+export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
+	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',
+};
+
+export const STOCK_CONCAT: ProgramFunctionSymbol = {
+	path: 'kernel/bios_concat', exportPathKey: 'concat', softwareResults: 1, softwareLinkSymbol: 'concat_values',
+};
+
+export const STOCK_FUNCTION_BINDING: ProgramFunctionSymbol = {
+	path: 'kernel/function_binding', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'bind_function',
+};
+
+export const STOCK_TABLE_ASSIGNMENT: ProgramFunctionSymbol = {
+	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareResults: 2, softwareLinkSymbol: 'assign_table',
+};
+
+export const STOCK_SCOPE_CLOSE: ProgramFunctionSymbol = {
+	path: 'kernel/thread_retire', exportPathKey: 'close_scope', softwareResults: 0,
 };
 
 export function programModuleExportKey(path: string, exportPathKey: string): string {

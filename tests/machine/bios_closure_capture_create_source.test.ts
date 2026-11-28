@@ -7,7 +7,6 @@ import { FRAME_CONTROL_BYTES, FrameField } from '../../machine/ts/machine/cpu/ca
 import { CLOSURE_CAPTURE_WORDS, CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { GC_RECORD_LINK } from '../../toolchain/ts/firmware/stock_object_layout';
 import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
-import { HeapServiceCaptureBindingField } from '../../machine/ts/spec/bmsx/heap_service';
 import { FIRMWARE_DATA_OFFSET } from '../helpers/firmware_heap_layout';
 import { RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
@@ -44,10 +43,9 @@ test('captured Closure storage layout and source mapping cover both native mirro
 	const parsed = workspace.updateFile(file, text);
 	const span = parsed.chunk.body.get(parsed.chunk.body.length - 1).span;
 	const types = new StructTypes(workspace.getSnapshot(), { value: () => undefined, storage: () => undefined });
+	const bindingFields = ['prototype', 'domain', 'binding_flags', 'code', 'params', 'stack', 'flags', 'descriptors', 'count'];
 	const layouts = [
-		['closure_binding', HeapServiceCaptureBindingField.Count + 4, [['prototype', HeapServiceCaptureBindingField.Prototype], ['domain', HeapServiceCaptureBindingField.Domain], ['binding_flags', HeapServiceCaptureBindingField.BindingFlags],
-			['code', HeapServiceCaptureBindingField.Code], ['params', HeapServiceCaptureBindingField.Params], ['stack', HeapServiceCaptureBindingField.Stack], ['flags', HeapServiceCaptureBindingField.Flags],
-			['descriptors', HeapServiceCaptureBindingField.Descriptor], ['count', HeapServiceCaptureBindingField.Count]]],
+		['closure_binding', 4 * bindingFields.length, bindingFields.map((field, index) => [field, 4 * index] as const)],
 		['closure_record', CLOSURE_CAPTURE_WORDS, [['kind', 0], ['gray', GC_RECORD_LINK], ['prototype', CLOSURE_PROTOTYPE_ADDRESS]]],
 		['open_cell', UPVALUE_HEAP_BYTES, [['slot', UPVALUE_VALUE_WORD], ['owner', UPVALUE_OWNER], ['next', UPVALUE_NEXT]]],
 		['closure_frame', FRAME_CONTROL_BYTES, [['open_head', FrameField.OpenHead], ['closure', FrameField.Closure],

@@ -74,10 +74,10 @@ import type {
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
-import { buildInitParticipantSlotName, programModuleExportKey, StockFirmwareOperand } from './compiler/program';
+import { buildInitParticipantSlotName, programModuleExportKey, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { OPCODE_NAMES } from './opcode_metadata';
-import { optimizeInstructions, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
+import { optimizeInstructions, removeUnreachable, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
 import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { allocateFrameSlots, type FrameSlotAllocation } from './compiler/optimizer/frame_slots';
 import { lowerWindowCalls, type WindowBodyLowering } from './compiler/window_calls';
@@ -497,6 +497,7 @@ class ProgramBuilder {
 	public readonly protos: Proto[] = [];
 	public readonly protoCode: Uint8Array[] = [];
 	private readonly physicalCodeOwners: Array<FunctionBuilder | undefined> = [];
+	private lowerPhysicalCalls: boolean;
 	private readonly indirectCodeConstantSlots = new Set<number>();
 	public readonly functionDefinitions: Array<SourceRange | null> = [];
 	public readonly protoRanges: ReadonlyArray<SourceRange | null>[] = [];
@@ -517,6 +518,7 @@ class ProgramBuilder {
 	private readonly lexicalFunctionProtos = new Set<number>();
 	private readonly exportProtoIdBySlot: { [slotName: string]: string } = {};
 	private readonly biosFunctionImportIndexBySymbol = new Map<string, number>();
+	private readonly biosSoftwareImports = new Map<number, ProgramFunctionSymbol>();
 	public readonly bssBindingsBySymbolHandle = new Map<string, BssBinding>();
 	public readonly dataBindingsBySymbolHandle = new Map<string, DataBinding>();
 	public readonly rodataBindingsBySymbolHandle = new Map<string, RodataBinding>();
@@ -563,6 +565,8 @@ class ProgramBuilder {
 	) {
 		this.constPool = [];
 		this.optLevel = optLevel;
+		this.lowerPhysicalCalls = linkedStaticExports !== undefined
+			&& (optLevel === 3 || linkedStaticExports.some(symbol => symbol.softwareResults !== undefined));
 		this.programDomain = programDomain;
 		this.traceChannels = typeof traceStatements === 'string' ? undefined : new Set(traceStatements);
 		this.bssByteCount = installedBss?.byteCount ?? 0;
@@ -919,7 +923,7 @@ class ProgramBuilder {
 		this.protoSemantics.set(protoId, semantics);
 		this.protos[index] = proto;
 		this.protoCode[index] = code;
-		if (this.linkedStaticExports !== undefined && this.optLevel === 3) this.physicalCodeOwners[index] = physicalCodeOwner;
+		if (this.lowerPhysicalCalls) this.physicalCodeOwners[index] = physicalCodeOwner;
 		this.protoRanges[index] = ranges;
 		this.functionDefinitions[index] = definition;
 		this.protoInlineCallSites[index] = inlineCallSites;
@@ -1085,7 +1089,13 @@ class ProgramBuilder {
 		return this.protoIndexById.get(protoId);
 	}
 
-	public recordBiosFunctionImport(path: string, exportPathKey: string, importIndex: number): void {
+	public recordBiosFunctionImport(symbol: ProgramFunctionSymbol, importIndex: number): void {
+		const { path, exportPathKey, softwareWidth } = symbol;
+		if (softwareWidth !== undefined) {
+			this.biosSoftwareImports.set(importIndex, symbol);
+			this.lowerPhysicalCalls = true;
+			return;
+		}
 		this.biosFunctionImportIndexBySymbol.set(
 			programModuleExportKey(path, exportPathKey),
 			importIndex,
@@ -1098,18 +1108,36 @@ class ProgramBuilder {
 		return this.biosFunctionImportIndexBySymbol.get(programModuleExportKey(path, exportPathKey));
 	}
 
+	public softwareFunctionTarget({ path, exportPathKey }: ProgramFunctionSymbol): ProgramCodeFunctionTarget | undefined {
+		if (this.programDomain === 'system') {
+			if (this.linkedStaticExports?.some(symbol => symbol.softwareResults !== undefined
+				&& symbol.path === path && symbol.exportPathKey === exportPathKey))
+				return { kind: 'export_proto', path, exportPathKey };
+		} else {
+			for (const [importIndex, symbol] of this.biosSoftwareImports) {
+				if (symbol.path === path && symbol.exportPathKey === exportPathKey) return { kind: 'bios_function', importIndex };
+			}
+		}
+	}
+
 	private resolveLocalCodeSymbol(target: ProgramCodeFunctionTarget): number | undefined {
 		if (target.kind === 'proto') return target.protoIndex;
 		if (target.kind === 'export_proto') return this.exportProtoIndex(target.path, target.exportPathKey);
 		return undefined;
 	}
 
-	private lowerPhysicalWindowCalls(): void {
+	private lowerPhysicalWindowCalls(assignment: ProgramCodeFunctionTarget | undefined): void {
 		const escaped = new Set<number>(), staticProtos = new Set(this.lexicalFunctionProtos);
+		const externalResults = new Map<number, number>();
 		for (const id of Object.values(this.exportProtoIdBySlot)) staticProtos.add(this.protoIndexById.get(id)!);
-		for (const { path, exportPathKey } of this.linkedStaticExports!) {
+		for (const { path, exportPathKey, softwareResults } of this.linkedStaticExports!) {
 			const index = this.exportProtoIndex(path, exportPathKey);
-			if (index !== undefined) escaped.add(index);
+			if (softwareResults === undefined) {
+				if (index !== undefined) escaped.add(index);
+			} else {
+				if (index === undefined) throw new Error(`Software entry '${path}:${exportPathKey}' is missing from the System program.`);
+				externalResults.set(index, softwareResults);
+			}
 		}
 		for (const { path } of this.managedEntries.values()) escaped.add(this.protoIndexById.get(buildModuleProtoId(path))!);
 		for (const reloc of this.constValueRelocs) {
@@ -1128,11 +1156,15 @@ class ProgramBuilder {
 				if (target !== undefined) escaped.add(target);
 			}
 		}
-		const bodies = this.protos.map((proto, index) => ({ proto,
+		const bodies = this.protos.map((proto, index) => ({ proto, constants: this.constPool,
 			instructions: this.physicalCodeOwners[index]?.physicalInstructions() ?? this.protoInstructionSets[index].instructions,
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped,
-			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs);
+			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs, externalResults,
+			this.biosSoftwareImports, word => this.constIndex(integerConstant(word)), assignment, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE));
+		for (const index of externalResults.keys()) {
+			if (!lowered.entries.has(index)) throw new Error(`Software entry '${this.protoIds[index]}' cannot be compiled for the physical call ABI.`);
+		}
 		for (const [index, transformed] of lowered.bodies) {
 			const owner = this.physicalCodeOwners[index]!;
 			this.protoSoftwareFrames[index] = owner.encodeWindowBody(transformed);
@@ -1157,7 +1189,11 @@ class ProgramBuilder {
 	}
 
 	public buildProgram(initParticipants: ReadonlyArray<InitParticipantBinding>, frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; imageConstRelocs: ProgramImageConstReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
-		if (this.linkedStaticExports !== undefined && this.optLevel === 3) this.lowerPhysicalWindowCalls();
+		const assignment = this.softwareFunctionTarget(STOCK_TABLE_ASSIGNMENT);
+		if (assignment === undefined && this.protoInstructionSets.some(body => body.instructions.some(
+			row => row.op === OpCode.SETT || row.op === OpCode.SETI || row.op === OpCode.SETFIELD)))
+			throw new Error('Table assignment requires a linked BIOS software entry.');
+		if (this.lowerPhysicalCalls) this.lowerPhysicalWindowCalls(assignment);
 		let totalBytes = 0;
 		for (let i = 0; i < this.protoCode.length; i += 1) {
 			totalBytes += this.protos[i].codeLen;
@@ -1998,6 +2034,16 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				}
 			}
 			this.maxStack = reservation;
+		} else if (this.staticCallTargetScope) {
+			// Physical ABI inference concerns the reachable returns, including
+			// when the source pipeline is not optimizing the authored body.
+			const simplified = removeUnreachable({ instructions: this.code, ranges: this.ranges });
+			if (simplified.instructions !== this.code) {
+				this.code.length = 0;
+				this.code.push(...simplified.instructions);
+				this.ranges.length = 0;
+				this.ranges.push(...simplified.ranges);
+			}
 		}
 		const virtualMaxStack = this.maxStack;
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
@@ -2051,7 +2097,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const cWidthValue = instr.c;
 				const forceWide = ((instr.rkMask & RK_B) !== 0 && instr.b < 0)
 					|| ((instr.rkMask & RK_C) !== 0 && instr.c < 0);
-				const forceFieldWide = isFieldConstOp(instr.op);
+				const forceFieldWide = isFieldConstOp(instr.op) || instr.fieldGrowthSlots !== undefined;
 				const aWide = needsWideUnsigned(instr.a, MAX_OPERAND_BITS, EXT_A_BITS);
 				const signedB = (instr.rkMask & RK_B) !== 0 || (instr.op === OpCode.MOV && instr.c === ValueMoveKind.AddBase);
 				const bWide = signedB
@@ -2272,7 +2318,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (lowered === undefined || (!lowered.softwareEntry && lowered.softwareCalls.length === 0)) return;
 		return {
 			entry: lowered.softwareEntry,
-			calls: lowered.softwareCalls.map(({ origin, start, jump, end, baseDelta, targets, targetLive }) => {
+			calls: lowered.softwareCalls.map(({ origin, start, jump, end, baseDelta, targets, targetLive, biosTarget }) => {
 				const continuationWordOffset = instrStartIndex[jump + 1];
 				const targetLiveWordRanges: ProgramWordRange[] = [];
 				for (const pc of targetLive) {
@@ -2285,7 +2331,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return {
 					startWordOffset: instrStartIndex[start], wordOffset: instrStartIndex[jump], continuationWordOffset,
 					endWordOffset: instrStartIndex[end],
-					baseDelta, targetProtos: targets,
+					baseDelta, targetProtos: targets, biosTarget,
 					liveAfter: softwareCallLiveness!.get(origin + 1)!, targetLiveWordRanges,
 				};
 			}),
@@ -3347,6 +3393,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitFunctionBinding(target: number, source: { proto: number } | { address: LuaExpression }): void {
+		const construct = this.program.softwareFunctionTarget(STOCK_FUNCTION_BINDING);
+		if (construct === undefined) throw new Error('Function binding requires a linked BIOS software entry.');
 		// A live lexical target can itself be captured. Keep it unchanged
 		// until firmware has opened the selected cells on the issuer.
 		const tempBase = this.tempTop;
@@ -3357,9 +3405,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		} else {
 			this.compileExpressionInto(source.address, argument, 1);
 		}
-		this.emitLoadConst(base, integerConstant(StockFirmwareOperand.BindFunction));
-		this.emitABC(OpCode.SVC, base, 2, 0);
+		this.emitABC(OpCode.CALL, base, 2, 2);
 		const binding = this.code[this.code.length - 1];
+		binding.softwareCall = construct;
 		if ('proto' in source) binding.boundFunctionProto = source.proto;
 		else binding.unknownFunctionBinding = true;
 		if (base !== target) this.emitABC(OpCode.MOV, target, base, ValueMoveKind.Copy);
@@ -3425,9 +3473,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case true:
 				break;
 			default:
-				if (keyValue.kind === 'builtin') break;
-				const integer = numberConstantInteger(keyValue);
-				if (integer !== null && integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
+				// Assignment normalization belongs to the store. A __newindex
+				// callback observes the original tagged key (including 2.0).
+				if (keyValue.kind !== 'integer') break;
+				const integer = keyValue.word | 0;
+				if (integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
 					this.emitABC(OpCode.SETI, tableReg, integer, valueReg, RK_C);
 					return;
 				}
@@ -3915,9 +3965,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					}
 					this.popScope();
 					return;
-				case LuaSyntaxKind.HaltUntilIrqStatement:
+				case LuaSyntaxKind.HaltUntilIrqStatement: {
 					this.emitABC(OpCode.HALT, 0, 0, 0);
+					this.emitCallbackPoll('halt');
 					return;
+				}
 				case LuaSyntaxKind.BreakStatement:
 					this.compileBreak();
 					return;
@@ -4567,11 +4619,31 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.RFE, 0, 0, 0);
 			return true;
 		}
-		if (operation === 'svc') {
-			if (expression.arguments.length !== 1) throw new Error('blua32.svc expects one argument.');
+		if (operation === 'svc' || operation === 'svc_resumable') {
+			const resumable = operation === 'svc_resumable';
+			if (expression.arguments.length !== 1 || (resumable && this.program.programDomain !== 'system'))
+				throw new Error(`blua32.${operation} expects one ${resumable ? 'System ' : ''}argument.`);
 			const source = this.allocTemp();
 			this.compileExpressionInto(expression.arguments[0], source, 1);
 			this.emitABC(OpCode.SVC, source, 0, 0);
+			if (resumable) this.code[this.code.length - 1].inlineSupervisorWindow = true;
+			return true;
+		}
+		if (operation === 'fault') {
+			const argc = expression.arguments.length;
+			if ((argc !== 2 && argc !== 3) || this.program.programDomain !== 'system')
+				throw new Error('blua32.fault expects a System fault token, reason and optional deadline.');
+			const top = this.tempTop, base = this.allocTempBlock(argc + 1);
+			this.compileExpressionInto(expression.arguments[0], base, 1);
+			this.compileExpressionInto(expression.arguments[1], base + 1, 1);
+			// An SSA Integer producer becomes a copy from the physical link
+			// lane when this software entry's register layout is selected.
+			this.emitABC(OpCode.MFC0, base + 2, COP0_CURRENT, 0);
+			this.code[this.code.length - 1].readSoftwareLink = true;
+			if (argc === 3) this.compileExpressionInto(expression.arguments[2], base + 3, 1);
+			this.emitABC(OpCode.SVC, base, argc + 1, 0);
+			this.code[this.code.length - 1].inlineSupervisorWindow = true;
+			this.tempTop = top;
 			return true;
 		}
 		if (operation === 'svc_results') {
@@ -4735,6 +4807,33 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
+	private emitCallbackPoll(site: 'halt' | 'backedge', completedBody?: LuaWhileStatement['block']): void {
+		if (completedBody !== undefined) {
+			const statements = completedBody.body;
+			if (statements.length !== 0 && statements.get(statements.length - 1).kind === LuaSyntaxKind.HaltUntilIrqStatement) return;
+		}
+		const delivery = this.program.programDomain === 'cart'
+			? this.program.biosFunctionImportIndex('kernel/vblank_irq', 'dispatch') : undefined;
+		if (delivery === undefined) return;
+		const savedTop = this.tempTop;
+		const base = this.allocTempBlock(3);
+		this.emitMemoryLoad(base, MemoryAccessKind.Word, this.program.constIndex(integerConstant(STOCK_CALLBACK_PENDING_ADDRESS)), undefined, undefined);
+		this.emitABC(OpCode.EQ, 1, base, this.encodeConstOperand(this.program.constIndex(integerConstant(0))), RK_C);
+		const clear = this.emitJumpPlaceholder();
+		this.emitFunctionCode(base + 1, { kind: 'bios_function', importIndex: delivery });
+		this.emitABC(site === 'halt' ? OpCode.K1 : OpCode.K0, base + 2, 0, 0);
+		this.emitABC(OpCode.CALL, base + 1, encodeFixedValueCount(1), encodeFixedValueCount(1));
+		const idle = this.emitJumpPlaceholder(OpCode.JMPIFNOT, base + 1);
+		const handler = this.program.resolveGlobalAccess('irq');
+		this.emitABx(handler.system ? OpCode.GETSYS : OpCode.GETGL, base, handler.slot);
+		const unhandled = this.emitJumpPlaceholder(OpCode.JMPIFNOT, base);
+		this.emitABC(OpCode.CALL, base, encodeFixedValueCount(1), encodeFixedValueCount(0));
+		this.patchJump(unhandled, this.code.length);
+		this.patchJump(idle, this.code.length);
+		this.patchJump(clear, this.code.length);
+		this.tempTop = savedTop;
+	}
+
 	private compileWhile(statement: LuaWhileStatement): void {
 		const loopStart = this.code.length;
 		const jumpsOut: number[] = [];
@@ -4746,6 +4845,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.compileStatement(cursor.statement);
 			this.resetTemps();
 		}
+		this.emitCallbackPoll('backedge', statement.block);
 		const body = this.popScope(false);
 		this.loopStack.pop();
 		this.emitAsBx(OpCode.JMP, body.firstCapture === Infinity ? 0 : body.firstCapture + 1, loopStart - (this.code.length + 1));
@@ -4766,6 +4866,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.compileStatement(cursor.statement);
 			this.resetTemps();
 		}
+		this.emitCallbackPoll('backedge', statement.block);
 		const repeatJumps: number[] = [];
 		this.compileConditionJumps(statement.condition, false, repeatJumps);
 		const scope = this.popScope();
@@ -4827,6 +4928,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.popScope();
 		this.loopStack.pop();
 		this.emitABC(OpCode.ADD, indexReg, indexReg, stepReg, RK_B | RK_C);
+		this.emitCallbackPoll('backedge', statement.block);
 		this.emitAsBx(OpCode.JMP, 0, loopStart - (this.code.length + 1));
 		this.patchJump(jumpOutPositive, this.code.length);
 		this.patchJump(jumpOutNegative, this.code.length);
@@ -4912,6 +5014,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.compileStatement(cursor.statement);
 			this.resetTemps();
 		}
+		this.emitCallbackPoll('backedge', statement.block);
 		const body = this.popScope(false);
 		this.loopStack.pop();
 		this.emitAsBx(OpCode.JMP, body.firstCapture === Infinity ? 0 : body.firstCapture + 1, loopStart - (this.code.length + 1));
@@ -4923,6 +5026,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private compileGoto(statement: LuaGotoStatement): void {
+		if (this.labelPositions.has(this.jumpBindings.targets.get(statement)!)) this.emitCallbackPoll('backedge');
 		this.gotoJumps.push({
 			index: this.emitJumpPlaceholder(),
 			scope: this.scopeStack[this.scopeStack.length - 1],
@@ -5232,14 +5336,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.staticCallTargetScope) {
 			throw new Error(`Static function export '${this.protoId}' cannot construct a Table.`);
 		}
+		const binding = this.program.softwareFunctionTarget(STOCK_TABLE_CONSTRUCTOR);
+		if (binding === undefined) throw new Error('Table construction requires a linked BIOS software entry.');
 		this.emitLoadConst(base + 1, integerConstant(arraySize));
 		this.emitLoadConst(base + 2, integerConstant(hashSize));
-		// Keep the constructor arguments in the issuing register window.
-		this.emitLoadConst(base, integerConstant(StockFirmwareOperand.CreateTable));
-		this.emitABC(OpCode.SVC, base, 3, 0);
+		this.emitABC(OpCode.CALL, base, 3, 2);
 		const construction = this.code[this.code.length - 1];
 		construction.tableConstructor = true;
-		construction.inlineSupervisorWindow = true;
+		construction.softwareCall = binding;
 		if (base !== target) this.emitABC(OpCode.MOV, target, base, ValueMoveKind.Copy);
 	}
 
@@ -5266,7 +5370,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			// RHSs below it so an intervening collection can still trace them.
 			const call = this.allocTempBlock(3);
 			this.emitTableCreation(call, call, 0, keys.length);
-			for (let i = 0; i < keys.length; i += 1) this.emitTableSetConst(call, this.program.constIndex(keys[i]), base + i);
+			for (let i = 0; i < keys.length; i += 1) {
+				this.emitTableSetConst(call, this.program.constIndex(keys[i]), base + i);
+				this.code[this.code.length - 1].freshReceiver = true;
+			}
 			this.emitABC(OpCode.MOV, target, call, ValueMoveKind.Copy);
 			this.tempTop = tempBase;
 			return;
@@ -5284,8 +5391,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (arrayCount > MAX_EXT_REGISTER_BC || hashCount > MAX_EXT_REGISTER_BC)
 			throw new Error(`Table constructor capacity exceeds ${MAX_EXT_REGISTER_BC} slots per storage lane.`);
 		this.reserveTempRange(creation, 3);
-		this.emitTableCreation(target, creation, arrayCount, hashCount);
-		this.tempTop = tempBase;
+		// A field expression can read the destination local (also via a
+		// capture). Publish the new table only after its last field store.
+		const receiver = target < this.localCount ? creation : target;
+		this.emitTableCreation(receiver, creation, arrayCount, hashCount);
+		const fieldBase = Math.max(tempBase, receiver + 1);
+		this.tempTop = fieldBase;
 		let arrayIndex = 1;
 		for (let i = 0; i < expression.fields.length; i += 1) {
 			const field = expression.fields[i];
@@ -5293,13 +5404,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const valueReg = this.allocTemp();
 				this.compileExpressionInto(field.value, valueReg, 1);
 				if (arrayIndex <= MAX_SPECIALIZED_TABLE_OPERAND) {
-					this.emitABC(OpCode.SETI, target, arrayIndex, valueReg, RK_C);
+					this.emitABC(OpCode.SETI, receiver, arrayIndex, valueReg, RK_C);
 				} else {
 					const keyConst = this.program.constIndex(integerConstant(arrayIndex));
-					this.emitTableSetConst(target, keyConst, valueReg);
+					this.emitTableSetConst(receiver, keyConst, valueReg);
 				}
+				this.code[this.code.length - 1].freshReceiver = true;
 				arrayIndex += 1;
-				this.tempTop = tempBase;
+				this.tempTop = fieldBase;
 				continue;
 			}
 			const valueIsFunction = field.value.kind === LuaSyntaxKind.FunctionExpression;
@@ -5313,8 +5425,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					valueIsFunction ? field.name : null,
 				);
 				const keyConst = this.program.constIndex(field.name);
-				this.emitTableSetConst(target, keyConst, valueReg);
-				this.tempTop = tempBase;
+				this.emitTableSetConst(receiver, keyConst, valueReg);
+				this.code[this.code.length - 1].freshReceiver = true;
+				this.tempTop = fieldBase;
 				continue;
 			}
 			const keyConst = this.getConstIndex(field.key);
@@ -5334,17 +5447,21 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					null,
 					functionDisplayName,
 				);
-				this.emitTableSetConst(target, keyConst, valueReg);
-				this.tempTop = tempBase;
+				this.emitTableSetConst(receiver, keyConst, valueReg);
+				this.code[this.code.length - 1].freshReceiver = true;
+				this.tempTop = fieldBase;
 				continue;
 			}
 			const keyReg = this.allocTemp();
 			this.compileExpressionInto(field.key, keyReg, 1);
 			const valueReg = this.allocTemp();
 			this.compileExpressionInto(field.value, valueReg, 1);
-			this.emitABC(OpCode.SETT, target, keyReg, valueReg, RK_B | RK_C);
-			this.tempTop = tempBase;
+			this.emitABC(OpCode.SETT, receiver, keyReg, valueReg, RK_B | RK_C);
+			this.code[this.code.length - 1].freshReceiver = true;
+			this.tempTop = fieldBase;
 		}
+		if (receiver !== target) this.emitABC(OpCode.MOV, target, receiver, ValueMoveKind.Copy);
+		this.tempTop = tempBase;
 	}
 
 	private getConstIndex(expression: LuaExpression): number | undefined {
@@ -6008,10 +6125,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private collectConcatOperands(expression: LuaExpression, out: LuaExpression[]): void {
 		if (expression.kind === LuaSyntaxKind.BinaryExpression) {
-			const binary = expression as any;
-			if (binary.operator === LuaBinaryOperator.Concat) {
-				this.collectConcatOperands(binary.left, out);
-				this.collectConcatOperands(binary.right, out);
+			if (expression.operator === LuaBinaryOperator.Concat) {
+				this.collectConcatOperands(expression.left, out);
+				this.collectConcatOperands(expression.right, out);
 				return;
 			}
 		}
@@ -6022,20 +6138,24 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.staticCallTargetScope) {
 			throw new Error(`Static function export '${this.protoId}' cannot construct a String by concatenation.`);
 		}
+		const binding = this.program.softwareFunctionTarget(STOCK_CONCAT);
+		if (binding === undefined) throw new Error('String concatenation requires a linked BIOS software entry.');
 		const operands: LuaExpression[] = [];
 		this.collectConcatOperands(expression, operands);
 		const tempBase = this.tempTop;
-		const base = target >= this.localCount && target === tempBase - 1 ? target : tempBase;
-		this.reserveTempRange(base, 1);
+		if (target >= this.localCount && target === tempBase - 1) this.tempTop = target;
 		for (const operand of operands) {
 			const slot = this.allocTemp();
 			this.compileExpressionInto(operand, slot, 1);
 			this.tempTop = slot + 1;
 		}
-		this.emitLoadConst(base, integerConstant(StockFirmwareOperand.Concat));
-		this.emitABC(OpCode.SVC, base, operands.length + 1, 0);
-		this.code[this.code.length - 1].inlineSupervisorWindow = true;
-		if (base !== target) this.emitABC(OpCode.MOV, target, base, ValueMoveKind.Copy);
+		const call = this.allocTempBlock(2);
+		this.emitLoadConst(call + 1, integerConstant(operands.length));
+		this.emitABC(OpCode.CALL, call, 2, 2);
+		const concat = this.code[this.code.length - 1];
+		concat.softwareCall = binding;
+		concat.borrowedPrefix = operands.length;
+		this.emitABC(OpCode.MOV, target, call, ValueMoveKind.Copy);
 		this.tempTop = tempBase;
 	}
 
@@ -6204,7 +6324,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileBlua32ValueCall(expression: LuaCallExpression, target: number, resultCount: number, open: boolean): boolean {
 		const operation = this.resolveBlua32Operation(expression);
 		if (operation === undefined) return false;
-		if (operation === 'trace' || operation === 'trace_sink' || operation === 'svc' || operation === 'svc_results' || operation === 'rfe') {
+		if (operation === 'trace' || operation === 'trace_sink' || operation === 'svc' || operation === 'svc_resumable' || operation === 'svc_results' || operation === 'rfe' || operation === 'fault') {
 			throw new Error(`blua32.${operation} is a statement-only compiler intrinsic.`);
 		}
 		if (operation === 'argument_suffix') {
@@ -6226,13 +6346,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (operation === 'argument_count') {
 			if (expression.arguments.length !== 0) throw new Error('blua32.argument_count expects 0 arguments.');
 			this.emitABC(OpCode.ARGC, target, 0, 0);
-			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
-			return true;
-		}
-		if (operation === 'context_word') {
-			if (expression.arguments.length !== 1) throw new Error('blua32.context_word expects one mapped address.');
-			this.compileExpressionInto(expression.arguments[0], target, 1);
-			this.emitABC(OpCode.LOAD_MEM, target, target, MemoryAccessKind.ContextWord);
 			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
 			return true;
 		}
@@ -6826,7 +6939,7 @@ export function compileLuaChunkToProgram(
 				if (moduleCompileContext.modulePaths.has(symbol.path)) {
 					throw new Error(`BIOS import module '${symbol.path}' conflicts with a source module.`);
 				}
-				programBuilder.recordBiosFunctionImport(symbol.path, symbol.exportPathKey, index);
+				programBuilder.recordBiosFunctionImport(symbol, index);
 			}
 		}
 	}
@@ -7039,7 +7152,7 @@ export function compileLuaChunkToProgram(
 				maxStack: builder.getMaxStack(),
 				upvalueDescs: builder.getUpvalueDescs(),
 				staticClosure: reset || irq || exception,
-			}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, name, instructionSet, frontend.getFile(module.path));
+			}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, name, instructionSet, frontend.getFile(module.path), null, builder);
 			if (reset) resetProtoIndex = protoIndex;
 			else if (irq) irqProtoIndex = protoIndex;
 			else if (exception) exceptionProtoIndex = protoIndex;

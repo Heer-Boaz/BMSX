@@ -4,8 +4,6 @@ local ids<const> = require('kernel/heap_control_ids')
 local layout<const> = require('kernel/gc_runtime_layout')
 local tags<const> = require('kernel/value_type')
 local frames<const> = require('kernel/thread_frame_storage')
-local floor<const> = require('kernel/heap_floor')
-local bindings<const> = require('kernel/system_image_bind')
 local live_binding<const> = require('kernel/live_image_bind')
 local retire<const> = require('kernel/thread_retire')
 local control_count_mask<const> = (1 << 18) - 1
@@ -37,15 +35,10 @@ local receive<const> = function(owner, token, destination, count)
 	local result
 	if token == ids.bind_live_image then
 		result = live_binding.bind_live(arguments)
-	elseif token == ids.admit_floor then
-		result = floor.admit_static_end(arguments[0])
-	elseif token == ids.bind_cartridge then
-		result = bindings.bind_cartridge(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], owner)
 	else
-		local status<const> = frames.prepare_frame_space(layout.management_offset, owner, arguments[0], 2, 0, cop0.event_cycles)
-		if status ~= 0 then return status - 1 end
-		retire.prepare_exec(layout.management_offset, owner)
-		return nil
+		local management<const> = layout.management_offset
+		result = frames.prepare_frame_space(management, owner, arguments[0], 2, 0, arguments[1])
+		if result == 0 then retire.prepare_exec(management, owner) end
 	end
 
 	-- Image admission can move the physical Value and Frame backing.

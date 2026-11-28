@@ -128,6 +128,21 @@ void publishedStoresObserveNewCodeWords() {
 	watches.clearCodeRange(offset, 4u);
 	require(run(42) == &block->terminal && memory.readRamRecordByte(offset) == 42,
 		"removing the overlapping watch readmits the same emitted store");
+
+	constexpr u32 data = CPU_FIXED_STACK_BASE - RAM_BASE + 0x100u;
+	int published = 0;
+	const std::array<PrivateRamWriteWatch, 1> observation{{
+		{data, 4u, &published, +[](void* count) { ++*static_cast<int*>(count); }},
+	}};
+	watches.bindPrivateWrites(observation);
+	operands.set(1, valueInteger(RAM_BASE + data + 4u));
+	require(run(61) == &block->terminal && memory.readRamRecordByte(data + 4u) == 61 && published == 0,
+		"a neighboring private word still retires natively");
+	operands.set(1, valueInteger(RAM_BASE + data));
+	require(run(62)->exit == NativeBlockExit::WriteMemory && memory.readRamRecordByte(data) == 0 && published == 0,
+		"the same emitted store yields ownership before publishing a watched private word");
+	memory.writeRamRecordByte(data, 62);
+	require(memory.readRamRecordByte(data) == 62 && published == 1, "the RAM owner publishes the completed byte");
 }
 
 void ramScalarDatapathsAndGuards() {
@@ -555,6 +570,7 @@ void generatedQualifiedCartridgeReads() {
 	constexpr u32 qualified0 = CART_READ_QUALIFIER | CART_ROM_BASE;
 	constexpr u32 qualified1 = qualified0 | (1u << CART_READ_SLOT_SHIFT);
 	constexpr u32 qualifiedRam1 = CART_READ_QUALIFIER | CART_RAM_BASE | (1u << CART_READ_SLOT_SHIFT);
+	constexpr u32 qualifiedMmio1 = CART_READ_QUALIFIER | CART_MMIO_BASE | (1u << CART_READ_SLOT_SHIFT);
 	struct Format {
 		MemoryAccessKind kind;
 		u32 width, access, slot0, slot1, replaced;
@@ -583,6 +599,7 @@ void generatedQualifiedCartridgeReads() {
 		scalar.memory.cartridgeController().connect(scalar.memory, scalar.irq, scalarDma);
 		const u32 start = native.rom.textAddress;
 		for (auto* machine : {&native, &scalar}) {
+			machine->memory.cartridgeController().writeU32(CART_RAM_BASE, 0x88776655u, mappedBusSignalsForCartridgeSlot(1));
 			auto& cpu = machine->cpu;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start + 3u * INSTRUCTION_BYTES);
 			cpu.activeThread()->currentFrame->registers.set(3, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
@@ -621,23 +638,25 @@ void generatedQualifiedCartridgeReads() {
 				&& native.memory.readIoU32(IO_CART_SELECT) == selected,
 				"the exact native/scalar grant reads the selected alias without affecting SELECT");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-			require(gate(NativeBlockExit::ReadMemory) == reads && gate(NativeBlockExit::Continue) > continuations,
-				"admitted aliased reads retire in generated machine code without a bus exit");
+			if (address != qualifiedRam1)
+				require(gate(NativeBlockExit::ReadMemory) == reads && gate(NativeBlockExit::Continue) > continuations,
+					"admitted aliased ROM reads retire in generated machine code without a bus exit");
 #endif
 		};
 		check(qualified0, 1, format.slot0);
 		check(qualified1, 0, format.slot1);
+		check(qualifiedRam1, 0, format.slot1);
 		for (auto* machine : {&native, &scalar}) machine->memory.cartridgeController().installRom(1, replacement);
 		require(page->nativeBlocks->entries[entry].get() == warm, "ROM refresh retains the unrelated warm code");
 		check(qualified1, 0, format.replaced);
-		for (const u32 address : {qualified1 + 4u, qualifiedRam1}) {
+		for (const u32 address : {qualified1 + 4u, qualifiedRam1 + 4u, qualifiedMmio1}) {
 			for (auto* machine : {&native, &scalar}) machine->memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
 			seed(address, 0);
 			require(test::runCpuParity(native.cpu, scalar.cpu, readCycles) == RunResult::Yielded
 				&& native.cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR
 				&& native.cpu.readEpcWord() == start && native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == address
 				&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS) == (BUS_FAULT_ACCESS_READ | format.access),
-				"an absent ROM span or a mutable alias faults at the original qualified address");
+				"an absent backing or a qualified MMIO access faults at the original address");
 			require(test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::RFE)]) == RunResult::Yielded,
 				"the exact exception return grant stops before retrying the data read");
 		}
@@ -1183,24 +1202,23 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K0), 3, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::DIV), 4, 12, 13);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SETFIELD), 0, 1, 4);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 10, 4, 0);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::STORE_MEM), 4, 5, static_cast<u8>(MemoryAccessKind::F64LE));
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 6, 0, 0);
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::ADD), 7, 6, 2);
 	writeInstruction(image.text, 8, static_cast<u8>(OpCode::MOV), 8, 0, 0);
 	writeInstruction(image.text, 9, static_cast<u8>(OpCode::MOV), 9, 7, 0);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::GETFIELD), 10, 8, 1);
+	writeInstruction(image.text, 10, static_cast<u8>(OpCode::GETFIELD), 3, 8, 0);
 	writeInstruction(image.text, 11, static_cast<u8>(OpCode::MOV), 11, 10, 0);
 	writeInstruction(image.text, 12, static_cast<u8>(OpCode::JMP), 0, 63, 51, 255);
 	writeInstruction(image.text, 13, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 13, .maxStack = 14}, {.firstWord = 13, .wordCount = 1}};
-	image.constants = {std::string("stable"), std::string("result")}; image.exceptionFunctionIndex = 1;
+	image.constants = {std::string("stable")}; image.exceptionFunctionIndex = 1;
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x1000;
 	CpuMachine native(image), scalar(image, true);
 	for (auto* machine : {&native, &scalar}) {
 		auto table = bmsx::test::allocateTableReference(machine->cpu, 0, 2);
 		table.setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("stable"), valueInteger(22));
-		table.setStringKey(bmsx::test::StringPoolReference(machine->cpu).intern("result"), valueInteger(0));
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
 		frame.registers.set(1, valueTable(table.address())); frame.registers.set(5, valueInteger(address));
 		frame.registers.set(12, valueFloatBits(0x7f800000)); frame.registers.set(13, valueFloatBits(0x7f800000));
@@ -1210,20 +1228,21 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
 	int loopCycles = 2; // Second F64LE transfer.
-	for (const auto op : {OpCode::MOV, OpCode::GETFIELD, OpCode::K0, OpCode::DIV, OpCode::SETFIELD,
+	for (const auto op : {OpCode::MOV, OpCode::GETFIELD, OpCode::K0, OpCode::DIV, OpCode::MOV,
 		OpCode::STORE_MEM, OpCode::K1, OpCode::ADD, OpCode::MOV, OpCode::MOV, OpCode::GETFIELD, OpCode::MOV, OpCode::JMP})
 		loopCycles += BASE_CYCLES[static_cast<u8>(op)];
 	require(block && block->sourceWords == 13, "cached values occupy one native block");
 	const auto* outcome = block->run(frame.registers, nativeRunState = {.constants = frame.executionImage->constPool, .frame = &frame, .memory = &native.cpu.memory(), .remainingCycles = loopCycles});
 	require(outcome->nextPc == native.rom.textAddress,
 		"cached table references, numbers and memory writes all reach the final native exit");
+	scalar.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, scalar.rom.functionAddresses[0], scalar.rom.textAddress);
 	scalar.cpu.runUntilDepth(0, loopCycles);
 	require(native.memory.readMappedWord(address) == 0u && native.memory.readMappedWord(address + 4u) == 0x7ff80000u,
 		"a cached arithmetic result reaches float memory in the canonical guest representation");
 	for (auto* machine : {&native, &scalar}) {
 		auto& current = *machine->cpu.activeThread()->frameAtDepth(0);
 		require(current.registers.get(2) == valueInteger(22) && current.registers.get(7) == valueInteger(23)
-			&& current.registers.get(9) == valueInteger(23) && current.registers.get(11) == valueFloatBits(0x7fc00000)
+			&& current.registers.get(3) == valueInteger(22) && current.registers.get(9) == valueInteger(23) && current.registers.get(11) == valueFloatBits(0x7fc00000)
 			&& current.registers.get(0) == current.registers.get(1) && current.registers.get(8) == current.registers.get(1),
 			"register pressure and pure conversion calls preserve raw references, dependent values and aliases");
 		current.registers.set(1, valueInteger(5)); current.writeControl(bmsx::FrameField::Top, 0);

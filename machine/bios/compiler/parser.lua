@@ -61,6 +61,7 @@ local parse_block
 local parse_unary_expression
 local parse_multiplicative_expression
 local parse_additive_expression
+local parse_concat_expression
 local parse_bitwise_and_expression
 local parse_comparison_expression
 local parse_and_expression
@@ -349,10 +350,23 @@ parse_additive_expression = function(state)
 	)
 end
 
+parse_concat_expression = function(state)
+	local left<const> = parse_additive_expression(state)
+	if not match(state, token.concat) then return left end
+	return {
+		kind = syntax.binary_expression,
+		operator = syntax.binary_concat,
+		left = left,
+		right = parse_concat_expression(state),
+		line = left.line,
+		column = left.column,
+	}
+end
+
 parse_bitwise_and_expression = function(state)
 	return parse_left_associative_expression(
 		state,
-		parse_additive_expression,
+		parse_concat_expression,
 		bitwise_and_operator_by_token
 	)
 end

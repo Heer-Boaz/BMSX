@@ -1,10 +1,12 @@
-local table_calls<const> = require('kernel/bios_table_ids')
 local entries<const> = require('bmsx/startup')
 local raise_error<const> = __bmsx_error
 local console<const> = require('tty/console')
+local fault<const> = require('kernel/fault_control')
+local raw_store<const> = require('kernel/table_grow').raw_set
 
 local numeric_parse<const> = require('number/parse')
-local heap_calls<const> = require('kernel/heap_control_ids')
+local heap<const> = require('kernel/gc_full')
+local collector_step<const> = require('kernel/gc_collect_step')
 local types<const> = require('kernel/value_type')
 
 local select_arguments<const> = function(selector, ...)
@@ -35,10 +37,12 @@ getmetatable = __bmsx_getmetatable
 rawget = __bmsx_rawget
 rawset = function(target, key, value)
 	if blua32.argument_count() < 3 then
-		blua32.svc(table_calls.raw_set)
-	else
-		blua32.svc_value(table_calls.raw_set, target, key, value)
+		blua32.svc_value(fault.raised, fault.invalid_argument)
+		return
 	end
+	local reason<const> = raw_store(blua32.payload(target), blua32.tag(target), blua32.payload(key), blua32.tag(key),
+		blua32.payload(value), blua32.tag(value))
+	if reason ~= nil then blua32.svc_value(fault.raised, reason) end
 	return target
 end
 getglobal = require('kernel/get_global_entry')
@@ -131,17 +135,16 @@ end
 
 collectgarbage = function(option)
 	if option == nil or option == 'collect' then
-		blua32.svc(heap_calls.collect_full)
+		heap.collect_full()
 		return 0
 	elseif option == 'count' then
-		local bytes<const> = blua32.svc_value(heap_calls.heap_count)
+		local bytes<const> = heap.heap_bytes()
 		return bytes / 1024
 	elseif option == 'capacity' then
-		local bytes<const> = blua32.svc_value(heap_calls.heap_capacity)
-		return bytes / 1024
+		local used<const>, capacity<const> = heap.heap_bytes()
+		return capacity / 1024
 	elseif option == 'step' then
-		local finished<const> = blua32.svc_value(heap_calls.collect_step)
-		return finished
+		return collector_step.collect_step()
 	end
 	raise_error('invalid collectgarbage option')
 end

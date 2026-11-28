@@ -420,21 +420,6 @@ export class TableRecords {
 		}
 		result.slot = -1; result.extraVisits = TABLE_INDEX_CHAIN_LIMIT - 1; result.status = TableLookupStatus.ChainExhausted;
 	}
-	public tryStore(record: number, key: Value, value: Value, resolved = TABLE_HASH_UNPROBED): number {
-		if (isNil(key)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
-		if (valueIsNaN(key)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
-		const tag = valueTag(value);
-		const slot = this.getArrayIndex(key), array = this.arrayCapacity(record);
-		if (slot >= 0 && slot < array) {
-			const word = valuePayload(value);
-			if (valueTagIsStorageReference(tag)) return TABLE_STORE_FIRMWARE + 2;
-			const words = this.arrayAddress(record);
-			this.writeSlot(words, words + array * 4, slot, tag, word); this.updateLengthHint(record, slot, tag !== ValueTag.Nil); return -1;
-		}
-		const node = this.setHash(record, key, value, resolved);
-		if (node >= -1 && slot >= 0) this.updateLengthHint(record, slot, tag !== ValueTag.Nil);
-		return node;
-	}
 	protected setHash(record: number, key: Value, value: Value, resolved: number): number {
 		const tag = valueTag(value), word = valuePayload(value);
 		if (tag === ValueTag.Nil) return this.removeFromHash(record, key, resolved);

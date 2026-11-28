@@ -96,24 +96,19 @@ private:
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
 	sljit_jump* emitArrayRead(NativeBlockExitSite&, bool routeOutside = false);
-	sljit_jump* emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&, bool routeOutside);
 	void emitOwnIndexRead(NativeBlockExitSite&, std::optional<ValueTag> keyTag = {});
-	void emitOwnIndexStore(int value, NativeBlockExitSite&, NativeHashStore key);
 	void emitReferenceStoreGate(NativeReferenceStore, sljit_s32 tag, sljit_s32 scratch, NativeBlockExitSite&);
 	void assignFieldAddressSpills(std::span<const NativeOwnFieldAddress>);
-	std::array<sljit_jump*, 3> emitStringValueAddress(NativeBlockExitSite&, bool load,
+	std::array<sljit_jump*, 3> emitStringValueAddress(NativeBlockExitSite&,
 		std::optional<StringId> fixedKey, std::optional<u8> temporary);
-	sljit_jump* emitStringValueTag(bool load, std::optional<ValueTag> resultTag);
+	sljit_jump* emitStringValueTag(std::optional<ValueTag> resultTag);
 	void emitStringPayload();
-	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
-		std::optional<ValueTag> resultTag, NativeStorePlan store, NativeTableReadPlan,
+	void emitStringSlot(NativeBlockExitSite&, std::optional<u16> keyIndex,
+		std::optional<ValueTag> resultTag, NativeTableReadPlan,
 		std::optional<u8> temporary = {});
 	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag);
 	void emitSingleStringReads();
-	void emitStringStoreMisses();
-	void admitTableValueWrite(NativeBlockExitSite&);
-	void emitTableValueWrite(int value);
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
 		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
 	// R2 is the host address; result is a word in R0 or external binary64 in FR0.
@@ -185,14 +180,6 @@ private:
 		i32* ownPrediction;
 		bool ownOnly;
 	};
-	struct StringStoreMiss {
-		std::array<sljit_jump*, 5> misses;
-		State registers;
-		NativeBlockExitSite* exit;
-		sljit_label* resume;
-		int value;
-		std::optional<u16> keyIndex;
-	};
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
 	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_fieldAddressSpills;
 	size_t m_current = 0, m_instruction = 0;
@@ -212,7 +199,6 @@ struct NativeLowering::Workspace {
 	std::vector<RamMiss> ramMisses;
 	std::vector<LocalIoWrite> localIoWrites;
 	std::vector<SingleStringRead> singleStringReads;
-	std::vector<StringStoreMiss> stringStoreMisses;
 
 	void prepare(std::span<const std::unique_ptr<NativeBlock>> blocks);
 	void clear();

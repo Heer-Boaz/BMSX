@@ -71,16 +71,14 @@ struct NativeCheckedExit {
 	}
 
 	NativeExitPlan operator()(const NativeTableAccess& access) const {
-		const bool write = access.mode == NativeTableMode::Write;
-		NativeExitOperands operands{.table = {
+		const NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
 			.resultProof = access.resultTag, .sourcePc = 0u,
 		}};
-		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {
-		case NativeTableKey::Field: return {write ? NativeBlockExit::WriteField : NativeBlockExit::ReadField, operands};
-		case NativeTableKey::Value: return {write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex, operands};
-		case NativeTableKey::Integer: return {write ? NativeBlockExit::WriteInteger : NativeBlockExit::ReadInteger, operands};
+		case NativeTableKey::Field: return {NativeBlockExit::ReadField, operands};
+		case NativeTableKey::Value: return {NativeBlockExit::ReadIndex, operands};
+		case NativeTableKey::Integer: return {NativeBlockExit::ReadInteger, operands};
 		}
 		BMSX_UNREACHABLE();
 	}
@@ -169,7 +167,6 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 		switch (static_cast<OpCode>(decoded.op)) {
 		case OpCode::CALL: instruction.attempt = NativeAttempt::Call; break;
-		case OpCode::SETFIELD: instruction.attempt = NativeAttempt::AssignField; break;
 		default: break;
 		}
 #endif

@@ -69,31 +69,41 @@ The CPU accepts an interrupt when the interrupt line is active and its
 interrupt enable bit `STATUS.IEc` is 1. All sources share one interrupt
 entry; there is no vector per source.
 
-In user mode, the CPU enters the IRQ function named in the header of the
-running program, which is the program started by the most recent `EXEC`. In
-supervisor mode it enters the IRQ function of the system ROM. The function
-receives no arguments.
+During ordinary user execution, a nonzero System IRQ vector at
+`083FD8D8H` selects a System ROM entry. If the vector is zero, the CPU
+uses the active program’s IRQ function. In supervisor mode it enters the
+IRQ function of the system ROM. The physical entry receives no arguments.
 
-When VBlank is among the enabled pending sources, the BIOS performs its own
-VBlank work before it enters the cartridge's IRQ function. It does not clear
-the VBlank bit.
+With the standard BIOS installed, acceptance and callback execution are
+separate. The interrupt entry records the enabled sources in fixed RAM,
+acknowledges those bits and returns. Requests already coalesced in FLAGS
+count as one acceptance. A later acceptance of the same source is not lost
+while a callback is running.
 
-The standard BLua entry reads FLAGS and, if it is not zero, calls the
-program's function `irq(flags)` with the complete FLAGS word. `flags` can
-therefore contain pending bits that are disabled in MASK. When `irq` returns,
-the entry ends the interrupt with RFE. A program with its own entry routine
-must read FLAGS and execute RFE itself.
+At a software dispatch point, outside heap mutation, the BIOS may run
+VBlank maintenance and deliver the recorded sources to `irq(flags)`.
+The callback receives the **recorded** bits, not a fresh read of FLAGS.
+It must not acknowledge those bits a second time: FLAGS may now describe
+a later edge. Device-specific acknowledgement is still the program's
+responsibility.
 
-Interrupt entry and RFE do not clear any pending bit. The handler must write
-ACK for the sources it has serviced. A source left pending and enabled
-interrupts again after RFE.
+With the standard BIOS, the word at `08040000H` is a read-only indication
+for cartridge software: nonzero means that software delivery has been
+requested. It is RAM owned by the BIOS, not an interrupt-controller register.
+Leave this word untouched. At a loop boundary with the heap coherent, test
+the word and dispatch if nonzero. This also permits delivery in a loop
+that never executes HALT. Delivery on a running loop is not an idle period: only
+a dispatch point following HALT identifies the cartridge as waiting.
+A suspended mutation resumes before any callback;
+there is no fixed maximum callback latency in CPU cycles.
 
 ### CPU state during the handler {#sec-irq-cpu-state-on-entry-and-return}
 
-The handler runs in supervisor mode with interrupts disabled, so interrupts
-do not nest. RFE returns to the interrupted program and restores its mode and
-interrupt enable. In `irq(flags)`, simply return; do not execute RFE from the
-callback. The CPU's exception registers and RFE are described under
+The physical entry runs in supervisor mode with interrupts disabled. RFE
+restores the interrupted program's mode and interrupt enable. A deferred
+callback is an ordinary subroutine; return normally from it. A program
+that installs its own physical interrupt vector must service FLAGS and
+execute RFE itself. The CPU's exception registers and RFE are described under
 [[CPU execution control](cpu.md#sec-cpu-cp0-and-execution-control)]{.content-visible when-format="html"}[Book II, §12.13]{.content-visible when-format="pdf"}.
 
 ### Waiting for an interrupt {#sec-irq-wait-for-service-not-merely-for-a-wake-up}
@@ -144,8 +154,8 @@ are given in the [CPU chapter](cpu.md#sec-cpu-cycle-accounting-and-execution-bou
 
 Many devices keep their own interrupt bit in addition to the bit in FLAGS.
 Such a device requests an interrupt only when its own bit changes from 0 to 1.
-The handler must then clear both: the device's bit, so that the device can
-request again, and the controller's bit, so that the line goes inactive.
+Both bits must be cleared to re-arm the source. With the standard BIOS, the
+physical vector clears the controller bit and the callback clears the device bit.
 
 The GPU is an example:
 
@@ -177,10 +187,9 @@ or in software if the number of events matters.
 
 ### Installing the handler {#sec-irq-install-the-cartridge-handler}
 
-Define `function irq(flags)` before enabling any source in MASK. The handler
-tests the bits it services, services each device, and writes only those bits
-to ACK. Writing `flags` back to ACK unchanged would also clear sources that
-another part of the program is waiting for.
+Define `function irq(flags)` before enabling any source in MASK. Test the
+recorded bits and service each indicated device. Do not write ACK in this
+callback.
 
 ## Programming example: GPU marker {#sec-irq-program-and-service-a-gpu-marker}
 
@@ -191,7 +200,6 @@ program uses the GPU or the interrupt registers.
 
 ```lua
 bss gpu_services: word
-local irq_flags<const>: *word = 0x08000000
 local irq_ack<const>: *word = 0x08000004
 local irq_mask<const>: *word = 0x08000008
 local gp0<const>: *word = 0x0801023c
@@ -200,7 +208,6 @@ local gp1<const>: *word = 0x08010240
 function irq(flags)
     if (flags & 0x00000040) ~= 0 then
         *gp1 = 0x02000000           -- Clear GPUSTAT24.
-        *irq_ack = 0x00000040       -- Clear FLAGS bit 6.
         *gpu_services = *gpu_services + 1
     end
 end
@@ -221,8 +228,8 @@ end
 ```
 
 The interrupt occurs when the GPU executes the marker, that is, after all
-commands sent before it. If VBlank is pending at that moment, `flags` is
-`00000044H`; the handler clears only bit 6 and VBlank stays pending.
+commands sent before it. Only the GPU is enabled, so a pending but masked VBlank remains in FLAGS
+and is not delivered by this acceptance.
 
 ## Registers {#sec-irq-register-reference}
 

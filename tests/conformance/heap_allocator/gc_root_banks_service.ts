@@ -1,5 +1,4 @@
-import { findStockGlobalSlot } from '../../../toolchain/ts/firmware/stock_global_bank';
-import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
+import { findStockGlobalSlot, readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { setReferenceGlobal } from '../../helpers/global_bank_reference';
 import assert from 'node:assert/strict';
@@ -9,19 +8,29 @@ import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { cartridgeSlots } from '../../helpers/cartridge';
-import { compileHeapServiceSystem, residentFunctionAddress } from '../../helpers/heap_service_system';
+import { MANAGED_CART_PREPARE } from '../../helpers/managed_cart_launch';
+import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { FullGcConformance } from '../../helpers/full_gc_conformance';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { GC_COLOR_MASK } from '../../../toolchain/ts/firmware/stock_object_layout';
+import { isRamStringId } from '../../../machine/ts/machine/cpu/string_pool';
 import { ValueTag, valueString } from '../../../machine/ts/machine/cpu/value';
-import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../../machine/ts/spec/blua32/execution_domain';
-import { GC_ROOT_BANK_SIZE, GC_ROOT_BANKS_HEADER_SIZE, GC_ROOT_BANKS_OFFSET, GcRootBankField, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../../helpers/firmware_heap_layout';
+import { EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, GLOBAL_BANK_OFFSET, GlobalBankField, executionImageBindingOffset } from '../../../machine/ts/spec/blua32/execution_domain';
+import { FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET, firmwareImageBackingOffset } from '../../helpers/firmware_heap_layout';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
-import { linkTestBlua32Pair } from '../../helpers/blua32';
+import { linkTestCartBlua32, writeTestBlua32Rom } from '../../helpers/blua32';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
-import { GC_LAST_EPOCH_WORK, GC_ROOT_CURSOR, GcRootBank } from '../../helpers/native_heap/gc_heap';
-const entry = 'fixture_collect()\nreturn 57';
-const boot = { path: 'fixture_roots_boot', source: "local heap<const> = require('kernel/gc_full'); fixture_collect = function() heap.collect_full() end" };
+import { GC_LAST_EPOCH_WORK, GC_ROOT_CURSOR } from '../../helpers/native_heap/gc_heap';
+import { runGuestToHalt } from '../../helpers/cpu_execution';
+
+const entry = `
+local heap<const> = require('kernel/gc_full')
+halt_until_irq
+${MANAGED_CART_PREPARE}
+halt_until_irq
+heap.collect_full()
+return 57
+`;
 const nameText = 'heap-service-young-global-name';
 const valueText = 'heap-service-young-global-value';
 const constantTexts = ['resident-cart-root-matches-a-young-ram-string', 'second-young-resident-cart-root'];
@@ -36,14 +45,18 @@ try {
 		const path = join(directory, `O${opt}`);
 		mkdirSync(path);
 		const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource), [], { entrySource: cartSource, optLevel: opt });
-		const system = linkTestBlua32Pair(compileHeapServiceSystem(entry, opt, [boot]), cart);
+		const system = linkManagedTestSystem(entry, opt);
+		const systemBytes = writeTestBlua32Rom(system);
+		const { cartRomBytes } = linkTestCartBlua32(system.biosImports, cart);
 		const rom = join(path, 'system.rom');
 		const cartRom = join(path, 'cart.rom');
-		writeFileSync(rom, system.systemRomBytes);
-		writeFileSync(cartRom, system.cartRomBytes);
-		const runtime = new Runtime({ systemRomBytes: system.systemRomBytes, cartridgeSlots: cartridgeSlots(system.cartRomBytes), machineModel: PSX_MACHINE_SPEC }, input);
+		writeFileSync(rom, systemBytes);
+		writeFileSync(cartRom, cartRomBytes);
+		const runtime = new Runtime({ systemRomBytes: systemBytes, cartridgeSlots: cartridgeSlots(cartRomBytes), machineModel: PSX_MACHINE_SPEC }, input);
 		runtime.boot();
 		const { cpu, memory } = runtime.machine, { gc } = nativeHeapReference(cpu);
+		runGuestToHalt(cpu, 4_194_304);
+		assert.ok(cpu.isHaltedUntilIrq());
 		const { heapAllocator: arena } = nativeHeapReference(cpu);
 		const management = arena.managementOffset(), control = management + HEAP_GC_CONTROL_OFFSET;
 		const metadata = management + HEAP_STRING_METADATA_OFFSET, rootThread = cpu.rootThread.address;
@@ -54,28 +67,29 @@ try {
 		setReferenceGlobal(cpu, name, valueString(value));
 		const constants = constantTexts.map(text => nativeHeapReference(cpu).stringPool.intern(text));
 		for (const id of [name, value, ...constants]) assert.ok(id >= RAM_BASE);
-		assert.equal(cpu.rootBankSlots(GcRootBank.Cart0Constants), 0);
-		const image = cpu['executionImageForDomain'](0)!;
-		assert.deepEqual(constants.map((_, i) => memory.readRamRecordWord(image.constantStringBase + 4 * i)), constants);
-		assert.equal(cpu.rootBankSlots(GcRootBank.Cart0Constants), constants.length);
+		const stringMap = executionImageBindingOffset(0) + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET;
+		const stringEnd = firmwareImageBackingOffset(management, 0) + FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET;
+		assert.equal(memory.readRamRecordWord(stringMap), 0);
+		assert.equal(memory.readRamRecordWord(stringEnd), 0);
+		cpu.clearHaltUntilIrq();
+		runGuestToHalt(cpu, 4_194_304);
+		assert.ok(cpu.isHaltedUntilIrq());
+		const literals = memory.readRamRecordWord(stringMap), literalEnd = memory.readRamRecordWord(stringEnd);
+		assert.ok(literals !== 0 && literalEnd > constants.length, 'the BIOS binding includes intervening ROM ordinals');
+		assert.deepEqual(Array.from({ length: literalEnd }, (_, i) => memory.readRamRecordWord(literals + 4 * i)).filter(isRamStringId), constants);
+		cpu.clearHaltUntilIrq();
 
-		const driver = new FullGcConformance(runtime, native, path, rom, residentFunctionAddress({ image: system.systemImage, symbols: system.systemSymbols }, 'kernel/gc_full', 'collect_full'), cartRom);
+		const driver = new FullGcConformance(runtime, native, path, rom, cartRom);
 		driver.launch();
 		const globals = management + GLOBAL_BANK_OFFSET;
 		driver.reach(() => rootCursor() !== 0, 'root scan admitted');
-		const globalSlot = findStockGlobalSlot(cpu.memory, cpu['globalBank']['descriptor'], name)!;
+		const globalSlot = findStockGlobalSlot(memory, globals, name);
+		assert.ok(globalSlot !== undefined && globalSlot < memory.readRamRecordWord(globals + GlobalBankField.Count));
 		const globalValues = memory.readRamRecordWord(globals + GlobalBankField.Values);
 		const capacity = memory.readRamRecordWord(globals + GlobalBankField.Capacity);
-		assert.equal(memory.readRamRecordWord(globals + GlobalBankField.Count), cpu.globalSlotCount);
 		assert.equal(memory.readRamRecordWord(globalValues - 12 * capacity + 4 * globalSlot), name);
 		assert.equal(memory.readRamRecordWord(globalValues + 4 * globalSlot), value);
 		assert.equal(memory.readRamRecordByte(globalValues + 4 * capacity + globalSlot), ValueTag.String);
-		const constantBank = management + GC_ROOT_BANKS_OFFSET + GC_ROOT_BANKS_HEADER_SIZE
-			+ (GcRootBank.Cart0Constants - GcRootBank.SystemConstants) * GC_ROOT_BANK_SIZE;
-		assert.equal(memory.readRamRecordWord(constantBank + GcRootBankField.Count), constants.length);
-		assert.equal(memory.readRamRecordWord(constantBank + GcRootBankField.Payloads),
-			image.constantStringBase);
-
 		let cursor = rootCursor(), before = epochWork();
 		driver.reach(() => {
 			if (marked(name)) return true;
@@ -91,8 +105,8 @@ try {
 
 		driver.reach(() => marked(constants[0]), 'first compact Constant mark');
 		assert.equal(marked(constants[1]), false, 'RAM String roots retain their original constant-ordinal order');
-		const binding = image.constantStringBase - RAM_BASE;
-		driver.checkpoint('marked-first-constant', [[binding, binding + 4 * image.constantStringSlots.length],
+		const binding = literals - RAM_BASE;
+		driver.checkpoint('marked-first-constant', [[binding, binding + 4 * literalEnd],
 			[constants[0] - RAM_BASE, constants[0] - RAM_BASE + 4]]);
 
 		const beforeThread = memory.readRamRecordWord(rootThread);

@@ -190,7 +190,12 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 			text(entry.path);
 			words.push(+!!entry.callable);
 		});
-		record.vector(recipe.biosExports, entry => { text(entry.path); text(entry.exportPathKey); });
+		record.vector(recipe.biosExports, entry => {
+			text(entry.path);
+			text(entry.exportPathKey);
+			words.push(entry.softwareResults === undefined ? 0 : entry.softwareResults + 1);
+			words.push(entry.softwareLinkSymbol === undefined ? 0 : tables.text(entry.softwareLinkSymbol) + 1);
+		});
 	}
 	record.vector(metadata.functionIds, text);
 	record.vector(metadata.functionDisplayNames, text);
@@ -246,6 +251,12 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 			record.numbers(call.targetFunctions);
 			record.numbers(call.liveAfter);
 			words.push(tables.wordRanges(call.targetLiveWordRanges));
+			const bios = call.biosTarget;
+			words.push(bios === undefined ? 0 : tables.text(bios.path) + 1);
+			if (bios !== undefined) {
+				text(bios.exportPathKey);
+				words.push(bios.width);
+			}
 		});
 		record.vector(frame.linkSlots, link => words.push(link.wordOffset, link.slot));
 		record.vector(frame.tailJumps, jump => words.push(jump.wordOffset, jump.targetFunction));
@@ -310,7 +321,12 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 				const symbol = text(), path = text();
 				return record.word() === 0 ? { symbol, path } : { symbol, path, callable: true as const };
 			}),
-			biosExports: record.vector(() => ({ path: text(), exportPathKey: text() })),
+			biosExports: record.vector(() => {
+				const path = text(), exportPathKey = text(), results = record.word(), linkSymbol = record.word();
+				return { path, exportPathKey,
+					...(results === 0 ? {} : { softwareResults: results - 1 }),
+					...(linkSymbol === 0 ? {} : { softwareLinkSymbol: strings[linkSymbol - 1] }) };
+			}),
 		};
 	}
 	const functionIds = record.vector(text), functionDisplayNames = record.vector(text);
@@ -361,11 +377,14 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 		const slot = record.word();
 		softwareFramesByFunction[slot] = {
 			entry: record.word() !== 0,
-			calls: record.vector(() => ({
-				startWordOffset: record.word(), wordOffset: record.word(), continuationWordOffset: record.word(),
-				endWordOffset: record.word(), baseDelta: record.word(), targetFunctions: record.numbers(), liveAfter: record.numbers(),
-				targetLiveWordRanges: intervals[record.word()],
-			})),
+			calls: record.vector(() => {
+				const call = { startWordOffset: record.word(), wordOffset: record.word(), continuationWordOffset: record.word(),
+					endWordOffset: record.word(), baseDelta: record.word(), targetFunctions: record.numbers(), liveAfter: record.numbers(),
+					targetLiveWordRanges: intervals[record.word()] };
+				const path = record.word();
+				return path === 0 ? call : { ...call,
+					biosTarget: { path: strings[path - 1], exportPathKey: text(), width: record.word() } };
+			}),
 			linkSlots: record.vector(() => ({ wordOffset: record.word(), slot: record.word() })),
 			tailJumps: record.vector(() => ({ wordOffset: record.word(), targetFunction: record.word() })),
 		};

@@ -7,7 +7,16 @@ import { ValueSlots } from './value_slots';
 export class GlobalBank {
 	public readonly slots = new ValueSlots(0);
 
-	public constructor(private readonly memory: Memory, private readonly descriptor: number) {}
+	public constructor(private readonly memory: Memory, private readonly descriptor: number) {
+		const start = (descriptor & RAM_RECORD_WORD_MASK) + GlobalBankField.Values;
+		const end = (descriptor & RAM_RECORD_WORD_MASK) + GlobalBankField.Count;
+		// Both words can be replaced by ordinary stores from firmware. The
+		// physical write watches update the derived planes, not the namespace.
+		for (let offset = start; offset < end; ++offset) memory.watchRamByte(offset);
+		memory.onRamWrite(offset => {
+			if (offset >= start && offset < end) this.bind();
+		});
+	}
 	public get count(): number { return this.memory.readRamRecordWord(this.descriptor + GlobalBankField.Count); }
 
 	// Refresh the view of the RAM descriptor without moving its contents.

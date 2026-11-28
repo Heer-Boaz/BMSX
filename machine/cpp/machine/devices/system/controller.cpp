@@ -54,7 +54,7 @@ SystemController::SystemController(
 
 void SystemController::reset() {
 	m_scheduler.cancelDeviceService(DEVICE_SERVICE_SYSTEM);
-	m_resetRequested = false;
+	m_cpu.setSystemResetInput(false);
 	m_supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	m_supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	m_supervisorResumable = false;
@@ -240,18 +240,22 @@ void SystemController::beginSupervisorLeave() {
 }
 
 void SystemController::requestReset() {
-	m_resetRequested = true;
+	m_cpu.setSystemResetInput(true);
+}
+
+bool SystemController::hasResetRequest() const {
+	return m_cpu.systemResetInput();
 }
 
 bool SystemController::takeResetRequest() {
-	const bool requested = m_resetRequested;
-	m_resetRequested = false;
+	const bool requested = m_cpu.systemResetInput();
+	m_cpu.setSystemResetInput(false);
 	return requested;
 }
 
 SystemControllerState SystemController::captureState() const {
 	SystemControllerState state;
-	state.resetRequested = m_resetRequested;
+	state.resetRequested = m_cpu.systemResetInput();
 	state.supervisorPhase = m_supervisorPhase;
 	state.supervisorTransitionTarget = m_supervisorTransitionTarget;
 	state.supervisorResumable = m_supervisorResumable;
@@ -266,7 +270,7 @@ SystemControllerState SystemController::captureState() const {
 }
 
 void SystemController::restoreState(const SystemControllerState& state) {
-	m_resetRequested = state.resetRequested;
+	m_cpu.setSystemResetInput(state.resetRequested);
 	m_supervisorPhase = state.supervisorPhase;
 	m_supervisorTransitionTarget = state.supervisorTransitionTarget;
 	m_supervisorResumable = state.supervisorResumable;

@@ -24,13 +24,16 @@ refers to the same objects.
 
 In BLua, use a table constructor such as `{}` or `{12, 34, name = "item"}`.
 
-Machine code creates a table by calling the table constructor of the BIOS
-([System function 3](program-images.md#sec-blua-programs-locating-bios-call-targets))
-with two Integers from 0 to 32767: the number of array slots and the number of
-hash slots. For example, with the function in R(4), 8 in R(5) and 3 in R(6),
-`CALL R(4), 3, 2` returns in R(4) an empty table with 8 array slots and 4 hash
-slots (the hash size is rounded up to a power of two). Other arguments raise
-`INVALID_ARGUMENT`; without memory the call raises `OUT_OF_MEMORY`.
+Machine code can call the table constructor of the BIOS directly. Use the
+code address of [System function 3](program-images.md#sec-blua-programs-locating-bios-call-targets)
+as the jump target. Provide the register space specified by the record,
+put the array and hash slot counts in R(1) and R(2), and jump with link to
+R(0). The BIOS returns the table in R(0). Each count is an Integer from 0
+to 32767. For example, 8 and 3 return an empty table with 8 array slots and
+4 hash slots (the hash size is rounded up to a power of two). The jump and
+return do not change execution mode. An out-of-range count raises
+`INVALID_ARGUMENT`. If the BIOS cannot allocate the table, it raises
+`OUT_OF_MEMORY` and the monitor identifies the calling instruction.
 
 ## General rules {#sec-bios-table-tables-lengths-and-visible-effects}
 

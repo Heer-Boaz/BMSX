@@ -33,7 +33,6 @@ void captureImageConstants(std::span<const NativeBlockInstruction> instructions,
 		switch (static_cast<OpCode>(decoded.op)) {
 		case OpCode::LOADK: add(decoded.bx()); break;
 		case OpCode::GETFIELD: case OpCode::SELF: add(decoded.c); break;
-		case OpCode::SETFIELD: add(decoded.b); break;
 		default: break;
 		}
 	}
@@ -213,10 +212,6 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 				if (pending) row = m_nativeCompilerWorker->captureInstruction(instruction);
 #endif
 				instructions[instructionCount++] = {row, pc};
-				if (instruction.op == static_cast<u8>(OpCode::SETFIELD)) {
-					const u8 extraHashSlots = instructionFieldExtraHashSlots(page.sourceWords[cursor], instruction.width);
-					if (extraHashSlots) specializations.fieldGrowth.push_back({pc, extraHashSlots});
-				}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 				if (feedback) (*feedback)[cursor] = true;
 #endif
@@ -253,7 +248,6 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
 	captureImageConstants(instructions.first(instructionCount), image.constPool, specializations.imageConstants);
-	std::ranges::sort(specializations.fieldGrowth, {}, &NativeFieldGrowth::pc);
 	const auto bindingsPages = std::span(codePages).first(codePageCount);
 	NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

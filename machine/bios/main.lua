@@ -1,6 +1,9 @@
 module<entry>
 -- BMSX system boot firmware
 
+local collector<const> = require('kernel/gc_full')
+collector.collect_full()
+
 require('base')
 table = require('table')
 string = require('string')
@@ -22,8 +25,8 @@ local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local terminal_layout<const> = require('tty/layout')
 local vblank<const> = require('kernel/vblank')
-local vblank_irq<const> = require('kernel/vblank_irq')
-local heap_control<const> = require('kernel/heap_control_ids')
+local heap_floor<const> = require('kernel/heap_floor')
+local image_bind<const> = require('kernel/system_image_bind')
 local exception_bridge<const> = require('kernel/exception_bridge')
 local vectors<const> = require('bmsx/startup')
 
@@ -36,7 +39,6 @@ local cart_rom_magic_index<const> = 0
 local cart_rom_header_size_index<const> = 1
 local cart_blua32_image_index<const> = 8
 local cart_blua32_startup_index<const> = 10
-local cart_blua32_irq_index<const> = 11
 local cart_select<const>: *word = 0x08010420
 local cart_status<const>: *word = 0x08010424
 local cart_rom_byte_count<const>: *word = 0x08010440
@@ -45,11 +47,8 @@ local cart0_rom_bytes<const>: *u32 = 0x080101f8
 local cart1_rom_bytes<const>: *u32 = 0x080101fc
 local cart_rom_base<const> = 0x10000000
 local cart_rom<const>: *word = cart_rom_base
-local cart_irq_target<const>: *word = vblank_irq.cartridge_target
-local cart_irq_frame_width<const>: *word = vblank_irq.cartridge_frame_width
 local image_header_size<const> = 92
 local sys_control<const>: *u32 = 0x0801034c
-local inhibit_reset<const> = 0x100
 local irq_vblank<const> = interrupts.vblank
 local irq_dma_done<const> = interrupts.dma_done
 local input_arm<const> = 0x00000001
@@ -138,24 +137,16 @@ local update_boot_screen<const> = function()
 		local data_end<const> = sections.data_target + sections.data_size
 		local bss_end<const> = sections.bss_target + sections.bss_size
 		local static_end<const> = data_end > bss_end and data_end or bss_end
-		cop0.status = cop0.status | inhibit_reset
-		local end_address<const> = blua32.svc_value(heap_control.admit_floor, static_end)
-		if end_address == 0 then
-			cop0.status = cop0.status & ~inhibit_reset
+		local end_address<const> = heap_floor.admit_static_end(static_end)
+		local admitted = false
+		if end_address ~= 0 then
+			cop0.ram_end = end_address
+			admitted = image_bind.bind_cartridge(slot, image, *system_rom_bytes, *cart0_rom_bytes, *cart1_rom_bytes, startup) == 0
+		end
+		if not admitted then
 			*sys_control = 8
 			while true do halt_until_irq end
 		end
-		cop0.ram_end = end_address
-		if blua32.svc_value(heap_control.bind_cartridge, slot, image, *system_rom_bytes, *cart0_rom_bytes,
-			*cart1_rom_bytes, startup) ~= 0 then
-			cop0.status = cop0.status & ~inhibit_reset
-			*sys_control = 8
-			while true do halt_until_irq end
-		end
-		local irq_address<const> = cart_rom[cart_blua32_irq_index]
-		*cart_irq_frame_width = exception_bridge.frame_width(irq_address)
-		*cart_irq_target = irq_address | (slot << 31)
-		cop0.status = cop0.status & ~inhibit_reset
 		cop0.exec = startup
 		return
 	end
@@ -183,11 +174,15 @@ end
 init()
 local monitor_ready<const>: *word = exception_bridge.monitor_ready
 *monitor_ready = 1
+local wake<const>: *word = interrupts.callback_pending
+*wake = 0
 cop0.irq_vector = vectors.user_irq
 *irq_mask = irq_dma_done | irq_vblank
 *input_control = input_arm
 while true do
 	vblank.wait()
+	local pending<const>: *word = interrupts.monitor_pending
+	if *pending ~= 0 then blua32.svc_resumable(interrupts.monitor_request) end
 	update_boot_screen()
 	*input_control = input_arm
 end

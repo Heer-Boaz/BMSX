@@ -412,29 +412,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			transition = invoked ? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
 			break;
 		}
-		case NativeBlockExit::WriteField:
-		case NativeBlockExit::WriteIndex: {
-			const auto access = exit->operands.table;
-			const Value base = frame->registers.get(access.receiver);
-			const bool field = exit->exit == NativeBlockExit::WriteField;
-			const Value key = field
-				? codeImage.constPool.get(access.key)
-				: readRK(codeImage, frame->registers, access.key);
-			const Value value = readRK(codeImage, frame->registers, access.value);
-			if (field || valueIsString(key)) {
-				// The decoder owns this slot even if the write retires the
-				// executable block and destroys its exit descriptor.
-				if (cpu.storeTableFieldIndexCached(*frame, *exit->tableStore.decoded, base, asStringId(key), value, access.extraHashSlots))
-					transition = NativeBlockTransition::Redispatch;
-			} else if (cpu.storeTableIndex(*frame, base, key, value)) transition = NativeBlockTransition::Redispatch;
-			break;
-		}
-		case NativeBlockExit::WriteInteger: {
-			const auto& access = exit->operands.table;
-			if (cpu.storeTableIntegerIndex(*frame, frame->registers.get(access.receiver), access.key,
-				readRK(codeImage, frame->registers, access.value))) transition = NativeBlockTransition::Redispatch;
-			break;
-		}
 		case NativeBlockExit::ReadMemory:
 		case NativeBlockExit::WriteMemory:
 		case NativeBlockExit::WriteWords: {

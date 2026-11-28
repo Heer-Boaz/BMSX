@@ -7,13 +7,12 @@ local closure_index<const> = require('kernel/canonical_closure_index')
 local _capture_layout<const> = require('kernel/closure_capture_create')
 local _image_layout<const> = require('kernel/system_image_bind')
 local cartridge_rom<const> = require('kernel/string_record').rom_read_address
-local frames<const> = require('kernel/thread_frame_storage').internal
 local tags<const> = require('kernel/value_type')
+local fault<const> = require('kernel/fault_control')
 local isa<const> = require('bmsx/blua32')
 local management<const> = layout.management_offset
 local binding_address<const> = layout.ram_base + management + layout.function_binding_offset
 local control_count_mask<const> = (1 << 18) - 1
-local window_mask<const> = (1 << 20) - 1
 local ram_word_mask<const> = 0x003ffffc
 local closure_tag<const> = 7
 local latched_prototype<const> = 8
@@ -27,28 +26,25 @@ local ordinary_ram_start<const> = 0x08040000
 local system_rom_end<const> = 0x01000000
 local cart_rom_start<const> = 0x10000000
 local cart_rom_end<const> = 0x30000000
+local cart_ram_end<const> = 0x30f00000
 local boot_header_bytes<const> = 60
 local boot_image_offset<const> = 32
 local boot_image_byte_count<const> = 36
 local image_magic<const> = 0x32334c42
 local function_alignment_mask<const> = 15
 
+bss binding_result: value
+
 -- Sample the Function once before reserving storage. RAM builds retain the
 -- sampled entry; an admitted ROM prototype keeps its ordinary image binding.
-local receive<const> = function(owner, destination, count, deadline)
-	if count ~= 1 then return invalid_argument end
-	local thread<const>: *stopped_thread = owner
-	local depth<const> = thread.frame_depth & control_count_mask
-	local frame<const>: *stopped_frame = layout.ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	local words<const>, kinds<const> = frames.value_planes(owner, (frame.stack_base & window_mask) + destination + 1)
-	local address<const>: *u32 = words
-	local kind<const>: *u8 = kinds
-	local prototype<const> = *address
-	if *kind ~= tags.integer_tag or (prototype & function_alignment_mask) ~= 0 then
-		return invalid_argument
+local bind<const> = function(owner, frame_address, prototype, kind, deadline)
+	local frame<const>: *stopped_frame = frame_address
+	if kind ~= tags.integer_tag or (prototype & function_alignment_mask) ~= 0 then
+		return 0, invalid_argument
 	end
 	local record_bytes<const> = sizeof(launch_function_record)
-	local domain = (frame.flags & cartridge_bank) == 0 and -1 or ((frame.flags >> second_socket_shift) & 1)
+	local issuer<const> = (frame.flags & cartridge_bank) == 0 and -1 or ((frame.flags >> second_socket_shift) & 1)
+	local domain = issuer
 	local rom, rom_base, ram_end, image, fetch = 0, 0, 0, 0, prototype
 	if prototype >= 0 and prototype < system_rom_end then
 		domain, rom = -1, 1
@@ -61,7 +57,7 @@ local receive<const> = function(owner, destination, count, deadline)
 	else
 		ram_end = cop0.ram_end
 		if prototype < ordinary_ram_start or prototype > ram_end - record_bytes then
-			return invalid_argument
+			return 0, invalid_argument
 		end
 	end
 	if rom ~= 0 then
@@ -69,7 +65,7 @@ local receive<const> = function(owner, destination, count, deadline)
 		-- entire directory entry from the image on the issuing bus.
 		local rom_bytes<const>: *word = 0x080101f4 + 4 * (domain + 1)
 		local extent<const> = *rom_bytes
-		if extent < boot_header_bytes or prototype - rom_base > extent - record_bytes then return invalid_argument end
+		if extent < boot_header_bytes or prototype - rom_base > extent - record_bytes then return 0, invalid_argument end
 		-- Resolve the issuing socket once. These fixed-size records can
 		-- use ordinary mapped loads without changing the data selector.
 		local bus_base<const> = cartridge_rom(rom_base | (domain == 1 and 0x80000000 or 0))
@@ -79,33 +75,29 @@ local receive<const> = function(owner, destination, count, deadline)
 		local header_bytes<const> = sizeof(immutable_image_operands)
 		if offset < boot_header_bytes or (offset & 3) ~= 0
 			or bytes < header_bytes or offset > extent - bytes then
-			return invalid_argument
+			return 0, invalid_argument
 		end
 		image = bus_base + offset
 		local directory<const>: *immutable_image_operands = image
-		if directory.magic ~= image_magic then return invalid_argument end
+		if directory.magic ~= image_magic then return 0, invalid_argument end
 		local functions<const>, count<const> = directory.functions, directory.function_count
 		local relative<const>, entry<const> = functions - (rom_base + offset), prototype - functions
 		if (functions & function_alignment_mask) ~= 0 or relative < header_bytes
 			or count <= 0 or count > (bytes - relative) // record_bytes
 			or entry < 0 or (entry & (record_bytes - 1)) ~= 0 or entry >= count * record_bytes then
-			return invalid_argument
+			return 0, invalid_argument
 		end
 		fetch = bus_base + (prototype - rom_base)
 	end
 	local binding_record<const>: *launch_function_record = fetch
 	local code<const> = binding_record.code
-	if rom == 0 and (code < ordinary_ram_start or code >= ram_end) then return invalid_argument end
+	if rom == 0 and (code < ordinary_ram_start or code >= ram_end) then return 0, invalid_argument end
 	local formals<const>, stack<const>, flags<const> = binding_record.formals, binding_record.maximum, binding_record.flags
 	local descriptors<const>, captures<const> = binding_record.captures, binding_record.capture_count
 	local directory<const>: *immutable_image_operands = image
 	if rom ~= 0 and captures == 0 and (flags & code_flags) == code_flags
 		and (directory.flags & isa.image_mapped_code_flag) == 0 then
-		local result_word<const>: *u32 = words - 4
-		local result_kind<const>: *u8 = kinds - 1
-		*result_word, *result_kind = prototype | (domain == 1 and 0x80000000 or 0), tags.code_tag
-		frame.top = (frame.top & ~window_mask) | (destination + 1)
-		return nil
+		return prototype | (domain == 1 and 0x80000000 or 0), tags.code_tag
 	end
 	-- A resumed allocation continues with the sampled entry words.
 	local canonical<const> = captures == 0 and (flags & static_function) ~= 0
@@ -123,19 +115,38 @@ local receive<const> = function(owner, destination, count, deadline)
 			binding.prototype, binding.domain, binding.binding_flags = prototype, domain, binding_flags
 			binding.code, binding.params, binding.stack = code, formals, stack
 			binding.flags, binding.descriptors, binding.count = flags, descriptors, captures
-			offset = captured.allocate_captured_closure(management, frame, owner, binding_address, descriptors, deadline)
+			local capture_bus = descriptors
+			if issuer >= 0 and descriptors >= cart_rom_start and descriptors < cart_ram_end then
+				capture_bus = cartridge_rom(descriptors | (issuer << 31))
+			end
+			offset = captured.allocate_captured_closure(management, frame, owner, binding_address, capture_bus, deadline)
 		end
 	end
 	if offset <= 0 then
-		return offset == 0 and out_of_memory or ~offset
+		return 0, offset == 0 and out_of_memory or ~offset
 	end
-
-	local words<const>, kinds<const> = frames.value_planes(owner, (frame.stack_base & window_mask) + destination)
-	local output_word<const>: *u32 = words
-	local output_tag<const>: *u8 = kinds
-	*output_word, *output_tag = layout.ram_base + offset, closure_tag
-	frame.top = (frame.top & ~window_mask) | (destination + 1)
-	return nil
+	return layout.ram_base + offset, closure_tag
 end
 
-return { receive = receive }
+local construct<const> = function(prototype)
+	local deadline<const> = cop0.event_cycles
+	-- The raw call changes the working register basis, not the lexical frame
+	-- from which the new Closure selects its cells.
+	local owner<const> = cop0.current
+	local thread<const>: *stopped_thread = owner
+	local depth<const> = thread.frame_depth & control_count_mask
+	local frame<const> = layout.ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
+	local payload<const>, tag<const> = bind(owner, frame, blua32.payload(prototype), blua32.tag(prototype), deadline)
+	local result
+	if payload ~= 0 then
+		local word<const>: *u32 = binding_result
+		local kind<const>: *u8 = binding_result + layout.value_cell_tag_offset
+		*word, *kind = payload, tag
+		local value<const>: *value = binding_result
+		result = *value
+	end
+	if payload == 0 then blua32.fault(fault.raised, tag, deadline) end
+	return result
+end
+
+return { construct = construct, internal = { bind = bind } }

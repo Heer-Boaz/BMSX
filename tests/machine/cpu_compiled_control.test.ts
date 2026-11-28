@@ -13,7 +13,6 @@ import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASO
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_IRQ, CPU_STATUS_INHIBIT_RESET, CPU_STATUS_USER_MODE_CURRENT } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
@@ -81,9 +80,8 @@ test('compiled CP0 loads retain raw words as Integers and consume the live regis
 	for (let i = 0; i < fields.length; ++i) writeInstruction(text, i + 1, OpCode.MFC0, i, fields[i], 0);
 	writeInstruction(text, 7, OpCode.ADD, 9, 1, 8);
 	writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
-	writeInstruction(text, 32, OpCode.MTC0, 0, COP0_STATUS, 0); writeInstruction(text, 48, OpCode.HALT, 0, 0, 0); writeInstruction(text, 49, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 10 }, { firstWord: 32, wordCount: 1 },
-		{ firstWord: 48, wordCount: 2 }], exceptionFunctionIndex: 2 });
+	writeInstruction(text, 48, OpCode.HALT, 0, 0, 0); writeInstruction(text, 49, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 10 }, { firstWord: 48, wordCount: 2 }], exceptionFunctionIndex: 1 });
 	for (const word of [0, 0x80000000, 0xffffffff, 0xa5a55a5a]) {
 		const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
 		for (const cpu of [js, ref]) {
@@ -101,13 +99,19 @@ test('compiled CP0 loads retain raw words as Integers and consume the live regis
 		for (const cpu of [js, ref]) { cpu.writeEpcWord((word + 1) >>> 0); cpu.runUntilDepth(0, 18); }
 		assertParity(js, ref); assert.equal(js.readFrameRegister(0, 2), valueInteger(word + 1));
 		for (const cpu of [js, ref]) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, CPU_STATUS_USER_MODE_CURRENT);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[1].codeAddress); cpu.runUntilDepth(0, 1);
+			const state = cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_USER_MODE_CURRENT;
+			cpu.restoreRuntimeState(state);
+			const frame = cpu.rootThread.frameAtDepth(0);
 			frame.registers.setInteger(0, 73); frame.registers.setInteger(8, 73); frame.top = 0;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress); cpu.runUntilDepth(0, 18);
+			frame.pc = image.image.functions[0].codeAddress; cpu.runUntilDepth(0, 18);
 		}
-		assertParity(js, ref); assert.equal(js.readFrameRegister(0, 0), valueInteger(73)); assert.equal(js.readFrameRegister(0, 8), valueInteger(1));
-		assert.equal(js.rootThread.frameAtDepth(0).top, 9); assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
+		assertParity(js, ref);
+		const issuer = js.rootThread.frameAtDepth(0);
+		assert.equal(issuer.registers.get(0), valueInteger(CPU_STATUS_USER_MODE_CURRENT));
+		assert.equal(issuer.registers.get(8), valueInteger(1));
+		assert.equal(issuer.top, 9);
+		assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 	}
 });
 
@@ -163,6 +167,35 @@ test('a compiled Status write returns for pending IRQ arbitration before its suc
 	assert.equal(js.cpu.readCauseWord(), CPU_CAUSE_IRQ); assert.equal(js.cpu.readEpcWord(), js.cpu.readFramePc(0));
 });
 
+test('clearing Status reset inhibit yields before the successor only for an active board request', () => {
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.MTC0, 0, COP0_STATUS, 0);
+	writeInstruction(text, 1, OpCode.K1, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] });
+	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	for (const cpu of [js, ref]) {
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
+		cpu.runUntilDepth(0, 400);
+	}
+	for (const resetRequested of [false, true]) {
+		for (const cpu of [js, ref]) {
+			const state = cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_INHIBIT_RESET;
+			cpu.restoreRuntimeState(state);
+			const frame = cpu.rootThread.currentFrame!;
+			frame.registers.setInteger(1, 73);
+			frame.pc = image.image.functions[0].codeAddress;
+			cpu.setSystemResetInput(resetRequested);
+		}
+		runCpuParity(js, ref, BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.K1]);
+		assertParity(js, ref);
+		assert.equal(js.captureRuntimeState().statusWord, 0);
+		assert.equal(js.readFrameRegister(0, 1), valueInteger(resetRequested ? 73 : 1));
+		assert.equal(js.readFramePc(0), image.image.functions[0].codeAddress + (resetRequested ? 1 : 2) * INSTRUCTION_BYTES);
+	}
+});
+
 function faultLoopSource(op: OpCode.MFC0 | OpCode.MTC0, wide: boolean) {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MTC0, 0, COP0_STATUS, 0);
@@ -213,11 +246,13 @@ for (const op of [OpCode.MFC0, OpCode.MTC0] as const) for (const wide of [false,
 		for (const cpu of [js, ref]) {
 			if (op === OpCode.MTC0) cpu.rootThread.frameAtDepth(0).registers.setInteger(12, -1);
 			setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('returnStatus')!, valueInteger(0));
+			cpu.setSystemResetInput(true);
 			assert.equal(cpu.runUntilDepth(0, 20), RunResult.Yielded, 'clearing reset inhibit retires before WIDE RFE');
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			assert.equal(cpu.isExceptionFrame(1), true);
 			assert.equal(cpu.readFramePc(1), image.image.functions[1].codeAddress + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.captureRuntimeState().statusWord, 0);
+			cpu.setSystemResetInput(false);
 		}
 		assertParity(js, ref);
 		for (const cpu of [js, ref]) assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
@@ -237,11 +272,13 @@ test('a warmed WIDE RFE rejects an ordinary frame after returning to the active 
 		assert.equal(cpu.rootThread.frameDepth, 1); cpu.runUntilDepth(0, 1);
 		cpu.writeEpcWord(image.image.functions[1].codeAddress + 2 * INSTRUCTION_BYTES);
 		setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('returnStatus')!, valueInteger(0));
+		cpu.setSystemResetInput(true);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Yielded, 'clearing reset inhibit retires before WIDE RFE');
 		assert.equal(cpu.rootThread.frameDepth, 2);
 		assert.equal(cpu.isExceptionFrame(1), true);
 		assert.equal(cpu.readFramePc(1), image.image.functions[1].codeAddress + 2 * INSTRUCTION_BYTES);
 		assert.equal(cpu.captureRuntimeState().statusWord, 0);
+		cpu.setSystemResetInput(false);
 	}
 	assertParity(js, ref);
 	for (const cpu of [js, ref]) assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);

@@ -10,7 +10,7 @@ import { buildBlua32Image, type Blua32StaticExport } from '../../toolchain/ts/ro
 import type { Blua32BiosFunctionExport } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
-import { BIOS_EXCEPTION_BRIDGE, BIOS_MANAGED_ENTRIES, BIOS_PREPARED_ENTRY } from '../../toolchain/ts/rompack/system';
+import { BIOS_EXCEPTION_BRIDGE, BIOS_FUNCTION_EXPORTS, BIOS_MANAGED_ENTRIES, BIOS_PREPARED_ENTRY } from '../../toolchain/ts/rompack/system';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { writeTestBlua32Rom } from './blua32';
 import { cartridgeSlots } from './cartridge';
@@ -44,13 +44,17 @@ export function linkManagedTestSystem(source: string, optLevel: OptimizationLeve
 	luaModules.push(systemModule(entryPath, source.startsWith('module<entry>') ? source : 'module<entry>\n' + source));
 	const generatedLuaModules = extraModules.some(module => module.path === 'bmsx/blua32') ? []
 		: [{ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE }];
+	// These fixtures always assemble the stock kernel. Keep its actual physical
+	// entry contracts even when the fixture doesn't expose the stock public slots.
+	const installedExports = [...biosExports, ...BIOS_FUNCTION_EXPORTS.filter(entry => entry.softwareResults !== undefined
+		&& !biosExports.some(symbol => symbol.path === entry.path && symbol.exportPathKey === entry.exportPathKey))];
 	const { linked, object, diagnosticSources } = buildBlua32Image({
 		domain: 'system', luaModules, generatedLuaModules, loadAddress: 0x100,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel, traceStatements: 'erase',
 		resetModule, irqModule, exceptionModule, preparedEntry: BIOS_PREPARED_ENTRY, userIrqEntry: options.userIrqEntry,
 		exceptionBridge: BIOS_EXCEPTION_BRIDGE,
 		managedEntries: BIOS_MANAGED_ENTRIES,
-		preloadModules: SYSTEM_KERNEL_MODULES, biosExports,
+		preloadModules: SYSTEM_KERNEL_MODULES, biosExports: installedExports,
 	});
 	return Object.assign(linked, { object, diagnosticSources });
 }

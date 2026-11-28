@@ -16,7 +16,6 @@ import { CPU_RESET_BANK_ADDRESS } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import { StockFirmwareOperand } from '../../toolchain/ts/lua/compiler/program';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
 import { writeTestBlua32Rom } from '../helpers/blua32';
@@ -147,7 +146,7 @@ for (const optLevel of [0, 3] as const) test(`only the exact callable startup sy
 local entries<const> = require('bmsx/startup')
 local address<const> = entries.callable_entry
 local fn<const> = blua32.code_function(address)
-return fn(7), fn, address, blua32.closure(entries.ordinary_entry), blua32.closure(address + 0)
+return fn(7), fn, address
 `;
 	const callableBody = 'return function(value, ...) return value + 1 end';
 	const ordinaryBody = 'return function(value) return value + 1 end';
@@ -156,18 +155,19 @@ return fn(7), fn, address, blua32.closure(entries.ordinary_entry), blua32.closur
 		{ symbol: 'ordinary_entry', path: 'fixture/ordinary-entry' },
 	] as const;
 	const modules = [
-		{ path: 'main', displayPath: 'main.lua', source: entry, chunk: parseLuaChunk(entry, 'main') },
 		...authored.slice(1),
 		...managedEntries.map(({ path, ...entry }) => {
 			const source = 'callable' in entry ? callableBody : ordinaryBody;
 			return { path, displayPath: path + '.lua', source, chunk: parseLuaChunk(source, path) };
 		}),
 	];
-	const { linked, entryCodeAddress } = buildBlua32Image({
-		domain: 'system', luaModules: modules, generatedLuaModules: [], loadAddress: 0x100,
+	const build = (source: string) => buildBlua32Image({
+		domain: 'system', luaModules: [{ path: 'main', displayPath: 'main.lua', source, chunk: parseLuaChunk(source, 'main') }, ...modules],
+		generatedLuaModules: [], loadAddress: 0x100,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel, traceStatements: 'erase',
 		resetModule: resetPath, irqModule: irqPath, exceptionModule: exceptionPath, managedEntries, biosExports: [],
 	});
+	const { linked, entryCodeAddress } = build(entry);
 	const { functions, constants, textBytes, header } = linked.layout;
 	const [callable, ordinary] = managedEntries.map(({ symbol }) =>
 		functions[linked.functionProtoIndices.indexOf(linked.symbols.metadata.functionDisplayNames.indexOf(symbol))]);
@@ -187,10 +187,11 @@ return fn(7), fn, address, blua32.closure(entries.ordinary_entry), blua32.closur
 	assert.ok(loads.some(constant => constant !== null && typeof constant === 'object'
 		&& constant.kind === 'integer' && constant.word === callable.address));
 	assert.ok(instructions.some(({ op }) => op === OpCode.CALL));
-	assert.deepEqual(instructions.filter(({ op }) => op === OpCode.SVC).map(({ b, c }) => [b, c]), [[2, 0], [2, 0]]);
-	assert.ok(instructions.some(({ op, sbx }) => op === OpCode.KSMI && sbx === StockFirmwareOperand.BindFunction)
-		|| loads.some(constant => constant !== null && typeof constant === 'object'
-			&& constant.kind === 'integer' && constant.word === StockFirmwareOperand.BindFunction));
+	assert.ok(!instructions.some(({ op }) => op === OpCode.SVC), 'this ROM needs no binding service');
+	for (const expression of ['entries.ordinary_entry', 'address + 0']) {
+		assert.throws(() => build(entry.replace('return fn(7), fn, address', `return blua32.closure(${expression})`)),
+			/Function binding requires a linked BIOS software entry/);
+	}
 });
 
 test('a source selected as reset cannot also be initialized as an ordinary module', () => {

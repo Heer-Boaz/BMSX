@@ -17,6 +17,9 @@ local base_bx_bits<const> = isa.max_bx_bits + isa.ext_bx_bits
 local base_bx_mask<const> = (1 << base_bx_bits) - 1
 local base_sbx_sign_bit<const> = 1 << (base_bx_bits - 1)
 local wide_bx_mask<const> = (1 << (base_bx_bits + isa.max_operand_bits)) - 1
+local base_b_bits<const> = isa.max_operand_bits + isa.ext_b_bits
+local base_b_sign_bit<const> = 1 << (base_b_bits - 1)
+local base_b_mask<const> = (1 << base_b_bits) - 1
 
 local pack_word<const> = function(op, a, b, c, ext)
 	return ((ext & ext_mask) << ext_shift)
@@ -89,6 +92,12 @@ function bytecode.emit_signed_abx(instruction_words, op, a, sbx)
 		has_wide
 	)
 	return instruction_index
+end
+
+function bytecode.emit_add_base(instruction_words, offset)
+	local raw<const> = offset & ((offset < -base_b_sign_bit or offset >= base_b_sign_bit)
+		and isa.max_ext_register_bc or base_b_mask)
+	bytecode.emit_abc(instruction_words, isa.op_mov, 0, raw, isa.move_add_base)
 end
 
 function bytecode.emit_integer(instruction_words, target, value)

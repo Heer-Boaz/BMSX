@@ -24,21 +24,13 @@ local current_or_fresh<const> = 0 -- L:92,160 N:103,174
 local invalid_char_word<const> = 4 -- J:1732-1736 K:5076-5077; distinguish invalid input from allocation refusal
 local initial_bytes<const> = 4 * slices.initial_buckets -- T:24,373 C:25,363
 
-local begin_string_work<const> = function(management, projected) -- X:4116-4126 Z:295-307
-	if projected then -- X:4116-4126 Z:295-307
-		root_inputs.borrow_string_work(management) -- X:4116-4126 Z:295-307
-	else -- X:4116-4126 Z:295-307
-		root_inputs.publish(management) -- X:4116-4126 Z:295-307
-	end
-end
-
 -- A first directory, unlike optional growth, is a required backing
 -- allocation. Its separate recovery token is not inherited by the String.
-local reserve_initial_directory<const> = function(management, arena, scope, source_cycles, projected) -- T:372-377 C:362-367 L:160-168 N:173-180
+local reserve_initial_directory<const> = function(management, arena, scope, source_cycles) -- T:372-377 C:362-367 L:160-168 N:173-180
 	local published = false -- L:162,165 N:175,178; only actual collector calls borrow roots
 	local words<const> = admission.reservation_assist_allowance(arena, initial_bytes, source_cycles) -- L:162 N:175
 	if words >= 0 then -- L:104-106,162 N:113-116,175
-		begin_string_work(management, projected) -- L:162 N:175
+		root_inputs.publish(management) -- L:162 N:175
 		published = true -- L:162 N:175
 		local work<const> = collector.assist(management, words, 0, scope) -- L:105,162 N:116,175
 		source_cycles = admission.spend_assist_allowance(source_cycles, work) -- X:5366-5378 Y:2782-2794
@@ -50,7 +42,7 @@ local reserve_initial_directory<const> = function(management, arena, scope, sour
 		recovery = admission.begin_allocation_recovery(arena, recovery) -- L:166 N:178
 		if recovery < 0 then return 0, source_cycles, published end -- G:1111 Q:1214
 		if not published then -- L:166 N:178
-			begin_string_work(management, projected) -- L:166 N:178
+			root_inputs.publish(management) -- L:166 N:178
 			published = true -- L:166 N:178
 		end
 		local work<const> = collector.finish_epoch(management, collector.step_words, 0, 0, scope) -- L:166 G:1123 N:178 Q:1226
@@ -60,13 +52,13 @@ end
 
 -- All mutable String producers run this sequence only after a canonical
 -- lookup miss. Keep root borrow through publication of the admitted record.
-local reserve_string_record<const> = function(management, metadata, length, scope, source_cycles, projected) -- T:370-393 C:361-383
+local reserve_string_record<const> = function(management, metadata, length, scope, source_cycles) -- T:370-393 C:361-383
 	local arena<const> = management + layout.arena_offset -- L:113 N:120
 	local state<const>: *string_metadata = layout.ram_base + metadata -- T:370 C:361
 	local published = false -- L:79,96,105 N:91,107,116
 	if (state.capacity & strings.internal.ram_bucket_extent_mask) == 0 then -- T:370-372 C:361-362
 		local offset -- T:373 C:363
-		offset, source_cycles, published = reserve_initial_directory(management, arena, scope, source_cycles, projected) -- T:373 C:363
+		offset, source_cycles, published = reserve_initial_directory(management, arena, scope, source_cycles) -- T:373 C:363
 		if offset == 0 then -- T:373 C:363 L:166 N:178
 			return 0, published -- G:1111 Q:1214; caller releases borrowed String work
 		end
@@ -88,7 +80,7 @@ local reserve_string_record<const> = function(management, metadata, length, scop
 				return 0, published -- G:1111 Q:1214
 			end
 			if not published then -- L:95 N:106
-				begin_string_work(management, projected) -- L:95 N:106
+				root_inputs.publish(management) -- L:95 N:106
 				published = true -- L:95 N:106
 			end
 			local work<const> = collector.finish_epoch(management, collector.step_words, 0, 0, scope) -- G:1123 Q:1226
@@ -98,7 +90,7 @@ local reserve_string_record<const> = function(management, metadata, length, scop
 		local pressure<const> = admission.logical_assist_pressure(arena, bytes) -- L:78 N:88
 		local words<const> = admission.limit_assist_allowance(admission.logical_assist_allowance(debt, pressure), source_cycles) -- L:79 N:89-90
 		if not published then -- L:79 N:90
-			begin_string_work(management, projected) -- L:79 N:90
+			root_inputs.publish(management) -- L:79 N:90
 			published = true -- L:79 N:90
 		end
 		local work<const> = collector.assist(management, words, 0, scope) -- L:79 N:90
@@ -108,7 +100,7 @@ local reserve_string_record<const> = function(management, metadata, length, scop
 	local words<const> = admission.reservation_assist_allowance(arena, bytes, source_cycles) -- L:140,105 N:169,116
 	if words >= 0 then -- L:105 N:116
 		if not published then -- L:105 N:116
-			begin_string_work(management, projected) -- L:105 N:116
+			root_inputs.publish(management) -- L:105 N:116
 			published = true -- L:105 N:116
 		end
 		collector.assist(management, words, 0, scope) -- L:105 N:116
@@ -121,7 +113,7 @@ local reserve_string_record<const> = function(management, metadata, length, scop
 		recovery = admission.begin_allocation_recovery(arena, recovery) -- L:155 N:153
 		if recovery < 0 then break end -- G:1111 Q:1214
 		if not published then -- L:155 N:153
-			begin_string_work(management, projected) -- L:155 N:153
+			root_inputs.publish(management) -- L:155 N:153
 			published = true -- L:155 N:153
 		end
 		collector.finish_epoch(management, collector.step_words, 0, 0, scope) -- L:155 N:153 G:1123 Q:1226
@@ -149,7 +141,7 @@ local allocate_slice<const> = function(management, source, first, length, source
 
 	strings.mark(metadata, source) -- T:365-367 C:354-358; non-null admitted String, no carry for direct retain
 	local scope<const> = roots.single_value_scope(management, string_tag, source) -- T:366-368 C:356-359; genuine explicit Value, not a host byte buffer
-	local offset<const>, published<const> = reserve_string_record(management, metadata, length, scope, source_cycles, false) -- T:370-393 C:361-383 L:134-155 N:146-172
+	local offset<const>, published<const> = reserve_string_record(management, metadata, length, scope, source_cycles) -- T:370-393 C:361-383 L:134-155 N:146-172
 	if offset ~= 0 then -- L:153 N:152
 		id = slices.publish(metadata, layout.ram_base + offset, start, head, length, hash) -- T:394-428 C:384-415
 	end
@@ -192,7 +184,7 @@ local intern_value_window<const> = function(management, owner, first, count, mod
 	-- Unlike the host's completed temporary bytes, the borrowed operands
 	-- must remain live during the existing allocator/collection retry.
 	if mode == slices.concat_source then slices.retain_concat_sources(metadata, words, tags, count) end -- C:339-344 T:430-436
-	local offset<const>, published<const> = reserve_string_record(management, metadata, length, 0, source_cycles, true) -- C:344,361-383 T:370-393 L:151-155 N:151-155
+	local offset<const>, published<const> = reserve_string_record(management, metadata, length, 0, source_cycles) -- C:344,361-383 T:370-393 L:151-155 N:151-155
 	if offset ~= 0 then -- C:344,361-383 T:370-393 L:151-155 N:151-155
 		-- Recovery can compact the Thread backing and move its tag plane.
 		local live_words<const>, live_tags<const> = thread_storage.internal.value_planes(owner, first) -- W:16-19,135-136 C:339-344
@@ -208,7 +200,7 @@ end
 
 return {
 	internal = {
-		begin_string_work = begin_string_work, reserve_initial_directory = reserve_initial_directory,
+		reserve_initial_directory = reserve_initial_directory,
 		reserve_string_record = reserve_string_record,
 	},
 	intern_slice = allocate_slice, intern_value_window = intern_value_window,

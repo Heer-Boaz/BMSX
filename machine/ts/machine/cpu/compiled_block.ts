@@ -62,9 +62,9 @@ for (const [op, exit] of [
 	[OpCode.LT, CompiledBlockExit.StringOrder], [OpCode.LE, CompiledBlockExit.StringOrder],
 	[OpCode.MFC0, CompiledBlockExit.ControlFault], [OpCode.MTC0, CompiledBlockExit.ControlFault],
 	[OpCode.GETFIELD, CompiledBlockExit.ReadField], [OpCode.SELF, CompiledBlockExit.ReadField],
-	[OpCode.SETFIELD, CompiledBlockExit.WriteField], [OpCode.GETT, CompiledBlockExit.ReadIndex],
-	[OpCode.SETT, CompiledBlockExit.WriteIndex], [OpCode.GETI, CompiledBlockExit.ReadInteger],
-	[OpCode.SETI, CompiledBlockExit.WriteInteger], [OpCode.LEN, CompiledBlockExit.Length],
+	[OpCode.GETT, CompiledBlockExit.ReadIndex],
+	[OpCode.GETI, CompiledBlockExit.ReadInteger],
+	[OpCode.LEN, CompiledBlockExit.Length],
 	[OpCode.LOAD_MEM, CompiledBlockExit.ReadMemory], [OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory],
 	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords], [OpCode.STORE_MEM_WORDS_D, CompiledBlockExit.WriteWords],
@@ -189,7 +189,7 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 }
 
 const continuationOps = new Uint8Array(256);
-for (const op of [OpCode.GETFIELD, OpCode.SETFIELD, OpCode.SELF, OpCode.GETT, OpCode.SETT, OpCode.GETI, OpCode.SETI,
+for (const op of [OpCode.GETFIELD, OpCode.SELF, OpCode.GETT, OpCode.GETI,
 	OpCode.SETUP, OpCode.VARARG, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
 	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D,
 	OpCode.CALL, OpCode.SVC, OpCode.LEN]) continuationOps[op] = 1;
@@ -337,14 +337,11 @@ export function emitJavaScriptBlock(
 			source.push(`const ${base}=${tag}===${ValueTag.Integer}?${payload}:(${tag}===${ValueTag.Float}?fw(${payload}):null);if(${base}===null) ${numericFault}`);
 			const address = displaced ? `(${base}+${page.operandByte[word] * 4})>>>0` : base;
 			const memoryExit = `{S.effectiveAddress=a;${registers.exit(exitIndex)}}`;
-			if (!words && page.c[word] === MemoryAccessKind.ContextWord) source.push(`{const a=${address};${memoryExit}}`);
-			else {
-				memoryAccesses = true;
-				if (words) source.push(emitWordStores(page, word, address, memoryExit, numericFault, registers));
-				else if (page.c[word] === MemoryAccessKind.Value)
-					source.push(emitValueMemoryAccess(load, page.a[word], address, memoryExit, registers));
-				else source.push(emitMemoryAccess(page, word, address, memoryExit, numericFault, memory, registers));
-			}
+			memoryAccesses = true;
+			if (words) source.push(emitWordStores(page, word, address, memoryExit, numericFault, registers));
+			else if (page.c[word] === MemoryAccessKind.Value)
+				source.push(emitValueMemoryAccess(load, page.a[word], address, memoryExit, registers));
+			else source.push(emitMemoryAccess(page, word, address, memoryExit, numericFault, memory, registers));
 		} else if (arithmetic) {
 			source.push(emitArithmetic(page, word, registers, numericFault));
 		} else {
@@ -364,7 +361,7 @@ export function emitJavaScriptBlock(
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
 			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);
 			if (count > 0) registerTop = Math.max(registerTop, page.a[word] + count);
-		} else if (!compiledBlockEndsBlock(op, page.b[word]) && op !== OpCode.SETFIELD && op !== OpCode.SETT && op !== OpCode.SETI && !store && !words
+		} else if (!compiledBlockEndsBlock(op, page.b[word]) && !store && !words
 			&& op !== OpCode.MTC0 && op !== OpCode.SETUP && op !== OpCode.SETGL && op !== OpCode.SETSYS) registerTop = Math.max(registerTop, page.a[word] + 1);
 	}
 	source.push(registers.writeBack());

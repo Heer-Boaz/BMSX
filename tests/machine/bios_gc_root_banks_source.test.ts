@@ -26,7 +26,7 @@ const pins = [
 ] as const;
 
 // The old separate CONCAT scan operated on duplicated host slots. The
-// firmware now keeps those operands in the interrupted Thread's Value
+// firmware now keeps those operands in the calling Thread's Value
 // planes, including their String tag test. These source ranges are
 // accounted for by that path, not by the surviving root-bank reads.
 const concatWindowOrigins = new Map<string, readonly (readonly [number, number])[]>([
@@ -65,14 +65,15 @@ test('the root bank firmware maps each mirrored scheduling, slot, and Thread ord
 	}
 	const lines = source.split('\n');
 	assert.ok(lines.includes(`-- Source basis: ${basis}.`));
-	const receive = readFileSync('machine/bios/kernel/string_control_call.lua', 'utf8');
-	assert.match(receive, /^\s*id, fault = strings\.intern_value_window\(management, owner, slot \+ 1, count, slices\.concat_source, cop0\.event_cycles\)$/m);
+	const concat = readFileSync('machine/bios/kernel/bios_concat.lua', 'utf8');
+	assert.match(concat, /strings\.intern_value_window\(layout\.management_offset, owner, first, count,\s*slices\.concat_source, cop0\.event_cycles\)/);
 	const reserve = readFileSync('machine/bios/kernel/allocate_string_slice.lua', 'utf8');
 	assert.match(reserve, /^\s*local words<const>, tags<const> = thread_storage\.internal\.value_planes\(owner, first\).*\n[\s\S]*?slices\.retain_concat_sources\(metadata, words, tags, count\).*\n\s*local offset<const>, published<const> = reserve_string_record\(/m);
 	const retain = readFileSync('machine/bios/kernel/string_slice.lua', 'utf8');
 	assert.match(retain, /^local retain_concat_sources<const> = function\([^\n]*\n[^\n]*\n[^\n]*\n\s*for i = 0, count - 1 do[^\n]*\n\s*if tags\[i\] == string_tag then strings\.mark\(metadata, words\[i\]\) end/m);
 	const publish = readFileSync('machine/bios/kernel/gc_root_inputs.lua', 'utf8');
-	assert.match(publish, /^\s*roots\.active = \*interrupted$/m);
+	assert.match(publish, /^\s*local active = cop0\.current\n\s*if active == layout\.reset_context_address then\n[^\n]*\n\s*active = \*interrupted\n\s*end$/m);
+	assert.match(publish, /^\s*roots\.active = active$/m);
 	const trace = readFileSync('machine/bios/kernel/gc_thread_trace.lua', 'utf8');
 	assert.match(trace, /^\s*local _<const>, strings<const> = mark\.mark_value\(control, arena, metadata, \*tag, \*payload, trace_head, replace_color_byte\)/m);
 

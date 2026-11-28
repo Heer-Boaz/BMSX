@@ -184,17 +184,14 @@ function scalarInstruction(op: OpCode, b: number, c: number, ext = 0, constants:
 		functions: [{ firstWord: 0, wordCount: 2, numParams: 1, maxStack: 2 }] }).image;
 }
 
-test('fixed stack uses ordinary bus formats and permits the issuing context only as a direct read', () => {
+test('fixed stack admits only ordinary bus formats', () => {
 	const ordinary = [MemoryAccessKind.Word, MemoryAccessKind.U8, MemoryAccessKind.U16LE, MemoryAccessKind.U32LE,
 		MemoryAccessKind.F32LE, MemoryAccessKind.F64LE, MemoryAccessKind.Value];
 	for (const op of [OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D]) {
 		for (const kind of ordinary)
 			assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(op, 0, kind), [0]), { valueSlots: 2, frames: 1 });
-		if (op !== OpCode.LOAD_MEM)
-			assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, 0, MemoryAccessKind.ContextWord), [0]), /not an ordinary CPU memory format/);
+		assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, 0, 7), [0]), /not an ordinary CPU memory format/);
 	}
-	assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(OpCode.LOAD_MEM, 0, MemoryAccessKind.ContextWord), [0]),
-		{ valueSlots: 2, frames: 1 });
 });
 
 test('fixed stack admits the ordinary scalar moves', () => {

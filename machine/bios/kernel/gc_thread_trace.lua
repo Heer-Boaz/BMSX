@@ -192,7 +192,12 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 			else complete = true end -- T:481 C:490
 		end
 	end
-	if stage == stage_clear then -- T:484 C:493
+	if stage == stage_clear and address == cop0.current then
+		-- The trace's own calls use this backing. Their register window can
+		-- move past the already-scanned top while the clear loop would run.
+		-- Only the compiler may release or initialise those live slots.
+		complete = true
+	elseif stage == stage_clear then -- T:484 C:493
 		while (next_index ~ sign_bit) < (capacity ~ sign_bit) and work < limit do -- T:485 C:494
 			local extent = (limit - work) >> 1 -- T:486 C:495-496
 			if extent < 1 then extent = 1 end -- T:486 C:495-496

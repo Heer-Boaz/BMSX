@@ -9,12 +9,9 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 	const u32 value = wordOperand(frame.registers.get(source));
 	switch (field) {
 	case COP0_STATUS: {
-		const u32 writeMask = m_activeExecutionDomainId == SYSTEM_EXECUTION_DOMAIN_ID
-			&& m_currentInstructionPc - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE ? ~0u : ~CPU_STATUS_INHIBIT_RESET;
 		const u32 previous = m_cop0Words[COP0_STATUS];
-		const u32 status = (previous & ~writeMask) | (value & writeMask);
-		m_cop0Words[COP0_STATUS] = status;
-		if ((previous & ~status & CPU_STATUS_INHIBIT_RESET) != 0u) requestYield();
+		m_cop0Words[COP0_STATUS] = value;
+		if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) != 0u && m_systemResetInput) requestYield();
 		break;
 	}
 	case COP0_EPC:

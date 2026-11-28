@@ -5,18 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { StockFirmwareOperand } from '../../../toolchain/ts/lua/compiler/program';
 import { writeLE32 } from '../../../machine/ts/common/endian';
-import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CLOSURE_BINDING_FLAGS } from '../../../machine/ts/machine/cpu/closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ValueTag, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_STATIC } from '../../../machine/ts/spec/blua32/image_format';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
@@ -26,6 +22,7 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 
 const source = `
+local heap<const> = require('kernel/gc_full')
 local function use()
 	local first
 	for i = 1, 2 do
@@ -36,13 +33,14 @@ local function use()
 end
 halt_until_irq
 local first = use()
-blua32.svc(require('kernel/heap_control_ids').collect_full)
+heap.collect_full()
 halt_until_irq
 return first, use()
 `;
 
 for (const opt of [0, 3] as const) test(`firmware canonicalizes and reclaims a ROM closure without a host roster at O${opt}`, t => {
 	const linked = linkManagedTestSystem(source, opt);
+	const binderPc = linked.biosImports.functions.find(symbol => symbol.path === 'kernel/function_binding')!.codeAddress;
 	const rom = writeTestBlua32Rom(linked);
 	const targetIndex = linked.symbols.metadata.functionDisplayNames.indexOf('target');
 	assert.notEqual(targetIndex, -1, linked.symbols.metadata.functionIds.filter(id => id.includes('main')).join(', '));
@@ -81,25 +79,20 @@ for (const opt of [0, 3] as const) test(`firmware canonicalizes and reclaims a R
 		assert.notEqual(grant(1), RunResult.Halted);
 		for (let i = 0; i < 32768; ++i) {
 			const frame = cpu.activeThread.currentFrame;
-			if (cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_SYSCALL
-				&& frame!.argumentCount === 3 && frame!.registers.get(0) === valueInteger(StockFirmwareOperand.BindFunction)) {
-				const owner = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-				const slot = valuePayload(frame!.registers.get(1)) + 1;
-				if (cpu.readThreadRegister(owner, cpu.readThreadFrameDepth(owner) - 1, slot) === valueInteger(proto)) return frame!;
-			}
+			if (!cpu.fixedInterruptActive() && frame!.pc === binderPc && frame!.registers.get(1) === valueInteger(proto)) return frame!;
 			assert.notEqual(grant(1), RunResult.Halted);
 		}
 		assert.fail(`missed guest binding @${proto.toString(16)}: pc ${cpu.lastPc.toString(16)}, epc ${cpu.readEpcWord().toString(16)}, cause ${cpu.readCauseWord()}, depth ${cpu.getFrameDepth()}, fixed ${cpu.fixedInterruptActive()}`);
 	};
-	const land = (packet: ReturnType<typeof seek>) => {
-		const owner = memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
-		const depth = cpu.readThreadFrameDepth(owner) - 1;
-		const destination = valuePayload(packet.registers.get(1));
-		const successor = cpu.readThreadFrameWord(owner, depth, FrameField.Pc);
-		for (let i = 0; i < 4096 && cpu.fixedInterruptActive(); ++i) assert.equal(grant(1), RunResult.Yielded);
+	const land = (frame: ReturnType<typeof seek>) => {
+		const owner = cpu.activeThread.address, depth = cpu.getFrameDepth();
+		const successor = valuePayload(frame.registers.get(0));
+		for (let i = 0; i < 4096 && frame.pc !== successor; ++i) assert.equal(grant(1), RunResult.Yielded);
 		assert.equal(cpu.fixedInterruptActive(), false);
-		assert.equal(cpu.readFramePc(depth), successor);
-		const value = cpu.readFrameRegister(depth, destination), address = valuePayload(value);
+		assert.equal(cpu.activeThread.address, owner);
+		assert.equal(cpu.getFrameDepth(), depth);
+		assert.equal(frame.pc, successor);
+		const value = frame.registers.get(0), address = valuePayload(value);
 		assert.equal(valueTag(value), ValueTag.Closure);
 		assert.ok(memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS) & CLOSURE_CANONICAL);
 		return address;

@@ -252,7 +252,8 @@ While [CP0 Status bit 8](cpu.md#sec-cpu-cp0-fields) is set, the request remains
 pending; the bit does not itself suspend execution. Once the bit is cleared,
 the CPU accepts the request at the next execution boundary, after completing
 the current instruction and before starting another. There is no fixed
-request-to-reset time.
+request-to-reset time. A call into System ROM in user mode cannot change
+this bit. Ordinary heap writes do not inhibit RESET.
 
 Servicing the request clears the I/O and bus-fault state, resets the CPU and
 devices, and starts System ROM in the fixed reset bank. RAM, `RAM_END` and the

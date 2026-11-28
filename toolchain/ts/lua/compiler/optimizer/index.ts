@@ -51,12 +51,17 @@ export type Instruction = {
 	c: number;
 	disp?: number;
 	fieldGrowthSlots?: number;
+	freshReceiver?: boolean;
 	format: InstructionFormat;
 	rkMask: number;
 	target: number | null;
 	branchTargets?: readonly number[];
 	callProtoIndex?: number | null;
 	tableConstructor?: true;
+	softwareCall?: ProgramCodeFunctionTarget;
+	/** Earlier contiguous slots read by this software callee in the same frame. */
+	borrowedPrefix?: number;
+	readSoftwareLink?: true;
 	/** Only the explicit window is observed; the issuer frame identity is immaterial. */
 	inlineSupervisorWindow?: true;
 	/** A runtime descriptor may capture any existing register or upvalue. */
@@ -215,7 +220,7 @@ const pushWorklistCandidate = (worklist: number[], target: number, instructionCo
 	}
 };
 
-const removeUnreachable = (set: InstructionSet): InstructionSet => {
+export const removeUnreachable = (set: InstructionSet): InstructionSet => {
 	const { instructions, ranges } = set;
 	const count = instructions.length;
 	if (count === 0) {
@@ -1387,8 +1392,6 @@ const applyClosureTransferForInlining = (
 		}
 		case OpCode.SVC:
 			clearRegisterRange(closures, instruction.a, instruction.b);
-			if (instruction.boundFunctionProto !== undefined && !closureWrittenRegisters.has(instruction.a))
-				closures.set(instruction.a, instruction.boundFunctionProto);
 			return;
 		case OpCode.LOADNIL:
 			clearRegisterRange(closures, instruction.a, instruction.b);
@@ -1403,6 +1406,8 @@ const applyClosureTransferForInlining = (
 			for (const register of closureWrittenRegisters) {
 				closures.delete(register);
 			}
+			if (instruction.boundFunctionProto !== undefined && !closureWrittenRegisters.has(instruction.a))
+				closures.set(instruction.a, instruction.boundFunctionProto);
 			return;
 		}
 		case OpCode.ITERN:
@@ -2013,6 +2018,9 @@ const inlineFunctionCalls = (
 				|| instruction.op === OpCode.JREG
 				|| instruction.op === OpCode.VARARG
 				|| instruction.op === OpCode.ARGC
+				|| instruction.boundFunctionProto !== undefined
+				|| instruction.unknownFunctionBinding
+				|| instruction.readSoftwareLink
 				|| instruction.op === OpCode.HALT
 				|| (instruction.op === OpCode.SVC && !instruction.inlineSupervisorWindow)
 				|| instruction.op === OpCode.RFE) {
@@ -2051,7 +2059,7 @@ const inlineFunctionCalls = (
 			const openUpvalues = analysis.openUpvaluesIn[blockIndex].slice();
 			for (let index = block.start; index < block.end; index += 1) {
 				const instruction = instructions[index];
-				if (instruction.op === OpCode.CALL && instruction.b > 0 && instruction.c > 0) {
+				if (instruction.op === OpCode.CALL && instruction.softwareCall === undefined && instruction.b > 0 && instruction.c > 0) {
 					const closureProtoIndex = closures.get(instruction.a);
 					const protoIndex = instruction.callProtoIndex ?? closureProtoIndex;
 					if (protoIndex !== undefined) {

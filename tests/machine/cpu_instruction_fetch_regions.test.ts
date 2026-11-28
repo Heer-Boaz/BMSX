@@ -64,7 +64,7 @@ test('instruction fetch select retains data selector and explicit cartridge sock
 	}
 });
 
-test('socket-qualified public data reads expose only immutable cartridge ROM', () => {
+test('socket-qualified CPU data reads select backed cartridge ROM or RAM without changing SELECT', () => {
 	const memory = new Memory({ systemRom: system.romBytes, cartridgeSlots: [
 		{ rom: new Uint8Array([0x11, 0x22, 0x33, 0x44]), ramByteCount: null, mailboxPresent: false },
 		{ rom: new Uint8Array([0x55, 0x66, 0x77, 0x88]), ramByteCount: 4, mailboxPresent: true },
@@ -89,15 +89,18 @@ test('socket-qualified public data reads expose only immutable cartridge ROM', (
 		assert.equal(memory.readIoU32(IO_CART_SELECT), selected);
 	}
 	memory.cartridgeController.writeU32(CART_RAM_BASE, 0x12345678, mappedBusSignalsForCartridgeSlot(1));
-	assert.equal(memory.readMappedU32LE(ram1, undefined, RamAperture.SystemData), 0x12345678);
+	assert.equal(memory.readMappedU8(ram1 + 3), 0x12);
+	assert.equal(memory.readMappedU16LE(ram1 + 2), 0x1234);
+	assert.equal(memory.readMappedU32LE(ram1), 0x12345678);
 	assert.equal(memory.readBusFaultSequence(), sequence);
 	for (const [address, signal] of [
 		[aliased1 + 4, MAPPED_BUS_MASTER_CPU],
-		[ram1, MAPPED_BUS_MASTER_CPU],
 		[mmio1, MAPPED_BUS_MASTER_CPU],
 		[aliased1, MAPPED_BUS_INSTRUCTION_FETCH],
 		[aliased1, MAPPED_BUS_MASTER_DMA],
 		[aliased1, MAPPED_BUS_DMA_MEMORY],
+		[ram1, MAPPED_BUS_INSTRUCTION_FETCH],
+		[ram1, MAPPED_BUS_MASTER_DMA],
 	]) {
 		memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
 		const before = memory.readBusFaultSequence();
@@ -112,6 +115,10 @@ test('socket-qualified public data reads expose only immutable cartridge ROM', (
 	assert.equal(memory.readBusFaultSequence(), before + 1);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), aliased1);
 	assert.equal(memory.readMappedU32LE(aliased1), 0x88776655);
+	memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
+	memory.writeMappedU32LE(ram1, 0);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), ram1);
+	assert.equal(memory.readMappedU32LE(ram1), 0x12345678);
 });
 
 test('straight-line execution across a page publishes its exact grant before a forbidden successor fetch', () => {
