@@ -105,15 +105,23 @@ local function verify_erase(n, expected_capacity)
 	local t = {}
 	for i = 1, n do t[-i] = i end
 	t.__newindex = 47
+	t.ordinary = 13
 	local header<const> = blua32.payload(t)
 	local cap<const>: *word = header + ${StockTableField.HashCapacity}
 	local planes<const>: *word = header + ${StockTableField.HashStorage}
 	local absent<const>: *u8 = header + ${StockTableField.NewIndexAbsent}
 	local live<const>: *word = *planes + *cap * (*cap <= 128 and 11 or 14)
 	local before<const>, method_present<const> = *live, *absent == 0
+	local names = {'ordinary', '__newindex', '__newindex'}
+	for i = 1, 3 do
+		local k = names[i]
+		t[k] = nil -- DYNAMIC-ERASE
+		if i == 1 and (*absent ~= 0 or t.ordinary ~= nil or *live ~= n + 1) then return false end
+	end
+	if *live ~= n or *absent ~= 1 or t.__newindex ~= nil then return false end
+	t.__newindex = 23
 	t.__newindex = nil
-	t.__newindex = nil -- already a tombstone; do not decrement twice
-	return *cap == expected_capacity and method_present and before == n + 1 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
+	return *cap == expected_capacity and method_present and before == n + 2 and *live == n and *absent == 1 and t.__newindex == nil and t[-n] == n
 end
 local census_ok = verify_erase(90, 128) and verify_erase(150, 256)
 return rom_id, ram_id, rom_result, ram_result, ram.ram_probe, collided.ram_probe, collided[other],
@@ -136,6 +144,8 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	const lines = source.split('\n');
 	const observations = new Map(roles.map(role => [lines.findIndex(line => line.endsWith(`-- ${role}`)) + 1,
 		{ role, comparisonsLE: 0, words: 0, tagWrites: 0, calls: 0, keyLoads: 0, tagLoads: 0, barrierLoads: 0 }]));
+	const eraseLine = lines.findIndex(line => line.endsWith('-- DYNAMIC-ERASE')) + 1;
+	let dynamicEraseStores = 0;
 	const arrayTagSources = new Set<number>();
 	const arrayPayloadSources: number[] = [];
 	let active: ReturnType<typeof observations.get>;
@@ -149,6 +159,11 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		const line = blua32SourceRangeAtPc(cartSymbols, cartImage.header.textAddress, pc)?.start.line;
 		active = observations.get(line!);
+		if (line === eraseLine) {
+			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
+			assert.ok(![OpCode.CALL, OpCode.JAL, OpCode.JREG, OpCode.SVC].includes(row.op));
+			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.U8) ++dynamicEraseStores;
+		}
 		if (active !== undefined && (active.role === 'ROM-HOME' || active.role === 'RAM-HOME' || active.role === 'DYNAMIC' || active.role === 'REFILL' || active.role === 'ARRAY' || active.role === 'REFERENCE' || active.role === 'HASH-LITERAL' || active.role === 'ARRAY-LITERAL' || active.role === 'CHANGE-KIND' || active.role === 'COLLIDED' || active.role === 'WIDE-CHAIN' || active.role === 'ERASE')) {
 			assert.ok(cpu.isUserMode());
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
@@ -181,6 +196,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
+	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
 	assert.equal(arrayPayloadSources.length, 2, 'the dynamic array hit extracts receiver and value once, retaining the receiver through the length update');
 	assert.notEqual(arrayPayloadSources[0], arrayPayloadSources[1]);
 	const wide = [...observations.values()].find(row => row.role === 'WIDE-CHAIN')!;

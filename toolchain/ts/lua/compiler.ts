@@ -1160,7 +1160,7 @@ class ProgramBuilder {
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped,
 			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs, externalResults,
-			this.biosSoftwareImports, word => this.constIndex(integerConstant(word)), assignment, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), indexTable);
+			this.biosSoftwareImports, value => this.constIndex(typeof value === 'string' ? value : integerConstant(value)), assignment, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), indexTable);
 		for (const index of externalResults.keys()) {
 			if (!lowered.entries.has(index)) throw new Error(`Software entry '${this.protoIds[index]}' cannot be compiled for the physical call ABI.`);
 		}

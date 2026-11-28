@@ -6,7 +6,7 @@ import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
-import type { TableStoreIntegerConstant } from './table_array_store';
+import type { TableStoreConstant } from './table_array_store';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
 export const STRING_HOME_OVERWRITE_WORDS = 9;
@@ -14,8 +14,8 @@ export const STRING_HOME_OVERWRITE_WORDS = 9;
 // The home hit falls straight through. Follow collision links in guest code
 // out of line. Deletion retains the String key and links but retires a live entry.
 export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, miss: Instruction[], newIndexField: boolean): Instruction | undefined {
-	if (origin.freshReceiver || (rhs === null && origin.op !== OpCode.SETFIELD) || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], newIndexField: boolean): Instruction | undefined {
+	if (origin.freshReceiver || base + STRING_HOME_OVERWRITE_WORDS - 1 > MAX_EXT_REGISTER_A) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
 	if (rhs === null) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
@@ -125,11 +125,22 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 	if (rhs !== null) emit(OpCode.EQ, 0, work, kind);
 	emit(OpCode.STORE_MEM, rhs === null ? word : kind, tagAddress, MemoryAccessKind.U8);
-	if (rhs === null && newIndexField) {
+	if (rhs === null && (dynamic || newIndexField)) {
+		let ordinaryKey: Instruction | undefined;
+		if (dynamic) {
+			// The canonical name is bound by the same image loader as every
+			// other String literal. Compare its identity, not its bytes.
+			emitPhysicalOperand(instructions, origin, work, -1 - constant('__newindex'));
+			emit(OpCode.MOV, work, work, ValueMoveKind.Payload);
+			emit(OpCode.EQ, 0, key, work);
+			ordinaryKey = controlInstruction(origin, OpCode.JMP, 0, 0);
+			instructions.push(ordinaryKey);
+		}
 		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 		emit(OpCode.K1, word, 0);
 		emit(OpCode.ADD, words, words, absentOffset);
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.U8);
+		if (ordinaryKey) ordinaryKey.target = instructions.length;
 	}
 	const finished = instructions.length;
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);

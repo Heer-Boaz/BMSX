@@ -12,7 +12,7 @@ import type { ProgramConstant, ProgramFunctionSymbol, Proto } from './program';
 import type { ProgramCodeFunctionTarget } from './program_object';
 import { MAX_ABX_REGISTER_A } from './wide_integer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
-import { emitArraySlotStore, type TableStoreIntegerConstant } from './table_array_store';
+import { emitArraySlotStore, type TableStoreConstant } from './table_array_store';
 import { emitStringHomeOverwrite, STRING_HOME_OVERWRITE_WORDS } from './table_string_store';
 import { createWindowCallTargetProof } from './window_call_targets';
 import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } from './window_varargs';
@@ -353,7 +353,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 	callees: ReadonlyMap<number, WindowCallSite> | undefined, returns: BodyReturns | undefined,
 	tailTransfers: ReadonlyMap<number, TailTransfer> | undefined, assignment: WindowCallSite | undefined,
 	closeScope: WindowCallSite | undefined, indexTable: WindowCallSite | undefined, operands: ReadonlyMap<number, number> | undefined,
-	integerConstant: TableStoreIntegerConstant): WindowBodyLowering {
+	storeConstant: TableStoreConstant): WindowBodyLowering {
 	const instructions: Instruction[] = [], origins: number[] = [], starts = new Array<number>(body.instructions.length + 1);
 	const branches: Instruction[] = [];
 	const softwareCalls: WindowBodyLowering['softwareCalls'][number][] = [];
@@ -443,12 +443,12 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
 			const stringMisses: Instruction[] = [];
 			const hit = stringProbe
-				? emitStringHomeOverwrite(instructions, instruction, storeBase, integerConstant, rhs, stringMisses, body.constants[instruction.b] === '__newindex')
-				: emitArraySlotStore(instructions, instruction, storeBase, integerConstant, rhs);
+				? emitStringHomeOverwrite(instructions, instruction, storeBase, storeConstant, rhs, stringMisses, body.constants[instruction.b] === '__newindex')
+				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs);
 			if (hit !== undefined && stringProbe)
 				maxStack = Math.max(maxStack, storeBase + STRING_HOME_OVERWRITE_WORDS);
 			const integerHit = instruction.op === OpCode.SETT
-				? emitArraySlotStore(instructions, instruction, storeBase, integerConstant, rhs, hit !== undefined) : undefined;
+				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of stringMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
 			const start = instructions.length;
@@ -606,7 +606,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 	resolveSymbol: (target: ProgramCodeFunctionTarget) => number | undefined, resolveClosure: ClosureUpvalueResolver,
 	externalResults: ReadonlyMap<number, number>,
 	biosImports: ReadonlyMap<number, ProgramFunctionSymbol>,
-	integerConstant: TableStoreIntegerConstant,
+	storeConstant: TableStoreConstant,
 	assignmentTarget?: ProgramCodeFunctionTarget, closeTarget?: ProgramCodeFunctionTarget, indexTarget?: ProgramCodeFunctionTarget): WindowCallLowering {
 	const signatures = new Map<number, BodyReturns>();
 	for (const proto of staticProtos) {
@@ -1142,7 +1142,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, stores, closes, reads) : undefined;
 		if (window !== undefined || lowered !== undefined || operands?.size)
 			rewrites.set(protoIndex, lowerWindowBody(body, protoIndex, window, lowered, signatures.get(protoIndex),
-				tailTransfers, assignment, closeScope, indexTable, operands, integerConstant));
+				tailTransfers, assignment, closeScope, indexTable, operands, storeConstant));
 	}
 	return { entries: new Set(windows.keys()), bodies: rewrites };
 }

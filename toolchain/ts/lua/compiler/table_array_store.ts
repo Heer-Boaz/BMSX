@@ -7,14 +7,14 @@ import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
-export type TableStoreIntegerConstant = (word: number) => number;
+export type TableStoreConstant = (value: number | string) => number;
 
 /** The input boundary detaches the existing Value kind and payload. Every
  * guarded RAM operation after that uses ordinary Integer words. On a hit,
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
