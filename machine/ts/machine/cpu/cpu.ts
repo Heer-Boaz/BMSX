@@ -1093,20 +1093,15 @@ export class CPU implements MappedPageInvalidator {
 					? signExtend(rawB, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawB;
 				page.c[pageOffset] = (rkOperands & RK_OPERAND_C) !== 0
 					? signExtend(rawC, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawC;
-				if (op === OpCode.GETFIELD || op === OpCode.SELF || op === OpCode.GETT) {
-					page.tableCacheSlots[pageOffset] = -1;
-					page.operandByte[pageOffset] = 0;
-				}
-				if (op === OpCode.LEN || op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
+				if (op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF
+					|| op === OpCode.LEN || op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
 					const constantCount = image.constWords.length;
 					if (-page.b[pageOffset] > constantCount || -page.c[pageOffset] > constantCount
 						|| (page.b[pageOffset] < 0 && image.constTags[-1 - page.b[pageOffset]] === ValueTag.UnboundStringLiteral)
-						|| (page.c[pageOffset] < 0 && image.constTags[-1 - page.c[pageOffset]] === ValueTag.UnboundStringLiteral)
-						|| ((op === OpCode.GETFIELD || op === OpCode.SELF)
-							&& (rawC >= constantCount || image.constTags[rawC] !== ValueTag.String))) {
+						|| (page.c[pageOffset] < 0 && image.constTags[-1 - page.c[pageOffset]] === ValueTag.UnboundStringLiteral)) {
 						page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
 					}
 				}
@@ -3226,32 +3221,8 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.SETGL:
 					this.copyRegisterToGlobal(frame, this.globalBank.slots, page.bx[pageOffset], a);
 					return;
-				case OpCode.GETI: {
-					const base = registers.get(page.b[pageOffset]), index = page.c[pageOffset];
-					if (valueTag(base) !== ValueTag.Table || !this.tables.loadIntegerArrayKey(valuePayload(base), index, registers, a))
-						this.loadTableIndex(base, valueInteger(index), frame, a);
-					else this.bumpRegisterTop(frame, a);
-					return;
-				}
-				case OpCode.GETFIELD:
-				case OpCode.SELF: {
-					const b = page.b[pageOffset], base = registers.get(b), key = image.constWords[page.c[pageOffset]];
-					if (op === OpCode.SELF) {
-						registers.copySlot(a + 1, b);
-						this.bumpRegisterTop(frame, a + 1);
-					}
-					const result = this.resolveTableFieldIndexCached(base, page, pageOffset, key);
-					if (result.status !== TableLookupStatus.Resolved && this.scalarRegisterTop !== null) {
-						// The normal loop owns the PC and must publish before a
-						// metamethod or fault. Return the original SELF receiver.
-						return base;
-					}
-					this.finishTableRead(frame, a, base, valueString(key), result);
-					return;
-				}
 				case OpCode.HALT: this.haltUntilIrq(); return;
-				case OpCode.GETT:
-					this.loadTableIndex(registers.get(page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]), frame, a); return;
+				case OpCode.GETT: case OpCode.GETI: case OpCode.GETFIELD: case OpCode.SELF:
 				case OpCode.LEN: case OpCode.ITERN: case OpCode.SETT: case OpCode.SETI: case OpCode.SETFIELD:
 					throw RESERVED_INSTRUCTION_SIGNAL;
 				case OpCode.ARGC:

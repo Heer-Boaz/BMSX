@@ -352,7 +352,7 @@ function emitStoreKey(instructions: Instruction[], origin: Instruction, destinat
 function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | undefined,
 	callees: ReadonlyMap<number, WindowCallSite> | undefined, returns: BodyReturns | undefined,
 	tailTransfers: ReadonlyMap<number, TailTransfer> | undefined, assignment: WindowCallSite | undefined,
-	closeScope: WindowCallSite | undefined, operands: ReadonlyMap<number, number> | undefined,
+	closeScope: WindowCallSite | undefined, indexTable: WindowCallSite | undefined, operands: ReadonlyMap<number, number> | undefined,
 	integerConstant: TableStoreIntegerConstant): WindowBodyLowering {
 	const instructions: Instruction[] = [], origins: number[] = [], starts = new Array<number>(body.instructions.length + 1);
 	const branches: Instruction[] = [];
@@ -401,6 +401,40 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			instructions.push(transfer);
 			if (transfer.op === OpCode.JMP) branches.push(transfer);
 			maxStack = Math.max(maxStack, callWindowEnd(operandBase, 0, call));
+		} else if (operandBase !== undefined && (instruction.op === OpCode.GETT || instruction.op === OpCode.GETI
+			|| instruction.op === OpCode.GETFIELD || instruction.op === OpCode.SELF)) {
+			const method = instruction.op === OpCode.SELF;
+			const base = Math.max(operandBase, instruction.a + (method ? 2 : 1));
+			const call = indexTable!;
+			if (!windowFitsAt(base, 2, call)) throw new Error('Table lookup has no encodable BIOS call window.');
+			const start = instructions.length;
+			const key = instruction.op === OpCode.GETFIELD || method ? -1 - instruction.c : instruction.c;
+			const emitKey = () => {
+				if (instruction.op === OpCode.GETI) instructions.push(controlInstruction(instruction, OpCode.KSMI, base + 2, key));
+				else emitPhysicalOperand(instructions, instruction, base + 2, key);
+			};
+			if (method) instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a + 1, instruction.b));
+			instructions.push(controlInstruction(instruction, OpCode.KNIL, base, 0),
+				controlInstruction(instruction, OpCode.MOV, base + 1, instruction.b));
+			emitKey();
+			const jump = prepareWindowCall(instructions, instruction, base, call);
+			const placement = call.callee.placement, displacement = base - placement;
+			instructions.push(controlInstruction(instruction, OpCode.MOV, placement + 2, 0, ValueMoveKind.SetTopImmediate));
+			if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
+			softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: displacement,
+				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
+			const narrow = base + 1 <= MAX_ABX_REGISTER_A;
+			if (!narrow) instructions.push(controlInstruction(instruction, OpCode.KNIL, base + 2, 0),
+				controlInstruction(instruction, OpCode.EQ, 1, base + 1, base + 2));
+			const own = { ...controlInstruction(instruction, narrow ? OpCode.JMPIFNOT : OpCode.JMP, narrow ? base + 1 : 0, 0),
+				format: 'AsBx' as const, target: 0 };
+			instructions.push(own);
+			emitKey();
+			instructions.push(controlInstruction(instruction, OpCode.CALL, base, 3, 2));
+			own.target = instructions.length;
+			instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base),
+				controlInstruction(instruction, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate));
+			maxStack = Math.max(maxStack, callWindowEnd(base, 2, call), base + 3);
 		} else if (operandBase !== undefined) {
 			const storeBase = operandBase;
 			const call = assignment!;
@@ -573,7 +607,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 	externalResults: ReadonlyMap<number, number>,
 	biosImports: ReadonlyMap<number, ProgramFunctionSymbol>,
 	integerConstant: TableStoreIntegerConstant,
-	assignmentTarget?: ProgramCodeFunctionTarget, closeTarget?: ProgramCodeFunctionTarget): WindowCallLowering {
+	assignmentTarget?: ProgramCodeFunctionTarget, closeTarget?: ProgramCodeFunctionTarget, indexTarget?: ProgramCodeFunctionTarget): WindowCallLowering {
 	const signatures = new Map<number, BodyReturns>();
 	for (const proto of staticProtos) {
 		if (escaped.has(proto)) continue;
@@ -1051,6 +1085,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		return { callee: windows.get(target)!, supplied: { min: parameters, max: parameters },
 			targets: [target], targetLive: [], directTarget: target };
 	}
+	const indexTable = firmwareWindow(indexTarget, 2);
 	const assignment = firmwareWindow(assignmentTarget, 4);
 	const closeScope = firmwareWindow(closeTarget, 1);
 	const rewrites = new Map<number, WindowBodyLowering>();
@@ -1101,11 +1136,13 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			row.op === OpCode.SETT || row.op === OpCode.SETI || row.op === OpCode.SETFIELD);
 		const closes = window === undefined && captureIssuers.has(protoIndex) && body.instructions.some(row =>
 			(row.op === OpCode.JMP && row.a !== 0) || (row.op === OpCode.RET && row.b !== 0));
-		const operands = stores || closes
-			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, stores, closes) : undefined;
+		const reads = indexTable !== undefined && body.instructions.some(row =>
+			row.op === OpCode.GETT || row.op === OpCode.GETI || row.op === OpCode.GETFIELD || row.op === OpCode.SELF);
+		const operands = reads || stores || closes
+			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, stores, closes, reads) : undefined;
 		if (window !== undefined || lowered !== undefined || operands?.size)
 			rewrites.set(protoIndex, lowerWindowBody(body, protoIndex, window, lowered, signatures.get(protoIndex),
-				tailTransfers, assignment, closeScope, operands, integerConstant));
+				tailTransfers, assignment, closeScope, indexTable, operands, integerConstant));
 	}
 	return { entries: new Set(windows.keys()), bodies: rewrites };
 }

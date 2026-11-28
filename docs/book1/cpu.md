@@ -678,20 +678,12 @@ system globals (`GETSYS`, `SETSYS`). Bx is an index into the program's name
 table of that set. A new name starts as nil. An index outside the table raises
 `INVALID_ARGUMENT` (10).
 
-### Table instructions {#sec-cpu-tables-keys-and-method-receivers}
+### Table access {#sec-cpu-tables-keys-and-method-receivers}
 
-| Instructions | Key |
-|---|---|
-| `GETT` | RK operand |
-| `GETI` | Integer in the instruction |
-| `GETFIELD`, `SELF` | String constant |
-
-Reads accept a table, or a string (read through the string table). Other values
-raise `INDEX_NON_TABLE`. Writes accept only a table; other values raise
-`ASSIGN_NON_TABLE`.
-
-`SELF` copies R(B) to R(A+1) and then reads the field into R(A), so that the
-object is the first argument of the method call.
+Table access uses ordinary instructions and firmware code. Reads accept a table
+or a string (through the installed string table). Other values raise
+`INDEX_NON_TABLE`. Writes accept only a table. A method call passes its
+original receiver as the first argument even if the lookup was inherited.
 
 A table constructor gets an empty table from the BIOS and inserts its fields;
 see [table construction](bios-table.md#sec-bios-table-construction).
@@ -746,13 +738,12 @@ is returned at once. If it is missing, `__index` of the metatable is used:
 | String | The lookup continues in the string table |
 | Other | `INDEX_NON_TABLE` |
 
-A lookup visits at most 32 tables; more raises `METATABLE_LOOP` (5). Each
-table after the first adds **8 cycles**.
+A lookup visits at most 32 tables; more raises `METATABLE_LOOP` (5). The search consumes the cycles of the instructions executed.
 
 An assignment to an existing entry changes it directly. For a missing entry,
 `__newindex` is used: a table receives the assignment instead; a function is
 called with the table, the key and the value. Without `__newindex` the entry is
-created. The same limit of 32 tables and 8 cycles apply.
+created. The same limit of 32 tables applies.
 
 The destination register is written only when the lookup succeeds. `rawget`,
 `rawset`, `getmetatable` and `setmetatable` are described in the
@@ -785,15 +776,8 @@ and the time of the called function.
 
 #### Tables {#sec-cpu-tables-and-field-lookup}
 
-| Instruction | Opcode | Operands | Function | Cycles |
-|---|---:|---|---|---:|
-| `GETT` | `0EH` | A, B, C | R(A) = R(B)[RK(C)] | 16 |
-| `GETI` | `3AH` | A, B, C | R(A) = R(B)[C] | 8 |
-| `GETFIELD` | `3CH` | A, B, C | R(A) = R(B)[K(C)] | 16 |
-| `SELF` | `3EH` | A, B, C | R(A+1) = R(B); R(A) = R(B)[K(C)] | 17 |
-
-Table assignment uses ordinary guest instructions and BIOS subroutines.
-Encodings 0FH, 3BH and 3DH raise Reserved Instruction; none writes a table.
+Encodings 0EH, 0FH, 3AH, 3BH, 3CH, 3DH and 3EH raise Reserved Instruction.
+None reads or modifies a table.
 
 ## Example: zero signs and inherited fields {#sec-cpu-worked-values-signed-zero-and-inherited-fields}
 

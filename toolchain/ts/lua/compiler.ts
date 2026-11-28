@@ -48,7 +48,7 @@ import {
 } from './syntax/ast';
 import { findLuaModuleExport } from './semantic/module_bindings';
 import { OpCode, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
-import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
+import { integerConstant, numberConstantKey, numberConstantValue, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
 import { sourceRangesEqual } from './source_range';
 import { sourceRangeKey } from './semantic/source_range';
@@ -74,7 +74,7 @@ import type {
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
-import { buildInitParticipantSlotName, programModuleExportKey, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_LENGTH, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
+import { buildInitParticipantSlotName, programModuleExportKey, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_LENGTH, STOCK_TABLE_INDEX, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { OPCODE_NAMES } from './opcode_metadata';
 import { optimizeInstructions, removeUnreachable, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
@@ -1126,7 +1126,7 @@ class ProgramBuilder {
 		return undefined;
 	}
 
-	private lowerPhysicalWindowCalls(assignment: ProgramCodeFunctionTarget | undefined): void {
+	private lowerPhysicalWindowCalls(assignment: ProgramCodeFunctionTarget | undefined, indexTable: ProgramCodeFunctionTarget | undefined): void {
 		const escaped = new Set<number>(), staticProtos = new Set(this.lexicalFunctionProtos);
 		const externalResults = new Map<number, number>();
 		for (const id of Object.values(this.exportProtoIdBySlot)) staticProtos.add(this.protoIndexById.get(id)!);
@@ -1161,7 +1161,7 @@ class ProgramBuilder {
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped,
 			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs, externalResults,
-			this.biosSoftwareImports, word => this.constIndex(integerConstant(word)), assignment, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE));
+			this.biosSoftwareImports, word => this.constIndex(integerConstant(word)), assignment, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), indexTable);
 		for (const index of externalResults.keys()) {
 			if (!lowered.entries.has(index)) throw new Error(`Software entry '${this.protoIds[index]}' cannot be compiled for the physical call ABI.`);
 		}
@@ -1193,7 +1193,11 @@ class ProgramBuilder {
 		if (assignment === undefined && this.protoInstructionSets.some(body => body.instructions.some(
 			row => row.op === OpCode.SETT || row.op === OpCode.SETI || row.op === OpCode.SETFIELD)))
 			throw new Error('Table assignment requires a linked BIOS software entry.');
-		if (this.lowerPhysicalCalls) this.lowerPhysicalWindowCalls(assignment);
+		const indexTable = this.softwareFunctionTarget(STOCK_TABLE_INDEX);
+		if (indexTable === undefined && this.protoInstructionSets.some(body => body.instructions.some(
+			row => row.op === OpCode.GETT || row.op === OpCode.GETI || row.op === OpCode.GETFIELD || row.op === OpCode.SELF)))
+			throw new Error('Table lookup requires a linked BIOS software entry.');
+		if (this.lowerPhysicalCalls) this.lowerPhysicalWindowCalls(assignment, indexTable);
 		let totalBytes = 0;
 		for (let i = 0; i < this.protoCode.length; i += 1) {
 			totalBytes += this.protos[i].codeLen;
@@ -3447,9 +3451,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case true:
 				break;
 			default:
-				if (keyValue.kind === 'builtin') break;
-				const integer = numberConstantInteger(keyValue);
-				if (integer !== null && integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
+				if (keyValue.kind !== 'integer') break;
+				const integer = keyValue.word | 0;
+				if (integer >= 1 && integer <= MAX_SPECIALIZED_TABLE_OPERAND) {
 					this.emitABC(OpCode.GETI, target, tableReg, integer);
 					return;
 				}

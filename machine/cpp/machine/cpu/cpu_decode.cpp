@@ -148,14 +148,6 @@ void CPU::decodeInstructionWords(
 			case OpCode::KSMI:
 				decoded.setSbx(instructionSignedBx(decodedBx, width));
 				break;
-			case OpCode::GETFIELD:
-			case OpCode::SELF:
-				invalidImageOperand |= rawC >= constantCount || image.constPool.tag(rawC) != ValueTag::String;
-				decoded.tableCacheSlot() = -1;
-				break;
-			case OpCode::GETT:
-				decoded.tableCacheSlot() = -1;
-				break;
 			case OpCode::JMP:
 			case OpCode::JMPIF:
 			case OpCode::JMPIFNOT:
@@ -166,7 +158,8 @@ void CPU::decodeInstructionWords(
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if (op == static_cast<u8>(OpCode::LEN) || op == static_cast<u8>(OpCode::ITERN) || op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
+		if (op == static_cast<u8>(OpCode::GETT) || op == static_cast<u8>(OpCode::GETI) || op == static_cast<u8>(OpCode::GETFIELD) || op == static_cast<u8>(OpCode::SELF)
+			|| op == static_cast<u8>(OpCode::LEN) || op == static_cast<u8>(OpCode::ITERN) || op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
 				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM

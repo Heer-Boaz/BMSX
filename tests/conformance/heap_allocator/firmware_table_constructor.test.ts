@@ -77,6 +77,9 @@ local via = {}
 local child = setmetatable({}, {__index=via})
 setmetatable(via, {__index=function(r,k) assert(r == via); return k, false end})
 assert(lookup(child,'inherited') == 'inherited' and lookup(own, false) == 41)
+local float_key = setmetatable({}, {__index=function(_,k) return blua32.tag(k) end})
+assert(float_key[2.0] == blua32.tag(2.0))
+assert(assert(load('return function(t) return t[2.0] end'))()(float_key) == blua32.tag(2.0))
 local method = assert(load('return function(t) return t:sum(4) end'))()
 local instance = setmetatable({base=11}, {__index={sum=function(self,n) return self.base + n end}})
 assert(method(instance) == 15)
@@ -145,6 +148,15 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	const { images } = compileCartlibProgram(source, { optLevel: 3 });
 	const { systemImage } = images;
+	for (const image of [systemImage, images.cartImage]) {
+		for (const fn of image.functions) {
+			for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
+				const op = decodeBlua32InstructionAtPc(image.textBytes, image.header.textAddress, pc);
+				assert.ok(op.op !== OpCode.GETT && op.op !== OpCode.GETI && op.op !== OpCode.GETFIELD && op.op !== OpCode.SELF);
+				pc = op.pc + INSTRUCTION_BYTES;
+			}
+		}
+	}
 	const target = images.systemBiosImports.functions.find(symbol => symbol.path === 'kernel/bios_create_table'
 		&& symbol.exportPathKey === 'construct');
 	assert.ok(target?.codeAddress !== undefined);
@@ -172,7 +184,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 	const cycles = 20_000;
 	// Lexing and compiling the 514-field literal include ordinary firmware
 	// calls for the compiler's own table writes.
-	for (let grant = 0; result !== RunResult.Halted && grant < 1_536; ++grant) {
+	for (let grant = 0; result !== RunResult.Halted && grant < 6_144; ++grant) {
 		result = scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled);
 		commands.push(`E ${cycles}`);
 		rows.push(`${result} ${cycles - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);

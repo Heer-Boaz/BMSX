@@ -127,7 +127,7 @@ prepare_path_operands = function(state, expression, writing)
 			expression.index,
 			key_value
 		)
-		if immediate_index ~= nil and (not writing or blua32.tag(key_value) == types.integer_tag) then
+		if immediate_index ~= nil and blua32.tag(key_value) == types.integer_tag then
 			expression.immediate_index = immediate_index
 			return
 		end

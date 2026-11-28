@@ -162,25 +162,10 @@ DISPATCH_LABEL(SETGL) {
 	DISPATCH_CONTINUE();
 }
 
-DISPATCH_LABEL(GETI) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	const int c = decoded->c;
-	const Value tableValue = REG(b);
-	if (valueIsTable(tableValue)) {
-		const TableRecord table(m_memory, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(c, value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIntegerIndex(FRAME, a, tableValue, c)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
+DISPATCH_LABEL(GETI)
+DISPATCH_LABEL(GETFIELD)
+DISPATCH_LABEL(SELF)
+DISPATCH_LABEL(GETT)
 DISPATCH_LABEL(LEN)
 DISPATCH_LABEL(ITERN)
 DISPATCH_LABEL(SETI)
@@ -191,58 +176,10 @@ DISPATCH_LABEL(SETFIELD) {
 	DISPATCH_CONTINUE();
 }
 
-DISPATCH_LABEL(GETFIELD)
-DISPATCH_LABEL(SELF) {
-	const int a = decoded->a;
-	const Value base = REG(decoded->b);
-	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->c)));
-	if (decoded->op == static_cast<u8>(OpCode::SELF)) SET_REGISTER_FAST(a + 1, base);
-	const TableRecord table(m_memory, tableIndexAddress(base));
-	int& predicted = TABLE_CACHE_SLOT();
-	u32 links = 0;
-	if (const auto own = table.readOwnStringField(key, predicted, &links)) {
-		CYCLES_ADD(static_cast<int>(links));
-		SET_REGISTER_FAST(a, *own);
-		DISPATCH_NEXT();
-	}
-	TableLookupResult result;
-	links += table.resolveMissingStringIndex(key, m_cop0Words[COP0_TABLE_LOOKUP_KEY], result);
-	CYCLES_ADD(static_cast<int>(links));
-	if (result.status == TableLookupStatus::Resolved) {
-		CYCLES_ADD(static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES);
-		SET_REGISTER_FAST(a, result.value);
-		DISPATCH_NEXT();
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (finishTableRead(FRAME, a, base, valueString(key), result)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
 DISPATCH_LABEL(HALT) {
 	PUBLISH_SCALAR_FRONTIER();
 	haltUntilIrq();
 	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(GETT) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	const int rkC = decoded->c;
-	const Value tableValue = REG(b);
-	const Value& key = readRK(IMAGE, FRAME.registers, rkC);
-	if (valueIsTable(tableValue) && valueIsInteger(key)) {
-		const TableRecord table(m_memory, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(asInteger(key), value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(ARGC) {

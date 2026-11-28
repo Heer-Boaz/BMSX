@@ -12,7 +12,7 @@ function clear(lanes: Uint8Array, register: number): void { lanes[register] = 0;
 /** Firmware borrows only the dead suffix. In particular the values to
  * return, and the physical lanes behind open cells, remain in place. */
 export function windowOperandFrontiers(instructions: readonly Instruction[], maxStack: number,
-	resolveClosure: ClosureUpvalueResolver, stores: boolean, closes: boolean): ReadonlyMap<number, number> {
+	resolveClosure: ClosureUpvalueResolver, stores: boolean, closes: boolean, reads: boolean): ReadonlyMap<number, number> {
 	const rows = instructions.slice();
 	const blocks = buildBasicBlocks(rows);
 	const { predecessors, successors } = buildBlockGraph(rows, blocks);
@@ -26,7 +26,8 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 		for (let index = start; index < end; ++index) {
 			const row = rows[index];
 			visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, open, mark);
-			if (stores && (row.op === OpCode.SETT || row.op === OpCode.SETFIELD || row.op === OpCode.SETI)) {
+			if (reads && (row.op === OpCode.GETT || row.op === OpCode.GETI || row.op === OpCode.GETFIELD || row.op === OpCode.SELF)
+				|| stores && (row.op === OpCode.SETT || row.op === OpCode.SETFIELD || row.op === OpCode.SETI)) {
 				frontiers.set(index, open.lastIndexOf(1) + 1);
 			} else if (closes && ((row.op === OpCode.JMP && row.a !== 0) || (row.op === OpCode.RET && row.b !== 0))) {
 				const lastOpen = open.lastIndexOf(1);
