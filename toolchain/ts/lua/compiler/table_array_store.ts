@@ -55,14 +55,16 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
 	if (rhs === undefined || typeof rhs === 'string') {
-		emit(OpCode.LE, 1, kind, float);
-		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
-		instructions.push(scalar);
+		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
+		if (scalar) {
+			emit(OpCode.LE, 1, kind, float);
+			instructions.push(scalar);
+		}
 		emit(OpCode.ADD, tags, record, colorOffset);
 		emit(OpCode.LOAD_MEM, tags, tags, MemoryAccessKind.U8);
 		emit(OpCode.BAND, tags, tags, colorMask);
 		reject(OpCode.EQ, 1, tags, colorMask);
-		scalar.target = instructions.length;
+		if (scalar) scalar.target = instructions.length;
 	}
 	if (!origin.freshReceiver) {
 		field(tags, record, StockTableField.Metatable);

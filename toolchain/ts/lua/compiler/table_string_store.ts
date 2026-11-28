@@ -54,14 +54,16 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	if (rhs === undefined) reject(OpCode.LE, 1, kind, zero);
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 	if (rhs === undefined || typeof rhs === 'string') {
-		emit(OpCode.LE, 1, kind, float);
-		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
-		instructions.push(scalar);
+		const scalar = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
+		if (scalar) {
+			emit(OpCode.LE, 1, kind, float);
+			instructions.push(scalar);
+		}
 		emit(OpCode.ADD, work, words, colorOffset);
 		emit(OpCode.LOAD_MEM, work, work, MemoryAccessKind.U8);
 		emit(OpCode.BAND, work, work, colorMask);
 		reject(OpCode.EQ, 1, work, colorMask);
-		scalar.target = instructions.length;
+		if (scalar) scalar.target = instructions.length;
 	}
 	field(capacity, words, StockTableField.Metatable);
 	reject(OpCode.EQ, 0, capacity, zero);
