@@ -406,16 +406,15 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			const call = assignment!;
 			if (!windowFitsAt(storeBase, 2, call)) throw new Error('Table assignment has no encodable BIOS call window.');
 			const stringProbe = instruction.op === OpCode.SETFIELD || instruction.op === OpCode.SETT;
-			// Among ROM constants only a String can bind to a collectible object.
-			const barrierPossible = instruction.c >= 0 || typeof body.constants[-1 - instruction.c] === 'string';
+			const rhs = instruction.c < 0 ? body.constants[-1 - instruction.c] : undefined;
 			const stringMisses: Instruction[] = [];
 			const hit = stringProbe
-				? emitStringHomeOverwrite(instructions, instruction, storeBase, integerConstant, barrierPossible, stringMisses)
-				: emitArraySlotStore(instructions, instruction, storeBase, integerConstant, barrierPossible);
+				? emitStringHomeOverwrite(instructions, instruction, storeBase, integerConstant, rhs, stringMisses)
+				: emitArraySlotStore(instructions, instruction, storeBase, integerConstant, rhs);
 			if (hit !== undefined && stringProbe)
 				maxStack = Math.max(maxStack, storeBase + STRING_HOME_OVERWRITE_WORDS);
 			const integerHit = instruction.op === OpCode.SETT
-				? emitArraySlotStore(instructions, instruction, storeBase, integerConstant, barrierPossible, hit !== undefined) : undefined;
+				? emitArraySlotStore(instructions, instruction, storeBase, integerConstant, rhs, hit !== undefined) : undefined;
 			for (const miss of stringMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
 			const start = instructions.length;

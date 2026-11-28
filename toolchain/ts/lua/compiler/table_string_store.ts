@@ -4,6 +4,7 @@ import { MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/bl
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../firmware/stock_object_layout';
+import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreIntegerConstant } from './table_array_store';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
@@ -13,8 +14,8 @@ export const STRING_HOME_OVERWRITE_WORDS = 7;
 // An occupied String home node proves the match without inspecting its
 // chain. Only its value lanes may change; the key, links and census stay intact.
 export function emitStringHomeOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, barrierPossible: boolean, miss: Instruction[]): Instruction | undefined {
-	if (origin.freshReceiver) return;
+	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, miss: Instruction[]): Instruction | undefined {
+	if (origin.freshReceiver || rhs === null) return;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, ValueTag.String, 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_COLOR_OFFSET, GC_COLOR_MASK].map(constant);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
@@ -50,9 +51,9 @@ export function emitStringHomeOverwrite(instructions: Instruction[], origin: Ins
 	const value = origin.c >= 0 ? origin.c : word;
 	if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
 	emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
-	reject(OpCode.LE, 1, kind, zero);
+	if (rhs === undefined) reject(OpCode.LE, 1, kind, zero);
 	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
-	if (barrierPossible) {
+	if (rhs === undefined || typeof rhs === 'string') {
 		emit(OpCode.LE, 1, kind, float);
 		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(scalar);

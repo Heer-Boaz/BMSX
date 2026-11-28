@@ -146,7 +146,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites only a
 		[['ROM-HOME', 0, 1, 1, 2], ['RAM-HOME', 0, 1, 1, 2], ['DYNAMIC', 0, 1, 1, 2], ['ARRAY', 0, 1, 0, 1], ['REFILL', 0, 1, 0, 1], ['REFERENCE', 0, 1, 1, 3], ['CHANGE-KIND', 0, 1, 1, 2], ['ERASE', 1, 0, 0, 0],
 			['TOMBSTONE', 1, 0, 0, 0], ['COLLIDED', 1, 0, 0, 0]]);
 	for (const row of observations.values()) if (row.role === 'ROM-HOME' || row.role === 'RAM-HOME')
-		assert.equal(row.comparisonsLE, 1, 'constant integer overwrite only checks for erasure, not a GC edge');
+		assert.equal(row.comparisonsLE, 0, 'constant integer overwrite checks neither erasure nor a GC edge');
 	assert.deepEqual([...observations.values()].map(row => row.tagWrites), [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
 	commands.push('c');
 	trace.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));

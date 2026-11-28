@@ -3,6 +3,7 @@ import { MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/bl
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../firmware/stock_object_layout';
+import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
@@ -13,7 +14,7 @@ export type TableStoreIntegerConstant = (word: number) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreIntegerConstant, barrierPossible: boolean, keyTagInBase = false): Instruction | undefined {
+	constant: TableStoreIntegerConstant, rhs: ProgramConstant | undefined, keyTagInBase = false): Instruction | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (origin.op !== OpCode.SETI || origin.b < 1)) return;
 	const slot = dynamic ? 0 : origin.b - 1;
@@ -53,7 +54,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
-	if (barrierPossible) {
+	if (rhs === undefined || typeof rhs === 'string') {
 		emit(OpCode.LE, 1, kind, float);
 		const scalar = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(scalar);
@@ -96,25 +97,28 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	// As in the BIOS, publish the length frontier after the value lanes.
 	emit(OpCode.MOV, record, origin.a, ValueMoveKind.Payload);
 	field(hint, record, StockTableField.LengthHint);
-	emit(OpCode.EQ, 1, kind, zero);
-	const erase = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(erase);
-	emit(OpCode.EQ, 0, hint, index);
-	const keepLength = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(keepLength);
-	if (!dynamic) emitPhysicalOperand(instructions, origin, word, key);
-	instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, dynamic ? key : word, record, MemoryAccessKind.Word),
-		disp: StockTableField.LengthHint >>> 2 });
-	const advanced = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(advanced);
-	erase.target = instructions.length;
-	emit(OpCode.EQ, 0, hint, key);
-	const keepAfterErase = controlInstruction(origin, OpCode.JMP, 0, 0);
-	instructions.push(keepAfterErase);
-	if (!dynamic) emitPhysicalOperand(instructions, origin, word, index);
-	instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, dynamic ? index : word, record, MemoryAccessKind.Word),
-		disp: StockTableField.LengthHint >>> 2 });
-	keepLength.target = advanced.target = keepAfterErase.target = instructions.length;
+	const emitFrontier = (previous: number, next: number) => {
+		emit(OpCode.EQ, 0, hint, previous);
+		const keep = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(keep);
+		if (!dynamic) emitPhysicalOperand(instructions, origin, word, next);
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, dynamic ? next : word, record, MemoryAccessKind.Word),
+			disp: StockTableField.LengthHint >>> 2 });
+		keep.target = instructions.length;
+		return keep;
+	};
+	if (rhs === undefined) {
+		emit(OpCode.EQ, 1, kind, zero);
+		const erase = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(erase);
+		const keep = emitFrontier(index, key);
+		const advanced = controlInstruction(origin, OpCode.JMP, 0, 0);
+		instructions.push(advanced);
+		erase.target = instructions.length;
+		emitFrontier(key, index);
+		keep.target = advanced.target = instructions.length;
+	} else if (rhs === null) emitFrontier(key, index);
+	else emitFrontier(index, key);
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
