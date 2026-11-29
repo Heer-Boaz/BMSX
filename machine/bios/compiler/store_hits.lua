@@ -240,7 +240,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	end
 	return hit
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash, multiplier)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash, multiplier, builtin_multiplier)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
 	if not fresh then
@@ -290,11 +290,20 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_integer(code, tmp, types.false_tag)
 			branch_if(code, misses, isa.op_lt, 1, tag, tmp)
 			bytecode.emit_integer(code, tmp, types.true_tag)
-			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
+			bytecode.emit_abc(code, isa.op_lt, 1, tmp, tag)
+			local not_boolean<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.emit_abc(code, isa.op_mov, home, false_hash, 0)
 			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
 			bytecode.emit_abc(code, isa.op_mov, home, true_hash, 0)
 			local boolean_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, not_boolean, #code - not_boolean)
+			bytecode.emit_integer(code, tmp, types.builtin_tag)
+			branch_if(code, misses, isa.op_eq, 0, tag, tmp)
+			bytecode.emit_abc(code, isa.op_mov, home, key, isa.move_payload)
+			bytecode.emit_integer(code, tmp, 1)
+			bytecode.emit_abc(code, isa.op_add, home, home, tmp)
+			bytecode.emit_abc(code, isa.op_mul, home, home, builtin_multiplier)
+			local builtin_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
 			bytecode.patch_branch(code, hash_float, #code - hash_float)
 			bytecode.patch_branch(code, hash_code, #code - hash_code)
@@ -310,6 +319,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_integer(code, tmp, 13)
 			bytecode.emit_abc(code, isa.op_shr, tag, home, tmp)
 			bytecode.emit_abc(code, isa.op_bxor, home, home, tag)
+			bytecode.patch_branch(code, builtin_ready, #code - builtin_ready)
 			bytecode.patch_branch(code, boolean_ready, #code - boolean_ready)
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
