@@ -57,7 +57,7 @@ local records<const>: *u32 = operand_maps
 for word = 0, ((ordinary_bank + sizeof(namespace_bank) - operand_maps) >> 2) - 1 do records[word] = 0 end
 local backings<const>: *u32 = operand_backings
 for word = 0, ((3 * sizeof(image_operand_backing)) >> 2) - 1 do backings[word] = 0 end
-if diagnostics.initialize_diagnostics(management, image.constants) ~= 0 then stop_reset() end
+diagnostics.initialize_diagnostics(management, image.constants)
 local thread_offset<const> = thread.create_thread(management, 0)
 if thread_offset == 0 then stop_reset() end
 local address<const> = ram_base + thread_offset
