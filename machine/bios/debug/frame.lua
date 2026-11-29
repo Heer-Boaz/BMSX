@@ -17,7 +17,7 @@ local frame<const> = {}
 local suspension<const> = function(frame_index)
 	local thread<const> = running()
 	local function_address<const>, pc, _<const>, domain<const> = frame_header(thread, frame_index)
-	local context<const>: *stopped_thread = blua32.payload(thread)
+	local context<const>: *new_thread_record = blua32.payload(thread)
 	if frame_index + 1 < (context.frame_depth & 0x3ffff) then
 		local _<const>, _<const>, call_site<const> = frame_header(thread, frame_index + 1)
 		pc = call_site

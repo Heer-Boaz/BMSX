@@ -47,7 +47,7 @@ end
 
 local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
 	local current_thread<const>: *addr = layout.current_thread_address
-	local context<const>: *stopped_thread = *current_thread
+	local context<const>: *new_thread_record = *current_thread
 	local owner_frame<const> = (context.frame_depth & 0x3ffff) - 1
 	local scope<const> = frame_bindings.open(frame_index, names, owner_frame)
 	-- Forward the exact protected tuple without packing or copying values.

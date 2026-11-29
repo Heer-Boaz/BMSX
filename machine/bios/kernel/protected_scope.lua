@@ -18,7 +18,7 @@ end
 local success<const> = function(...)
 	local current_thread<const>: *addr = layout.current_thread_address
 	local owner<const> = *current_thread
-	local thread<const>: *stopped_thread = owner
+	local thread<const>: *new_thread_record = owner
 	local address<const> = frames.internal.value_planes(owner, thread.protected_scope & slot_mask)
 	local record<const>: *protected_scope_record = address
 	thread.protected_scope = record.previous

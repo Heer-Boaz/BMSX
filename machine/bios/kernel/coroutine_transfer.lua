@@ -43,10 +43,8 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 	local count<const> = supplied + prepend
 	local stop<const> = result + count
 	if stop > context.stack_capacity then
-		local end_slot<const> = stop
-		if end_slot > maximum_values then return nil end
-		if end_slot > context.stack_capacity and frames.reserve_backing(layout.management_offset, destination, end_slot, 0, deadline) ~= 0 then return nil end
-		context.stack_top = end_slot
+		if stop > maximum_values then return nil end
+		if frames.reserve_backing(layout.management_offset, destination, stop, 0, deadline) ~= 0 then return nil end
 	end
 	local word_address<const>, tag_address<const> = frames.internal.value_planes(destination, basis)
 	local words<const>: *u32 = word_address
@@ -63,10 +61,10 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 end
 
 local fail<const> = function(interrupted, raised, tag, deadline) -- protected_return:127–140
-	local source<const>: *stopped_thread = interrupted
+	local source<const>: *new_thread_record = interrupted
 	local destination<const> = source.resumer
 	if destination == 0 then return nil, nil end
-	local context<const>: *stopped_thread = destination
+	local context<const>: *new_thread_record = destination
 	source.status = failed
 	source.error_word, source.error_kind = raised, tag
 	context.status = running
@@ -103,17 +101,16 @@ local first_resume<const> = function(interrupted, target, first, count, domain) 
 	context.saved_status = cop0.status
 	context.saved_domain = domain
 	context.saved_basis = basis
-	context.stack_top = extent
 	context.entry = 0
 	return prototype.code
 end
 
 local resume<const> = function(interrupted, arguments, argc) -- TS:4676–4711 C++:1412–1449
-	local source<const>: *stopped_thread = interrupted
+	local source<const>: *new_thread_record = interrupted
 	local target_address<const> = frames.internal.value_planes(interrupted, arguments)
 	local target_word<const>: *u32 = target_address
 	local target<const> = *target_word
-	local destination<const>: *stopped_thread = target
+	local destination<const>: *new_thread_record = target
 	local status<const> = destination.status
 	if status ~= new and status ~= suspended then
 		local header<const>: *addr = 32
@@ -140,19 +137,18 @@ local resume<const> = function(interrupted, arguments, argc) -- TS:4676–4711 C
 end
 
 local return_to_resumer<const> = function(interrupted, destination, first, count, finished)
-	local source<const>: *stopped_thread = interrupted
-	local context<const>: *stopped_thread = destination
+	local source<const>: *new_thread_record = interrupted
+	local context<const>: *new_thread_record = destination
 	source.status = finished and dead or suspended
 	context.status = running
 	local pc<const> = deliver(destination, interrupted, first, count, true_tag, 0, 0, 0)
 	if not pc then return nil, destination, out_of_memory end
 	source.resumer = 0
-	if finished then source.stack_top = 0 end
 	return pc, destination, nil
 end
 
 local yield<const> = function(interrupted, first, count) -- TS:4643–4661,4669–4674 C++:1383–1400,1405–1410
-	local source<const>: *stopped_thread = interrupted
+	local source<const>: *new_thread_record = interrupted
 	local resumer<const> = source.resumer
 	if resumer == 0 or not yieldable(interrupted) then
 		return cop0.epc, interrupted, nil
@@ -162,7 +158,7 @@ local yield<const> = function(interrupted, first, count) -- TS:4643–4661,4669�
 end
 
 local finish<const> = function(interrupted, first, count)
-	local source<const>: *stopped_thread = interrupted
+	local source<const>: *new_thread_record = interrupted
 	local resumer<const> = source.resumer
 	if resumer == 0 then return nil, interrupted, invalid_argument end
 	local pc<const>, destination<const>, reason<const> = return_to_resumer(interrupted, resumer, first, count, true)

@@ -11,7 +11,7 @@ local window_mask<const> = (1 << 20) - 1
 local handler_bit<const> = 1 << 30
 
 local install<const> = function(owner, slot, successor)
-	local thread<const>: *stopped_thread = owner
+	local thread<const>: *new_thread_record = owner
 	local basis<const> = cop0.ebasis
 	local header_address<const> = frames.internal.value_planes(owner, basis)
 	local header<const>: *u32 = header_address
@@ -29,7 +29,7 @@ local install<const> = function(owner, slot, successor)
 end
 
 local catch_fault<const> = function(owner, raised, tag, deadline)
-	local thread<const>: *stopped_thread = owner
+	local thread<const>: *new_thread_record = owner
 	local head<const> = thread.protected_scope
 	if head ~= 0 then
 		local address<const> = frames.internal.value_planes(owner, head & window_mask)

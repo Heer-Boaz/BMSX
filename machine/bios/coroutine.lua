@@ -23,7 +23,7 @@ local status<const> = function(thread)
 		blua32.svc_value(fault.raised, fault.invalid_argument)
 		return
 	end
-	local record<const>: *stopped_thread = blua32.payload(thread)
+	local record<const>: *new_thread_record = blua32.payload(thread)
 	return record.status
 end
 

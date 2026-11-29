@@ -245,7 +245,7 @@ const clearSuffixOnVBlank = `
 local trace<const> = require('kernel/gc_thread_trace').internal
 bss cleared_suffix: word
 local interrupted<const>: *addr = ${CPU_INTERRUPTED_CONTEXT_ADDRESS}
-local owner<const>: *stopped_thread = *interrupted
+local owner<const>: *new_thread_record = *interrupted
 local depth<const> = owner.frame_depth & ${THREAD_CONTROL_COUNT_MASK}
 local frame<const>: *stopped_frame = ${RAM_BASE} + ((owner.frame_block + (depth - 1) * sizeof(stopped_frame)) & ${RAM_RECORD_WORD_MASK})
 local first<const> = (frame.top + frame.stack_base) & ${FRAME_WINDOW_MASK}

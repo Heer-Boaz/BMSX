@@ -30,8 +30,6 @@ local upvalue_next_offset<const> = 12 -- U:17 V:19
 local upvalue_work<const> = 16 >> 2 -- U:9 V:11 T:326,398 C:306,396
 local color_black<const> = 3 -- T:323,394 C:303,392
 local thread_kind<const> = 4 -- I:33 J:18
-local thread_stack_block<const> = 24 -- I:22 J:21
-local thread_stack_capacity<const> = 28 -- I:22 J:21
 local sign_bit<const> = 0x80000000 -- T:507,514 C:517,524; unsigned cursor comparison
 
 struct capture_cell
@@ -63,11 +61,9 @@ local load_upvalue<const> = function(address) -- U:53 W:56
 	if (cell.flags & upvalue_open_bit) == 0 then -- U:25-26,56 W:28-29,59
 		return cell.tag, word -- U:56 W:60
 	end
-	local owner<const> = cell.owner -- U:57 W:15-16,61
-	local block_word<const>: *u32 = ram_base + ((owner + thread_stack_block) & word_mask) -- U:58 W:17
-	local block<const> = *block_word & word_mask -- U:58 W:17
-	local capacity_word<const>: *u32 = ram_base + ((owner + thread_stack_capacity) & word_mask) -- U:59 W:18
-	local capacity<const> = *capacity_word -- U:59 W:18
+	local owner<const>: *new_thread_record = cell.owner
+	local block<const> = owner.stack_block & word_mask
+	local capacity<const> = owner.stack_capacity
 	local tag<const>: *u8 = ram_base + ((block + capacity * 4 + word) & byte_mask) -- U:60 W:19,62
 	local payload<const>: *u32 = ram_base + ((block + word * 4) & word_mask) -- U:60 W:19,62
 	return *tag, *payload -- U:60 W:62; both C++ argument reads are side-effect free

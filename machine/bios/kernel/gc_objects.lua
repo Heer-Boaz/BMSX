@@ -33,15 +33,6 @@ local closure_prefix_bytes<const> = 12 -- L:40 K:59
 local closure_latched_bytes<const> = 24 -- L:41 K:60
 local thread_bytes<const> = sizeof(new_thread_record)
 local value_slot_bytes<const> = 5 -- I:29 J:14
-struct thread_record
-	before_stack: u32[6] -- I:21-22 J:20-21
-	value_block: addr -- I:22,120 J:21,59
-	value_capacity: u32 -- I:22,122 J:21,60
-	frame_capacity: u32 -- I:23,123 J:22,61
-	_before_error: u32 -- I:23,124 J:22,62
-	before_control_blocks: u32[6] -- I:23-24 J:22-23
-	frame_block: addr -- I:24,128 J:23,63
-end
 
 local free_table<const> = function(arena, occupied, address, hash_first) -- T:782 C:842 A:165,170 B:508,514
 	local table<const>: *table_creation_header = ram_base + (address & ram_word_mask) -- A:120 B:508 D:55-58
@@ -73,9 +64,9 @@ end
 local free_thread<const> = function(arena, occupied, address) -- T:796-797,799-800,802 C:857,859-860,862
 	-- Capture the original descriptors before releasing any backing. No
 	-- cache or view is part of the firmware-owned record lifetime.
-	local thread<const>: *thread_record = ram_base + (address & ram_word_mask) -- T:796-797 C:857 I:118-119 J:57
-	local value_block<const> = thread.value_block -- I:120 J:59
-	local value_capacity<const> = thread.value_capacity -- I:122 J:60
+	local thread<const>: *new_thread_record = ram_base + (address & ram_word_mask) -- T:796-797 C:857 I:118-119 J:57
+	local value_block<const> = thread.stack_block -- I:120 J:59
+	local value_capacity<const> = thread.stack_capacity -- I:122 J:60
 	allocator.bmsx_dlmalloc_release_record(arena, value_block - ram_base, value_capacity * value_slot_bytes, occupied) -- T:799 C:859 J:38
 
 	allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, thread_bytes, occupied) -- T:802 C:862

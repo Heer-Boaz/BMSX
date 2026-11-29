@@ -15,7 +15,7 @@ local address<const> = function(thread, index)
 		return
 	end
 	index = index & -1
-	local context<const>: *stopped_thread = blua32.payload(thread)
+	local context<const>: *new_thread_record = blua32.payload(thread)
 	if index < 0 or index >= (context.frame_depth & 0x3ffff) then
 		blua32.svc_value(fault.raised, fault.invalid_argument)
 		return
@@ -38,7 +38,7 @@ local register_planes<const> = function(thread, index, ordinal)
 		blua32.svc_value(fault.raised, fault.invalid_argument)
 		return
 	end
-	local context<const>: *stopped_thread = blua32.payload(thread)
+	local context<const>: *new_thread_record = blua32.payload(thread)
 	local slot<const> = (frame.stack_base & 0xfffff) + base + reg
 	local word<const>: *u32 = layout.ram_base + ((context.stack_block + 4 * slot) & 0x003ffffc)
 	local kind<const>: *u8 = layout.ram_base + ((context.stack_block + 4 * context.stack_capacity + slot) & 0x003fffff)

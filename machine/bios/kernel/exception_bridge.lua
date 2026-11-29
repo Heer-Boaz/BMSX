@@ -173,7 +173,7 @@ local enter<const> = function()
 	if denied_window then
 		local reservation<const> = frames.reserve_backing(layout.management_offset, owner_address, cop0.bad_address, 0, cop0.event_cycles)
 		if reservation == 0 then
-			local context<const>: *stopped_thread = owner_address
+			local context<const>: *new_thread_record = owner_address
 			cop0.ebacking = context.stack_block
 			cop0.ecapacity = context.stack_capacity
 			blua32.rfe()

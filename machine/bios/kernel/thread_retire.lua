@@ -23,26 +23,6 @@ local dead<const> = 4 -- R:27 S:12 T:872 C:3207
 local running<const> = 1 -- R:27 S:12 T:880 C:3215
 local sign_bit<const> = 0x80000000 -- C:2984; raw unsigned slot comparison
 
-struct stopped_thread
-	header: u32 -- R:21-22 S:20-21
-	gray: u32 -- R:22 S:21
-	status: u32 -- R:22 S:21
-	resumer: addr -- R:22 S:21
-	entry: addr -- R:22 S:21
-	stack_top: u32 -- R:22 S:21
-	stack_block: addr -- R:22 S:21
-	stack_capacity: u32 -- R:22 S:21
-	frame_capacity: u32 -- R:23 S:22
-	_before_error: u32 -- R:23 S:22
-	error_word: u32 -- R:23 S:22 I:60-61 J:48-49
-	error_kind: u32 -- R:23 S:22 I:60-61 J:48-49
-	protected_scope: u32 -- R:23 S:22
-	return_count: u32 -- R:23 S:22
-	frame_depth: u32 -- R:24 S:23
-	_before_frames: u32 -- R:24 S:23
-	frame_block: addr -- R:24 S:23
-end
-
 struct stopped_frame
 	fn: addr -- F:19 G:41
 	call_site: addr -- F:19 G:41
@@ -102,7 +82,7 @@ end
 local retire_program<const> = function(management, address)
 	local control<const> = management + layout.control_offset -- U:50 V:53
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
-	local thread<const>: *stopped_thread = address -- T:871 I:42-43 C:3206 J:31
+	local thread<const>: *new_thread_record = address -- T:871 I:42-43 C:3206 J:31
 	retire_open_cells(control, arena, address, 0)
 	values.internal.clear_stack_range(thread.stack_block & word_mask, thread.stack_capacity, 0, thread.stack_capacity)
 	thread.protected_scope = 0
@@ -115,11 +95,11 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 	local control<const> = management + layout.control_offset -- U:50 V:53
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
 	while true do -- T:862 C:3197
-		local thread<const>: *stopped_thread = active -- T:863,871 I:42-43 C:3198,3206 J:31
+		local thread<const>: *new_thread_record = active -- T:863,871 I:42-43 C:3198,3206 J:31
 		retire_open_cells(control, arena, active, 0) -- T:864-867 C:3199-3202
 		local capacity<const> = thread.stack_capacity -- T:869 I:141 C:3204 J:141 S:63-64
 		values.internal.clear_stack_range(thread.stack_block & word_mask, capacity, 0, capacity) -- T:869 I:141 C:3204 J:135-150 S:37,43-46
-		thread.stack_top = 0 -- T:870 I:17 C:3205
+
 		thread.protected_scope = 0
 		thread.status = dead -- T:872 I:46 C:3207 J:34
 		thread.entry = 0 -- T:873 I:53 C:3208
@@ -139,7 +119,7 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 		thread.resumer = 0 -- T:877 I:51 C:3212 J:39
 		active = resumer == 0 and root or resumer -- T:878 C:3213
 	end
-	local root_thread<const>: *stopped_thread = root -- T:880 I:42-46 C:3215 J:31-34
+	local root_thread<const>: *new_thread_record = root -- T:880 I:42-46 C:3215 J:31-34
 	root_thread.status = running -- T:880 I:46 C:3215 J:34
 end
 
