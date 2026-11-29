@@ -926,16 +926,19 @@ export class CPU implements MappedPageInvalidator {
 		let bodyPage: DecodedInstructionPage | null = null;
 		let width = 1;
 		let op: number;
-		const faultSequence = this.memory.readBusFaultSequence();
 		let wideA = 0;
 		let wideB = 0;
 		let wideC = 0;
-		const sourceWord = page.readBytes !== null
-			? readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES)
-			: this.memory.readMappedBusU32LE(pc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
-		if (this.memory.readBusFaultSequence() !== faultSequence) {
-			this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-			return false;
+		let sourceWord: number;
+		if (page.readBytes !== null) {
+			sourceWord = readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES);
+		} else {
+			const sequence = this.memory.readBusFaultSequence();
+			sourceWord = this.memory.readMappedBusU32LE(pc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
+			if (this.memory.readBusFaultSequence() !== sequence) {
+				this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+				return false;
+			}
 		}
 		let bodyWord = sourceWord;
 		op = instructionOpcode(sourceWord);
@@ -951,12 +954,15 @@ export class CPU implements MappedPageInvalidator {
 			wideC = sourceWord & 0x3f;
 			const bodySource = bodyPage ?? page;
 			const bodyPc = (pc + INSTRUCTION_BYTES) >>> 0;
-			bodyWord = bodySource.readBytes !== null
-				? readLE32(bodySource.readBytes, bodySource.readByteOffset + (bodyPc & MAPPED_PAGE_BYTE_MASK))
-				: this.memory.readMappedBusU32LE(bodyPc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
-			if (this.memory.readBusFaultSequence() !== faultSequence) {
-				this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-				return false;
+			if (bodySource.readBytes !== null) {
+				bodyWord = readLE32(bodySource.readBytes, bodySource.readByteOffset + (bodyPc & MAPPED_PAGE_BYTE_MASK));
+			} else {
+				const sequence = this.memory.readBusFaultSequence();
+				bodyWord = this.memory.readMappedBusU32LE(bodyPc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
+				if (this.memory.readBusFaultSequence() !== sequence) {
+					this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+					return false;
+				}
 			}
 			op = instructionOpcode(bodyWord);
 			ext = bodyWord >>> 24;
