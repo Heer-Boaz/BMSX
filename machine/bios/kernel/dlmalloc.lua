@@ -638,6 +638,7 @@ local allocate_from_ram<const> = function(a, bytes) -- C:503
 end
 
 local bmsx_dlmalloc_set_floor<const> = function(a, floor) -- C:543
+	blua32.reserve_window()
 	local s<const>: *bmsx_dlmalloc_state = ram_base + a
 	local leading<const> = s.segment -- C:545
 	if floor <= leading then -- C:546
@@ -698,6 +699,7 @@ local bmsx_dlmalloc_occupied_bytes<const> = function(a) -- C:582
 end
 
 local bmsx_dlmalloc_allocate<const> = function(a, bytes, object) -- C:584
+	blua32.reserve_window()
 	local payload<const> = allocate_from_ram(a, bytes) -- C:586
 	if payload ~= 0 then -- C:587
 		local chunk<const>: *bmsx_dlmalloc_chunk = ram_base + payload - 8 -- C:588
@@ -710,6 +712,7 @@ local bmsx_dlmalloc_allocate<const> = function(a, bytes, object) -- C:584
 end
 
 local bmsx_dlmalloc_free<const> = function(a, offset) -- C:595
+	blua32.reserve_window()
 	local p<const> = offset - 8 -- C:597
 	local size<const> = chunksize(a, p) -- C:597
 	local s<const>: *bmsx_dlmalloc_state = ram_base + a
@@ -718,6 +721,7 @@ local bmsx_dlmalloc_free<const> = function(a, offset) -- C:595
 end
 
 local bmsx_dlmalloc_shrink<const> = function(a, offset, bytes) -- C:602
+	blua32.reserve_window()
 	local p<const>, size<const> = offset - 8, request2size(bytes) -- C:605
 	local remainder<const> = chunksize(a, p) - size -- C:606
 	if (remainder ~ sign_bit) < (min_chunk ~ sign_bit) then return end -- C:607
@@ -730,6 +734,7 @@ local bmsx_dlmalloc_shrink<const> = function(a, offset, bytes) -- C:602
 end
 
 local bmsx_dlmalloc_reserve_backing<const> = function(a, offset, bytes) -- C:617
+	blua32.reserve_window()
 	local s<const>: *bmsx_dlmalloc_state = ram_base + a
 	if (bytes ~ sign_bit) > ((s.limit - s.floor) ~ sign_bit) then return 0 end -- C:619
 	local p<const> = offset - 8 -- C:620
@@ -782,6 +787,7 @@ local bmsx_dlmalloc_reserve_backing<const> = function(a, offset, bytes) -- C:617
 end
 
 local bmsx_dlmalloc_resize_backing<const> = function(a, offset, bytes) -- C:658
+	blua32.reserve_window()
 	local dest<const> = bmsx_dlmalloc_reserve_backing(a, offset, bytes) -- C:660
 	if dest == 0 or dest == offset then return dest end -- C:661
 	local old<const> = chunksize(a, offset - 8) -- C:662

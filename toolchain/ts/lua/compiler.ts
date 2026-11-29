@@ -1131,6 +1131,7 @@ class ProgramBuilder {
 			}
 		}
 		const bodies = this.protos.map((proto, index) => ({ proto, hardware: hardware.has(index), id: this.protoIds[index], constants: this.constPool,
+			reserveWindow: this.protoInstructionSets[index].reserveWindow,
 			instructions: this.physicalCodeOwners[index].physicalInstructions(),
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped,
@@ -1394,6 +1395,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly exceptionEntry: boolean;
 	private readonly rawSystemCode: boolean;
 	private readonly code: Instruction[] = [];
+	private reserveWindow = false;
 	private readonly ranges: Array<SourceRange | null> = [];
 	private finalizedCode: Uint8Array | null = null;
 	private allocatedFrame: FrameSlotAllocation | undefined;
@@ -1909,6 +1911,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return {
 			instructions: this.code,
 			ranges: this.ranges,
+			reserveWindow: this.reserveWindow,
 			virtualFrame: { maxStack: this.virtualMaxStack, localSlots: this.localDebugSlots, outerBindings: this.debugOuterBindings },
 		};
 	}
@@ -4569,6 +4572,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileBlua32Statement(expression: LuaCallExpression): boolean {
 		const operation = this.resolveBlua32Operation(expression);
+		if (operation === 'reserve_window') {
+			if (expression.arguments.length !== 0 || this.program.programDomain !== 'system')
+				throw new Error('blua32.reserve_window expects no arguments and a System software entry.');
+			this.reserveWindow = true;
+			return true;
+		}
 		if (operation === 'jump_link' || operation === 'jump_register') {
 			const link = operation === 'jump_link';
 			const [operand, ...destinations] = expression.arguments;
@@ -6345,7 +6354,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileBlua32ValueCall(expression: LuaCallExpression, target: number, resultCount: number, open: boolean): boolean {
 		const operation = this.resolveBlua32Operation(expression);
 		if (operation === undefined) return false;
-		if (operation === 'trace' || operation === 'trace_sink' || operation === 'svc' || operation === 'svc_resumable' || operation === 'rfe' || operation === 'fault') {
+		if (operation === 'reserve_window' || operation === 'trace' || operation === 'trace_sink' || operation === 'svc' || operation === 'svc_resumable' || operation === 'rfe' || operation === 'fault') {
 			throw new Error(`blua32.${operation} is a statement-only compiler intrinsic.`);
 		}
 		if (operation === 'argument_suffix') {

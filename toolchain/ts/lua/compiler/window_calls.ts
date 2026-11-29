@@ -21,7 +21,7 @@ import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } fro
 import { windowOperandFrontiers } from './window_operands';
 import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 
-type Body = { hardware: boolean; id: string; constants: readonly ProgramConstant[]; proto: Proto; instructions: readonly Instruction[] };
+type Body = { reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; proto: Proto; instructions: readonly Instruction[] };
 type CallSite = { caller: number; instruction: number; producer: number; targets: readonly number[]; targetLive: readonly number[];
 	tailDefinition: number };
 type ResultRange = { min: number; max: number };
@@ -398,6 +398,14 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		|| operands?.has(pc) && (row.op === TableOperation.Get || row.op === TableOperation.GetInteger || row.op === TableOperation.GetField
 			|| row.op === TableOperation.Set || row.op === TableOperation.SetInteger || row.op === TableOperation.SetField));
 	const generalBias = entry === undefined && needsCallHeader ? R.FirstLocal : 0;
+	if (body.reserveWindow) {
+		if (!entry) throw new Error(`blua32.reserve_window requires a bounded software entry: ${body.id}`);
+		// A self-copy preserves even noncanonical words/tags. The register
+		// extent check happens before any allocator state is read or written.
+		const last = placement + entry.width - 1;
+		instructions.push(controlInstruction(body.instructions[0], OpCode.MOV, last, last));
+		origins.push(0);
+	}
 	if (generalBias !== 0 && body.proto.numParams > 0) {
 		const origin = body.instructions[0];
 		if (body.hardware) for (let p = body.proto.numParams - 1; p >= 0; --p)

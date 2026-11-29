@@ -108,6 +108,7 @@ export type InstructionSet = {
 };
 
 export type PreparedInstructionSet = InstructionSet & {
+	reserveWindow?: boolean;
 	virtualFrame: {
 		maxStack: number;
 		localSlots: ReadonlyArray<LocalSlotDebug>;
@@ -1947,7 +1948,7 @@ const inlineFunctionCalls = (
 			return cached;
 		}
 		const instructionSet = context.getProtoInstructionSet(protoIndex);
-		if (!instructionSet) {
+		if (!instructionSet || instructionSet.reserveWindow) {
 			calleeCache.set(protoIndex, null);
 			return null;
 		}
