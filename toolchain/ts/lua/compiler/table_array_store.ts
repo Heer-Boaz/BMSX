@@ -1,5 +1,5 @@
 import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { MAX_EXT_REGISTER_A, MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_WIDE_OPERAND, MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, StockTableField } from '../../firmware/stock_object_layout';
@@ -19,7 +19,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (arrayKey === undefined || arrayKey < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
-	if (payloadAddress > MAX_EXT_REGISTER_A) return;
+	if (payloadAddress > MAX_WIDE_OPERAND) return;
 	const slot = arrayKey === undefined ? 0 : arrayKey - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant);

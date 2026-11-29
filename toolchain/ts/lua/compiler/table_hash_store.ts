@@ -1,6 +1,6 @@
 import { type Value, ValueTag, valueBool, valueFloatBits, valueInteger, valueIsNaN, valueTag, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spec/blua32/image_format';
-import { MAX_EXT_REGISTER_A, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_WIDE_OPERAND, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
@@ -19,7 +19,7 @@ export function hashOverwriteWords(origin: Instruction): number {
 // out of line. Deletion retains the scalar or String key and links but retires a live entry.
 export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
 	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): { hit: Instruction; absentKeys?: Instruction[]; sparseIntegerEntry?: number; integerKey?: number } | undefined {
-	if (origin.freshReceiver || base + hashOverwriteWords(origin) - 1 > MAX_EXT_REGISTER_A) return;
+	if (origin.freshReceiver || base + hashOverwriteWords(origin) - 1 > MAX_WIDE_OPERAND) return;
 	let fixedWord: Value | undefined;
 	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
 	else if (fixedKey !== undefined && typeof fixedKey !== 'string') {
