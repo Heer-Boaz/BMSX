@@ -330,7 +330,6 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 			return c === ReturnSource.Registers ? 0 : a + 1;
 		case OpCode.SVC:
 			return a + (b === 0 ? 1 : b);
-		case OpCode.ITERN: return 0;
 		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:
 			// Tagged stores target only RAM; no device can postpone the source read.
 			return c === MemoryAccessKind.Value ? Math.max(a, b) + 1 : Math.max(0, b + 1);
@@ -351,7 +350,6 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 	let end = (reads & REGISTER_OPERAND_A) !== 0 || OPCODE_WRITES_REGISTER_A[op] !== 0 ? a + 1 : 0;
 	if ((reads & REGISTER_OPERAND_B) !== 0 && b >= 0) end = Math.max(end, b + 1);
 	if ((reads & REGISTER_OPERAND_C) !== 0 && c >= 0) end = Math.max(end, c + 1);
-	if (op === OpCode.SELF) end = Math.max(end, a + 2);
 	return end;
 }
 

@@ -1026,7 +1026,8 @@ export class CPU implements MappedPageInvalidator {
 				if (op === OpCode.MOV && rawC === ValueMoveKind.AddBase)
 					page.b[pageOffset] = signExtend(rawB, BASE_OPERAND_BC_BITS + (width - 1) * MAX_OPERAND_BITS);
 			}
-			page.requiredSlots[pageOffset] = fixedRegisterExtent(op, page.a[pageOffset], page.b[pageOffset], page.c[pageOffset]);
+			page.requiredSlots[pageOffset] = page.ops[pageOffset] === op
+				? fixedRegisterExtent(op, page.a[pageOffset], page.b[pageOffset], page.c[pageOffset]) : 0;
 		}
 		if (op >= OpCode.GETSYS && op <= OpCode.SETGL) {
 			const system = op <= OpCode.SETSYS;

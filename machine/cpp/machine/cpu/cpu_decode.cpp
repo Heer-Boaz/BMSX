@@ -22,8 +22,6 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 			return 0;
 		case OpCode::JREG:
 			return static_cast<u16>(row.c == static_cast<int>(RegisterJumpMode::Link) ? std::max<int>(row.a, row.b) + 1 : row.a + 1);
-		case OpCode::ITERN:
-			return 0;
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
 			if (row.c == static_cast<u8>(MemoryAccessKind::Value))
 				return static_cast<u16>(std::max(row.a + 1, row.b + 1));
@@ -40,15 +38,7 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 	int extent = ((reads & REGISTER_OPERAND_A) || OPCODE_WRITES_REGISTER_A[row.op]) ? row.a + 1 : 0;
 	if (reads & REGISTER_OPERAND_B) extent = std::max(extent, row.b + 1);
 	if (reads & REGISTER_OPERAND_C) extent = std::max(extent, row.c + 1);
-	switch (op) {
-		case OpCode::LOADNIL:
-			if (row.b != 0) extent = row.a + row.b;
-			break;
-		case OpCode::SELF:
-			extent = std::max(extent, row.a + 2);
-			break;
-		default: break;
-	}
+	if (op == OpCode::LOADNIL && row.b != 0) extent = row.a + row.b;
 	static_assert(2 * MAX_EXT_REGISTER_BC <= UINT16_MAX);
 	return static_cast<u16>(extent);
 }
