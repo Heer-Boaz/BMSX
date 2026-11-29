@@ -3,7 +3,6 @@ import { editorViewState } from '../../../editor/ui/view/state';
 import { api } from '../../../runtime/overlay_api';
 import { renderWorkbenchActionBar } from '../../render/action_bar';
 import type { ActorLabInput } from './editor_input';
-import { drawWorkbenchSlider } from '../../render/slider';
 import { drawWorkbenchGraph } from '../../render/graph';
 import type { WorkbenchGraphItem } from '../../ui/graph/model';
 import type { ActorLabViewport } from './viewport';
@@ -11,7 +10,7 @@ import { drawWorkbenchIcon } from '../../render/icon';
 import { WORKBENCH_ICON_SIZE } from '../../ui/icon';
 import type { ActorOutlinerControl } from './outliner_control';
 
-export function drawActorLab(input: ActorLabInput, sliderFocused: boolean, graphHover: WorkbenchGraphItem | null,
+export function drawActorLab(input: ActorLabInput, graphHover: WorkbenchGraphItem | null,
 	graphFocused: boolean, viewport: ActorLabViewport, outliner: ActorOutlinerControl): void {
 	const { layout, outline } = input;
 	const font = editorViewState.font.renderFont();
@@ -74,7 +73,6 @@ export function drawActorLab(input: ActorLabInput, sliderFocused: boolean, graph
 		const { top, durationLeft, labelTop } = input.timelineLayout;
 		api.fill_rect(layout.left, top, layout.right, top + 1, 0, colors.SCROLLBAR_THUMB_COLOR);
 		api.blit_text_inline_with_font(timeline.positionLabel, layout.left + 4, labelTop, 0, color, font);
-		drawWorkbenchSlider(timeline.slider, sliderFocused);
 		api.blit_text_inline_with_font(timeline.durationLabel, durationLeft, labelTop, 0, color, font);
 	}
 	api.popClipRect();

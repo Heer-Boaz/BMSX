@@ -131,12 +131,6 @@ export class ActorLabEditorActions {
 			if (current()) transport.resumeHere();
 		}, current);
 	}
-	public scrub(input: ActorLabInput, node: ActorNode, time: number, programHashId: number, current: () => boolean, finished: (completed: boolean) => void): void {
-		const controller = input.controller;
-		const target = captureActorTarget(input.domain, controller.guest.identityScalar(runtimeWorld(controller.sources, controller.guest, input.domain)!, ValueTag.Table), input.runtime.roots, node);
-		this.run(input, { kind: 'scrub', target, time, programHashId }, result => finished(result.status === 'completed'), current);
-	}
-
 	public inspect(input: ActorLabInput, inspector: WorkbenchPropertyInspector<ActorDetailsProperty>, focus = true, focusReturn?: InputFocusTarget): void {
 		const controller = input.controller;
 		controller.refreshDetails(input);

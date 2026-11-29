@@ -23,7 +23,7 @@ import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { ActorRenderGeometry } from '../../ide/workbench/contrib/actor_lab/render_geometry';
-import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
+import { ActorTimelineReadback } from '../../ide/workbench/contrib/actor_lab/timeline';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -86,11 +86,10 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	const root = tree.roots[0], state = root.children[0].children[0].children[0], timeline = root.children[1].children[0];
 	assert.equal(root.active, true, 'guest Integer zero remains truthy');
 	assert.equal(state.active, true, 'Integer and Float state keys compare by guest numeric equality');
-	const transport = new ActorTimelineTransport();
-	transport.refresh(timeline, false, guest, true, true);
-	assert.equal(transport.slider.maximum, 16777217);
-	assert.equal(transport.slider.value, 0.25);
-	assert.equal(transport.slider.enabled, true);
+	const transport = new ActorTimelineReadback();
+	transport.refresh(timeline, guest, true);
+	assert.equal(transport.durationLabel, '16777217 MS');
+	assert.equal(transport.positionLabel, '0.25 MS');
 
 	const geometry = new ActorRenderGeometry();
 	geometry.capture(guest.readStringMember(world, 'rectangle'), 'rectangle', 0, guest);
@@ -117,8 +116,8 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	assert.equal(root.value, null); assert.equal(root.key, v.valueNil());
 	runCompletionClosure(cpu, asClosure(guest.readStringMember(world, 'mutate'), nativeHeapReference(cpu).gc), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
-	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
-	assert.equal(transport.slider.enabled, false, 'an unbuilt duration is guest Nil');
+	transport.refresh(tree.roots[0].children[1].children[0], guest, true);
+	assert.equal(transport.durationLabel, '', 'an unbuilt duration is guest Nil');
 	assert.equal(tree.roots[0].label, 'changed');
 	assert.equal(owned.quads.peek(0).localX, 16777217, 'draw evidence owns only copied scalar state');
 	tree.release(); guest.invalidate('history-restored');
@@ -127,8 +126,8 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	assert.equal(v.valuePayload(restored), oldActor, 'restore recovers the saved actor address');
 	tree.update(sources, guest, 0, restored);
 	assert.equal(tree.roots[0].label, '16777217');
-	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
-	assert.equal(transport.slider.maximum, 16777217);
+	transport.refresh(tree.roots[0].children[1].children[0], guest, true);
+	assert.equal(transport.durationLabel, '16777217 MS');
 });
 
 test('numberToHost is subtype-preserving observation, not guest Float promotion', () => {

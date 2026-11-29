@@ -9,7 +9,7 @@ import { ScrollableWorkbenchTree } from '../../ui/scrollable_tree';
 import { ActorRuntimeTree, type ActorNode } from './runtime';
 import type { ActorRow } from './projection';
 import type { ResourceDomain } from '../../../common/resource';
-import { ActorTimelineTransport } from './timeline';
+import { ActorTimelineReadback } from './timeline';
 import { ActorTimelineLayout } from './timeline_layout';
 import { create_rect_bounds } from '../../../../machine/ts/common/rect';
 import type { GuestInvalidationReason } from '../../../runtime/suspended_guest';
@@ -51,7 +51,7 @@ export class ActorLabInput extends ReadonlyEditorInput<ActorLabTabId, 'actor_lab
 	public readonly follow = new ActorActivityFollow();
 	/** Visible keyboard navigation is independent of the inspected membership. */
 	public readonly outline = new ScrollableWorkbenchTree<ActorRow>();
-	public readonly timeline = new ActorTimelineTransport();
+	public readonly timeline = new ActorTimelineReadback();
 	public readonly timelineLayout = new ActorTimelineLayout();
 	public readonly split = new WorkbenchFixedEdgeSplitView('start');
 	public readonly rowSplit = new WorkbenchSplitView(0.4, 'vertical');

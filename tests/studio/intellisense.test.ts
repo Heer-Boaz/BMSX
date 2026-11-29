@@ -4,7 +4,7 @@ import { writeBinding } from '../helpers/native_heap/closure_record';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { createTestCodeControl } from '../helpers/code_control';
@@ -17,9 +17,6 @@ import { EditorLuaSemanticProject } from '../../ide/editor/contrib/intellisense/
 import { canOpenBehaviorInspectionSource } from '../../ide/workbench/contrib/behavior_lens/inspection_source';
 import type { BehaviorInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/inspection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
-import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
-import type { ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
-import type { RuntimeGuestCall } from '../../ide/runtime/guest_call';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -184,67 +181,6 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 			...Object.entries(modules).map(([path, text]) => buildResourceLuaSemanticFixtureFile(text, { contextId: TEST_SYSTEM_CONTEXT_ID, path: `${path}.lua` }))], [])).getFileData(resourceIdentityKey(runtimeResource))!,
 	};
 }
-
-test('live timeline transport coalesces requests, reads guest results and revokes expired requests', () => {
-	const { runtime, bridge } = createIntellisenseRuntime(`
-target = { position_ms = 0, program = { duration_ms = 1000 } }
-component = {}
-function component:scrub_time(key, time)
-	target.position_ms = time
-	target.sample = time * 2
-	return target
-end
-`);
-	const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
-	cpu.reset(); cpu.runUntilDepth(0, 100_000);
-	const target = guest.global('target'), component = guest.global('component');
-	const node: ActorNode = { kind: 'timeline', hashId: valuePayload(target), keyIdentity: guest.identity(valueNil()), label: 'test', name: 'test', prefix: '', children: [],
-		value: target, receiver: component, component, key: valueNil(), active: false, stateKeys: [] };
-	const transport = new ActorTimelineTransport();
-	let call: RuntimeGuestCall | undefined, observer: ((completed: boolean) => void) | undefined;
-	const applied: number[] = [];
-	let checkpointPending = false;
-	const update = () => {
-		transport.refresh(node, false, guest, true, call === undefined);
-		transport.executePending(node, !checkpointPending && call === undefined, (selected, time, program, current, finished) => {
-			assert.equal(call, undefined, 'one admitted evaluation, not an input queue');
-			assert.equal(current(), true); assert.equal(program, valuePayload(guest.readStringMember(target, 'program')));
-			call = { domain: -1, closure: asClosure(guest.readStringMember(selected.receiver, 'scrub_time'), nativeHeapReference(cpu).gc),
-				argumentCount: 3, args: () => [component, selected.key, valueInteger(time)] };
-			observer = finished;
-		});
-	};
-	const complete = (success: boolean) => {
-		if (success) {
-			const args = call!.args(); applied.push(numberToHost(args[2]));
-			guest.invalidate(); cpu.beginCompletionCall(call!.closure, args);
-			cpu.runUntilDepth(0, 100_000);
-		}
-		call = undefined; observer!(success);
-	};
-	update(); transport.request(100); update();
-	transport.request(200); update(); transport.request(300); update();
-	complete(true); checkpointPending = true; update();
-	assert.equal(transport.slider.enabled, true, 'background checkpoint must not cancel focus or the drag');
-	assert.equal(call, undefined, 'execution still waits for the checkpoint');
-	checkpointPending = false; update(); complete(true); update();
-	assert.deepEqual(applied, [100, 300]);
-	assert.equal(transport.slider.value, 300);
-	assert.equal(guest.readStringMember(target, 'sample'), valueInteger(600));
-	transport.request(400); update(); transport.request(500); complete(false); update();
-	assert.equal(call, undefined, 'fault/discard must not continue a queued scrub');
-	transport.request(600); update();
-	const expired = observer!;
-	transport.clear(); call = undefined; update(); transport.request(700); update();
-	expired(false); complete(true); update();
-	assert.equal(transport.slider.value, 700, 'an expired call cannot clear a newer target session');
-	assert.equal(guest.readStringMember(target, 'sample'), valueInteger(1400));
-	let queued: () => boolean;
-	transport.request(800);
-	transport.executePending(node, true, (_node, _time, _program, current) => { queued = current; });
-	transport.clear();
-	assert.equal(queued!(), false, 'replacement before CPU admission revokes the queued evaluation');
-});
 
 function runtimeWithPausedCpuLocal(source: string) {
 	const harness = createIntellisenseRuntime(source);

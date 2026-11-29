@@ -643,7 +643,7 @@ return world`), true, WORLD_SOURCE, []);
 		assert.equal(formatting.mock.callCount(), beforeActivation, 'an unavailable historical subject cannot format guest properties when reopened');
 	});
 
-	for (const variant of ['tiny', 'msx'] as const) test(`${variant} Actor timeline layout translates with its client and invalidates an inset-only change`, t => {
+	for (const variant of ['tiny', 'msx'] as const) test(`${variant} Actor timeline layout tracks the right edge without remeasuring text`, t => {
 		const f = fixture(t); resources.add(f.stop);
 		const input = f.controller.resolveInput(); resources.add(input);
 		const previousFont = editorViewState.font, previousHeight = editorViewState.lineHeight, previousAdvance = editorViewState.charAdvance;
@@ -653,16 +653,13 @@ return world`), true, WORLD_SOURCE, []);
 		updateFullWidthWorkbenchLayout(input.layout, bounds);
 		input.timeline.positionLabel = '0 MS'; input.timeline.durationLabel = '1000 MS';
 		input.timelineLayout.update(input.timeline, input.layout);
-		const original = { ...input.timeline.slider.bounds }, duration = input.timelineLayout.durationLeft;
+		const duration = input.timelineLayout.durationLeft;
 		const measure = t.mock.method(editorViewState.font, 'advance');
 		bounds.left += 115; bounds.right += 115;
 		updateFullWidthWorkbenchLayout(input.layout, bounds); input.timelineLayout.update(input.timeline, input.layout);
-		assert.equal(input.timeline.slider.bounds.left, original.left + 115);
-		assert.equal(input.timeline.slider.bounds.right, original.right + 115);
 		assert.equal(input.timelineLayout.durationLeft, duration + 115);
 		bounds.left += 20;
 		updateFullWidthWorkbenchLayout(input.layout, bounds); input.timelineLayout.update(input.timeline, input.layout);
-		assert.equal(input.timeline.slider.bounds.left, original.left + 135, 'left-only changes invalidate retained timeline geometry');
 		for (let frame = 0; frame < 1000; frame++) input.timelineLayout.update(input.timeline, input.layout);
 		assert.equal(measure.mock.callCount(), 0, 'translation and idle timeline geometry retain measured labels');
 	});

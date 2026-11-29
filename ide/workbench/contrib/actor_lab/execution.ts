@@ -2,7 +2,7 @@ import type { StockStringIndex } from '../../../../toolchain/ts/firmware/stock_s
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
 import { textToByteString } from '../../../../machine/ts/common/byte_string';
 import { isRamStringId } from '../../../../machine/ts/machine/cpu/string_pool';
-import { valuePayload, isNil, valueClosure, valueFloat, valueInteger, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { valuePayload, isNil, valueClosure, valueInteger, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
@@ -11,8 +11,7 @@ import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_que
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import { pushRuntimeDebuggerControlPlan, resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type SourceExecutionState } from '../../../runtime/debugger_state';
-import { RuntimeDeviceSettlementPlan } from '../../../runtime/device_settlement';
+import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type SourceExecutionState } from '../../../runtime/debugger_state';
 import { scheduleRuntimeGuestCall, type RuntimeGuestCall } from '../../../runtime/guest_call';
 import { luaLiteralSource, type PreparedLuaLiteral } from '../../../runtime/lua_literal';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
@@ -25,7 +24,6 @@ export type ActorInvocation =
 	| { readonly kind: 'action'; readonly target: ActorTarget; readonly method: string; readonly args: readonly PreparedLuaLiteral[] }
 	| { readonly kind: 'method'; readonly target: ActorTarget; readonly method: string; readonly identity: SuspendedValueIdentity; readonly args: readonly PreparedLuaLiteral[] }
 	| { readonly kind: 'event'; readonly target: ActorTarget; readonly name: string; readonly payload: PreparedLuaLiteral }
-	| { readonly kind: 'scrub'; readonly target: ActorTarget; readonly programHashId: number; readonly time: number }
 	| { readonly kind: 'spawn'; readonly domain: ResourceDomain; readonly worldHashId: number; readonly definitionId: SuspendedValueIdentity;
 		readonly definition: SuspendedValueIdentity; readonly args: readonly PreparedLuaLiteral[] };
 export type ActorExecutionResult = { readonly status: 'completed' | 'interrupted' | 'rejected' | 'host-error'; readonly values: readonly string[];
@@ -117,43 +115,12 @@ export class ActorExecutionService {
 			if (!completed) { this.finish(operation, { status: 'interrupted', values: [], tags: [], reason: operation.invoked
 				? 'Lua call interrupted; performed mutations are retained.' : operation.admitted
 					? 'Lua argument preparation interrupted.' : 'Actor invocation cancelled before entry.' }); return; }
-			if (request.kind === 'scrub') {
-				this.redraw(operation, domain, worldHashId, generation, lifetime); return;
-			}
 			const values = this.debuggerState.plans.calls.values;
 			const result: ActorExecutionResult = { status: 'completed', values: values.map(value => this.guest.previewValue(value, 1, 8)),
 				tags: values.map(valueTag), spawnedActorHashId: request.kind === 'spawn' ? this.guest.identityScalar(values[0], ValueTag.Table) : undefined };
 			operation.outcome = result;
 		}, error => { if (operation.result === undefined) this.finish(operation, { status: 'host-error', values: [], tags: [], reason: String(error) }); });
 		return operation;
-	}
-	private redraw(operation: ActorExecutionOperation, domain: ResourceDomain, worldHashId: number,
-		generation: number, lifetime: ActorExecutionLifetime | undefined): void {
-		const isCurrent = () => generation === this.generation && operation.result === undefined && (lifetime?.isCurrent?.() ?? true);
-		const finished = (completed: boolean) => {
-			if (operation.result !== undefined) return;
-			operation.outcome = { status: completed ? 'completed' : 'interrupted', values: [], tags: [],
-				reason: completed ? undefined : 'Redraw interrupted; the source edit and performed mutations are retained.' };
-		};
-		const failed = (error: unknown) => {
-			if (operation.result === undefined) this.finish(operation, { status: 'host-error', values: [], tags: [], reason: String(error) });
-		};
-		// The setter returned at the admitted World boundary. Do not request a
-		// second boundary: that would run another update and advance controllers.
-		void scheduleRuntimeGuestCall(this.runtime, this.guest, this.debuggerState, this.tasks, {
-			honorUserStops: true, isCurrent,
-			prepare: () => {
-				const world = this.world(domain, worldHashId);
-				if (world === undefined) return;
-				return { domain, callable: this.guest.readStringMember(world, 'render'), argumentCount: 1, args: () => [world] };
-			},
-		}, () => {}, completed => {
-			if (!completed) { finished(false); return; }
-			void this.tasks.schedule(() => {
-				if (!isCurrent()) { finished(false); return; }
-				pushRuntimeDebuggerControlPlan(this.debuggerState, new RuntimeDeviceSettlementPlan(this.runtime, finished), 'workbench');
-			}, failed);
-		}, failed);
 	}
 	private world(domain: ResourceDomain, hashId: number): Value | undefined {
 		const world = runtimeWorld(this.sources, this.guest, domain);
@@ -188,9 +155,6 @@ export class ActorExecutionService {
 			method = action.method;
 			if (node.kind === 'state') leadingString = node.path!;
 			else if (action.keyed) leading.push(node.key);
-		} else if (request.kind === 'scrub') {
-			if (node.kind !== 'timeline' || guest.identityScalar(guest.readStringMember(node.value!, 'program'), ValueTag.Table) !== request.programHashId) return;
-			method = 'scrub_time'; leading.push(node.key, valueFloat(request.time));
 		} else if (request.kind === 'event') {
 			receiver = guest.readStringMember(tree.roots[0].value!, 'events');
 			method = 'emit'; leadingString = request.name;
