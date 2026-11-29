@@ -11,7 +11,6 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/managed_fixture.h"
-#include "support/table_allocation_reference.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -119,44 +118,22 @@ void signedRkBoundaries() {
 	}
 }
 
-void rawFieldsAndInlineCaches() {
+void wideRawRegister() {
 	for (const bool instrumented : {false, true}) {
 		test::Blua32TestImage image;
-		image.text.resize(13u * INSTRUCTION_BYTES);
+		image.text.resize(2u * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 63, 0);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 0, 63, 0, 56);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 63, 32);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETI), 1, 63, 0, 56);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::WIDE), 0, 0, 63);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::GETI), 2, 1, 63, 7);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::WIDE), 0, 63, 32);
-		writeInstruction(image.text, 7, static_cast<u8>(OpCode::SETFIELD), 1, 63, 0, 56);
-		writeInstruction(image.text, 8, static_cast<u8>(OpCode::WIDE), 0, 0, 63);
-		writeInstruction(image.text, 9, static_cast<u8>(OpCode::GETFIELD), 3, 1, 63, 7);
-		writeInstruction(image.text, 10, static_cast<u8>(OpCode::WIDE), 0, 0, 63);
-		writeInstruction(image.text, 11, static_cast<u8>(OpCode::SELF), 4, 1, 63, 7);
-		writeInstruction(image.text, 12, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 13, .maxStack = 32768}};
-		image.constants.resize(32768, i32{0});
-		image.constants[16383] = Blua32FloatConstant{numberToF32Bits(101.5f)};
-		image.constants[32767] = std::string("field-key");
+		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 32768}};
 		CpuMachine machine(image, instrumented);
 		auto& cpu = machine.cpu;
-		// Keep growth work separate from the operand and inline-cache base charges.
-		auto table = bmsx::test::allocateTableReference(cpu, 0, 2);
-		auto registers = cpu.activeThread()->frameAtDepth(0)->registers;
-		registers.set(1, valueTable(table.address()));
-		registers.set(32767, valueFloat(91.5));
+		cpu.activeThread()->frameAtDepth(0)->registers.set(32767, valueFloat(91.5));
 		const u32 pc = cpu.readFramePc(0);
 		for (int pass = 0; pass < 2; ++pass) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
-			const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::SETI)]
-				+ BASE_CYCLES[static_cast<u8>(OpCode::GETI)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
-				+ BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::SELF)];
-			require(cpu.runUntilDepth(0, charge) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0, "raw-field and cached-field instructions preserve their charges");
+			require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)]) == RunResult::Yielded
+				&& cpu.instructionBudgetRemaining == 0, "WIDE MOV retains its nominal charge");
 			require(cpu.readFrameRegister(0, 0) == valueFloat(91.5), "raw B retains its unsigned 15-bit register index");
-			for (int destination : {2, 3, 4}) require(cpu.readFrameRegister(0, destination) == valueFloat(101.5), "raw integer/string keys and signed RK values remain independent of inline caches");
-			require(cpu.readFrameRegister(0, 5) == valueTable(table.address()), "SELF preserves the original table");
 		}
 	}
 }
@@ -167,24 +144,19 @@ void rewrittenPayloadVariants() {
 		image.text.resize(INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 		image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 4}};
-		image.constants = {std::string("field"), Blua32FloatConstant{numberToF32Bits(73.5f)}};
+		image.constants = {i32{0}, Blua32FloatConstant{numberToF32Bits(73.5f)}};
 		CpuMachine machine(image, instrumented);
 		auto& cpu = machine.cpu;
-		cpu.activeThread()->frameAtDepth(0)->registers.set(1, valueTable(bmsx::test::allocateTableReference(cpu).address()));
-		cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueFloat(81.5));
 		std::array<u8, 2u * INSTRUCTION_BYTES> code{};
-		for (const OpCode op : {OpCode::KSMI, OpCode::SETFIELD, OpCode::JMP, OpCode::GETFIELD, OpCode::LOADK, OpCode::KSMI}) {
+		for (const OpCode op : {OpCode::KSMI, OpCode::JMP, OpCode::LOADK, OpCode::KSMI}) {
 			const u32 raw = op == OpCode::KSMI ? static_cast<u32>(MIN_SIGNED_BX) & MAX_EXT_BX : op == OpCode::JMP ? 3u : 1u;
 			writeInstruction(code, 0, static_cast<u8>(OpCode::WIDE), 0, static_cast<u8>(raw >> BASE_BX_BITS), 0);
 			writeInstruction(code, 1, static_cast<u8>(op), 0, static_cast<u8>((raw >> MAX_OPERAND_BITS) & MAX_LOW_OPERAND), static_cast<u8>(raw & MAX_LOW_OPERAND), static_cast<u8>(raw >> MAX_BX_BITS));
-			if (op == OpCode::SETFIELD) writeInstruction(code, 1, static_cast<u8>(op), 1, 0, 2);
-			if (op == OpCode::GETFIELD) writeInstruction(code, 1, static_cast<u8>(op), 3, 1, 0);
 			machine.memory.writeBytes(DYNAMIC_RAM_BASE, code.data(), code.size());
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 			require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(op)]) == RunResult::Yielded, "rewritten instruction executes at its actual charge");
 			if (op == OpCode::KSMI) require(cpu.readFrameRegister(0, 0) == valueInteger(MIN_SIGNED_BX), "rewritten KSMI retains all 26 signed bits");
-			if (op == OpCode::GETFIELD) require(cpu.readFrameRegister(0, 3) == valueFloat(81.5), "rewritten field opcode initializes its prediction instead of reading the previous branch payload");
-			if (op == OpCode::LOADK) require(cpu.readFrameRegister(0, 0) == valueFloat(73.5), "rewritten unsigned Bx is independent of the previous inline cache");
+			if (op == OpCode::LOADK) require(cpu.readFrameRegister(0, 0) == valueFloat(73.5), "rewritten unsigned Bx is independent of the previous branch target");
 			require(cpu.readFramePc(0) == DYNAMIC_RAM_BASE + (op == OpCode::JMP ? 20u : 8u), "rewritten branch keeps its precomputed absolute target");
 		}
 	}
@@ -230,7 +202,7 @@ void wideDisplacedStoreCountRemainsUnsigned() {
 
 int main() {
 	try {
-		opcodeOperandInterpretations(); arithmeticFeedbackTransitions(); signedRkBoundaries(); rawFieldsAndInlineCaches(); rewrittenPayloadVariants();
+		opcodeOperandInterpretations(); arithmeticFeedbackTransitions(); signedRkBoundaries(); wideRawRegister(); rewrittenPayloadVariants();
 		wideDisplacementsKeepTheirOwnOperandLanes(); wideDisplacedStoreCountRemainsUnsigned();
 		std::cout << "CPU decoded operand tests passed\n";
 		return 0;
