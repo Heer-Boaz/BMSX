@@ -1,4 +1,4 @@
-import { quoteLuaString } from '../lua/syntax/string_literal';
+import { quoteLuaByteString, quoteLuaString } from '../lua/syntax/string_literal';
 import type { GuestTestSuite } from './test_suite';
 
 export const UNIT_TEST_ENTRY_MODULE_PATH = 'testlib/unit_entry';
@@ -11,7 +11,7 @@ export function unitTestEntrySource(suite: GuestTestSuite): string {
 local execution<const> = require('testlib/execution')
 local suite<const> = require(${quoteLuaString(suite.modulePath)})
 bss selection: word
-rodata cases: string[${suite.tests.length}] = { ${suite.tests.map(test => quoteLuaString(test.name)).join(', ')} }
+rodata cases: string[${suite.tests.length}] = { ${suite.tests.map(test => quoteLuaByteString(test.name)).join(', ')} }
 bss command: word
 local function publish()
 	*command = 0

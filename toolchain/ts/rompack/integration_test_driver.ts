@@ -1,4 +1,4 @@
-import { quoteLuaString } from '../lua/syntax/string_literal';
+import { quoteLuaByteString, quoteLuaString } from '../lua/syntax/string_literal';
 import type { GuestTestSuite } from './test_suite';
 
 export const INTEGRATION_TEST_DRIVER = 'testlib/integration_driver';
@@ -10,7 +10,7 @@ export const enum FixtureCommand { Idle, Bind, Setup, Body, Teardown, CancelSetu
 export function integrationTestDriverSource(suite: GuestTestSuite): string {
 	return `local execution<const> = require('testlib/execution')
 local suite<const> = require(${quoteLuaString(suite.modulePath)})
-rodata cases: string[${suite.tests.length}] = { ${suite.tests.map(test => quoteLuaString(test.name)).join(', ')} }
+rodata cases: string[${suite.tests.length}] = { ${suite.tests.map(test => quoteLuaByteString(test.name)).join(', ')} }
 bss command: word
 bss selection: word
 bss argument: word
