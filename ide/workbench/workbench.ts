@@ -157,7 +157,7 @@ export class StudioWorkbench {
 		this.behaviorSources = new BehaviorSourceDocuments(models, sources.catalog);
 		this.sceneSources = new SceneSourceDocuments(models, sources.catalog);
 		this.sceneLive = new SceneLiveService(runtime.machine.cpu, sources, this.guest, this.instructionObservers);
-		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest, this.actorExecution);
+		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest);
 		this.projectContent = new ProjectContentIndex(models, sources.catalog, this.behaviorSources.registrations, this.sceneSources);
 		this.tools = new WorkspaceToolService(models, sources, this.diagnostics, this.scenarioRuns, this.inspection,
 			this.frameNavigation, gameCapture, this.debuggerExecution, this.actorExecution,

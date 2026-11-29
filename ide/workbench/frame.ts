@@ -106,7 +106,6 @@ export function finishStudioFrame(
 	workbench.debuggerExecution.afterHostFrame();
 	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput);
 	workbench.actorExecution.afterHostFrame();
-	workbench.scenePositions.afterHostFrame();
 }
 
 /** A viewless Studio host uses the same physical phases, with its own explicit input/presentation policy. */

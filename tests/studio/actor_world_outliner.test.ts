@@ -1,5 +1,3 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { ValueTag, numberToHost } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -12,14 +10,14 @@ import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { setWorkbenchTreeCollapsed } from '../../ide/workbench/ui/tree_view';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
 import { eventHistoryRuntime } from '../helpers/event_history';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 import { WORLD_CPU_MODULES, WORLD_CPU_SETUP } from '../helpers/world_cpu';
-import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { runGuestToHalt } from '../helpers/cpu_execution';
 
 test('World revisions reconcile admitted membership and parentage without rebuilding for motion', () => {
-	const { images } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
+	const { images } = compileCartlibProgram(WORLD_CPU_SETUP + `
 world:start()
 
 prefab.define({def_id='outliner.actor', class=object_2d})
@@ -28,16 +26,21 @@ child = world:spawn('outliner.actor', {id='child'})
 other = world:spawn('outliner.actor', {id='other'})
 world:reparent(child, parent, false)
 subject_world = world
-function move() child:set_position(24, 12) end
-function begin_spawn()
- world:_open_mutation_barrier()
- pending = world:spawn('outliner.actor', {id='pending'})
-end
-function commit_spawn() world:_commit_mutation_barrier() end
-function reparent() world:reparent(child, other, false) end
-function remove_parent() parent:mark_for_disposal() end
-function rename() other.id = 'a renamed actor' end
-function clear_world() world:clear() end
+halt_until_irq
+child:set_position(24, 12)
+halt_until_irq
+world:_open_mutation_barrier()
+pending = world:spawn('outliner.actor', {id='pending'})
+halt_until_irq
+world:_commit_mutation_barrier()
+halt_until_irq
+world:reparent(child, other, false)
+halt_until_irq
+parent:mark_for_disposal()
+halt_until_irq
+other.id = 'a renamed actor'
+halt_until_irq
+world:clear()
 return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
 	const { runtime, cpu } = eventHistoryRuntime(images);
 	runGuestToHalt(cpu, 10_000_000);
@@ -45,7 +48,7 @@ return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
 	const world = guest.global('subject_world');
 	const parent = guest.identityScalar(guest.global('parent'), ValueTag.Table), child = guest.identityScalar(guest.global('child'), ValueTag.Table),
 		other = guest.identityScalar(guest.global('other'), ValueTag.Table);
-	const call = (name: string) => { runCompletionClosure(cpu, asClosure(guest.global(name), nativeHeapReference(cpu).gc), []); };
+	const advance = () => { cpu.clearHaltUntilIrq(); runGuestToHalt(cpu, 10_000_000); };
 	const row = (id: number) => tree.rows.find(item => item.element.hashId === id)!;
 	assert.equal(outliner.update(guest, world, child), true);
 	tree.updateLayout(0, 0, 200, 200, 20, 12);
@@ -54,7 +57,7 @@ return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
 	assert.equal(row(child).parent!.element.hashId, parent);
 	assert.equal(row(parent).element.containsSelection, true);
 	const revision = outliner.revision, childRow = row(child), otherRow = row(other);
-	call('move');
+	advance();
 	assert.equal(outliner.update(guest, world, child), false);
 	assert.equal(outliner.revision, revision);
 	assert.ok(row(child) === childRow && row(other) === otherRow, 'motion retains row bindings');
@@ -65,29 +68,29 @@ return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
 	assert.ok(!tree.rows.includes(childRow));
 	outliner.reveal(child);
 	assert.ok(tree.rows[tree.selectionIndex] === childRow);
-	call('begin_spawn');
+	advance();
 	assert.equal(outliner.update(guest, world, child), false, 'queued construction is not admitted membership');
-	call('commit_spawn');
+	advance();
 	assert.equal(outliner.update(guest, world, child), true);
 	assert.equal(tree.rows.length, 4);
 	assert.ok(tree.rows[tree.selectionIndex] === childRow, 'membership changes preserve identity-based focus');
-	call('reparent');
+	advance();
 	assert.equal(outliner.update(guest, world, child), true);
 	assert.equal(row(child).parent!.element.hashId, other);
 	assert.equal(row(other).element.containsSelection, true);
 	assert.equal(row(parent).element.containsSelection, false);
 	assert.equal(tree.rows[tree.selectionIndex].element.hashId, child);
-	call('remove_parent');
+	advance();
 	assert.equal(outliner.update(guest, world, child), true);
 	assert.equal(tree.rows.length, 3);
 	assert.ok(outliner.readActor(guest, world, parent) === undefined);
 	for (const item of tree.rows) assert.equal(guest.identityScalar(outliner.readActor(guest, world, item.element.hashId)!, ValueTag.Table), item.element.hashId,
 		'dense-array removal rebinds swapped slots rather than following an old index');
-	call('rename');
+	advance();
 	assert.equal(outliner.update(guest, world, child), true);
 	assert.equal(row(other).element.label, 'a renamed actor', 'visible labels bind the actual runtime id');
 	assert.equal(tree.rows[tree.selectionIndex].element.hashId, child);
-	call('clear_world');
+	advance();
 	assert.equal(outliner.update(guest, world, child), true);
 	assert.equal(tree.rows.length, 0);
 	assert.ok(outliner.readActor(guest, world, child) === undefined);
@@ -131,13 +134,12 @@ test('live Actor viewport shares held-key flight without taking game input or ch
 });
 
 test('live Outliner selection, disclosure, Details and viewport navigation do not pause the game', async t => {
-	const f = await createLiveStudioFixture(t), { editor, ide, sources } = f;
-	// Test setup invokes ordinary cartlib through the BIOS evaluator, not a Studio
-	// fixture-recognition path or a host write into the guest object graph.
-	const setup = ide.luaEvaluation.evaluate(`local parent = studio_test_actor
-parent.world:reparent(parent.scene.members.second, parent, true)`, 'cart');
-	await f.until(() => setup.result !== undefined);
-	assert.equal(setup.result!.status, 'completed', setup.result!.values.join('\n'));
+	const f = await createLiveStudioFixture(t, { edits: { 'cart.lua': cart => {
+		const offset = cart.buffer.getText().indexOf('studio_test_ready = true');
+		assert.notEqual(offset, -1);
+		cart.pushEditOperations([{ offset, deleteLength: 0,
+			text: 'world:reparent(studio_test_actor.scene.members.second, studio_test_actor, true)\n' }]);
+	} } }), { editor, ide, sources } = f;
 	const controller = editor.actorLab, view = controller.resolveInput();
 	const part = editor.editorParts.createDocument({ requestedBounds: { left: 0, top: 24, right: 800, bottom: 340 } });
 	part.activeGroup.openEditor(view); editor.update(0);
