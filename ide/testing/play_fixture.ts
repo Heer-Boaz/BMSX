@@ -35,13 +35,13 @@ export class PlayFixture {
 	private startedCycles = 0;
 	private cleanupCycles = 0;
 	private readonly hook: ExecutionHook = (domain, pc) => !this.fixture.initialized
-		? this.fixture.observeInitialization(domain, pc) : this.operations.shouldStopAtPublication();
+		? this.fixture.observeInitialization(domain, pc) : this.fixture.calls.atReturn(pc) || this.operations.shouldStopAtPublication();
 
 	public constructor(public readonly target: FixtureTarget, private readonly input: TestInput, public readonly program: BuiltFixtureProgram,
 		output: FixtureOutput,
 		private readonly budgets: PlayFixtureBudgets = DEFAULT_PLAY_FIXTURE_BUDGETS) {
 		if (program.suite.kind !== 'integration') throw new Error('Play requires an integration fixture.');
-		this.fixture = new GuestFixture(target.runtime, program);
+		this.fixture = new GuestFixture(target.runtime, program, () => this.bindHook());
 		this.operations = new FixtureOperations(target, input, output, () => this.bindHook());
 		this.bindHook();
 	}
@@ -50,7 +50,7 @@ export class PlayFixture {
 
 	private bindHook(): void {
 		const mask = !this.admitting ? 0 : !this.fixture.initialized ? executionDomainBit(0)
-			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
+			: this.fixture.calls.active || this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.hook, mask, mask);
 	}
 
@@ -93,7 +93,7 @@ export class PlayFixture {
 			else this.ready();
 			return;
 		}
-		const values = runtime.readCompletionValues();
+		const values = this.fixture.calls.values;
 		const outcome = cpu.stringPool.toString(asStringId(values[0]));
 		if (outcome === 'yielded') {
 			this.args.length = 1;

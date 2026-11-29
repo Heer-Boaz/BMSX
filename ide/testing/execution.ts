@@ -50,7 +50,7 @@ export class TestExecution implements FixtureOutput {
 	private startTick = 0;
 	private readonly executionHook: ExecutionHook = (domain, pc): boolean => {
 		if (!this.fixture.initialized) return this.fixture.observeInitialization(domain, pc);
-		if (this.operations.shouldStopAtPublication()) return true;
+		if (this.fixture.calls.atReturn(pc) || this.operations.shouldStopAtPublication()) return true;
 		return !this.cancelling && this.debugger !== undefined && this.debugger.shouldStop(domain, pc);
 	};
 
@@ -64,7 +64,7 @@ export class TestExecution implements FixtureOutput {
 		mode: TestExecutionMode = 'run',
 	) {
 		this.phaseCycleBudget = program.suite.tests.find(test => test.name === result.test.caseName)!.phaseCycles ?? budgets.phaseCycles;
-		this.fixture = new GuestFixture(target.runtime, program);
+		this.fixture = new GuestFixture(target.runtime, program, () => this.bindExecutionHook());
 		this.operations = new FixtureOperations(target, target.input, this, () => this.bindExecutionHook());
 		if (mode === 'debug') this.debugger = new TestDebugger(target.runtime, program, () => this.bindExecutionHook());
 		this.bindExecutionHook();
@@ -73,7 +73,7 @@ export class TestExecution implements FixtureOutput {
 	/** The runner owns the instrumentation port; source matching cannot replace admission/publication. */
 	private bindExecutionHook(): void {
 		const runner = !this.active ? 0 : !this.fixture.initialized ? executionDomainBit(0)
-			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
+			: this.fixture.calls.active || this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
 		const source = this.active && this.fixture.initialized && !this.cancelling ? this.debugger?.domainMask ?? 0 : 0;
 		const mask = runner | source;
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.executionHook, mask, runner);
@@ -132,7 +132,7 @@ export class TestExecution implements FixtureOutput {
 				this.nextPhase(this.program.suite.setup ? 'setup' : 'body');
 				return true;
 			}
-			const values = runtime.readCompletionValues();
+			const values = this.fixture.calls.values;
 			const outcome = cpu.stringPool.toString(asStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;

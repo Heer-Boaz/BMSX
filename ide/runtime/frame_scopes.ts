@@ -11,7 +11,7 @@ export function resolveFrameScopeRetirement(sources: RuntimeSourceState, guest: 
 	if (module.kind !== 'value' || isNil(module.value)) return undefined;
 	return {
 		registry: valuePayload(guest.readStringMember(module.value, 'active')),
-		closure: valuePayload(guest.readStringMember(module.value, 'retire')),
+		callable: guest.readStringMember(module.value, 'retire'),
 	};
 }
 

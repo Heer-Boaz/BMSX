@@ -48,7 +48,6 @@ export class RuntimeLuaEvaluation {
 	private serial = 0;
 	private generation = 0;
 	private closed = false;
-	private readonly values: Value[] = [];
 	public readonly receiveOutput = (text: string): void => {
 		const operation = this.active;
 		if (operation !== undefined) operation.output[operation.outputCount++ % EVALUATION_OUTPUT_CAPACITY] = text;
@@ -174,7 +173,7 @@ export class RuntimeLuaEvaluation {
 				const module = readRuntimeLuaModuleExport(this.sources, this.guest, -1, 'shell/repl');
 				if (module.kind !== 'value') throw new Error('The installed BIOS does not contain shell/repl. Rebuild and reboot the BIOS.');
 				const argumentCount = 4 + bytes.length;
-				return { domain: -1, closure: valuePayload(this.guest.readStringMember(module.value, 'evaluate_bytes')),
+				return { domain: -1, callable: this.guest.readStringMember(module.value, 'evaluate_bytes'),
 					argumentCount,
 					args: () => {
 						const args = new Array<Value>(argumentCount);
@@ -193,11 +192,10 @@ export class RuntimeLuaEvaluation {
 		}, completed => {
 			if (operation.result !== undefined || operation.outcome !== undefined) return;
 			if (!completed) { this.finish(operation, { status: 'interrupted', values: ['Lua call interrupted; existing guest mutations are retained.'] }); return; }
-			this.runtime.machine.cpu.readCompletionValues(this.values);
-			const succeeded = isTruthy(this.values[0]);
+			const values = this.debuggerState.plans.calls.values;
+			const succeeded = isTruthy(values[0]);
 			const result: string[] = [];
-			for (let index = 1; index < this.values.length; index++) result.push(this.guest.previewValue(this.values[index], 2, 12));
-			this.values.length = 0;
+			for (let index = 1; index < values.length; index++) result.push(this.guest.previewValue(values[index], 2, 12));
 			operation.outcome = { status: succeeded ? 'completed' : 'lua-error', values: result };
 		}, error => { if (operation.result === undefined) this.finish(operation, { status: 'host-error', values: [String(error)] }); });
 		return operation;

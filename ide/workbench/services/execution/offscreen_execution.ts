@@ -1,5 +1,4 @@
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
 import { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -46,23 +45,6 @@ export class OffscreenExecution {
 			try { await this.pump(reached, () => { this.machine.advanceGame(runtime.timing.cpuCyclesPerMillisecond * 8); }, milliseconds); }
 			finally { cpu.setExecutionHook(null, 0, 0); }
 		});
-	}
-
-	public async call(closure: number, args: readonly Value[]): Promise<readonly Value[]> {
-		const values: Value[] = [];
-		await this.execute(async () => {
-			const runtime = this.runtime;
-			if (!runtime.admitExternalCpuMutation()) {
-				throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
-			}
-			const cpu = runtime.machine.cpu, thread = cpu.activeThread.address, depth = cpu.readThreadFrameDepth(thread);
-			cpu.beginCompletionCall(closure, args);
-			await this.pump(() => !cpu.completionCallPending(), () => {
-				runtime.cpuExecution.runSuspendedUntilDepth(depth, runtime.timing.cpuCyclesPerMillisecond * 8, thread);
-			}, 5000);
-			cpu.readCompletionValues(values);
-		});
-		return values;
 	}
 
 	/** Retirement joins the admitted operation before cleanup can use the CPU. */

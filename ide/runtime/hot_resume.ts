@@ -1,11 +1,11 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
+import { inspectInferiorEntry, inferiorCallSlots } from './inferior_call';
 import { hasOpenFrameScopes, resolveFrameScopeRetirement } from './frame_scopes';
 import { readRuntimeLuaModuleExport } from './lua_inspection';
 import type { SuspendedGuestSession } from './suspended_guest';
 import type { Input } from '../../hosts/common/input/manager';
 import type { Blua32ExecutionBoot } from '../../machine/ts/machine/execution_address_space';
 import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { asInteger, isNil, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil, valueFromTag, ValueTag, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import {
 	buildBlua32ExecutionRevision,
@@ -358,7 +358,7 @@ export function admitHotResume(
 				synchronousUserReturn = supervisorExceptionFrameIndex === userFrameDepth;
 				let completionFrameIndex = supervisorExceptionFrameIndex - 1;
 				while (completionFrameIndex >= 0
-					&& !cpu.readFrameReturnsToCompletionLatch(completionFrameIndex)) {
+					&& !debuggerState.plans.calls.owns(cpu.activeThread.address, completionFrameIndex)) {
 					completionFrameIndex -= 1;
 				}
 				const failedBatch = debuggerState.plans.completionBatchAtFrame(
@@ -442,7 +442,7 @@ export function admitHotResume(
 				for (const call of prepared.initCalls) {
 					const image = blua32ToolingImageForDomain(freshMedia, call.executionDomain)!.layout;
 					const fn = image.functions[blua32FunctionIndexAtAddress(image, call.functionAddress)];
-					valueEnd += Math.max(1, fn.maxStack, fn.numParams);
+					valueEnd += inferiorCallSlots(fn.maxStack, 0);
 				}
 				frameEnd = retainedFrameCount + prepared.initCalls.length + 1;
 			}
@@ -465,7 +465,7 @@ export function admitHotResume(
 					throw new Error('The installed System ROM cannot unwind the failed initializer.');
 				const fn = system.layout.functions[unwind];
 				unwindFunctionAddress = fn.address;
-				valueEnd = Math.max(valueEnd, tail + Math.max(1, fn.numParams, fn.maxStack));
+				valueEnd = Math.max(valueEnd, tail + inferiorCallSlots(fn.maxStack, 2));
 			}
 			if (bindingChanges.length !== 0) {
 				const system = sources.currentBlua32Media.system!;
@@ -474,11 +474,11 @@ export function admitHotResume(
 				throw new Error('The installed System ROM has no live executable loader.');
 				const fn = system.layout.functions[bind];
 				bindFunctionAddress = fn.address;
-				valueEnd = Math.max(valueEnd, tail + Math.max(1, fn.numParams, fn.maxStack));
+				valueEnd = Math.max(valueEnd, tail + inferiorCallSlots(fn.maxStack, 6));
 			}
 			if (scopeRetirement !== undefined) {
-				const fn = readStockClosureBinding(cpu.memory, scopeRetirement.closure);
-				valueEnd = Math.max(valueEnd, tail + Math.max(1, fn.numParams, fn.maxStack));
+				const fn = inspectInferiorEntry(cpu, scopeRetirement.callable);
+				valueEnd = Math.max(valueEnd, tail + inferiorCallSlots(fn.maxStack, 0));
 			}
 		} catch (error) {
 			// Unsupported live edits reject before any media/CPU write. They
@@ -522,7 +522,8 @@ export function admitHotResume(
 			const retireScopes = scopes.kind === 'value' && !isNil(scopes.value) ? guest.readStringMember(scopes.value, 'retire') : valueNil();
 			runtime.history.stop();
 			guest.invalidate();
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, unwindFunctionAddress, [valueInteger(retainedFrameCount), retireScopes]);
+			const unwind = valueFromTag(ValueTag.CodeFunction, unwindFunctionAddress);
+			debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, unwind), unwind, [valueInteger(retainedFrameCount), retireScopes]);
 			pushRuntimeDebuggerControlPlan(debuggerState, plan, context);
 			return 'deferred';
 		}
@@ -543,7 +544,7 @@ export function admitHotResume(
 				});
 				runtime.history.stop();
 				guest.invalidate();
-				cpu.beginCompletionCall(scopeRetirement.closure);
+				debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, scopeRetirement.callable), scopeRetirement.callable, []);
 				retainedStop = pushRuntimeDebuggerControlPlan(debuggerState, plan, context, 'retain');
 				return 'deferred';
 			}
@@ -569,7 +570,7 @@ export function admitHotResume(
 					report({ kind: 'discarded' });
 					return;
 				}
-				const status = asInteger(runtime.readCompletionValues()[0]);
+				const status = asInteger(debuggerState.plans.calls.values[0]);
 				void runtimeTasks.schedule(() => {
 					if (status !== 0 || built.mediaInstallation.systemLayer === null) {
 						memory.installSystemRom(system);
@@ -588,7 +589,8 @@ export function admitHotResume(
 			guest.invalidate();
 			memory.installSystemRom(staged.bytes);
 			cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, bindFunctionAddress,
+			const bind = valueFromTag(ValueTag.CodeFunction, bindFunctionAddress);
+			debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, bind), bind,
 				candidates.flatMap((candidate, i) => [valueInteger(staged.imageAddresses[i]), valueInteger(candidate === null ? 0 : candidate.address)]));
 			pushRuntimeDebuggerControlPlan(debuggerState, plan, context);
 			return 'deferred';
@@ -663,10 +665,8 @@ function applyPreparedHotResume(
 	const firstFrameIndex = cpu.getFrameDepth();
 	const stagedExecutionDomains: ExecutionDomainId[] = [];
 	for (const call of prepared.initCalls) {
-		cpu.beginCompletionCallInExecutionDomain(
-			call.executionDomain,
-			call.functionAddress,
-		);
+		const initializer = valueFromTag(ValueTag.CodeFunction, (call.functionAddress | (call.executionDomain === 1 ? 0x80000000 : 0)) >>> 0);
+		debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, initializer), initializer, [], false);
 		stagedExecutionDomains.push(call.executionDomain);
 	}
 	if (stagedExecutionDomains.length !== 0) {
@@ -678,13 +678,11 @@ function applyPreparedHotResume(
 				? { kind: 'faulted', sequence: result.sequence }
 				: { kind: result.status }),
 		);
-		if (context === 'workbench') {
-			// The ordinary call fence stops before returning to gameplay, including
-			// a pending IRQ. Breakpoints can suspend init without losing its roots.
-			pushRuntimeDebuggerControlPlan(debuggerState,
-				new RuntimeGuestCallPlan(runtime, firstFrameIndex, 'completion', true, completed => {
-					if (completed) debuggerState.plans.pruneCompletedCompletionBatches();
-				}), context);
-		}
+		// The ordinary call fence stops before returning to gameplay, including
+		// a pending IRQ. Breakpoints can suspend init without losing its roots.
+		pushRuntimeDebuggerControlPlan(debuggerState,
+			new RuntimeGuestCallPlan(runtime, firstFrameIndex, 'completion', true, completed => {
+				if (completed) debuggerState.plans.pruneCompletedCompletionBatches();
+			}), context);
 	}
 }

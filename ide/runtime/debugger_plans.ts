@@ -1,5 +1,5 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
+import { StudioInferiorCalls } from './inferior_call';
 import type {
 	ExecutionDomainId,
 	ExecutionDomainMask,
@@ -39,7 +39,7 @@ export type RuntimeDebuggerCompletionResult =
 class RuntimeDebuggerCompletionBatchRecord implements RuntimeDebuggerCompletionBatch {
 	public constructor(
 		public readonly thread: number,
-		private readonly cpu: CPU,
+		private readonly calls: StudioInferiorCalls,
 		public readonly firstFrameIndex: number,
 		public readonly executionDomains: readonly ExecutionDomainId[],
 		private settled: ((result: RuntimeDebuggerCompletionResult) => void) | null,
@@ -47,8 +47,7 @@ class RuntimeDebuggerCompletionBatchRecord implements RuntimeDebuggerCompletionB
 	}
 
 	public isPending(): boolean {
-		return this.cpu.readThreadFrameDepth(this.thread) > this.firstFrameIndex
-			&& (this.cpu.readThreadFrameWord(this.thread, this.firstFrameIndex, FrameField.Flags) & FRAME_COMPLETION) !== 0;
+		return this.calls.owns(this.thread, this.firstFrameIndex);
 	}
 
 	public containsFrame(thread: number, frameIndex: number): boolean {
@@ -65,7 +64,8 @@ class RuntimeDebuggerCompletionBatchRecord implements RuntimeDebuggerCompletionB
 }
 
 export class RuntimeDebuggerPlanManager {
-	public constructor(private readonly cpu: CPU) {}
+	public readonly calls: StudioInferiorCalls;
+	public constructor(cpu: CPU) { this.calls = new StudioInferiorCalls(cpu); }
 	private controlPlan: RuntimeDebuggerControlPlan | null = null;
 	private controlContext: RuntimeDebuggerExecutionContext = 'game';
 	private suspended = false;
@@ -122,6 +122,7 @@ export class RuntimeDebuggerPlanManager {
 	}
 
 	public didExecute(): boolean {
+		this.calls.retire();
 		const executionDomainMask = this.executionDomainMask;
 		const preMaskableInterruptDomainMask = this.preMaskableInterruptDomainMask;
 		if (this.controlPlan!.didExecute() === RuntimeDebuggerPlanResult.Complete) {
@@ -151,7 +152,7 @@ export class RuntimeDebuggerPlanManager {
 		settled: (result: RuntimeDebuggerCompletionResult) => void,
 	): void {
 		this.completionBatches.push(new RuntimeDebuggerCompletionBatchRecord(
-			thread, this.cpu,
+			thread, this.calls,
 			firstFrameIndex,
 			executionDomains,
 			settled,
@@ -187,6 +188,7 @@ export class RuntimeDebuggerPlanManager {
 	}
 
 	public discardCompletionBatchesFrom(thread: number, frameIndex: number): void {
+		this.calls.discardFrom(thread, frameIndex);
 		for (let index = this.completionBatches.length - 1; index >= 0; index -= 1) {
 			const batch = this.completionBatches[index];
 			if (batch.thread === thread && batch.firstFrameIndex >= frameIndex) {
@@ -197,6 +199,7 @@ export class RuntimeDebuggerPlanManager {
 	}
 
 	public discardAll(): void {
+		this.calls.clear();
 		if (this.controlPlan !== null) {
 			this.controlPlan.discard();
 			this.controlPlan = null;

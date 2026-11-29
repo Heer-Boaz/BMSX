@@ -1,10 +1,11 @@
 import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
+import { FrameField, FRAME_EXCEPTION } from '../../machine/ts/machine/cpu/call_state';
 import type { Value } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import { BLUA32_FUNCTION_VARARG } from '../../machine/ts/spec/blua32/image_format';
+import { inspectInferiorEntry, inferiorCallSlots } from './inferior_call';
+import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { CPU_RESET_BANK_ADDRESS, MAX_THREAD_VALUE_SLOTS } from '../../machine/ts/spec/bmsx/memory_map';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { RuntimeDebuggerPlanResult, type RuntimeDebuggerControlPlan } from './debugger_plans';
@@ -14,7 +15,7 @@ import type { RuntimeDebuggerSourceStop } from './source_debugger';
 
 export type RuntimeGuestCall = {
 	readonly domain: ExecutionDomainId;
-	readonly closure: number;
+	readonly callable: Value;
 	readonly argumentCount: number;
 	/** Borrow existing Values for immediate insertion, or supply immediate operands. Never allocate guest storage here. */
 	readonly args: () => readonly Value[];
@@ -64,7 +65,7 @@ export class RuntimeGuestCallPlan implements RuntimeDebuggerControlPlan {
 		// A parked caller can accept an IRQ before the next hook. That IRQ may
 		// reuse the returned call's depth, but it is not its completion root.
 		return this.cpu.readThreadFrameDepth(this.thread) <= this.returnDepth
-			|| (this.cpu.readThreadFrameWord(this.thread, this.returnDepth, FrameField.Flags) & FRAME_COMPLETION) === 0;
+			|| (this.cpu.readThreadFrameWord(this.thread, this.returnDepth, FrameField.Flags) & FRAME_EXCEPTION) !== 0;
 	}
 	public willExecute(): void {}
 	public didExecute(): RuntimeDebuggerPlanResult {
@@ -111,7 +112,7 @@ class RuntimeGuestTargetPlan extends RuntimeGuestCallPlan {
 
 	public override shouldStop(domain?: ExecutionDomainId, pc?: number): boolean {
 		if (this.entered !== undefined && domain === this.domain && pc === this.pc && this.cpu.activeThread.address === this.thread
-			&& this.cpu.activeThread.currentFrame!.closureAddress === this.closure) {
+			&& this.cpu.activeThread.currentFrame!.registers.getPayload(GuestCallRegister.Closure) === this.closure) {
 			const entered = this.entered;
 			this.entered = undefined;
 			entered();
@@ -154,7 +155,7 @@ export function scheduleRuntimeGuestCall(
 		runtime.history.stop();
 		const cpu = runtime.machine.cpu;
 		const depth = cpu.getFrameDepth();
-		cpu.beginCompletionCall(call.closure, call.args());
+		debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, call.callable), call.callable, call.args());
 		let retained: RuntimeDebuggerSourceStop | undefined;
 		const onReturn = request.admission === 'at-stop' ? (completed: boolean) => {
 			if (completed && retained !== undefined && debuggerState.source.returnToStop(retained)) {
@@ -187,13 +188,12 @@ export function scheduleRuntimeGuestCall(
 		const call = boundary === undefined ? request.prepare() : boundary.request;
 		if (call === undefined) { finished(false); return false; }
 		const thread = cpu.activeThread;
-		const { maxStack, numParams, flags } = readStockClosureBinding(cpu.memory, call.closure);
+		const { maxStack } = inspectInferiorEntry(cpu, call.callable);
 		// An external call owns only the tail above every retained window.
 		let base = thread.stackTop;
 		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
 			base = Math.max(base, frame.stackBase + frame.stackCapacity);
-		const valueEnd = base + Math.max(1, numParams, maxStack)
-			+ ((flags & BLUA32_FUNCTION_VARARG) !== 0 ? call.argumentCount : 0);
+		const valueEnd = base + inferiorCallSlots(maxStack, call.argumentCount);
 		if (call.argumentCount > MAX_THREAD_VALUE_SLOTS || valueEnd > MAX_THREAD_VALUE_SLOTS) {
 			failed(new Error('The call exceeds the machine register window.'));
 			return false;
@@ -226,9 +226,7 @@ export function scheduleRuntimeGuestCall(
 		if (boundary !== undefined) {
 			beginCall(call, false, completed => {
 				if (!completed) { finished(false); return; }
-				const values: Value[] = [];
-				cpu.readCompletionValues(values);
-				const reached = boundary.condition(values);
+				const reached = boundary.condition(debuggerState.plans.calls.values);
 				// Leave the completion plan before installing the rendezvous. The
 				// receipt is owned by this control operation, never a pane borrower.
 				void tasks.schedule(() => {

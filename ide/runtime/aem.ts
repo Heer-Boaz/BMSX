@@ -1,4 +1,4 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
+import { inspectInferiorEntry, inferiorCallSlots } from './inferior_call';
 import type { SuspendedGuestSession } from './suspended_guest';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
@@ -71,7 +71,7 @@ export function applyAemSourceRevision(
 	};
 	const currentImage = () => domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
 	const currentRom = () => domain === SYSTEM_RESOURCE_DOMAIN ? sources.systemRom.bytes : sources.cartridgeSlots[domain]!.rom.bytes;
-	const reloadClosure = () => valuePayload(guest.readStringMember(guest.global(buildModuleExportSlotName('cartlib/aem', [])), 'reload_from_rom'));
+	const reloadClosure = () => guest.readStringMember(guest.global(buildModuleExportSlotName('cartlib/aem', [])), 'reload_from_rom');
 	void runtimeTasks.schedule(() => {
 		const image = currentImage();
 		if (image !== expectedImage) {
@@ -153,18 +153,18 @@ export function applyAemSourceRevision(
 		const continueInstall = (windowRequested: boolean, scopesRetired: boolean) => {
 			const relocation = windowRequested || scopesRetired ? buildHotResumeRelocation(cpu, built.revision.revisions, depth) : built.relocation;
 			const thread = cpu.activeThread, reload = reloadClosure();
-			const binding = readStockClosureBinding(cpu.memory, reload);
+			const binding = inspectInferiorEntry(cpu, reload);
 			const revision = built.revision.revisions[binding.executionDomainId + 1];
-			const rebound = relocation.closures.get(reload) ?? binding.functionAddress;
+			const rebound = relocation.closures.get(valuePayload(reload)) ?? binding.functionAddress;
 			const target = revision === null ? -1 : blua32FunctionIndexAtAddress(revision.nextImage, rebound);
 			const functionShape = target < 0 ? binding : revision!.nextImage.functions[target];
-			let callWidth = Math.max(1, functionShape.numParams, functionShape.maxStack);
+			let callWidth = inferiorCallSlots(functionShape.maxStack, 0);
 			const retire = scopesRetired ? undefined : resolveFrameScopeRetirement(sources, guest);
 			const needsRetirement = retire !== undefined && hasOpenFrameScopes(guest, retire.registry)
 				&& !(unchangedScopes ??= preservesFrameScopes(sources, built.revision));
 			if (needsRetirement) {
-				const { maxStack, numParams } = readStockClosureBinding(cpu.memory, retire.closure);
-				callWidth = Math.max(callWidth, maxStack, numParams);
+				const { maxStack } = inspectInferiorEntry(cpu, retire.callable);
+				callWidth = Math.max(callWidth, inferiorCallSlots(maxStack, 0));
 			}
 			const valueEnd = Math.max(thread.stackTop, relocation.valueEnd) + callWidth;
 			if (!thread.frameSpaceFits(valueEnd)) {
@@ -180,7 +180,7 @@ export function applyAemSourceRevision(
 				return;
 			}
 			if (needsRetirement) {
-				runPreparation(() => cpu.beginCompletionCall(retire.closure), () => continueInstall(windowRequested, true));
+				runPreparation(() => debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, retire.callable), retire.callable, EMPTY_CALL_ARGS), () => continueInstall(windowRequested, true));
 				return;
 			}
 
@@ -203,7 +203,8 @@ export function applyAemSourceRevision(
 					finish({ status: 'applied' });
 				}
 			});
-			cpu.beginCompletionCall(reload, EMPTY_CALL_ARGS);
+			const installed = reloadClosure();
+			debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, installed), installed, EMPTY_CALL_ARGS);
 			pushRuntimeDebuggerControlPlan(debuggerState, plan, 'workbench');
 		};
 		continueInstall(false, false);

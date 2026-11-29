@@ -4,7 +4,7 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
 
 import { valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { CpuSuspendedRunResult } from '../../machine/ts/machine/runtime/cpu_executor';
+import { inspectInferiorEntry, inferiorCallSlots, StudioInferiorCalls } from '../runtime/inferior_call';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
@@ -21,6 +21,8 @@ export class GuestFixture {
 	public initialized = false;
 	public entryReached = false;
 	public callPending = false;
+	public readonly calls: StudioInferiorCalls;
+	private awaitingWindow: { method: 'bind' | 'resume' | 'cancel'; args: readonly Value[] } | undefined;
 	public lastCallCycles = 0;
 	private returnThread!: number;
 	private returnDepth = 0;
@@ -31,7 +33,8 @@ export class GuestFixture {
 		cycleCarryGranted: 0, activeCpuUsedCycles: 0,
 	};
 
-	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge) {
+	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge, private readonly bindHook: () => void) {
+		this.calls = new StudioInferiorCalls(runtime.machine.cpu);
 		this.suiteSlot = buildModuleExportSlotName(program.suite.modulePath, []);
 		this.stringIndex = new StockStringIndex(runtime.machine.memory);
 	}
@@ -83,10 +86,20 @@ export class GuestFixture {
 			if (!runtime.admitExternalCpuMutation()) return false;
 			this.beginCall('resume', args);
 		}
-		const status = runtime.cpuExecution.runSuspendedUntilDepth(this.returnDepth, cycles, this.returnThread);
+		runtime.cpuExecution.runSuspendedUntilDepth(this.returnDepth, cycles, this.returnThread);
 		this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
-		if (status !== CpuSuspendedRunResult.Completed) return false;
+		if (this.awaitingWindow !== undefined) {
+			if (!cpu.hasFramesAbove(this.returnThread, this.returnDepth)) {
+				const { method, args } = this.awaitingWindow;
+				this.awaitingWindow = undefined;
+				this.beginCall(method, args, true);
+			}
+			return false;
+		}
+		if (!this.calls.atReturn()) return false;
+		this.calls.retire();
 		this.callPending = false;
+		this.bindHook();
 		return true;
 	}
 
@@ -109,13 +122,22 @@ export class GuestFixture {
 		return valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find('context')!));
 	}
 
-	private beginCall(method: 'bind' | 'resume' | 'cancel', args: readonly Value[]): void {
+	private beginCall(method: 'bind' | 'resume' | 'cancel', args: readonly Value[], windowRequested = false): void {
 		const cpu = this.runtime.machine.cpu;
 		// Resolve the current guest module, not closures borrowed from an older heap.
 		const execution = valuePayload(readStockGlobalValue(cpu.memory, this.stringIndex.find(EXECUTION_SLOT)!));
 		this.returnThread = cpu.activeThread.address;
 		this.returnDepth = cpu.getFrameDepth();
-		cpu.beginCompletionCall(valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find(method)!)), args);
+		const callable = stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find(method)!);
+		const entry = inspectInferiorEntry(cpu, callable);
+		const end = cpu.activeThread.stackTop + inferiorCallSlots(entry.maxStack, args.length);
+		if (!windowRequested && !cpu.activeThread.frameSpaceFits(end)) {
+			this.awaitingWindow = { method, args };
+			cpu.requestRegisterWindow(end, this.returnDepth + 2);
+		} else {
+			this.calls.begin(entry, callable, args);
+		}
 		this.callPending = true;
+		this.bindHook();
 	}
 }

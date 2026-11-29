@@ -171,7 +171,7 @@ export function createHeadlessIdeHarness(
 				isCurrent: () => ide.execution.revision === revision,
 				prepare: () => ({
 					domain: SYSTEM_EXECUTION_DOMAIN_ID,
-					closure: valuePayload(ide.guest.global('collectgarbage')),
+					callable: ide.guest.global('collectgarbage'),
 					argumentCount: 0,
 					args: () => [],
 				}),

@@ -37,6 +37,7 @@ export function createSourceExecutionState(runtime: Runtime, media: Blua32Instal
 	const executionHook: ExecutionHook = (domain, pc) => {
 		// Recorded input is a closed execution history, not admission of new live debugger intent.
 		if (runtime.history.mode === HistoryMode.Replaying) return false;
+		if (state.plans.calls.atReturn(pc)) return true;
 		const controlActive = state.plans.controlActive;
 		if (state.source.stop !== undefined || state.source.stepThreadFinished || controlActive && state.plans.shouldStop(domain, pc)) return true;
 		if (!state.source.shouldStop(domain, pc, !controlActive || state.plans.honorUserStops)) return false;

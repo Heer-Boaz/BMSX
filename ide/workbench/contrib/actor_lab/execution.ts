@@ -61,7 +61,6 @@ export class ActorExecutionService {
 	private serial = 0;
 	private generation = 0;
 	private closing = false;
-	private readonly values: Value[] = [];
 	private readonly tree = new ActorRuntimeTree();
 	public constructor(private readonly runtime: Runtime, private readonly sources: RuntimeInstalledSourceState,
 		private readonly guest: SuspendedGuestSession, private readonly debuggerState: SourceExecutionState,
@@ -111,7 +110,7 @@ export class ActorExecutionService {
 				if (world === undefined) {
 					this.finish(operation, { status: 'rejected', values: [], tags: [], reason: 'World changed before actor invocation.' }); return;
 				}
-				return { request: { domain, closure: valuePayload(this.guest.readStringMember(world, 'request_mutation_boundary')), argumentCount: 1, args: () => [world] },
+				return { request: { domain, callable: this.guest.readStringMember(world, 'request_mutation_boundary'), argumentCount: 1, args: () => [world] },
 					condition: values => {
 						const receipt = values[0];
 						return () => this.guest.isTruthy(this.guest.readStringMember(receipt, 'reached'));
@@ -142,10 +141,10 @@ export class ActorExecutionService {
 			if (request.kind === 'position' || request.kind === 'scrub') {
 				this.redraw(operation, domain, worldHashId, generation, lifetime); return;
 			}
-			this.runtime.machine.cpu.readCompletionValues(this.values);
-			const result: ActorExecutionResult = { status: 'completed', values: this.values.map(value => this.guest.previewValue(value, 1, 8)),
-				tags: this.values.map(valueTag), spawnedActorHashId: request.kind === 'spawn' ? this.guest.identityScalar(this.values[0], ValueTag.Table) : undefined };
-			this.values.length = 0; operation.outcome = result;
+			const values = this.debuggerState.plans.calls.values;
+			const result: ActorExecutionResult = { status: 'completed', values: values.map(value => this.guest.previewValue(value, 1, 8)),
+				tags: values.map(valueTag), spawnedActorHashId: request.kind === 'spawn' ? this.guest.identityScalar(values[0], ValueTag.Table) : undefined };
+			operation.outcome = result;
 		}, error => { if (operation.result === undefined) this.finish(operation, { status: 'host-error', values: [], tags: [], reason: String(error) }); });
 		return operation;
 	}
@@ -167,7 +166,7 @@ export class ActorExecutionService {
 			prepare: () => {
 				const world = this.world(domain, worldHashId);
 				if (world === undefined) return;
-				return { domain, closure: valuePayload(this.guest.readStringMember(world, 'render')), argumentCount: 1, args: () => [world] };
+				return { domain, callable: this.guest.readStringMember(world, 'render'), argumentCount: 1, args: () => [world] };
 			},
 		}, () => {}, completed => {
 			if (!completed) { finished(false); return; }
@@ -192,7 +191,7 @@ export class ActorExecutionService {
 			if (object.kind !== 'value') return;
 			const setter = guest.readStringMember(actor, 'set_position');
 			if (setter !== guest.readStringMember(object.value, 'set_position')) return;
-			return { domain: request.target.domain, closure: valuePayload(setter), argumentCount: 3, args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
+			return { domain: request.target.domain, callable: setter, argumentCount: 3, args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
 		}
 		if (request.kind === 'spawn') {
 			const module = readRuntimeLuaModuleExport(this.sources, guest, request.domain, 'cartlib/world/prefab');
@@ -244,7 +243,7 @@ export class ActorExecutionService {
 			if (value === undefined) break;
 			direct.push(value);
 		}
-		if (index === literals.length) return { domain, closure, argumentCount: direct.length, args: () => direct };
+		if (index === literals.length) return { domain, callable: valueClosure(closure), argumentCount: direct.length, args: () => direct };
 
 		const repl = readRuntimeLuaModuleExport(this.sources, this.guest, SYSTEM_EXECUTION_DOMAIN_ID, 'shell/repl');
 		if (repl.kind !== 'value') throw new Error('The installed BIOS does not contain shell/repl. Rebuild and reboot the BIOS.');
@@ -268,7 +267,7 @@ export class ActorExecutionService {
 		const source = `return function(${parameters.join(',')}) return target(${operands.join(',')}) end`;
 		args[0] = valueInteger(args.length); // First source byte in the variadic suffix.
 		for (let byte = 0; byte < source.length; byte++) args.push(valueInteger(source.charCodeAt(byte)));
-		return { domain: SYSTEM_EXECUTION_DOMAIN_ID, closure: valuePayload(this.guest.readStringMember(repl.value, 'invoke_bytes')),
+		return { domain: SYSTEM_EXECUTION_DOMAIN_ID, callable: this.guest.readStringMember(repl.value, 'invoke_bytes'),
 			argumentCount: args.length, args: () => args, observeEntry: { closure, entered: () => { operation.invoked = true; } } };
 	}
 	public setPaused(operation: ActorExecutionOperation, paused: boolean): void {

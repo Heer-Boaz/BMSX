@@ -87,7 +87,7 @@ export async function buildScenarioMediaFixture(
 		SCENARIO_BOOT.resetModule, SCENARIO_BOOT.irqModule, SCENARIO_BOOT.exceptionModule,
 		BIOS_PREPARED_ENTRY.path, BIOS_USER_IRQ_ENTRY.path, BIOS_EXCEPTION_BRIDGE.path,
 		'kernel/heap_bootstrap', 'kernel/boot_diagnostics', 'kernel/root_activation', 'kernel/warm_bindings',
-		'kernel/interrupts', 'kernel/exception_report', 'kernel/register_window', 'kernel/protected_return',
+		'kernel/interrupts', 'kernel/exception_report', 'kernel/protected_return', 'kernel/protected_scope',
 		'kernel/coroutine_transfer', 'kernel/function_binding',
 		...BIOS_MANAGED_ENTRIES.map(entry => entry.path),
 	]) firmware.add(path);

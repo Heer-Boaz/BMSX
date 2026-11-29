@@ -7,7 +7,7 @@ import { collectLuaSourceEvaluation } from '../../toolchain/ts/lua/semantic/sour
 import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { createLuaTableFieldTransfer } from '../../ide/language/lua/table_field_transfer';
-import { runCompiledLua } from '../helpers/cpu_test_harness';
+import { createCartlibCaseRom, readCartlibCaseResults } from '../helpers/cartlib_cpu';
 
 test('source evaluation includes eager reads/operations, not a referenced initializer or a callback body', () => {
 	const source = `local alias<const> = make_elsewhere()
@@ -44,8 +44,11 @@ local to={}`;
 	assert.equal(collectLuaSourceEvaluation(file, expression).filter(item => item.kind === 'call').length, 1);
 	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: file.file, location: { kind: 'workspace' as const, path: file.file },contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],path:file.file,source:{type:'lua',resid:'evaluation'}}, 'lua', source);
 	model.pushEditOperations(createLuaTableFieldTransfer(model.buffer, file.chunk, table.fields[0], target, 0).edits);
-	assert.deepEqual(runCompiledLua(source + '\nreturn from[2].duration_ticks'), [valueInteger(2)]);
-	assert.deepEqual(runCompiledLua(model.buffer.getText() + '\nreturn from[1].duration_ticks, to[1].duration_ticks'), [1, 2].map(valueInteger));
+	const rom = createCartlibCaseRom('');
+	const original = rom.add(source + '\nreturn from[2].duration_ticks');
+	const edited = rom.add(model.buffer.getText() + '\nreturn from[1].duration_ticks, to[1].duration_ticks');
+	assert.deepEqual(readCartlibCaseResults(rom.run(original)), [valueInteger(2)]);
+	assert.deepEqual(readCartlibCaseResults(rom.run(edited)), [1, 2].map(valueInteger));
 	model.undo();
 	assert.equal(model.buffer.getText(), source);
 	model.dispose();
