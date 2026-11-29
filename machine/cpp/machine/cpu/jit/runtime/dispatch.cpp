@@ -210,7 +210,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		state.frame = frame;
 		state.frameDepth = depth;
 		const bool sameFrame = transition == NativeBlockTransition::NextInstruction;
-		const u32 pc = frame->readControl(FrameField::Pc);
+		const u32 pc = cpu.m_pc;
 		if (!frame->executionImage) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;

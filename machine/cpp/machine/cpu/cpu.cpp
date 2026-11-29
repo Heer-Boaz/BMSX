@@ -516,7 +516,7 @@ static inline u32 backedSkipWidth(const DecodedInstructionPage& page, u32 offset
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {
-	const u32 pc = frame.readControl(FrameField::Pc);
+	const u32 pc = m_pc;
 	auto& image = *instructionImageForFrame(frame, pc);
 	DecodedInstructionPage& page = decodedPageForFrame(frame, image, pc);
 	const u32 offset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
@@ -526,7 +526,7 @@ void CPU::skipNextInstruction(CallFrame& frame) {
 		if (!decodeInstruction(frame, image, page, offset, pc, false)) return;
 		width = page.words[offset].width;
 	}
-	frame.writeControl(FrameField::Pc, pc + width * INSTRUCTION_BYTES);
+	m_pc = pc + width * INSTRUCTION_BYTES;
 }
 
 bool CPU::readFunctionRecord(
@@ -648,6 +648,7 @@ void CPU::activateRootContext(u32 address) {
 	bindFixedIrqBank();
 	m_rootView.select(address);
 	bindPhysicalFrames(m_rootView);
+	m_pc = pc;
 	m_cop0Words[COP0_CONTEXT] = 0u;
 	requestYield();
 }
@@ -739,7 +740,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	// A later native grant may warm this entry. EXEC only commits the machine
 	// activation and never waits for or runs the compiler itself.
 	auto& warmup = m_activeExecutionImage->nativeWarmup;
-	if (m_activeExecutionDomainId >= 0 && !warmup.consumed) warmup.entryPc = entry->readControl(FrameField::Pc);
+	if (m_activeExecutionDomainId >= 0 && !warmup.consumed) warmup.entryPc = m_pc;
 #endif
 }
 
@@ -756,6 +757,7 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	}
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
 	state.lastExecutionDomainId = m_lastExecutionDomainId;
+	state.pc = m_pc;
 	state.lastPc = lastPc;
 	state.haltedUntilIrqFrameDepth = m_haltedUntilIrqFrameDepth;
 	state.interruptEventPending = m_interruptEventPending;
@@ -811,6 +813,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	if (auto* current = m_activeThread->currentFrame) current->executionImage = m_activeExecutionImage;
 
 	m_lastExecutionDomainId = state.lastExecutionDomainId;
+	m_pc = state.pc;
 	lastPc = state.lastPc;
 	m_haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
 	m_haltedUntilIrqThreadAddress = state.haltedUntilIrqThreadAddress;
@@ -906,7 +909,7 @@ bool CPU::enterPendingInterrupt() {
 			*m_systemImage,
 			m_cop0Words[COP0_SYSTEM_VECTOR],
 			CPU_CAUSE_NMI,
-			m_activeThread->currentFrame->readControl(FrameField::Pc)
+			m_pc
 		);
 		m_nmiReturnCauseWord = returnCauseWord;
 		m_nmiReturnEpcWord = returnEpcWord;
@@ -924,7 +927,7 @@ bool CPU::enterPendingInterrupt() {
 		const auto domain = user && irqVector == 0u ? m_activeExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
 		auto& image = *executionImageForDomain(domain);
 		const u32 vector = irqVector != 0u ? irqVector : image.irqFunctionAddress;
-		const u32 epc = m_activeThread->currentFrame->readControl(FrameField::Pc);
+		const u32 epc = m_pc;
 		const u32 accepted = enabledFlags | (isHaltedUntilIrq() ? CPU_INTERRUPT_STATE_HALT : 0u);
 		if (m_haltedUntilIrqFrameDepth < 0) m_interruptEventPending = true;
 		clearHaltAfterAcceptedInterrupt();
@@ -944,7 +947,7 @@ bool CPU::enterPendingInterrupt() {
 }
 
 CallFrame* CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord) {
-	interruptedFrame.writeControl(FrameField::Pc, m_currentInstructionPc);
+	m_pc = m_currentInstructionPc;
 	return enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], causeWord, m_currentInstructionPc);
 }
 
@@ -955,7 +958,7 @@ void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 caus
 
 void CPU::enterInstructionFetchException(CallFrame& interruptedFrame, u32 causeWord, u32 pc) {
 	instructionBudgetRemaining -= 1;
-	interruptedFrame.writeControl(FrameField::Pc, pc);
+	m_pc = pc;
 	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], causeWord, pc);
 }
 
@@ -982,7 +985,7 @@ void CPU::returnFromException(CallFrame& frame) {
 		latchActiveExecutionImage(domain, image);
 		if (caller.executionImage != image) caller.decodedPage = nullptr;
 		caller.executionImage = image;
-		caller.writeControl(FrameField::Pc, returnPc);
+		m_pc = returnPc;
 		caller.compilationEntry = true;
 	}
 	if (returnFromNmi) {
@@ -997,11 +1000,11 @@ void CPU::executeSupervisorCall(CallFrame& frame, int source, int width) {
 	const u32 extent = source + std::max(1, width);
 	if (extent > frame.registers.size()) { faultRegisterExtent(frame, extent); return; }
 	m_cop0Words[COP0_SVC_OPERANDS] = static_cast<u32>(source) | (static_cast<u32>(width) << 16);
-	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_SYSCALL, frame.readControl(FrameField::Pc));
+	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_SYSCALL, m_pc);
 }
 
 void CPU::faultRegisterExtent(CallFrame& frame, u32 count) {
-	frame.writeControl(FrameField::Pc, m_currentInstructionPc);
+	m_pc = m_currentInstructionPc;
 	m_cop0Words[COP0_BAD_ADDRESS] = frame.stackBase() + count;
 	m_cop0Words[COP0_WINDOW_REQUEST] = 0x80000000u;
 	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, m_currentInstructionPc);
@@ -1010,7 +1013,7 @@ void CPU::faultRegisterExtent(CallFrame& frame, u32 count) {
 void CPU::requestRegisterWindow(u32 valueEnd, u32 frameEnd) {
 	m_cop0Words[COP0_BAD_ADDRESS] = valueEnd;
 	m_cop0Words[COP0_WINDOW_REQUEST] = frameEnd;
-	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, m_activeThread->currentFrame->readControl(FrameField::Pc));
+	enterException(*m_systemImage, m_cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, m_pc);
 }
 
 CallFrame* CPU::enterException(
@@ -1073,6 +1076,7 @@ CallFrame* CPU::enterDirectFrame(u32 flags, std::optional<u32> epcWord) {
 	const u32 address = record.address;
 	auto* frame = m_activeThread->acquireFrame();
 	frame->executionImage = image;
+	m_pc = record.codeAddress;
 	frame->initializeControl({
 		address, record.codeAddress, epcWord.value_or(record.codeAddress), frameBankWord(domain) | flags,
 		base, static_cast<int>(width),
@@ -1089,7 +1093,7 @@ void CPU::clearHaltAfterAcceptedInterrupt() {
 }
 
 void CPU::blockMappedWrite(CallFrame& frame, uint32_t address) {
-	frame.writeControl(FrameField::Pc, m_currentInstructionPc);
+	m_pc = m_currentInstructionPc;
 	m_runSignals = (m_runSignals & ~RunYield) | RunMemoryBlocked;
 	m_memoryWriteBlockedAddress = address;
 }
@@ -1139,14 +1143,14 @@ RunResult CPU::runLoop(
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			scalarFrame->writeControl(FrameField::Pc, nextPc); \
+			m_pc = nextPc; \
 			scalarFrame = nullptr; \
 		} \
 	} \
 } while (0)
 #define RESUME_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
-		nextPc = frame->readControl(FrameField::Pc); \
+		nextPc = m_pc; \
 		scalarFrame = frame; \
 	} \
 } while (0)
@@ -1199,7 +1203,7 @@ RunResult CPU::runLoop(
 						&& hookBinding.hook(
 							hookBinding.context,
 							m_activeExecutionDomainId,
-							interruptedFrame->readControl(FrameField::Pc)
+							m_pc
 						)) {
 						return RunResult::ExecutionStopped;
 					}
@@ -1229,7 +1233,7 @@ RunResult CPU::runLoop(
 			goto dispatch_fetch;
 
 dispatch_fetch:
-			pc = frame->readControl(FrameField::Pc);
+			pc = m_pc;
 			image = instructionImageForFrame(*frame, pc);
 			if constexpr (Instrumented) {
 				const auto domain = image ? image->executionDomainId : m_activeExecutionDomainId;
@@ -1292,7 +1296,7 @@ dispatch_admit_word:
 			}
 			m_currentInstructionPc = pc;
 			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
-			if constexpr (Instrumented) frame->writeControl(FrameField::Pc, nextPc);
+			if constexpr (Instrumented) m_pc = nextPc;
 			else scalarFrame = frame;
 			lastPc = nextPc - INSTRUCTION_BYTES;
 			uint8_t dispatchOp;
@@ -1310,7 +1314,7 @@ dispatch_admit_word:
 #define CYCLES_ADD(n) do { instructionBudgetRemaining -= (n); } while (0)
 #define SET_REGISTER_FAST(index, valueExpr) frame->registers.set(static_cast<size_t>(index), (valueExpr))
 #define SET_NEXT_PC(target) do { \
-	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, target); \
+	if constexpr (Instrumented) m_pc = target; \
 	else nextPc = (target); \
 } while (0)
 // A decoded skip changes the local PC, just like a taken JMP. Only an
@@ -1636,7 +1640,7 @@ dispatch_rebind_frame:
 				if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				pc = frame->readControl(FrameField::Pc);
+				pc = m_pc;
 				image = instructionImageForFrame(*frame, pc);
 				// A function record can supply a raw unaligned code address. Leave
 				// its address exception to the ordinary instruction-fetch boundary.

@@ -20,7 +20,7 @@ void NativeBlockRunState::publishRegisterBase() const noexcept {
 
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	state.publishRegisterBase();
-	state.frame->writeAdmittedControl(FrameField::Pc, pc);
+	cpu->m_pc = pc;
 }
 
 NativeCpuRunState::NativeCpuRunState(CPU& owner, int depth)

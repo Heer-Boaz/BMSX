@@ -60,7 +60,7 @@ test('register basis changes neither the enclosing frame nor its backing, includ
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_NMI);
 		assert.equal(cpu.activeThread.currentFrame!.registerBase, 0);
 		step(OpCode.RFE);
-		assert.equal(cpu.readFramePc(0), initial + 3 * INSTRUCTION_BYTES);
+		assert.equal(cpu.pc, initial + 3 * INSTRUCTION_BYTES);
 
 		assert.equal(raw(FrameField.RegisterBase), 5);
 		for (let replay = 0; replay < 2; ++replay) {
@@ -94,7 +94,7 @@ test('scalar register writes stay physical through both basis changes in one gra
 	const cycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.K0] + 3 * BASE_CYCLES[OpCode.MOV];
 	assert.equal(scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
-	assert.equal(cpu.readFramePc(0), initial + 7 * INSTRUCTION_BYTES);
+	assert.equal(cpu.pc, initial + 7 * INSTRUCTION_BYTES);
 	assert.equal(raw(FrameField.RegisterBase), 0);
 
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(5));
@@ -141,7 +141,7 @@ test('scalar JAL and JREG preserve prefixed links, aliased targets and the preci
 		assert.equal(budget - cpu.instructionBudgetRemaining, cycles);
 	};
 	run(1, BASE_CYCLES[OpCode.JAL]);
-	assert.equal(raw(FrameField.Pc), at(4));
+	assert.equal(cpu.pc, at(4));
 	assert.equal(cpu.readThreadRegister(context, 0, 2), valueInteger(at(2)));
 	const insideCall = BASE_CYCLES[OpCode.JAL];
 	scheduler.advanceTo(insideCall);
@@ -149,7 +149,7 @@ test('scalar JAL and JREG preserve prefixed links, aliased targets and the preci
 	history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1 });
 	history.captureCheckpoint();
 	run(1, BASE_CYCLES[OpCode.JREG]);
-	assert.equal(raw(FrameField.Pc), at(7));
+	assert.equal(cpu.pc, at(7));
 	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(6)));
 	scheduler.advanceTo(insideCall + BASE_CYCLES[OpCode.JREG]);
 	history.recordInputBoundary(false);
@@ -157,19 +157,18 @@ test('scalar JAL and JREG preserve prefixed links, aliased targets and the preci
 	history.beginSeek(insideCall);
 	assert.equal(scheduler.currentNowCycles(), insideCall);
 	assert.equal(cpu.getFrameDepth(), 1, 'rewind does not synthesize a nested activation');
-	assert.equal(raw(FrameField.Pc), at(4));
+	assert.equal(cpu.pc, at(4));
 	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(7)));
 	assert.equal(cpu.readThreadRegister(context, 0, 2), valueInteger(at(2)));
 	history.stop();
 	run(1, BASE_CYCLES[OpCode.JREG]);
-	assert.equal(raw(FrameField.Pc), at(7));
+	assert.equal(cpu.pc, at(7));
 	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(6)));
 	const preceding = BASE_CYCLES[OpCode.JREG] + BASE_CYCLES[OpCode.KSMI];
 	run(preceding + 1, preceding + BASE_CYCLES[OpCode.JREG]);
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD);
 	assert.equal(cpu.readBadAddressWord(), invalid);
 	assert.equal(cpu.readEpcWord(), at(10));
-	assert.equal(raw(FrameField.Pc), at(10));
 
 	assert.equal(cpu.readThreadRegister(context, 0, 1), valueInteger(invalid));
 	assert.equal(cpu.readThreadRegister(context, 0, 5), valueInteger(17));
@@ -196,7 +195,7 @@ test('an out-of-bank jump publishes the local frontier before the fetch-fault ha
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR);
 	assert.equal(cpu.readEpcWord(), SYSTEM_ROM_SIZE);
 
-	assert.equal(cpu.activeThread.currentFrame!.pc, image.functions[1].codeAddress + INSTRUCTION_BYTES);
+	assert.equal(cpu.pc, image.functions[1].codeAddress + INSTRUCTION_BYTES);
 	assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(1));
 });
 
@@ -232,7 +231,7 @@ test('RFE selects the bank written to EDOMAIN before restoring the NMI latches',
 		assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(-1));
 		for (let i = 0; i < 3; ++i) scheduler.runCpuSlice(0, 1);
 		assert.equal(cpu.activeCartridgeSlot(), 1);
-		assert.equal(cpu.readFramePc(0), image.functions[0].codeAddress);
+		assert.equal(cpu.pc, image.functions[0].codeAddress);
 		assert.equal(cpu.readExceptionDomainWord(), 0);
 	}
 });

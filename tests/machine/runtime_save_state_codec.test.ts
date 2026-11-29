@@ -533,6 +533,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			activeThreadAddress: 0x08300040,
 
 			lastExecutionDomainId: 0,
+			pc: 0x12345678,
 			lastPc: 0,
 			haltedUntilIrqFrameDepth: -1,
 			haltedUntilIrqThreadAddress: 0,

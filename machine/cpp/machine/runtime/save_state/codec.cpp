@@ -1148,6 +1148,7 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.boolean(state.hardHalted);
+	writer.u32(state.pc);
 	writer.u32(state.lastPc);
 	writer.u32(state.haltedUntilIrqThreadAddress);
 	writer.i32(state.haltedUntilIrqFrameDepth);
@@ -1187,6 +1188,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.lastExecutionDomainId = reader.i32();
 	state.executionResidencyMask = reader.u32();
 	state.hardHalted = reader.boolean();
+	state.pc = reader.u32();
 	state.lastPc = reader.u32();
 	state.haltedUntilIrqThreadAddress = reader.u32();
 	state.haltedUntilIrqFrameDepth = reader.i32();

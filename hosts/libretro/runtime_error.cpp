@@ -96,7 +96,7 @@ void reportLibretroRuntimeError(
 		}
 		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
 		const bool parked = frameIndex + 1 < frameDepth;
-		const u32 pc = parked ? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.readFramePc(frameIndex);
+		const u32 pc = parked ? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.pc();
 		const auto index = functionAddress == 0u ? blua32FunctionIndexAtPc(image, pc)
 			: std::optional<size_t>{blua32FunctionIndexAtAddress(image, functionAddress)};
 		if (!index) continue;
@@ -161,7 +161,7 @@ void reportLibretroRuntimeError(
 		const Blua32ImageLayout& frameImage = frameToolingImage.layout;
 		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
 		const bool parked = frameIndex + 1 < frameDepth;
-		u32 pc = parked ? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.readFramePc(frameIndex);
+		u32 pc = parked ? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.pc();
 		const auto index = functionAddress == 0u ? blua32FunctionIndexAtPc(frameImage, pc)
 			: std::optional<size_t>{blua32FunctionIndexAtAddress(frameImage, functionAddress)};
 		if (!parked && index && executionDomainId == frameDomainId) {

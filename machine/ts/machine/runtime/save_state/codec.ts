@@ -1116,6 +1116,7 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.bool(state.hardHalted);
+	writer.u32(state.pc);
 	writer.u32(state.lastPc);
 	writer.u32(state.haltedUntilIrqThreadAddress);
 	writer.i32(state.haltedUntilIrqFrameDepth);
@@ -1155,6 +1156,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
 		hardHalted: reader.bool(),
+		pc: reader.u32(),
 		lastPc: reader.u32(),
 		haltedUntilIrqThreadAddress: reader.u32(),
 		haltedUntilIrqFrameDepth: reader.i32(),

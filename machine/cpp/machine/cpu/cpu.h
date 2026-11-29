@@ -97,6 +97,7 @@ struct CpuRuntimeState {
 	u32 rootThreadAddress = 0;
 	u32 activeThreadAddress = 0;
 	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
+	u32 pc = 0;
 	u32 lastPc = 0;
 	int haltedUntilIrqFrameDepth = -1;
 	u32 haltedUntilIrqThreadAddress = 0;
@@ -229,6 +230,7 @@ public:
 
 	// Current runUntilDepth grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
+	u32 pc() const { return m_pc; }
 	u32 lastPc = 0;
 
 private:
@@ -392,6 +394,7 @@ private:
 	int remainingDeviceCycles() const;
 	CpuRunKind m_runKind = CpuRunKind::Idle;
 	const DeviceScheduler* m_deviceClock = nullptr;
+	u32 m_pc = 0;
 	u32 m_currentInstructionPc = 0;
 	ExecutionDomainId m_lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	std::array<u32, COP0_STRING_INDEX_TABLE + 1u> m_cop0Words{};

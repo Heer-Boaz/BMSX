@@ -179,10 +179,9 @@ end
 
 local yield<const> = function(interrupted, frame_address) -- TS:4643–4661,4669–4674 C++:1383–1400,1405–1410
 	local source<const>: *stopped_thread = interrupted
-	local frame<const>: *stopped_frame = frame_address
 	local resumer<const> = source.resumer
 	if resumer == 0 or not yieldable(interrupted) then
-		return frame.pc, interrupted, nil
+		return cop0.epc, interrupted, nil
 	end
 	local first<const>, count<const> = incoming(interrupted, frame_address)
 	local pc<const>, destination<const>, reason<const> = return_to_resumer(interrupted, resumer, first, count, false)
