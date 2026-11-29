@@ -154,6 +154,7 @@ export type CpuRuntimeState = {
 	pc: number;
 	lastPc: number;
 	haltedUntilIrq: boolean;
+	exceptionActive: boolean;
 	interruptEventPending: boolean;
 	memoryWriteBlocked: boolean;
 	memoryWriteBlockedAddress: number;
@@ -220,6 +221,7 @@ export class CPU implements MappedPageInvalidator {
 
 	public readonly stringPool: StringPool;
 	private haltedUntilIrq = false;
+	private exceptionActive = false;
 	private interruptEventPending = false;
 	private memoryWriteBlocked = false;
 	private memoryWriteBlockedAddress = 0;
@@ -348,6 +350,7 @@ export class CPU implements MappedPageInvalidator {
 		const systemBoot = this.executionAddressSpace.resolveSystemDomain();
 		const systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
+		this.exceptionActive = false;
 		this.haltedUntilIrq = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
@@ -1218,6 +1221,7 @@ export class CPU implements MappedPageInvalidator {
 		this.latchActiveExecutionImage(image.executionDomainId, image);
 		const cartridgeEntry = image.executionDomainId >= 0;
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
+		this.exceptionActive = false;
 		this.haltedUntilIrq = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
@@ -1348,7 +1352,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public peekPendingInterrupt(): AcceptedInterruptKind {
-		if (this.fixedInterruptActive()) return AcceptedInterruptKind.None;
+		if (this.exceptionActive) return AcceptedInterruptKind.None;
 		if (this.nonMaskableInterruptPending) {
 			return AcceptedInterruptKind.NonMaskable;
 		}
@@ -1359,7 +1363,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public enterPendingInterrupt(): boolean {
-		if (this.fixedInterruptActive() || this.pendingMemory.kind !== PendingMemoryKind.None) return false;
+		if (this.exceptionActive || this.pendingMemory.kind !== PendingMemoryKind.None) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
 			const hadHaltLatch = this.haltedUntilIrq;
@@ -1436,10 +1440,11 @@ export class CPU implements MappedPageInvalidator {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			return;
 		}
-		if (!frame.isExceptionFrame) {
+		if (!this.exceptionActive) {
 			this.hardHalt();
 			return;
 		}
+		this.exceptionActive = false;
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
 		frame.thread.leaveFrame();
@@ -1471,12 +1476,12 @@ export class CPU implements MappedPageInvalidator {
 		causeWord: number,
 		epcWord: number,
 	): CallFrame | null {
-		this.latchExceptionEntry(causeWord, epcWord);
-		if (this.fixedInterruptActive()) {
-			// A second synchronous fault cannot enter another detached context.
+		if (this.exceptionActive) {
+			// A second synchronous fault cannot overwrite the interrupted PC or domain.
 			this.hardHalt();
 			return null;
 		}
+		this.latchExceptionEntry(causeWord, epcWord);
 		if (vectorImage === this.systemImage && !this.resetBankSelected()) this.detachExceptionContext(0);
 		return this.placeExceptionVector(vectorImage, functionAddress, causeWord === CPU_CAUSE_NMI, epcWord);
 	}
@@ -1488,6 +1493,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private latchExceptionEntry(causeWord: number, epcWord: number): void {
+		this.exceptionActive = true;
 		this.cop0Words[COP0_EDOMAIN] = this.activeExecutionDomainId >>> 0;
 		this.cop0Words[COP0_EPC] = epcWord >>> 0;
 		this.cop0Words[COP0_CAUSE] = causeWord >>> 0;
@@ -1564,7 +1570,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private runUntilDepthNormal(targetDepth: number, instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
-		const thread = this.activeThread, canInterrupt = !this.fixedInterruptActive();
+		const thread = this.activeThread;
 		let scalarFrame: CallFrame | null = null, nextPc = 0;
 		try {
 			while (thread.frameDepth > targetDepth) {
@@ -1589,7 +1595,7 @@ export class CPU implements MappedPageInvalidator {
 						const frame = scalarFrame ?? thread.currentFrame!;
 						const activation = frame.executionImage;
 						if (activation !== null && this.activeExecutionImage !== activation) this.latchActiveExecutionImage(activation.executionDomainId, activation);
-						if (canInterrupt && (this.nonMaskableInterruptPending || this.canAcceptMaskableInterruptLine())) {
+						if (!this.exceptionActive && (this.nonMaskableInterruptPending || this.canAcceptMaskableInterruptLine())) {
 								if (scalarFrame !== null) { this.publishScalarFrontier(nextPc); scalarFrame = null; }
 							this.enterPendingInterrupt();
 							if (thread !== this.activeThread) {
@@ -1677,7 +1683,6 @@ export class CPU implements MappedPageInvalidator {
 	private runUntilDepthInstrumented(targetDepth: number, instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
 		const thread = this.activeThread;
-		const canInterrupt = !this.fixedInterruptActive();
 		const executionHook = this.executionHook!;
 		const executionDomainMask = this.executionHookDomainMask;
 		const preMaskableInterruptExecutionDomainMask =
@@ -1703,11 +1708,11 @@ export class CPU implements MappedPageInvalidator {
 					const frame = thread.currentFrame!;
 					const activation = frame.executionImage;
 					if (activation !== null && this.activeExecutionImage !== activation) this.latchActiveExecutionImage(activation.executionDomainId, activation);
-					if (canInterrupt && this.nonMaskableInterruptPending) {
+					if (!this.exceptionActive && this.nonMaskableInterruptPending) {
 						this.enterPendingInterrupt();
 						continue;
 					}
-					if (canInterrupt && this.canAcceptMaskableInterruptLine()) {
+					if (!this.exceptionActive && this.canAcceptMaskableInterruptLine()) {
 						const interruptedFrame = thread.currentFrame!;
 						const domain = this.instructionImageForFrame(interruptedFrame, this.pc).executionDomainId;
 						if ((preMaskableInterruptExecutionDomainMask & executionDomainBit(domain)) !== 0
@@ -2607,6 +2612,7 @@ export class CPU implements MappedPageInvalidator {
 			pc: this.pc,
 			lastPc: this.lastPc,
 			haltedUntilIrq: this.haltedUntilIrq,
+			exceptionActive: this.exceptionActive,
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: this.memoryWriteBlocked,
 			memoryWriteBlockedAddress: this.memoryWriteBlockedAddress,
@@ -2676,6 +2682,7 @@ export class CPU implements MappedPageInvalidator {
 		this.pc = state.pc;
 		this.lastPc = state.lastPc;
 		this.haltedUntilIrq = state.haltedUntilIrq;
+		this.exceptionActive = state.exceptionActive;
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlocked = state.memoryWriteBlocked;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;

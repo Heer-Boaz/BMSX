@@ -235,3 +235,18 @@ test('RFE selects the bank written to EDOMAIN before restoring the NMI latches',
 		assert.equal(cpu.readExceptionDomainWord(), 0);
 	}
 });
+
+test('reset-bank NMI stays pending until RFE, including after save/restore', () => {
+	const { runtime, cpu, initial, step } = baseProgram(CpuExecutionBackend.Interpreter);
+	cpu.requestNonMaskableInterrupt();
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	cpu.requestNonMaskableInterrupt();
+	const saved = captureRuntimeSaveState(runtime);
+	applyRuntimeSaveState(runtime, saved);
+	assert.equal(cpu.enterPendingInterrupt(), false);
+	assert.equal(cpu.readEpcWord(), initial);
+	step(OpCode.RFE);
+	assert.equal(cpu.pc, initial);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.readEpcWord(), initial);
+});

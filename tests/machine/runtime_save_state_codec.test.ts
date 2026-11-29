@@ -536,6 +536,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			pc: 0x12345678,
 			lastPc: 0,
 			haltedUntilIrq: false,
+			exceptionActive: false,
 			interruptEventPending: false,
 			memoryWriteBlocked: false,
 			memoryWriteBlockedAddress: 0,

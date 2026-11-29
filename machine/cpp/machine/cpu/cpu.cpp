@@ -110,6 +110,7 @@ void CPU::reset() {
 	const u32 systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 	const u32 systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	for (auto& view : m_transferViews) view.select(0u);
+	m_exceptionActive = false;
 	m_haltedUntilIrq = false;
 	m_interruptEventPending = false;
 	m_runSignals = 0u;
@@ -726,6 +727,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
 		? CPU_STATUS_CART_ENTRY
 		: CPU_STATUS_SYSTEM_ENTRY;
+	m_exceptionActive = false;
 	m_haltedUntilIrq = false;
 	m_interruptEventPending = false;
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield);
@@ -756,6 +758,7 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.pc = m_pc;
 	state.lastPc = lastPc;
 	state.haltedUntilIrq = m_haltedUntilIrq;
+	state.exceptionActive = m_exceptionActive;
 	state.interruptEventPending = m_interruptEventPending;
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
@@ -813,6 +816,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_pc = state.pc;
 	lastPc = state.lastPc;
 	m_haltedUntilIrq = state.haltedUntilIrq;
+	m_exceptionActive = state.exceptionActive;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
@@ -878,7 +882,7 @@ bool CPU::hasFramesAbove(u32 context, int depth) const {
 }
 
 AcceptedInterruptKind CPU::peekPendingInterrupt() const {
-	if (fixedInterruptActive()) return AcceptedInterruptKind::None;
+	if (m_exceptionActive) return AcceptedInterruptKind::None;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		return AcceptedInterruptKind::NonMaskable;
 	}
@@ -889,7 +893,7 @@ AcceptedInterruptKind CPU::peekPendingInterrupt() const {
 }
 
 bool CPU::enterPendingInterrupt() {
-	if (fixedInterruptActive()) return false;
+	if (m_exceptionActive) return false;
 	if (m_pendingMemory.kind != PendingMemoryKind::None) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
@@ -961,10 +965,11 @@ void CPU::returnFromException(CallFrame& frame) {
 		enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		return;
 	}
-	if (!frame.hasControlFlag(FRAME_EXCEPTION)) {
+	if (!m_exceptionActive) {
 		hardHalt();
 		return;
 	}
+	m_exceptionActive = false;
 	const bool returnFromNmi = m_activeThread->currentFrame->hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
 	m_activeThread->leaveFrame();
@@ -1016,12 +1021,12 @@ CallFrame* CPU::enterException(
 	u32 causeWord,
 	u32 epcWord
 ) {
-	latchExceptionEntry(causeWord, epcWord);
-	if (fixedInterruptActive()) {
-		// A second synchronous fault cannot enter another detached context.
+	if (m_exceptionActive) {
+		// A second synchronous fault cannot overwrite the interrupted PC or domain.
 		hardHalt();
 		return nullptr;
 	}
+	latchExceptionEntry(causeWord, epcWord);
 	if (&vectorImage == m_systemImage && !resetBankSelected()) detachExceptionContext(0u);
 	return placeExceptionVector(vectorImage, functionAddress, causeWord == CPU_CAUSE_NMI, epcWord);
 }
@@ -1033,6 +1038,7 @@ void CPU::detachExceptionContext(u32 state) {
 }
 
 void CPU::latchExceptionEntry(u32 causeWord, u32 epcWord) {
+	m_exceptionActive = true;
 	m_cop0Words[COP0_EDOMAIN] = static_cast<u32>(m_activeExecutionDomainId);
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
@@ -1114,7 +1120,6 @@ RunResult CPU::runLoop(
 ) {
 	instructionBudgetRemaining = instructionBudget;
 	Thread& thread = *m_activeThread;
-	const bool canInterrupt = &thread != &m_irqView;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
@@ -1181,11 +1186,11 @@ RunResult CPU::runLoop(
 			if (image && image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 
 			if constexpr (Instrumented) {
-				if (canInterrupt && (m_runSignals & RunNonMaskableInterrupt) != 0u) {
+				if (!m_exceptionActive && (m_runSignals & RunNonMaskableInterrupt) != 0u) {
 					enterPendingInterrupt();
 					continue;
 				}
-				if (canInterrupt && canAcceptMaskableInterruptLine()) {
+				if (!m_exceptionActive && canAcceptMaskableInterruptLine()) {
 					CallFrame* interruptedFrame = thread.currentFrame;
 					if ((hookBinding.preMaskableInterruptDomainMask
 						& executionDomainBit(m_activeExecutionDomainId)) != 0u
@@ -1204,7 +1209,7 @@ RunResult CPU::runLoop(
 					continue;
 				}
 			} else {
-				if (canInterrupt && ((m_runSignals & RunNonMaskableInterrupt) != 0u || canAcceptMaskableInterruptLine())) {
+				if (!m_exceptionActive && ((m_runSignals & RunNonMaskableInterrupt) != 0u || canAcceptMaskableInterruptLine())) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 					// The next instruction belongs to the interrupt handler; retry admission
 					// for the suspended instruction after RFE instead.

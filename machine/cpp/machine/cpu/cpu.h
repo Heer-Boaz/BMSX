@@ -100,6 +100,7 @@ struct CpuRuntimeState {
 	u32 pc = 0;
 	u32 lastPc = 0;
 	bool haltedUntilIrq = false;
+	bool exceptionActive = false;
 	bool interruptEventPending = false;
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
@@ -375,6 +376,7 @@ private:
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
 	bool m_haltedUntilIrq = false;
+	bool m_exceptionActive = false;
 	bool m_interruptEventPending = false;
 	bool m_systemResetInput = false; // Board latch, serialized by SystemController.
 	// One set of live CPU stop signals for the interpreter and native grants.
