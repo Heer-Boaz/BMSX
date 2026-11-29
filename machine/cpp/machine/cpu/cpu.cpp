@@ -1864,6 +1864,7 @@ dispatch_instruction:
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {
+						canReuseFrame = false;
 						PUBLISH_SCALAR_FRONTIER();
 						if (!decodeInstruction(
 							FRAME,
@@ -1893,8 +1894,7 @@ dispatch_instruction:
 						decoded->a,
 						valueInteger(xorResult)
 					);
-					PUBLISH_SCALAR_FRONTIER();
-					DISPATCH_CONTINUE();
+					DISPATCH_NEXT();
 				}
 				DISPATCH_INTERNAL(FusedAddShl) {
 					if (thread.stackRequiresScalar()) {
@@ -1920,6 +1920,7 @@ dispatch_instruction:
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {
+						canReuseFrame = false;
 						PUBLISH_SCALAR_FRONTIER();
 						if (!decodeInstruction(
 							FRAME,
@@ -1947,8 +1948,7 @@ dispatch_instruction:
 						decoded->a,
 						valueInteger(shifted)
 					);
-					PUBLISH_SCALAR_FRONTIER();
-					DISPATCH_CONTINUE();
+					DISPATCH_NEXT();
 				}
 #include "machine/cpu/cpu_dispatch.inl"
 #undef DISPATCH_INTERNAL

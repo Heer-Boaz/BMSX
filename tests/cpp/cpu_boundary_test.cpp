@@ -1734,6 +1734,35 @@ void haltYieldPrecedence() {
 	}
 }
 
+void residentFusionGrantBoundaries() {
+	for (const auto head : {OpCode::ADD, OpCode::SHL, OpCode::SHR}) for (int grant = 1; grant <= 6; ++grant) {
+		CpuMachine machine(returnImage());
+		auto& cpu = machine.cpu;
+		auto& frame = *cpu.activeThread()->frameAtDepth(0);
+		const u32 pc = DYNAMIC_RAM_BASE;
+		DecodedInstructionPage page(MappedPageBinding{pc, true, nullptr, {}});
+		page.refreshState.fill(0);
+		frame.decodedPage = &page;
+		frame.writeControl(FrameField::Pc, pc);
+		frame.registers.set(0, valueInteger(2));
+		const auto tail = head == OpCode::ADD ? OpCode::SHL : OpCode::BXOR;
+		for (const auto [index, op] : {std::pair{0, head}, {1, tail}, {2, OpCode::K1}}) {
+			auto& word = page.words[index];
+			word.width = 1;
+			word.op = word.dispatchOp = static_cast<u8>(op);
+			word.baseCycles = BASE_CYCLES[word.op];
+		}
+		page.words[0].dispatchOp = decodedDispatchOp(page.words[0].op, page.words[1].op);
+		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "resident pair yields at its grant");
+		const int issued = (grant + 1) / 2;
+		const int result = issued == 3 ? 1 : issued == 2 ? (head == OpCode::ADD ? 64 : 0)
+			: head == OpCode::ADD ? 4 : head == OpCode::SHL ? 8 : 0;
+		require(frame.registers.get(0) == valueInteger(result) && cpu.instructionBudgetRemaining == grant - 2 * issued
+			&& frame.readControl(FrameField::Pc) == pc + issued * INSTRUCTION_BYTES,
+			"head, fused tail and following instruction retain distinct guest grant frontiers");
+	}
+}
+
 void cachedPcWrapping() {
 	for (const bool instrumented : {false, true}) {
 		for (const u8 width : {1, 2}) {
@@ -1834,6 +1863,12 @@ void bootAddressWrap() {
 
 int main(int argc, char** argv) {
 	try {
+		residentFusionGrantBoundaries();
+		if (argc == 2 && std::string_view(argv[1]) == "resident-fusion") {
+			sourceAndFusionDependenciesRemainSeparate();
+			cachedPcWrapping();
+			return 0;
+		}
 		for (const auto op : {OpCode::JREG, OpCode::SETT, OpCode::SETFIELD, OpCode::SETI,
 			OpCode::GETT, OpCode::GETFIELD, OpCode::GETI, OpCode::SELF, OpCode::ITERN, OpCode::LEN})
 			reservedEncodingTrapsBeforeEffects(op);
