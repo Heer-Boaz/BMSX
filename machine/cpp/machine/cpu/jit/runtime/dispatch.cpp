@@ -198,7 +198,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		auto& thread = *cpu.m_activeThread;
 		const auto depth = static_cast<int>(thread.frameDepth());
 		if (depth <= run->targetDepth
-			|| cpu.retargetsHaltedFrame(thread, depth)
+			|| cpu.isHaltedUntilIrq()
 			|| thread.stackRequiresScalar()) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;

@@ -1067,7 +1067,6 @@ void GcHeap::markRootThreads() {
 	markThread(m_cpu.m_rootView.address);
 	if (m_cpu.m_activeThread) markThread(m_cpu.m_activeThread->address);
 	markThread(m_cpu.m_completionThreadAddress);
-	markThread(m_cpu.m_haltedUntilIrqThreadAddress);
 }
 
 void GcHeap::retireThreadView(u32 address) {

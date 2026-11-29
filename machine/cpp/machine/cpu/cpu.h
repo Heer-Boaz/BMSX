@@ -99,8 +99,7 @@ struct CpuRuntimeState {
 	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 pc = 0;
 	u32 lastPc = 0;
-	int haltedUntilIrqFrameDepth = -1;
-	u32 haltedUntilIrqThreadAddress = 0;
+	bool haltedUntilIrq = false;
 	bool interruptEventPending = false;
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
@@ -184,8 +183,7 @@ public:
 	void haltUntilIrq();
 	void clearHaltUntilIrq();
 	bool isHaltedUntilIrq() const {
-		return m_haltedUntilIrqThreadAddress == m_activeThread->address
-			&& m_haltedUntilIrqFrameDepth == static_cast<int>(m_activeThread->frameDepth());
+		return m_haltedUntilIrq;
 	}
 	bool isMemoryWriteBlocked() const { return (m_runSignals & RunMemoryBlocked) != 0u; }
 	uint32_t stalledMemoryWriteAddress() const { return m_memoryWriteBlockedAddress; }
@@ -278,9 +276,6 @@ private:
 	);
 	void executeFunctionAddress(u32 functionAddress);
 	void executeControlWrite(CallFrame& frame, int source, int field);
-	bool retargetsHaltedFrame(const Thread& thread, int depth) const {
-		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
-	}
 	void enterResidentFrame(CallFrame&);
 	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
 	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);
@@ -343,7 +338,6 @@ private:
 	bool m_nativeCompilationProfiling = false;
 	NativeCompilationProfile m_nativeCompilationProfile;
 #endif
-	void clearHaltAfterAcceptedInterrupt();
 	void executeSupervisorCall(CallFrame& frame, int source, int width);
 	CallFrame* enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord);
 	void returnFromException(CallFrame& frame);
@@ -380,8 +374,7 @@ private:
 	Blua32ExecutionImage* m_activeExecutionImage = nullptr;
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
-	int m_haltedUntilIrqFrameDepth = -1;
-	u32 m_haltedUntilIrqThreadAddress = 0u;
+	bool m_haltedUntilIrq = false;
 	bool m_interruptEventPending = false;
 	bool m_systemResetInput = false; // Board latch, serialized by SystemController.
 	// One set of live CPU stop signals for the interpreter and native grants.

@@ -254,7 +254,7 @@ void parity(Machine& generated, Machine& scalar) {
 		&& a.executionCartridgeSlot == b.executionCartridgeSlot
 		&& a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord
 		&& a.lastExecutionDomainId == b.lastExecutionDomainId && a.lastPc == b.lastPc
-		&& a.haltedUntilIrqFrameDepth == b.haltedUntilIrqFrameDepth && a.hardHalted == b.hardHalted,
+		&& a.haltedUntilIrq == b.haltedUntilIrq && a.hardHalted == b.hardHalted,
 		"cross-image execution retains complete value graphs and execution/exception snapshots");
 	require(generated.cpu.getFrameDepth() == scalar.cpu.getFrameDepth()
 		&& generated.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()

@@ -73,5 +73,4 @@ export function markLiteralRootBatch(cpu: CPU, heap: GcHeap, bank: GcRootBank, f
 
 export function markRootThreads(cpu: CPU, heap: GcHeap): void {
 	heap.markThread(cpu.rootThread.address); heap.markThread(cpu.activeThread.address); heap.markThread(cpu['completionThread']);
-	heap.markThread(cpu['haltedUntilIrqThread']);
 }

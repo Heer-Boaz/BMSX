@@ -61,7 +61,6 @@ export function visitRuntimeExecutionRecords(cpu: CPU, visitClosure: (closure: n
 	}
 	addRecord(ValueTag.Table, cpu.stringIndexTableAddress);
 	objects.push(cpu.rootThread.address, cpu.activeThread.address);
-	if (cpu.haltedUntilIrqThreadAddress !== 0) objects.push(cpu.haltedUntilIrqThreadAddress);
 
 	while (objects.length !== 0 || upvalues.length !== 0) {
 		if (upvalues.length !== 0) {

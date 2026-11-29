@@ -1118,8 +1118,7 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.bool(state.hardHalted);
 	writer.u32(state.pc);
 	writer.u32(state.lastPc);
-	writer.u32(state.haltedUntilIrqThreadAddress);
-	writer.i32(state.haltedUntilIrqFrameDepth);
+	writer.bool(state.haltedUntilIrq);
 	writer.bool(state.interruptEventPending);
 	writer.bool(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
@@ -1159,8 +1158,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		hardHalted: reader.bool(),
 		pc: reader.u32(),
 		lastPc: reader.u32(),
-		haltedUntilIrqThreadAddress: reader.u32(),
-		haltedUntilIrqFrameDepth: reader.i32(),
+		haltedUntilIrq: reader.bool(),
 		interruptEventPending: reader.bool(),
 		memoryWriteBlocked: reader.bool(),
 		memoryWriteBlockedAddress: reader.u32(),

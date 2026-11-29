@@ -153,8 +153,7 @@ export type CpuRuntimeState = {
 	lastExecutionDomainId: ExecutionDomainId;
 	pc: number;
 	lastPc: number;
-	haltedUntilIrqFrameDepth: number;
-	haltedUntilIrqThreadAddress: number;
+	haltedUntilIrq: boolean;
 	interruptEventPending: boolean;
 	memoryWriteBlocked: boolean;
 	memoryWriteBlockedAddress: number;
@@ -220,8 +219,7 @@ export class CPU implements MappedPageInvalidator {
 	public readonly memory: Memory;
 
 	public readonly stringPool: StringPool;
-	private haltedUntilIrqFrameDepth = -1;
-	private haltedUntilIrqThread = 0;
+	private haltedUntilIrq = false;
 	private interruptEventPending = false;
 	private memoryWriteBlocked = false;
 	private memoryWriteBlockedAddress = 0;
@@ -350,8 +348,7 @@ export class CPU implements MappedPageInvalidator {
 		const systemBoot = this.executionAddressSpace.resolveSystemDomain();
 		const systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
-		this.haltedUntilIrqFrameDepth = -1;
-		this.haltedUntilIrqThread = 0;
+		this.haltedUntilIrq = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
@@ -1221,8 +1218,7 @@ export class CPU implements MappedPageInvalidator {
 		this.latchActiveExecutionImage(image.executionDomainId, image);
 		const cartridgeEntry = image.executionDomainId >= 0;
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
-		this.haltedUntilIrqFrameDepth = -1;
-		this.haltedUntilIrqThread = 0;
+		this.haltedUntilIrq = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
@@ -1279,27 +1275,24 @@ export class CPU implements MappedPageInvalidator {
 			this.interruptEventPending = false;
 			return;
 		}
-		this.haltedUntilIrqFrameDepth = this.activeThread.frameDepth;
-		this.haltedUntilIrqThread = this.activeThread.address;
+		this.haltedUntilIrq = true;
 		this.yieldRequested = false;
 	}
 
 	private hardHalt(): void {
 		this.hardHalted = true;
-		this.haltedUntilIrqFrameDepth = -1;
-		this.haltedUntilIrqThread = 0;
+		this.haltedUntilIrq = false;
 		this.yieldRequested = false;
 	}
 
 
 	public clearHaltUntilIrq(): void {
-		this.haltedUntilIrqFrameDepth = -1;
-		this.haltedUntilIrqThread = 0;
+		this.haltedUntilIrq = false;
 		this.yieldRequested = false;
 	}
 
 	public isHaltedUntilIrq(): boolean {
-		return this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === this.activeThread.frameDepth;
+		return this.haltedUntilIrq;
 	}
 
 	public isMemoryWriteBlocked(): boolean {
@@ -1369,12 +1362,12 @@ export class CPU implements MappedPageInvalidator {
 		if (this.fixedInterruptActive() || this.pendingMemory.kind !== PendingMemoryKind.None) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
-			const hadHaltLatch = this.haltedUntilIrqFrameDepth >= 0;
+			const hadHaltLatch = this.haltedUntilIrq;
 			const returnCauseWord = this.cop0Words[COP0_CAUSE];
 			const returnEpcWord = this.cop0Words[COP0_EPC];
 			const returnBadAddressWord = this.cop0Words[COP0_BAD_ADDRESS];
 			const returnExceptionDomainWord = this.cop0Words[COP0_EDOMAIN];
-			this.clearHaltAfterAcceptedInterrupt();
+			this.haltedUntilIrq = false;
 			this.enterException(
 				this.systemImage,
 				this.cop0Words[COP0_SYSTEM_VECTOR],
@@ -1398,8 +1391,8 @@ export class CPU implements MappedPageInvalidator {
 			const vector = irqVector !== 0 ? irqVector : image.irqFunctionAddress;
 			const epc = this.pc;
 			const accepted = enabledFlags | (this.isHaltedUntilIrq() ? CPU_INTERRUPT_STATE_HALT : 0);
-			if (this.haltedUntilIrqFrameDepth < 0) this.interruptEventPending = true;
-			this.clearHaltAfterAcceptedInterrupt();
+			if (!this.haltedUntilIrq) this.interruptEventPending = true;
+			this.haltedUntilIrq = false;
 			this.latchExceptionEntry(CPU_CAUSE_IRQ, epc);
 			if (!this.readFunctionRecordOnBus(image, vector, CPU.executionBusSignalsForDomain(domain))) {
 				this.hardHalt();
@@ -1540,11 +1533,6 @@ export class CPU implements MappedPageInvalidator {
 		return frame;
 	}
 
-	private clearHaltAfterAcceptedInterrupt(): void {
-		this.haltedUntilIrqFrameDepth = -1;
-		this.haltedUntilIrqThread = 0;
-	}
-
 	public getFrameDepth(): number {
 		return this.activeThread.frameDepth;
 	}
@@ -1587,7 +1575,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 					while (scalarFrame !== null || thread.frameDepth > targetDepth) {
 						if (this.hardHalted
-							|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)
+							|| this.haltedUntilIrq
 							|| this.memoryWriteBlocked) {
 							return RunResult.Halted;
 						}
@@ -1837,7 +1825,6 @@ export class CPU implements MappedPageInvalidator {
 		return this.readThreadFrameWord(this.activeThread.address, childFrameIndex, FrameField.CallSite);
 	}
 
-	public get haltedUntilIrqThreadAddress(): number { return this.haltedUntilIrqThread; }
 
 
 	public isExceptionFrame(frameIndex: number): boolean {
@@ -2312,7 +2299,7 @@ export class CPU implements MappedPageInvalidator {
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
 			if (thread.frameDepth <= targetDepth || remaining <= 0 || thread.stackRequiresScalar()
-				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)) return;
+				|| this.haltedUntilIrq) return;
 			frame = thread.currentFrame!;
 			const pc = this.pc;
 			if (this.instructionImageForFrame(frame, pc) !== image) return;
@@ -2619,8 +2606,7 @@ export class CPU implements MappedPageInvalidator {
 			lastExecutionDomainId: this.lastExecutionDomainId,
 			pc: this.pc,
 			lastPc: this.lastPc,
-			haltedUntilIrqFrameDepth: this.haltedUntilIrqFrameDepth,
-			haltedUntilIrqThreadAddress: this.haltedUntilIrqThread,
+			haltedUntilIrq: this.haltedUntilIrq,
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: this.memoryWriteBlocked,
 			memoryWriteBlockedAddress: this.memoryWriteBlockedAddress,
@@ -2689,8 +2675,7 @@ export class CPU implements MappedPageInvalidator {
 		this.lastExecutionDomainId = state.lastExecutionDomainId;
 		this.pc = state.pc;
 		this.lastPc = state.lastPc;
-		this.haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
-		this.haltedUntilIrqThread = state.haltedUntilIrqThreadAddress;
+		this.haltedUntilIrq = state.haltedUntilIrq;
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlocked = state.memoryWriteBlocked;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;

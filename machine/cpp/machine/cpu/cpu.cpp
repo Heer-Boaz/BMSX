@@ -110,8 +110,7 @@ void CPU::reset() {
 	const u32 systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 	const u32 systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	for (auto& view : m_transferViews) view.select(0u);
-	m_haltedUntilIrqFrameDepth = -1;
-	m_haltedUntilIrqThreadAddress = 0u;
+	m_haltedUntilIrq = false;
 	m_interruptEventPending = false;
 	m_runSignals = 0u;
 	m_memoryWriteBlockedAddress = 0u;
@@ -727,8 +726,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
 		? CPU_STATUS_CART_ENTRY
 		: CPU_STATUS_SYSTEM_ENTRY;
-	m_haltedUntilIrqFrameDepth = -1;
-	m_haltedUntilIrqThreadAddress = 0u;
+	m_haltedUntilIrq = false;
 	m_interruptEventPending = false;
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield);
 	m_memoryWriteBlockedAddress = 0u;
@@ -747,7 +745,6 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	CpuRuntimeState state;
 	state.rootThreadAddress = m_rootView.address;
 	state.activeThreadAddress = m_activeThread->address;
-	state.haltedUntilIrqThreadAddress = m_haltedUntilIrqThreadAddress;
 	state.executionCartridgeSlot = m_activeExecutionDomainId;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if (m_executionImagesByDomain[index]) {
@@ -758,7 +755,7 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.lastExecutionDomainId = m_lastExecutionDomainId;
 	state.pc = m_pc;
 	state.lastPc = lastPc;
-	state.haltedUntilIrqFrameDepth = m_haltedUntilIrqFrameDepth;
+	state.haltedUntilIrq = m_haltedUntilIrq;
 	state.interruptEventPending = m_interruptEventPending;
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
@@ -815,8 +812,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_lastExecutionDomainId = state.lastExecutionDomainId;
 	m_pc = state.pc;
 	lastPc = state.lastPc;
-	m_haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
-	m_haltedUntilIrqThreadAddress = state.haltedUntilIrqThreadAddress;
+	m_haltedUntilIrq = state.haltedUntilIrq;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
@@ -850,21 +846,18 @@ void CPU::haltUntilIrq() {
 		m_interruptEventPending = false;
 		return;
 	}
-	m_haltedUntilIrqFrameDepth = static_cast<int>(m_activeThread->frameDepth());
-	m_haltedUntilIrqThreadAddress = m_activeThread->address;
+	m_haltedUntilIrq = true;
 	m_runSignals &= ~RunYield;
 }
 
 void CPU::hardHalt() {
 	m_runSignals = (m_runSignals & ~RunYield) | RunHardHalted;
-	m_haltedUntilIrqFrameDepth = -1;
-	m_haltedUntilIrqThreadAddress = 0u;
+	m_haltedUntilIrq = false;
 }
 
 
 void CPU::clearHaltUntilIrq() {
-	m_haltedUntilIrqFrameDepth = -1;
-	m_haltedUntilIrqThreadAddress = 0u;
+	m_haltedUntilIrq = false;
 	m_runSignals &= ~RunYield;
 }
 
@@ -900,12 +893,12 @@ bool CPU::enterPendingInterrupt() {
 	if (m_pendingMemory.kind != PendingMemoryKind::None) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
-		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
+		const bool hadHaltLatch = m_haltedUntilIrq;
 		const u32 returnCauseWord = m_cop0Words[COP0_CAUSE];
 		const u32 returnEpcWord = m_cop0Words[COP0_EPC];
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 		const u32 returnExceptionDomainWord = m_cop0Words[COP0_EDOMAIN];
-		clearHaltAfterAcceptedInterrupt();
+		m_haltedUntilIrq = false;
 		enterException(
 			*m_systemImage,
 			m_cop0Words[COP0_SYSTEM_VECTOR],
@@ -930,8 +923,8 @@ bool CPU::enterPendingInterrupt() {
 		const u32 vector = irqVector != 0u ? irqVector : image.irqFunctionAddress;
 		const u32 epc = m_pc;
 		const u32 accepted = enabledFlags | (isHaltedUntilIrq() ? CPU_INTERRUPT_STATE_HALT : 0u);
-		if (m_haltedUntilIrqFrameDepth < 0) m_interruptEventPending = true;
-		clearHaltAfterAcceptedInterrupt();
+		if (!m_haltedUntilIrq) m_interruptEventPending = true;
+		m_haltedUntilIrq = false;
 		latchExceptionEntry(CPU_CAUSE_IRQ, epc);
 		if (!readFunctionRecordOnBus(image, vector, executionBusSignalsForDomain(domain))) {
 			hardHalt();
@@ -1088,11 +1081,6 @@ CallFrame* CPU::enterDirectFrame(u32 flags, std::optional<u32> epcWord) {
 	return frame;
 }
 
-void CPU::clearHaltAfterAcceptedInterrupt() {
-	m_haltedUntilIrqFrameDepth = -1;
-	m_haltedUntilIrqThreadAddress = 0u;
-}
-
 void CPU::blockMappedWrite(CallFrame& frame, uint32_t address) {
 	m_pc = m_currentInstructionPc;
 	m_runSignals = (m_runSignals & ~RunYield) | RunMemoryBlocked;
@@ -1112,7 +1100,7 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) const {
 	const int depth = static_cast<int>(thread.frameDepth());
 	if (depth <= targetDepth || (m_runSignals & (RunHardHalted | RunMemoryBlocked)) != 0u
-		|| (m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth))
+		|| m_haltedUntilIrq)
 		return GrantAdmission::Halted;
 	if ((m_runSignals & RunYield) != 0u) return GrantAdmission::RequestedYield;
 	if (remainingCycles <= 0) return GrantAdmission::OutOfCycles;
@@ -1632,9 +1620,6 @@ dispatch_rebind_frame:
 				} else {
 					if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
 				}
-				// A pure frame transition can activate the depth-sensitive HALT latch.
-				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
-					&& m_haltedUntilIrqFrameDepth == static_cast<int>(thread.frameDepth())) return RunResult::Halted;
 				frame = thread.currentFrame;
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
