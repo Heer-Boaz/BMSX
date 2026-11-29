@@ -55,7 +55,7 @@ inline void planWordConstraints(std::span<const NativeInstruction> rows, std::sp
 	for (size_t i = rows.size(); i-- > 0;) {
 		unsigned fixed = std::visit([](const auto& op) { return fixedWordUses(op); }, rows[i].operation);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		if (static_cast<size_t>(rows[i].attempt) != 0) fixed |= 1; // Counter increment uses R0.
+		if (std::holds_alternative<NativeCallSite>(rows[i].operation)) fixed |= 1; // Counter increment uses R0.
 #endif
 		for (unsigned r = 0; r < distance.size(); ++r)
 			distance[r] = fixed & (1u << r) ? 0 : distance[r] + 1;

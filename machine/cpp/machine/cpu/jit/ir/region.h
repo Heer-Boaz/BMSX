@@ -14,10 +14,6 @@ namespace bmsx {
 
 class NativeRegisterUses;
 
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-enum class NativeAttempt : u8 { None, Call, AssignField };
-#endif
-
 // Compile-time description only. Publication materializes runtime sites and
 // prediction storage after the IR has been optimized.
 struct NativeIrExit {
@@ -28,7 +24,6 @@ struct NativeIrExit {
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
-	i32 tableSlotSeed = -1;
 };
 
 // Rows can have distinct semantic and scalar exits. The remaining
@@ -44,9 +39,6 @@ struct NativeInstruction {
 	u32 pc = 0;
 	NativeIrSideExit slow{}, replay{};
 	u8 width = 0, baseCycles = 0;
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	NativeAttempt attempt = NativeAttempt::None;
-#endif
 
 	explicit NativeInstruction(NativeOperation operation)
 		: operation(std::move(operation)), slots(std::visit([](const auto& op) { return op.slots(); }, this->operation)) {}

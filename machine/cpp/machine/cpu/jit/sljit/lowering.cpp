@@ -341,14 +341,8 @@ void NativeLowering::lower(const NativeInstruction& source) {
 
 	m_cache.applyConstraints(m_constraints[m_instruction - 1]);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	// The translator selects the events; here only emit the actual counter.
-	constexpr std::array<sljit_sw, 3> counters{
-		-1, offsetof(DiagnosticNativeOpcodeCounts, call),
-		offsetof(DiagnosticNativeOpcodeCounts, setfield),
-	};
-	sljit_sw offset = counters[static_cast<size_t>(source.attempt)];
-	if (offset >= 0) {
-		offset += offsetof(NativeBlockRunState, diagnosticOpcodes);
+	if (std::holds_alternative<NativeCallSite>(source.operation)) {
+		constexpr sljit_sw offset = offsetof(NativeBlockRunState, diagnosticOpcodes) + offsetof(DiagnosticNativeOpcodeCounts, call);
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(NativeBlockAbi::state), offset);
 		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::state), offset, SLJIT_R0, 0);

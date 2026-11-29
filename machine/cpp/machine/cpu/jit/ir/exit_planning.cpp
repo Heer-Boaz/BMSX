@@ -147,12 +147,6 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 			control->checkPrivilege = !controlGuarded;
 			controlGuarded = true;
 		}
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		switch (static_cast<OpCode>(decoded.op)) {
-		case OpCode::CALL: instruction.attempt = NativeAttempt::Call; break;
-		default: break;
-		}
-#endif
 	}
 	const auto& last = operations.back();
 	const auto& final = last.operation;
