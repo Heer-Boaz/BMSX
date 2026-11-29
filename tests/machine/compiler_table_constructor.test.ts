@@ -99,7 +99,7 @@ function fieldAssignments(image: LinkedCode, code: readonly DecodedInstruction[]
 	assert.ok(code.every(({ op }) => op !== OpCode.SETT && op !== OpCode.SETI && op !== OpCode.SETFIELD));
 	return callsTo(image, code, assignmentPc).map(site => {
 		const { base, end } = tableWindow(code, site);
-		const [receiver, key, value, extra] = code.slice(end - 4, end);
+		const [receiver, key, value, extra] = code.slice(end - 5, end);
 		assert.deepEqual([receiver.a, key.a, value.a, extra.a], [base + 1, base + 2, base + 3, base + 4]);
 		assert.deepEqual([receiver.op, receiver.b], [OpCode.MOV, tableRegister], 'each field updates the constructed receiver');
 		assert.equal(key.op, OpCode.LOADK);
@@ -155,7 +155,14 @@ for (const opt of [0, 2, 3] as const) {
 		const [site] = callsTo(image, record, constructorPc);
 		const window = tableWindow(record, site);
 		assert.deepEqual(tableCapacities(record, window), [0, 2]);
-		const reads = record.filter(instruction => instruction.op === OpCode.GETFIELD);
+		const index = imports.functions.find(entry => entry.path === 'kernel/table_read' && entry.exportPathKey === 'index');
+		assert.ok(index?.codeAddress !== undefined);
+		const reads = callsTo(image, record, index.codeAddress).map(site => {
+			const test = record.slice(site + 1).find(row => row.op === OpCode.JMPIFNOT)!;
+			const result = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, test.pc + (test.sbx + 1) * INSTRUCTION_BYTES);
+			assert.equal(result.op, OpCode.MOV);
+			return result;
+		});
 		const stores = fieldAssignments(image, record, window.base);
 		assert.equal(reads.length, 2);
 		assert.deepEqual(stores.map(store => store.key), ['left', 'right']);
@@ -258,10 +265,9 @@ return kept, t
 	const instructions = body(image);
 	const [site] = callsTo(image, instructions, constructorPc);
 	const window = tableWindow(instructions, site);
-	const [store] = callsTo(image, instructions, assignmentPc);
-	assert.ok(store > site);
-	assert.ok(instructions.every((instruction, i) => instruction.op !== OpCode.CALL
-		|| (i > store && instruction.b === 4 && instruction.c === 1)), 'only the optional metamethod call can remain');
+	assert.equal(callsTo(image, instructions, assignmentPc).length, 0, 'fresh array slot is initialized inline');
+	assert.ok(instructions.slice(site + 1).some(row => row.op === OpCode.STORE_MEM));
+	assert.ok(instructions.every(row => row.op !== OpCode.CALL));
 	assert.ok(window.base > 0, 'the inlined constructor preserves the outer register prefix');
 	assert.deepEqual(tableCapacities(instructions, window), [1, 0]);
 });
