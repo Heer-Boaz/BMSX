@@ -59,7 +59,7 @@ import {
 	relocatedContinuationPc,
 } from '../../toolchain/ts/rompack/blua32_revision';
 import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
-import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { parseLuaChunk } from '../helpers/cpu_test_harness';
 import { compileTestSystemWithHeap, loadHeapServiceTestModules } from '../helpers/heap_service_system';
 import { SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
@@ -206,7 +206,7 @@ function makeCartObject(
 	};
 }
 
-test('BLua32 text relocation links WIDE JAL both ways without changing the active frame', () => {
+test('BLua32 text relocation links WIDE JAL both ways without changing the register window', () => {
 	const link = 70;
 	const linkLow = link & 0x3f, linkHigh = link >>> 6;
 	const returnToLink = { op: OpCode.JREG, a: linkLow, b: 0, c: RegisterJumpMode.Jump, ext: linkHigh << 6 };
@@ -222,7 +222,7 @@ test('BLua32 text relocation links WIDE JAL both ways without changing the activ
 			wide, jal,
 			{ op: OpCode.KSMI, a: 1, b: 0, c: 3 },
 			wide, jal,
-			{ op: OpCode.RET, a: 0, b: 2, c: 0 },
+			{ op: OpCode.HALT, a: 0, b: 0, c: 0 },
 			{ op: OpCode.ADD, a: 0, b: 0, c: 1 },
 			returnToLink,
 		]),
@@ -232,8 +232,8 @@ test('BLua32 text relocation links WIDE JAL both ways without changing the activ
 			{ firstWord: 9, wordCount: 2, maxStack: link + 1 },
 		],
 		constRelocs: [
-			{ wordIndex: 4, kind: 'jal', protoIndex: 0 },
-			{ wordIndex: 7, kind: 'jal', protoIndex: 2 },
+			{ wordIndex: 4, kind: 'jump', protoIndex: 0 },
+			{ wordIndex: 7, kind: 'jump', protoIndex: 2 },
 		],
 	});
 	const [earlier, caller, later] = image.image.functions;
@@ -246,17 +246,20 @@ test('BLua32 text relocation links WIDE JAL both ways without changing the activ
 		[OpCode.JAL, link, 1, later.codeAddress]);
 
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-	const depth = cpu.getFrameDepth();
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JAL]);
-	assert.equal(cpu.getFrameDepth(), depth);
-	assert.equal(cpu.readFramePc(depth - 1), earlier.codeAddress);
-	assert.equal(cpu.readFrameRegister(depth - 1, link), valueInteger(first.pc + INSTRUCTION_BYTES));
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JREG] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JAL]);
-	assert.equal(cpu.getFrameDepth(), depth);
-	assert.equal(cpu.readFramePc(depth - 1), later.codeAddress);
-	assert.equal(cpu.readFrameRegister(depth - 1, link), valueInteger(second.pc + INSTRUCTION_BYTES));
-	runGuestToHalt(cpu, 200);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(11)]);
+	const { registerBase, backingAddress } = cpu;
+	cpu.run(BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JAL]);
+	assert.equal(cpu.registerBase, registerBase);
+	assert.equal(cpu.backingAddress, backingAddress);
+	assert.equal(cpu.pc, earlier.codeAddress);
+	assert.equal(cpu.registers.get(link), valueInteger(first.pc + INSTRUCTION_BYTES));
+	cpu.run(BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JREG] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JAL]);
+	assert.equal(cpu.registerBase, registerBase);
+	assert.equal(cpu.backingAddress, backingAddress);
+	assert.equal(cpu.pc, later.codeAddress);
+	assert.equal(cpu.registers.get(link), valueInteger(second.pc + INSTRUCTION_BYTES));
+	cpu.run(200);
+	assert.ok(cpu.isHaltedUntilIrq());
+	assert.equal(cpu.registers.get(0), valueInteger(11));
 });
 
 function setFunctionIds(
@@ -1251,7 +1254,7 @@ test('BLua32 hot revision preserves removed function records without a resumable
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu({ romBytes }, backend);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1], retired.codeAddress);
-		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV]);
+		cpu.run(BASE_CYCLES[OpCode.MOV]);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 		assert.equal(cpu.readEpcWord(), retired.codeAddress);
 	}
