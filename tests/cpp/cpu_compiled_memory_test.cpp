@@ -1363,10 +1363,67 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 	}
 }
 
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+void mmioReadSeesRepublishedSuccessor() {
+	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 4}};
+	CpuMachine native(image), scalar(image, true);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	native.cpu.setNativeCompilationProfiling(true);
+#endif
+	const u32 sourcePc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
+	const u32 targetPc = sourcePc + INSTRUCTION_BYTES;
+	std::vector<u8> code(3 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, static_cast<u8>(OpCode::LOAD_MEM), 2, 0, static_cast<u8>(MemoryAccessKind::U32LE));
+	writeInstruction(code, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 7);
+	writeInstruction(code, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	for (auto* machine : {&native, &scalar}) {
+		machine->memory.writeBytes(sourcePc, code.data(), code.size());
+		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(IO_IRQ_FLAGS));
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], sourcePc);
+	}
+	for (int pass = 0; pass < 4; ++pass) {
+		test::runCpuParity(native.cpu, scalar.cpu, 4096);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+		test::waitForFixtureWorkerRequests(native.cpu);
+#endif
+	}
+	auto& lookup = *native.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup;
+	auto* sourcePage = lookup.find(sourcePc, 0);
+	auto* targetPage = lookup.find(targetPc, 0);
+	constexpr u32 sourceWord = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 1u;
+	test::waitForNativeEntry(native.cpu, *sourcePage, sourceWord);
+	test::waitForNativeEntry(native.cpu, *targetPage, 0);
+	auto* source = sourcePage->nativeBlocks->entries[sourceWord].get();
+	const auto read = std::ranges::find(source->sideExits, NativeBlockExit::ReadMemory, &NativeBlockExitSite::exit);
+	require(read != source->sideExits.end(), "MMIO load has a native read exit");
+	require(read->nextPc == targetPc && targetPage->nativeCode[0],
+		"the MMIO read resumes at the next page's published entry");
+	for (int grant : {128, 1, 2, 3, 4, 5, 6, 7}) test::runCpuParity(native.cpu, scalar.cpu, grant);
+	writeInstruction(code, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 13);
+	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(targetPc, code.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
+	require(sourcePage->nativeBlocks->entries[sourceWord].get() == source && targetPage->nativeCode[0] == nullptr,
+		"rewriting the successor withdraws its cell without retiring the unmodified helper");
+	for (int pass = 0; pass < 4; ++pass) {
+		test::runCpuParity(native.cpu, scalar.cpu, 4096);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+		test::waitForFixtureWorkerRequests(native.cpu);
+#endif
+	}
+	test::waitForNativeEntry(native.cpu, *targetPage, 0);
+	require(targetPage->nativeCode[0] && native.cpu.readFrameRegister(0, 1) == valueInteger(13),
+		"MMIO redispatch reaches the republished successor rather than stale code");
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
 	try {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		mmioReadSeesRepublishedSuccessor();
+#endif
 		alignmentOnIndependentLoadEntry();
 		if (argc == 2 && std::string_view(argv[1]) == "ram-aliases") {
 			generatedTransfersAliasRegisterBacking();
