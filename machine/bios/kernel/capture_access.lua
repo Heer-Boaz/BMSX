@@ -7,8 +7,7 @@ local layout<const> = require('kernel/gc_runtime_layout')
 
 bss captured_value: value
 
-local read<const> = function(closure, index)
-	local address<const> = cells.capture_address(blua32.payload(closure), index)
+local read<const> = function(address)
 	local tag<const>, word<const> = cells.load_upvalue(address)
 	local payload<const>: *u32 = captured_value
 	local kind<const>: *u8 = captured_value + layout.value_cell_tag_offset
@@ -17,8 +16,7 @@ local read<const> = function(closure, index)
 	return *result
 end
 
-local write<const> = function(closure, index, value)
-	local address<const> = cells.capture_address(blua32.payload(closure), index)
+local write<const> = function(address, value)
 	local cell<const>: *capture_cell = address
 	if (cell.flags & 1) == 0 then
 		barrier.store_closed_upvalue(address, value)

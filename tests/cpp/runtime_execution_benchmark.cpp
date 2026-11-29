@@ -63,11 +63,13 @@ struct CommandEvidence {
 
 int main(int argc, char** argv) {
 	try {
-		if (argc < 9) throw std::runtime_error("Usage: runtime_execution_benchmark BIOS CART INPUT_WORDS commands|software|gles2 WARMUP FRAMES STATE TRACE_PREFIX_OR_DASH [--profile-compilation] [--profile-steps JSONL]");
+		if (argc < 9) throw std::runtime_error("Usage: runtime_execution_benchmark BIOS CART INPUT_WORDS commands|software|gles2 WARMUP FRAMES STATE TRACE_PREFIX_OR_DASH [--profile-compilation] [--profile-residency] [--profile-steps JSONL]");
 		bool profileCompilation = false;
+		bool profileResidency = false;
 		const char* stepProfilePath = nullptr;
 		for (int argument = 9; argument < argc; ++argument) {
 			if (std::string_view(argv[argument]) == "--profile-compilation") profileCompilation = true;
+			else if (std::string_view(argv[argument]) == "--profile-residency") profileResidency = true;
 			else if (std::string_view(argv[argument]) == "--profile-steps" && argument + 1 < argc) {
 				stepProfilePath = argv[++argument];
 				profileCompilation = true;
@@ -142,6 +144,12 @@ int main(int argc, char** argv) {
 		u64 commands = 0, words = 0, presentations = 0;
 		for (int frame = 0; frame < frames; ++frame) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			if (profileResidency && frame % 64 == 0) {
+				const auto memory = runtime.machine.cpu.readNativeCompilationProfile();
+				std::cerr << "residency frame=" << frame << " code=" << memory.codeBytes
+					<< " decoded=" << memory.decodedPageBytes << " entries=" << memory.nativeEntryBytes
+					<< " dispatch=" << memory.nativeDispatchBytes << " regions=" << memory.nativeRegionBytes << '\n';
+			}
 			if (profileCompilation && frame == warmup) compilationStart = runtime.machine.cpu.readNativeCompilationProfile();
 #endif
 			loadInputControllerSnapshotWords(input.current,

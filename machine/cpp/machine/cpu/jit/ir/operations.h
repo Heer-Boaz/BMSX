@@ -162,11 +162,12 @@ enum class NativeMemoryMode : u8 { Load, Store, StoreWords };
 struct NativeMemoryAccess {
 	NativeSlot slot;
 	NativeValueRef address;
-	u32 displacement;
+	u8 displacementWords;
 	MemoryAccessKind format;
 	NativeMemoryMode mode;
 	u16 wordCount;
 	NativeWordSource store = NativeWordSource::Dynamic;
+	std::optional<u32> fixedAddress{};
 
 	constexpr NativeSlotAccess slots() const {
 		switch (mode) {
@@ -181,7 +182,6 @@ struct NativeMemoryAccess {
 
 struct NativeArithmeticHint {
 	std::optional<NativeArithmeticFeedback> feedback;
-	NativeNumericFeedbackMode mode = NativeNumericFeedbackMode::None;
 };
 struct NativeArithmetic {
 	NativeSlot result;
@@ -200,7 +200,8 @@ struct NativeTruthBranch {
 	std::optional<bool> sourceTruthy{};
 	constexpr NativeSlotAccess slots() const { return {.reads = {condition, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}}; }
 };
-enum class NativeComparisonStrategy : u8 { Word, Float, Kernel, LeftInteger, RightInteger };
+enum class NativeComparisonStrategy : u8 { Word, Float, Kernel, LeftInteger, RightInteger, IntegerFloat, FloatInteger };
+struct NativeKnownComparison { bool matches; };
 struct NativeTaggedEquality {
 	ValueTag tag;
 	bool knownLeft;
@@ -209,7 +210,7 @@ struct NativeComparison {
 	NativeValueRef left, right;
 	OpCode operation;
 	bool skipOnMatch;
-	std::variant<NativeComparisonStrategy, NativeTaggedEquality> strategy{NativeComparisonStrategy::Kernel};
+	std::variant<NativeComparisonStrategy, NativeTaggedEquality, NativeKnownComparison> strategy{NativeComparisonStrategy::Kernel};
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 

@@ -61,10 +61,13 @@ void CPU::decodeInstructionWords(
 	const u8 wideC = wide ? static_cast<u8>(sourceWord & 0x3fu) : 0;
 	const u8 op = instructionOpcode(bodyWord);
 	const u8 ext = static_cast<u8>(bodyWord >> 24);
-	const bool unchanged = destination.width != 0u
-		&& page.sourceWords[pageOffset] == sourceWord
-		&& page.bodyWords[pageOffset] == bodyWord
-		&& destination.width == static_cast<uint8_t>(width);
+	const bool mutableSource = !instructionCacheable || page.mapping.writeWatch.groups
+		|| (bodyPage && bodyPage->mapping.writeWatch.groups);
+	if (mutableSource && !page.sourceWords)
+		page.sourceWords = std::make_unique<DecodedInstructionPage::SourceWords>();
+	const bool unchanged = destination.width == static_cast<u8>(width)
+		&& (!mutableSource || (page.sourceWords->prefix[pageOffset] == sourceWord
+			&& page.sourceWords->body[pageOffset] == bodyWord));
 	if (!unchanged) {
 		DecodedInstruction decoded{};
 		const uint8_t aLow = static_cast<uint8_t>((bodyWord >> 12) & 0x3f);
@@ -154,12 +157,14 @@ void CPU::decodeInstructionWords(
 		}
 		if (decoded.op == op) decoded.requiredSlots = fixedRegisterExtent(decoded);
 		destination = decoded;
-		page.sourceWords[pageOffset] = sourceWord;
-		page.bodyWords[pageOffset] = bodyWord;
+		if (mutableSource) {
+			page.sourceWords->prefix[pageOffset] = sourceWord;
+			page.sourceWords->body[pageOffset] = bodyWord;
+		}
 	}
 	DecodedInstruction& decoded = destination;
 	decoded.dispatchOp = decoded.op;
-	page.refreshState[pageOffset] = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
+	page.words[pageOffset].refresh = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
 	if (instructionCacheable && page.mapping.writeWatch.groups) {
 		page.mapping.writeWatch.armWord(pageOffset);
 		if (width == 2 && !bodyPage) page.mapping.writeWatch.armWord(pageOffset + 1u);
@@ -182,7 +187,7 @@ void CPU::decodeInstructionWords(
 
 bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion
 ) {
-	if (page.refreshState[pageOffset] == DECODED_REFRESH_FUSION) {
+	if (page.words[pageOffset].refresh == DECODED_REFRESH_FUSION) {
 		refreshDecodedFusion(image, page, pageOffset, pc);
 		return true;
 	}
@@ -214,7 +219,7 @@ bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage&
 	decodeInstructionWords(image, page, pageOffset, pc,
 		sourceWord, bodyWord, instructionCacheable, bodyPage);
 	if (instructionCacheable && decoded.dispatchOp == decoded.op && decodedDispatchCanFuse(decoded.op)) {
-		page.refreshState[pageOffset] = DECODED_REFRESH_FUSION;
+		page.words[pageOffset].refresh = DECODED_REFRESH_FUSION;
 		if (allowFusion) refreshDecodedFusion(image, page, pageOffset, pc);
 	}
 	return true;
@@ -224,7 +229,7 @@ bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage&
 // successor or inspect a fully backed encoding without touching the bus.
 void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc) {
 	auto& head = page.words[pageOffset];
-	page.refreshState[pageOffset] = 0;
+	page.words[pageOffset].refresh = 0;
 	if (head.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) return;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (isNativeWarmDispatch(head.dispatchOp)
@@ -238,7 +243,7 @@ void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPa
 	if (nextOffset <= pageOffset && instructionImage(nextPc) != &image) return;
 	auto& nextPage = nextOffset > pageOffset ? page : pageForPc(image, nextPc);
 	if (!nextPage.mapping.cacheable) return;
-	if (nextPage.refreshState[nextOffset] & DECODED_REFRESH_DECODE) {
+	if (nextPage.words[nextOffset].refresh & DECODED_REFRESH_DECODE) {
 		const auto& binding = nextPage.mapping;
 		if (!binding.readBytes) return;
 		const auto* bytes = binding.readBytes + nextOffset * INSTRUCTION_BYTES;
@@ -246,7 +251,7 @@ void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPa
 		u32 body = source;
 		if (instructionOpcode(source) == static_cast<u8>(OpCode::WIDE)) {
 			if (nextOffset + 1u == DECODED_PAGE_WORDS) {
-				page.refreshState[pageOffset] = DECODED_REFRESH_FUSION;
+				page.words[pageOffset].refresh = DECODED_REFRESH_FUSION;
 				return;
 			}
 			body = readLE32(bytes + INSTRUCTION_BYTES);
@@ -254,7 +259,7 @@ void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPa
 		decodeInstructionWords(image, nextPage, nextOffset, nextPc, source, body, true, nullptr);
 		const auto& next = nextPage.words[nextOffset];
 		if (next.dispatchOp == next.op && decodedDispatchCanFuse(next.op))
-			nextPage.refreshState[nextOffset] = DECODED_REFRESH_FUSION;
+			nextPage.words[nextOffset].refresh = DECODED_REFRESH_FUSION;
 	}
 	head.dispatchOp = decodedDispatchOp(head.op, nextPage.words[nextOffset].op);
 }

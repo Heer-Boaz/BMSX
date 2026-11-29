@@ -112,8 +112,8 @@ void middlePowAdmission() {
 		const auto* frame = generated.cpu.activeThread()->currentFrame;
 		const auto* page = frame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
 		const auto entry = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && page->nativeBlocks->entries[entry]
-			&& page->nativeBlocks->entries[entry]->admissionCycles == 260,
+		require(page && page->nativeBlocks->entry(entry)
+			&& page->nativeBlocks->entry(entry)->admissionCycles == 260,
 			"the prepared native middle-POW prefix keeps its actual260-cycle aggregate, not a truncated byte");
 #endif
 		test::runCpuParity(generated.cpu, scalar.cpu, grant);

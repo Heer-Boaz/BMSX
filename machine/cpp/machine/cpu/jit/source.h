@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/limits.h"
 #include "machine/cpu/jit/page_words.h"
@@ -22,6 +22,7 @@ struct DecodedInstructionPage;
 struct NativeSourceWorkspace {
 	std::vector<NativeBlockInstruction> instructions;
 	std::vector<NativeBlockSource> sources;
+	std::vector<NativeCodeSourcePage> codePages;
 	std::vector<NativeImageConstant> imageConstants;
 };
 

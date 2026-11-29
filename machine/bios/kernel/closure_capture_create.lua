@@ -44,10 +44,10 @@ struct closure_record
 	kind: u32 -- S:63 N:21-22
 	gray: u32 -- S:64 N:23
 	prototype: addr -- S:73 N:24
+	code: addr
 end
 
 struct closure_tail
-	code: addr -- S:76 N:27
 	params: u32 -- S:77 N:28
 	stack: u32 -- S:78 N:29
 	flags: u32 -- S:79 N:30
@@ -224,10 +224,10 @@ local create_prepared_closure<const> = function(state, control, occupied, owner,
 	local flags<const> = (proto.domain + 1) | binding_flags -- T:1228,2985 S:35-36,62 C:590,3005 N:19-20
 	closure.kind = closure_kind | ((*white & 1) << 8) | (flags << 16) | ((count >> (32 - gray_bits)) << 24) -- T:4114 S:63 C:161 N:21-22
 	closure.gray = count << gray_bits -- S:64 N:23
+	closure.code = proto.code
 	closure.prototype = proto.prototype -- S:39,65,72-73 N:24
 	if latched ~= 0 then -- T:4078 S:74 C:159 N:25
 		local tail<const>: *closure_tail = address + non_capture_bytes + 4 * count -- S:75 N:26
-		tail.code = proto.code -- S:76 N:27
 		tail.params = proto.params -- S:77 N:28
 		tail.stack = proto.stack -- S:78 N:29
 		tail.flags = proto.flags -- S:79 N:30

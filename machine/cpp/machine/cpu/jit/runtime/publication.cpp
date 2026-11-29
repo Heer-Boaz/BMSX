@@ -17,14 +17,13 @@ namespace {
 constexpr Span<const u8> EMPTY_CARTRIDGE_ROM{};
 }
 
-NativeCodeBindings::NativeCodeBindings(Memory& memory, CPU* cpu,
-	std::span<const NativeCodeSourcePage> sourcePages, bool historyWriteWatches)
+NativeCodeBindings::NativeCodeBindings(Memory& memory, CPU* cpu, bool historyWriteWatches)
 	: ramBytes(memory.ramByteCount()), ram(memory.ramData()), ramBusEnd(memory.ramBusEndAddress()),
 	  ramWriteGroups(memory.ramWriteWatches().groupData()),
 	  ramWatchWords(memory.ramWriteWatches().watchedWordMasks()),
 	  systemRom(&memory.systemRomStorage()),
 	  cartridgeRom(&memory.cartridgeController().cpuRomStorage()),
-	  cpu(cpu), sourcePages(sourcePages), historyWriteWatches(historyWriteWatches) {
+	  cpu(cpu), historyWriteWatches(historyWriteWatches) {
 	for (u32 slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
 		const auto* rom = memory.cartridgeController().romStorage(slot);
 		qualifiedCartridgeRoms[slot] = rom ? rom : &EMPTY_CARTRIDGE_ROM;
@@ -44,75 +43,75 @@ void CPU::synchronizeNativeHistoryWrites() {
 	m_nativeHistoryWrites = armed;
 }
 
+const std::unique_ptr<NativeBlock> NativeBlockPage::EMPTY_ENTRY;
+
 NativeBlockPage::~NativeBlockPage() {
-	// Images can disappear without individual source invalidation. The
-	// region may still be borrowed by an inspector, but is no longer resident.
-	if (!count) return;
-	occupied.forEach([&](u32 word) { entries[word]->region->withdrawFromCache(); });
+	// Images can disappear without individual source invalidation.
+	for (const auto& block : m_blocks) block->region->withdrawFromCache();
+}
+
+void NativeBlockPage::insert(u32 word, std::unique_ptr<NativeBlock> block) {
+	m_indices[word] = static_cast<u8>(m_blocks.size());
+	m_blocks.push_back(std::move(block));
+	occupied.set(word);
+}
+
+void NativeBlockPage::erase(u32 word) {
+	const size_t index = m_indices[word];
+	if (index + 1 != m_blocks.size()) {
+		const u32 movedWord = (m_blocks.back()->firstPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		m_indices[movedWord] = static_cast<u8>(index);
+		m_blocks[index] = std::move(m_blocks.back());
+	}
+	m_blocks.pop_back();
+	occupied.reset(word);
 }
 
 void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block) {
 	static_assert(DECODED_PAGE_WORDS <= UINT16_MAX);
 	if (!nativeBlocks) nativeBlocks = std::make_unique<NativeBlockPage>();
-	auto& head = block->region->m_pageEntries[regionPage];
+	auto& head = block->region->m_pages[regionPage].head;
 	block->m_nextPageEntry = head;
 	head = static_cast<u16>(word + 1u);
-	nativeCode[word] = block->m_body;
-	nativeBlocks->entries[word] = std::move(block);
-	nativeBlocks->occupied.set(word);
-	++nativeBlocks->count;
+	*nativeCode->cell(word) = block->m_body;
+	nativeBlocks->insert(word, std::move(block));
 	words[word].dispatchOp = static_cast<u8>(DecodedDispatchOp::NativeBlock);
-	refreshState[word] &= static_cast<u8>(~DECODED_REFRESH_FUSION);
+	words[word].refresh &= static_cast<u8>(~DECODED_REFRESH_FUSION);
 }
 
-void NativeCodeRegion::retire(NativeRetirement reason) {
+void NativeCodeRegion::retire() {
 	std::shared_ptr<NativeCodeRegion> retiring;
-	for (u32 index = 0; index < m_pageCount; ++index) {
-		u16 member = std::exchange(m_pageEntries[index], 0u);
+	for (auto& source : m_pages) {
+		u16 member = std::exchange(source.head, 0u);
 		if (!member) continue;
-		auto* page = m_pages[index];
+		auto* page = source.page;
 		while (member) {
 			const u32 entry = member - 1u;
-			auto& block = page->nativeBlocks->entries[entry];
+			auto* block = page->nativeBlocks->residentEntry(entry);
 			member = block->m_nextPageEntry;
 			if (!retiring) retiring = block->region;
-			page->nativeCode[entry] = nullptr;
-			block.reset();
-			page->nativeBlocks->occupied.reset(entry);
-			--page->nativeBlocks->count;
+			*page->nativeCode->cell(entry) = nullptr;
+			page->nativeBlocks->erase(entry);
 			page->words[entry].dispatchOp = nativeWarmDispatch(page->words[entry]);
-			page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
+			page->nativeVisits[entry] = 0u;
 		}
-		if (page->nativeBlocks->count == 0u) page->nativeBlocks.reset();
+		if (page->nativeBlocks->blocks().empty()) page->nativeBlocks.reset();
 	}
 	retiring->withdrawFromCache();
 }
 
-void DecodedInstructionPage::retireNativeBlocks(u32 firstWord, u32 endWord, NativeRetirement reason) {
+void DecodedInstructionPage::retireNativeBlocks(u32 firstWord, u32 endWord) {
 	if (!nativeBlocks) return;
-	const u32 firstEntry = firstWord > 2u * (NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u)
+	const u32 firstEntry = mapping.writeWatch.groups && firstWord > 2u * (NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u)
 		? firstWord - 2u * (NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u) : 0u;
 	const u32 endEntry = endWord < DECODED_PAGE_WORDS ? endWord : DECODED_PAGE_WORDS;
 	for (u32 word = nativeBlocks->occupied.next(firstEntry, endEntry); word < endEntry;
 		word = nativeBlocks->occupied.next(word + 1u, endEntry)) {
-		const auto& block = nativeBlocks->entries[word];
+		const auto& block = nativeBlocks->entry(word);
 		if (word + block->sourceWords <= firstWord) continue;
-		block->region->retire(reason);
+		block->region->retire();
 		if (!nativeBlocks) return;
 	}
-}
-
-void CPU::retireNativeInstructionUsers(DecodedInstructionPage& page, u32 word) {
-	// This operation is reached outside generated code. Withdraw all source
-	// users (including an independently published suffix) and preserve the
-	// feedback for the next compilation.
-	page.retireNativeBlocks(word, word + 1u, NativeRetirement::Feedback);
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	auto& pending = m_pendingNativeCompilation;
-	const auto sources = pending.sources();
-	const auto source = std::ranges::find(sources, &page, &NativeCodeSourcePage::page);
-	if (source != sources.end() && pending.feedbackHeads[source - sources.begin()][word]) pending.invalidated = true;
-#endif
 }
 
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -127,7 +126,7 @@ void CPU::publishNativeCompilation() {
 	}
 	if (!job.invalidated && !blocks.empty())
 		installNativeRegion(*job.image, job.sources(), job.slot, std::move(blocks), NativeCodeAdmission::Adaptive);
-	job.pageCount = 0u;
+	job.pages.clear();
 }
 
 void CPU::serviceNativeDemand() {
@@ -136,7 +135,7 @@ void CPU::serviceNativeDemand() {
 	// have covered this root; mutable code must still be a decoded warm head.
 	const auto demand = m_nativeDemand.pop();
 	const u32 word = (demand.pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	if (!(demand.page->refreshState[word] & DECODED_REFRESH_DECODE)
+	if (!(demand.page->words[word].refresh & DECODED_REFRESH_DECODE)
 		&& isNativeWarmDispatch(demand.page->words[word].dispatchOp))
 		compileNativeRoot(*demand.image, demand.functionAddress, *demand.page, demand.pc, mappedBusSignalsForCartridgeSlot(demand.slot));
 }
@@ -147,7 +146,7 @@ void CPU::discardNativeCompilation() {
 	m_nativeCompilerWorker->wait();
 	// Retire unpublished code and surface compiler errors on the owning thread.
 	m_nativeCompilerWorker->take();
-	m_pendingNativeCompilation.pageCount = 0u;
+	m_pendingNativeCompilation.pages.clear();
 	if (m_nativeCompilationProfiling) {
 		++m_nativeCompilationProfile.backgroundCompleted;
 		++m_nativeCompilationProfile.backgroundCancelled;
@@ -161,16 +160,17 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 	// This is the only publication boundary for either compilation policy.
 	// All source retirement and emitted-code ownership transfers run on the CPU.
 	auto& region = *blocks.front()->region;
-	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> pages;
-	std::ranges::transform(sources, pages.begin(), &NativeCodeSourcePage::page);
-	if (!m_nativeCode.tryInstall(region, std::span(pages).first(sources.size()), admission,
+	if (!m_nativeCode.tryInstall(region, sources, admission,
 		m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr)) return false;
+	const auto& directory = image.romFunctions;
+	const u32 firstPc = blocks.front()->firstPc;
+	if (!directory.mappedCode && directory.ownsAddress(image.executionDomainId, firstPc)) {
+		const auto* function = directory.atPc(firstPc);
+		region.m_residentFunction = &image.nativeResidentFunctions[function - directory.versions.data()];
+		*region.m_residentFunction = 1;
+	}
 	auto& lookup = image.nativeCodeLookup;
 	if (!lookup) lookup = std::make_unique<NativeCodeLookup>();
-	for (const auto& source : sources) {
-		auto& page = *source.page;
-		page.nativeCode = lookup->install(source.pc, slot, page);
-	}
 #if defined(BMSX_NATIVE_PERF_MAP)
 	blocks.front()->region->recordPerfMap(image.executionDomainId, slot, blocks.front()->firstPc);
 #endif
@@ -178,7 +178,11 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		const u32 pagePc = block->firstPc & ~MAPPED_PAGE_BYTE_MASK;
 		const auto& source = *std::ranges::lower_bound(sources, pagePc, {}, &NativeCodeSourcePage::pc);
 		auto& page = *source.page;
+		// Source-only dependencies participate in region invalidation, not
+		// dispatch. Only an actual entry needs stable executable cells.
+		if (!page.nativeCode) page.nativeCode = &lookup->install(pagePc, slot, page);
 		const u32 entry = (block->firstPc - pagePc) / INSTRUCTION_BYTES;
+		lookup->entrySlot(*page.nativeCode, entry);
 		page.publishNativeEntry(&source - sources.data(), entry, std::move(block));
 	}
 	if (m_nativeCompilationProfiling) {

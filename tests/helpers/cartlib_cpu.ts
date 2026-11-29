@@ -8,7 +8,7 @@ import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32
 import { createTestBlua32PairCpu, linkTestCartBlua32, writeTestBlua32Rom } from './blua32';
 import { linkManagedTestSystem, TEST_CART_TRANSFER_SOURCE } from './managed_system';
 import { loadTestBiosUtilityModules } from './heap_service_system';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
+import { BIOS_FUNCTION_EXPORTS, BIOS_USER_IRQ_ENTRY } from '../../toolchain/ts/rompack/system';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
@@ -39,7 +39,6 @@ const SYSTEM_MODULE_FILES = [
 	['string/pattern', 'machine/bios/string/pattern.lua'],
 	['compiler/api', 'machine/bios/compiler/api.lua'],
 	['compiler/arena', 'machine/bios/compiler/arena.lua'],
-	['compiler/store_hits', 'machine/bios/compiler/store_hits.lua'],
 	['compiler/bytecode', 'machine/bios/compiler/bytecode.lua'],
 	['compiler/call', 'machine/bios/compiler/call.lua'],
 	['compiler/compiler', 'machine/bios/compiler/compiler.lua'],
@@ -171,10 +170,12 @@ lua_compiler = require('compiler/api')
 load = lua_compiler.load
 math = require('math')
 assert(setmetatable ~= nil)
+local startup<const> = require('bmsx/startup')
+cop0.irq_vector = startup.user_irq
 ${TEST_CART_TRANSFER_SOURCE}
 `;
 	const linked = linkManagedTestSystem(systemEntry, optLevel,
-		Array.from(systemSources, ([path, source]) => ({ path, source })), BIOS_FUNCTION_EXPORTS);
+		Array.from(systemSources, ([path, source]) => ({ path, source })), BIOS_FUNCTION_EXPORTS, 'main', { userIrqEntry: BIOS_USER_IRQ_ENTRY });
 	const startup = linked.symbols.metadata.functionIds.indexOf('module:main/startup');
 	assert.notEqual(startup, -1, 'the authored BIOS links the ordinary System startup');
 	const system = { linked, romBytes: writeTestBlua32Rom(linked), managedStartupPc: linked.layout.functions[startup].codeAddress };

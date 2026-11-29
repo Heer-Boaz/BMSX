@@ -27,10 +27,9 @@ struct NativeIrExit {
 
 // Rows can have distinct semantic and scalar exits. The remaining
 // side exits belong to the block terminator.
-using NativeIrSideExit = std::optional<u8>;
-static_assert(3u * NATIVE_BLOCK_MAX_INSTRUCTIONS + 3u < std::numeric_limits<u8>::max());
+using NativeIrSideExit = std::optional<u16>;
 
-using NativeIrReplayId = u16;
+using NativeIrReplayId = size_t;
 
 struct NativeInstruction {
 	NativeOperation operation;
@@ -67,8 +66,8 @@ struct NativeIrBlock {
 	u32 requiredSlots = 0;
 	int admissionCycles = 0;
 	u16 sourceWords = 0;
-	u16 firstSideExit = 0;
-	u8 sideExitCount = 0;
+	size_t firstSideExit = 0;
+	u16 sideExitCount = 0;
 	u8 entryAlignment = 0;
 	bool hasFusedJump = false;
 	u8 skippedWidth = 0, fusedJumpCycles = 0;
@@ -99,6 +98,7 @@ private:
 	std::vector<NativeInstruction> m_instructions;
 	std::vector<NativeSlotType> m_entryTypes;
 	std::vector<NativeIrBlock> m_blocks;
+	std::vector<size_t> m_byAddress;
 	std::vector<NativeIrExit> m_sideExits;
 	std::vector<NativeIrExit> m_admissionReplays;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations);

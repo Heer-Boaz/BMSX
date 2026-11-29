@@ -238,6 +238,10 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 		strings = m_memory.readRamRecordWord(binding + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET);
 	}
 	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (!image->romFunctions.mappedCode)
+		image->nativeResidentFunctions.resize(image->romFunctions.versions.size());
+#endif
 	image->constantSource = records;
 	if (reuseConstants) {
 		image->decodedConstants = std::move(previous->decodedConstants);
@@ -341,31 +345,21 @@ void CPU::invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord) {
 			decodedPage.retireNativeBlocks(firstWord, endWord);
 #endif
 			for (u32 index = firstPredecessor; index < predecessorEnd; ++index) {
-				u8& refresh = decodedPage.refreshState[index];
-				if ((refresh & DECODED_REFRESH_DECODE) != 0u) continue;
-				const auto& decoded = decodedPage.words[index];
+				auto& decoded = decodedPage.words[index];
+				if ((decoded.refresh & DECODED_REFRESH_DECODE) != 0u) continue;
 				const u32 ownEnd = index + decoded.width;
 				if (ownEnd > firstWord) {
-					refresh = DECODED_REFRESH_DECODE;
+					decoded.refresh = DECODED_REFRESH_DECODE;
 				} else if (ownEnd + 2u > firstWord && decodedDispatchCanFuse(decoded.op)
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					&& (!decodedPage.nativeBlocks || !decodedPage.nativeBlocks->entries[index])
+					&& (!decodedPage.nativeBlocks || !decodedPage.nativeBlocks->entry(index))
 #endif
 				) {
-					refresh |= DECODED_REFRESH_FUSION;
+					decoded.refresh |= DECODED_REFRESH_FUSION;
 				}
 			}
-			if (firstWord < DECODED_PAGE_WORDS) {
-				if (endWord == firstWord + 1u) {
-					decodedPage.refreshState[firstWord] = DECODED_REFRESH_DECODE;
-				} else {
-					std::fill(
-						decodedPage.refreshState.begin() + firstWord,
-						decodedPage.refreshState.begin() + endWord,
-						DECODED_REFRESH_DECODE
-					);
-				}
-			}
+			for (u32 index = firstWord; index < endWord; ++index)
+				decodedPage.words[index].refresh = DECODED_REFRESH_DECODE;
 		}
 	}
 }
@@ -421,7 +415,8 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 				m_memory.bindMappedPage(static_cast<u32>(key),
 					mappedBusSignalsForCartridgeSlot(mappedPageDomainIndex(key) == 2u) | MAPPED_BUS_INSTRUCTION_FETCH,
 					page.mapping);
-				page.refreshState.fill(DECODED_REFRESH_DECODE);
+				page.words.fill({});
+				page.sourceWords.reset();
 			}
 		};
 		rebindPages(image->decodedPages);
@@ -453,7 +448,7 @@ DecodedInstructionPage& CPU::pageForPc(Blua32ExecutionImage& image, u32 pc) {
 
 // A zero width requires an architectural fetch (including any WIDE body fault).
 static inline u32 backedSkipWidth(const DecodedInstructionPage& page, u32 offset) {
-	if (!(page.refreshState[offset] & DECODED_REFRESH_DECODE)) return page.words[offset].width;
+	if (!(page.words[offset].refresh & DECODED_REFRESH_DECODE)) return page.words[offset].width;
 	if (!page.mapping.readBytes) return 0;
 	const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
 	if (instructionOpcode(head) != static_cast<u8>(OpCode::WIDE)) return 1;
@@ -984,7 +979,7 @@ dispatch_bound_page:
 					const bool atTarget = *nativeState.hotSidePc == pc;
 					nativeState.hotSidePc.reset();
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-					if (atTarget && !decodedPage->refreshState[word]
+					if (atTarget && !decodedPage->words[word].refresh
 						&& isNativeWarmDispatch(decodedPage->words[word].dispatchOp))
 						prepareNativeBlock(*image, *decodedPage, pc, m_executionBusSignals);
 				}
@@ -993,7 +988,7 @@ dispatch_bound_page:
 			u32 pageOffset;
 			u8 refresh;
 			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-			refresh = decodedPage->refreshState[pageOffset];
+			refresh = decodedPage->words[pageOffset].refresh;
 			// A failing decode has not issued an instruction in this domain.
 			// On a resident page, publish the domain once, not per scalar op.
 			if (!(refresh & DECODED_REFRESH_DECODE)) m_lastExecutionDomainId = image->executionDomainId;
@@ -1001,7 +996,7 @@ dispatch_bound_page:
 
 [[maybe_unused]] dispatch_decode:
 			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-			refresh = decodedPage->refreshState[pageOffset];
+			refresh = decodedPage->words[pageOffset].refresh;
 dispatch_admit_word:
 			decoded = &decodedPage->words[pageOffset];
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1015,7 +1010,7 @@ dispatch_admit_word:
 				PUBLISH_SCALAR_FRONTIER();
 				if (!decodeInstruction(*image, *decodedPage, pageOffset, pc, !Instrumented)) continue;
 				m_lastExecutionDomainId = image->executionDomainId;
-				if constexpr (!Instrumented) cacheableFetch = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
+				if constexpr (!Instrumented) cacheableFetch = !(decodedPage->words[pageOffset].refresh & DECODED_REFRESH_DECODE);
 			}
 			m_currentInstructionPc = pc;
 			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
@@ -1062,7 +1057,7 @@ dispatch_admit_word:
 	if constexpr (!Instrumented) { \
 		if ((nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) { \
 			const u32 word = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES; \
-			if (!(decodedPage->refreshState[word] & DECODED_REFRESH_DECODE) \
+			if (!(decodedPage->words[word].refresh & DECODED_REFRESH_DECODE) \
 				&& nativeComparisonPairsJump(decodedPage->words[word])) m_compilationEntry = false; \
 		} \
 	} \
@@ -1176,7 +1171,7 @@ dispatch_instruction:
 						dispatchOp = decoded->op;
 						goto dispatch_instruction;
 					}
-					nativeBlock = decodedPage->nativeBlocks->entries[pageOffset].get();
+					nativeBlock = decodedPage->nativeBlocks->residentEntry(pageOffset);
 					// The first instruction was admitted and charged with positive
 					// budget; the native grant takes over that accounting.
 					nativeFirstDispatchCycles = decoded->baseCycles;
@@ -1211,7 +1206,7 @@ dispatch_instruction:
 					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
 						? *decodedPage : pageForPc(IMAGE, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
-					if ((successorPage.refreshState[successorOffset]
+					if ((successorPage.words[successorOffset].refresh
 						& DECODED_REFRESH_DECODE) != 0u) {
 						cacheableFetch = false;
 						PUBLISH_SCALAR_FRONTIER();
@@ -1265,7 +1260,7 @@ dispatch_instruction:
 					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
 						? *decodedPage : pageForPc(IMAGE, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
-					if ((successorPage.refreshState[successorOffset]
+					if ((successorPage.words[successorOffset].refresh
 						& DECODED_REFRESH_DECODE) != 0u) {
 						cacheableFetch = false;
 						PUBLISH_SCALAR_FRONTIER();
@@ -1396,25 +1391,6 @@ RunResult CPU::runNormal(CPU& cpu, int instructionBudget) {
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	cpu.publishNativeCompilation();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (auto* image = cpu.m_activeExecutionImage; image && image->nativeWarmup.entryPc
-		&& cpu.admitGrant(instructionBudget) == GrantAdmission::Admitted
-		&& cpu.m_pendingMemory.kind == PendingMemoryKind::None
-		&& cpu.peekPendingInterrupt() == AcceptedInterruptKind::None) {
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		// Preserve the request until no worker snapshot can overlap it.
-		if (!cpu.m_nativeCompilerWorker || cpu.m_nativeCompilerWorker->idle())
-#endif
-		{
-			auto& warmup = image->nativeWarmup;
-			cpu.prepareNativeImageCode(*image, warmup.entryPc);
-			warmup.entryPc.reset();
-			warmup.consumed = true;
-		}
-	}
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
 	cpu.serviceNativeDemand();
 #endif
 	return cpu.runLoop<false>(instructionBudget);
@@ -1437,7 +1413,7 @@ void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			page.retireNativeBlocks();
 #endif
-			page.refreshState.fill(DECODED_REFRESH_DECODE);
+			for (auto& row : page.words) row.refresh = DECODED_REFRESH_DECODE;
 		}
 	}
 }

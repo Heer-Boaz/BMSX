@@ -393,7 +393,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		auto& page = decodedEntry->page;
 		if (!page.nativeBlocks) continue;
 		std::unordered_set<const NativeCodeRegion*> codeRegions;
-		for (const auto& block : page.nativeBlocks->entries) {
+		for (const auto& block : page.nativeBlocks->blocks()) {
 			if (!block) continue;
 			++nativeBlocks;
 			if (codeRegions.insert(block->region.get()).second) nativeCodeBytes += block->region->codeBytes;

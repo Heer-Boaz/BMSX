@@ -80,7 +80,7 @@ void genericPredicatesAndStringChargeAgree() {
 			if (machine == &native) {
 				const auto& image = *cpu.activeThread()->currentFrame->executionImage;
 				const auto& page = *image.nativeCodeLookup->find(pc, 0);
-				require(page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+				require(page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 					"the generic comparison entry is resident");
 			}
 #endif
@@ -123,7 +123,7 @@ void compareWithOneIntegerProof() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto& imageState = *native.cpu.activeThread()->currentFrame->executionImage;
 		const auto& page = *imageState.nativeCodeLookup->find(pc, 0);
-		require(page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+		require(page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 			"the integer-producing prefix is compiled");
 #endif
 		for (auto dynamic : {valueInteger(16777217), valueInteger(-1), valueFloat(16777216.0f),
@@ -166,7 +166,7 @@ void equalityConsumesOnlyRelevantValuePlanes() {
 			if (machine == &native) {
 				const auto& imageState = *cpu.activeThread()->currentFrame->executionImage;
 				const auto& page = *imageState.nativeCodeLookup->find(pc, 0);
-				require(page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+				require(page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 					"the equality prefix is resident");
 			}
 #endif
@@ -207,7 +207,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 		const auto& installed = *native.cpu.activeThread()->frameAtDepth(0)->executionImage;
 		const auto* page = installed.nativeCodeLookup->find(pc, 0);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		const auto* block = page->nativeBlocks->entries[word].get();
+		const auto* block = page->nativeBlocks->entry(word).get();
 		require(block && block->admissionCycles == prefix && block->sourceWords >= 5,
 			"the generated entry admits the prefix and comparison in one grant");
 #endif
@@ -276,13 +276,13 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 		owners[domain == 0 ? 1 : 0] = frame.executionImage;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		test::waitForNativeEntry(native.cpu, *frame.decodedPage, 0);
-		require(frame.decodedPage->nativeBlocks && frame.decodedPage->nativeBlocks->entries[0],
+		require(frame.decodedPage->nativeBlocks && frame.decodedPage->nativeBlocks->entry(0),
 			"each constant-pool kind has its own warmed native comparison at the shared physical RAM PC");
 #endif
 	}
 	require(owners[0] != owners[1], "the two active domains retain distinct constant-pool owners");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	const auto* cartBlock = owners[1]->nativeCodeLookup->find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[0].get();
+	const auto* cartBlock = owners[1]->nativeCodeLookup->find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(0).get();
 #endif
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.installSystemRom(replacement.bytes);
@@ -306,8 +306,8 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& frame = *native.cpu.activeThread()->currentFrame;
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, 0);
-	require(frame.decodedPage->nativeBlocks && frame.decodedPage->nativeBlocks->entries[0]
-		&& owners[1]->nativeCodeLookup->find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[0].get() == cartBlock,
+	require(frame.decodedPage->nativeBlocks && frame.decodedPage->nativeBlocks->entry(0)
+		&& owners[1]->nativeCodeLookup->find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(0).get() == cartBlock,
 		"replacement publishes a new warmed system comparison without retiring the other domain's RAM code");
 #endif
 }
@@ -339,7 +339,7 @@ void changingSkippedBytesRetireResolvedEdges() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
-	const auto* block = page.nativeBlocks->entries[0].get();
+	const auto* block = page.nativeBlocks->entry(0).get();
 	require(block && block->sourceWords == 4 && block->sideExits.back().exit == NativeBlockExit::Continue
 		&& block->sideExits.back().nextPc == DYNAMIC_RAM_BASE + 4u * INSTRUCTION_BYTES,
 		"the hot native comparison retains the fetched WIDE dependency and a fixed skip edge");
@@ -360,7 +360,7 @@ void changingSkippedBytesRetireResolvedEdges() {
 				"only a taken comparison skip decodes the current complete successor without executing it");
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		require(!page.nativeBlocks || !page.nativeBlocks->entries[0],
+		require(!page.nativeBlocks || !page.nativeBlocks->entry(0),
 			"rewriting the skipped instruction retires the resolved native edge before reusing its width");
 #endif
 		require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining,
@@ -369,13 +369,13 @@ void changingSkippedBytesRetireResolvedEdges() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		test::waitForFixtureWorkerRequests(native.cpu);
-		for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[0]); ++pass) {
+		for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
 			test::runCpuParity(native.cpu, scalar.cpu, 800);
 			test::waitForFixtureWorkerRequests(native.cpu);
 		}
 #endif
 		test::waitForNativeEntry(native.cpu, page, 0);
-		require(page.nativeBlocks && page.nativeBlocks->entries[0], "the changed comparison warms and compiles again");
+		require(page.nativeBlocks && page.nativeBlocks->entry(0), "the changed comparison warms and compiles again");
 #endif
 	}
 }
@@ -402,7 +402,7 @@ void maximumLengthSkipDependencyRetires() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
-	require(page.nativeBlocks->entries[0] && page.nativeBlocks->entries[0]->sourceWords == 130,
+	require(page.nativeBlocks->entry(0) && page.nativeBlocks->entry(0)->sourceWords == 130,
 		"the maximum-size body also retains both skipped WIDE words");
 #endif
 	std::array<u8, INSTRUCTION_BYTES> replacement{};
@@ -410,7 +410,7 @@ void maximumLengthSkipDependencyRetires() {
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(DYNAMIC_RAM_BASE + 129u * INSTRUCTION_BYTES,
 		replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(!page.nativeBlocks || !page.nativeBlocks->entries[0], "the last dependent word retires the complete native body");
+	require(!page.nativeBlocks || !page.nativeBlocks->entry(0), "the last dependent word retires the complete native body");
 #endif
 	test::runCpuParity(native.cpu, scalar.cpu, 8192);
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
@@ -501,13 +501,13 @@ void resolvedComparisonLinksBothPaths() {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks
-		|| !native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[0]); ++pass) {
+		|| !native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry(0)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 512);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage, 0);
-	const auto& observed = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[0];
+	const auto& observed = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry(0);
 	require(observed.terminal.currentPc == DYNAMIC_RAM_BASE && std::none_of(observed.sideExits.begin(), observed.sideExits.end(), [](const auto& exit) {
 		return exit.currentPc == DYNAMIC_RAM_BASE + INSTRUCTION_BYTES;
 	}), "an observed JMP is not consumed by the paired branch");
@@ -571,7 +571,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 			test::waitForFixtureWorkerRequests(native.cpu);
 #endif
 			test::waitForNativeEntry(native.cpu, page, 0);
-			const auto& root = *page.nativeBlocks->entries[0]; const auto& jumped = root.terminal;
+			const auto& root = *page.nativeBlocks->entry(0); const auto& jumped = root.terminal;
 			const int comparisonCycles = BASE_CYCLES[static_cast<u8>(op)];
 			const int jumpCycles = BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 			const u32 comparisonLast = DYNAMIC_RAM_BASE + (jumpWord - 1u) * INSTRUCTION_BYTES;
@@ -593,7 +593,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 					return exit.exit == NativeBlockExit::Continue;
 				}) == 2 && continuesAt(jumpWord) && continuesAt(jumpBody + 1u),
 				"paired WIDE comparison/JMP exits preserve the executed prefix PCs and each instruction charge");
-			require(!page.nativeBlocks->entries[jumpWord], "a JMP reached only through its fused comparison has no redundant body");
+			require(!page.nativeBlocks->entry(jumpWord), "a JMP reached only through its fused comparison has no redundant body");
 #endif
 			for (const int linked : {0, 1, 2}) {
 				const u32 entryWord = linked == 1 ? 24u : linked == 2 ? crossPageWord : 0u;
@@ -616,11 +616,11 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 					const auto* predecessorPage = native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup->find(
 						DYNAMIC_RAM_BASE + entryWord * INSTRUCTION_BYTES, 0);
-					require(predecessorPage && predecessorPage->nativeBlocks && predecessorPage->nativeBlocks->entries[entryWord % crossPageWord],
+					require(predecessorPage && predecessorPage->nativeBlocks && predecessorPage->nativeBlocks->entry(entryWord % crossPageWord),
 						"the predecessor is actually compiled before the linked boundary check");
-					const auto& predecessor = *predecessorPage->nativeBlocks->entries[entryWord % crossPageWord];
-					const auto& comparison = *page.nativeBlocks->entries[0];
-					require(predecessor.region == comparison.region || predecessor.terminal.link.target == &comparison,
+					const auto& predecessor = *predecessorPage->nativeBlocks->entry(entryWord % crossPageWord);
+					const auto& comparison = *page.nativeBlocks->entry(0);
+					require(predecessor.region == comparison.region || predecessor.terminal.link->target == &comparison,
 						"the native predecessor actually links to the comparison");
 #endif
 				}
@@ -677,7 +677,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 					require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)), "independent entries preserve the full machine state");
 				}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				require(page.nativeBlocks->entries[entered] && page.nativeBlocks->entries[0],
+				require(page.nativeBlocks->entry(entered) && page.nativeBlocks->entry(0),
 					"an independently entered JMP prefix or body acquires its own native entry without losing the comparison");
 #endif
 			}
@@ -691,7 +691,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			require(!page.nativeBlocks || !page.nativeBlocks->entries[0],
+			require(!page.nativeBlocks || !page.nativeBlocks->entry(0),
 				"changing a paired target retires the comparison, including the second word of a WIDE JMP");
 #endif
 			test::runCpuParity(native.cpu, scalar.cpu, 1024);
@@ -700,13 +700,13 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 			test::waitForFixtureWorkerRequests(native.cpu);
-			for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[0]); ++pass) {
+			for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
 				test::runCpuParity(native.cpu, scalar.cpu, 1024);
 				test::waitForFixtureWorkerRequests(native.cpu);
 			}
 #endif
 			test::waitForNativeEntry(native.cpu, page, 0);
-			require(page.nativeBlocks->entries[0]->terminal.nextPc == DYNAMIC_RAM_BASE + 20u * INSTRUCTION_BYTES,
+			require(page.nativeBlocks->entry(0)->terminal.nextPc == DYNAMIC_RAM_BASE + 20u * INSTRUCTION_BYTES,
 				"the new comparison translation retains the live branch destination");
 #endif
 		}
@@ -740,8 +740,8 @@ void pairedJumpLinksAcrossPages() {
 	auto& pages = native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages;
 	auto& sourcePage = *pages.find(DYNAMIC_RAM_BASE);
 	auto& targetPage = *pages.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE);
-	for (int pass = 0; pass < 4 && (!sourcePage.nativeBlocks || !sourcePage.nativeBlocks->entries[0]
-		|| !targetPage.nativeBlocks || !targetPage.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!sourcePage.nativeBlocks || !sourcePage.nativeBlocks->entry(0)
+		|| !targetPage.nativeBlocks || !targetPage.nativeBlocks->entry(0)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
@@ -753,8 +753,8 @@ void pairedJumpLinksAcrossPages() {
 #endif
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
 	auto* page = lookup.find(DYNAMIC_RAM_BASE, 0); auto* target = lookup.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, 0);
-	const auto* root = page->nativeBlocks->entries[0].get(); const auto& jumped = root->terminal;
-	require(jumped.link.target && jumped.link.target == target->nativeBlocks->entries[0].get(),
+	const auto* root = page->nativeBlocks->entry(0).get(); const auto& jumped = root->terminal;
+	require(jumped.link->target && jumped.link->target == target->nativeBlocks->entry(0).get(),
 		"the paired JMP links directly to its successor on another physical page");
 #endif
 	std::array<u8, INSTRUCTION_BYTES> replacement{};
@@ -762,7 +762,7 @@ void pairedJumpLinksAcrossPages() {
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(
 		DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(page->nativeBlocks->entries[0].get() == root && !jumped.link.target,
+	require(page->nativeBlocks->entry(0).get() == root && !jumped.link->target,
 		"target retirement unlinks the paired cross-page exit without retiring its independent source");
 #endif
 	for (auto* machine : {&native, &scalar}) {
@@ -774,14 +774,14 @@ void pairedJumpLinksAcrossPages() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
-	for (int pass = 0; pass < 4 && (!targetPage.nativeBlocks || !targetPage.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!targetPage.nativeBlocks || !targetPage.nativeBlocks->entry(0)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, targetPage, 0);
 	test::runCpuParity(native.cpu, scalar.cpu, 2048);
 #endif
-	require(jumped.link.target && jumped.link.target == target->nativeBlocks->entries[0].get(), "the paired jump links its regenerated target");
+	require(jumped.link->target && jumped.link->target == target->nativeBlocks->entry(0).get(), "the paired jump links its regenerated target");
 #endif
 }
 
@@ -853,7 +853,7 @@ void skipFetchBoundaries() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 		test::waitForNativeEntry(native.cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) >> 2u);
-		require(page.nativeBlocks && page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) >> 2u],
+		require(page.nativeBlocks && page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) >> 2u),
 			"a boundary comparison enters generated machine code rather than remaining a cold scalar opcode");
 #endif
 		for (auto* machine : {&native, &scalar}) {

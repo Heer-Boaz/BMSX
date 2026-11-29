@@ -1,6 +1,4 @@
-local hash_layout<const> = require('kernel/table_reinsert').internal
-local hash_key<const> = hash_layout.hash_canonical_table_key
-local canonical_key<const> = require('kernel/table_grow').internal.canonical_key
+local _closure_layout<const> = require('kernel/closure_capture_create')
 local types<const> = require('kernel/value_type')
 local startup<const> = require('bmsx/startup')
 local bytecode<const> = require('compiler/bytecode')
@@ -72,12 +70,6 @@ local is_number_literal<const> = function(expression)
 			and expression.operator == syntax.unary_negate
 			and expression.operand.kind == syntax.number_literal_expression
 		)
-end
-
-local scalar_literal_tag<const> = function(expression)
-	if is_number_literal(expression) then return blua32.tag(expression.constant_value) end
-	if expression.kind == syntax.boolean_literal_expression then return blua32.tag(expression.value) end
-	if expression.kind == syntax.nil_literal_expression then return types.nil_tag end
 end
 
 local add_constant<const> = function(state, value)
@@ -272,29 +264,7 @@ end
 prepare_statement_operands = function(state, statement)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
-		local target<const>, rhs<const> = statement.target, statement.value
-		if target.kind == syntax.index_expression and target.key_value == nil
-			and not is_number_literal(rhs) and rhs.kind ~= syntax.boolean_literal_expression and state.newindex_constant == nil then
-			state.newindex_constant = add_constant(state, '__newindex')
-		end
-		if target.kind == syntax.index_expression then
-			local key<const> = target.key_value
-			local kt<const> = blua32.tag(key)
-			if key == nil and state.false_hash == nil then
-				state.false_hash = add_constant(state, hash_key(types.false_tag, 0))
-				state.hash_multiplier = add_constant(state, hash_layout.hash_multiplier)
-				state.true_hash = add_constant(state, hash_key(types.true_tag, 0))
-			end
-			if kt == types.float_tag then
-				local word<const>, tag<const>, fault<const> = canonical_key(blua32.payload(key), kt)
-				if fault == nil then
-					if tag == types.integer_tag then target.integer_key = add_constant(state, word) end
-					target.hash_constant = add_constant(state, hash_key(tag, word))
-				end
-			elseif kt == types.false_tag or kt == types.true_tag or kt == types.integer_tag then
-				target.hash_constant = add_constant(state, hash_key(kt, blua32.payload(key)))
-			end
-		end
+		local target<const> = statement.target
 		prepare_path_operands(state, target, true)
 		prepare_value_operands(state, statement.value)
 		return
@@ -465,10 +435,16 @@ end
 
 local emit_capture<const> = function(state, words, register, capture, write)
 	local call<const> = reserve_register(state)
-	local closure<const> = reserve_register(state)
-	local index<const> = reserve_register(state)
-	bytecode.emit_abc(words, isa.op_mov, closure, isa.call_closure, 0)
-	bytecode.emit_integer(words, index, capture)
+	local cell<const> = reserve_register(state)
+	local offset<const> = sizeof(closure_record) + capture * 4
+	if (offset >> 2) < (1 << isa.ext_bx_bits) then
+		bytecode.emit_displaced_word(words, isa.op_load_mem_d, cell, isa.call_closure, offset)
+	else
+		bytecode.emit_integer(words, isa.call_index, offset)
+		bytecode.emit_abc(words, isa.op_mov, cell, isa.call_closure, isa.move_payload)
+		bytecode.emit_abc(words, isa.op_add, cell, cell, isa.call_index)
+		bytecode.emit_abc(words, isa.op_load_mem, cell, cell, isa.memory_word)
+	end
 	if write then
 		local input<const> = reserve_register(state)
 		bytecode.emit_abc(words, isa.op_mov, input, register, 0)
@@ -480,22 +456,14 @@ local emit_capture<const> = function(state, words, register, capture, write)
 	state.free_register = call
 end
 
-local emit_index<const> = function(state, words, target, receiver, key, immediate, private_pool)
+local emit_index<const> = function(state, words, target, receiver, key, immediate)
 	local call<const> = reserve_register(state)
 	local arg<const> = reserve_register(state)
 	local index<const> = reserve_register(state)
 	bytecode.emit_abc(words, isa.op_mov, arg, receiver, 0)
 	if immediate then bytecode.emit_integer(words, index, key)
 	else bytecode.emit_abc(words, isa.op_mov, index, key, 0) end
-	emit_software_call(state, words, call, startup.index_table_pc, startup.index_table_width)
-	-- The compiler owns the constant pool; it has no index metamethod.
-	if not private_pool then
-		local own<const> = bytecode.emit_signed_abx(words, isa.op_jmpifnot, arg, 0)
-		if immediate then bytecode.emit_integer(words, index, key)
-		else bytecode.emit_abc(words, isa.op_mov, index, key, 0) end
-		calls.invoke(state, words, call, 2, 1)
-		bytecode.patch_branch(words, own, #words - own)
-	end
+	calls.table_call(state, words, call, state.table_read_transfers, startup.index_table_width)
 	bytecode.emit_abc(words, isa.op_mov, target, call, 0)
 	state.free_register = call
 end
@@ -939,21 +907,9 @@ local emit_comparison_expression<const> = function(
 	return target
 end
 
-local emit_table_store<const> = function(state, instructions, call, original_key, original_value, proved_absent)
-	-- Constructor fields have no original-key lane: the receiver is still private.
-	bytecode.emit_integer(instructions, call + 4, original_key == nil and -1 or 0)
-	if proved_absent then bytecode.emit_abc(instructions, isa.op_mov, call + 5, call, 0)
-	else bytecode.emit_abc(instructions, isa.op_knil, call + 5, 0, 0) end
-	emit_software_call(state, instructions, call, startup.assign_table_pc, startup.assign_table_width)
-	if original_key ~= nil then
-		-- The firmware returns only the method and its resolved receiver. The
-		-- method still receives the originally evaluated key and value.
-		local no_method<const> = bytecode.emit_signed_abx(instructions, isa.op_jmpifnot, call, 0)
-		bytecode.emit_abc(instructions, isa.op_mov, call + 2, original_key, 0)
-		bytecode.emit_abc(instructions, isa.op_mov, call + 3, original_value, 0)
-		calls.invoke(state, instructions, call, 3, 0)
-		bytecode.patch_branch(instructions, no_method, #instructions - no_method)
-	end
+local emit_table_store<const> = function(state, instructions, call, fresh)
+	local transfers<const> = fresh and state.table_fresh_transfers or state.table_write_transfers
+	calls.table_call(state, instructions, call, transfers, startup.assign_table_width)
 end
 
 local emit_concat_operands
@@ -1042,7 +998,6 @@ local emit_binary_expression<const> = function(
 	return target
 end
 
-local store_hits<const> = require('compiler/store_hits')
 local emit_table_constructor<const> = function(state, instruction_words, expression, target, target_is_temporary)
 	local temporary_base<const> = state.free_register
 	-- A fixed destination can still be read by a field expression. Keep the
@@ -1155,20 +1110,7 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 		if value_register ~= value then
 			bytecode.emit_abc(instruction_words, isa.op_mov, value_register, value, 0)
 		end
-		local hit
-		local scratch<const> = call + 4
-		local field_key<const> = field.key
-		local fixed<const> = field_key ~= nil and field_key.constant_value
-		local dynamic<const> = field_key ~= nil and field_key.constant_value == nil and field_key.kind ~= syntax.nil_literal_expression
-		local array_key<const> = field_key == nil or (expression.array_size > 0 and
-			(dynamic or (blua32.tag(fixed) == types.integer_tag and fixed > 0 and fixed <= expression.array_size)))
-		if array_key and scratch + 5 <= isa.max_wide_operand then
-			if scratch + 6 > state.max_stack then state.max_stack = scratch + 6 end
-			local scalar<const> = scalar_literal_tag(field.value)
-			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true)
-		end
-		emit_table_store(state, instruction_words, call, nil, nil)
-		if hit ~= nil then bytecode.patch_branch(instruction_words, hit, #instruction_words - hit) end
+		emit_table_store(state, instruction_words, call, true)
 	end
 	if table_register ~= target then
 		bytecode.emit_abc(instruction_words, isa.op_mov, target, table_register, 0)
@@ -1387,70 +1329,34 @@ local emit_assignment<const> = function(
 		end
 	end
 
-	local temporary_base<const> = state.free_register
-	local receiver
+	-- Evaluate left to right directly into the firmware's formals. Each
+	-- reserved lane stays below scratch used by later expressions.
+	local call<const> = reserve_register(state)
+	local receiver<const> = reserve_register(state)
 	if target.environment_key ~= nil then
-		receiver = environment_register(state)
+		bytecode.emit_abc(instruction_words, isa.op_mov, receiver, environment_register(state), 0)
 	else
-		receiver = reserve_register(state)
 		local produced<const> = emit_path(state, instruction_words, target.base, receiver, true)
 		if produced ~= receiver then
 			bytecode.emit_abc(instruction_words, isa.op_mov, receiver, produced, 0)
 		end
 	end
-	local key
+	local key<const> = reserve_register(state)
 	if target.kind == syntax.index_expression and target.key_value == nil then
-		key = reserve_register(state)
 		local produced<const> = emit_value(state, instruction_words, target.index, key, true)
 		if produced ~= key then bytecode.emit_abc(instruction_words, isa.op_mov, key, produced, 0) end
 	elseif target.immediate_index ~= nil then
-		key = reserve_register(state)
 		bytecode.emit_integer(instruction_words, key, target.immediate_index)
 	else
-		key = constant_register(state, target.constant_index)
+		bytecode.emit_abc(instruction_words, isa.op_mov, key, constant_register(state, target.constant_index), 0)
 	end
 	local value<const> = reserve_register(state)
 	local produced<const> = emit_value(state, instruction_words, statement.value, value, true)
 	if produced ~= value then bytecode.emit_abc(instruction_words, isa.op_mov, value, produced, 0) end
 
-	-- The receiver and key are evaluated before the RHS. Keep the sampled
-	-- operands below the firmware link so its scratch cannot overwrite them.
-	local call<const> = state.free_register
-	local array_hit, field_hit, proved_absent
-	local rhs<const> = statement.value
-	local scalar<const> = scalar_literal_tag(rhs)
-	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
-	local kt<const> = target.integer_key and types.integer_tag or blua32.tag(target.key_value)
-	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or (kt == types.integer_tag and target.key_value > 0))
-	local field_path<const> = call + (dynamic and 8 or 7) <= isa.max_wide_operand
-		and (dynamic or kt == types.string_tag or target.hash_constant ~= nil)
-	if array_path or field_path then
-		local end_slot<const> = call + (field_path and (dynamic and 9 or 8) or 7)
-		if end_slot > state.max_stack then state.max_stack = end_slot end
-		local may_erase<const> = not scalar or rhs.kind == syntax.nil_literal_expression
-		local newindex_register
-		if field_path and dynamic and may_erase then newindex_register = constant_register(state, state.newindex_constant) end
-		local probe_key<const> = target.integer_key and constant_register(state, target.integer_key) or key
-		array_hit, field_hit, proved_absent = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
-			dynamic, scalar, false, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt,
-			dynamic and constant_register(state, state.false_hash), dynamic and constant_register(state, state.true_hash), dynamic and constant_register(state, state.hash_multiplier))
-	end
-	-- The outgoing prefix becomes live as operands are written. Its link
-	-- lane must not expose a discarded reference before the jump.
-	bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
-	if proved_absent then
-		local join<const> = bytecode.emit_signed_abx(instruction_words, isa.op_jmp, 0, 0)
-		for i = 1, #proved_absent do bytecode.patch_branch(instruction_words, proved_absent[i], #instruction_words - proved_absent[i]) end
-		bytecode.emit_abc(instruction_words, isa.op_ktrue, call, 0, 0)
-		bytecode.patch_branch(instruction_words, join, #instruction_words - join)
-	end
-	bytecode.emit_abc(instruction_words, isa.op_mov, call + 1, receiver, 0)
-	bytecode.emit_abc(instruction_words, isa.op_mov, call + 2, key, 0)
-	bytecode.emit_abc(instruction_words, isa.op_mov, call + 3, value, 0)
-	emit_table_store(state, instruction_words, call, key, value, proved_absent)
-	if array_hit ~= nil then bytecode.patch_branch(instruction_words, array_hit, #instruction_words - array_hit) end
-	if field_hit ~= nil then bytecode.patch_branch(instruction_words, field_hit, #instruction_words - field_hit) end
-	state.free_register = temporary_base
+	-- JAL writes the link; no value needs staging in the link lane.
+	emit_table_store(state, instruction_words, call, false)
+	state.free_register = call
 end
 
 local emit_local_statement<const> = function(state, instruction_words, statement)
@@ -2018,6 +1924,8 @@ end
 local compile_function<const> = function(state)
 	local parameter_count<const> = state.parameter_count
 	local instruction_words<const> = {}
+	state.indirect_transfers = {}
+	state.table_read_transfers, state.table_write_transfers, state.table_fresh_transfers = {}, {}, {}
 	local semantic_state<const> = state.function_expression.semantic_state
 	local upvalues<const> = semantic_state.upvalues
 	if parameter_count ~= 0 then calls.arguments(instruction_words, isa.call_first_local, 0, parameter_count) end
@@ -2063,7 +1971,7 @@ local compile_function<const> = function(state)
 		emit_capture(state, instruction_words, state.owner_register, state.owner_upvalue_index, false)
 		for index = 1, #constant_indices do
 			local const_index<const> = constant_indices[index]
-			emit_index(state, instruction_words, state.constant_register_by_index[const_index], state.owner_register, const_index, true, true)
+			emit_index(state, instruction_words, state.constant_register_by_index[const_index], state.owner_register, const_index, true)
 		end
 	else
 		for index = 1, #constant_indices do
@@ -2107,6 +2015,7 @@ local compile_function<const> = function(state)
 		state.max_stack = state.max_stack + 1 + startup.close_scope_width
 	end
 
+	calls.finish_transfers(instruction_words, state)
 	return {
 		instruction_words = instruction_words,
 		parameter_count = parameter_count,

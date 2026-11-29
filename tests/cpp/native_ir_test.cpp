@@ -22,9 +22,9 @@ void require(bool condition, const char* message) {
 }
 
 void retiredTableEncodingsCannotEnterNativeCode() {
-	for (auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF, OpCode::SETI, OpCode::SETFIELD,
-			OpCode::SETT, OpCode::LEN, OpCode::RESERVED_0A})
-		require(!nativeBlockSupports(static_cast<u8>(op)), "reserved table op admitted to the native compiler");
+	for (u32 raw = 0; raw < OPCODE_COUNT; ++raw)
+		if (isReservedOpcode(static_cast<OpCode>(raw)))
+			require(!nativeBlockSupports(static_cast<u8>(raw)), "reserved encoding admitted to native code");
 }
 
 void numericPlans() {
@@ -36,8 +36,8 @@ void numericPlans() {
 		"a known Nil is a guest operand fault, not a missing proof");
 
 	const auto generic = planNativeNumeric(OpCode::ADD, std::nullopt, std::nullopt, std::nullopt, false);
-	require(generic.action == NativeNumericAction::Kernel && !generic.result && !generic.guardLeft && !generic.guardRight,
-		"unknown operands with no stable feedback use the numeric kernel");
+	require(generic.action == NativeNumericAction::DynamicNumber && !generic.result && !generic.guardLeft && !generic.guardRight,
+		"unknown operands with no stable feedback use direct numeric dispatch");
 
 	const auto predicted = planNativeNumeric(OpCode::ADD, std::nullopt, std::nullopt, mixed, false);
 	require(predicted.action == NativeNumericAction::Float && predicted.left == integer && predicted.right == floating
@@ -86,7 +86,7 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 	const std::array constants{NativeImageConstant{0, valueInteger(7)}, NativeImageConstant{1, valueInteger(2)},
 		NativeImageConstant{2, valueFloat(1.5f)}};
 	const auto verify = [&](OpCode op, bool widened, i16 left, i16 right, NativeNumericAction action,
-		std::optional<ValueTag> result, bool sample) {
+		std::optional<ValueTag> result) {
 		const DecodedInstruction prefix{.a = 4, .op = static_cast<u8>(OpCode::K1), .width = 1,
 			.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)]};
 		DecodedInstruction arithmetic{.a = 7, .b = left, .c = right, .op = static_cast<u8>(op),
@@ -96,13 +96,13 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 		const std::array sources{NativeBlockSource{rows}};
 		NativeRegisterUses uses;
 		NativeIrRegion region;
-		region.build(sources, uses, false, {.observesArithmetic = true}, constants);
+		region.build(sources, uses, false, {}, constants);
 		const auto& block = region.blocks().front();
 		require(block.instructions.size() == rows.size(), "numeric lowering retains the preceding instruction");
 		const auto& instruction = block.instructions.back();
 		const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(instruction.operation).strategy);
-		require(plan.action == action && plan.result == result && plan.sampleOperands == sample,
-			"only widened ADD/SUB/MUL with unknown tags select the direct dynamic numeric plan");
+		require(plan.action == action && plan.result == result,
+			"unknown ADD/SUB/MUL tags select the direct dynamic numeric plan");
 		require(!plan.guardLeft && !plan.guardRight && !instruction.replay,
 			"the numeric path does not speculate on operand tags or replay a legal pair");
 		const auto exits = region.sideExits(block);
@@ -118,12 +118,12 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 		}
 	};
 	for (const auto op : {OpCode::ADD, OpCode::SUB, OpCode::MUL})
-		verify(op, true, 1, 2, NativeNumericAction::DynamicNumber, std::nullopt, false);
-	verify(OpCode::SUB, true, -3, 2, NativeNumericAction::DynamicNumber, ValueTag::Float, false);
-	verify(OpCode::MUL, true, -1, -2, NativeNumericAction::Word, ValueTag::Integer, false);
-	verify(OpCode::ADD, true, -1, -3, NativeNumericAction::Float, ValueTag::Float, false);
-	verify(OpCode::ADD, false, 1, 2, NativeNumericAction::Kernel, std::nullopt, true);
-	verify(OpCode::FLOORDIV, false, 1, 2, NativeNumericAction::Kernel, std::nullopt, false);
+		verify(op, true, 1, 2, NativeNumericAction::DynamicNumber, std::nullopt);
+	verify(OpCode::SUB, true, -3, 2, NativeNumericAction::DynamicNumber, ValueTag::Float);
+	verify(OpCode::MUL, true, -1, -2, NativeNumericAction::Word, ValueTag::Integer);
+	verify(OpCode::ADD, true, -1, -3, NativeNumericAction::Float, ValueTag::Float);
+	verify(OpCode::ADD, false, 1, 2, NativeNumericAction::DynamicNumber, std::nullopt);
+	verify(OpCode::FLOORDIV, false, 1, 2, NativeNumericAction::Kernel, std::nullopt);
 }
 
 void capturedOperandsShareOnlyLocalProofs() {
@@ -171,7 +171,7 @@ void rangeWritesAndCopiesDefineValues() {
 	std::array instructions{
 		NativeInstruction(NativeMove{3, 1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{4, 1, 3, OpCode::ADD, NativeArithmeticHint{}}),
-		NativeInstruction(NativeVararg{{3, -1}}),
+		NativeInstruction(NativeClearSlots{3, 1}),
 		NativeInstruction(NativeArithmetic{4, 1, 3, OpCode::ADD, NativeArithmeticHint{}}),
 		NativeInstruction(NativeMove{5, -1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{4, 5, -1, OpCode::ADD, NativeArithmeticHint{}}),
@@ -185,8 +185,8 @@ void rangeWritesAndCopiesDefineValues() {
 	values.advance(instructions[2], 2);
 	const auto open = values.advance(instructions[3], 3);
 	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1]
-		&& values.origin(open.inputs[1]).producer == NativeValueOrigin::Opaque,
-		"open results end earlier proofs inside their possible write range, not below it");
+		&& values.origin(open.inputs[1]).producer == 2,
+		"clearing a slot ends its prior proof without changing the neighboring value");
 	const auto captured = values.advance(instructions[4], 4);
 	const auto live = values.advance(instructions[5], 5);
 	require(live.inputs[0] == captured.inputs[0] && live.inputs[1] != captured.inputs[0],
@@ -252,8 +252,8 @@ void countedWordStoreProof() {
 		NativeIrRegion region;
 		region.build(runs, uses);
 		const auto& op = std::get<NativeMemoryAccess>(region.blocks().front().instructions.back().operation);
-		require(op.store == (producer == OpCode::KSMI ? NativeWordSource::Integer : NativeWordSource::Dynamic),
-			"a counted store omits tag admission only for a fully proven Integer range");
+		require(op.mode == NativeMemoryMode::StoreWords && op.wordCount == 2 && op.store == NativeWordSource::Dynamic,
+			"a counted raw-word store does not constrain the input tags");
 	}
 }
 
@@ -262,8 +262,8 @@ void decodedFieldsBecomeOperationsAndEffects() {
 	memory.op = static_cast<u8>(OpCode::STORE_MEM_WORDS_D);
 	memory.a = 20; memory.b = 6; memory.c = 3; memory.setBx(7);
 	memory.width = 2; memory.baseCycles = BASE_CYCLES[memory.op];
-	call.op = static_cast<u8>(OpCode::CALL);
-	call.a = 4; call.b = 3; call.c = 0;
+	call.op = static_cast<u8>(OpCode::JREG);
+	call.a = 4; call.b = 3; call.c = static_cast<i16>(RegisterJumpMode::Link);
 	call.width = 1; call.baseCycles = BASE_CYCLES[call.op];
 	const std::array first{NativeBlockInstruction{&memory, 0x4000}};
 	const std::array second{NativeBlockInstruction{&call, 0x4008}};
@@ -278,22 +278,20 @@ void decodedFieldsBecomeOperationsAndEffects() {
 	const auto& write = region.blocks()[0].instructions.front();
 	const auto& transfer = region.blocks()[1].instructions.front();
 	const auto& store = std::get<NativeMemoryAccess>(write.operation);
-	const auto& invoke = std::get<NativeCallSite>(transfer.operation);
+	const auto& invoke = std::get<NativeRegisterJump>(transfer.operation);
 	require(store.mode == NativeMemoryMode::StoreWords && store.format == MemoryAccessKind::Word
-		&& store.displacement == 28 && store.address == 6 && store.wordCount == 3
+		&& store.displacementWords == 7 && store.address == 6 && store.wordCount == 3
 		&& write.slots.readsRange.first == 20 && write.slots.readsRange.end() == 23 && !write.slots.readsRange.open,
-		"a counted displaced write carries a byte displacement and a register address");
+		"a counted displaced write carries a word displacement and a register address");
 	const auto& direct = std::get<NativeMemoryAccess>(region.blocks()[2].instructions.front().operation);
-	require(direct.address == -1 && direct.displacement == 0, "only the undisplaced form takes an RK address");
-	require(invoke.callee == 4 && invoke.supplied == 2 && invoke.requested < 0
-		&& transfer.slots.readsRange.end() == 7 && transfer.slots.writes.first == 4 && transfer.slots.writes.open,
-		"a call carries a selected argument range, not the biased instruction operand");
+	require(direct.address == -1 && direct.displacementWords == 0, "only the undisplaced form takes an RK address");
+	require(invoke.target == 4 && invoke.link == 3 && transfer.slots.writes.first == 3
+		&& transfer.slots.writes.count == 1 && !transfer.slots.writes.open,
+		"JREG carries only the target and the physical link slot");
 	std::ostringstream report;
 	dumpNativeIr(report, region);
-	const auto text = report.str();
-	require(text.find("memory R6 reads=R20..R22 store-words") != std::string::npos
-		&& text.find("R4..top = call R4 reads=R5..R6") != std::string::npos,
-		"the dump preserves counted source and open destination operands");
+	require(report.str().find("memory R6 reads=R20..R22 store-words") != std::string::npos,
+		"the dump preserves the counted memory source");
 }
 
 void undefinedMoveKindDoesNotBecomeANumericWordMove() {
@@ -379,6 +377,15 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 		&& text.find(" fused-jump-pc=" + std::to_string(pc + INSTRUCTION_BYTES) + " jump-target=" + std::to_string(successorPc)
 			+ " jump-cycles=" + std::to_string(jump.baseCycles) + " before-jump=e" + std::to_string(*source.beforeFusedJump)) != std::string::npos,
 		"the dump names the planned jump fusion, skip and short-grant exit");
+	const std::array prefixed{NativeBlockInstruction{&prefix, pc - 4}, before.front()};
+	const std::array prefixedSources{NativeBlockSource{prefixed, &jump}, sources.back()};
+	NativeIrRegion prefixedRegion;
+	prefixedRegion.build(prefixedSources, uses);
+	const auto& prefixedBlock = prefixedRegion.blocks().front();
+	require(prefixedBlock.hasFusedJump && !prefixedBlock.beforeFusedJump
+		&& prefixedBlock.admissionCycles == prefix.baseCycles + compare.baseCycles
+		&& prefixedRegion.admissionReplays()[prefixedBlock.entryReplay].nextPc == pc - 4,
+		"an existing prefix admission covers the compare and replays from the full block start");
 	jump.dispatchOp = static_cast<u8>(DecodedDispatchOp::Observe);
 	NativeIrRegion notFused;
 	notFused.build(sources, uses);
@@ -391,7 +398,7 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 void onlyConsumedEntryProofsSurviveCopies() {
 	constexpr u32 firstPc = 0x4000, copyPc = 0x4100, consumerPc = 0x4200;
 	std::array<DecodedInstruction, 7> decoded{};
-	const std::array opcodes{OpCode::K1, OpCode::K1, OpCode::JMP, OpCode::MOV, OpCode::SETGL, OpCode::JMP, OpCode::ADD};
+	const std::array opcodes{OpCode::K1, OpCode::K1, OpCode::JMP, OpCode::MOV, OpCode::MOV, OpCode::JMP, OpCode::ADD};
 	for (size_t index = 0; index < decoded.size(); ++index) {
 		auto& inst = decoded[index];
 		inst.op = static_cast<u8>(opcodes[index]);
@@ -403,7 +410,9 @@ void onlyConsumedEntryProofsSurviveCopies() {
 	decoded[2].setBx(copyPc);
 	decoded[3].a = 10;
 	decoded[3].b = 7;
-	decoded[4].a = 8;
+	decoded[4].a = 9;
+	decoded[4].b = 8;
+	decoded[4].c = static_cast<i16>(ValueMoveKind::Payload);
 	decoded[5].setBx(consumerPc);
 	decoded[6].a = 1;
 	decoded[6].b = decoded[6].c = 10;
@@ -422,7 +431,7 @@ void onlyConsumedEntryProofsSurviveCopies() {
 			"only the consumed proof reaches each block's entry contract");
 	require(blocks[1].entryTypes[0].slot == 7 && blocks[2].entryTypes[0].slot == 10
 		&& blocks[2].entryTypes[0].tag == ValueTag::Integer,
-		"the proof follows the copied value, not the separately read global-store operand");
+		"the proof follows the copied value, not the separately read payload operand");
 }
 
 void forwardJoinMeetsTagsNotValues() {
@@ -455,7 +464,7 @@ void forwardJoinMeetsTagsNotValues() {
 				"both forward edges discharge the same public tag contract after distinct definitions");
 			require(plan.action == NativeNumericAction::Word && region.sideExits(entry).empty(),
 				"the joined arithmetic consumes the proof without a per-operation guard");
-		} else require(entry.entryTypes.empty() && plan.action == NativeNumericAction::Kernel,
+		} else require(entry.entryTypes.empty() && plan.action == NativeNumericAction::DynamicNumber,
 			"one conflicting forward edge prevents importing that slot's tag");
 	}
 }
@@ -552,60 +561,6 @@ void dumpDistinguishesFoldedEdgesFromPublicEntries() {
 	}
 }
 
-void dumpReportsEmptyVarargPlacement() {
-	constexpr u32 pc = 0x5600;
-	std::array decoded{
-		DecodedInstruction{.a = 7, .b = 1, .op = static_cast<u8>(OpCode::VARARG)},
-		DecodedInstruction{.a = 3, .b = 3, .c = 2, .op = static_cast<u8>(OpCode::CALL)},
-		DecodedInstruction{.op = static_cast<u8>(OpCode::HALT)},
-	};
-	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
-	const std::array entry{NativeBlockInstruction{&decoded[0], pc}, NativeBlockInstruction{&decoded[1], pc + 4}};
-	const std::array after{NativeBlockInstruction{&decoded[2], pc + 8}};
-	const std::array sources{NativeBlockSource{entry}, NativeBlockSource{after}};
-	NativeRegisterUses uses;
-	NativeIrRegion eligible;
-	eligible.build(sources, uses, true);
-	const auto& block = eligible.blocks().front();
-	require(block.instructions.size() == 2 && !block.instructions.front().slow,
-		"a no-result VARARG needs no side exit");
-	std::ostringstream report;
-	dumpNativeIr(report, eligible);
-	require(report.str().find("vararg no-results\n") != std::string::npos,
-		"the IR reports empty vararg placement");
-}
-
-void callKeepsItsOperandWindowAndFrontier() {
-	DecodedInstruction call{.a = 66, .b = 3, .c = 2, .op = static_cast<u8>(OpCode::CALL)};
-	DecodedInstruction next{.a = 69, .b = 66, .op = static_cast<u8>(OpCode::MOV)};
-	call.width = 2;
-	next.width = 1;
-	call.baseCycles = BASE_CYCLES[call.op];
-	next.baseCycles = BASE_CYCLES[next.op];
-	constexpr u32 start = 0x1000u + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
-	constexpr u32 successor = start + 2 * INSTRUCTION_BYTES;
-	const std::array head{NativeBlockInstruction{&call, start}};
-	const std::array suffix{NativeBlockInstruction{&next, successor}};
-	const std::array sources{NativeBlockSource{suffix}, NativeBlockSource{head}};
-	for (const bool immutable : {false, true}) {
-		NativeRegisterUses uses;
-		NativeIrRegion region;
-		region.build(sources, uses, true, {.immutableSource = immutable});
-		const auto& entry = region.blocks().back();
-		const auto& exit = entry.terminal;
-		const auto [callee, supplied, requested] = exit.operands.call;
-		require(exit.exit == NativeBlockExit::Call && callee == 66 && supplied == 2 && requested == 1,
-			"the normal CALL owns fixed input and result counts");
-		const auto slots = entry.instructions.back().slots;
-		require(slots.reads[0] == 66 && slots.readsRange.first == 67 && slots.readsRange.count == 2
-				&& slots.writes.first == 66 && slots.writes.count == 1,
-			"fixed CALL reads its callee and two arguments and defines one result");
-		require(exit.currentPc == start && exit.lastPc == start + INSTRUCTION_BYTES && exit.nextPc == successor
-				&& entry.sourceWords == 2 && exit.cycles == 32 && region.blocks().front().firstPc == successor,
-			"cross-page WIDE belongs to the terminal; the successor remains independently enterable");
-	}
-}
-
 void registerUses() {
 	std::array first{NativeInstruction(NativeLiteral{1, valueInteger(0)})};
 	std::array left{NativeInstruction(NativeClearSlots{10, 2})};
@@ -643,7 +598,7 @@ void registerUses() {
 	instructions[0] = NativeInstruction(NativeMove{10, 9, ValueMoveKind::Copy});
 	instructions[2] = NativeInstruction(NativeMove{8, 10, ValueMoveKind::Copy});
 	instructions[4] = NativeInstruction(NativeClearSlots{10, 2});
-	instructions[5] = NativeInstruction(NativeMemoryAccess{15, 16, 12u, MemoryAccessKind::Word, NativeMemoryMode::StoreWords, 3});
+	instructions[5] = NativeInstruction(NativeMemoryAccess{15, 16, 3u, MemoryAccessKind::Word, NativeMemoryMode::StoreWords, 3});
 	instructions[6] = NativeInstruction(NativeJump{0x240u, 1});
 	instructions[63] = NativeInstruction(NativeLiteral{10, valueInteger(0)});
 	uses.beginBlock(instructions);
@@ -681,6 +636,18 @@ void registerUses() {
 		&& uses.nextOperandDemand(3, 11) == NativeOperandDemand::Value
 		&& uses.nextOperandDemand(4, 11) == NativeOperandDemand::Payload,
 		"typed consumers use the payload alone; a mixed comparison still needs the dynamic operand tag");
+}
+
+void nextUseCrossesInstructionBitmapBoundaries() {
+	const NativeInstruction literal(NativeLiteral{1, valueInteger(0)});
+	std::vector<NativeInstruction> rows(140, literal);
+	rows[64] = NativeInstruction(NativeMove{9, 7, ValueMoveKind::Copy});
+	rows[132] = NativeInstruction(NativeMove{9, 7, ValueMoveKind::Copy});
+	NativeRegisterUses uses;
+	uses.beginBlock(rows);
+	require(uses.nextUse(0, 7) == 64 && uses.nextUse(64, 7) == 0
+		&& uses.nextUse(65, 7) == 67 && uses.nextUse(133, 7) == std::numeric_limits<int>::max(),
+		"next-use distances cross all chunks without wrapping their word index");
 }
 
 void knownFaultEndsOnlyTheNativePath() {
@@ -751,7 +718,7 @@ void imageLiteralsProveNativeComparisonTypes() {
 	decoded[1].op = static_cast<u8>(OpCode::EQ);
 	decoded[1].baseCycles = BASE_CYCLES[decoded[1].op];
 	for (const auto tag : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::String,
-			ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
+			ValueTag::Table, ValueTag::Closure, ValueTag::CodeFunction, ValueTag::Thread}) {
 		for (bool knownLeft : {false, true}) {
 			const std::array constant{NativeImageConstant{knownLeft ? 23u : 0u, valueFromTag(tag, 0x1234)}};
 			NativeRegisterUses uses;
@@ -772,12 +739,6 @@ void fixedWindowCountsOnlyAdmittedAccesses() {
 		Case{OpCode::LOADNIL, 5, 4, 0, true, 9},
 		Case{OpCode::STORE_MEM_WORDS, 31, 2, 0, true, 3},
 		Case{OpCode::STORE_MEM_WORDS, 5, 2, 4, true, 9},
-		Case{OpCode::VARARG, 31, 0, 0, true, 0},
-		Case{OpCode::VARARG, 31, 5, 0, true, 0},
-		Case{OpCode::RET, 31, 9, 0, true, 0},
-		Case{OpCode::CALL, 9, 7, 9, true, 10},
-		Case{OpCode::CALL, 9, 3, 2, true, 10},
-		Case{OpCode::CALL, 9, 3, 2, false, 0},
 	};
 	for (const auto& [op, a, b, c, cpuOwned, slots] : cases) {
 		std::array<DecodedInstruction, 2> decoded{};
@@ -813,9 +774,8 @@ int main() {
 		forwardJoinMeetsTagsNotValues();
 		dataflowPlansMemoryInputs();
 		dumpDistinguishesFoldedEdgesFromPublicEntries();
-		dumpReportsEmptyVarargPlacement();
-		callKeepsItsOperandWindowAndFrontier();
 		registerUses();
+		nextUseCrossesInstructionBitmapBoundaries();
 		knownFaultEndsOnlyTheNativePath();
 		imageLiteralsProveNativeComparisonTypes();
 		fixedWindowCountsOnlyAdmittedAccesses();

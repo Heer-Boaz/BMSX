@@ -1,6 +1,5 @@
 #include "machine/cpu/jit/runtime/numeric_kernel.h"
 
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/value_arithmetic.h"
 
 namespace bmsx {
@@ -45,12 +44,6 @@ template <OpCode op> NativeNumericCompletion numericKernel(const Value* args, Va
 	}
 }
 
-template <OpCode op>
-NativeNumericCompletion sample(const Value* args, Value* out, DecodedInstruction* source) noexcept {
-	const auto completion = numericKernel<op>(args, out);
-	if (completion == NativeNumericCompletion::Completed) source->observeNativeNumericTypes(args[0], args[1]);
-	return completion;
-}
 } // namespace
 
 
@@ -69,15 +62,6 @@ NativeNumericKernel nativeNumericKernel(OpCode op) {
 	case OpCode::SHL: return &numericKernel<OpCode::SHL>;
 	case OpCode::SHR: return &numericKernel<OpCode::SHR>;
 	case OpCode::BNOT: return &numericKernel<OpCode::BNOT>;
-	default: BMSX_UNREACHABLE();
-	}
-}
-
-NativeSamplingKernel nativeSamplingKernel(OpCode op) {
-	switch (op) {
-	case OpCode::ADD: return &sample<OpCode::ADD>;
-	case OpCode::SUB: return &sample<OpCode::SUB>;
-	case OpCode::MUL: return &sample<OpCode::MUL>;
 	default: BMSX_UNREACHABLE();
 	}
 }

@@ -1,7 +1,7 @@
 import {
 	CLOSURE_BINDING_DOMAIN_MASK, CLOSURE_BINDING_FLAGS, CLOSURE_CAPTURE_WORDS,
 	CLOSURE_COUNT_LOW_BITS, CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD, CLOSURE_LATCHED_PROTOTYPE,
-	CLOSURE_PROTOTYPE_ADDRESS, captureCount, type FunctionPrototype,
+	CLOSURE_CODE_ADDRESS, CLOSURE_PROTOTYPE_ADDRESS, captureCount, type FunctionPrototype,
 } from '../../../toolchain/ts/firmware/stock_closure';
 import { ValueTag } from '../../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
@@ -23,13 +23,13 @@ export function writeBinding(memory: Memory, address: number, prototype: Readonl
 }
 function writePrototypeWords(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>, latched: boolean, count: number): void {
 	memory.writeRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS, prototype.functionAddress);
+	memory.writeRamRecordWord(address + CLOSURE_CODE_ADDRESS, prototype.codeAddress);
 	if (latched) {
 		const tail = address + CLOSURE_CAPTURE_WORDS + count * 4;
-		memory.writeRamRecordWord(tail, prototype.codeAddress);
-		memory.writeRamRecordWord(tail + 4, prototype.numParams);
-		memory.writeRamRecordWord(tail + 8, prototype.maxStack);
-		memory.writeRamRecordWord(tail + 12, prototype.flags);
-		memory.writeRamRecordWord(tail + 16, prototype.upvalueTableAddress);
-		memory.writeRamRecordWord(tail + 20, prototype.recordUpvalueCount);
+		memory.writeRamRecordWord(tail, prototype.numParams);
+		memory.writeRamRecordWord(tail + 4, prototype.maxStack);
+		memory.writeRamRecordWord(tail + 8, prototype.flags);
+		memory.writeRamRecordWord(tail + 12, prototype.upvalueTableAddress);
+		memory.writeRamRecordWord(tail + 16, prototype.recordUpvalueCount);
 	}
 }

@@ -97,7 +97,7 @@ const NativeBlock* entryAt(CPU& cpu, u32 pc) {
 	const auto& pages = cpu.rootThread()->frameAtDepth(0)->executionImage->decodedPages;
 	const auto page = pages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
 	if (!page || !page->nativeBlocks) return nullptr;
-	return page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+	return page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 }
 
 void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {

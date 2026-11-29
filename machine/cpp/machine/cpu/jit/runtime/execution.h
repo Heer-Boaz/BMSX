@@ -25,10 +25,10 @@ struct NativeCpuRunState {
 	};
 	NativeBlockRunState state;
 	CPU* cpu;
+	const void* gateEntry;
 	void publishRegisterBase() noexcept;
 	Blua32ExecutionImage* codeImage;
 	NativeCodeLookup::Group* const* codeRoot = nullptr;
-	u32 registerJumpLimit;
 	u32 cartridgeSlot = 0;
 	u32 backingStart, backingEnd;
 	void publishActivation(u32 pc) noexcept;

@@ -14,16 +14,15 @@ namespace {
 // Valid only when NativeBlockAbi::pinnedRam; on ARMv7 S4 is a cached word register.
 constexpr sljit_s32 PINNED_RAM = SLJIT_S4;
 
-// R2 carries the raw PC; R3 receives the resident code entry.
+// R2 carries the raw PC; R1 receives its stable cell and R3 its code.
 std::array<sljit_jump*, 5> emitResidentCodeAtPc(sljit_compiler* c) {
 	constexpr auto state = NativeBlockAbi::state;
 	constexpr auto ptrShift = std::countr_zero(sizeof(void*));
 	constexpr auto instructionShift = std::countr_zero(static_cast<u32>(INSTRUCTION_BYTES));
-	static_assert(offsetof(NativeCodeLookup::Group, pages) == 0 && offsetof(NativeCodeLookup::DispatchPage, code) == 0);
+	static_assert(offsetof(NativeCodeLookup::Group, pages) == 0 && offsetof(NativeCodeLookup::DispatchPage, indices) == 0);
 	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_IMM, INSTRUCTION_BYTES - 1u);
 	auto* unaligned = sljit_emit_jump(c, SLJIT_NOT_EQUAL);
-	auto* outside = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R2, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, registerJumpLimit));
+	static_assert(ADDRESS_BITS == 32 && SYSTEM_ROM_BASE == 0u);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(state), offsetof(NativeCpuRunState, codeRoot));
 	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_IMM, NativeCodeLookup::ROOT_SHIFT);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), ptrShift);
@@ -34,9 +33,24 @@ std::array<sljit_jump*, 5> emitResidentCodeAtPc(sljit_compiler* c) {
 	auto* noPage = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_IMM, MAPPED_PAGE_BYTE_MASK);
 	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, instructionShift);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), ptrShift);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), 0);
+	auto* ordinaryCell = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeCodeLookup::DispatchPage, used));
+	auto* noSlot = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, NativeCodeLookup::WORDS_PER_PAGE);
+	sljit_set_label(ordinaryCell, sljit_emit_label(c));
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
+	// R0 and R2 are the exit and target PC; spill only in this cache-miss gate.
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset, SLJIT_R2, 0);
+	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, NativeCodeLookup::CELL_CHUNK_SHIFT);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, offsetof(NativeCodeLookup::DispatchPage, chunks));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R2), ptrShift);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
+	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, NativeCodeLookup::CELL_CHUNK_SIZE - 1u);
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, ptrShift);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R3, 0, SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R1), 0);
 	auto* noCode = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0);
-	return {unaligned, outside, noGroup, noPage, noCode};
+	return {unaligned, noGroup, noPage, noSlot, noCode};
 }
 
 sljit_label* emitRegisterJumpGate(sljit_compiler* c, sljit_label* returned, sljit_uw retire) {
@@ -49,6 +63,15 @@ sljit_label* emitRegisterJumpGate(sljit_compiler* c, sljit_label* returned, slji
 	auto* entry = sljit_emit_label(c);
 	auto* expired = sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, budget, 0, SLJIT_IMM, 0);
 	const auto misses = emitResidentCodeAtPc(c);
+	// Only the shared lookup miss path needs the descriptor's cache pointer.
+	// The hit path embeds the address of the register-jump cache directly.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset, SLJIT_R3, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, indirectTarget));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R3), offsetof(NativeIndirectTarget, cell), SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R3), offsetof(NativeIndirectTarget, pc), SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), offsetof(NativeCpuRunState, codeRoot));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R3), offsetof(NativeIndirectTarget, root), SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
 
 	sljit_emit_op1(c, SLJIT_MOV_S16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), link);
 	auto* jumpOnly = sljit_emit_cmp(c, SLJIT_SIG_LESS, SLJIT_R1, 0, SLJIT_IMM, 0);

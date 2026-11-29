@@ -25,6 +25,9 @@ public:
 		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants);
 	~NativeLowering();
 	void beginBlock(size_t index);
+#if defined(BMSX_NATIVE_IR_TRACE)
+	void traceLowering() { m_traceLowering = true; }
+#endif
 	void lower(const NativeInstruction& instruction);
 	void endBlock();
 	void* finish(size_t& codeBytes);
@@ -68,8 +71,10 @@ private:
 	void emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, NativeOperandDemand demand = NativeOperandDemand::None);
 	NativeRegisterCache::Operand readTyped(
 		int selector, ValueTag tag, sljit_s32 wordScratch = SLJIT_R0, sljit_s32 floatScratch = SLJIT_FR0);
+	std::pair<sljit_s32, sljit_sw> readWordOperand(int selector, sljit_s32 scratch);
 	std::pair<sljit_s32, sljit_sw> readIntegerOperand(int selector, sljit_s32 scratch);
 	enum class Charge : u8 { Pending, Paid };
+	enum ColdTransfer { Leave, Publish, RegisterJump, ColdTransferCount };
 	struct SemanticExit {
 		NativeBlockExitSite* site;
 		Charge charge;
@@ -79,7 +84,7 @@ private:
 	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending, NativeBlockExitSite* exhausted = nullptr);
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
-	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource);
+	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid);
 	void emitNumericKernel(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	void emitDynamicWord(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	void emitNumericWordMisses();
@@ -91,8 +96,8 @@ private:
 		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
 	// R2 is the host address; result is a word in R0 or external binary64 in FR0.
-	void emitBackingLoad(MemoryAccessKind kind, bool unaligned);
-	void emitRamGuard(NativeBlockExitSite&, const State&, u32 width, u32 touchedBytes);
+	void emitBackingLoad(MemoryAccessKind kind, bool unaligned, sljit_s32 address = SLJIT_MEM1(SLJIT_R2));
+	void emitRamGuard(NativeBlockExitSite&, const State&, u32 width, u32 touchedBytes, std::optional<u32> fixedOffset);
 	void emitRamMisses();
 	void emitLocalIoWrites();
 
@@ -101,7 +106,6 @@ private:
 	Workspace& m_workspace;
 	std::span<const std::unique_ptr<NativeBlock>> m_blocks;
 	const NativeCodeBindings& m_bindings;
-	DecodedInstruction* m_decodedPage = nullptr;
 	std::span<const NativeIrBlock> m_ir;
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
@@ -120,7 +124,8 @@ private:
 	struct ExternalBranch {
 		sljit_jump* jump;
 		sljit_label* coldEntry;
-		NativeBlockLink* link;
+		NativeBlockExitSite* exit;
+		u32 admittedSlots;
 	};
 	struct NumericWordMiss {
 		const NativeArithmetic* arithmetic;
@@ -133,6 +138,8 @@ private:
 		SemanticExit target;
 		State state;
 		sljit_label* label = nullptr;
+		sljit_label* publication = nullptr;
+		std::optional<size_t> publicationOwner{};
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;
@@ -149,10 +156,15 @@ private:
 		u32 width;
 		MemoryAccessKind format;
 	};
-	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
 	size_t m_current = 0, m_instruction = 0;
 	u32 m_admittedSlots = 0;
 	bool m_terminal = false;
+#if defined(BMSX_NATIVE_IR_TRACE)
+	struct LoweringRange { u32 pc; const char* kind; unsigned guestInstructions; sljit_label* first; sljit_label* end; };
+	std::vector<LoweringRange> m_loweringRanges;
+	bool m_traceLowering = false;
+	void writeLoweringTrace(const void* code, size_t codeBytes) const;
+#endif
 };
 
 // Compiler-owned relocation and slow-path scratch. Labels and borrowed
@@ -163,6 +175,8 @@ struct NativeLowering::Workspace {
 	std::vector<ExternalBranch> external;
 	std::vector<ColdExit> coldExits;
 	std::vector<Branch> coldBranches;
+	std::vector<NativeWordConstraints> constraints;
+	std::array<std::vector<sljit_jump*>, ColdTransferCount> coldTransfers;
 	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RamMiss> ramMisses;
 	std::vector<LocalIoWrite> localIoWrites;

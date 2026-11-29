@@ -14,7 +14,6 @@ import {
 	MAX_LOW_OPERAND,
 	MAX_OPERAND_BITS,
 	MAX_SIGNED_BX,
-	MIN_SIGNED_BX,
 	instructionOpcode,
 	readInstructionWord,
 	writeInstruction,
@@ -374,29 +373,16 @@ function resolveConstValueRelocation(
 	}
 }
 
-export function rewriteResolvedABx(code: Uint8Array, wordIndex: number, op: OpCode, value: number): void {
+function rewriteResolvedABx(code: Uint8Array, wordIndex: number, value: number, hasWide: boolean): void {
 	const word = readInstructionWord(code, wordIndex);
-	const wideWord = readInstructionWord(code, wordIndex - 1);
-	if (((wideWord >>> 18) & 0x3f) !== OpCode.WIDE) {
-		throw new Error('Relocatable BLua32 ABx instruction has no WIDE word.');
+	if (hasWide) {
+		const wideWord = readInstructionWord(code, wordIndex - 1);
+		writeInstruction(code, wordIndex - 1, OpCode.WIDE,
+			(wideWord >>> 12) & MAX_LOW_OPERAND, (value >>> BASE_BX_BITS) & MAX_LOW_OPERAND, 0);
 	}
-	const a = (word >>> 12) & 0x3f;
-	const wideA = (wideWord >>> 12) & 0x3f;
-	const wideC = wideWord & 0x3f;
-	const wide = value >> BASE_BX_BITS;
-	if (value > MAX_EXT_BX) {
-		throw new Error('Relocated BLua32 ABx operand exceeds the instruction word.');
-	}
-	writeInstruction(code, wordIndex - 1, OpCode.WIDE, wideA, wide & 0x3f, wideC);
-	writeInstruction(
-		code,
-		wordIndex,
-		op,
-		a,
-		(value >>> 6) & 0x3f,
-		value & MAX_LOW_BX,
-		(value >> MAX_BX_BITS) & 0xff,
-	);
+	writeInstruction(code, wordIndex, instructionOpcode(word), (word >>> 12) & MAX_LOW_OPERAND,
+		(value >>> MAX_OPERAND_BITS) & MAX_LOW_OPERAND, value & MAX_LOW_OPERAND,
+		(value >>> MAX_BX_BITS) & 0xff);
 }
 
 function layoutFunctionRecords(
@@ -518,10 +504,10 @@ function relocateJumps(
 		if (reloc.kind !== 'jump') continue;
 		const target = protos[reloc.protoIndex].entryPC / INSTRUCTION_BYTES;
 		const displacement = target - (reloc.wordIndex + 1);
-		if (displacement < MIN_SIGNED_BX || displacement > MAX_SIGNED_BX)
+		const limit = reloc.wide ? MAX_SIGNED_BX + 1 : (1 << (BASE_BX_BITS - 1));
+		if (displacement < -limit || displacement >= limit)
 			throw new Error(`Relocated BLua32 jump displacement exceeds the instruction word: ${displacement}.`);
-		const op = instructionOpcode(readInstructionWord(code, reloc.wordIndex));
-		rewriteResolvedABx(code, reloc.wordIndex, op, displacement & MAX_EXT_BX);
+		rewriteResolvedABx(code, reloc.wordIndex, displacement & MAX_EXT_BX, reloc.wide);
 	}
 }
 

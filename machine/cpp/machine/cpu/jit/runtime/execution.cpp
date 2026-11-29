@@ -44,15 +44,14 @@ void NativeCpuRunState::enter(Blua32ExecutionImage& image, int budget) {
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	codeImage = &image;
 	codeRoot = image.nativeCodeLookup->root(cartridgeSlot);
-	static_assert(SYSTEM_ROM_BASE == 0u);
-	// With aligned destinations, all 32-bit PCs are below UINT32_MAX.
-	registerJumpLimit = UINT32_MAX;
 	state.constants = image.constPool;
 	state.registers = &cpu->m_registers;
 	state.remainingCycles = budget;
 	state.registerBase = cpu->m_registerBase;
 	state.windowWidth = cpu->m_cop0Words[COP0_CAPACITY];
-	state.exitCode = nativeBlockGate().dispatch;
+	const auto& gate = nativeBlockGate();
+	gateEntry = gate.entry;
+	state.exitCode = gate.dispatch;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	state.diagnosticOpcodes = {};
 #endif

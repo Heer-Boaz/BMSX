@@ -69,7 +69,7 @@ struct Machine {
 		else {
 			cpu.prepareSystemNativeCode();
 			const auto* page = cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(rom.textAddress, 0);
-			require(page && page->nativeBlocks->entries[(rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+			require(page && page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the real read body is published before all short-grant checks");
 		}
 #endif

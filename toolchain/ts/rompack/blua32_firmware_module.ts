@@ -112,6 +112,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_jmpif = ${OpCode.JMPIF},`,
 	`\top_jmpifnot = ${OpCode.JMPIFNOT},`,
 	`\top_jreg = ${OpCode.JREG},`,
+	`\top_jal = ${OpCode.JAL},`,
 	`\tregister_jump_link = ${RegisterJumpMode.Link},`,
 	`\top_svc = ${OpCode.SVC},`,
 	`\top_rfe = ${OpCode.RFE},`,

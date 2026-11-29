@@ -6,7 +6,7 @@ namespace bmsx {
 
 NativeNumericPlan planNativeNumeric(OpCode op, std::optional<ValueTag> left,
 	std::optional<ValueTag> right, std::optional<NativeArithmeticFeedback> stableFeedback,
-	bool sameOperand, NativeNumericFeedbackMode mode, std::optional<Value> rightConstant) {
+	bool sameOperand, std::optional<Value> rightConstant) {
 	constexpr auto integer = ValueTag::Integer, floating = ValueTag::Float;
 	if (op == OpCode::UNM || op == OpCode::BNOT)
 		right = left;
@@ -37,7 +37,7 @@ NativeNumericPlan planNativeNumeric(OpCode op, std::optional<ValueTag> left,
 		result = integer;
 
 	auto action = producesFloat ? NativeNumericAction::Float : NativeNumericAction::Word;
-	if ((!left || !right) && mode == NativeNumericFeedbackMode::Polymorphic
+	if ((!left || !right)
 		&& (op == OpCode::ADD || op == OpCode::SUB || op == OpCode::MUL))
 		action = NativeNumericAction::DynamicNumber;
 	else if (logical && !bothIntegers && left != floating && right != floating)

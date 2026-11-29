@@ -29,8 +29,8 @@ local capture_high_byte<const> = 3 -- L:37 K:56
 local capture_gray_word<const> = 4 -- O:8 P:15
 local gray_index_bits<const> = 19 -- O:12 P:17
 local capture_low_bits<const> = 32 - gray_index_bits -- L:38 K:57
-local closure_prefix_bytes<const> = 12 -- L:40 K:59
-local closure_latched_bytes<const> = 24 -- L:41 K:60
+local closure_prefix_bytes<const> = 16 -- L:40 K:59
+local closure_latched_bytes<const> = 20 -- L:41 K:60
 local thread_bytes<const> = sizeof(new_thread_record)
 local value_slot_bytes<const> = 5 -- I:29 J:14
 

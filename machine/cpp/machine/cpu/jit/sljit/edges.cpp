@@ -1,7 +1,7 @@
 #include "machine/cpu/jit/sljit/lowering.h"
-#include "machine/cpu/jit/sljit/gate.h"
 
 #include <algorithm>
+#include "machine/cpu/jit/runtime/execution.h"
 
 namespace bmsx {
 void NativeLowering::beginBlock(size_t index) {
@@ -11,13 +11,13 @@ void NativeLowering::beginBlock(size_t index) {
 	// Start without reservations so its first operation reconciles every fixed use.
 	m_cache.reserveScratch(0);
 	m_uses.beginBlock(m_ir[index].instructions);
-	planWordConstraints(m_ir[index].instructions, m_constraints);
+	m_workspace.constraints.resize(m_ir[index].instructions.size());
+	planWordConstraints(m_ir[index].instructions, m_workspace.constraints);
 	m_terminal = false;
 	auto& entry = m_workspace.entries[index];
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_admittedSlots = ir.requiredSlots;
-	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
 	if (entry.fallthrough) m_cache.setState(entry.registers);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
@@ -57,11 +57,9 @@ void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 }
 
 void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge) {
-	const auto& gate = nativeBlockGate();
-	void* target = charge == Charge::Pending && exit.cycles != 0
-		? gate.publishSegment : gate.leaveSegment;
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(target));
+	m_workspace.coldTransfers[charge == Charge::Pending && exit.cycles != 0 ? Publish : Leave]
+		.push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
 	m_terminal = true;
 }
 
@@ -72,11 +70,46 @@ void NativeLowering::lowerOperation(const NativeRegisterJump& jump, const Native
 		return;
 	}
 	m_cache.publish();
-	emitPayload(jump.target, SLJIT_R2);
-	sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::budget, 0,
+	auto* c = m_compiler;
+	auto [target, targetOffset] = m_cache.wordOperand(jump.target, SLJIT_R2);
+	if (target & SLJIT_MEM) {
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, target, targetOffset);
+		target = SLJIT_R2;
+	}
+
+	sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::budget, 0,
 		NativeBlockAbi::budget, 0, SLJIT_IMM, exit.cycles);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().registerJump));
+	auto* expired = sljit_emit_jump(c, SLJIT_SIG_LESS_EQUAL);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(exit.indirectTarget));
+	auto* differentPc = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, target, 0,
+		SLJIT_MEM1(SLJIT_R0), offsetof(NativeIndirectTarget, pc));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeCpuRunState, codeRoot));
+	auto* differentRoot = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0,
+		SLJIT_MEM1(SLJIT_R0), offsetof(NativeIndirectTarget, root));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeIndirectTarget, cell));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), 0);
+	auto* retired = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0);
+	if (jump.link >= 0) {
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::words), jump.link * sizeof(u32),
+			SLJIT_IMM, exit.nextPc);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_MEM1(NativeBlockAbi::words), jump.link * sizeof(u32),
+				SLJIT_MEM1(NativeBlockAbi::words), jump.link * sizeof(u32));
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), jump.link,
+			SLJIT_IMM, static_cast<int>(ValueTag::Integer));
+	}
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+	constexpr auto count = offsetof(NativeCpuRunState, directRegisterJumpResumes);
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(NativeBlockAbi::state), count,
+		SLJIT_MEM1(NativeBlockAbi::state), count, SLJIT_IMM, 1);
+#endif
+	sljit_emit_ijump(c, SLJIT_JUMP, SLJIT_R3, 0);
+	auto* miss = sljit_emit_label(c);
+	for (auto* branch : {expired, differentPc, differentRoot, retired}) sljit_set_label(branch, miss);
+	// Only a miss needs the sampled PC in the shared gate's fixed register.
+	if (target != SLJIT_R2) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, target, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
+	m_workspace.coldTransfers[RegisterJump].push_back(sljit_emit_jump(c, SLJIT_JUMP));
 	m_terminal = true;
 }
 
@@ -166,11 +199,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	sljit_set_label(jump, coldEntry);
 	// A pure Continue link keeps the activation. It carries the remaining
 	// proven extent at the outgoing basis; the destination still checks every other entry condition.
-	exit.link.admittedSlots = m_admittedSlots;
-	m_workspace.external.push_back({jump, coldEntry, &exit.link});
-	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().leaveSegment));
-	m_terminal = true;
+	m_workspace.external.push_back({jump, coldEntry, &exit, m_admittedSlots});
+	emitPublishedLeave(exit, Charge::Paid);
 }
 
 } // namespace bmsx

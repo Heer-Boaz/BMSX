@@ -41,18 +41,17 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		return NativeControlAccess{a, static_cast<u16>(b), mode, privileged};
 	}
 	case OpCode::LOAD_MEM: case OpCode::LOAD_MEM_D:
-		return NativeMemoryAccess{a, b, op == OpCode::LOAD_MEM_D ? instruction.bx() * 4u : 0u,
+		return NativeMemoryAccess{a, b, static_cast<u8>(op == OpCode::LOAD_MEM_D ? instruction.bx() : 0u),
 			static_cast<MemoryAccessKind>(c), NativeMemoryMode::Load, 0};
 	case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
-		return NativeMemoryAccess{a, b, op == OpCode::STORE_MEM_D ? instruction.bx() * 4u : 0u,
+		return NativeMemoryAccess{a, b, static_cast<u8>(op == OpCode::STORE_MEM_D ? instruction.bx() : 0u),
 			static_cast<MemoryAccessKind>(c), NativeMemoryMode::Store, 0};
 	case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
-		return NativeMemoryAccess{a, b, op == OpCode::STORE_MEM_WORDS_D ? instruction.bx() * 4u : 0u,
+		return NativeMemoryAccess{a, b, static_cast<u8>(op == OpCode::STORE_MEM_WORDS_D ? instruction.bx() : 0u),
 			MemoryAccessKind::Word, NativeMemoryMode::StoreWords, static_cast<u16>(c)};
 	case OpCode::ADD: case OpCode::SUB: case OpCode::MUL: {
 		const auto observed = instruction.nativeNumericTypes();
 		NativeArithmeticHint hint;
-		hint.mode = observed.polymorphic() ? NativeNumericFeedbackMode::Polymorphic : NativeNumericFeedbackMode::Sampling;
 		if (observed.stable())
 			hint.feedback = NativeArithmeticFeedback{observed.left, observed.right};
 		return NativeArithmetic{a, b, c, op, hint};

@@ -112,17 +112,17 @@ void pageTailEntry(int width, bool straddles) {
 		DecodedInstructionPage* page = nullptr;
 		for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 			auto& candidate = decodedEntry->page;
-			if (candidate.nativeBlocks && candidate.nativeBlocks->entries[index]
-				&& candidate.nativeBlocks->entries[index]->firstPc == pc) page = &candidate;
+			if (candidate.nativeBlocks && candidate.nativeBlocks->entry(index)
+				&& candidate.nativeBlocks->entry(index)->firstPc == pc) page = &candidate;
 		}
-		require(page && page->nativeBlocks->entries[index]->sourceWords == static_cast<u32>(width),
+		require(page && page->nativeBlocks->entry(index)->sourceWords == static_cast<u32>(width),
 			"the hot page-tail instruction has its own generated entry and complete source extent");
 #endif
 		if (expected == 42) {
 			writeInstruction(code, width - 1, static_cast<u8>(OpCode::SUB), 3, 0, 1);
 			for (auto* m : {&native, &scalar}) m->memory.writeBytes(bodyPc, code.data() + (width - 1) * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			require(!page->nativeBlocks || !page->nativeBlocks->entries[index], "rewriting the body retires its owner, including a second-page WIDE body");
+			require(!page->nativeBlocks || !page->nativeBlocks->entry(index), "rewriting the body retires its owner, including a second-page WIDE body");
 #endif
 		} else {
 			std::array<u32, 2> observations{}; size_t machine = 0;
@@ -133,7 +133,7 @@ void pageTailEntry(int width, bool straddles) {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			require(!page->nativeBlocks || !page->nativeBlocks->entries[index], "installing an observer retires the page-tail body");
+			require(!page->nativeBlocks || !page->nativeBlocks->entry(index), "installing an observer retires the page-tail body");
 #endif
 			test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 			require(observations[0] == 1u && observations[1] == 1u, "both observers see the exact tail instruction once");
@@ -162,7 +162,7 @@ void pageTailBeforeFetchFault(bool wide) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(page.nativeBlocks && page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES], "the last backed instruction is generated");
+	require(page.nativeBlocks && page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES), "the last backed instruction is generated");
 #endif
 	test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 	require(native.cpu.readEpcWord() == end && native.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
@@ -180,7 +180,7 @@ void plainSpansAndCycles(int count, bool displaced) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->sourceWords == 5 && block->terminal.cycles == 9 + surcharge,
 		"an admitted counted-store segment retains its complete surcharge");
 	require(block->sideExits[0].exit == NativeBlockExit::WriteWords && block->sideExits[0].cycles == 9, "the checked exit precedes its own readiness surcharge");
@@ -217,7 +217,7 @@ void nativeRegisterSpillIsDirty() {
 	const auto& decoded = *frame.decodedPage;
 	const u32 index = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(machine.cpu, decoded, index);
-	require(decoded.nativeBlocks && decoded.nativeBlocks->entries[index], "the spill fixture runs generated code");
+	require(decoded.nativeBlocks && decoded.nativeBlocks->entry(index), "the spill fixture runs generated code");
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
 	frame.registers.set(3, valueInteger(87));
 	RamHistory archive;
@@ -279,7 +279,7 @@ void wideConstantAddress() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->sideExits[0].operands.memory.slot == 512 && block->sideExits[0].operands.memory.address == -1 && block->sideExits[0].operands.memory.wordCount == 513, "the native descriptor preserves the complete WIDE register range and signed RK address");
 #endif
 	require(native.memory.readMappedWord(target) == 0xffffffffu && native.memory.readMappedWord(target + 512u * 4u) == 511u,
@@ -386,7 +386,7 @@ void ownCodeInMiddleWatchPage() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
-	require(page.nativeBlocks->entries[0] != nullptr, "the watched source really has a native body");
+	require(page.nativeBlocks->entry(0) != nullptr, "the watched source really has a native body");
 #endif
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0));
@@ -414,9 +414,9 @@ void previousChargesSurviveLaterExit(bool blocked) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->terminal.cycles == 10 && block->sideExits[0].cycles == 5, "the first block charges its successful surcharge");
-	const auto* second = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(block->terminal.nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+	const auto* second = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((block->terminal.nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 	require(second && second->region == block->region && second->terminal.cycles == 6 && second->sideExits[0].cycles == 3,
 		"an internal counted entry separates admission, success and blocked preflight charges");
 #endif
@@ -457,7 +457,7 @@ void typedSuccessorRechecksLoopEntry() {
 	require(lookup, "the backed instruction page is published before the fixture runs");
 	for (const u32 pc : {start, add}) {
 		const auto* page = lookup->find(pc, 0);
-		require(page && page->nativeBlocks && page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+		require(page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 			"both the forward producer and loop target have published native entries");
 	}
 
@@ -509,7 +509,7 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->sourceWords == 2 && block->terminal.cycles == charge,
 		"a single counted WIDE store has a native body even when its cost exceeds every grant");
 #endif
@@ -552,7 +552,7 @@ void characterizeRamCharges() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 			(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "counted RAM characterization produces a native entry");
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -600,7 +600,7 @@ void characterizeRamCharges() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 			(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "scalar RAM characterization produces a native entry");
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

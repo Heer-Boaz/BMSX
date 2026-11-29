@@ -60,7 +60,7 @@ local find<const> = function(control, prototype, domain, code, formals, stack, f
 			if ((header >> 16) & 3) == (domain + 1) and ((header >> 8) & 3) ~= dead then
 				if rom ~= 0 then
 					-- The selected physical ROM record is immutable at a given domain/address.
-					if (header & latched_flag) == 0 then first = offset end
+					if (header & latched_flag) == 0 and closure.code == code then first = offset end
 				elseif (header & latched_flag) ~= 0 and closure.code == code and closure.params == formals
 					and closure.stack == stack and closure.flags == flags and closure.descriptors == descriptors
 					and closure.count == count then

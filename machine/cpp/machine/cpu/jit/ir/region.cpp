@@ -55,7 +55,7 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 }
 
 void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeRegisterUses& uses, bool cpuOwned,
-	NativeCompilationOptions options, std::span<const NativeImageConstant> imageConstants) {
+	NativeCompilationOptions, std::span<const NativeImageConstant> imageConstants) {
 	m_blocks.clear();
 	m_instructions.clear();
 	m_entryTypes.clear();
@@ -108,12 +108,12 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 
 	// Emission order can differ from guest address order. Only a published
 	// entry at the exact PC is a local successor.
-	std::array<u16, DECODED_PAGE_WORDS * NATIVE_VERSION_REGION_MAX_PAGES> byAddress;
-	const auto directory = std::span(byAddress).first(m_blocks.size());
-	std::iota(directory.begin(), directory.end(), u16{0});
-	std::ranges::sort(directory, {}, [&](u16 index) { return m_blocks[index].firstPc; });
+	m_byAddress.resize(m_blocks.size());
+	const auto directory = std::span(m_byAddress);
+	std::iota(directory.begin(), directory.end(), size_t{0});
+	std::ranges::sort(directory, {}, [&](size_t index) { return m_blocks[index].firstPc; });
 	const auto entryForPc = [&](u32 pc) -> size_t {
-		const auto entry = std::ranges::lower_bound(directory, pc, {}, [&](u16 index) { return m_blocks[index].firstPc; });
+		const auto entry = std::ranges::lower_bound(directory, pc, {}, [&](size_t index) { return m_blocks[index].firstPc; });
 		return entry != directory.end() && m_blocks[*entry].firstPc == pc ? *entry : m_blocks.size();
 	};
 	for (auto& block : m_blocks) {
@@ -132,7 +132,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	}
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
-	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, imageConstants, options.observesArithmetic);
+	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, imageConstants);
 	for (auto& block : m_blocks) {
 		auto& final = block.instructions.back();
 		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);

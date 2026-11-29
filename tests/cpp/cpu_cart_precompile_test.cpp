@@ -133,7 +133,7 @@ const NativeBlock* entryAt(CPU& cpu, u32 pc, u32 slot) {
 	if (!image.nativeCodeLookup) return nullptr;
 	const auto* page = image.nativeCodeLookup->find(pc, slot);
 	return page && page->nativeBlocks
-		? page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get() : nullptr;
+		? page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get() : nullptr;
 }
 
 void deferredWarmupRequiresAnAdmittedGrant() {
@@ -375,7 +375,7 @@ void coldExecRecordsNumericFieldFeedback() {
 
 		// An independent cache withdrawal, not learning a pair, permits a
 		// later compilation to consume the field and arithmetic feedback.
-		coldRegion->retire(NativeRetirement::Capacity);
+		coldRegion->retire();
 		require(cpu.runUntilDepth(0, NATIVE_BLOCK_COMPILATION_THRESHOLD * completeLoop) == RunResult::Yielded,
 			"the live loop reaches readmission after a cache withdrawal");
 		test::waitForNativeEntry(cpu, page, word);

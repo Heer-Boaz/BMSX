@@ -181,14 +181,14 @@ void romReplacementAndSelectionKeepRamCode() {
 		cpu.runUntilDepth(0, 1000);
 		auto& page = *frame.decodedPage;
 		if (!scalar) test::waitForNativeEntry(cpu, page, 0);
-		const NativeBlock* block = scalar ? nullptr : page.nativeBlocks->entries[0].get();
+		const NativeBlock* block = scalar ? nullptr : page.nativeBlocks->entry(0).get();
 		if (!scalar) require(block && block->sourceWords == 5, "ROM and arithmetic share an actual native RAM entry");
 		auto replacement = rom.bytes;
 		writeLE32(replacement.data() + data, 44);
 		machine.memory.installSystemRom(replacement);
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(44), "RAM code reads newly installed system ROM without a stale pointer");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block, "data replacement does not retire independent RAM code");
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block, "data replacement does not retire independent RAM code");
 		frame.registers.set(1, valueInteger(CART_ROM_BASE));
 		for (u32 select : {0xfffffffeu, 0xffffffffu, 0u, 1u}) {
 			machine.memory.writeMappedWord(IO_CART_SELECT, select);
@@ -199,7 +199,7 @@ void romReplacementAndSelectionKeepRamCode() {
 		machine.memory.cartridgeController().installRom(1, std::span<const u8>(replacement).subspan(data, 16));
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(55), "selected cartridge ROM replacement updates its existing storage identity");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block, "cartridge ROM replacement preserves unrelated RAM code");
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block, "cartridge ROM replacement preserves unrelated RAM code");
 		const std::array<u8, 3> tail{0x55, 0x33, 0x11};
 		machine.memory.cartridgeController().installRom(1, tail);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], DYNAMIC_RAM_BASE);
@@ -220,7 +220,7 @@ void romReplacementAndSelectionKeepRamCode() {
 		machine.memory.cartridgeController().installRom(1, std::span<const u8>(replacement).subspan(data, 16));
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(55), "existing native code readmits a complete read after media growth");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block,
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block,
 			"changing the selected data range never needs to retire the independent native RAM code");
 	}
 }
@@ -386,7 +386,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
 	for (const u32 slot : {0u, 1u}) {
 		const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, slot);
-		require(page && page->nativeBlocks && page->nativeBlocks->entries[2], "both post-MMIO physical continuations are native, not merely interpreted");
+		require(page && page->nativeBlocks && page->nativeBlocks->entry(2), "both post-MMIO physical continuations are native, not merely interpreted");
 	}
 	for (const u32 slot : {0u, 1u, 1u, 0u}) {
 		for (auto* machine : {&native, &scalar}) {
@@ -477,7 +477,7 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 				const auto available = [&] (u32 pc, u32 selected, u32 word) {
 					const auto* lookup = frame.executionImage->nativeCodeLookup.get();
 					const auto* page = lookup ? lookup->find(pc, selected) : nullptr;
-					return page && page->nativeBlocks && page->nativeBlocks->entries[word];
+					return page && page->nativeBlocks && page->nativeBlocks->entry(word);
 				};
 				const u32 codeWord = (card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 				for (int pass = 0; pass < 4 && (!available(DYNAMIC_RAM_BASE, 0, 0)
@@ -494,14 +494,14 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 		}
 	}
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
-	const auto* shared = lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[1].get();
-	require(shared && static_cast<bool>(shared->terminal.link.target) == cartridgeBound,
+	const auto* shared = lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(1).get();
+	require(shared && static_cast<bool>(shared->terminal.link && shared->terminal.link->target) == cartridgeBound,
 		"a RAM-to-cartridge edge links only when execution has pinned the physical instruction socket");
 	std::array<const NativeBlock*, 2> returns{};
 	for (u32 slot = 0; slot < (cartridgeBound ? 1u : 2u); ++slot) {
 		const auto* page = lookup.find(card0.textAddress, slot);
-		returns[slot] = page->nativeBlocks->entries[(card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
-		require(returns[slot] && returns[slot]->terminal.link.target == lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[0].get(),
+		returns[slot] = page->nativeBlocks->entry((card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
+		require(returns[slot] && returns[slot]->terminal.link->target == lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(0).get(),
 			"cartridge-to-shared-RAM edges link directly for either physical socket");
 	}
 	for (const u32 select : {0u, 1u, 0xffffffffu, 0xfffffffeu, 1u}) {
@@ -518,7 +518,7 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 	}
 	std::array<u8, INSTRUCTION_BYTES> replacement{}; writeInstruction(replacement, 0, static_cast<u8>(OpCode::MOV), 0, 4, 0);
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(DYNAMIC_RAM_BASE, replacement.data(), replacement.size());
-	for (const auto* block : returns) if (block) require(!block->terminal.link.target, "rewriting shared RAM unlinks incoming edges from every socket");
+	for (const auto* block : returns) if (block) require(!block->terminal.link->target, "rewriting shared RAM unlinks incoming edges from every socket");
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, domain, function, DYNAMIC_RAM_BASE); machine->cpu.runUntilDepth(0, 1200);
 		require(machine->cpu.activeThread()->frameAtDepth(0)->registers.get(0) == valueInteger(73), "regenerated RAM executes the replacement, not a retired linked body");

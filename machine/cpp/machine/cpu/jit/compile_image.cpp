@@ -32,28 +32,28 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 	if (image.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID && static_cast<u32>(image.executionDomainId) != slot) return false;
 	const auto& functions = image.romFunctions;
 	const bool verified = !functions.mappedCode;
+	if (verified && image.nativeResidentFunctions[&version - functions.versions.data()]) return true;
 	const u32 bodyFirst = version.codeAddress & ~MAPPED_PAGE_BYTE_MASK;
-	const u32 bodyLast = (version.endPc - 1u) & ~MAPPED_PAGE_BYTE_MASK;
 	const u32 bodyPages = functionPageCount(version);
 	constexpr u32 limit = NATIVE_VERSION_REGION_MAX_PAGES;
-	if (warmup && m_nativeCode.full()) return false;
-	// Keep the amortized per-page cold batch for small functions and cold
-	// demand for long bodies. The adaptive compiler alone can request a
-	// clipped window when the whole verified function exceeds the limit.
-	if ((!verified || warmup) && (bodyPages <= 1u || bodyPages > limit)) return false;
-	const u32 first = bodyPages <= limit ? bodyFirst : rootPc & ~MAPPED_PAGE_BYTE_MASK;
-	const u32 count = std::min(limit, (bodyLast - first) / MAPPED_PAGE_BYTE_SIZE + 1u);
-	const u32 firstPc = std::max(first, version.codeAddress);
-	u32 endPc = std::min(version.endPc, first + count * MAPPED_PAGE_BYTE_SIZE);
-	// The body word of a WIDE is not a new entry. Stop before the prefix
-	// when the cap splits its encoding; a later request at the prefix
-	// starts a window in which both words fit.
-	if (endPc < version.endPc && !functions.instructionHead(endPc)) endPc -= INSTRUCTION_BYTES;
+	// Unverified mapped code retains its bounded discovery policy.
+	if (!verified && (bodyPages <= 1u || bodyPages > limit)) return false;
+	const u32 first = bodyFirst;
+	const u32 count = bodyPages;
+	const u32 firstPc = version.codeAddress;
+	const u32 endPc = version.endPc;
 	const u32 rootPage = (rootPc - first) / MAPPED_PAGE_BYTE_SIZE;
 	const auto discoveryStart = m_nativeCompilationProfiling ? Clock::now() : Clock::time_point{};
-	std::array<std::optional<NativeCompilationSource>, NATIVE_VERSION_REGION_MAX_PAGES> sources;
-	std::array<NativeCompilationSource*, NATIVE_VERSION_REGION_MAX_PAGES> region;
+	std::vector<std::optional<NativeCompilationSource>> sources(count);
+	std::vector<NativeCompilationSource*> region;
+	region.reserve(count);
 	auto* requested = warmup ? &warmup->requested : nullptr;
+	if (requested) {
+		auto admitted = *requested;
+		for (u32 index = 0; index < count; ++index)
+			if (!admitted.include(first + index * MAPPED_PAGE_BYTE_SIZE)) return false;
+		*requested = admitted;
+	}
 	const auto bindSource = [&](u32 index) -> NativeCompilationSource* {
 		auto& source = sources[index];
 		if (!source) {
@@ -74,39 +74,37 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 		if (!bindSource(index)) return false;
 	auto* root = bindSource(rootPage);
 	if (!root || (root->page.nativeBlocks
-		&& root->page.nativeBlocks->entries[(rootPc - root->pagePc) / INSTRUCTION_BYTES])) return false;
-	root->enqueue(rootPc, true, nullptr, true);
-	u32 ready = 1u << rootPage;
-	if (warmup && version.codeAddress >= firstPc) {
-		if (auto* entry = bindSource(0)) {
-			entry->enqueue(version.codeAddress, true, nullptr, true);
-			ready |= 1u;
+		&& root->page.nativeBlocks->entry((rootPc - root->pagePc) / INSTRUCTION_BYTES))) return false;
+	std::vector<NativeCompilationSource*> ready;
+	const auto enqueue = [&](NativeCompilationSource& source, u32 pc, bool root) {
+		source.enqueue(pc, true, nullptr, root);
+		if (!source.discoveryQueued && source.discoveredCount < source.pendingCount) {
+			source.discoveryQueued = true;
+			ready.push_back(&source);
 		}
-	}
+	};
+	enqueue(*root, rootPc, true);
+	if (auto* entry = bindSource(0))
+		enqueue(*entry, version.codeAddress, true);
 	std::vector<u32> outgoing;
-	while (ready) {
-		const u32 index = static_cast<u32>(std::countr_zero(ready));
-		ready &= ready - 1u;
+	for (size_t i = 0; i < ready.size(); ++i) {
+		auto& source = *ready[i];
+		source.discoveryQueued = false;
 		outgoing.clear();
-		discoverNativeSource(image, *sources[index], &outgoing, requested);
-		for (const u32 pc : outgoing) {
-			const u32 target = (pc - first) / MAPPED_PAGE_BYTE_SIZE;
-			if (auto* source = bindSource(target)) {
-				source->enqueue(pc, true);
-				if (source->discoveredCount < source->pendingCount) ready |= 1u << target;
-			}
-		}
+		discoverNativeSource(image, source, &outgoing, requested);
+		for (const u32 pc : outgoing)
+			if (auto* target = bindSource((pc - first) / MAPPED_PAGE_BYTE_SIZE))
+				enqueue(*target, pc, false);
 	}
-	size_t sourceCount = 0;
-	for (u32 index = 0; index < count; ++index)
-		if (sources[index]) region[sourceCount++] = &*sources[index];
+	for (auto& source : sources)
+		if (source) region.push_back(&*source);
 	if (m_nativeCompilationProfiling) {
 		const auto elapsed = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
 			Clock::now() - discoveryStart).count());
 		m_nativeCompilationProfile.discoveryNanoseconds += elapsed;
 		m_nativeCompilationProfile.prepareNanoseconds += elapsed;
 	}
-	prepareNativeSources(image, std::span(region).first(sourceCount), rootPc, warmup ? &warmup->published : nullptr);
+	prepareNativeSources(image, region, rootPc, warmup ? &warmup->published : nullptr);
 	return true;
 }
 
@@ -128,11 +126,21 @@ void CPU::prepareSystemNativeCode() {
 
 void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32> entryPc) {
 	const auto& functions = image.romFunctions;
-	if (m_nativeCode.full() || functions.versions.empty()) return;
+	if (functions.versions.empty()) return;
 	const auto versions = std::span(functions.versions).first(std::min<size_t>(functions.versions.size(), NATIVE_IMAGE_WARMUP_MAX_HINTS));
 	const bool system = image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID;
 	const u32 slot = system ? 0u : static_cast<u32>(image.executionDomainId);
 	const auto busSignals = executionBusSignalsForDomain(image.executionDomainId);
+
+	if (!functions.mappedCode) {
+		NativeWarmupAdmission warmup;
+		const auto* entry = entryPc ? functions.atPc(*entryPc) : nullptr;
+		if (entry) prepareNativeFunction(image, *entry, *entryPc, busSignals, &warmup);
+		for (const auto& version : versions)
+			if (&version != entry)
+				prepareNativeFunction(image, version, version.codeAddress, busSignals, &warmup);
+		return;
+	}
 
 	// Limit candidate pages before allocating either the worklist node or its
 	// decoded page. Source outside the initial batch retains the hot compiler.
@@ -162,7 +170,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 		if (!warmup.requested.include(pagePc)) return nullptr;
 		auto& decoded = image.decodedPages.bind(binding);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		if (decoded.nativeBlocks && decoded.nativeBlocks->entries[word]) return nullptr;
+		if (decoded.nativeBlocks && decoded.nativeBlocks->entry(word)) return nullptr;
 		const auto [entry, added] = pages.try_emplace(binding.key,
 			decoded, pagePc, busSignals, slot, !functions.mappedCode);
 		auto& source = entry->second;

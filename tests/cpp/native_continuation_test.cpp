@@ -73,8 +73,8 @@ struct Machine {
 			const u32 entryPc = pc == rootPc ? pc + 2 * INSTRUCTION_BYTES : pc;
 			auto* page = image.nativeCodeLookup ? image.nativeCodeLookup->find(entryPc, 0) : nullptr;
 			auto* child = pc == rootPc && image.nativeCodeLookup ? image.nativeCodeLookup->find(calleePc(), 0) : nullptr;
-			if (page && page->nativeCode && page->nativeCode[(entryPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]
-				&& (pc != rootPc || (child && child->nativeCode && child->nativeCode[(calleePc() & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]))) break;
+			if (page && page->nativeCode && (*page->nativeCode->cell((entryPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES))
+				&& (pc != rootPc || (child && child->nativeCode && (*child->nativeCode->cell((calleePc() & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES))))) break;
 			require(std::chrono::steady_clock::now() < deadline, "bounded native publication finishes");
 			std::this_thread::yield();
 		}
@@ -90,13 +90,13 @@ struct Machine {
 		const auto word = (calleePc() & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		const auto markerWord = (markerPc() & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		auto* marker = lookup.find(markerPc(), 0);
-		require(callee && callee->nativeCode && callee->nativeCode[word], "callee has a published entry");
-		void* original = callee->nativeCode[word];
-		callee->nativeCode[word] = marker->nativeCode[markerWord];
+		require(callee && callee->nativeCode && (*callee->nativeCode->cell(word)), "callee has a published entry");
+		void* original = (*callee->nativeCode->cell(word));
+		(*callee->nativeCode->cell(word)) = (*marker->nativeCode->cell(markerWord));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rootPc + 2 * INSTRUCTION_BYTES);
 		cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 1);
-		callee->nativeCode[word] = original;
+		(*callee->nativeCode->cell(word)) = original;
 		require(cpu.getFrameDepth() == 2, "generated CALL enters a live child");
 		auto* parent = cpu.rootThread()->firstFrame;
 		require(parent->nativeContinuationCells[0] == lookup.entrySlot(parent->readControl(bmsx::FrameField::Pc), 0)
@@ -115,9 +115,9 @@ void stableLookupSlots() {
 	auto* second = lookup.entrySlot(pc, 1);
 	require(first != second && !*first && !*second, "absent cartridge pages have independent stable bank slots");
 	DecodedInstructionPage a(MappedPageBinding{0, true, nullptr, {}}), b(MappedPageBinding{0, true, nullptr, {}});
-	a.nativeCode = lookup.install(pc & ~MAPPED_PAGE_BYTE_MASK, 0, a);
-	b.nativeCode = lookup.install(pc & ~MAPPED_PAGE_BYTE_MASK, 1, b);
-	a.nativeCode[0] = &a; b.nativeCode[0] = &b;
+	a.nativeCode = &lookup.install(pc & ~MAPPED_PAGE_BYTE_MASK, 0, a);
+	b.nativeCode = &lookup.install(pc & ~MAPPED_PAGE_BYTE_MASK, 1, b);
+	(*a.nativeCode->cell(0)) = &a; (*b.nativeCode->cell(0)) = &b;
 	require(*first == &a && *second == &b && lookup.find(pc, 0) == &a && lookup.find(pc, 1) == &b,
 		"later code publication updates retained cells and descriptor lookup independently");
 	require(lookup.entrySlot(DYNAMIC_RAM_BASE, 0) == lookup.entrySlot(DYNAMIC_RAM_BASE, 1),
@@ -142,17 +142,17 @@ void boundReturn(bool replaceTargetStorage, bool changeBank) {
 		// A real source write retires the source CALL and its continuation while
 		// the callee is active. Dispatch-cell storage must not retire with it.
 		machine.memory.writeMappedU32LE(parent->readControl(bmsx::FrameField::Pc), packInstructionWord(static_cast<u8>(OpCode::K1), 1, 0, 0));
-		require(page->nativeCode && !page->nativeBlocks && !*slot && slot == &page->nativeCode[word],
+		require(page->nativeCode && !page->nativeBlocks && !*slot && slot == &(*page->nativeCode->cell(word)),
 			"source invalidation zeros stable dispatch cells before freeing code descriptors");
 	}
 	// This independently owned marker body makes the raw generated route
 	// observable. The semantic dispatcher cannot select it via descriptors.
-	page->nativeCode[word] = marker->nativeCode[markerWord];
+	(*page->nativeCode->cell(word)) = (*marker->nativeCode->cell(markerWord));
 	if (changeBank) {
 		// A system return uses the selected bank at RET, not the CALL's bank.
 		// Map this fixture's other bank slot to a distinct dispatch page.
 		auto* other = lookup.entrySlot(CART_ROM_BASE, 1);
-		*other = marker->nativeCode[markerWord];
+		*other = (*marker->nativeCode->cell(markerWord));
 		parent->nativeContinuationCells[1] = other;
 		machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
 	}
@@ -322,9 +322,9 @@ void physicalCallerBankDeclinesOldContinuation() {
 	auto* marker = lookup.find(machine.markerPc(), 0);
 	const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const auto markerWord = (machine.markerPc() & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(parent->nativeContinuationCells[0] == &previous->nativeCode[word] && marker->nativeCode[markerWord],
+	require(parent->nativeContinuationCells[0] == previous->nativeCode->cell(word) && (*marker->nativeCode->cell(markerWord)),
 		"the caller has a real warm continuation to withdraw from this RET");
-	previous->nativeCode[word] = marker->nativeCode[markerWord];
+	(*previous->nativeCode->cell(word)) = (*marker->nativeCode->cell(markerWord));
 	parent->writeControl(FrameField::Flags, frameBankWord(1));
 	machine.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]);
 	require(NativeGlobalBankReference::getGlobalByKey(machine.cpu, bmsx::test::StringPoolReference(machine.cpu).intern("continuationResult")) == valueNil()

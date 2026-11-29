@@ -128,14 +128,19 @@ export class IndirectCallEmitter {
 		}
 		this.op(O.JREG, R.Link, 0);
 	}
-	invoke(base: number, supplied: number, requested: number, transfer: () => number, openEnd?: OpenTupleEnd): number {
+	invoke(base: number, supplied: number, requested: number, transfer: () => number, direct: boolean, readsIncoming: boolean, openEnd?: OpenTupleEnd): number {
 		const first = base + 1, delta = first + Math.max(supplied, 0);
 		if (supplied >= 0) {
-			this.op(O.KSMI, R.OutgoingWork, delta);
-			this.op(O.KSMI, delta + R.Count, supplied);
-			this.op(O.MOV, delta + R.ParentBase, 0, M.ReadBase);
-			this.op(O.KSMI, R.Index, first);
-			this.op(O.ADD, delta + R.First, delta + R.ParentBase, R.Index);
+			if (readsIncoming) {
+				this.op(O.KSMI, R.OutgoingWork, delta);
+				this.op(O.KSMI, delta + R.Count, supplied);
+			}
+			if (readsIncoming || requested !== 0)
+				this.op(O.MOV, delta + R.ParentBase, 0, M.ReadBase);
+			if (direct && readsIncoming) {
+				this.op(O.KSMI, R.Index, first);
+				this.op(O.ADD, delta + R.First, delta + R.ParentBase, R.Index);
+			}
 			this.op(O.MOV, delta + R.Closure, base);
 			this.op(O.MOV, 0, delta, M.AddBase);
 		} else {
@@ -143,9 +148,9 @@ export class IndirectCallEmitter {
 			this.op(O.KSMI, R.Index, first);
 			this.op(O.SUB, R.Remaining, R.OutgoingWork, R.Index);
 			this.op(O.MOV, R.Destination, 0, M.ReadBase);
-			this.op(O.ADD, R.Limit, R.Index, R.Destination);
+			if (direct) this.op(O.ADD, R.Limit, R.Index, R.Destination);
 			this.header(R.Count, R.Remaining, true);
-			this.header(R.First, R.Limit, true);
+			if (direct) this.header(R.First, R.Limit, true);
 			this.header(R.Closure, base, true);
 			this.header(R.ParentBase, R.Destination, true);
 			this.op(O.ADD, R.Source, R.Destination, R.OutgoingWork);
@@ -154,16 +159,23 @@ export class IndirectCallEmitter {
 		const transferWidth = transfer();
 		if (supplied >= 0) this.op(O.MOV, 0, -delta, M.AddBase);
 		else this.op(O.MOV, 0, R.ParentBase, M.SetBase);
-		if (requested === 1 && supplied >= 0) {
-			this.op(O.K0, R.Word, 0);
-			this.op(O.EQ, 1, delta + R.Count, R.Word);
-			const empty = this.op(O.JMP, 0, 0);
-			this.op(O.SUB, R.Source, delta + R.First, delta + R.ParentBase);
-			this.op(O.MOV, base, R.Source, M.ReadIndexed);
-			const done = this.op(O.JMP, 0, 0);
-			empty.target = this.rows.length;
-			this.op(O.KNIL, base, 0);
-			done.target = this.rows.length;
+		// Keep every receiving slot below the child header used as scratch.
+		if (requested >= 1 && requested <= 3 && requested <= supplied + 1) {
+			const source = delta + R.First, threshold = delta + R.Link;
+			this.op(O.SUB, source, source, delta + R.ParentBase);
+			// The returned range can alias the destinations (forwarded
+			// arguments). Initialize one slot at a time, then copy forward.
+			for (let result = 0; result < requested; ++result) {
+				if (result !== 0) {
+					this.op(O.K1, threshold, 0);
+					this.op(O.ADD, source, source, threshold);
+				}
+				if (result === 0) this.op(O.K0, threshold, 0);
+				else if (result !== 1) this.op(O.KSMI, threshold, result);
+				this.op(O.KNIL, base + result, 0);
+				this.op(O.LT, 1, threshold, delta + R.Count);
+				this.op(O.MOV, base + result, source, M.ReadIndexed);
+			}
 		} else if (requested !== 0) {
 			if (supplied < 0) this.source();
 			else {

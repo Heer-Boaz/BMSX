@@ -614,7 +614,7 @@ void installedForwardJoinChecksIndependentEntry() {
 		auto& cpu = native.cpu;
 		const auto& active = *cpu.activeThread()->frameAtDepth(0)->executionImage;
 		const auto* page = active.nativeCodeLookup->find(join, 0);
-		const auto& entry = page->nativeBlocks->entries[(join & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& entry = page->nativeBlocks->entry((join & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(entry && entry->sideExits.empty(), "the installed join contains typed ADD and no opcode exit");
 		require(test::runCpuParity(cpu, scalar.cpu, 40) == RunResult::Halted
 			&& cpu.readFrameRegister(0, 5) == expected[route]

@@ -39,11 +39,11 @@ union NativeExitOperands {
 		std::optional<NativeArithmeticFeedback> arithmetic{};
 	} replay;
 	struct Memory {
-		u32 displacement;
 		u16 slot;
 		i16 address;
-		MemoryAccessKind format;
 		u16 wordCount;
+		MemoryAccessKind format;
+		u8 displacementWords;
 	} memory;
 	struct Control { u16 slot, field; } control;
 	struct SupervisorCall { u16 source, width; } supervisorCall;

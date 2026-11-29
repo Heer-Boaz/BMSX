@@ -29,7 +29,7 @@ local current_or_fresh<const> = 0 -- C:26 G:1217
 local fresh<const> = 1 -- G:1222 A:313-314
 local exhausted<const> = 2 -- G:1216,1222 C:141-142
 
-local allocate_record<const> = function(management, kind, operand0, operand1, mode, source_cycles) -- C:3-4 T:799-800; destination, fault PC and cache publication stay with CPU retirement
+local allocate_record<const> = function(management, kind, operand0, operand1, mode, source_cycles, closure_code) -- C:3-4 T:799-800; destination, fault PC and cache publication stay with CPU retirement
 	local state<const>, control<const>, occupied<const> = management + layout.arena_offset, management + layout.control_offset, management + layout.occupied_offset -- C:71-74
 	local copy<const> = kind == table_copy_kind -- B:33-37 J:69-73
 	local table<const> = kind == table_kind or copy -- C:6 T:802 B:35-37 J:71-73
@@ -104,7 +104,7 @@ local allocate_record<const> = function(management, kind, operand0, operand1, mo
 			elseif table then -- C:78 T:854
 				offset = tables.create_table(state, control, occupied, operand0, binding, array_bytes, hash_bytes, charged) -- C:79-83 T:855-861 L:148-152
 			else -- C:84 T:862
-				offset = closures.create_closure(state, control, occupied, operand0, binding, canonical) -- C:85-86 T:863-866 L:148-152
+				offset = closures.create_closure(state, control, occupied, operand0, binding, canonical, closure_code) -- C:85-86 T:863-866 L:148-152
 			end
 			if offset ~= 0 then break end -- C:102,116 T:890,901 L:152
 		end

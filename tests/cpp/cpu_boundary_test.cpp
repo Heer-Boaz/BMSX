@@ -112,7 +112,7 @@ void registerRunsPublishAtBudgetBoundaries() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *normal.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(normal.cpu, page, (entry & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	require(page.nativeBlocks && page.nativeBlocks->entries[(entry & MAPPED_PAGE_BYTE_MASK) >> 2u],
+	require(page.nativeBlocks && page.nativeBlocks->entry((entry & MAPPED_PAGE_BYTE_MASK) >> 2u),
 		"budget-boundary comparisons exercise generated machine code, not just cold scalar execution");
 #endif
 	for (int budget = 1; budget <= 96; ++budget) {
@@ -178,12 +178,12 @@ void nativeCodeWarmsWithinOneCpuSlice() {
 			&& machine.cpu.readNativeCompilationProfile().prepareRequests != 0,
 			"one guest slice heats the target and submits supported native code");
 		test::waitForFixtureWorkerRequests(machine.cpu);
-		for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[word]); ++pass) {
+		for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(word)); ++pass) {
 			require(machine.cpu.runUntilDepth(0, 10000) == RunResult::Yielded, "the hot guest loop remains runnable");
 			test::waitForFixtureWorkerRequests(machine.cpu);
 		}
 #endif
-		require(page.nativeBlocks && page.nativeBlocks->entries[(target & MAPPED_PAGE_BYTE_MASK) >> 2u],
+		require(page.nativeBlocks && page.nativeBlocks->entry((target & MAPPED_PAGE_BYTE_MASK) >> 2u),
 			"loop and function hotness produce a published native entry");
 	}
 }
@@ -203,7 +203,7 @@ void nativeCodeUsesCachedWordsAtPartialRomTails() {
 	for (int warmup = 0; warmup < 16; ++warmup) cpu.runUntilDepth(0, 64);
 	const auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	require(page.nativeBlocks && page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) >> 2u],
+	require(page.nativeBlocks && page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) >> 2u),
 		"a partial ROM page can compile its already decoded instruction prefix");
 	require(cpu.readFramePc(0) == pc && cpu.readFrameRegister(0, 1) == valueInteger(2)
 		&& machine.memory.readBusFaultSequence() == faultSequence,
@@ -230,7 +230,7 @@ void nativeCodeRetiresOnWritesAndObservation() {
 	require(cpu.readFramePc(0) == pc, "warm native code from ordinary writable instruction memory");
 	auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(cpu, page, 0);
-	require(page.nativeBlocks && page.nativeBlocks->entries[0], "writable instructions acquire a native block");
+	require(page.nativeBlocks && page.nativeBlocks->entry(0), "writable instructions acquire a native block");
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SUB), 0, 0, 0);
 	machine.memory.writeBytes(pc + INSTRUCTION_BYTES, image.text.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
 	require(!page.nativeBlocks, "a source-word write retires native dependencies before their next execution");
@@ -239,13 +239,13 @@ void nativeCodeRetiresOnWritesAndObservation() {
 		"rewritten source bytes replace the previously generated arithmetic");
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(cpu);
-	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
 		cpu.runUntilDepth(0, 64);
 		test::waitForFixtureWorkerRequests(cpu);
 	}
 #endif
 	test::waitForNativeEntry(cpu, page, 0);
-	require(page.nativeBlocks && page.nativeBlocks->entries[0], "rewritten code can be compiled again");
+	require(page.nativeBlocks && page.nativeBlocks->entry(0), "rewritten code can be compiled again");
 	int observations = 0;
 	InstructionObserverBinding binding;
 	binding.context = &observations;
@@ -264,13 +264,13 @@ void nativeCodeRetiresOnWritesAndObservation() {
 	for (int warmup = 0; warmup < 16; ++warmup) cpu.runUntilDepth(0, 64);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(cpu);
-	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
 		cpu.runUntilDepth(0, 64);
 		test::waitForFixtureWorkerRequests(cpu);
 	}
 #endif
 	test::waitForNativeEntry(cpu, page, 0);
-	require(page.nativeBlocks && page.nativeBlocks->entries[0], "removing observation admits native execution again");
+	require(page.nativeBlocks && page.nativeBlocks->entry(0), "removing observation admits native execution again");
 }
 
 void nativeHaltCommitsItsThreadAndFrameLatch() {
@@ -319,7 +319,7 @@ void nativeHaltCommitsItsThreadAndFrameLatch() {
 			&& cpu.isHaltedUntilIrq() && cpu.readFramePc(0) == entry + 4u * INSTRUCTION_BYTES,
 			"published native HALT commits its exact charge and latch");
 #endif
-		const auto& block = page.nativeBlocks->entries[(startPc & MAPPED_PAGE_BYTE_MASK) >> 2u];
+		const auto& block = page.nativeBlocks->entry((startPc & MAPPED_PAGE_BYTE_MASK) >> 2u);
 		require(block && block->terminal.exit == NativeBlockExit::Halt,
 			"both a HALT-only block and a numeric prefix use an explicit generated HALT exit");
 		cpu.restoreRuntimeState(cpu.captureRuntimeState());
@@ -358,8 +358,8 @@ void nativeTerminalAtPageBoundaryTracksItsBody() {
 	require(cpu.runUntilDepth(0, 1) == RunResult::Halted && cpu.readFramePc(0) == pc + 2u * INSTRUCTION_BYTES,
 		"the published cross-page native WIDE retains its complete HALT semantics");
 #endif
-	require(head.nativeBlocks && head.nativeBlocks->entries[255]
-		&& head.nativeBlocks->entries[255]->terminal.exit == NativeBlockExit::Halt,
+	require(head.nativeBlocks && head.nativeBlocks->entry(255)
+		&& head.nativeBlocks->entry(255)->terminal.exit == NativeBlockExit::Halt,
 		"an already decoded cross-page WIDE terminal can execute as generated code");
 	writeInstruction(code, 1, static_cast<u8>(OpCode::KFALSE), 0, 0, 0);
 	machine.memory.writeBytes(pc + INSTRUCTION_BYTES, code.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
@@ -390,12 +390,12 @@ void nativeWritesPreserveIndependentBlocks() {
 		test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->decodedPage, start);
 	}
 	auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const auto* preserved = page.nativeBlocks->entries[0].get();
-	require(preserved && page.nativeBlocks->entries[8], "both source regions contain real generated code");
+	const auto* preserved = page.nativeBlocks->entry(0).get();
+	require(preserved && page.nativeBlocks->entry(8), "both source regions contain real generated code");
 	writeInstruction(image.text, 9, static_cast<u8>(OpCode::SUB), 1, 0, 0);
 	machine.memory.writeBytes(DYNAMIC_RAM_BASE + 9u * INSTRUCTION_BYTES,
 		image.text.data() + 9u * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
-	require(page.nativeBlocks->entries[0].get() == preserved && !page.nativeBlocks->entries[8],
+	require(page.nativeBlocks->entry(0).get() == preserved && !page.nativeBlocks->entry(8),
 		"a source write retires exactly the overlapping generated dependencies");
 	require(cpu.runUntilDepth(0, 3) == RunResult::Yielded && cpu.readFrameRegister(0, 1) == valueInteger(0),
 		"the changed region executes its new source without invalidating independent code");
@@ -444,7 +444,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 			for (const auto& decodedEntry : decoded.entries()) {
 				auto& page = decodedEntry->page;
 				if (!page.nativeBlocks) continue;
-				for (const auto& block : page.nativeBlocks->entries) if (block) {
+				for (const auto& block : page.nativeBlocks->blocks()) if (block) {
 					hasCall |= block->terminal.exit == NativeBlockExit::Call;
 					hasReturn |= block->terminal.exit == NativeBlockExit::Return;
 				}
@@ -459,7 +459,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 		for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 			auto& page = decodedEntry->page;
 			if (!page.nativeBlocks) continue;
-			for (const auto& block : page.nativeBlocks->entries) {
+			for (const auto& block : page.nativeBlocks->blocks()) {
 				if (!block) continue;
 				compiledCall |= block->terminal.exit == NativeBlockExit::Call;
 				compiledReturn |= block->terminal.exit == NativeBlockExit::Return;
@@ -552,8 +552,8 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			"a mapped function record warms a real native call boundary");
 		auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
 		if (!instrumented) test::waitForNativeEntry(cpu, page, 2);
-		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entries[2]
-			&& page.nativeBlocks->entries[2]->terminal.exit == NativeBlockExit::Call,
+		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entry(2)
+			&& page.nativeBlocks->entry(2)->terminal.exit == NativeBlockExit::Call,
 			"the source mutation test executes generated CALL code");
 		cpu.runUntilDepth(1, 100);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE + 2u * INSTRUCTION_BYTES);
@@ -561,7 +561,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 		require(cpu.runUntilDepth(0, 100) == RunResult::Yielded && source.writes == 0
 			&& source.armed && cpu.readFrameRegister(0, 6) == valueInteger(1),
 			"a call uses its closure-bound function record without rereading the mapped source");
-		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entries[2],
+		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entry(2),
 			"no function-record reread means no source-write invalidation");
 		// An explicit guest load of the same record does clock the device.
 		// Its write must retire the next CALL before the caller reaches it.
@@ -574,7 +574,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the mapped load remains runnable while warming");
 		}
 		if (!instrumented) test::waitForNativeEntry(cpu, page, 0);
-		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entries[0],
+		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entry(0),
 			"the mapped load has a compiled entry");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		source.armed = true;
@@ -582,8 +582,8 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			&& cpu.readFramePc(0) == DYNAMIC_RAM_BASE + 4u * INSTRUCTION_BYTES,
 			"the mapped load completes before its modified successor executes");
 		if (!instrumented && page.nativeBlocks) {
-			require(!page.nativeBlocks->entries[2], "the rewritten CALL owner is retired by the mapped read");
-			const auto& load = page.nativeBlocks->entries[0];
+			require(!page.nativeBlocks->entry(2), "the rewritten CALL owner is retired by the mapped read");
+			const auto& load = page.nativeBlocks->entry(0);
 			require(!load || load->sourceWords <= 3u,
 				"the load block survives only when it does not depend on the rewritten CALL");
 		}
@@ -1176,7 +1176,7 @@ void instructionFetchRejectsCartridgeMmio() {
 			if (!instrumented) {
 				const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 				test::waitForNativeEntry(cpu, *frame->decodedPage, word);
-				require(frame->decodedPage->nativeBlocks->entries[word] != nullptr,
+				require(frame->decodedPage->nativeBlocks->entry(word) != nullptr,
 					"the non-skipping comparison warmed an actual native block");
 			}
 #endif
@@ -1302,14 +1302,14 @@ void partialCodeWritesRetainOtherDecodedStarts() {
 		const int loopCycles = 10 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
 		require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded && cpu.readFramePc(0) == pc, "warm all ten decoded starts in one page");
 		auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
-		require(page.refreshState[0] == 0u && page.refreshState[8] == 0u, "both independently writable instructions are cached");
+		require(page.words[0].refresh == 0u && page.words[8].refresh == 0u, "both independently writable instructions are cached");
 		writeInstruction(code, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
 		machine.memory.writeMappedU8(pc + 2u, code[2]);
-		require(page.refreshState[0] == DECODED_REFRESH_DECODE && page.refreshState[8] == 0u, "a byte write retires only its decoded dependencies");
+		require(page.words[0].refresh == DECODED_REFRESH_DECODE && page.words[8].refresh == 0u, "a byte write retires only its decoded dependencies");
 		writeInstruction(code, 8, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
 		machine.memory.writeMappedU16LE(pc + 8u * INSTRUCTION_BYTES + 2u, readLE16(code.data() + 8u * INSTRUCTION_BYTES + 2u));
-		require(page.refreshState[8] == DECODED_REFRESH_DECODE && page.refreshState[4] == 0u, "a second write before re-decode still invalidates its independent cached instruction");
-		require(page.refreshState[5] == 0u && page.refreshState[6] == 0u && page.refreshState[7] == 0u, "ordinary predecessors do not consume the rewritten instruction's source words");
+		require(page.words[8].refresh == DECODED_REFRESH_DECODE && page.words[4].refresh == 0u, "a second write before re-decode still invalidates its independent cached instruction");
+		require(page.words[5].refresh == 0u && page.words[6].refresh == 0u && page.words[7].refresh == 0u, "ordinary predecessors do not consume the rewritten instruction's source words");
 		require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0, "partial code writes preserve exact guest charges");
 		require(cpu.readFrameRegister(0, 0) == valueInteger(0) && cpu.readFrameRegister(0, 1) == valueBool(false), "both changed instructions execute, without losing the retained watch");
 	}
@@ -1353,7 +1353,7 @@ void sourceAndFusionDependenciesRemainSeparate() {
 			} else {
 				machine.memory.writeMappedU8(pc + bodyWord * INSTRUCTION_BYTES + 2u, code[bodyWord * INSTRUCTION_BYTES + 2u]);
 				const auto& page = *cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
-				require(page.refreshState[DECODED_PAGE_WORDS - headWords] == DECODED_REFRESH_FUSION, "successor writes dirty fusion eligibility, not the unchanged head's source decode");
+				require(page.words[DECODED_PAGE_WORDS - headWords].refresh == DECODED_REFRESH_FUSION, "successor writes dirty fusion eligibility, not the unchanged head's source decode");
 			}
 			require(cpu.runUntilDepth(0, 6) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0, "WIDE and narrow pairs retain their six-cycle loop budget");
 			require(cpu.readFramePc(0) == pc && cpu.readFrameRegister(0, 4) == valueInteger(results[phase]), "negative and positive fusion decisions observe the rewritten successor");
@@ -1435,7 +1435,7 @@ void writableCodeWatchesBelongToTheirPhysicalSocket() {
 		}
 		writeInstruction(code, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
 		memory.cartridgeController().writeU8(CART_RAM_BASE + 2u, code[2], mappedBusSignalsForCartridgeSlot(1u));
-		require(pages[0]->refreshState[0] == 0u && pages[1]->refreshState[0] == DECODED_REFRESH_DECODE, "socket-local word invalidation does not retire the other socket's decode");
+		require(pages[0]->words[0].refresh == 0u && pages[1]->words[0].refresh == DECODED_REFRESH_DECODE, "socket-local word invalidation does not retire the other socket's decode");
 		writeInstruction(code, 0, static_cast<u8>(OpCode::KFALSE), 0, 0, 0);
 		memory.cartridgeController().writeU16(CART_RAM_BASE + 2u, readLE16(code.data() + 2u), mappedBusSignalsForCartridgeSlot(0u));
 		for (u32 slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
@@ -1742,7 +1742,7 @@ void residentFusionGrantBoundaries() {
 		auto& frame = *cpu.activeThread()->frameAtDepth(0);
 		const u32 pc = DYNAMIC_RAM_BASE;
 		DecodedInstructionPage page(MappedPageBinding{pc, true, nullptr, {}});
-		page.refreshState.fill(0);
+		for (auto& row : page.words) row.refresh = 0;
 		frame.decodedPage = &page;
 		frame.writeControl(FrameField::Pc, pc);
 		frame.registers.set(0, valueInteger(2));
@@ -1773,7 +1773,7 @@ void cachedPcWrapping() {
 				if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 				auto& frame = *cpu.activeThread()->frameAtDepth(0);
 				DecodedInstructionPage page(MappedPageBinding{0xfffffc00u, true, nullptr, {}});
-				page.refreshState.fill(0);
+				for (auto& row : page.words) row.refresh = 0;
 				frame.writeControl(bmsx::FrameField::Pc, skip ? 0xfffffff8u : 0xfffffffcu);
 				frame.decodedPage = &page;
 				page.words[255].width = width;
@@ -1791,7 +1791,7 @@ void cachedPcWrapping() {
 	auto& cpu = machine.cpu;
 	auto& frame = *cpu.activeThread()->frameAtDepth(0);
 	DecodedInstructionPage page(MappedPageBinding{0xfffffc00u, true, nullptr, {}});
-	page.refreshState.fill(0);
+	for (auto& row : page.words) row.refresh = 0;
 	frame.writeControl(bmsx::FrameField::Pc, 0xfffffff8u);
 	frame.registers.set(0, valueInteger(1));
 	frame.decodedPage = &page;

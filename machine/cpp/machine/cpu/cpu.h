@@ -290,8 +290,6 @@ private:
 	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
 		MappedBusSignals, NativeWarmupAdmission* = nullptr);
 	void observeNativeArithmeticReplay(DecodedInstructionPage&, u32 word, NativeArithmeticFeedback assumption, Value left, Value right);
-	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
-	void recompileNativeSource(DecodedInstructionPage&, u32 changedWord, u32 sourcePc);
 	void prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32> entryPc);
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
@@ -307,13 +305,10 @@ private:
 	std::unique_ptr<NativeCompilerWorker> m_nativeCompilerWorker;
 	struct PendingNativeCompilation {
 		Blua32ExecutionImage* image = nullptr;
-		std::array<NativeCodeSourcePage, NATIVE_VERSION_REGION_MAX_PAGES> pages;
-		// Feedback belongs to a decoded instruction head, not to all its
-		// backing words or the rest of the physical page.
-		std::array<std::bitset<DECODED_PAGE_WORDS>, NATIVE_VERSION_REGION_MAX_PAGES> feedbackHeads;
-		u32 pageCount = 0, slot = 0, rootPc = 0;
+		std::vector<NativeCodeSourcePage> pages;
+		u32 slot = 0, rootPc = 0;
 		bool invalidated = false;
-		std::span<const NativeCodeSourcePage> sources() const { return std::span(pages).first(pageCount); }
+		std::span<const NativeCodeSourcePage> sources() const { return pages; }
 	} m_pendingNativeCompilation;
 #endif
 	NativeCodeCache m_nativeCode;

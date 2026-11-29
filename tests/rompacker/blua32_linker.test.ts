@@ -206,11 +206,12 @@ function makeCartObject(
 	};
 }
 
-test('BLua32 text relocation links WIDE JAL both ways without changing the register window', () => {
-	const link = 70;
+for (const wide of [false, true]) test(`BLua32 text relocation links ${wide ? 'WIDE ' : ''}JAL both ways without switching windows`, () => {
+	const link = wide ? 70 : 6;
+	const prefixWords = Number(wide);
 	const linkLow = link & 0x3f, linkHigh = link >>> 6;
 	const returnToLink = { op: OpCode.JREG, a: linkLow, b: 0, c: RegisterJumpMode.Jump, ext: linkHigh << 6 };
-	const wide = { op: OpCode.WIDE, a: linkHigh, b: 0, c: 0 };
+	const prefix = wide ? [{ op: OpCode.WIDE, a: linkHigh, b: 0, c: 0 }] : [];
 	const jal = { op: OpCode.JAL, a: linkLow, b: 0, c: 0 };
 	const image = linkRawTestSystemBlua32({
 		verifiedControlFlow: true,
@@ -219,29 +220,29 @@ test('BLua32 text relocation links WIDE JAL both ways without changing the regis
 			{ op: OpCode.ADD, a: 0, b: 0, c: 0 },
 			returnToLink,
 			{ op: OpCode.KSMI, a: 0, b: 0, c: 4 },
-			wide, jal,
+			...prefix, jal,
 			{ op: OpCode.KSMI, a: 1, b: 0, c: 3 },
-			wide, jal,
+			...prefix, jal,
 			{ op: OpCode.HALT, a: 0, b: 0, c: 0 },
 			{ op: OpCode.ADD, a: 0, b: 0, c: 1 },
 			returnToLink,
 		]),
 		functions: [
 			{ firstWord: 0, wordCount: 2, maxStack: link + 1 },
-			{ firstWord: 2, wordCount: 7, maxStack: link + 1 },
-			{ firstWord: 9, wordCount: 2, maxStack: link + 1 },
+			{ firstWord: 2, wordCount: 5 + 2 * prefixWords, maxStack: link + 1 },
+			{ firstWord: 7 + 2 * prefixWords, wordCount: 2, maxStack: link + 1 },
 		],
 		constRelocs: [
-			{ wordIndex: 4, kind: 'jump', protoIndex: 0 },
-			{ wordIndex: 7, kind: 'jump', protoIndex: 2 },
+			{ wordIndex: 3 + prefixWords, kind: 'jump', protoIndex: 0, wide },
+			{ wordIndex: 5 + 2 * prefixWords, kind: 'jump', protoIndex: 2, wide },
 		],
 	});
 	const [earlier, caller, later] = image.image.functions;
 	const { textAddress } = image.image.header;
 	const first = decodeBlua32InstructionAtPc(image.image.textBytes, textAddress, caller.codeAddress + INSTRUCTION_BYTES);
-	const second = decodeBlua32InstructionAtPc(image.image.textBytes, textAddress, caller.codeAddress + 4 * INSTRUCTION_BYTES);
+	const second = decodeBlua32InstructionAtPc(image.image.textBytes, textAddress, caller.codeAddress + (3 + prefixWords) * INSTRUCTION_BYTES);
 	assert.deepEqual([first.op, first.a, first.sbx, first.pc + (1 + first.sbx) * INSTRUCTION_BYTES],
-		[OpCode.JAL, link, -5, earlier.codeAddress]);
+		[OpCode.JAL, link, -4 - prefixWords, earlier.codeAddress]);
 	assert.deepEqual([second.op, second.a, second.sbx, second.pc + (1 + second.sbx) * INSTRUCTION_BYTES],
 		[OpCode.JAL, link, 1, later.codeAddress]);
 

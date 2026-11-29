@@ -34,9 +34,7 @@ NativeSourceWorkspace& NativeCompilerWorker::beginCapture(size_t instructionBoun
 
 void NativeCompilerWorker::submit(const NativeCodeBindings& bindings, NativeCompilationOptions options, bool profile) {
 	assert(idle());
-	m_sourcePages.assign(bindings.sourcePages.begin(), bindings.sourcePages.end());
 	m_bindings = bindings;
-	m_bindings.sourcePages = m_sourcePages;
 	m_options = options;
 	m_profile = profile;
 	m_error = nullptr;

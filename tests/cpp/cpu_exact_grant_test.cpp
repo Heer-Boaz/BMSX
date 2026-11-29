@@ -73,9 +73,9 @@ void generatedArithmeticKeepsItsEntry(bool liveFeedbackIsAlreadyStable) {
 	const u32 entryWord = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const int prefixCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
 	const int sumCycles = BASE_CYCLES[static_cast<u8>(OpCode::ADD)];
-	const auto* entry = page.nativeBlocks->entries[entryWord].get();
+	const auto* entry = page.nativeBlocks->entry(entryWord).get();
 	const auto region = entry->region;
-	const auto* successor = page.nativeBlocks->entries[entryWord + 3u].get();
+	const auto* successor = page.nativeBlocks->entry(entryWord + 3u).get();
 	require(entry->admissionCycles == prefixCycles && entry->terminal.currentPc == wide
 		&& entry->sideExits.size() == 1 && entry->sideExits.front().exit == NativeBlockExit::InvalidOperand
 		&& successor && successor->firstPc == wide + 2u * INSTRUCTION_BYTES,
@@ -105,9 +105,9 @@ void generatedArithmeticKeepsItsEntry(bool liveFeedbackIsAlreadyStable) {
 			&& cpu.readFrameRegister(0, 4) == result && cpu.readFrameRegister(0, 5) == valueInteger(73)
 			&& test::sameLanguageRam(cpu, scalar.cpu),
 			"the sampling body completes WIDE ADD exactly once and does not enter its suffix");
-		require(page.nativeBlocks && page.nativeBlocks->entries[entryWord].get() == entry
-			&& page.nativeBlocks->entries[entryWord]->region == region
-			&& page.nativeBlocks->entries[entryWord + 3u].get() == successor,
+		require(page.nativeBlocks && page.nativeBlocks->entry(entryWord).get() == entry
+			&& page.nativeBlocks->entry(entryWord)->region == region
+			&& page.nativeBlocks->entry(entryWord + 3u).get() == successor,
 			"learning a type pair does not withdraw the original body or its independent successor");
 	};
 	for (const auto left : {valueInteger(12), valueFloat(12.25f), valueInteger(12)}) {
@@ -176,14 +176,14 @@ void adaptiveArithmeticReplay() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	const auto installed = [&] { return page.nativeBlocks && page.nativeBlocks->entries[entry]; };
+	const auto installed = [&] { return page.nativeBlocks && page.nativeBlocks->entry(entry); };
 	require(!installed() && page.words[entry + 1u].nativeNumericTypes().stable(),
 		"the specialization fixture has scalar feedback before its first native publication");
 	native.cpu.prepareSystemNativeCode();
-	require(installed() && page.nativeBlocks->entries[entry]->admissionCycles == prefixCycles
-		&& page.nativeBlocks->entries[entry]->terminal.currentPc == wide && page.words[entry + 1u].nativeNumericTypes().stable(),
+	require(installed() && page.nativeBlocks->entry(entry)->admissionCycles == prefixCycles
+		&& page.nativeBlocks->entry(entry)->terminal.currentPc == wide && page.words[entry + 1u].nativeNumericTypes().stable(),
 		"successful scalar observations specialize a published region containing WIDE SUB");
-	const auto& exits = page.nativeBlocks->entries[entry]->sideExits;
+	const auto& exits = page.nativeBlocks->entry(entry)->sideExits;
 	require(exits.size() == 1 && exits.front().exit == NativeBlockExit::ScalarBoundary
 		&& exits.front().nextPc == wide && exits.front().currentPc == pc && exits.front().lastPc == pc
 		&& exits.front().cycles == prefixCycles &&exits.front().operands.replay.hasCompletedInstruction
@@ -222,12 +222,12 @@ void adaptiveArithmeticReplay() {
 		"repeated successful contradictions withdraw the old users and widen the site");
 	native.cpu.prepareSystemNativeCode();
 	require(installed(), "the code owner can republish the source with the updated feedback");
-	const auto& generic = page.nativeBlocks->entries[entry]->sideExits;
+	const auto& generic = page.nativeBlocks->entry(entry)->sideExits;
 	require(generic.size() == 1 && generic.front().exit == NativeBlockExit::InvalidOperand
 		&& generic.front().currentPc == wide && generic.front().lastPc == wide + INSTRUCTION_BYTES
 		&& generic.front().nextPc == suffix && generic.front().cycles == complete,
 		"the widened site retains the exact WIDE fault, but cannot request another type promotion");
-	const auto published = page.nativeBlocks->entries[entry]->region;
+	const auto published = page.nativeBlocks->entry(entry)->region;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto boundary = static_cast<size_t>(NativeBlockExit::ScalarBoundary);
 	const auto exitsBefore = native.cpu.nativeGateProfile().exits[boundary].entries;
@@ -239,7 +239,7 @@ void adaptiveArithmeticReplay() {
 		for (int j = 0; j < 8; ++j) subtract(valueInteger(2), valueInteger(10), complete);
 		for (int j = 0; j < 8; ++j) subtract(valueFloat(0.5f), valueFloat(11.5f), prefixCycles + 1);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		require(installed() && page.nativeBlocks->entries[entry]->region == published,
+		require(installed() && page.nativeBlocks->entry(entry)->region == published,
 			"bursts of either representation keep the published numeric region");
 #endif
 	}
@@ -300,7 +300,7 @@ void widenedArithmeticPairs() {
 		}
 		const auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 		const u32 entry = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		const auto installed = [&] { return page.nativeBlocks ? page.nativeBlocks->entries[entry].get() : nullptr; };
+		const auto installed = [&] { return page.nativeBlocks ? page.nativeBlocks->entry(entry).get() : nullptr; };
 		const auto& decoded = page.words[entry + 1u];
 		require(!installed() && decoded.nativeNumericTypes().stable(), "the real instruction has a stable pair before code publication");
 		cpu.prepareSystemNativeCode();
@@ -405,7 +405,7 @@ void dynamicWordPairs() {
 		const u32 wide = pc + INSTRUCTION_BYTES, suffix = wide + 2 * INSTRUCTION_BYTES;
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(op)];
 		const auto& page = *cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup->find(pc, 0);
-		const auto* body = page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+		const auto* body = page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 		require(body && body->sideExits.size() == 1 && body->sideExits.front().exit == NativeBlockExit::InvalidOperand
 			&& body->sideExits.front().currentPc == wide, "the real dynamic word body keeps its exact operation fault");
 
@@ -502,7 +502,7 @@ void copiedArithmeticReplay() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const auto& block = page.nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->admissionCycles == copyCycles && block->sideExits.size() == 1,
 		"the copied arithmetic is a published proof-specialized native block");
 	const auto& replay = block->sideExits.front();
@@ -521,7 +521,7 @@ void waitForNativeEntries(Machine& machine, u32 base, std::initializer_list<u32>
 		bool ready = page && page->nativeBlocks;
 		for (u32 offset : offsets) {
 			if (!ready) break;
-			ready = page->nativeBlocks->entries[((base + offset * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) >> 2] != nullptr;
+			ready = page->nativeBlocks->entry(((base + offset * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) >> 2) != nullptr;
 		}
 		if (ready) return;
 		require(std::chrono::steady_clock::now() < deadline, "native entries must actually be published");
@@ -554,7 +554,7 @@ void exactRegisterJumpGrant() {
 		const u32 target = start + 4u * INSTRUCTION_BYTES;
 		const auto& lookup = *cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
 		const auto* page = lookup.find(issue, 0);
-		const auto* source = page && page->nativeBlocks ? page->nativeBlocks->entries[(issue & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get() : nullptr;
+		const auto* source = page && page->nativeBlocks ? page->nativeBlocks->entry((issue & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get() : nullptr;
 		const auto* entry = lookup.findEntryCellInRoot(lookup.root(0), target);
 		require(source && source->terminal.exit == NativeBlockExit::RegisterJump && entry && *entry,
 			"native register jump has a separately admitted receiver");
@@ -1020,14 +1020,14 @@ void exactResidentRebasedEdges() {
 	const auto nativeAt = [&](u32 word) -> const NativeBlock& {
 		const auto* page = lookup.find(at(word), 0);
 		require(page && page->nativeBlocks, "the exact-grant fixture has a published native page");
-		const auto& entry = page->nativeBlocks->entries[(at(word) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& entry = page->nativeBlocks->entry((at(word) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(entry != nullptr, "an AddBase successor remains independently enterable");
 		return *entry;
 	};
 	const auto& initial = nativeAt(0);
 	const auto& shifted = nativeAt(4);
-	require(initial.region == shifted.region && initial.terminal.link.patchAddress == 0
-		&& shifted.terminal.link.patchAddress == 0
+	require(initial.region == shifted.region && !initial.terminal.link
+		&& !shifted.terminal.link
 		&& std::ranges::none_of(shifted.sideExits, [](const auto& exit) {
 			return exit.exit == NativeBlockExit::InvalidOperand;
 		}), "both rebases use local edges and relocated integer facts remove the shifted ADD's type exit");
@@ -1056,7 +1056,7 @@ void exactResidentRebasedEdges() {
 		&& frame.registers.get(2) == valueFloat(3.75f) && test::sameLanguageRam(cpu, scalar.cpu),
 		"independent entry does not inherit the rebased predecessor's tag proofs");
 
-	require(nativeAt(8).terminal.link.patchAddress == 0 && nativeAt(8).region == nativeAt(10).region,
+	require(!nativeAt(8).terminal.link && nativeAt(8).region == nativeAt(10).region,
 		"the narrowing example tests the local range gate, not an external link");
 	for (auto* machine : {&generated, &scalar}) {
 		auto& peer = machine->cpu;
@@ -1113,7 +1113,7 @@ void exactPhysicalWindowMoves() {
 	cpu.prepareSystemNativeCode();
 	const auto& lookup = *cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup;
 	const auto* page = lookup.find(pc, 0);
-	const auto& entry = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& entry = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(entry && entry->sourceWords == 12
 		&& std::ranges::count(entry->sideExits, NativeBlockExit::ReservedInstruction, &NativeBlockExitSite::exit) == 2,
 		"indexed operations have actual generated code with precise bounds-fault side exits");
@@ -1333,7 +1333,7 @@ void exactImmutableCodeConstantGrant() {
 	native.prepareSystemNativeCode();
 	const auto& installed = *native.activeThread()->currentFrame->executionImage;
 	const auto* page = installed.nativeCodeLookup->find(prefix, 0);
-	const auto* entry = page->nativeBlocks->entries[(prefix & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+	const auto* entry = page->nativeBlocks->entry((prefix & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 	require(entry && entry->terminal.nextPc >= successor,
 		"the native region includes the ordinary load without a binding exit");
 #endif
@@ -1385,7 +1385,7 @@ void exactImmutableCodeConstantGrant() {
 		if (warm || prototype == 2) {
 			const auto& activeImage = *native.activeThread()->currentFrame->executionImage;
 			const auto* callPage = activeImage.nativeCodeLookup->find(successor, 0);
-			const auto* block = callPage->nativeBlocks->entries[(successor & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+			const auto* block = callPage->nativeBlocks->entry((successor & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 			if (warm) {
 				require(block && block->terminal.callStrategy == NativeCallStrategy::Fixed
 					&& block->terminal.fixedCall.plan.codeFunction == rom.functionAddresses[prototype],
@@ -1489,7 +1489,7 @@ void exactStoreGrant() {
 			if (machine == &native) {
 				waitForNativeEntries(*machine, machine->rom.textAddress, {0});
 				const auto* page = frame->decodedPage;
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2],
+				require(page && page->nativeBlocks && page->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2),
 				"the measured native entry was actually compiled");
 			}
 #endif
@@ -1651,7 +1651,7 @@ void exactGrantSweep(bool scalarControl) {
 		if (!scalarControl) {
 			const auto& page = *native.cpu.rootThread()->frameAtDepth(0)->decodedPage;
 			const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-			require(page.nativeBlocks && page.nativeBlocks->entries[word], "the sweep enters compiled native code");
+			require(page.nativeBlocks && page.nativeBlocks->entry(word), "the sweep enters compiled native code");
 		}
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -1726,7 +1726,7 @@ void irqAfterNativeMmioBeforeShortSuccessor() {
 			if (machine == &native) {
 				waitForNativeEntries(*machine, machine->rom.textAddress, {0});
 				const auto* page = frame->decodedPage;
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[(machine->rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2],
+				require(page && page->nativeBlocks && page->nativeBlocks->entry((machine->rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2),
 					"IRQ boundary starts in a published native entry");
 			}
 #endif
@@ -1767,7 +1767,7 @@ void nmiAfterShortGrant() {
 			if (machine == &native) {
 				waitForNativeEntries(*machine, machine->rom.textAddress, {0});
 				const auto* page = frame->decodedPage;
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[(machine->rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2],
+				require(page && page->nativeBlocks && page->nativeBlocks->entry((machine->rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2),
 					"NMI test starts in a published native entry");
 			}
 #endif
@@ -1808,7 +1808,7 @@ void rewriteAndObserveAfterShortGrant() {
 			if (machine == &native) {
 				waitForNativeEntries(*machine, DYNAMIC_RAM_BASE, {0});
 				const auto* page = frame->decodedPage;
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[(DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2],
+				require(page && page->nativeBlocks && page->nativeBlocks->entry((DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2),
 					"short rewrite test begins in published RAM code");
 			}
 #endif
@@ -1832,7 +1832,7 @@ void rewriteAndObserveAfterShortGrant() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native && !restore) {
 				const auto* page = frame->decodedPage;
-				require(!page->nativeBlocks || !page->nativeBlocks->entries[(DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2],
+				require(!page->nativeBlocks || !page->nativeBlocks->entry((DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2),
 					"rewriting a dependent word retires the published native predecessor");
 			}
 #endif
@@ -1892,7 +1892,7 @@ void exactCallVarargSweep() {
 				const auto* page = frame->decodedPage;
 				const u32 caller = ((machine->rom.textAddress + 2u * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 				const u32 callee = ((machine->rom.textAddress + 16u * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[caller] && page->nativeBlocks->entries[callee],
+				require(page && page->nativeBlocks && page->nativeBlocks->entry(caller) && page->nativeBlocks->entry(callee),
 					"both CALL and VARARG paths are compiled");
 			}
 #endif

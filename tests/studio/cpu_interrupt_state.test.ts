@@ -1,3 +1,5 @@
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
+import { eventHistoryRuntime } from '../helpers/event_history';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { runCpuWithinBudget } from '../helpers/cpu_execution';
@@ -42,7 +44,7 @@ import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, linkTestBlua32Pair, writeTestBlua32Rom, type TestBlua32ImagePair, type TestBlua32Source } from '../helpers/blua32';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';
-import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 
 // Reset requests launch through the exception vector. The handler installs the
 // cart's instruction address and domain together through RFE.
@@ -334,72 +336,33 @@ function makeCompiledCartCpu(
 	return { cpu, memory, irqController, images };
 }
 
-test('cartridge IRQ context survives an active coroutine and CPU restore', () => {
-	const bios = linkManagedTestSystem(`coroutine = require('coroutine')
-${TEST_CART_TRANSFER_SOURCE}`, 0, COROUTINE_FIRMWARE_MODULES);
-	const source = `
-function irq(flags) end
-function exception() end
-local worker = coroutine.create(function()
-	-- Leave physical room for the cartridge vector while the worker waits.
-	local function prime(...) primed = ... end
-	prime(${Array.from({ length: 40 }, (_, index) => index + 1).join(', ')})
+test('cartridge IRQ shadows the running coroutine backing across CPU restore', () => {
+	const { images } = compileCartlibProgram(`
+local worker<const> = coroutine.create(function()
 	halt_until_irq
 end)
+halt_until_irq
 coroutine.resume(worker)
-`;
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'coroutine_irq.lua'), [],
-		{ entrySource: source, programDomain: 'cart' });
-	const cart = linkCartBlua32Image(bios.biosImports, encodeCompiledProgramObject(compiled), compiled.metadata,
-		CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
-	const { cpu, memory, irqController } = bootManagedTestSystem(bios, 'main', cartridgeSlots(writeTestBlua32Rom(cart)));
-	assert.equal(runCpuWithinBudget(cpu, 500_000), RunResult.Halted);
-	assert.ok(cpu.isHaltedUntilIrq());
-	const suspended = cpu.captureRuntimeState();
-	assert.notEqual(suspended.activeThreadAddress, suspended.rootThreadAddress);
-	cpu.restoreRuntimeState(suspended);
-	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
-	irqController.raise(IRQ_VBLANK);
+`);
+	const { cpu, runtime } = eventHistoryRuntime(images);
+	assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
+	const rootBacking = cpu.backingAddress;
+	cpu.clearHaltUntilIrq();
+	assert.equal(runCpuWithinBudget(cpu, 2_000_000), RunResult.Halted);
+	const worker = cpu.captureRuntimeState();
+	assert.notEqual(worker.registerBacking, rootBacking);
+	cpu.restoreRuntimeState(worker);
+	cpu.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	runtime.machine.irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.activeThread.address, suspended.activeThreadAddress);
-	assert.equal(cpu.readFrameExecutionDomain(cpu.getFrameDepth() - 1), 0);
-	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), cart.irqFunctionAddress);
+	const irq = cpu.captureRuntimeState();
+	assert.equal(irq.exceptionBacking, worker.registerBacking);
+	assert.equal(irq.exceptionCapacity, worker.registerCapacity);
+	assert.equal(irq.exceptionBasis, worker.registerBase);
+	assert.equal(irq.epcWord, worker.pc);
+	assert.equal(irq.exceptionDomainWord, 0);
+	assert.equal(cpu.backingAddress, irq.vectorBacking);
 });
-
-function makeCompiledIrqRuntime(source: string): { cpu: CPU; irqController: IrqController; cpuExecution: CpuExecutionState; state: FrameState } {
-	const { cpu, memory, irqController } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source);
-	const scheduler = new DeviceScheduler(cpu);
-	const runtime = {
-		machine: {
-			cpu,
-			memory,
-			irqController,
-			systemController: { cpuHeld: () => false },
-			gxGpu: { backendServiceBlocksMachine: () => false },
-			dmaController: { cpuBusHeld: () => false },
-			scheduler,
-		},
-		vblank: { tickCompleted: false, beginTick: () => {}, abandonTick: () => {}, handleGpuRuntimeEdge: () => {} },
-	} as unknown as Runtime;
-	return {
-		cpu,
-		irqController,
-		cpuExecution: new CpuExecutionState(runtime),
-		state: makeFrameState(),
-	};
-}
-
-function runCompiledVblankIrq(source: string): { cpu: CPU; irqController: IrqController } {
-	const { cpu, irqController, cpuExecution, state } = makeCompiledIrqRuntime(source);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
-	// Include repeated vector entry when the guest deliberately leaves the line asserted.
-	state.cycleBudgetGranted = 256;
-	state.cycleBudgetRemaining = 256;
-	irqController.raise(IRQ_VBLANK);
-	assert.equal(cpuExecution.runStoppedCpu(state), false);
-	cpuExecution.runWithBudget(state);
-	return { cpu, irqController };
-}
 
 function assertVblankIrqClear(memory: Memory, irqController: IrqController): void {
 	assert.equal(irqController.hasAssertedMaskableInterruptLine(), false);
@@ -452,28 +415,17 @@ multiple_failure, multiple_handled, multiple_extra = xpcall(fail, handle_multipl
 handler_failure, handler_failure_error = xpcall(fail, handle_failure)
 nested_outer, nested_inner, nested_a, nested_b = pcall(pcall, succeed)
 `;
-	const bios = linkManagedTestSystem(`require('base')\n${TEST_CART_TRANSFER_SOURCE}`, 0,
-		[...BASE_FIRMWARE_MODULES, { path: 'tty/console', source: 'return {}' }]);
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'protected_cart.lua'), [],
-		{ entrySource: source, programDomain: 'cart' });
-	const cart = linkCartBlua32Image(bios.biosImports, encodeCompiledProgramObject(compiled), compiled.metadata,
-		CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
-	const { cpu } = bootManagedTestSystem(bios, 'main', cartridgeSlots(writeTestBlua32Rom(cart)));
-	const index = bios.symbols.metadata.functionIds.indexOf('module:kernel/protected_call/module');
+	const { images } = compileCartlibProgram(source + '\nhalt_until_irq');
+	const { cpu } = eventHistoryRuntime(images);
+	const index = images.systemSymbols.metadata.functionIds.indexOf('module:kernel/protected_call/module');
 	assert.notEqual(index, -1);
-	const protection = bios.symbols.functionAddresses[index];
+	const protection = images.systemImage.functions[index].codeAddress;
+	cpu.setExecutionHook((_domain, pc) => cpu.isUserMode() && pc === protection, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.ExecutionStopped);
+	cpu.restoreRuntimeState(cpu.captureRuntimeState());
+	cpu.setExecutionHook(null, 0, 0);
+	assert.equal(runCpuWithinBudget(cpu, 5_000_000), RunResult.Halted);
 
-	let restoredProtectedCall = false;
-	for (let grants = 0; cpu.getFrameDepth() > 0; ++grants) {
-		assert.ok(grants < 32768, 'the protected-call test must return');
-		assert.equal(cpu.runUntilDepth(0, 17), cpu.getFrameDepth() === 0 ? RunResult.Halted : RunResult.Yielded);
-		if (!restoredProtectedCall && cpu.isUserMode() && cpu.activeThread.currentFrame?.functionAddress === protection) {
-			cpu.restoreRuntimeState(cpu.captureRuntimeState());
-			restoredProtectedCall = true;
-		}
-	}
-
-	assert.equal(restoredProtectedCall, true);
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('success')), valueBool(true));
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('success_a')), valueInteger(3));
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('success_b')), valueInteger(4));
@@ -493,7 +445,7 @@ nested_outer, nested_inner, nested_a, nested_b = pcall(pcall, succeed)
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('handler_failure')), valueBool(false));
 	const handlerFailureError = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('handler_failure_error'));
 	assert.ok(valueIsString(handlerFailureError));
-	assert.equal(cpu.stringPool.toString(asStringId(handlerFailureError)), 'error in error handling');
+	assert.equal(nativeHeapReference(cpu).stringPool.toString(asStringId(handlerFailureError)), 'error in error handling');
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('nested_outer')), valueBool(true));
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('nested_inner')), valueBool(true));
 	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('nested_a')), valueInteger(3));
@@ -570,53 +522,33 @@ test('frame loop vectors a pending IRQ from a halted cartridge', () => {
 	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
 });
 
-test('compiled IRQ vector dispatches through cart irq and acknowledges the device line', () => {
-	const source = `
-local irq_ack_addr<const> = 0x08000004
-local irq_mask_addr<const> = 0x08000008
-local irq_vblank<const> = 0x0004
-irq_seen = 0
-function irq(flags)
-	irq_seen = flags
-	mem[irq_ack_addr] = flags
-end
-mem[irq_mask_addr] = irq_vblank
-while true do
-	halt_until_irq
-end
-`;
-	const { cpu, irqController } = runCompiledVblankIrq(source);
-
-	const irqSeen = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('irq_seen'));
-	assert.equal(irqSeen, valueInteger(IRQ_VBLANK));
-	assert.equal((irqController.captureState().pendingFlags & IRQ_VBLANK) === 0, true);
-});
-
-test('IRQ closures preserve snapshots of captured locals at every optimization level', () => {
-	const source = `
-local irq_ack_addr<const> = 0x08000004
-local irq_mask_addr<const> = 0x08000008
-local irq_vblank<const> = 0x0004
+for (const optLevel of [0, 3] as const) test(`stock IRQ vector acknowledges before the cartridge observes its captured callback at O${optLevel}`, () => {
+	const { images } = compileCartlibProgram(`
 local sequence = 0
 function irq(flags)
-	sequence = sequence + 1
-	mem[irq_ack_addr] = flags
+	sequence = sequence + flags
 end
-mem[irq_mask_addr] = irq_vblank
+mem[${IO_IRQ_MASK}] = ${IRQ_VBLANK}
 local before<const> = sequence
 halt_until_irq
 observed_before = before
 observed_sequence = sequence
-`;
-	for (const optLevel of [3] as const) {
-		const { cpu, irqController } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source, optLevel);
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted, `O${optLevel} initial run`);
-		irqController.raise(IRQ_VBLANK);
-		assert.equal(cpu.enterPendingInterrupt(), true, `O${optLevel} IRQ entry`);
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted, `O${optLevel} resumed run`);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('observed_before')), valueInteger(0), `O${optLevel} snapshot`);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('observed_sequence')), valueInteger(1), `O${optLevel} live sequence`);
-	}
+halt_until_irq`, { optLevel });
+	const { cpu, runtime } = eventHistoryRuntime(images);
+	assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
+	const { irqController } = runtime.machine;
+	const prior = cpu.pc;
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	cpu.setExecutionHook((_domain, pc) => pc === prior, executionDomainBit(0), 0);
+	assert.equal(runCpuWithinBudget(cpu, 500_000), RunResult.ExecutionStopped);
+	assert.equal(irqController.enabledPendingFlags(), 0);
+	assert.equal(cpu.fixedInterruptActive(), false);
+	cpu.setExecutionHook(null, 0, 0);
+	assert.equal(runCpuWithinBudget(cpu, 2_000_000), RunResult.Halted);
+	const strings = nativeHeapReference(cpu).stringPool;
+	assert.equal(readStockGlobalValue(cpu.memory, strings.find('observed_before')!), valueInteger(0));
+	assert.equal(readStockGlobalValue(cpu.memory, strings.find('observed_sequence')!), valueInteger(IRQ_VBLANK));
 });
 
 test('linked system and cart handlers remain distinct across CPU save-state', () => {
@@ -681,48 +613,19 @@ halt_until_irq
 	assert.equal(memory.readMappedU32LE(cartSeenAddress), IRQ_VBLANK);
 });
 
-test('compiled IRQ vector storms on an unacknowledged level line', () => {
-	const source = `
-local irq_mask_addr<const> = 0x08000008
-local irq_vblank<const> = 0x0004
-irq_seen = 0
-function irq(flags)
-	irq_seen = irq_seen + 1
-end
-mem[irq_mask_addr] = irq_vblank
-while true do
-	halt_until_irq
-end
-`;
-	const { cpu, irqController } = runCompiledVblankIrq(source);
-	assert.equal(asInteger(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('irq_seen'))) > 1, true);
-	assert.equal((irqController.captureState().pendingFlags & IRQ_VBLANK) !== 0, true);
-});
-
-test('IRQ_MASK accepts pending IRQ at the next guest instruction boundary', () => {
-	const source = `
-local irq_ack_addr<const> = 0x08000004
-local irq_mask_addr<const> = 0x08000008
-local irq_vblank<const> = 0x0004
-irq_seen = 0
-after_enable = 0
-function irq(flags)
-	irq_seen = irq_seen + flags
-	mem[irq_ack_addr] = flags
-end
-mem[irq_mask_addr] = irq_vblank
-after_enable = irq_seen
-`;
-	const { cpu, irqController, cpuExecution, state } = makeCompiledIrqRuntime(source);
-
+test('an unacknowledged level is delivered again immediately after the vector returns', () => {
+	const { cpu, irqController, memory } = makeHaltCpu();
+	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
 	irqController.raise(IRQ_VBLANK);
-	state.cycleBudgetRemaining = 1000;
-	state.cycleBudgetGranted = 1000;
-	cpuExecution.runWithBudget(state);
-
-	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('irq_seen')), valueInteger(IRQ_VBLANK));
-	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('after_enable')), valueInteger(IRQ_VBLANK));
-	assert.equal((irqController.captureState().pendingFlags & IRQ_VBLANK) === 0, true);
+	const pc = cpu.pc;
+	for (let i = 0; i < 2; ++i) {
+		assert.equal(cpu.enterPendingInterrupt(), true);
+		assertInterruptFrameActive(cpu);
+		assert.equal(cpu.readEpcWord(), pc);
+		assert.equal(cpu.run(1), RunResult.Yielded);
+		assert.equal(cpu.pc, pc);
+		assert.equal(irqController.enabledPendingFlags(), IRQ_VBLANK);
+	}
 });
 
 test('CPU save-state inside IRQ restores the vector and returns to the cartridge', () => {

@@ -50,30 +50,31 @@ local index<const> = function(target, key)
 		if kind ~= types.table_tag then
 			if kind ~= types.string_tag or head.string_index_word == 0 then
 				blua32.fault(fault.raised, 2)
-				return nil, nil
+				return nil
 			end
 			record = head.string_index_word
 		end
 		if invalid == nil then
 			local own<const> = read_own(record, kt, kw)
-			if own ~= nil then return own, nil end
+			if own ~= nil then return own end
 		end
 		local header<const>: *table_creation_header = record
-		if header.metatable == 0 then return nil, nil end
+		if header.metatable == 0 then return nil end
 		local parent<const> = read_own(header.metatable, types.string_tag, head.index)
-		if parent == nil then return nil, nil end
+		if parent == nil then return nil end
 		local tag<const> = blua32.tag(parent)
 		if tag == types.closure_tag or tag == types.code_tag then
-			return parent, receiver
+			local result<const> = parent(receiver, key)
+			return result
 		end
 		if tag ~= types.table_tag and (tag ~= types.string_tag or head.string_index_word == 0) then
 			blua32.fault(fault.raised, 2)
-			return nil, nil
+			return nil
 		end
 		receiver = parent
 	end
 	blua32.fault(fault.raised, 5)
-	return nil, nil
+	return nil
 end
 
 return { read_own = read_own, index = index }

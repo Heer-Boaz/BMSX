@@ -11,15 +11,9 @@ void CPU::observeNativeArithmeticReplay(DecodedInstructionPage& page, u32 word,
 	const auto observed = decoded.nativeNumericTypes();
 	if (observed.stable() && observed.left == assumption.left && observed.right == assumption.right) return;
 
-	// A proven mixed site widens once for this decoded image. The generic
-	// native operation remains usable through later runs of either pair.
+	// The guard already sent this instruction through the interpreter.
+	// Widen future compilation without withdrawing guarded resident code.
 	decoded.widenNativeNumericFeedback();
-	retireNativeInstructionUsers(page, word);
-}
-
-void CPU::recompileNativeSource(DecodedInstructionPage& page, u32 changedWord, u32 sourcePc) {
-	retireNativeInstructionUsers(page, changedWord);
-	prepareNativeBlock(*instructionImage(sourcePc), page, sourcePc, m_executionBusSignals);
 }
 
 } // namespace bmsx

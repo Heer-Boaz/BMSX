@@ -89,7 +89,8 @@ struct DecodedInstruction {
 	int16_t c = 0;
 	uint8_t op = 0;
 	uint8_t dispatchOp = 0;
-	uint8_t width = 0;
+	uint8_t width : 2 = 0;
+	uint8_t refresh : 2 = DECODED_REFRESH_DECODE;
 	uint8_t baseCycles = 0;
 	uint16_t requiredSlots = 0;
 
@@ -97,13 +98,6 @@ struct DecodedInstruction {
 	constexpr void setBx(u32 value) { payload = Payload::bx(value); }
 	constexpr i32 sbx() const { return payload.m_word; }
 	constexpr void setSbx(i32 value) { payload = Payload::sbx(value); }
-
-	// CALL has no immediate payload. Record one installed ROM prototype, not
-	// a heap closure. A contradicted site need not allocate or relink again.
-	static constexpr u32 CALL_TARGET_UNSEEN = 0u;
-	static constexpr u32 CALL_TARGET_DISABLED = ~0u;
-	constexpr u32 nativeCallTarget() const { return bx(); }
-	constexpr void setNativeCallTarget(u32 prototype) { setBx(prototype); }
 
 	// ADD/SUB/MUL do not encode a Bx operand. A fresh decode leaves their
 	// type pair unseen (zero confidence), independently of either tag.

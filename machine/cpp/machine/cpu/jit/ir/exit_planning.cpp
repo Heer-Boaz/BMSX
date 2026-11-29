@@ -51,7 +51,7 @@ struct NativeCheckedExit {
 
 
 	NativeExitPlan operator()(const NativeMemoryAccess& access) const {
-		const NativeExitOperands operands{.memory = {access.displacement, access.slot, access.address, access.format, access.wordCount}};
+		const NativeExitOperands operands{.memory = {access.slot, access.address, access.wordCount, access.format, access.displacementWords}};
 		switch (access.mode) {
 		case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
 		case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};
@@ -140,7 +140,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 }
 
 void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
-	block.firstSideExit = static_cast<u16>(m_sideExits.size());
+	block.firstSideExit = m_sideExits.size();
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
 		if (m_sideExits.capacity() == 0) m_sideExits.reserve(m_instructions.size());
 		id = block.sideExitCount++;
@@ -191,8 +191,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	const auto& final = block.instructions.back().operation;
 	if (std::holds_alternative<NativeComparison>(final)) {
 		if (block.hasFusedJump) {
-			// A compare can exhaust its grant, before the following jump.
-			appendExit(state, block.beforeFusedJump);
+			// Multi-instruction blocks already check a positive prefix
+			// grant on every entry. Include the compare in that check so
+			// neither outcome needs another check before the fused jump.
+			if (block.admissionCycles != 0)
+				block.admissionCycles = state.cycles;
+			else
+				appendExit(state, block.beforeFusedJump);
 		}
 		auto& taken = appendExit(state, block.taken);
 		taken.exit = block.skippedWidth == 0 ? NativeBlockExit::SkipInstruction : NativeBlockExit::Continue;
@@ -211,10 +216,9 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 }
 
 void NativeIrRegion::planAdmissionReplays() {
-	static_assert(3u * DECODED_PAGE_WORDS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
 	const auto appendReplay = [&](const NativeResumePoint& point) {
-		const auto id = static_cast<NativeIrReplayId>(m_admissionReplays.size());
+		const auto id = m_admissionReplays.size();
 		m_admissionReplays.push_back(scalarReplay(point));
 		return id;
 	};

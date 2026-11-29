@@ -113,9 +113,9 @@ void grantsAndTargetRetirement(bool inRam) {
 			}
 			test::runCpuParity(native.cpu, scalar.cpu, 2048);
 			test::waitForFixtureWorkerRequests(native.cpu);
-			if (page.nativeBlocks && page.nativeBlocks->entries[target]) break;
+			if (page.nativeBlocks && page.nativeBlocks->entry(target)) break;
 		}
-		require(page.nativeBlocks && page.nativeBlocks->entries[target],
+		require(page.nativeBlocks && page.nativeBlocks->entry(target),
 			"the worker publishes the actual exercised RAM branch after competing jobs drain");
 	}
 	if (inRam) for (const bool flag : {true, false}) {
@@ -126,15 +126,15 @@ void grantsAndTargetRetirement(bool inRam) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 	}
 #endif
-	const auto* root = page.nativeBlocks->entries[base].get();
-	require(page.nativeBlocks->entries[base + 2] && page.nativeBlocks->entries[base + 4],
+	const auto* root = page.nativeBlocks->entry(base).get();
+	require(page.nativeBlocks->entry(base + 2) && page.nativeBlocks->entry(base + 4),
 		"both branch paths have published native entries");
 	if (inRam) {
 		u32 externalLinks = 0;
-		for (const auto& block : page.nativeBlocks->entries) {
+		for (const auto& block : page.nativeBlocks->blocks()) {
 			if (!block) continue;
 			const auto countLink = [&](const NativeBlockExitSite& exit) {
-				if (exit.link.target && exit.link.target->region != block->region) ++externalLinks;
+				if (exit.link && exit.link->target && exit.link->target->region != block->region) ++externalLinks;
 			};
 			countLink(block->terminal);
 			for (const auto& exit : block->sideExits) countLink(exit);
@@ -142,8 +142,8 @@ void grantsAndTargetRetirement(bool inRam) {
 		require(externalLinks != 0, "warm independent same-page entries really chain across owners");
 	}
 	if (!inRam) {
-		require(root->region == page.nativeBlocks->entries[base + 2]->region
-			&& root->region == page.nativeBlocks->entries[base + 4]->region,
+		require(root->region == page.nativeBlocks->entry(base + 2)->region
+			&& root->region == page.nativeBlocks->entry(base + 4)->region,
 			"a discovered ROM graph keeps both branch targets as internal entries");
 	for (const bool flag : {false, true}) for (const u32 start : {0u, 2u, 4u, 6u}) for (int grant = 2; grant <= 64; ++grant) {
 		std::array<Value, 12> registers; registers.fill(valueInteger(0));
@@ -154,7 +154,7 @@ void grantsAndTargetRetirement(bool inRam) {
 		u32 segment = start;
 		const NativeBlockExitSite* expectedExit;
 		for (;;) {
-			const auto& current = *page.nativeBlocks->entries[base + segment];
+			const auto& current = *page.nativeBlocks->entry(base + segment);
 			if (remaining <= BASE_CYCLES[static_cast<u8>(OpCode::ADD)]) { expectedExit = nullptr; break; }
 			if (segment == 0) {
 				expected[8] = valueInteger(asInteger(expected[8]) + 1); top = std::max(top, 9);
@@ -179,7 +179,7 @@ void grantsAndTargetRetirement(bool inRam) {
 		}
 		NativeBlockRunState run{.constants = native.cpu.activeThread()->frameAtDepth(0)->executionImage->constPool,
 			.remainingCycles = grant};
-		const auto* exit = page.nativeBlocks->entries[base + start]->run(slots.view(), run);
+		const auto* exit = page.nativeBlocks->entry(base + start)->run(slots.view(), run);
 		require((expectedExit ? exit == expectedExit : exit->exit == NativeBlockExit::ScalarBoundary) && run.remainingCycles == remaining,
 			"one native entry traverses both branches, a WIDE merge and a backedge without a CPU dispatcher or intermediate frame");
 		require(test::matchesValues(slots.view(), expected), "raw linked execution preserves every word and tag");
@@ -205,7 +205,7 @@ void grantsAndTargetRetirement(bool inRam) {
 		replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (page.nativeBlocks) for (u32 entry = 0; entry < DECODED_PAGE_WORDS; ++entry) {
-		const auto& block = page.nativeBlocks->entries[entry];
+		const auto& block = page.nativeBlocks->entry(entry);
 		require(!block || entry > 7u || entry + block->sourceWords <= 7u,
 			"rewriting the WIDE body retires every native source that depends on it");
 	}
@@ -219,13 +219,13 @@ void grantsAndTargetRetirement(bool inRam) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
-	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entries[0] || !page.nativeBlocks->entries[4]); ++pass) {
+	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0) || !page.nativeBlocks->entry(4)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
 	test::waitForNativeEntry(native.cpu, page, 0);
-	require(page.nativeBlocks && page.nativeBlocks->entries[0] && page.nativeBlocks->entries[4],
+	require(page.nativeBlocks && page.nativeBlocks->entry(0) && page.nativeBlocks->entry(4),
 		"both the surviving source and updated target have native entries");
 #endif
 	test::runCpuParity(native.cpu, scalar.cpu, 600002);
@@ -261,8 +261,8 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	auto& decodedPages = native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages;
 	auto& sourceDecoded = *decodedPages.find(DYNAMIC_RAM_BASE);
 	auto& targetDecoded = *decodedPages.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE);
-	for (int pass = 0; pass < 4 && (!sourceDecoded.nativeBlocks || !sourceDecoded.nativeBlocks->entries[0]
-		|| !targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!sourceDecoded.nativeBlocks || !sourceDecoded.nativeBlocks->entry(0)
+		|| !targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entry(0)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
@@ -275,13 +275,13 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
 	auto* firstPage = lookup.find(DYNAMIC_RAM_BASE, 0);
 	auto* secondPage = lookup.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, 0);
-	const auto* root = firstPage->nativeBlocks->entries[0].get();
-	const auto* target = secondPage->nativeBlocks->entries[0].get();
-	require(firstPage->nativeCode && firstPage->nativeCode[0]
-		&& secondPage->nativeCode && secondPage->nativeCode[0], "compiled pages publish their native dispatch words");
-	require(root && target && root->terminal.link.target == target && target->terminal.link.target == root,
+	const auto* root = firstPage->nativeBlocks->entry(0).get();
+	const auto* target = secondPage->nativeBlocks->entry(0).get();
+	require(firstPage->nativeCode && (*firstPage->nativeCode->cell(0))
+		&& secondPage->nativeCode && (*secondPage->nativeCode->cell(0)), "compiled pages publish their native dispatch words");
+	require(root && target && root->terminal.link->target == target && target->terminal.link->target == root,
 		"both cross-page edges enter the real successor body without the CPU dispatcher");
-	root->terminal.link.disconnect();
+	root->terminal.link->disconnect();
 #endif
 	for (int grant = 1; grant <= 128; ++grant) {
 		for (auto* machine : {&native, &scalar}) {
@@ -291,9 +291,9 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 		requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (grant == root->terminal.cycles)
-			require(!root->terminal.link.target, "an expired source grant leaves even a warm target untouched");
+			require(!root->terminal.link->target, "an expired source grant leaves even a warm target untouched");
 		if (grant == root->terminal.cycles + 1)
-			require(root->terminal.link.target == target,
+			require(root->terminal.link->target == target,
 				"a positive grant links the warm target, preserving parity when its guarded entry needs scalar execution");
 #endif
 	}
@@ -302,9 +302,9 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(
 		DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE + 3 * INSTRUCTION_BYTES, replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(firstPage->nativeBlocks->entries[0].get() == root && !root->terminal.link.target,
+	require(firstPage->nativeBlocks->entry(0).get() == root && !root->terminal.link->target,
 		"retiring a cross-page target disconnects its incoming edge without discarding the independent source");
-	require(firstPage->nativeCode[0] && secondPage->nativeCode && secondPage->nativeCode[0] == nullptr,
+	require((*firstPage->nativeCode->cell(0)) && secondPage->nativeCode && (*secondPage->nativeCode->cell(0)) == nullptr,
 		"retirement withdraws the native dispatch bank before releasing the last target region");
 #endif
 	for (auto* machine : {&native, &scalar}) {
@@ -314,7 +314,7 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	requireParity(native, scalar);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
-	for (int pass = 0; pass < 4 && (!targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entries[0]); ++pass) {
+	for (int pass = 0; pass < 4 && (!targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entry(0)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
@@ -322,8 +322,8 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	test::runCpuParity(native.cpu, scalar.cpu, 2048);
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(root->terminal.link.target == secondPage->nativeBlocks->entries[0].get(), "a rewritten target regenerates and links again");
-	require(secondPage->nativeCode && secondPage->nativeCode[0], "a regenerated target republishes its native dispatch word");
+	require(root->terminal.link->target == secondPage->nativeBlocks->entry(0).get(), "a rewritten target regenerates and links again");
+	require(secondPage->nativeCode && (*secondPage->nativeCode->cell(0)), "a regenerated target republishes its native dispatch word");
 #endif
 	test::runCpuParity(native.cpu, scalar.cpu, 600002);
 	requireParity(native, scalar);
@@ -352,14 +352,14 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const auto entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, entry);
-	require(page.nativeBlocks && page.nativeBlocks->entries[entry]
-		&& page.nativeBlocks->entries[entry]->sourceWords == 13,
+	require(page.nativeBlocks && page.nativeBlocks->entry(entry)
+		&& page.nativeBlocks->entry(entry)->sourceWords == 13,
 		"entry admission preserves successor stability heat and compiles a complete ROM/RAM loop");
-	const auto originalRegion = page.nativeBlocks->entries[entry]->region;
+	const auto originalRegion = page.nativeBlocks->entry(entry)->region;
 	const auto initialProfile = native.cpu.readNativeCompilationProfile();
 	require(initialProfile.prepareRequests != 0 && initialProfile.regionsPublished != 0
 		&& initialProfile.entriesPublished != 0 && initialProfile.sourceInstructions >= 13
-		&& initialProfile.codeBytes == page.nativeBlocks->entries[entry]->region->codeBytes
+		&& initialProfile.codeBytes == page.nativeBlocks->entry(entry)->region->codeBytes
 		&& initialProfile.emittedCodeBytes == initialProfile.codeBytes
 		&& initialProfile.peakCodeBytes == initialProfile.codeBytes,
 		"compilation profile counts published regions once and reads the actual executable byte owner");
@@ -390,7 +390,7 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(page.nativeBlocks->count == 1 && !page.nativeBlocks->entries[entry + 4],
+	require(page.nativeBlocks->blocks().size() == 1 && !page.nativeBlocks->entry(entry + 4),
 		"arbitrary sequential grant resumptions do not create overlapping suffix translations");
 	const auto warmProfile = native.cpu.readNativeCompilationProfile();
 	require(warmProfile.prepareRequests == initialProfile.prepareRequests
@@ -404,11 +404,11 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, page, entry + 4);
-	require(static_cast<bool>(page.nativeBlocks->entries[entry + 4]),
+	require(static_cast<bool>(page.nativeBlocks->entry(entry + 4)),
 		"an actual branch into the same interior position remains eligible for native execution");
 	const auto incrementalProfile = native.cpu.readNativeCompilationProfile();
-	require(page.nativeBlocks->entries[entry]->region == originalRegion
-		&& page.nativeBlocks->entries[entry]->region != page.nativeBlocks->entries[entry + 4]->region
+	require(page.nativeBlocks->entry(entry)->region == originalRegion
+		&& page.nativeBlocks->entry(entry)->region != page.nativeBlocks->entry(entry + 4)->region
 		&& incrementalProfile.regionsPublished > initialProfile.regionsPublished
 		&& incrementalProfile.codeBytes == incrementalProfile.emittedCodeBytes
 		&& incrementalProfile.capacityEvictedRegions == 0 && incrementalProfile.capacityRetiredCodeBytes == 0
@@ -497,8 +497,8 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const auto& entries = page.nativeBlocks->entries;
-	require(entries[0] && entries[1] && entries[16] && entries[0]->region != entries[1]->region,
+	require(page.nativeBlocks->entry(0) && page.nativeBlocks->entry(1) && page.nativeBlocks->entry(16)
+		&& page.nativeBlocks->entry(0)->region != page.nativeBlocks->entry(1)->region,
 		"prefix and raw-body entries own independent overlapping native sources");
 #endif
 	for (const u32 offset : {0u, 1u, 2u}) for (int grant = 1; grant <= 31; ++grant) {
@@ -513,7 +513,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(DYNAMIC_RAM_BASE + 2u * INSTRUCTION_BYTES,
 		replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(!page.nativeBlocks || (!page.nativeBlocks->entries[0] && !page.nativeBlocks->entries[1]),
+	require(!page.nativeBlocks || (!page.nativeBlocks->entry(0) && !page.nativeBlocks->entry(1)),
 		"rewriting the shared suffix retires both overlapping owners");
 #endif
 	for (const u32 offset : {0u, 1u, 2u}) for (int grant = 1; grant <= 31; ++grant) {
@@ -698,36 +698,36 @@ void codeCapacityRetiresOldestCompleteRegion() {
 			page.publishNativeEntry(0, word, std::move(block));
 		}
 	};
-	require(cache.tryInstall(*first[0]->region, std::array{&oldest}, NativeCodeAdmission::Warmup, &profile), "first region fits");
+	require(cache.tryInstall(*first[0]->region, std::array{NativeCodeSourcePage{0, &oldest, oldest.mapping.key}}, NativeCodeAdmission::Warmup, &profile), "first region fits");
 	install(oldest, first);
-	require(cache.tryInstall(*second[0]->region, std::array{&oldest}, NativeCodeAdmission::Adaptive, &profile), "second region fits exactly");
+	require(cache.tryInstall(*second[0]->region, std::array{NativeCodeSourcePage{0, &oldest, oldest.mapping.key}}, NativeCodeAdmission::Adaptive, &profile), "second region fits exactly");
 	install(oldest, second);
-	auto& predecessor = *oldest.nativeBlocks->entries.back();
-	oldest.nativeBlocks->entries[0]->linkFrom(predecessor.terminal);
-	const auto borrowed = oldest.nativeBlocks->entries[0]->region;
+	auto& predecessor = *oldest.nativeBlocks->entry(DECODED_PAGE_WORDS - 1u);
+	oldest.nativeBlocks->entry(0)->linkFrom(predecessor.terminal);
+	const auto borrowed = oldest.nativeBlocks->entry(0)->region;
 	oldest.nativeSourceLeaders.set(0);
 
 	require(cache.full() && cache.codeBytes() == limit, "published bytes hit the exact cap");
-	require(!cache.tryInstall(*third[0]->region, std::array{&incoming}, NativeCodeAdmission::Warmup, &profile)
+	require(!cache.tryInstall(*third[0]->region, std::array{NativeCodeSourcePage{0, &incoming, incoming.mapping.key}}, NativeCodeAdmission::Warmup, &profile)
 		&& cache.codeBytes() == limit && profile.capacityEvictedRegions == 0
-		&& predecessor.terminal.link.target == oldest.nativeBlocks->entries[0].get(),
+		&& predecessor.terminal.link->target == oldest.nativeBlocks->entry(0).get(),
 		"warm-up cannot evict or disturb resident code");
 	auto oversized = compileJumps(thirdPc, secondPc, 2);
 	NativeCodeCache tooSmall(firstBytes - 1);
-	require(!tooSmall.tryInstall(*oversized[0]->region, std::array{&incoming}, NativeCodeAdmission::Adaptive, &profile)
+	require(!tooSmall.tryInstall(*oversized[0]->region, std::array{NativeCodeSourcePage{0, &incoming, incoming.mapping.key}}, NativeCodeAdmission::Adaptive, &profile)
 		&& tooSmall.codeBytes() == 0 && profile.capacityEvictedRegions == 0,
 		"an individually oversized result is not published");
 
-	require(cache.tryInstall(*third[0]->region, std::array{&incoming}, NativeCodeAdmission::Adaptive, &profile),
+	require(cache.tryInstall(*third[0]->region, std::array{NativeCodeSourcePage{0, &incoming, incoming.mapping.key}}, NativeCodeAdmission::Adaptive, &profile),
 		"adaptive publication can evict the oldest complete region");
 	install(incoming, third);
 	require(cache.full() && cache.codeBytes() == limit
 		&& profile.capacityEvictedRegions == 1 && profile.capacityRetiredCodeBytes == firstBytes
 		&& profile.prepareNanoseconds == profile.retirementNanoseconds,
 		"capacity accounting counts resident bytes even if a retired region is borrowed");
-	require(oldest.nativeBlocks->count == 1 && oldestCells[0] == nullptr && oldestCells[1] == nullptr
+	require(oldest.nativeBlocks->blocks().size() == 1 && oldestCells[0] == nullptr && oldestCells[1] == nullptr
 		&& oldest.nativeSourceLeaders[0] && oldestCells.back() && incomingCells[0]
-		&& predecessor.terminal.link.target == nullptr,
+		&& predecessor.terminal.link->target == nullptr,
 		"all victim entries and incoming links are withdrawn, while the source leader and newer regions survive");
 	std::array<Value, 1> values{valueNil()};
 	auto regs = test::valueBank(values);

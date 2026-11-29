@@ -29,7 +29,6 @@ inline std::optional<Value> nativeImageConstant(std::span<const NativeImageConst
 }
 
 struct NativeCompilationOptions {
-	bool observesArithmetic = false;
 	// All admitted source pages have directly backed read-only instructions.
 	bool immutableSource = false;
 };

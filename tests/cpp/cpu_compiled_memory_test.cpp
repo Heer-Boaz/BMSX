@@ -342,7 +342,7 @@ void generatedMemoryBoundaries() {
 		}
 		auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 		test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-		const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
+		const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 		require(block && block->sourceWords == 5 && block->sideExits.size() == 1,
 			"RAM accesses compile with their dependent instructions and branch");
 		require(block->run(frame.registers, nativeRunState = {.constants = frame.executionImage->constPool, .remainingCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(op)]
@@ -476,7 +476,7 @@ void generatedNumericRamUsesLivePrivilege() {
 			"public transfers warm the System ROM loop");
 		const auto* page = native.cpu.activeThread()->currentFrame->decodedPage;
 		test::waitForNativeEntry(native.cpu, *page, entry);
-		const auto* warm = page->nativeBlocks->entries[entry].get();
+		const auto* warm = page->nativeBlocks->entry(entry).get();
 		const auto run = [&](u32 word, bool admitted) {
 			seed(word);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -519,7 +519,7 @@ void generatedNumericRamUsesLivePrivilege() {
 		}
 		require(test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MTC0)]) == RunResult::Yielded
 			&& native.cpu.isUserMode() && scalar.cpu.isUserMode(), "an ordinary MTC0 changes live permission without replacing the System ROM");
-		require(page->nativeBlocks->entries[entry].get() == warm, "the privilege transition retains the original warm native body");
+		require(page->nativeBlocks->entry(entry).get() == warm, "the privilege transition retains the original warm native body");
 		run(publicWord, true);
 		run(dynamicWord, true);
 		run(CPU_CONTROL_RAM_END + 8u, true);
@@ -668,7 +668,7 @@ void generatedQualifiedCartridgeReads() {
 		const auto* page = native.cpu.activeThread()->currentFrame->decodedPage;
 		const auto entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(native.cpu, *page, entry);
-		const auto* warm = page->nativeBlocks->entries[entry].get();
+		const auto* warm = page->nativeBlocks->entry(entry).get();
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto gate = [&](NativeBlockExit exit) {
 			return native.cpu.nativeGateProfile().exits[static_cast<size_t>(exit)].entries;
@@ -694,7 +694,7 @@ void generatedQualifiedCartridgeReads() {
 		check(qualified1, 0, format.slot1);
 		check(qualifiedRam1, 0, format.slot1);
 		for (auto* machine : {&native, &scalar}) machine->memory.cartridgeController().installRom(1, replacement);
-		require(page->nativeBlocks->entries[entry].get() == warm, "ROM refresh retains the unrelated warm code");
+		require(page->nativeBlocks->entry(entry).get() == warm, "ROM refresh retains the unrelated warm code");
 		check(qualified1, 0, format.replaced);
 		for (const u32 address : {qualified1 + 4u, qualifiedRam1 + 4u, qualifiedMmio1}) {
 			for (auto* machine : {&native, &scalar}) machine->memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
@@ -881,7 +881,7 @@ void coldExitsPreserveAddressOperands() {
 			const auto* exit = block->run(registers.view(), state);
 			require(exit->exit == (op == OpCode::LOAD_MEM || op == OpCode::LOAD_MEM_D
 				? NativeBlockExit::ReadMemory : NativeBlockExit::WriteMemory)
-				&& exit->operands.memory.address == instruction.b && exit->operands.memory.displacement == static_cast<u32>(instruction.bx()) * 4u && registers.get(0) == valueInteger(17),
+				&& exit->operands.memory.address == instruction.b && exit->operands.memory.displacementWords == instruction.bx() && registers.get(0) == valueInteger(17),
 				"misaligned, MMIO and unmapped exits preserve the selector and byte displacement before side effects");
 		}
 	}
@@ -904,7 +904,7 @@ void coldExitsPreserveAddressOperands() {
 			ValueSlots registers(4); registers.set(0, valueNil()); registers.set(1, constant ? valueInteger(DYNAMIC_RAM_BASE) : base); registers.set(2, valueInteger(11)); registers.set(3, valueInteger(12));
 			NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
-			require(exit->exit == NativeBlockExit::WriteWords && exit->operands.memory.address == instruction.b && exit->operands.memory.displacement == static_cast<u32>(instruction.bx()) * 4u,
+			require(exit->exit == NativeBlockExit::WriteWords && exit->operands.memory.address == instruction.b && exit->operands.memory.displacementWords == instruction.bx(),
 				"counted stores preserve address operands across bounds, alignment and watched-page exits");
 		}
 	}
@@ -1104,7 +1104,7 @@ void generatedMemoryMayRetireExecutingSource() {
 		}
 		auto& page = *frame.decodedPage;
 		if (!scalar) test::waitForNativeEntry(cpu, page, 3);
-		if (!scalar) require(page.nativeBlocks && page.nativeBlocks->entries[0], "the memory loop really acquired native code");
+		if (!scalar) require(page.nativeBlocks && page.nativeBlocks->entry(0), "the memory loop really acquired native code");
 		struct Source {
 			Memory& memory;
 			std::vector<u8> replacement;
@@ -1126,7 +1126,7 @@ void generatedMemoryMayRetireExecutingSource() {
 			&& frame.readControl(bmsx::FrameField::Pc) == DYNAMIC_RAM_BASE + (grant == 5 ? 3u * INSTRUCTION_BYTES : 0u)
 			&&frame.registers.get(6) == valueInteger(grant == 5 ? 7 : load ? 11 : readLE32(source.replacement.data())),
 			"a retiring transfer can resume its hot continuation without returning through retired source code");
-		if (!scalar) require(!page.nativeBlocks || !page.nativeBlocks->entries[0], "the current memory entry was retired");
+		if (!scalar) require(!page.nativeBlocks || !page.nativeBlocks->entry(0), "the current memory entry was retired");
 		if (load) require(source.reads == 1 && frame.registers.get(0) == valueInteger(11), "an MMIO read may retire its source before committing its result");
 		require(cpu.runUntilDepth(0, 20) == RunResult::Halted, "the rewritten instruction is fetched without returning through freed code");
 	}
@@ -1144,14 +1144,14 @@ void dmaMemorySpanRetiresGeneratedCode() {
 		cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
 		auto& page = *frame.decodedPage;
 		if (!scalar) test::waitForNativeEntry(cpu, page, 0);
-		if (!scalar) require(page.nativeBlocks && page.nativeBlocks->entries[0], "DMA test starts with a published native RAM entry");
+		if (!scalar) require(page.nativeBlocks && page.nativeBlocks->entry(0), "DMA test starts with a published native RAM entry");
 		std::array<u8, 2u * INSTRUCTION_BYTES> replacement{};
 		writeInstruction(replacement, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
 		writeInstruction(replacement, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 		const u32 source = DYNAMIC_RAM_BASE + 0x2000u;
 		machine.memory.writeBytes(source, replacement.data(), replacement.size());
 		machine.memory.transferDmaBlock(source, DYNAMIC_RAM_BASE, 2u, 4u, 4u, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
-		if (!scalar) require(!page.nativeBlocks || !page.nativeBlocks->entries[0], "DMA retires native code using the overwritten RAM words");
+		if (!scalar) require(!page.nativeBlocks || !page.nativeBlocks->entry(0), "DMA retires native code using the overwritten RAM words");
 		frame.registers.set(0, valueInteger(0));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && frame.registers.get(0) == valueInteger(1),
@@ -1173,7 +1173,7 @@ void fatalHelperErrorsLeaveTheNativeFrameBeforeUnwinding() {
 			cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
 			const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 			test::waitForNativeEntry(cpu, *frame.decodedPage, word);
-			require(frame.decodedPage->nativeBlocks->entries[word] != nullptr,
+			require(frame.decodedPage->nativeBlocks->entry(word) != nullptr,
 				"the failure originates in a warmed native memory body");
 		}
 		frame.registers.set(0, valueInteger(7)); frame.registers.set(6, valueInteger(7));
@@ -1232,11 +1232,11 @@ void changingSuccessorsDoNotRecompileStablePredecessors() {
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	machine.cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
 	auto& page = *frame.decodedPage;
-	require(page.nativeBlocks && !page.nativeBlocks->entries[1] && page.nativeBlocks->entries[2],
+	require(page.nativeBlocks && !page.nativeBlocks->entry(1) && page.nativeBlocks->entry(2),
 		"the continuously rewritten instruction, not its stable store predecessor, remains outside native regions");
-	const auto* stable = page.nativeBlocks->entries[2].get();
+	const auto* stable = page.nativeBlocks->entry(2).get();
 	machine.cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
-	require(page.nativeBlocks->entries[2].get() == stable && !page.nativeBlocks->entries[1]
+	require(page.nativeBlocks->entry(2).get() == stable && !page.nativeBlocks->entry(1)
 		&& machine.cpu.readCauseWord() == 0u, "independent native code survives repeated source rewrites without recompilation");
 }
 
@@ -1271,7 +1271,7 @@ void cachedValuesReachMemoryAndFaultOwners() {
 	}
 	auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u];
+	const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	int loopCycles = 2; // Second F64LE transfer.
 	for (const auto op : {OpCode::MOV, OpCode::LOAD_MEM, OpCode::K0, OpCode::DIV, OpCode::MOV,
 		OpCode::STORE_MEM, OpCode::K1, OpCode::ADD, OpCode::MOV, OpCode::MOV, OpCode::LOAD_MEM, OpCode::MOV, OpCode::JMP})
@@ -1332,7 +1332,7 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 2048);
 		auto* page = native.cpu.activeThread()->currentFrame->decodedPage;
 		test::waitForNativeEntry(native.cpu, *page, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		require(page->nativeBlocks && page->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+		require(page->nativeBlocks && page->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 			"the word producer/consumer loop is genuinely compiled before boundary mutations");
 		for (const auto incoming : {valueInteger(5), valueInteger(INT32_MAX),
 			valueInteger(INT32_MIN), valueInteger(-1), valueFloat(-1.f), valueFloat(0.f), valueFloat(16777216.f)})
@@ -1412,15 +1412,15 @@ void mmioReadSeesRepublishedSuccessor() {
 	constexpr u32 sourceWord = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 1u;
 	test::waitForNativeEntry(native.cpu, *sourcePage, sourceWord);
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
-	auto* source = sourcePage->nativeBlocks->entries[sourceWord].get();
+	auto* source = sourcePage->nativeBlocks->entry(sourceWord).get();
 	const auto read = std::ranges::find(source->sideExits, NativeBlockExit::ReadMemory, &NativeBlockExitSite::exit);
 	require(read != source->sideExits.end(), "MMIO load has a native read exit");
-	require(read->nextPc == targetPc && targetPage->nativeCode[0],
+	require(read->nextPc == targetPc && (*targetPage->nativeCode->cell(0)),
 		"the MMIO read resumes at the next page's published entry");
 	for (int grant : {128, 1, 2, 3, 4, 5, 6, 7}) test::runCpuParity(native.cpu, scalar.cpu, grant);
 	writeInstruction(code, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 13);
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(targetPc, code.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
-	require(sourcePage->nativeBlocks->entries[sourceWord].get() == source && targetPage->nativeCode[0] == nullptr,
+	require(sourcePage->nativeBlocks->entry(sourceWord).get() == source && (*targetPage->nativeCode->cell(0)) == nullptr,
 		"rewriting the successor withdraws its cell without retiring the unmodified helper");
 	for (int pass = 0; pass < 4; ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 4096);
@@ -1429,7 +1429,7 @@ void mmioReadSeesRepublishedSuccessor() {
 #endif
 	}
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
-	require(targetPage->nativeCode[0] && native.cpu.readFrameRegister(0, 1) == valueInteger(13),
+	require((*targetPage->nativeCode->cell(0)) && native.cpu.readFrameRegister(0, 1) == valueInteger(13),
 		"MMIO redispatch reaches the republished successor rather than stale code");
 }
 #endif

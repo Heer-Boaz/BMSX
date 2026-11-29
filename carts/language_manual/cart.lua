@@ -72,6 +72,23 @@ result.zero_index_is_nil = string.byte(text, 0) == nil and 1 or 0
 
 -- A linked BIOS call returns values; it is not a raw function-pointer cast.
 result.system_origin, result.system_size = system_vram_region()
+-- Both handlers must run across the BIOS call boundary with the original
+-- key. The inherited table, not the first receiver, owns the assignment hook.
+local inherited<const> = setmetatable({}, {
+	__index = function(target, key)
+		return rawget(target, key .. '_stored'), 99
+	end,
+	__newindex = function(target, key, value)
+		rawset(target, key .. '_stored', value)
+	end,
+})
+local proxy<const> = setmetatable({}, { __index = inherited, __newindex = inherited })
+proxy.answer = 42
+assert(rawget(proxy, 'answer') == nil)
+assert(rawget(inherited, 'answer_stored') == 42)
+assert(proxy.answer == 42)
+assert(assert(load('proxy.answer = 43 return proxy.answer', 'language.table_metamethods', 't', { proxy = proxy }))() == 43)
+assert(rawget(inherited, 'answer_stored') == 43)
 result.completed = 1
 
 while true do

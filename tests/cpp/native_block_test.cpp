@@ -236,7 +236,7 @@ void entryAdmitsOnlyReachableSlots() {
 	decoded[0].baseCycles = BASE_CYCLES[decoded[0].op];
 	auto topEntry = test::compileNative(rows.first(2), memory, cpu.stringPool());
 	blocks[0]->linkFrom(topEntry->terminal);
-	require(topEntry->terminal.link.admittedSlots == 8, "successful SetTopImmediate proves its extent for the linked successor");
+	require(topEntry->terminal.link->admittedSlots == 8, "successful SetTopImmediate proves its extent for the linked successor");
 	for (const size_t capacity : {7u, 8u}) {
 		ValueSlots bank(capacity);
 		NativeBlockRunState state{.remainingCycles = 32};
@@ -304,7 +304,7 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 			for (auto& op : prefix) { op.width = 1; op.baseCycles = BASE_CYCLES[op.op]; }
 			const std::array prefixSource{NativeBlockInstruction{&prefix[0], 0x2000}, NativeBlockInstruction{&prefix[1], 0x2004}};
 			auto predecessor = test::compileNative(prefixSource, memory, cpu.stringPool());
-			require(predecessor->terminal.link.patchAddress != 0,
+			require(predecessor->terminal.link->patchAddress != 0,
 				"an external continuation owns a patchable generated-code edge");
 			blocks[entry]->linkFrom(predecessor->terminal);
 			const int predecessorCycles = prefix[0].baseCycles + prefix[1].baseCycles;
@@ -540,9 +540,9 @@ void sparseRegionSuccessorsPreserveExactPcIdentity() {
 			page + 1u, page + INSTRUCTION_BYTES}) {
 			decoded[2].setBx(target);
 			auto blocks = NativeCompiler{}.compile(plans, NativeCodeBindings(memory));
-			require(blocks[0]->terminal.link.patchAddress != 0 && blocks[0]->sideExits.back().link.patchAddress == 0,
+			require(blocks[0]->terminal.link->patchAddress != 0 && !blocks[0]->sideExits.back().link,
 				"a sparse conditional leaves its missing fallthrough external but binds its last-word target internally");
-			require((blocks[1]->terminal.link.patchAddress == 0) == (target == page),
+			require((!blocks[1]->terminal.link) == (target == page),
 				"only the exact entry PC is internal, not another page, an unaligned PC or an interior body word");
 			for (const auto value : values) for (const bool taken : {false, true}) for (const int grant : {1, 2, 3, 4, 100}) {
 				auto registers = test::valueBank(std::array{valueBool(taken), value, valueInteger(19), valueInteger(29)});
@@ -711,11 +711,11 @@ void linkedBodiesShareOneFrameAndRetireTheirEdges() {
 	ValueSlots registers(8); registers.set(0, valueInteger(1)); registers.set(2, valueBool(false));
 	require(first->run(registers.view(), nativeRunState = {.constants = constantsBank.view(), .remainingCycles = 5}) == &second->terminal && registers.get(0) == valueInteger(4),
 		"both conditional exits can link independently to the same target");
-	first->terminal.link.disconnect();
-	require(first->sideExits.back().link.target == second.get(), "unlinking one incoming edge preserves the other");
+	first->terminal.link->disconnect();
+	require(first->sideExits.back().link->target == second.get(), "unlinking one incoming edge preserves the other");
 	second.reset();
 	require(secondRegion.expired() && !firstRegion.expired(), "retiring a linked target releases only its own executable allocation");
-	require(!first->sideExits.back().link.target,
+	require(!first->sideExits.back().link->target,
 		"retiring a target disconnects each surviving source before executable storage is freed");
 	registers.set(2, valueBool(true));
 	require(first->run(registers.view(), nativeRunState = {.constants = constantsBank.view(), .remainingCycles = 1000}) == &first->sideExits.back(),
@@ -740,7 +740,7 @@ void linkedAtomicStoreDebitsItsWholeChargeBeforeTestingItsSuccessor() {
 	auto first = test::compileNative(prefix, memory, cpu.stringPool());
 	auto second = test::compileNative(span, memory, cpu.stringPool());
 	auto third = test::compileNative(successor, memory, cpu.stringPool());
-	require(first->terminal.link.patchAddress && second->terminal.link.patchAddress,
+	require(first->terminal.link->patchAddress && second->terminal.link->patchAddress,
 		"plain spans have a native completion edge for the following segment");
 	second->linkFrom(first->terminal); third->linkFrom(second->terminal);
 	const int prefixCycles = decoded[0].baseCycles + decoded[1].baseCycles;
@@ -914,7 +914,7 @@ void arithmeticAndWordDatapaths() {
 						&& exit->currentPc == 0x1000u && nativeRunState.remainingCycles == 1 &&test::matchesValues(registers.view(), std::array{left, right, valueNil(), valueNil()}),
 						"an invalid operand charges only the attempted operation and commits neither destination");
 				}
-				require(block->terminal.cycles == operation.baseCycles + 1 &&block->terminal.currentPc == 0x1008u && block->terminal.lastPc == 0x1008u
+				require(block->terminal.cycles == operation.baseCycles + 1 &&block->terminal.currentPc == 0x1008u && block->terminal.lastPc() == 0x1008u
 					&& block->terminal.nextPc == 0x100cu, "native block publishes its physical instruction extent");
 			}
 		}
@@ -1111,7 +1111,7 @@ void movesAndLiteralsPreserveRawValues() {
 		const Value expected = op == OpCode::KNIL ? valueNil() : op == OpCode::KFALSE ? valueBool(false)
 			: op == OpCode::KTRUE ? valueBool(true) : op == OpCode::K0 ? valueInteger(0)
 			: op == OpCode::K1 ? valueInteger(1) : valueInteger(-33554432);
-		require(reg.get(0) == expected && block->terminal.lastPc == 0x1004 && block->terminal.currentPc == 0x1000,
+		require(reg.get(0) == expected && block->terminal.lastPc() == 0x1004 && block->terminal.currentPc == 0x1000,
 			"literal blocks retain raw tags and distinguish WIDE prefix and body PCs");
 	}
 }
@@ -1371,7 +1371,7 @@ void truthinessAndConditionalExits() {
 	const std::array source{NativeBlockInstruction{&halt, 0xfffffff8u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	require(block->run({}, nativeRunState = {.remainingCycles = block->terminal.cycles})->nextPc == 0u && block->terminal.exit == NativeBlockExit::Halt
-		&&block->terminal.cycles == 1 && block->terminal.lastPc == 0xfffffffcu,
+		&&block->terminal.cycles == 1 && block->terminal.lastPc() == 0xfffffffcu,
 		"a standalone native WIDE HALT has an exact wrapped continuation and explicit exit");
 }
 

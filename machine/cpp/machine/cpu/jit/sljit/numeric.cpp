@@ -36,7 +36,7 @@ constexpr sljit_s32 binaryWordOpcode(OpCode op) {
 } // namespace
 
 void NativeLowering::callNumericKernel(
-	const NativeArithmetic& arithmetic, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource) {
+	const NativeArithmetic& arithmetic, NativeBlockExitSite& invalid) {
 	const auto op = arithmetic.operation;
 	emitRawLoad(arithmetic.left, SLJIT_R0, SLJIT_R1);
 	emitValueTransportStore(m_compiler, SLJIT_SP, numericArgs, SLJIT_R0, SLJIT_R1);
@@ -48,12 +48,7 @@ void NativeLowering::callNumericKernel(
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
 	sljit_get_local_base(m_compiler, SLJIT_R0, 0, numericArgs);
 	sljit_get_local_base(m_compiler, SLJIT_R1, 0, numericResult);
-	if (sampleSource) {
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_IMM,
-			reinterpret_cast<sljit_sw>(sampleSource));
-		sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(nativeSamplingKernel(op)));
-	} else
-		sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(nativeNumericKernel(op)));
+	sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(nativeNumericKernel(op)));
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
 	fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
 		static_cast<u32>(NativeNumericCompletion::InvalidOperand)), invalid, prefix);
@@ -61,8 +56,7 @@ void NativeLowering::callNumericKernel(
 
 void NativeLowering::emitNumericKernel(
 	const NativeArithmetic& arithmetic, const NativeInstruction& instruction, const NativeNumericPlan& plan) {
-	const u32 word = (instruction.pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	callNumericKernel(arithmetic, *sideExit(instruction.slow), plan.sampleOperands ? &m_decodedPage[word] : nullptr);
+	callNumericKernel(arithmetic, *sideExit(instruction.slow));
 	if (!plan.result) {
 		emitValueTransportLoad(m_compiler, SLJIT_SP, numericResult, SLJIT_R0, SLJIT_R1);
 		emitRawStore(arithmetic.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, arithmetic.result));
@@ -81,20 +75,13 @@ void NativeLowering::emitDynamicWord(const NativeArithmetic& arithmetic,
 	const bool same = arithmetic.left == arithmetic.right;
 	auto* leftMiss = plan.left ? nullptr : guardTag(arithmetic.left, integer, SLJIT_R0);
 	auto* rightMiss = same || plan.right ? nullptr : guardTag(arithmetic.right, integer, SLJIT_R0);
-	const auto operand = [&](int selector, sljit_s32 scratch) -> std::pair<sljit_s32, sljit_sw> {
-		if (selector >= 0) return m_cache.wordOperand(selector, scratch);
-		if (const auto constant = nativeImageConstant(m_constants, -selector - 1))
-			return {SLJIT_IMM, toSignedWord(valuePayload(*constant))};
-		emitPoolWord(-selector - 1, scratch);
-		return {scratch, 0};
-	};
 	if (same) {
 		if (arithmetic.operation == OpCode::BXOR)
 			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, 0);
 		else emitPayload(arithmetic.left, SLJIT_R0);
 	} else {
-		const auto [a, aArg] = operand(arithmetic.left, SLJIT_R0);
-		const auto [b, bArg] = operand(arithmetic.right, SLJIT_R1);
+		const auto [a, aArg] = readWordOperand(arithmetic.left, SLJIT_R0);
+		const auto [b, bArg] = readWordOperand(arithmetic.right, SLJIT_R1);
 		sljit_emit_op2(m_compiler, binaryWordOpcode(arithmetic.operation), SLJIT_R0, 0, a, aArg, b, bArg);
 	}
 	// Only the result is Integer on both paths. The cold conversion may have
@@ -112,7 +99,7 @@ void NativeLowering::emitNumericWordMisses() {
 		for (auto* branch : miss.branches)
 			if (branch) sljit_set_label(branch, entry);
 		m_cache.setState(miss.registers);
-		callNumericKernel(*miss.arithmetic, *miss.invalid, nullptr);
+		callNumericKernel(*miss.arithmetic, *miss.invalid);
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), numericResult + VALUE_LOW_WORD_BYTE_OFFSET);
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), miss.result);
 	}

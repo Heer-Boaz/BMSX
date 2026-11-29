@@ -72,8 +72,8 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		const u32 entry = (entryPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, page, entry);
 		require(page.words[entry].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
-			&& page.nativeBlocks && page.nativeBlocks->entries[entry]
-			&& page.nativeBlocks->entries[entry]->admissionCycles == 0 && page.nativeBlocks->entries[entry]->sourceWords == 1,
+			&& page.nativeBlocks && page.nativeBlocks->entry(entry)
+			&& page.nativeBlocks->entry(entry)->admissionCycles == 0 && page.nativeBlocks->entry(entry)->sourceWords == 1,
 			"one-instruction STORE entry really compiled and admits grant 1");
 	}
 #endif

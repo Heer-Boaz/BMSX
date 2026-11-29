@@ -1,9 +1,16 @@
 #include "machine/cpu/jit/sljit/lowering.h"
+#include "machine/cpu/jit/sljit/gate.h"
 
 #include <bit>
 
 #include <algorithm>
 #include <new>
+#if defined(BMSX_NATIVE_IR_TRACE)
+#include <cstdio>
+#include <iomanip>
+#include "machine/cpu/jit/ir/dump.h"
+#include <sstream>
+#endif
 #include "machine/common/numeric.h"
 #include "spec/blua32/instruction_format.h"
 
@@ -39,6 +46,7 @@ void NativeLowering::Workspace::clear() {
 	external.clear();
 	coldExits.clear();
 	coldBranches.clear();
+	for (auto& transfers : coldTransfers) transfers.clear();
 	numericWordMisses.clear();
 	ramMisses.clear();
 	localIoWrites.clear();
@@ -57,6 +65,14 @@ NativeRegisterCache::Operand NativeLowering::readTyped(
 		return {wordScratch, tag, -1};
 	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, floatScratch, wordScratch);
 	return {floatScratch, tag, -1};
+}
+
+std::pair<sljit_s32, sljit_sw> NativeLowering::readWordOperand(int selector, sljit_s32 scratch) {
+	if (selector >= 0) return m_cache.wordOperand(selector, scratch);
+	if (const auto constant = nativeImageConstant(m_constants, -selector - 1))
+		return {SLJIT_IMM, toSignedWord(valuePayload(*constant))};
+	emitPoolWord(-selector - 1, scratch);
+	return {scratch, 0};
 }
 
 std::pair<sljit_s32, sljit_sw> NativeLowering::readIntegerOperand(int selector, sljit_s32 scratch) {
@@ -184,6 +200,24 @@ void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeI
 		}
 		return;
 	}
+	if (instruction.sourceTag) {
+		// The proven lane already holds the raw bits. Move directly to
+		// the destination register class rather than through a scratch.
+		const auto source = readTyped(instruction.source, *instruction.sourceTag);
+		const auto target = m_cache.write(instruction.result,
+			mode == ValueMoveKind::Payload ? ValueTag::Integer : ValueTag::Float);
+		const bool fromFloat = source.tag == ValueTag::Float;
+		const bool toFloat = target.tag == ValueTag::Float;
+		if (fromFloat != toFloat) {
+			const auto freg = fromFloat ? source.reg : target.reg;
+			const auto word = fromFloat ? target.reg : source.reg;
+			sljit_emit_fcopy(m_compiler, fromFloat ? SLJIT_COPY32_FROM_F32 : SLJIT_COPY32_TO_F32, freg, word);
+		} else if (source.reg != target.reg) {
+			if (toFloat) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, source.reg, 0);
+			else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, source.reg, 0);
+		}
+		return;
+	}
 	if (mode == ValueMoveKind::Payload) {
 		emitPayload(instruction.source, SLJIT_R0);
 		const auto target = m_cache.write(instruction.result, ValueTag::Integer);
@@ -209,10 +243,13 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 	if (move.kind == ValueMoveKind::SetBase || move.kind == ValueMoveKind::AddBase) {
 		const bool relative = move.kind == ValueMoveKind::AddBase;
 		const int displacement = static_cast<i16>(move.b);
-		if (!relative) emitPayload(move.b, SLJIT_R2);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(state), basis);
-		if (relative)
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, displacement);
+		if (relative) {
+			if (displacement == 0) return;
+			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_MEM1(state), basis, SLJIT_IMM, displacement);
+		} else {
+			emitPayload(move.b, SLJIT_R2);
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(state), basis);
+		}
 		if (!relative || displacement < 0 || static_cast<u32>(displacement) > m_admittedSlots)
 			fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(state), width), *sideExit(row.slow), m_cache.state());
 		// On the successful edge, moving back k slots exposes k more slots;
@@ -301,13 +338,46 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	++m_instruction;
 	if (m_terminal)
 		return;
+#if defined(BMSX_NATIVE_IR_TRACE)
+	auto* first = m_traceLowering ? sljit_emit_label(m_compiler) : nullptr;
+#endif
 	m_cache.beginInstruction([&](int guest) { return m_uses.nextRead(m_instruction - 1, guest); });
 
-	m_cache.applyConstraints(m_constraints[m_instruction - 1]);
+	m_cache.applyConstraints(m_workspace.constraints[m_instruction - 1]);
 	std::visit([&](const auto& op) {
 		lowerOperation(op, source);
 	}, source.operation);
+#if defined(BMSX_NATIVE_IR_TRACE)
+	if (first) {
+		const auto& block = m_ir[m_current];
+		const bool fusedJump = block.hasFusedJump && &source == &block.instructions.back();
+		m_loweringRanges.push_back({source.pc, fusedJump ? "compare-jump" : nativeIrOperationName(source),
+			fusedJump ? 2u : 1u, first, sljit_emit_label(m_compiler)});
+	}
+#endif
 }
+
+#if defined(BMSX_NATIVE_IR_TRACE)
+void NativeLowering::writeLoweringTrace(const void* code, size_t codeBytes) const {
+	auto start = static_cast<sljit_uw>(SLJIT_FUNC_ADDR(code));
+#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
+	start &= ~sljit_uw{1};
+#endif
+	std::ostringstream out;
+	out << "native-lowering pc=" << m_ir.front().firstPc << " bytes=" << codeBytes << '\n';
+	for (const auto& range : m_loweringRanges)
+		out << "native-lowering-row " << range.pc << ' ' << range.kind << ' ' << range.guestInstructions << ' '
+			<< sljit_get_label_abs_addr(range.first) - start << ' '
+			<< sljit_get_label_abs_addr(range.end) - start << '\n';
+	out << "native-lowering-code ";
+	out << std::hex << std::setfill('0');
+	for (const auto byte : std::span(reinterpret_cast<const u8*>(start), codeBytes))
+		out << std::setw(2) << unsigned(byte);
+	out << '\n';
+	const auto trace = std::move(out).str();
+	std::fwrite(trace.data(), 1, trace.size(), stderr);
+}
+#endif
 
 void NativeLowering::endBlock() {
 	if (!m_terminal) {
@@ -327,36 +397,99 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	emitRamMisses();
 	emitNumericWordMisses();
 	emitLocalIoWrites();
-	for (auto& exit : m_workspace.coldExits) {
+	// Cold exits carry their descriptor in R0. Share the absolute transfer
+	// to each gate entry; individual stubs only need a local branch.
+	auto& coldTransfers = m_workspace.coldTransfers;
+	const auto dispatchCold = [&](Charge charge) {
+		coldTransfers[charge == Charge::Pending ? Publish : Leave].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
+	};
+	const auto leaveCold = [&](const NativeBlockExitSite& site, Charge charge) {
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&site));
+		dispatchCold(site.cycles == 0 ? Charge::Paid : charge);
+	};
+	// Share the stores only when the same host registers own the same
+	// dirty guest planes. Stage the descriptor in a frame slot because
+	// any scratch register can still contain an unpublished guest value.
+	auto& coldExits = m_workspace.coldExits;
+	constexpr size_t publicationLookback = 16;
+	for (size_t i = 0; i < coldExits.size(); ++i) {
+		auto& exit = coldExits[i];
+		if (exit.target.exhausted || m_cache.samePublication(exit.state, State{})) continue;
+		for (size_t j = i; j > (i > publicationLookback ? i - publicationLookback : 0);) {
+			auto& candidate = coldExits[--j];
+			if (candidate.target.exhausted || candidate.target.charge != exit.target.charge ||
+				!m_cache.samePublication(candidate.state, exit.state)) continue;
+			const size_t owner = candidate.publicationOwner.value_or(j);
+			coldExits[owner].publicationOwner = owner;
+			exit.publicationOwner = owner;
+			break;
+		}
+	}
+	for (size_t i = 0; i < coldExits.size(); ++i) {
+		auto& exit = coldExits[i];
 		exit.label = sljit_emit_label(m_compiler);
+		if (exit.publicationOwner) {
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
+				SLJIT_IMM, reinterpret_cast<sljit_sw>(exit.target.site));
+			if (*exit.publicationOwner != i) {
+				sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), coldExits[*exit.publicationOwner].publication);
+				continue;
+			}
+			exit.publication = sljit_emit_label(m_compiler);
+			m_cache.emitState(exit.state);
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
+			dispatchCold(exit.target.charge);
+			continue;
+		}
 		m_cache.emitState(exit.state);
 		if (exit.target.exhausted) {
 			// The hot edge already charged its predecessor. Only a positive
 			// short grant replays; an exhausted one ends at the completed edge.
 			auto* positive = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER | SLJIT_32,
 				NativeBlockAbi::budget, 0, SLJIT_IMM, 0);
-			emitPublishedLeave(*exit.target.exhausted, Charge::Paid);
+			leaveCold(*exit.target.exhausted, Charge::Paid);
 			sljit_set_label(positive, sljit_emit_label(m_compiler));
 		}
-		emitPublishedLeave(*exit.target.site, exit.target.charge);
+		leaveCold(*exit.target.site, exit.target.charge);
+	}
+	const auto& gate = nativeBlockGate();
+	const std::array<void*, ColdTransferCount> gateTargets{gate.leaveSegment, gate.publishSegment, gate.registerJump};
+	for (size_t index = 0; index < coldTransfers.size(); ++index) {
+		if (coldTransfers[index].empty()) continue;
+		const auto target = sljit_emit_label(m_compiler);
+		for (auto* jump : coldTransfers[index]) sljit_set_label(jump, target);
+		sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM,
+			reinterpret_cast<sljit_sw>(gateTargets[index]));
 	}
 	for (const auto& branch : m_workspace.coldBranches)
 		sljit_set_label(branch.jump, m_workspace.coldExits[branch.target].label);
 	for (const auto& branch : m_workspace.branches)
 		sljit_set_label(branch.jump, m_workspace.entries[branch.target].proven);
+	auto& links = m_blocks.front()->region->m_externalLinks;
+	links.resize(m_workspace.external.size());
 	void* code = sljit_generate_code(m_compiler, 0, nullptr);
 	if (!code)
 		throw std::bad_alloc();
 	codeBytes = sljit_get_generated_code_size(m_compiler);
+#if defined(BMSX_NATIVE_IR_TRACE)
+	if (m_traceLowering) writeLoweringTrace(code, codeBytes);
+#endif
 	for (size_t index = 0; index < m_blocks.size(); ++index) {
 		m_blocks[index]->m_requiredSlots = m_ir[index].requiredSlots;
-		m_blocks[index]->m_windowAdmittedBody = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].windowAdmitted));
-		m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
+		const auto& entry = m_workspace.entries[index];
+		const auto guarded = sljit_get_label_addr(entry.guarded);
+		m_blocks[index]->m_windowAdmissionBytes = static_cast<u16>(sljit_get_label_addr(entry.windowAdmitted) - guarded);
+		m_blocks[index]->m_body = reinterpret_cast<void*>(guarded);
 	}
-	for (const auto& branch : m_workspace.external) {
-		branch.link->patchAddress = sljit_get_jump_addr(branch.jump);
-		branch.link->coldEntry = sljit_get_label_addr(branch.coldEntry);
-		branch.link->executableOffset = sljit_get_executable_offset(m_compiler);
+	for (size_t index = 0; index < links.size(); ++index) {
+		const auto& branch = m_workspace.external[index];
+		auto& link = links[index];
+		link.patchAddress = sljit_get_jump_addr(branch.jump);
+		link.executableOffset = sljit_get_executable_offset(m_compiler);
+		link.coldEntryOffset = static_cast<i32>(sljit_get_label_addr(branch.coldEntry)
+			- (link.patchAddress + link.executableOffset));
+		link.admittedSlots = branch.admittedSlots;
+		branch.exit->link = &link;
 	}
 	return code;
 }

@@ -5,6 +5,7 @@ local get_register<const> = require('debug/frame_record').get_register
 local set_register<const> = require('debug/frame_record').set_register
 local capture_owner<const> = require('debug/frame_record').capture_owner
 local captures<const> = require('kernel/capture_access')
+local cells<const> = require('kernel/gc_capture_trace').internal
 local scopes<const> = require('debug/scopes')
 local lifetimes<const> = require('debug/frame_scopes')
 local raise<const> = require('kernel/raise')
@@ -40,7 +41,7 @@ function frame.open(frame_index, names)
 				return location.index
 			end
 			if location.upvalue then
-				return captures.read(capture_owner(thread, basis, location.index), location.index)
+				return captures.read(cells.capture_address(blua32.payload(capture_owner(thread, basis, location.index)), location.index))
 			end
 			return get_register(thread, basis, location.index)
 		end,
@@ -50,7 +51,7 @@ function frame.open(frame_index, names)
 				raise('Selected frame evaluation has ended.')
 			end
 			if location.upvalue then
-				captures.write(capture_owner(thread, basis, location.index), location.index, value)
+				captures.write(cells.capture_address(blua32.payload(capture_owner(thread, basis, location.index)), location.index), value)
 			else
 				set_register(thread, basis, location.index, value)
 			end

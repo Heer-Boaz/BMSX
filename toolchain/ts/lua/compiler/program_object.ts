@@ -56,10 +56,7 @@ export type ProgramObjectSections = {
 	bss: ProgramObjectBssSection;
 };
 
-export type ProgramConstantIndexRelocKind = 'bx' | 'rk_b' | 'rk_c';
-export type ProgramImageConstReloc =
-	| { wordIndex: number; kind: ProgramConstantIndexRelocKind; constIndex: number }
-	| { wordIndex: number; kind: 'jump'; protoIndex: number };
+export type ProgramImageConstReloc = { wordIndex: number; kind: 'jump'; protoIndex: number; wide: boolean };
 
 export type ProgramCodeFunctionTarget =
 	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)

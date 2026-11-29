@@ -104,19 +104,19 @@ int main(int argc, char** argv) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 					const auto* page = image->nativeCodeLookup ? image->nativeCodeLookup->find(code, 0) : nullptr;
 					const u32 word = (code & (MAPPED_PAGE_BYTE_SIZE - 1u)) / 4u;
-					if (page && page->nativeBlocks && page->nativeBlocks->entries[word]) {
-						const auto& block = *page->nativeBlocks->entries[word];
-						compiled = page->nativeCode[word] != nullptr
+					if (page && page->nativeBlocks && page->nativeBlocks->entry(word)) {
+						const auto& block = *page->nativeBlocks->entry(word);
+						compiled = (*page->nativeCode->cell(word)) != nullptr
 							&& page->words[word].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock);
 						regionBytes = block.region->codeBytes;
 						if (phase >= 2) {
 							if (phase == 2) {
 								retainedRegion = block.region;
-								retainedEntry = page->nativeCode[word];
+								retainedEntry = (*page->nativeCode->cell(word));
 							} else {
 								require(!retainedRegion.expired() && !retainedRegion.owner_before(block.region)
 									&& !block.region.owner_before(retainedRegion)
-									&& retainedEntry == page->nativeCode[word],
+									&& retainedEntry == (*page->nativeCode->cell(word)),
 									"warm evaluator owner/entry replaced during retained execution/binding");
 							}
 						}

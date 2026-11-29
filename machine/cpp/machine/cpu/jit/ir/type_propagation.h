@@ -18,7 +18,7 @@ class NativeTypePropagation {
 public:
 	void specializeRegion(std::span<NativeIrBlock> blocks,
 		const NativeRegisterUses& uses, NativeSlotValues& values, std::vector<NativeSlotType>& imports,
-		std::span<const NativeImageConstant> constants, bool observesArithmetic);
+		std::span<const NativeImageConstant> constants);
 private:
 	struct Transfer;
 	struct Fact {
@@ -39,7 +39,7 @@ private:
 	void define(NativeValueId value, ValueTag tag) { define(value, Fact{tag}); }
 	void require(Type type);
 	void specialize(NativeIrBlock&, NativeSlotValues& values, std::span<const NativeImageConstant> constants,
-		bool observesArithmetic, size_t noSuccessor, size_t first = 0, size_t count = 0);
+		size_t noSuccessor, size_t first = 0, size_t count = 0);
 
 	std::vector<Type> m_facts;
 	std::vector<Assumption> m_assumptions;

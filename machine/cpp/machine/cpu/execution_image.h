@@ -86,29 +86,37 @@ struct NativeCodeSourcePage {
 
 struct NativeBlockPage {
 	~NativeBlockPage();
-	std::array<std::unique_ptr<NativeBlock>, DECODED_PAGE_WORDS> entries{};
+	const std::unique_ptr<NativeBlock>& entry(u32 word) const {
+		return occupied[word] ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
+	}
+	NativeBlock* residentEntry(u32 word) const { return m_blocks[m_indices[word]].get(); }
+	std::span<const std::unique_ptr<NativeBlock>> blocks() const { return m_blocks; }
+	size_t allocationBytes() const { return m_blocks.capacity() * sizeof(m_blocks.front()); }
+	void insert(u32 word, std::unique_ptr<NativeBlock> block);
+	void erase(u32 word);
+
 	NativePageWords occupied;
-	u32 count = 0;
+private:
+	static const std::unique_ptr<NativeBlock> EMPTY_ENTRY;
+	static_assert(DECODED_PAGE_WORDS <= 256);
+	std::array<u8, DECODED_PAGE_WORDS> m_indices{};
+	std::vector<std::unique_ptr<NativeBlock>> m_blocks;
 };
 
-// Resident source hints and one-shot cartridge scheduling, never guest or
-// saved state. Explicit system preparation does not consume the schedule.
-struct NativeImageWarmup {
-	std::optional<u32> entryPc;
-	bool consumed = false;
-};
 #endif
 
 struct DecodedInstructionPage {
 	explicit DecodedInstructionPage(const MappedPageBinding& binding)
-		: mapping(binding) {
-		refreshState.fill(DECODED_REFRESH_DECODE);
-	}
+		: mapping(binding) {}
 
 	std::array<DecodedInstruction, DECODED_PAGE_WORDS> words{};
-	std::array<uint8_t, DECODED_PAGE_WORDS> refreshState{};
-	std::array<uint32_t, DECODED_PAGE_WORDS> sourceWords{};
-	std::array<uint32_t, DECODED_PAGE_WORDS> bodyWords{};
+	// Mutable or uncached fetches can decode the same word again after a
+	// write. Immutable pages are invalidated as a unit on remapping.
+	struct SourceWords {
+		std::array<u32, DECODED_PAGE_WORDS> prefix{};
+		std::array<u32, DECODED_PAGE_WORDS> body{};
+	};
+	std::unique_ptr<SourceWords> sourceWords;
 	MappedPageBinding mapping;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	std::array<u8, DECODED_PAGE_WORDS> nativeVisits{};
@@ -119,11 +127,11 @@ struct DecodedInstructionPage {
 	NativePageWords nativeSourceLeaders;
 	// Borrowed image-lifetime dispatch cells. Retiring regions zeros entries,
 	// but leaves the cells available to suspended native continuations.
-	void** nativeCode = nullptr;
+	NativeCodeLookup::DispatchPage* nativeCode = nullptr;
 	std::unique_ptr<NativeBlockPage> nativeBlocks;
 
 	void publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block);
-	void retireNativeBlocks(u32 firstWord = 0, u32 endWord = DECODED_PAGE_WORDS + 1u, NativeRetirement = NativeRetirement::SourceChanged);
+	void retireNativeBlocks(u32 firstWord = 0, u32 endWord = DECODED_PAGE_WORDS + 1u);
 
 #endif
 };
@@ -173,9 +181,10 @@ struct Blua32ExecutionImage {
 	Blua32RomFunctionDirectory romFunctions{};
 	bool admitsFunctionPc(u32 record, u32 pc) const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	NativeImageWarmup nativeWarmup;
 	// Dispatch storage outlives the decoded descriptors which borrow its cells.
 	std::unique_ptr<NativeCodeLookup> nativeCodeLookup;
+	// Indexed by ROM directory ordinal; the resident region owns the mark.
+	std::vector<u8> nativeResidentFunctions;
 #endif
 	DecodedPageDirectory decodedPages;
 };

@@ -79,7 +79,7 @@ void testOverrun(bool scalar, bool restore) {
 		const auto& page = *frame.decodedPage;
 		const u32 word = (system.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u;
 		test::waitForNativeEntry(runtime.machine.cpu, page, word);
-		require(page.nativeBlocks && page.nativeBlocks->entries[word] && page.nativeCode[word], "native entry is installed before the short grant");
+		require(page.nativeBlocks && page.nativeBlocks->entry(word) && (*page.nativeCode->cell(word)), "native entry is installed before the short grant");
 	}
 #endif
 	launchOverlap(runtime.machine.memory);

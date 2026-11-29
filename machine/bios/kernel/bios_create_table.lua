@@ -15,7 +15,7 @@ bss result_cell: value
 local create_table<const> = function(array_size, hash_size)
 	if ((array_size | hash_size) & hint_mask) ~= 0 then return nil, invalid_argument end
 	local offset<const> = records.allocate_record(layout.management_offset, table_record_kind, array_size, hash_size,
-		0, cop0.event_cycles)
+		0, cop0.event_cycles, 0)
 	if offset == 0 then return nil, out_of_memory end
 	return layout.ram_base + offset, nil
 end

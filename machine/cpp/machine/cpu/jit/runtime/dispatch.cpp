@@ -36,7 +36,7 @@ void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExit
 	cpu.m_compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = run->codeImage->executionDomainId;
-	cpu.lastPc = exit->lastPc;
+	cpu.lastPc = exit->lastPc();
 	if ((target & (INSTRUCTION_BYTES - 1u)) != 0u) {
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
@@ -71,7 +71,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		if (exit->operands.replay.hasCompletedInstruction) {
 			cpu.m_currentInstructionPc = exit->currentPc;
 			cpu.m_lastExecutionDomainId = codeImage.executionDomainId;
-			cpu.lastPc = exit->lastPc;
+			cpu.lastPc = exit->lastPc();
 		}
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
@@ -86,19 +86,19 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	cpu.m_compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = codeImage.executionDomainId;
-	cpu.lastPc = exit->lastPc;
+	cpu.lastPc = exit->lastPc();
 	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
 		if (page && page->nativeBlocks) {
-			auto* target = page->nativeBlocks->entries[(exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+			auto* target = page->nativeBlocks->entry((exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 			// Like the already-linked edge, this cannot change the admitted
 			// frame, stack geometry, halt latch or write-watch epoch.
 			if (target) {
 				// Shared system code entering a selectable cartridge bank must
 				// resolve that bank on each traversal instead of patching the edge.
-				if (exit->link.patchAddress != 0 && !exit->link.target
+				if (exit->link && !exit->link->target
 					&& (codeImage.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID
 						|| exit->nextPc < CART_ROM_BASE || exit->currentPc >= CART_ROM_BASE)) target->linkFrom(*exit);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -164,7 +164,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::WriteMemory:
 		case NativeBlockExit::WriteWords: {
 			const auto& access = exit->operands.memory;
-			const u32 address = readRKPayload(codeImage, cpu.m_registers, access.address) + access.displacement;
+			const u32 address = readRKPayload(codeImage, cpu.m_registers, access.address) + (u32{access.displacementWords} << 2u);
 			if (exit->exit == NativeBlockExit::ReadMemory)
 				cpu.executeMemoryLoad(access.slot, access.format, address);
 			else if (exit->exit == NativeBlockExit::WriteMemory)
@@ -217,7 +217,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		auto* target = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+		auto* target = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 		if (!target) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;

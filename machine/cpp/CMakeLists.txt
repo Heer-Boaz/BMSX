@@ -741,6 +741,12 @@ if(BMSX_BUILD_TESTS)
 	target_link_libraries(bmsx_runtime_save_state_codec_tests PRIVATE bmsx_core)
 	add_test(NAME bmsx_runtime_save_state_codec_tests COMMAND bmsx_runtime_save_state_codec_tests)
 
+	if(BMSX_ENABLE_NATIVE_BLOCKS)
+		add_executable(bmsx_native_ir_tests ../../tests/cpp/native_ir_test.cpp)
+		target_link_libraries(bmsx_native_ir_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_ir_tests COMMAND bmsx_native_ir_tests)
+	endif()
+
 	add_library(bmsx_native_heap_reference STATIC
 		../common/dlmalloc/dlmalloc.c
 		../../tests/cpp/support/gc_heap_reference.cpp
@@ -1390,9 +1396,6 @@ if(BMSX_BUILD_TESTS)
 			target_link_libraries(bmsx_native_compiler_worker_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 			add_test(NAME bmsx_native_compiler_worker_tests COMMAND bmsx_native_compiler_worker_tests)
 		endif()
-		add_executable(bmsx_native_ir_tests ../../tests/cpp/native_ir_test.cpp)
-		target_link_libraries(bmsx_native_ir_tests PRIVATE bmsx_core)
-		add_test(NAME bmsx_native_ir_tests COMMAND bmsx_native_ir_tests)
 		add_executable(bmsx_native_block_tests ../../tests/cpp/native_block_test.cpp)
 		target_link_libraries(bmsx_native_block_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_block_tests COMMAND bmsx_native_block_tests)

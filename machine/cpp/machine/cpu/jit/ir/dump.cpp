@@ -77,7 +77,6 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	if (plan.result) out << " result-tag=" << unsigned(*plan.result);
 	if (plan.guardLeft) out << " guard-left=" << unsigned(*plan.left);
 	if (plan.guardRight) out << " guard-right=" << unsigned(*plan.right);
-	if (plan.sampleOperands) out << " sample-operands";
 }
 
 constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
@@ -111,9 +110,11 @@ struct OperationPlan {
 		out << " target=" << op.target << (op.takeOnTruthy ? " when-truthy" : " when-false");
 	}
 	void operator()(const NativeComparison& op) const {
-		constexpr std::array strategies{"word", "float", "kernel", "left-integer", "right-integer"};
+		constexpr std::array strategies{"word", "float", "kernel", "left-integer", "right-integer", "integer-float", "float-integer"};
 		out << " op=" << unsigned(op.operation) << " strategy=";
-		if (const auto* eq = std::get_if<NativeTaggedEquality>(&op.strategy))
+		if (const auto* known = std::get_if<NativeKnownComparison>(&op.strategy))
+			out << (known->matches ? "always-match" : "always-miss");
+		else if (const auto* eq = std::get_if<NativeTaggedEquality>(&op.strategy))
 			out << "tagged-equality " << (eq->knownLeft ? "left=" : "right=") << unsigned(eq->tag);
 		else out << strategies[unsigned(std::get<NativeComparisonStrategy>(op.strategy))];
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
@@ -121,7 +122,7 @@ struct OperationPlan {
 	void operator()(const NativeMemoryAccess& op) const {
 		constexpr std::array modes{"load", "store", "store-words"};
 		out << ' ' << modes[unsigned(op.mode)]
-			<< " displacement=" << op.displacement
+			<< " displacement=" << (u32{op.displacementWords} << 2u)
 			<< " format=" << unsigned(op.format);
 		if (op.mode == NativeMemoryMode::Store) out << " source-word=" << wordSources[unsigned(op.store)];
 		if (op.mode == NativeMemoryMode::StoreWords) out << " words=" << op.wordCount;
@@ -185,9 +186,11 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			std::visit(OperationPlan{out}, inst.operation);
 			if (row + 1 == block.instructions.size()) {
 				if (block.taken) out << " taken=e" << unsigned(*block.taken);
-				if (block.hasFusedJump)
+				if (block.hasFusedJump) {
 					out << " fused-jump-pc=" << block.terminal.currentPc << " jump-target=" << block.terminal.nextPc
-						<< " jump-cycles=" << unsigned(block.fusedJumpCycles) << " before-jump=e" << unsigned(*block.beforeFusedJump);
+						<< " jump-cycles=" << unsigned(block.fusedJumpCycles);
+					if (block.beforeFusedJump) out << " before-jump=e" << unsigned(*block.beforeFusedJump);
+				}
 
 			}
 			if (inst.slow) out << " miss=e" << unsigned(*inst.slow);
@@ -213,21 +216,27 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 }
 
 #if defined(BMSX_NATIVE_IR_TRACE)
-void traceNativeIr(const NativeIrRegion& region) {
-	const char* selection = std::getenv("BMSX_NATIVE_IR");
-	if (!selection) return;
+const char* nativeIrOperationName(const NativeInstruction& row) {
+	return std::visit(OperationName{}, row.operation);
+}
+
+bool nativeIrSelected(const NativeIrRegion& region, const char* selection) {
+	if (!selection) return false;
 	std::string_view filter(selection);
+	if (filter == "all") return true;
+	if (filter.starts_with("0x")) filter.remove_prefix(2);
+	u32 pc;
+	const auto end = filter.data() + filter.size();
+	const auto parsed = std::from_chars(filter.data(), end, pc, 16);
+	return parsed.ec == std::errc{} && parsed.ptr == end && std::ranges::any_of(region.blocks(), [&](const auto& block) {
+		return (block.hasFusedJump && block.terminal.currentPc == pc)
+			|| std::ranges::any_of(block.instructions, [&](const auto& row) { return row.pc == pc; });
+	});
+}
+
+void traceNativeIr(const NativeIrRegion& region) {
+	if (!nativeIrSelected(region, std::getenv("BMSX_NATIVE_IR"))) return;
 	const auto blocks = region.blocks();
-	if (filter != "all") {
-		if (filter.starts_with("0x")) filter.remove_prefix(2);
-		u32 pc;
-		const auto end = filter.data() + filter.size();
-		const auto parsed = std::from_chars(filter.data(), end, pc, 16);
-		if (parsed.ec != std::errc{} || parsed.ptr != end || !std::ranges::any_of(blocks, [&](const auto& block) {
-			return (block.hasFusedJump && block.terminal.currentPc == pc)
-				|| std::ranges::any_of(block.instructions, [&](const auto& row) { return row.pc == pc; });
-		})) return;
-	}
 	std::ostringstream output;
 	output << "native-ir pc=" << blocks.front().firstPc << '\n';
 	dumpNativeIr(output, region);

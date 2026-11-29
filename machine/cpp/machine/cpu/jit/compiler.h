@@ -16,8 +16,7 @@ struct NativeCodeSourcePage;
 struct NativeCodeBindings {
 	NativeCodeBindings() = default;
 	NativeCodeBindings(Memory& memory, CPU* cpu = nullptr,
-		std::span<const NativeCodeSourcePage> sourcePages = {}, bool historyWriteWatches = true);
-	DecodedInstruction* decodedPageFor(u32 pc) const;
+		bool historyWriteWatches = true);
 	u32 ramBytes = 0;
 	u8* ram = nullptr;
 	const u32* ramBusEnd = nullptr;
@@ -29,9 +28,6 @@ struct NativeCodeBindings {
 	// Only CPU-owned emission may call completion owners. Standalone blocks
 	// retain the base run-state ABI and ordinary CALL exits.
 	CPU* cpu = nullptr;
-	// The worker may embed addresses of source-owned sites but never reads
-	// their live data. Compilation decisions use the copied source rows.
-	std::span<const NativeCodeSourcePage> sourcePages;
 	// Standalone blocks have no owner to retire them when history is armed.
 	bool historyWriteWatches = true;
 };

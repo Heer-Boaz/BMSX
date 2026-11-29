@@ -56,7 +56,7 @@ struct Fixture {
 			const auto& pages = frame->executionImage->decodedPages;
 			const auto page = pages.find(rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
 			require(page && page->nativeBlocks
-				&& page->nativeBlocks->entries[(rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+				&& page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the diagnostic native case must execute an actually published native entry");
 		}
 #else

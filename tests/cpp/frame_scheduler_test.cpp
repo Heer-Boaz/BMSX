@@ -598,9 +598,9 @@ void testWarmedGeneratedDmaSharedBus() {
 	const auto& page = *generatedFrame.decodedPage;
 	const u32 triggerWord = (triggerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(generated.machine.cpu, page, triggerWord);
-	require(page.nativeBlocks && page.nativeBlocks->entries[triggerWord] && page.nativeCode[triggerWord],
+	require(page.nativeBlocks && page.nativeBlocks->entry(triggerWord) && (*page.nativeCode->cell(triggerWord)),
 		"the DMA trigger has a warmed native entry before the exclusion probes");
-	const auto& trigger = *page.nativeBlocks->entries[triggerWord];
+	const auto& trigger = *page.nativeBlocks->entry(triggerWord);
 	require(std::any_of(trigger.sideExits.begin(), trigger.sideExits.end(), [triggerPc](const auto& exit) {
 		return exit.exit == NativeBlockExit::WriteMemory && exit.currentPc == triggerPc;
 	}), "the generated trigger retains the actual MMIO owner exit");

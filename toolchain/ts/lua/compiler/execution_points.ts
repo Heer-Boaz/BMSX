@@ -57,7 +57,7 @@ function collectResumeLiveRegisters(
 
 export function buildProgramStatementPoints(
 	instructions: readonly Instruction[],
-	instructionWordOffsets: number[],
+	instructionWordOffsets: ArrayLike<number>,
 ): ProgramStatementPoint[] {
 	const emittedRanges = new Set<SourceRange>();
 	const points: ProgramStatementPoint[] = [];
@@ -80,7 +80,7 @@ export function buildProgramStatementPoints(
 export function buildProgramDebugPoints(
 	instructions: Instruction[], opcodeAt: (index: number) => ProgramResumePoint['op'],
 	sourceRanges: ReadonlyArray<SourceRange | null>,
-	instructionWordOffsets: number[],
+	instructionWordOffsets: ArrayLike<number>,
 	wordCount: number,
 	localSlots: ReadonlyArray<LocalSlotDebug>,
 	maxStack: number,

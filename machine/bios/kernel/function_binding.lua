@@ -4,7 +4,6 @@ local layout<const> = require('kernel/gc_runtime_layout')
 local records<const> = require('kernel/allocate_record')
 local captured<const> = require('kernel/allocate_captured_closure')
 local closure_index<const> = require('kernel/canonical_closure_index')
-local capture_count<const> = require('kernel/gc_capture_trace').internal.capture_count
 local _capture_layout<const> = require('kernel/closure_capture_create')
 local _image_layout<const> = require('kernel/system_image_bind')
 local cartridge_rom<const> = require('kernel/string_record').rom_read_address
@@ -105,7 +104,7 @@ local bind<const> = function(owner, prototype, kind, deadline, local_base, paren
 	if offset == 0 then
 		if rom ~= 0 and captures == 0 then
 			local kind<const> = canonical and records.canonical_closure_kind or records.dynamic_closure_kind
-			offset = records.allocate_record(management, kind, prototype, domain, records.direct_mode, deadline)
+			offset = records.allocate_record(management, kind, prototype, domain, records.direct_mode, deadline, code)
 		else
 			local binding<const>: *closure_binding = binding_address
 			local binding_flags<const> = (rom == 0 and latched_prototype or 0) | (canonical and closure_index.canonical_flag or 0)
@@ -148,22 +147,13 @@ end
 -- For a RAM Function use the entry sampled when the Closure was constructed.
 local entry_pc<const> = function(callable)
 	local kind<const>, payload<const> = blua32.tag(callable), blua32.payload(callable)
-	local address = payload
 	if kind == tags.closure_tag then
 		local closure<const>: *closure_record = payload
-		local header<const> = closure.kind
-		local flags<const> = (header >> 16) & 0xff
-		if (flags & latched_prototype) ~= 0 then
-			local captures<const> = capture_count(payload)
-			local tail<const>: *closure_tail = payload + sizeof(closure_record) + 4 * captures
-			return tail.code
-		end
-		local socket<const> = (flags & 3) == 2 and 0x80000000 or 0
-		address = closure.prototype | socket
+		return closure.code
 	elseif kind ~= tags.code_tag then
 		blua32.fault(fault.raised, fault.call_non_function, cop0.event_cycles)
 	end
-	local record<const>: *launch_function_record = cartridge_rom(address)
+	local record<const>: *launch_function_record = cartridge_rom(payload)
 	return record.code
 end
 

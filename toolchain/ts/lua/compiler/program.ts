@@ -166,7 +166,7 @@ export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 };
 
 export const STOCK_TABLE_INDEX: ProgramFunctionSymbol = {
-	path: 'kernel/table_read', exportPathKey: 'index', softwareResults: 2, softwareLinkSymbol: 'index_table',
+	path: 'kernel/table_read', exportPathKey: 'index', softwareResults: 1, softwareLinkSymbol: 'index_table',
 };
 
 export const STOCK_GLOBAL_READ: ProgramFunctionSymbol = {
@@ -200,7 +200,7 @@ export const STOCK_FUNCTION_BINDING: ProgramFunctionSymbol = {
 };
 
 export const STOCK_TABLE_ASSIGNMENT: ProgramFunctionSymbol = {
-	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareResults: 2, softwareLinkSymbol: 'assign_table',
+	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareResults: 0, softwareLinkSymbol: 'assign_table',
 };
 
 export const STOCK_CAPTURE_READ: ProgramFunctionSymbol = {

@@ -14,10 +14,10 @@ local absent<const> = 0x00010000
 local new_index_address<const> = layout.ram_base + layout.management_offset + layout.remark_head_offset + layout.remark_new_index_offset
 bss result_cell: value
 
-local assign<const> = function(receiver, key, value, extra, key_absent)
+local assign<const> = function(receiver, key, value, extra)
 	if blua32.tag(receiver) ~= types.table_tag then
 		blua32.fault(fault.raised, assignment_to_non_table)
-		return nil, nil
+		return
 	end
 	local kw, kt = blua32.payload(key), blua32.tag(key)
 	local key_fault
@@ -27,7 +27,7 @@ local assign<const> = function(receiver, key, value, extra, key_absent)
 	local vt<const>, vw<const> = blua32.tag(value), blua32.payload(value)
 	local record = blua32.payload(receiver)
 
-	local selected = key_absent and -1 or tables.unprobed
+	local selected = tables.unprobed
 	if extra < 0 then
 		extra = ~extra
 	else
@@ -59,7 +59,7 @@ local assign<const> = function(receiver, key, value, extra, key_absent)
 			if mt ~= types.table_tag then
 				if mt ~= types.closure_tag and mt ~= types.code_tag then
 					blua32.fault(fault.raised, assignment_to_non_table, cop0.event_cycles)
-					return nil, nil
+					return
 				end
 				local word<const>: *u32 = result_cell
 				local tag<const>: *u8 = result_cell + layout.value_cell_tag_offset
@@ -67,12 +67,14 @@ local assign<const> = function(receiver, key, value, extra, key_absent)
 				*word, *tag = mw, mt
 				local method<const> = *operand
 				*word, *tag = record, types.table_tag
-				return method, *operand
+				local target<const> = *operand
+				method(target, key, value)
+				return
 			end
 			visits = visits + 1
 			if visits == chain_limit then
 				blua32.fault(fault.raised, assignment_chain_exhausted, cop0.event_cycles)
-				return nil, nil
+				return
 			end
 			record, extra, selected = mw, 0, tables.unprobed
 		end
@@ -82,7 +84,7 @@ local assign<const> = function(receiver, key, value, extra, key_absent)
 	elseif not tables.store_own(record, kt, kw, vt, vw, extra, nil, selected, tables.scheduled_mode) then
 		blua32.fault(fault.raised, out_of_memory, cop0.event_cycles)
 	end
-	return nil, nil
+	return
 end
 
 return { assign = assign }
