@@ -661,11 +661,11 @@ export class Memory {
 	}
 
 	public readMappedU8(addr: number, aperture = RamAperture.CpuData): number {
-		const slot = this.ioAlignedSlot(addr);
-		if (slot >= 0) {
-			return this.readIoSlot(slot, addr, MAPPED_BUS_MASTER_CPU) & 0xff;
-		}
 		if (this.isIoRegionRange(addr, 1)) {
+			if ((addr & (IO_WORD_SIZE - 1)) === 0) {
+				const slot = (addr - IO_BASE) / IO_WORD_SIZE;
+				return this.readIoSlot(slot, addr, MAPPED_BUS_MASTER_CPU) & 0xff;
+			}
 			this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U8);
 			return 0;
 		}
@@ -762,18 +762,16 @@ export class Memory {
 		faultAccess = BUS_ACCESS_READ_U32,
 		aperture = RamAperture.Bus,
 	): number {
-		const slot = this.ioAlignedSlot(addr);
-		if (slot >= 0) {
+		if (this.isIoRegionRange(addr, 4)) {
 			if ((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) !== 0) {
 				this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 				return 0;
 			}
-			return this.readIoSlot(slot, addr, busSignals);
-		}
-		if (this.isIoRegionRange(addr, 4)) {
-			this.raiseBusFault((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) !== 0
-				? BUS_FAULT_UNMAPPED : BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
-			return 0;
+			if ((addr & (IO_WORD_SIZE - 1)) !== 0) {
+				this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+				return 0;
+			}
+			return this.readIoSlot((addr - IO_BASE) / IO_WORD_SIZE, addr, busSignals);
 		}
 		if (addr < RAM_BASE) {
 			if (addr + 4 <= this.systemRom.bytes.byteLength) {
@@ -953,18 +951,16 @@ export class Memory {
 	}
 
 	public writeMappedBusU32LE(addr: number, value: number, busSignals: MappedBusSignals, faultAccess = BUS_ACCESS_WRITE_U32, aperture = RamAperture.Bus): void {
-		const slot = this.ioAlignedSlot(addr);
-		if (slot >= 0) {
+		if (this.isIoRegionRange(addr, 4)) {
 			if ((busSignals & MAPPED_BUS_DMA_MEMORY) !== 0) {
 				this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 				return;
 			}
-			this.writeIoSlot(slot, addr, value, faultAccess, busSignals);
-			return;
-		}
-		if (this.isIoRegionRange(addr, 4)) {
-			this.raiseBusFault((busSignals & MAPPED_BUS_DMA_MEMORY) !== 0
-				? BUS_FAULT_UNMAPPED : BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+			if ((addr & (IO_WORD_SIZE - 1)) !== 0) {
+				this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+				return;
+			}
+			this.writeIoSlot((addr - IO_BASE) / IO_WORD_SIZE, addr, value, faultAccess, busSignals);
 			return;
 		}
 		if (addr < CART_ROM_BASE) {
