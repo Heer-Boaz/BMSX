@@ -28,13 +28,13 @@ export const CPU_INTERRUPT_STATE_HALT = 0x80000000;
 export function cop0ReadAsZero(field: number): boolean { return field === COP0_EXEC || field === COP0_EXCEPTION_TARGET || field === COP0_IRQ_VECTOR; }
 export function cop0UserReadable(field: number): boolean { return field === COP0_EVENT_CYCLES || field === COP0_RAM_END; }
 export function cop0WriteRetiresControl(field: number): boolean {
-	return field === COP0_STATUS || field === COP0_EXEC || field === COP0_CONTEXT
+	return field === COP0_XBACKING || field === COP0_XCAPACITY || field === COP0_STATUS || field === COP0_EXEC || field === COP0_CONTEXT
 		|| field === COP0_RAM_END || field === COP0_SYSTEM_VECTOR || field === COP0_EXCEPTION_TARGET
 		|| field === COP0_IRQ_VECTOR
 		|| field === COP0_STRING_INDEX_TABLE;
 }
 
-const cop0Fields = (1 << COP0_BAD_ADDRESS)
+const cop0Fields = (1 << COP0_EBASIS) | (1 << COP0_EBACKING) | (1 << COP0_ECAPACITY) | (1 << COP0_XBACKING) | (1 << COP0_XCAPACITY) | (1 << COP0_BAD_ADDRESS)
 	| (1 << COP0_STATUS) | (1 << COP0_CAUSE) | (1 << COP0_EPC) | (1 << COP0_EXEC) | (1 << COP0_CONTEXT) | (1 << COP0_RAM_END) | (1 << COP0_SYSTEM_VECTOR) | (1 << COP0_EXCEPTION_TARGET) | (1 << COP0_IRQ_VECTOR) | (1 << COP0_EVENT_CYCLES) | (1 << COP0_SVC_OPERANDS) | (1 << COP0_WINDOW_REQUEST)
 	| (1 << COP0_EDOMAIN) | (1 << COP0_STRING_INDEX_TABLE);
 

@@ -6,7 +6,7 @@ import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY, COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -249,4 +249,30 @@ test('reset-bank NMI stays pending until RFE, including after save/restore', () 
 	assert.equal(cpu.pc, initial);
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.readEpcWord(), initial);
+});
+
+test('System ROM programs the return and vector descriptors as raw words', () => {
+	const fields = [COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY];
+	const words = 2 + 3 * fields.length;
+	const text = new Uint8Array(words * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.KSMI, 0, 0, 29);
+	let pc = 1;
+	for (const [index, field] of fields.entries()) {
+		writeInstruction(text, pc++, OpCode.MFC0, index + 1, field, 0);
+		writeInstruction(text, pc++, OpCode.MTC0, 0, field, 0);
+		writeInstruction(text, pc++, OpCode.MFC0, index + 6, field, 0);
+	}
+	writeInstruction(text, pc, OpCode.HALT, 0, 0, 0);
+	const { romBytes } = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: words, maxStack: 12 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const rt = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+			cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
+		rt.boot();
+		const { cpu } = rt.machine;
+		assert.equal(cpu.runUntilDepth(0, 1024), RunResult.Halted);
+		for (const [i, reset] of [0, 0, 0, 0x083fc880, 384].entries()) {
+			assert.equal(cpu.readFrameRegister(0, i + 1), valueInteger(reset));
+			assert.equal(cpu.readFrameRegister(0, i + 6), valueInteger(29));
+		}
+	}
 });

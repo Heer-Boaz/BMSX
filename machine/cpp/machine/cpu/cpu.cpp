@@ -124,6 +124,11 @@ void CPU::reset() {
 	m_cop0Words[COP0_WINDOW_REQUEST] = 0u;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = 0u;
 	m_cop0Words[COP0_EDOMAIN] = 0u;
+	m_cop0Words[COP0_EBASIS] = 0u;
+	m_cop0Words[COP0_EBACKING] = 0u;
+	m_cop0Words[COP0_ECAPACITY] = 0u;
+	m_cop0Words[COP0_XBACKING] = 0x083fc880u;
+	m_cop0Words[COP0_XCAPACITY] = 384u;
 	m_nmiReturnCauseWord = 0u;
 	m_nmiReturnEpcWord = 0u;
 	m_nmiReturnBadAddressWord = 0u;
@@ -774,6 +779,11 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.windowRequestWord = m_cop0Words[COP0_WINDOW_REQUEST];
 	state.stringIndexTableWord = m_cop0Words[COP0_STRING_INDEX_TABLE];
 	state.exceptionDomainWord = m_cop0Words[COP0_EDOMAIN];
+	state.exceptionBasis = m_cop0Words[COP0_EBASIS];
+	state.exceptionBacking = m_cop0Words[COP0_EBACKING];
+	state.exceptionCapacity = m_cop0Words[COP0_ECAPACITY];
+	state.vectorBacking = m_cop0Words[COP0_XBACKING];
+	state.vectorCapacity = m_cop0Words[COP0_XCAPACITY];
 	state.nmiReturnCauseWord = m_nmiReturnCauseWord;
 	state.nmiReturnEpcWord = m_nmiReturnEpcWord;
 	state.nmiReturnBadAddressWord = m_nmiReturnBadAddressWord;
@@ -831,6 +841,11 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 	m_cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
+	m_cop0Words[COP0_EBASIS] = state.exceptionBasis;
+	m_cop0Words[COP0_EBACKING] = state.exceptionBacking;
+	m_cop0Words[COP0_ECAPACITY] = state.exceptionCapacity;
+	m_cop0Words[COP0_XBACKING] = state.vectorBacking;
+	m_cop0Words[COP0_XCAPACITY] = state.vectorCapacity;
 	m_nmiReturnCauseWord = state.nmiReturnCauseWord;
 	m_nmiReturnEpcWord = state.nmiReturnEpcWord;
 	m_nmiReturnBadAddressWord = state.nmiReturnBadAddressWord;

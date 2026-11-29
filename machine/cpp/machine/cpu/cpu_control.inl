@@ -13,6 +13,17 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 		if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) != 0u && m_systemResetInput) requestYield();
 		break;
 	}
+	case COP0_XBACKING:
+	case COP0_XCAPACITY:
+		if (m_activeExecutionDomainId != SYSTEM_EXECUTION_DOMAIN_ID || m_currentInstructionPc - SYSTEM_ROM_BASE >= SYSTEM_ROM_SIZE) {
+			enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+			return;
+		}
+		m_cop0Words[field] = value;
+		return;
+	case COP0_EBASIS:
+	case COP0_EBACKING:
+	case COP0_ECAPACITY:
 	case COP0_EDOMAIN:
 	case COP0_EPC:
 	case COP0_STRING_INDEX_TABLE:

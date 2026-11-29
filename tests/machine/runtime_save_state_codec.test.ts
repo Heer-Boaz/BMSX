@@ -552,6 +552,11 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			windowRequestWord: 0x80000000,
 			stringIndexTableWord: 0x083fc2c0,
 			exceptionDomainWord: 0,
+			exceptionBasis: 0,
+			exceptionBacking: 0,
+			exceptionCapacity: 0,
+			vectorBacking: 0,
+			vectorCapacity: 0,
 			nmiReturnCauseWord: 0,
 			nmiReturnEpcWord: 0,
 			nmiReturnBadAddressWord: 0,
@@ -565,9 +570,19 @@ function createRuntimeSaveState(): RuntimeSaveState {
 for (const domain of [-1, 0, 1] as const) test(`runtime save-state codec preserves interrupted domain ${domain}`, () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.exceptionDomainWord = domain >>> 0;
+	state.cpuState.exceptionBasis = domain >>> 0;
+	state.cpuState.exceptionBacking = domain >>> 0;
+	state.cpuState.exceptionCapacity = domain >>> 0;
+	state.cpuState.vectorBacking = domain >>> 0;
+	state.cpuState.vectorCapacity = domain >>> 0;
 	state.cpuState.executionCartridgeSlot = domain === -1 ? 1 : -1;
 	const restored = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.equal(restored.cpuState.exceptionDomainWord, domain >>> 0);
+	assert.equal(restored.cpuState.exceptionBasis, domain >>> 0);
+	assert.equal(restored.cpuState.exceptionBacking, domain >>> 0);
+	assert.equal(restored.cpuState.exceptionCapacity, domain >>> 0);
+	assert.equal(restored.cpuState.vectorBacking, domain >>> 0);
+	assert.equal(restored.cpuState.vectorCapacity, domain >>> 0);
 	assert.equal(restored.cpuState.executionCartridgeSlot, state.cpuState.executionCartridgeSlot);
 });
 

@@ -26,7 +26,7 @@ import {
 	cop0FieldImplemented, cop0ReadAsZero, cop0UserReadable,
 	COP0_BAD_ADDRESS,
 	COP0_CAUSE,
-	COP0_EPC, COP0_EDOMAIN,
+	COP0_EPC, COP0_EDOMAIN, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY,
 	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
 	COP0_STRING_INDEX_TABLE,
 	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT,
@@ -170,6 +170,11 @@ export type CpuRuntimeState = {
 	windowRequestWord: number;
 	stringIndexTableWord: number;
 	exceptionDomainWord: number;
+	exceptionBasis: number;
+	exceptionBacking: number;
+	exceptionCapacity: number;
+	vectorBacking: number;
+	vectorCapacity: number;
 	nmiReturnCauseWord: number;
 	nmiReturnEpcWord: number;
 	nmiReturnBadAddressWord: number;
@@ -365,6 +370,11 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_WINDOW_REQUEST] = 0;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = 0;
 		this.cop0Words[COP0_EDOMAIN] = 0;
+		this.cop0Words[COP0_EBASIS] = 0;
+		this.cop0Words[COP0_EBACKING] = 0;
+		this.cop0Words[COP0_ECAPACITY] = 0;
+		this.cop0Words[COP0_XBACKING] = 0x083fc880;
+		this.cop0Words[COP0_XCAPACITY] = 384;
 		this.nmiReturnCauseWord = 0;
 		this.nmiReturnEpcWord = 0;
 		this.nmiReturnBadAddressWord = 0;
@@ -1067,6 +1077,17 @@ export class CPU implements MappedPageInvalidator {
 				if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) !== 0 && this.systemResetInputHigh) this.requestYield();
 				return;
 			}
+			case COP0_XBACKING:
+			case COP0_XCAPACITY:
+				if (!this.executingSystemRom()) {
+					this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+					return;
+				}
+				this.cop0Words[field] = value;
+				return;
+			case COP0_EBASIS:
+			case COP0_EBACKING:
+			case COP0_ECAPACITY:
 			case COP0_EDOMAIN:
 			case COP0_EPC:
 			case COP0_STRING_INDEX_TABLE: this.cop0Words[field] = value; return;
@@ -2628,6 +2649,11 @@ export class CPU implements MappedPageInvalidator {
 			windowRequestWord: this.cop0Words[COP0_WINDOW_REQUEST],
 			stringIndexTableWord: this.cop0Words[COP0_STRING_INDEX_TABLE],
 			exceptionDomainWord: this.cop0Words[COP0_EDOMAIN],
+			exceptionBasis: this.cop0Words[COP0_EBASIS],
+			exceptionBacking: this.cop0Words[COP0_EBACKING],
+			exceptionCapacity: this.cop0Words[COP0_ECAPACITY],
+			vectorBacking: this.cop0Words[COP0_XBACKING],
+			vectorCapacity: this.cop0Words[COP0_XCAPACITY],
 			nmiReturnCauseWord: this.nmiReturnCauseWord,
 			nmiReturnEpcWord: this.nmiReturnEpcWord,
 			nmiReturnBadAddressWord: this.nmiReturnBadAddressWord,
@@ -2698,6 +2724,11 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 		this.cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
+		this.cop0Words[COP0_EBASIS] = state.exceptionBasis;
+		this.cop0Words[COP0_EBACKING] = state.exceptionBacking;
+		this.cop0Words[COP0_ECAPACITY] = state.exceptionCapacity;
+		this.cop0Words[COP0_XBACKING] = state.vectorBacking;
+		this.cop0Words[COP0_XCAPACITY] = state.vectorCapacity;
 		this.nmiReturnCauseWord = state.nmiReturnCauseWord;
 		this.nmiReturnEpcWord = state.nmiReturnEpcWord;
 		this.nmiReturnBadAddressWord = state.nmiReturnBadAddressWord;

@@ -116,6 +116,11 @@ struct CpuRuntimeState {
 	u32 windowRequestWord = 0;
 	u32 stringIndexTableWord = 0;
 	u32 exceptionDomainWord = 0;
+	u32 exceptionBasis = 0;
+	u32 exceptionBacking = 0;
+	u32 exceptionCapacity = 0;
+	u32 vectorBacking = 0;
+	u32 vectorCapacity = 0;
 	u32 nmiReturnCauseWord = 0;
 	u32 nmiReturnEpcWord = 0;
 	u32 nmiReturnBadAddressWord = 0;

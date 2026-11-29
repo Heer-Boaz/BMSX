@@ -1141,6 +1141,11 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.windowRequestWord);
 	writer.u32(state.stringIndexTableWord);
 	writer.u32(state.exceptionDomainWord);
+	writer.u32(state.exceptionBasis);
+	writer.u32(state.exceptionBacking);
+	writer.u32(state.exceptionCapacity);
+	writer.u32(state.vectorBacking);
+	writer.u32(state.vectorCapacity);
 	writer.u32(state.nmiReturnCauseWord);
 	writer.u32(state.nmiReturnEpcWord);
 	writer.u32(state.nmiReturnBadAddressWord);
@@ -1181,6 +1186,11 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		windowRequestWord: reader.u32(),
 		stringIndexTableWord: reader.u32(),
 		exceptionDomainWord: reader.u32(),
+		exceptionBasis: reader.u32(),
+		exceptionBacking: reader.u32(),
+		exceptionCapacity: reader.u32(),
+		vectorBacking: reader.u32(),
+		vectorCapacity: reader.u32(),
 		nmiReturnCauseWord: reader.u32(),
 		nmiReturnEpcWord: reader.u32(),
 		nmiReturnBadAddressWord: reader.u32(),
