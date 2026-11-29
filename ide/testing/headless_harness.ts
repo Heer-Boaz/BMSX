@@ -1,11 +1,7 @@
-import { CPU_FIXED_STACK_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
 import { captureEditorActionPresentation, performHotResume, performReboot } from '../commands/actions';
 import { inputFocus } from '../input/focus';
 import type { BootOperation } from '../workbench/services/execution/boot';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { openLuaCodeTab } from '../workbench/ui/code_tab/io';
 import type { CodeEditorContext } from '../editor/ui/code_editor_state';
 import type { CodeEditorPane } from '../workbench/contrib/code_editor/editor_pane';
@@ -17,9 +13,7 @@ import {
 } from '../runtime/sources';
 import type { RuntimeIdeState } from '../workbench/state';
 import type { StackTraceFrame } from '../runtime/stack_trace';
-import { scheduleRuntimeGuestCall } from '../runtime/guest_call';
 import { stockHeapLogicalBytes } from '../runtime/stock_heap_inspection';
-import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
 import type { EditorCommandId } from '../common/commands';
 import type { ContextMenuController } from '../workbench/services/context_menu/controller';
 import type { LuaSignatureHelp } from '../../toolchain/ts/lua/semantic/signature_help';
@@ -75,17 +69,6 @@ export type HeadlessIdeHarness = {
 	executeCommand(command: EditorCommandId): void;
 	openLuaSource(path: string, contextId?: string): void;
 	replaceActiveCodeSource(source: string): void;
-	/** Diagnostic breakdown of tracked-heap contributors, for leak hunting. */
-	debugStats(): Promise<HeadlessIdeHeapStats>;
-};
-
-export type HeadlessIdeHeapStats = {
-	tracked: number;
-	moduleFunctions: number;
-	functions: number;
-	constants: number;
-	codeBytes: number;
-	globals: number;
 };
 
 export function createHeadlessIdeHarness(
@@ -160,40 +143,6 @@ export function createHeadlessIdeHarness(
 				buffer.getLineEndOffset(lastRow) - buffer.getLineStartOffset(lastRow),
 			);
 			insertText(code, source);
-		},
-		debugStats: async () => {
-			const cpu = runtime.machine.cpu;
-			const collected = Promise.withResolvers<void>();
-			let revision = ide.execution.revision;
-			void scheduleRuntimeGuestCall(runtime, ide.guest, ide.debugger, ide.runtimeTasks, {
-				admission: 'quiescent',
-				honorUserStops: false,
-				isCurrent: () => ide.execution.revision === revision,
-				prepare: () => ({
-					domain: SYSTEM_EXECUTION_DOMAIN_ID,
-					callable: ide.guest.global('collectgarbage'),
-					argumentCount: 0,
-					args: () => [],
-				}),
-			}, () => {
-				ide.execution.requestExecution(false);
-				revision = ide.execution.revision;
-			}, completed => {
-				if (completed) collected.resolve();
-				else collected.reject(new Error('Guest collection for heap diagnostics did not finish.'));
-			}, collected.reject);
-			await collected.promise;
-			const slot = cpu.activeCartridgeSlot();
-			const sourceState = ide.sources;
-			const executable = blua32ToolingImageForDomain(sourceState.currentBlua32Media, slot)!;
-			return {
-				tracked: stockHeapLogicalBytes(cpu.memory),
-				moduleFunctions: executable.symbols!.moduleFunctions.length,
-				functions: executable.layout.functions.length,
-				constants: executable.layout.constants.length,
-				codeBytes: executable.layout.header.textByteCount,
-				globals: cpu.memory.readRamRecordWord(CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET + GlobalBankField.Count),
-			};
 		},
 	};
 }

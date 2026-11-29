@@ -78,7 +78,6 @@ export async function runIdeTest(options: IdeTestRunnerOptions): Promise<void> {
 		sourceState: () => options.ide.getSourceState(),
 		workbenchActive: () => options.ide.isWorkbenchActive(),
 		heapBytes: () => options.ide.getTrackedLuaHeapBytes(),
-		debugStats: () => options.ide.debugStats(),
 		logMessageCount: () => options.ide.getLogMessageCount(),
 		logMessage: (index: number) => options.ide.getLogMessage(index),
 		faultStack: () => options.ide.getFaultStack(),

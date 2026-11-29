@@ -1,5 +1,3 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
@@ -16,8 +14,6 @@ import { IdeMicrotaskQueue } from '../../ide/common/microtask_queue';
 import { HeadlessClipboard } from '../../hosts/node/headless/clipboard';
 import { RecordingLogOutput } from '../../ide/testing/recording_log_output';
 import { createHeadlessIdeHarness } from '../../ide/testing/headless_harness';
-import { createLiveStudioFixture } from '../helpers/live_studio';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RemoteInput } from '../../hosts/common/input/remote';
 import { KeyModifier } from '../../hosts/common/input/text';
 import { HeadlessCaptureCoordinator } from '../../scripts/bootrom/platforms/headless_capture';
@@ -83,21 +79,4 @@ t.controlInput([
 		['pointer_primary', true, 25, 4], ['pointer_primary', false, 25, 4],
 	]);
 	assert.equal(host.input.getPlayerInput(1).pollFrame, 0, 'ordered UI input is delivered without another guest poll');
-});
-
-test('headless heap diagnostics collect through the running guest', async t => {
-	const { ide, runtime, until } = await createLiveStudioFixture(t, { ready: ide => ide.luaEvaluation.canEvaluate });
-	await until(() => runtime.admitExternalCpuMutation());
-	const { cpu, memory, scheduler } = runtime.machine;
-	t.mock.method(nativeHeapReference(cpu).gc, 'collect', () => assert.fail('heap diagnostics must not run the host collector'));
-	const harness = createHeadlessIdeHarness(ide, runtime, new RecordingLogOutput({ log() {} }));
-	const unreachable = createReferenceTable(cpu), started = scheduler.nowCycles;
-	assert.equal(memory.readRamRecordByte(unreachable), ValueTag.Table);
-	let settled = false;
-	const pending = harness.debugStats().finally(() => { settled = true; });
-	await until(() => settled);
-	const stats = await pending;
-	assert.equal(stats.tracked, nativeHeapReference(cpu).luaHeap.usedBytes());
-	assert.equal(memory.readRamRecordByte(unreachable), 0);
-	assert.ok(scheduler.nowCycles > started);
 });
