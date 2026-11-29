@@ -1,6 +1,6 @@
 import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
+import { stockHeapLogicalBytes } from '../../ide/runtime/stock_heap_inspection';
 import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
@@ -70,7 +70,7 @@ local run = function(seed, ...)
 end
 return run(7)`;
 	const f = fixture(source, level, 12), cpu = f.runtime.machine.cpu;
-	const before = [nativeHeapReference(cpu).luaHeap.usedBytes(), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [stockHeapLogicalBytes(cpu.memory), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()];
 	const registers = t.mock.method(f.guest, 'frameRegister');
 	const globals = t.mock.method(f.guest, 'global');
 	const inspection = f.inspection.open(); afterTest(t, () => inspection.dispose());
@@ -109,7 +109,7 @@ return run(7)`;
 	assert.deepEqual(result.data.entries, allEntries.slice(0, 100));
 	assert.ok(registers.mock.callCount() === 0);
 	assert.equal(globals.mock.callCount(), 0, 'static declarations never read same-name runtime globals');
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([stockHeapLogicalBytes(cpu.memory), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()], before);
 	f.guest.invalidate('heap-replaced');
 	assert.throws(() => inspection.read(statics.reference!, 0, 1), /expired/);
 	assert.throws(() => tools.execute('studio_read_runtime_values', { reference: scope.reference, start: 0, count: 1 }), /expired|current suspended/);
@@ -234,7 +234,7 @@ return run(false) end return factory(42)`, level);
 	// Editing the declaration cannot alter the installed scope's meaning.
 	f.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.records[0].src = f.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.records[0].src.replaceAll('<const>', '');
 	const cpu = f.runtime.machine.cpu;
-	const before = [nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [stockHeapLogicalBytes(cpu.memory), f.runtime.machine.scheduler.currentNowCycles()];
 	const inspection = f.inspection.open(); afterTest(t, () => inspection.dispose());
 	const frame = inspection.readStack(0, 100).frames.find(frame => frame.functionName === 'run')!;
 	const scopes = inspection.frameScopes(frame.reference).scopes;
@@ -253,7 +253,7 @@ return run(false) end return factory(42)`, level);
 	const field = inspection.read(capture.value.reference!, 0, 1).entries[0];
 	assert.equal(field.value.display, '42');
 	assert.equal(Object.hasOwn(field, 'isConst'), false, 'fields do not inherit declaration attributes');
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([stockHeapLogicalBytes(cpu.memory), f.runtime.machine.scheduler.currentNowCycles()], before);
 });
 
 test('inlining preserves declaration constness at the remapped local location', t => {
@@ -369,7 +369,7 @@ local run = function(seed, ...)
 end
 return run(40)`, level, 8);
 	const cpu = f.runtime.machine.cpu;
-	const before = [nativeHeapReference(cpu).luaHeap.usedBytes(), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [stockHeapLogicalBytes(cpu.memory), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()];
 	const registers = t.mock.method(f.guest, 'frameRegister');
 	const inspection = f.inspection.open(); afterTest(t, () => inspection.dispose());
 	const frames = inspection.readStack(0, 100).frames;
@@ -393,7 +393,7 @@ return run(40)`, level, 8);
 	}
 	const outerCaptures = inspection.read(inspection.frameScopes(outer.reference).scopes[1].reference!, 0, 100).entries;
 	assert.ok(!outerCaptures.some(entry => entry.key.display === 'middle_value'), 'inner bindings never leak into their caller');
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([stockHeapLogicalBytes(cpu.memory), cpu.backingAddress, cpu.registerBase, f.runtime.machine.scheduler.currentNowCycles()], before);
 });
 
 test('eliminated captures stay explicitly unavailable instead of using a same-name global or reading a stale cell', t => {
@@ -435,7 +435,7 @@ return run(1)`, 3, 4);
 	const lifetime = new AbortController();
 	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation, f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	afterTest(t, () => tools.dispose());
-	const before = [nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [stockHeapLogicalBytes(f.runtime.machine.memory), f.runtime.machine.scheduler.currentNowCycles()];
 	const opened = await tools.execute('studio_inspect_runtime', { target: f.inspection.target });
 	assert.ok('inspection' in opened.data);
 	const stack = await tools.execute('studio_read_runtime_stack', { inspection: opened.data.inspection, start: 0, count: 100 });
@@ -457,7 +457,7 @@ return run(1)`, 3, 4);
 	const fields = await tools.execute('studio_read_runtime_values', { reference: capture.value.reference, start: 0, count: 100 });
 	assert.ok('entries' in fields.data);
 	assert.equal(fields.data.entries[0].value.display, '42');
-	assert.deepEqual([nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([stockHeapLogicalBytes(f.runtime.machine.memory), f.runtime.machine.scheduler.currentNowCycles()], before);
 });
 
 test('manual frame contexts retain only installed source identity and expire across real stop generations', t => {

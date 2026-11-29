@@ -1,4 +1,3 @@
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
@@ -9,8 +8,8 @@ export function nemesisTitle(test: StudioFixture) {
 	const { guest } = test;
 	const world = guest.global(buildModuleExportSlotName('cartlib/world/world', []));
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
-	for (let index = 1; index <= inspectStockTableBorder(nativeHeapReference(guest.cpu).gc.tables, objects); index++) {
-		const object = nativeHeapReference(guest.cpu).gc.tables.getInteger(objects, index);
+	for (let index = 1; index <= inspectStockTableBorder(guest.tables, objects); index++) {
+		const object = guest.tables.getInteger(objects, index);
 		if (guest.formatValue(guest.readStringMember(object, 'id')) === 'nemesis_s.title_screen') return object;
 	}
 	throw new Error('real Nemesis title actor missing');
@@ -19,7 +18,7 @@ export function nemesisTitle(test: StudioFixture) {
 export function nemesisTitleState(test: StudioFixture) {
 	const machines = valuePayload(test.guest.readStringMember(
 		test.guest.readStringMember(nemesisTitle(test), 'state_machines'), '_machines'));
-	return test.guest.formatValue(test.guest.readStringMember(nativeHeapReference(test.guest.cpu).gc.tables.getInteger(machines, 1), 'current_id'));
+	return test.guest.formatValue(test.guest.readStringMember(test.guest.tables.getInteger(machines, 1), 'current_id'));
 }
 
 /** Confirm only the presentation actually on screen; never queue a title Start. */

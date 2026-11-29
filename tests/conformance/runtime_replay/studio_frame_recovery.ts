@@ -1,4 +1,4 @@
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
+import { STOCK_CURRENT_THREAD_ADDRESS } from '../../../toolchain/ts/firmware/stock_thread';
 import { type Value, valueInteger, valueNil, valueThread, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState, type RuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../../machine/ts/spec/bmsx/io';
@@ -35,10 +35,11 @@ export async function runStudioFrameRecovery(test: StudioFixture) {
 		if (module.kind !== 'value') throw new Error('Missing real firmware scope registry');
 		const active = valuePayload(guest.readStringMember(module.value, 'active'));
 		const result: Value[] = [];
-		nativeHeapReference(guest.cpu).gc.tables.forEachStoredEntry(active, (_key, scope) => result.push(scope));
+		guest.tables.forEachStoredEntry(active, (_key, scope) => result.push(scope));
 		return result;
 	};
 	const first = await stopAtWait();
+	const stoppedThread = valueThread(cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS));
 	const original = terminal.evaluate('setglobal("frame_recovery_reader", function() return current end); '
 		+ 'setglobal("frame_recovery_value", current); local sum = 0; for i = 1, 2000000 do sum = sum + 1 end; return current, sum', first.context);
 	await until(() => guest.global('frame_recovery_reader') !== valueNil() && cpu.isUserMode(), 'frame recovery: live accessor in a running evaluation');
@@ -46,7 +47,7 @@ export async function runStudioFrameRecovery(test: StudioFixture) {
 	check(original.result === undefined && terminal.paused && first.inspection.lifetime.isDisposed,
 		'frame recovery: pause retains the call but expires prior inspection');
 	const borrowed = scopes();
-	check(borrowed.length === 1 && guest.readStringMember(borrowed[0], 'thread') === valueThread(cpu.activeThread.address),
+	check(borrowed.length === 1 && guest.readStringMember(borrowed[0], 'thread') === stoppedThread,
 		'frame recovery: scope borrows the physical suspended thread');
 	const held = cycles(); await frame(); await frame();
 	check(cycles() === held, 'frame recovery: a paused frame evaluation does not run gameplay');
@@ -68,7 +69,7 @@ export async function runStudioFrameRecovery(test: StudioFixture) {
 		'frame recovery: restore cannot revive a selected stop or its handles');
 	const restored = scopes();
 	check(restored.length === 1 && restored[0] !== borrowed[0]
-		&& guest.readStringMember(restored[0], 'thread') === valueThread(cpu.activeThread.address),
+		&& guest.readStringMember(restored[0], 'thread') === stoppedThread,
 		'frame recovery: saved firmware scope follows the restored heap and remains live');
 	const second = await stopAtWait();
 	check(second.stop.id !== first.stop.id && scopes().length === 0 && original.result?.status === 'interrupted',

@@ -98,18 +98,18 @@ export async function runStudioTerminal(test: StudioFixture) {
 		await until(() => (runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_RESUMABLE) !== 0,
 			'BIOS terminal: supervisor entry from a source stop');
 		for (let index = 0; index < 20; index++) await frame();
-		let nmi = -1;
-		for (let index = 0; index < cpu.getFrameDepth(); ++index) {
-			if (cpu.isNonMaskableExceptionFrame(index)) { nmi = index; break; }
-		}
-		check(nmi > 0 && ide.debugger.source.stop === undefined && !ide.luaEvaluation.contextAvailable(oldContext),
+		const interrupted = memory.readRamRecordWord(monitor + StockThreadField.Resumer);
+		check(interrupted !== 0 && ide.debugger.source.stop === undefined && !ide.luaEvaluation.contextAvailable(oldContext),
 			'physical admission retires the old source/frame context, rather than promising pinned evaluation semantics');
-		const pcs = Array.from({ length: nmi }, (_, index) => cpu.readFramePc(index));
+		const returnPc = memory.readRamRecordWord(interrupted + StockThreadField.Pc);
+		const returnBasis = memory.readRamRecordWord(interrupted + StockThreadField.Basis);
 		await command('cont');
 		await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: hold the physical NMI return');
-		check(cpu.getFrameDepth() === nmi && pcs.every((pc, index) => cpu.readFramePc(index) === pc)
+		check(memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) === interrupted
+			&& cpu.pc === returnPc && cpu.registerBase === returnBasis
+			&& cpu.backingAddress === memory.readRamRecordWord(interrupted + StockThreadField.Backing)
 			&& ide.debugger.source.stop !== stop && !ide.luaEvaluation.contextAvailable(oldContext),
-			`CONT holds the real NMI caller before execution, without resurrecting the retired breakpoint: expected=${JSON.stringify(pcs)}, actual=${JSON.stringify(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFramePc(index)))}, depth=${nmi}/${cpu.getFrameDepth()}`);
+			'CONT holds the real NMI caller before execution, without resurrecting the retired breakpoint');
 	});
 	return { renderer: 'shared', terminal: true };
 }
