@@ -121,7 +121,7 @@ void slidingVarargCall(bool interpreted, bool open) {
 	cpu.restoreRuntimeState(snapshot);
 	cpu.runUntilDepth(1, 100);
 	auto* parent = cpu.activeThread()->currentFrame;
-	require(static_cast<bmsx::i32>(parent->readControl(bmsx::FrameField::Top)) == 7 && parent->registers.get(4) == valueInteger(1)
+	require(parent->registers.get(4) == valueInteger(1)
 		&& parent->registers.get(5) == valueBool(false) && parent->registers.get(6) == valueFloatBits(0x80000000u),
 		"fixed and open VARARG/RET retain false and signed zero after parameter mutation and replay");
 }
@@ -148,10 +148,10 @@ void formalReservationRoots(bool interpreted) {
 	auto* parent = cpu.activeThread()->currentFrame;
 	for (int index = 0; index < 6; ++index) parent->registers.set(5 + index, valueInteger(index));
 	auto table = bmsx::test::allocateTableReference(cpu, 1, 0); table.setInteger(1, valueInteger(73));
-	parent->registers.set(11, valueTable(table.address())); parent->writeControl(bmsx::FrameField::Top, 12);
+	parent->registers.set(11, valueTable(table.address()));
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* child = cpu.activeThread()->currentFrame;
-	require(cpu.getFrameDepth() == 2 && child->stackCapacity() == 7 && static_cast<bmsx::i32>(child->readControl(bmsx::FrameField::Top)) == 7,
+	require(cpu.getFrameDepth() == 2 && child->stackCapacity() == 7,
 		"the formal count owns every argument even when maxStack is smaller");
 	bmsx::test::GcHeap(cpu).collect();
 	const auto snapshot = cpu.captureRuntimeState();
@@ -215,7 +215,7 @@ void privatePhysicalStack() {
 	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	auto* thread = cpu.activeThread(); auto& regs = thread->currentFrame->registers;
 	regs.set(0, valueInteger(41));
-	thread->currentFrame->setTop(1);
+
 	cpu.runUntilDepth(0, 512 * cycles);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

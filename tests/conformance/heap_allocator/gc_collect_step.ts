@@ -121,7 +121,7 @@ try {
 			record('Z', `${CPU_CAUSE_CODE_SYSCALL} 0 ${next}`);
 			assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
 			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Pc), next);
-			assert.equal(cpu.readThreadFrameWord(owner, caller, FrameField.Top) & FRAME_WINDOW_MASK, originalTop);
+
 			const oldTarget = budget.collectionTarget();
 			for (let n = 0; n < 32768 && budget.collectionTarget() === oldTarget; ++n) {
 				grant(gc.phase() === refGc.phase() ? 1 : 79);

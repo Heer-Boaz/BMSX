@@ -55,7 +55,6 @@ void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExit
 	if (link >= 0) {
 		state.publishRegisterBase();
 		frame.registers.setAdmitted(link, valueInteger(toSignedWord(exit->nextPc)));
-		state.physicalTop = std::max(state.physicalTop, state.registerBase + link + 1);
 	}
 	cpu.instructionBudgetRemaining = state.remainingCycles;
 	run->publishActivation(target);

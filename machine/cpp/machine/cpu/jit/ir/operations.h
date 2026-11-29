@@ -109,16 +109,15 @@ struct NativeMove {
 struct NativeWindowMove {
 	NativeSlot a, b;
 	ValueMoveKind kind;
-	int prefixTop = 0;
 	constexpr NativeSlotAccess slots() const {
 		constexpr auto none = NATIVE_NO_OPERAND;
 		const auto left = static_cast<NativeValueRef>(a), right = static_cast<NativeValueRef>(b);
 		switch (kind) {
-		case ValueMoveKind::ReadTop: case ValueMoveKind::ReadBase: return {.writes = {a, 1}};
+		case ValueMoveKind::ReadBase: return {.writes = {a, 1}};
 		case ValueMoveKind::ReadIndexed: return {{right, none, none}, {a, 1}, {.open = true}};
 		case ValueMoveKind::WriteIndexed: return {{left, right, none}, {.open = true}};
-		case ValueMoveKind::SetTop: case ValueMoveKind::SetBase: return {{right, none, none}};
-		case ValueMoveKind::AddBase: case ValueMoveKind::SetTopImmediate: return {};
+		case ValueMoveKind::SetBase: return {{right, none, none}};
+		case ValueMoveKind::AddBase: return {};
 		default: BMSX_UNREACHABLE();
 		}
 	}

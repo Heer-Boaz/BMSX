@@ -107,7 +107,7 @@ test('physical GC work counts canonical scans, reclamation and one global bank p
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, createReferenceTable(cpu, 2, 3)); //32+10+4×10=82 logical bytes.
 	frame.registers.setString(1, nativeHeapReference(cpu).stringPool.intern(textToByteString('é😀'))); //6 canonical UTF8 bytes, not3 UTF16 units.
-	frame.top = 2;
+
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), bootBytes + 82 + 22);
 	assert.equal(nativeHeapReference(cpu).gc.collect(), bootCollectionWork + (9 + 2 + 8 + 1) + 2 + 2 * 3,
 		'trace the live Values, scan the Table, mark the String leaf and visit each record');
@@ -134,7 +134,7 @@ test('inactive frame reserve does not consume automatic GC quanta', () => {
 			reserveThreadStorageReference(cpu, doomed, 0, reservedFrames, valueThread(doomed));
 		}
 		thread.currentFrame!.registers.setTable(0, retained);
-		thread.currentFrame!.top = 1;
+
 		cpu.instructionBudgetRemaining = 9;
 		const steps: [GcPhase, number][] = [];
 		do {
@@ -175,7 +175,7 @@ test('table replacement admits just its logical increase, even when both layouts
 		const { cpu } = createTestHeapServiceCpu(linkRawTestSystemBlua32(source()));
 		const table = packArrayIntoHash ? createReferenceTable(cpu, 8, 0) : createReferenceTable(cpu, 1, 0);
 		const frame = cpu.rootThread.currentFrame!, tables = nativeHeapReference(cpu).gc.tables;
-		frame.registers.setTable(0, table); frame.top = 1;
+		frame.registers.setTable(0, table);
 		const residentKey = packArrayIntoHash ? 8 : 1, trigger = packArrayIntoHash ? 9 : 2;
 		tables.setInteger(table, residentKey, valueInteger(100 + residentKey));
 		const arena = nativeHeapReference(cpu).heapAllocator;
@@ -200,7 +200,7 @@ test('table growth retries its actual physical reserve before starting a fresh G
 		const { gc, heapAllocator: arena } = nativeHeapReference(cpu), { tables } = gc;
 		const table = createReferenceTable(cpu, 512, 0);
 		const frame = cpu.rootThread.currentFrame!;
-		frame.registers.setTable(0, table); frame.top = 1;
+		frame.registers.setTable(0, table);
 		for (let key = 1; key <= 512; ++key) tables.setInteger(table, key, valueInteger(key));
 		const garbage = pressure !== 'unavailable' ? createReferenceTable(cpu, 1024, 0) : 0;
 		while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}
@@ -241,7 +241,7 @@ test('physical reservations pace marking while the logical budget is below its t
 	const { gc, heapAllocator: arena, luaHeap: heap } = nativeHeapReference(cpu);
 	const frame = cpu.rootThread.currentFrame!;
 	const live = createReferenceTable(cpu, 131072, 0);
-	frame.registers.setTable(0, live); frame.top = 1;
+	frame.registers.setTable(0, live);
 	gc.collect(); // calibrate a completed epoch with a long mark.
 	// Only the physical pace may advance marking.
 	const slots = 1024, runwayRequests = 96, ballastBytes = 4088;
@@ -276,11 +276,11 @@ test('physical occupancy advances a large live epoch before a table replacement 
 	const { gc, heapAllocator: arena } = nativeHeapReference(cpu), { tables } = gc;
 	const owner = createReferenceTable(cpu, 512, 0);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, owner); frame.top = 1;
+	frame.registers.setTable(0, owner);
 	for (let key = 1; key <= 512; ++key) tables.setInteger(owner, key, valueInteger(key));
-	frame.registers.setTable(1, createReferenceTable(cpu, 225280, 0)); frame.top = 2;
+	frame.registers.setTable(1, createReferenceTable(cpu, 225280, 0));
 	const garbage = createReferenceTable(cpu, 65536, 0);
-	frame.registers.setTable(2, garbage); frame.top = 3;
+	frame.registers.setTable(2, garbage);
 	// One 4096-byte chunk, including its header, without stranding a hole.
 	const initialIntervals = 140, pressureBytes = 4088;
 	let ballast: number;
@@ -292,7 +292,7 @@ test('physical occupancy advances a large live epoch before a table replacement 
 	} while (arena.unoccupiedBytes() > initialIntervals * pressureBytes);
 	assistPhysicalPressureAtTickReference(cpu);
 	gc.collect();
-	frame.top = 2;
+
 	const white = gc.white();
 	cpu.instructionBudgetRemaining = 89;
 	let physicalSteps = 0, exercisedHalt = false;
@@ -656,7 +656,7 @@ test('growing a fully traced strong table publishes just the inserted edges duri
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, table);
 	frame.registers.setTable(1, pending);
-	frame.top = 2;
+
 	const cursor = nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD;
 	const color = (address: number) => memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK;
 	const step = () => gc.step(valueNil(), valueNil(), valueNil(), 0, false, 256);

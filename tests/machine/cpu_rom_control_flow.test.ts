@@ -80,7 +80,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		writeLE32(replacement, record + BLUA32_FUNCTION_MAX_STACK_OFFSET, 7);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setClosure(0, closure);
-		frame.top = Math.max(1, frame.top);
+
 		memory.installSystemRom(replacement);
 		assert.equal(readStockClosureBinding(cpu.memory, closure).codeAddress, textAddress);
 		assert.throws(() => cpu.beginCompletionCall(closure), /ROM must be published/);
@@ -91,7 +91,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.beginCompletionCall(closure);
 		assert.equal(cpu.readFramePc(1), nextEntry);
 		assert.equal(cpu.activeThread.currentFrame!.stackCapacity, 7);
-		assert.equal(cpu.activeThread.currentFrame!.top, 1);
+
 		assert.equal(cpu.runUntilDepth(1, 40), RunResult.Halted);
 		const result: Value[] = [];
 		cpu.readCompletionValues(result);

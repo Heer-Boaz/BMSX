@@ -46,7 +46,7 @@ function machine() {
 test('incremental marking preserves changed table edges, metatables and final register roots', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
 	const roots = createReferenceTable(cpu, 1024, 0), field = nativeHeapReference(cpu).stringPool.intern('child');
-	frame.registers.setTable(0, roots); frame.top = 1;
+	frame.registers.setTable(0, roots);
 	for (let i = 1; i <= 1000; ++i) {
 		const item = createReferenceTable(cpu, 1, 1);
 		nativeHeapReference(cpu).gc.tables.setStringKey(item, field, valueBool(false)); nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(item));
@@ -69,7 +69,7 @@ test('incremental marking preserves changed table edges, metatables and final re
 	assert.equal(cpu.memory.readRamRecordWord(target + GC_RECORD_LINK), 0,
 		'repeated stores do not link the same table to itself');
 	const rootChild = createReferenceTable(cpu);
-	frame.registers.setTable(1, rootChild); frame.top = 2;
+	frame.registers.setTable(1, rootChild);
 	const expectedIds = [arrayChild, fieldChild, metatable, rootChild];
 	let steps = 0;
 	while (nativeHeapReference(cpu).gc.active() && steps++ < 1000) nativeHeapReference(cpu).gc.step();
@@ -77,7 +77,7 @@ test('incremental marking preserves changed table edges, metatables and final re
 	for (const id of expectedIds) assert.ok(allocatedObjectRecords(cpu).includes(id));
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(target, 1), valueTable(arrayChild)); assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(target, field), valueTable(fieldChild));
 	assert.equal(nativeHeapReference(cpu).gc.tables.metatableAddress(target), metatable); assert.equal(frame.registers.getPayload(1), rootChild);
-	frame.registers.clear(frame.stackCapacity); frame.top = 0;
+	frame.registers.clear(frame.stackCapacity);
 	nativeHeapReference(cpu).gc.collect();
 	for (const id of expectedIds) assert.ok(!allocatedObjectRecords(cpu).includes(id));
 });
@@ -104,7 +104,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 	frame.registers.setTable(1, weak);
 	frame.registers.setEncoded(2, ValueTag.Closure, holder);
 	frame.registers.setTable(3, growing);
-	frame.top = 4;
+
 	for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 16);
 	assert.equal(gc.phase(), GcPhase.MarkAgain);
 	for (const owner of [strong, weak, cells[0], growing])
@@ -304,7 +304,7 @@ test('major marking resumes large closure captures from a RAM snapshot', () => {
 	bindOpen(memory, cells[0], frame.thread.address, frame.stackBase, 0);
 	bindOpen(memory, cells[1], frame.thread.address, frame.stackBase + 1, cells[0]);
 	frame.openUpvalueHead = cells[1];
-	frame.top = 4;
+
 	assert.equal(cpu.runUntilDepth(0, 20000), RunResult.Halted);
 	frame.registers.clear(3);
 	const closure = frame.registers.getPayload(3);
@@ -356,7 +356,7 @@ test('a suspended Thread scan follows closing JMP and RET of a large live captur
 	const { cpu, memory } = createTestHeapServiceCpu(image);
 	const frame = cpu.rootThread.currentFrame!, gc = nativeHeapReference(cpu).gc, target = createReferenceTable(cpu);
 	frame.registers.setClosure(0, seedTestRomClosure(cpu, image.symbols.functionAddresses[1]));
-	frame.registers.setTable(1, target); frame.top = 2;
+	frame.registers.setTable(1, target);
 	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 	assert.equal(cpu.getFrameDepth(), 2);
 	const child = cpu.activeThread.currentFrame!, cells = new Uint32Array(captures);
@@ -368,7 +368,7 @@ test('a suspended Thread scan follows closing JMP and RET of a large live captur
 		head = cells[i];
 	}
 	child.openUpvalueHead = head;
-	child.top = 4;
+
 	const control = nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const work = gc.step();
 	assert.ok(work >= GC_STEP_WORDS && work <= GC_STEP_WORDS + 4);
@@ -469,7 +469,7 @@ test('primitive hash displacement withdraws a suspended Table mark cursor', () =
 	const cpu = machine(), { memory } = cpu, { gc } = nativeHeapReference(cpu);
 	const table = createReferenceTable(cpu, 0, count), victim = createReferenceTable(cpu), tables = gc.tables;
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, table); frame.top = 1;
+	frame.registers.setTable(0, table);
 	tables.setInteger(table, keys[0], valueInteger(0));
 	tables.setInteger(table, victimKey, valueTable(victim));
 	for (let home = occupiedTail; home < count - 1; ++home) tables.setInteger(table, keys[home], valueInteger(0));
@@ -510,7 +510,7 @@ test('weak keys still trace strong values while weak keys and values release a c
 	tables.setStringKey(weakBoth, mode, valueString(stringPool.intern('kv')));
 	tables.setMetatableAddress(entries, weakKeys);
 	tables.setMetatableAddress(both, weakBoth);
-	frame.registers.setTable(0, entries); frame.registers.setTable(1, both); frame.top = 2;
+	frame.registers.setTable(0, entries); frame.registers.setTable(1, both);
 	const key = createReferenceTable(cpu), value = createReferenceTable(cpu);
 	tables.setInteger(value, 1, valueTable(key));
 	tables.set(entries, valueTable(key), valueTable(value));
@@ -538,7 +538,7 @@ test('weak hash clearing marks strings only when their whole entry survives', ()
 	const cpu = machine(), { gc, stringPool } = nativeHeapReference(cpu), tables = gc.tables;
 	const weak = createReferenceTable(cpu, 0, 8), meta = createReferenceTable(cpu, 0, 1);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, weak); frame.top = 1;
+	frame.registers.setTable(0, weak);
 	tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('kv')));
 	tables.setMetatableAddress(weak, meta);
 	tables.setStringKey(weak, stringPool.intern('orphan key'), valueTable(createReferenceTable(cpu)));
@@ -561,7 +561,7 @@ test('weak values skip marking storage that has no strong edges', () => {
 		tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern(bothWeak ? 'kv' : 'v')));
 		tables.setMetatableAddress(weak, meta);
 		const frame = cpu.rootThread.currentFrame!;
-		frame.registers.setTable(0, weak); frame.top = 1;
+		frame.registers.setTable(0, weak);
 		const deadValue = createReferenceTable(cpu), key = createReferenceTable(cpu);
 		const text = 'text held only by a surviving weak entry', textId = stringPool.intern(text);
 		tables.setInteger(weak, 1, valueTable(deadValue));
@@ -593,7 +593,7 @@ test('remark resumes a real metatable collision chain and withdraws its cursor o
 	const home = hashCanonicalTableKey(valueString(mode)) & (capacity - 1);
 	const target = createReferenceTable(cpu, 1, 0), meta = createReferenceTable(cpu, 0, capacity);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, target); frame.top = 1;
+	frame.registers.setTable(0, target);
 	gc.tables.setMetatableAddress(target, meta);
 	for (let key = -1, count = 0; count < GC_STEP_WORDS + 64; --key) {
 		if ((hashCanonicalTableKey(valueInteger(key)) & (capacity - 1)) !== home) continue;
@@ -634,7 +634,7 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 	const slots = 3 * GC_STEP_WORDS;
 	const weak = createReferenceTable(cpu, slots, 0), strong = createReferenceTable(cpu, 1, 0);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, weak); frame.registers.setTable(1, strong); frame.top = 2;
+	frame.registers.setTable(0, weak); frame.registers.setTable(1, strong);
 	const weakMeta = createReferenceTable(cpu, 0, 1), strongMeta = createReferenceTable(cpu, 0, 1);
 	const mode = nativeHeapReference(cpu).stringPool.intern('__mode');
 	gc.tables.setStringKey(weakMeta, mode, valueString(nativeHeapReference(cpu).stringPool.intern('v')));
@@ -680,7 +680,7 @@ for (const reuseHome of [false, true]) test(`weak Table admission uses the survi
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak);
-	frame.top = 1;
+
 	nativeHeapReference(cpu).gc.collect();
 	const weakKey = reuseHome ? 3 : 2, strongKey = reuseHome ? 2 : 3, incoming = 4;
 	const home = (key: number) => hashCanonicalTableKey(valueInteger(key)) & (hash - 1);
@@ -720,7 +720,7 @@ test('weak-table remark resumes without consuming list order or losing writes to
 	const count = GC_STEP_WORDS + 256;
 	const roots = createReferenceTable(cpu, count, 0), changed = createReferenceTable(cpu);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, roots); frame.registers.setTable(1, changed); frame.top = 2;
+	frame.registers.setTable(0, roots); frame.registers.setTable(1, changed);
 	const modeKey = nativeHeapReference(cpu).stringPool.intern('__mode'), meta = createReferenceTable(cpu, 0, 1);
 	gc.tables.setStringKey(meta, modeKey, valueString(nativeHeapReference(cpu).stringPool.intern('v')));
 	const watcher = createReferenceTable(cpu, 1, 0);
@@ -775,7 +775,7 @@ test('consuming a gray record also consumes a self-linked mark edge', () => {
 	const rooted = createReferenceTable(cpu);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, rooted);
-	frame.top = 1;
+
 	const index = (rooted & (MAIN_RAM_SIZE - 1)) >>> GC_RECORD_SHIFT;
 	memory.writeRamRecordByte(rooted + GC_COLOR_OFFSET, 2);
 	memory.writeRamRecordWord(rooted + GC_RECORD_LINK, index);
@@ -794,7 +794,7 @@ test('physical allocations advance reclamation and replay from a checkpoint with
 	const frame = cpu.rootThread.currentFrame!, tables = gc.tables;
 	luaHeap.setCollectionTarget(luaHeap.capacity());
 	const owner = createReferenceTable(cpu, 0, 3);
-	frame.registers.setTable(0, owner); frame.top = 1;
+	frame.registers.setTable(0, owner);
 	for (let key = -1; key >= -3; --key) tables.setInteger(owner, key, valueInteger(-key));
 	const text = 'borrowed from RAM while the previous collection sweeps';
 	const expectedSlice = text.slice(9, 30);
@@ -854,7 +854,7 @@ test('physical allocations advance reclamation and replay from a checkpoint with
 
 test('snapshots preserve Mark, Atomic, Sweep and String progress without tracing dead graph edges', () => {
 	const cpu = machine(), roots = createReferenceTable(cpu, 1024, 0);
-	cpu.rootThread.currentFrame!.registers.setTable(0, roots); cpu.rootThread.currentFrame!.top = 1;
+	cpu.rootThread.currentFrame!.registers.setTable(0, roots);
 	for (let i = 1; i <= 1000; ++i) {
 		nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu, 1, 1)));
 		// Newer children are swept before their dead parents. Saving a sweep must
@@ -872,7 +872,7 @@ test('snapshots preserve Mark, Atomic, Sweep and String progress without tracing
 		if (nativeHeapReference(cpu).gc.phase() === GcPhase.Sweep && bornDuringSweep === 0) {
 			const born = createReferenceTable(cpu); bornDuringSweep = born;
 			const frame = cpu.rootThread.currentFrame!;
-			frame.registers.setTable(1, born); frame.top = 2;
+			frame.registers.setTable(1, born);
 			state = cpu.captureRuntimeState();
 		}
 		const ram = cpu.memory.captureSaveState();
@@ -891,7 +891,7 @@ test('snapshots preserve Mark, Atomic, Sweep and String progress without tracing
 
 test('allocation assists advance one graph step without debiting the pending request', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!, root = createReferenceTable(cpu, 2048, 0);
-	frame.registers.setTable(0, root); frame.top = 1;
+	frame.registers.setTable(0, root);
 	for (let i = 1; i <= 2048; ++i) nativeHeapReference(cpu).gc.tables.setInteger(root, i, valueTable(createReferenceTable(cpu)));
 	const before = nativeHeapReference(cpu).luaHeap.usedBytes();
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(before);
@@ -900,7 +900,7 @@ test('allocation assists advance one graph step without debiting the pending req
 	assert.equal(nativeHeapReference(cpu).gc.phase(), GcPhase.Mark);
 	assert.equal(cpu.instructionBudgetRemaining, 1);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), before + 32);
-	frame.registers.setTable(1, pending); frame.top = 2;
+	frame.registers.setTable(1, pending);
 	nativeHeapReference(cpu).luaHeap.collectRuntime();
 	assert.equal(frame.registers.getTag(1), ValueTag.Table);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), before + 32);
@@ -912,7 +912,7 @@ test('final remark observes weak-to-strong changes through a shared metatable', 
 	const frame = cpu.rootThread.currentFrame!;
 	const roots = createReferenceTable(cpu, 1024, 0);
 	frame.registers.setTable(0, roots);
-	frame.top = 1;
+
 	for (let i = 1; i <= 1000; ++i) nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu)));
 	const modeKey = nativeHeapReference(cpu).stringPool.intern('__mode');
 	let metatable = createReferenceTable(cpu, 0, 1);
@@ -955,7 +955,7 @@ test('changed objects wait for a finite second pass and retain later writes acro
 	const cpu = machine();
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, createReferenceTable(cpu, 4096, 0));
-	frame.registers.setTable(1, createReferenceTable(cpu)); frame.registers.setTable(2, createReferenceTable(cpu)); frame.top = 3;
+	frame.registers.setTable(1, createReferenceTable(cpu)); frame.registers.setTable(2, createReferenceTable(cpu));
 	const phases = new Set<GcPhase>();
 	for (let i = 0; i < 12; ++i) {
 		const target = cpu.rootThread.currentFrame!.registers.getPayload(0);
@@ -978,7 +978,7 @@ test('changed objects wait for a finite second pass and retain later writes acro
 
 test('a small allocation assist credits only the work of its small Table scan', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, createReferenceTable(cpu, 8192, 0)); frame.top = 1;
+	frame.registers.setTable(0, createReferenceTable(cpu, 8192, 0));
 	const before = nativeHeapReference(cpu).luaHeap.usedBytes();
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(before);
 	cpu.instructionBudgetRemaining = 0;
@@ -995,7 +995,7 @@ test('an ordinary assist keeps debt beyond its bounded quantum and stops credit 
 	const capacity = heap.capacity(), reserve = capacity - (capacity >>> 3);
 	const slots = ((reserve - heap.usedBytes() - TableRecords.HEADER_CHARGE - 512) / 5) | 0;
 	const table = createReferenceTable(cpu, slots, 0), frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, table); frame.top = 1;
+	frame.registers.setTable(0, table);
 	const diagnostics = gc.diagnostics = new GcDiagnostics(() => 0);
 	const target = heap.usedBytes() - 4 * GC_STEP_WORDS;
 	heap.setCollectionTarget(target);
@@ -1018,7 +1018,7 @@ test('a native Step reference already in Atomic finishes all remaining final-mar
 	gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__mode'), valueString(nativeHeapReference(cpu).stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, weak); frame.top = 1;
+	frame.registers.setTable(0, weak);
 	for (let i = 0; !gc.finalMarkPending() && i < 20; ++i) gc.step();
 	assert.equal(gc.phase(), GcPhase.Atomic);
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
@@ -1041,7 +1041,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	memory.writeRamRecordWord(address + ThreadField.StackTop, 1);
 	const frame = memory.readRamRecordWord(address + ThreadField.FrameBlock);
 	memory.writeRamRecordWord(frame + FrameField.StackCapacity, THREAD_INITIAL_VALUES);
-	memory.writeRamRecordWord(frame + FrameField.Top, 1);
+
 	const child = createReferenceTable(cpu);
 	memory.writeRamRecordWord(block, child);
 	memory.writeRamRecordByte(block + wide * 4, ValueTag.Table);
@@ -1069,7 +1069,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(memory.readRamRecordWord(reducedBlock), child);
 	assert.equal(memory.readRamRecordByte(reducedBlock + reduced * 4), ValueTag.Table);
 	assert.equal(memory.readRamRecordWord(address + ThreadField.FrameBlock), frame, 'shrinking values leaves the frame allocation in place');
-	assert.equal(memory.readRamRecordWord(frame + FrameField.Top), 1);
+
 	const reducedBytes = reduced * THREAD_STACK_SLOT_BYTES;
 	assert.equal(shrinkWork, liveWork + 2 * (reducedBytes >>> 2));
 	assert.equal(arena.occupiedBytes(), baselineBytes + controlBytes + arena.allocationBytes(reducedBlock) + childBytes);
@@ -1102,7 +1102,7 @@ test('a collected coroutine releases its object and stack allocations', () => {
 	const address = valuePayload(frame.registers.get(0));
 	const bytes = gc.allocationBytes(address);
 	frame.registers.setClosure(1, cpu.memory.readRamRecordWord(address + StockThreadField.Entry));
-	frame.top = 2;
+
 	const sweep = () => {
 		while (gc.phase() !== GcPhase.Sweep) gc.step();
 		let work = 0;
@@ -1122,7 +1122,7 @@ test('a collected coroutine releases its object and stack allocations', () => {
 test('sweep shrinks cold stacks with hysteresis, preserves caller windows and rebinds views', () => {
 	const cpu = machine(), thread = cpu.rootThread, frame = thread.currentFrame!;
 	resizeThreadStackReference(cpu, thread, 1024);
-	frame.registers.setInteger(0, 123); frame.top = 1;
+	frame.registers.setInteger(0, 123);
 	const values = thread.stackRegisters.ramOffset();
 	do { nativeHeapReference(cpu).gc.step(); } while (nativeHeapReference(cpu).gc.active());
 	assert.equal(thread.stackRegisters.capacity(), 1024);
@@ -1145,7 +1145,7 @@ test('sweep shrinks cold stacks with hysteresis, preserves caller windows and re
 	reserveThreadFrameReference(cpu, thread, thread.stackRegisters.capacity());
 	const child = thread.acquireFrame();
 	child.controlMemory.writeRamRecordPair(child.controlOffset + FrameField.StackBase, 2, 8);
-	child.top = 0;
+
 	child.closureAddress = frame.closureAddress; child.executionImage = frame.executionImage;
 	child.registers.rebind(thread.stackRegisters, 2, 8);
 	thread.enterFrame(child); thread.stackTop = 10;
@@ -1168,7 +1168,7 @@ test('sweep shrinks cold stacks with hysteresis, preserves caller windows and re
 test('allocation pressure advances resumable collection above two MiB retained', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
 	const retained = createReferenceTable(cpu, 419430, 0);
-	frame.registers.setTable(0, retained); frame.top = 1;
+	frame.registers.setTable(0, retained);
 	nativeHeapReference(cpu).gc.collect();
 	const diagnostics = nativeHeapReference(cpu).gc.diagnostics = new GcDiagnostics();
 	let pauses = 0;

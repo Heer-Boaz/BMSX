@@ -955,7 +955,7 @@ void returnRangesSurviveCallerStackGrowth() {
 			CallFrame& callee = *cpu.activeThread()->frameAtDepth(1);
 			const Value samples[] = {valueFloatBits(0x80000000u), valueNil(), valueBool(false), valueString(bmsx::test::StringPoolReference(cpu).intern("result")), valueTable(table.address())};
 			for (int i = 0; i < produced; ++i) callee.registers.set(5 + i, samples[i % 5]);
-			callee.writeControl(bmsx::FrameField::Top, 5 + produced);
+
 			require(cpu.runUntilDepth(1, 2) == RunResult::Halted && cpu.getFrameDepth() == 1, "RET stops before the caller continuation");
 			const int targetCount = requested == 0 ? produced : requested;
 			require(cpu.getFrameRegisterCount(0) == 2 + targetCount, "result placement sets the exact top, including an empty open range");

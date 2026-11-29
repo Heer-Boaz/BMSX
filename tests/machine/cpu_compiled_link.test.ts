@@ -49,7 +49,7 @@ test('helper continuations are predeclared entries and read their own current Va
 		const registers = new ValueSlots(9), block = entries[start];
 		registers.setEncoded(0, ValueTag.False, 37); registers.setInteger(1, DYNAMIC_RAM_BASE); registers.set(8, start === 1 ? valueInteger(31) : valueTable(table));
 		memory.writeMappedWord(DYNAMIC_RAM_BASE, 17);
-		const run = { remainingCycles: 1, registerTop: 0, memoryAddress: 0 };
+		const run = { remainingCycles: 1, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
 		assert.ok(exit === entries[2].terminal, 'one generated invocation executes the complete suffix');
 		const suffixes = [
@@ -58,7 +58,7 @@ test('helper continuations are predeclared entries and read their own current Va
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 		];
-		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
+		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], memoryAddress: 0 });
 		if (start === 0) {
 			assert.equal(registers.getInteger(0), 17); assert.equal(registers.getInteger(4), 1);
 			assert.equal(registers.getInteger(5), 17); assert.equal(registers.getInteger(8), 1);
@@ -130,9 +130,9 @@ for (const kind of ['Integer', 'String'] as const) test(`resident Values cross i
 		r.setInteger(3, 73); r.setInteger(4, 0);
 		r.setEncoded(8, tag, tag === ValueTag.False ? 37 : tag === ValueTag.Float ? 0x80000000 : table);
 		observeRegisterStores(r, register => { ++writes[register]; });
-		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };
+		const run = { remainingCycles: grant, memoryAddress: 0 };
 		block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, run);
-		assert.ok(r.getInteger(4) > 0); assert.equal(r.getInteger(5), r.getInteger(4)); assert.equal(run.registerTop, 11);
+		assert.ok(r.getInteger(4) > 0); assert.equal(r.getInteger(5), r.getInteger(4));
 		if (!less) { assert.equal(r.getInteger(3), 73); assert.equal(r.getTag(9), ValueTag.Nil); }
 		for (const register of less ? [3, 6, 7, 9, 10] : [6, 7, 10]) {
 			assert.equal(r.getTag(register), r.getTag(8)); assert.equal(r.getPayload(register), r.getPayload(8));
@@ -177,7 +177,6 @@ for (const [label, op, a, b, c, slots] of [
 	assert.equal(block.region.requiredSlots, slots);
 	assert.equal(frame.stackCapacity, 16);
 	for (const cpu of [js, scalar]) {
-		cpu.rootThread.frameAtDepth(0).top = 4;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
 	runCpuParity(js, scalar, 90);
@@ -242,16 +241,16 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const next = cache.entries[segment]!;
 			if (remaining <= next.admissionCycles + next.admissionVarargs * frame.varargCount) break;
 		}
-		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 }, block = cache.entries[start]!;
+		const run = { remainingCycles: grant, memoryAddress: 0 }, block = cache.entries[start]!;
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
 		assert.ok(exit === expectedExit, 'one function call executes all admitted internal edges');
-		assert.deepEqual(run, { remainingCycles: remaining, registerTop: top, memoryAddress: 0 });
+		assert.deepEqual(run, { remainingCycles: remaining, memoryAddress: 0 });
 		assert.deepEqual(Array.from({ length: 12 }, (_, index) => registers.get(index)), expected.map((v, i) => i === 2 ? valueBool(flag) : valueInteger(v as number)));
 	}
 
 	for (const flag of [valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000)]) for (let grant = 1; grant <= 96; ++grant) {
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag); frame.top = 0;
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
 		assert.equal(machines[0].cpu.runUntilDepth(0, grant), RunResult.Yielded);
@@ -389,7 +388,7 @@ test('linked counted stores need only one cycle, then stop or block before the f
 		prefixCycles + storeCycles + 1, prefixCycles + storeCycles + 2, prefixCycles + storeCycles + 3]) {
 		for (const { cpu } of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(7, 99);
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(7, 99);
 		}
 		assert.equal(runCpuParity(js.cpu, ref.cpu, grant), RunResult.Yielded);
 		for (const { cpu } of [js, ref]) assert.equal(cpu.rootThread.frameAtDepth(0).registers.getInteger(7), grant <= prefixCycles + storeCycles ? 99 : 1);
@@ -444,7 +443,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
 	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address); frame.top = 0;
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
 		runCpuParity(machines[0].cpu, machines[1].cpu, 6);
@@ -522,9 +521,9 @@ test('more than six live-through raw Values remain local across every internal e
 		} while (remaining > page.compiledBlocks!.entries[firstWord + starts[segment]]!.admissionCycles);
 		const writes = new Uint32Array(8);
 		observeRegisterStores(r, register => { if (register < 8) ++writes[register]; });
-		const state = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };
+		const state = { remainingCycles: grant, memoryAddress: 0 };
 		block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state);
-		assert.equal(state.remainingCycles, remaining); assert.equal(state.registerTop, 25);
+		assert.equal(state.remainingCycles, remaining);
 		for (let register = 0; register < 8; ++register) {
 			assert.equal(r.getTag(register), tags[expected[register]]);
 			assert.equal(r.getPayload(register), words[expected[register]]);

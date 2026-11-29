@@ -19,7 +19,7 @@ struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
 	NativeExitPlan operator()(const NativeWindowMove& move) const {
-		return move.kind == ValueMoveKind::ReadTop || move.kind == ValueMoveKind::ReadBase
+		return move.kind == ValueMoveKind::ReadBase
 			? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::ReservedInstruction};
 	}
 
@@ -89,7 +89,7 @@ struct NativeResumePoint {
 		u32 pc, lastWord;
 	};
 	u32 pc;
-	int cycles, top;
+	int cycles;
 	std::optional<CompletedInstruction> completed{};
 };
 
@@ -97,7 +97,7 @@ NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeA
 	NativeIrExit exit{
 		.exit = NativeBlockExit::ScalarBoundary,
 		.operands = {.replay = {before.completed.has_value(), arithmetic}},
-		.cycles = before.cycles, .registerTop = before.top, .nextPc = before.pc,
+		.cycles = before.cycles, .nextPc = before.pc,
 	};
 	if (before.completed) {
 		exit.currentPc = before.completed->pc;
@@ -156,7 +156,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	NativeIrExit state;
 	for (auto& instruction : block.instructions) {
 		const u32 pc = instruction.pc;
-		NativeResumePoint before{pc, state.cycles, state.registerTop};
+		NativeResumePoint before{pc, state.cycles};
 		if (pc != block.firstPc) {
 			before.completed = NativeResumePoint::CompletedInstruction{state.currentPc, state.lastPc};
 			block.admissionCycles = state.cycles;
@@ -166,10 +166,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
 		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
-		auto* windowMove = std::get_if<NativeWindowMove>(&instruction.operation);
-		if (windowMove != nullptr && (windowMove->kind == ValueMoveKind::ReadTop
-			|| windowMove->kind == ValueMoveKind::SetBase || windowMove->kind == ValueMoveKind::AddBase))
-			windowMove->prefixTop = state.registerTop;
 		if (memory && memory->format == MemoryAccessKind::F64LE)
 			state.cycles += F64_ACCESS_EXTRA_CYCLES;
 		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
@@ -193,13 +189,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		if (memory) state.cycles += memory->wordCount;
 		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
 			state.cycles += nils->count;
-		if (windowMove != nullptr && (windowMove->kind == ValueMoveKind::SetTop || windowMove->kind == ValueMoveKind::SetTopImmediate
-			|| windowMove->kind == ValueMoveKind::SetBase || windowMove->kind == ValueMoveKind::AddBase)) state.registerTop = 0;
-		const auto& writes = instruction.slots.writes;
-		// A terminal semantic operation owns its result placement.
-		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
-		if (placesResults && writes.count != 0 && !writes.open)
-			state.registerTop = std::max(state.registerTop, writes.end());
 	}
 
 	const auto& final = block.instructions.back().operation;
@@ -220,7 +209,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		appendExit(state, block.taken).nextPc = branch->target;
 	}
 	block.terminal.cycles = state.cycles;
-	block.terminal.registerTop = state.registerTop;
 	block.terminal.currentPc = state.currentPc;
 	block.terminal.lastPc = state.lastPc;
 }
@@ -234,7 +222,7 @@ void NativeIrRegion::planAdmissionReplays() {
 		return id;
 	};
 	for (auto& block : m_blocks) {
-		block.entryReplay = appendReplay({block.firstPc, 0, 0});
+		block.entryReplay = appendReplay({block.firstPc, 0});
 		const auto exits = sideExits(block);
 		const auto& primary = block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
@@ -255,7 +243,7 @@ void NativeIrRegion::planAdmissionReplays() {
 				block.edgeReplay[edge] = block.edgeReplay[0];
 				continue;
 			}
-			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0, 0,
+			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0,
 				NativeResumePoint::CompletedInstruction{completed.currentPc, completed.lastPc}});
 		}
 	}

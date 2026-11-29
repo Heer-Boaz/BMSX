@@ -137,7 +137,7 @@ void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {
 		auto& registers = cpu.rootThread()->currentFrame->registers;
 		registers.set(0, valueThread(thread));
 		registers.set(4, valueInteger(thread));
-		cpu.rootThread()->currentFrame->setTop(5);
+
 		cpu.runUntilDepth(0, 1);
 		require(cpu.activeThread()->address == thread, "CURRENT selects the authored physical context");
 		for (u32 step = 0; step < 4 && cpu.activeThread() != cpu.rootThread(); ++step) cpu.runUntilDepth(0, 1);

@@ -42,7 +42,6 @@ test('generated execution admits every executable BLua32 opcode; WIDE remains a 
 	for (let op = 1; op < OPCODE_COUNT; ++op) assert.equal(compiledBlockSupports(op, 0, 0), true, `opcode ${op}`);
 	assert.equal(compiledBlockSupports(OpCode.JREG, 0, RegisterJumpMode.Link), true);
 	for (const mode of [2, 3, 4, 5]) assert.equal(compiledBlockSupports(OpCode.JREG, 0, mode), false);
-	assert.equal(compiledBlockSupports(OpCode.MOV, 0, ValueMoveKind.SetTop), true);
 	assert.equal(compiledBlockSupports(OpCode.MOV, 0, ValueMoveKind.Payload), true);
 	assert.equal(compiledBlockSupports(OpCode.MOV, 0, ValueMoveKind.ReadBase), true);
 	assert.equal(compiledBlockSupports(OpCode.MOV, 0, ValueMoveKind.SetBase), false);
@@ -117,15 +116,15 @@ test('generated code follows JREG across immutable ROM extents without activatin
 	assert.ok(entry, 'the worker can be published independently of the caller activation');
 });
 
-test('generated indexed moves publish the exact tagged frontier', () => {
+test('generated indexed moves match the interpreter, including the out-of-window fault', () => {
 	const instructions: [OpCode, number, number, number][] = [
 		[OpCode.KTRUE, 3, 0, 0],
 		[OpCode.MOV, 4, 1, ValueMoveKind.ReadIndexed],
-		[OpCode.MOV, 2, 63, ValueMoveKind.ReadTop],
+		[OpCode.KSMI, 2, 0, 5],
 		[OpCode.MOV, 1, 0, ValueMoveKind.WriteIndexed],
 		[OpCode.MOV, 6, 3, ValueMoveKind.Copy],
-		[OpCode.MOV, 63, 2, ValueMoveKind.SetTop],
-		[OpCode.MOV, 1, 63, ValueMoveKind.ReadTop],
+		[OpCode.KSMI, 1, 0, 5],
+		[OpCode.MOV, 7, 4, ValueMoveKind.Copy],
 		[OpCode.MOV, 4, 0, ValueMoveKind.Payload],
 		[OpCode.JMP, 0, 0, 0], [OpCode.JREG, 0, 0, 0],
 		[OpCode.RFE, 0, 0, 0],
@@ -143,7 +142,7 @@ test('generated indexed moves publish the exact tagged frontier', () => {
 		for (const cpu of [js, scalar]) {
 			const frame = cpu.rootThread.frameAtDepth(0);
 			frame.pc = caller.codeAddress;
-			frame.top = 2;
+
 			frame.registers.clear(6, 2);
 			frame.registers.set(0, sentinel);
 			frame.registers.set(1, valueFloatBits(visit === 14 ? 0xffffffff : 3));
@@ -155,13 +154,13 @@ test('generated indexed moves publish the exact tagged frontier', () => {
 			assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			assert.equal(js.readEpcWord(), caller.codeAddress + INSTRUCTION_BYTES);
 			assert.equal(js.readFramePc(1), handler.codeAddress);
-			assert.equal(frame.top, 4);
+
 			assert.equal(frame.registers.get(3), valueBool(true));
 			break;
 		}
 		assert.equal(js.getFrameDepth(), 1);
 		assert.equal(frame.pc, caller.codeAddress + 9 * INSTRUCTION_BYTES);
-		assert.equal(frame.top, 5);
+
 		assert.deepEqual([1, 2, 3, 4, 6].map(i => frame.registers.get(i)),
 			[valueInteger(5), valueInteger(5), sentinel, valueInteger(0x7fc00019), sentinel]);
 	}
@@ -254,13 +253,13 @@ for (const displaced of [false, true]) for (const count of [0, 5, 1025]) test(`g
 		for (const grant of [1, 3, 4, 5, 5 + surcharge, 6 + surcharge, 7 + surcharge, 4 * (7 + surcharge)]) {
 			for (const { cpu } of [js, ref]) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.rootThread.frameAtDepth(0).registers.set(12, value); cpu.rootThread.frameAtDepth(0).top = 0;
+				cpu.rootThread.frameAtDepth(0).registers.set(12, value);
 			}
 			runCpuParity(js.cpu, ref.cpu, grant);
 			assertParity(js.cpu, ref.cpu); assert.deepEqual(js.memory.ramData(), ref.memory.ramData());
 		}
 	}
-	assert.equal(frame.top, 10, 'the counted source range does not extend top');
+
 	assert.equal(frame.registers.getInteger(7), 2, 'clean cached sources remain live after the bulk call');
 });
 
@@ -304,7 +303,7 @@ test('a WIDE counted store retains a signed RK address and the full source regis
 	const exit = frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!.exits[0];
 	assert.equal(exit.exitA, 512); assert.equal(exit.exitB, -1); assert.equal(exit.exitC, 513);
 	assert.equal(js.memory.readMappedWord(target), 0xffffffff); assert.equal(js.memory.readMappedWord(target + 512 * 4), 511);
-	assert.equal(frame.top, 0);
+
 });
 
 for (const unaligned of [false, true]) test(`a zero-count store checks only alignment, without an IO or mapping preflight (unaligned=${unaligned})`, () => {
@@ -442,10 +441,10 @@ for (const blocked of [false, true]) test(`later counted blocks retain earlier c
 	assert.ok(second); assert.equal(second.region, block.region); assert.equal(second.exits[0].cycles, 3);
 	for (const { cpu, memory } of [js, ref]) {
 		memory.mapIoWrite(IO_BASE + 0x5000, null, () => assert.fail('not ready')); memory.mapIoWriteReady(IO_BASE + 0x5000, () => false);
-		const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);
+		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);
 		frame.registers.setInteger(7, 99); frame.registers.setInteger(20, 73);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); cpu.runUntilDepth(0, 20);
-		assert.equal(frame.registers.getInteger(7), 99); assert.equal(frame.top, 7);
+		assert.equal(frame.registers.getInteger(7), 99);
 		if (blocked) assert.equal(cpu.instructionBudgetRemaining, 7);
 		else { assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR); assert.equal(memory.readMappedWord(memory.ramBusEnd() - 4), 73); }
 	}

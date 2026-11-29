@@ -350,7 +350,7 @@ void coldExecRecordsNumericFieldFeedback() {
 		holder.setStringKey(key, valueFloat(4.0f));
 		frame.registers.set(0, valueTable(receiver.address()));
 		frame.registers.set(1, valueFloat(0.5f));
-		frame.setTop(5);
+
 		const int completeLoop = loopCycles + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
 			+ (inherited ? TABLE_INDEX_VISIT_CYCLES : 0);
 		if (!inherited) {

@@ -51,7 +51,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const meta = createReferenceTable(cpu, 0, 1), forwardedMeta = createReferenceTable(cpu, 0, 1);
 			nativeHeapReference(cpu).gc.tables.set(table, key, valueBool(false));
 			frame.registers.setTable(0, table); frame.registers.set(1, key);
-			frame.registers.setInteger(12, 91); frame.top = 13;
+			frame.registers.setInteger(12, 91);
 			const readCycles = BASE_CYCLES[op];
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK]);
 			cpu.runUntilDepth(0, (readCycles + 6) * 68);
@@ -80,7 +80,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				frame = cpu.rootThread.currentFrame!;
 				assert.equal(frame.registers.get(6), key);
 				assert.equal(frame.registers.getInteger(12), 91);
-				assert.equal(frame.top, 13);
+
 				assert.equal(frame.pc, base + 5 * INSTRUCTION_BYTES);
 				if (replay === 0) restoreCpuCheckpoint(cpu, checkpoint);
 			}
@@ -236,7 +236,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { image } = readProgram(op, false, names), { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, start = frame.pc;
 			const key = valueString(nativeHeapReference(cpu).stringPool.intern('field')), root = createReferenceTable(cpu, 0, 8);
-			frame.registers.setTable(0, root); frame.registers.set(1, key); frame.top = 2;
+			frame.registers.setTable(0, root); frame.registers.set(1, key);
 			const collisions = names.map(name => valueString(nativeHeapReference(cpu).stringPool.intern(name)))
 				.filter(candidate => ((hashCanonicalTableKey(candidate) ^ hashCanonicalTableKey(key)) & 7) === 0);
 			assert.ok(collisions.length >= 8);
@@ -297,14 +297,14 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			for (let grant = 0; grant <= total; ++grant) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 				frame.registers.setInteger(6, 91); frame.registers.setNil(7); frame.registers.setInteger(8, 57);
-				frame.top = 2;
+
 				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
 				let remaining = grant, completed = 0;
 				while (remaining > 0) remaining -= charges[completed++];
 				assert.equal(cpu.instructionBudgetRemaining, remaining, `${op}/${kind}/${depth}/${grant}: complete semantic debt`);
 				assert.equal(frame.pc, base + starts[completed === 4 ? 0 : completed] * INSTRUCTION_BYTES);
 				const top = completed >= 3 ? 9 : completed === 2 && op === OpCode.SELF ? 8 : completed !== 0 ? 7 : 2;
-				assert.equal(frame.top, top, 'the exhausted grant publishes only results written by admitted instructions');
+
 				if (completed === 2) {
 					const readPc = base + starts[1] * INSTRUCTION_BYTES;
 					assert.equal(cpu.readCurrentInstructionPc(), readPc);

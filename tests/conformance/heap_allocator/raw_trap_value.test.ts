@@ -54,7 +54,7 @@ for (const explicit of [true, false]) test(explicit
 		[StockThreadField.ErrorWord, valuePayload(previousError)], [StockThreadField.ErrorKind, valueTag(previousError)],
 	] as const) store(context + field, data);
 	store(frame + FrameField.StackCapacity, capacity);
-	store(frame + FrameField.Top, 2);
+
 	const functionConstant = store(frame + FrameField.Function, 0);
 	const pcConstant = store(frame + FrameField.Pc, 0);
 	store(backing, valuePayload(callee));

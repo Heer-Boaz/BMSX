@@ -68,7 +68,7 @@ test('a storage-window exception preserves the resolved operands across a recove
 	assert.equal(successor, issue + INSTRUCTION_BYTES);
 	// The fault's architectural operands now retain the Table and its String.
 	frame.registers.clear(frame.top);
-	frame.top = 0;
+
 	const before = scheduler.nowCycles;
 	advanceRuntimeTime(runtime, BASE_CYCLES[OpCode.SETT]);
 	assert.equal(frames.runCyclesToNextLogicalTick(128), true);

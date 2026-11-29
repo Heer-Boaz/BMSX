@@ -60,9 +60,7 @@ struct frame_record
 	function_call_site: u32[2] -- F:19 G:33
 	open_head: addr -- F:19 G:33
 	before_vararg: u32[3] -- F:19 G:33
-	_reserved: u32[4]
-	top: u32 -- F:19 G:33
-	_reserved_after_top: u32
+	_reserved: u32[6]
 	stack_base: u32 -- F:19 G:33
 	stack_capacity: u32 -- F:19 G:33
 end
@@ -157,12 +155,11 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		local live_top = capture_top -- T:459 C:463
 		if depth ~= 0 then -- T:460 C:464
 			local frame<const>: *frame_record = ram_base + ((frames + (depth - 1) * frame_bytes) & word_mask) -- T:461 I:133-134 C:465 J:41
+			-- The CPU keeps no register top: the whole register window of the
+			-- innermost activation is live. Values are tagged, so the scan stays exact.
 			local base<const> = frame.stack_base & frame_window_mask -- T:462 C:466
-			local top<const> = frame.top & frame_window_mask -- T:463 C:467
 			local window<const> = frame.stack_capacity & frame_window_mask -- T:464 C:468
-			local upper = top -- T:467 C:474
-			if (upper ~ sign_bit) > (window ~ sign_bit) then upper = window end -- T:467 C:474
-			if ((base + upper) ~ sign_bit) > (live_top ~ sign_bit) then live_top = base + upper end -- T:467 C:474
+			if ((base + window) ~ sign_bit) > (live_top ~ sign_bit) then live_top = base + window end -- T:467 C:474
 		end
 		local tag_base<const> = offset + capacity * 4 -- T:469 C:476 J:43-46 N:43-45
 		while (next_index ~ sign_bit) < (live_top ~ sign_bit) and work < limit do -- T:470 C:477

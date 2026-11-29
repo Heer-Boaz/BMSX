@@ -23,9 +23,7 @@ struct initial_frame
 	register_base: u32 -- S:121
 	flags: u32 -- S:122
 	pc: addr -- S:123
-	_reserved: u32[4]
-	top: u32 -- S:128
-	_reserved_after_top: u32
+	_reserved: u32[6]
 	stack_base: u32 -- S:130
 	stack_capacity: u32 -- S:131
 end
@@ -59,7 +57,6 @@ local publish_system_root<const> = function(address, fn) -- C:1893-1912 T:2224-2
 	frame.register_base = 0
 	frame.flags = 0 -- S:122 Q:57-58,68-70 C:1905 T:2234; System bank, no result placement or exception
 	frame.pc = code -- S:123 Q:71 C:1905 T:2234
-	frame.top = 0
 	frame.stack_base = 0 -- S:130 Q:78 C:1906 T:2235
 	frame.stack_capacity = capacity -- S:131 Q:79 C:1906 T:2235
 	thread.stack_top = capacity -- C:1909 T:2238 N:29 P:52

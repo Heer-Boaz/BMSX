@@ -1104,7 +1104,6 @@ CallFrame* CPU::enterDirectFrame(u32 flags, std::optional<u32> epcWord) {
 	frame->executionImage = image;
 	frame->initializeControl({
 		address, record.codeAddress, epcWord.value_or(record.codeAddress), frameBankWord(domain) | flags,
-		0,
 		base, static_cast<int>(width),
 	});
 	m_activeThread->setStackTop(static_cast<int>(end));
@@ -1163,16 +1162,13 @@ RunResult CPU::runLoop(
 	u32 pageAddress = 0;
 	u32 pc = 0;
 	u32 nextPc = 0;
-	int registerTop = 0;
-	int publishedTop = 0;
 	CallFrame* scalarFrame = nullptr;
-	// Preserve the local PC/top across ordinary dispatch. Like the dispatch
+	// Preserve the local PC across ordinary dispatch. Like the dispatch
 	// macros below, these transitions must not pass the locals by address.
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
 			scalarFrame->writeControl(FrameField::Pc, nextPc); \
-			if (registerTop != publishedTop) scalarFrame->setTop(registerTop); \
 			scalarFrame = nullptr; \
 		} \
 	} \
@@ -1180,7 +1176,6 @@ RunResult CPU::runLoop(
 #define RESUME_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		nextPc = frame->readControl(FrameField::Pc); \
-		publishedTop = registerTop = frame->registerTop(); \
 		scalarFrame = frame; \
 	} \
 } while (0)
@@ -1282,7 +1277,6 @@ dispatch_fetch:
 				enterInstructionFetchException(*frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 				continue;
 			}
-			if constexpr (!Instrumented) publishedTop = registerTop = frame->registerTop();
 			pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
 			decodedPage = &decodedPageForFrame(*frame, *image, pc);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1323,10 +1317,7 @@ dispatch_admit_word:
 				PUBLISH_SCALAR_FRONTIER();
 				if (!decodeInstruction(*frame, *image, *decodedPage, pageOffset, pc, !Instrumented)) continue;
 				m_lastExecutionDomainId = image->executionDomainId;
-				if constexpr (!Instrumented) {
-					canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
-					publishedTop = registerTop = frame->registerTop();
-				}
+				if constexpr (!Instrumented) canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
 			}
 			m_currentInstructionPc = pc;
 			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
@@ -1346,14 +1337,7 @@ dispatch_admit_word:
 #define IMAGE (*image)
 #define REG(index) frame->registers.get(static_cast<size_t>(index))
 #define CYCLES_ADD(n) do { instructionBudgetRemaining -= (n); } while (0)
-#define EXTEND_TOP(extent) do { \
-	if constexpr (Instrumented) FRAME.extendTop(extent); \
-	else registerTop = std::max(registerTop, static_cast<int>(extent)); \
-} while (0)
-#define SET_REGISTER_FAST(index, valueExpr) do { \
-	frame->registers.set(static_cast<size_t>(index), (valueExpr)); \
-	EXTEND_TOP((index) + 1); \
-} while (0)
+#define SET_REGISTER_FAST(index, valueExpr) frame->registers.set(static_cast<size_t>(index), (valueExpr))
 #define SET_NEXT_PC(target) do { \
 	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, target); \
 	else nextPc = (target); \
@@ -1698,7 +1682,6 @@ dispatch_rebind_frame:
 					}
 					// The receiving frame and its aligned fetch page are already
 					// bound, even when this entry has no native body.
-					publishedTop = registerTop = FRAME.registerTop();
 					goto dispatch_bound_page;
 				}
 #endif
@@ -1730,7 +1713,6 @@ dispatch_continue:
 #undef COMPARISON_FALLTHROUGH
 #undef SET_NEXT_PC
 #undef SET_REGISTER_FAST
-#undef EXTEND_TOP
 #undef CYCLES_ADD
 #undef REG
 #undef IMAGE
@@ -1882,11 +1864,12 @@ bool CPU::isNonMaskableExceptionFrame(int frameIndex) const {
 	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->hasControlFlag(FRAME_NMI);
 }
 
+// Registers addressable in the frame's current window.
 int CPU::getFrameRegisterCount(int frameIndex) const {
 	const u32 thread = m_activeThread->address, index = static_cast<u32>(frameIndex);
-	const auto top = static_cast<int>(ThreadRecord::readFrameWord(m_memory, thread, index, FrameField::Top) & FRAME_WINDOW_MASK);
+	const auto capacity = static_cast<int>(ThreadRecord::readFrameWord(m_memory, thread, index, FrameField::StackCapacity) & FRAME_WINDOW_MASK);
 	const auto base = static_cast<int>(ThreadRecord::readFrameWord(m_memory, thread, index, FrameField::RegisterBase) & FRAME_WINDOW_MASK);
-	return std::max(top - base, 0);
+	return std::max(capacity - base, 0);
 }
 
 Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {

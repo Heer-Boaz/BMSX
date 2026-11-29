@@ -86,9 +86,16 @@ local arguments<const> = function(code, destination, skip, requested)
 	bc.emit_integer(code, dst, destination)
 	bc.emit_abc(code, isa.op_add, dst, dst, work)
 	place(code, requested)
+	if requested == nil then
+		-- The copy ran in the parent's basis. Hand the open end to the next
+		-- instruction in this window's own Limit slot, relative to its basis.
+		bc.emit_abc(code, isa.op_sub, limit, limit, work)
+		bc.emit_integer(code, index, limit)
+		bc.emit_abc(code, isa.op_add, index, index, work)
+		bc.emit_abc(code, isa.op_mov, index, limit, isa.move_write_indexed)
+	end
 	bc.emit_abc(code, isa.op_mov, index, 0, isa.move_read_base)
 	bc.emit_abc(code, isa.op_add, index, index, work)
-	if requested == nil then bc.emit_abc(code, isa.op_mov, 0, limit, isa.move_set_top) end
 	bc.emit_abc(code, isa.op_mov, 0, index, isa.move_set_base)
 end
 
@@ -110,7 +117,7 @@ local invoke<const> = function(state, code, base, supplied, requested)
 		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_closure, base, 0)
 		bc.emit_add_base(code, base_delta)
 	else
-		bc.emit_abc(code, isa.op_mov, work, 0, isa.move_read_top)
+		bc.emit_abc(code, isa.op_mov, work, limit, 0)
 		bc.emit_integer(code, index, first)
 		bc.emit_abc(code, isa.op_sub, count, work, index)
 		bc.emit_abc(code, isa.op_mov, dst, 0, isa.move_read_base)
@@ -141,7 +148,6 @@ local invoke<const> = function(state, code, base, supplied, requested)
 		bc.patch_branch(code, empty, #code - empty)
 		bc.emit_abc(code, isa.op_knil, base, 0, 0)
 		bc.patch_branch(code, done, #code - done)
-		bc.emit_abc(code, isa.op_mov, first, 0, isa.move_set_top_immediate)
 	elseif requested ~= 0 then
 		if supplied == nil then tuple_source(code)
 		else
@@ -150,10 +156,9 @@ local invoke<const> = function(state, code, base, supplied, requested)
 			bc.emit_abc(code, isa.op_sub, src, delta + isa.call_first, delta + isa.call_parent)
 		end
 		bc.emit_integer(code, dst, base)
+		-- With open results, place leaves the end in the Limit slot.
 		place(code, requested)
-		if requested == 1 then bc.emit_abc(code, isa.op_mov, first, 0, isa.move_set_top_immediate)
-		else bc.emit_abc(code, isa.op_mov, 0, limit, isa.move_set_top) end
-	else bc.emit_abc(code, isa.op_mov, base, 0, isa.move_set_top_immediate) end
+	end
 end
 
 return { invoke = invoke, arguments = arguments }

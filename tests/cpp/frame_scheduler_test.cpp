@@ -141,7 +141,7 @@ void testMappedWriteCompletesBeforeVblank() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueInteger(target));
 	for (size_t i = 0; i < words.size(); ++i) frame.registers.set(1u + i, valueInteger(words[i]));
-	frame.setTop(1u + words.size());
+
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
 	input.observeSample = [&] {
 		require(machine.scheduler.nowCycles() == edge && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES,
@@ -260,7 +260,7 @@ void testDeviceVblankDoesNotStartPhysicalCollection() {
 	bmsx::HeapAllocator arena(cpu.memory());
 	auto retained = bmsx::test::allocateTableReference(cpu, 16384, 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(retained.address())); frame.setTop(1);
+	frame.registers.set(0, valueTable(retained.address()));
 	bmsx::test::GcHeap(cpu).collect();
 	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
 		require(arena.allocate(4088u, true) != 0u, "the physical pressure fixture reserves live chunks");

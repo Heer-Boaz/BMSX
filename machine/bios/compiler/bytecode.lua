@@ -163,7 +163,8 @@ function bytecode.emit_return(code, first, count, exits)
 		bytecode.emit_integer(code, isa.call_count, 0)
 		bytecode.emit_integer(code, isa.call_first, 0)
 	else
-		if count == nil then bytecode.emit_abc(code, isa.op_mov, isa.call_count, 0, isa.move_read_top) end
+		-- An open tuple's producer leaves its end in the Limit slot.
+		if count == nil then bytecode.emit_abc(code, isa.op_mov, isa.call_count, isa.call_limit, 0) end
 		bytecode.emit_integer(code, isa.call_first, first)
 		if count == nil then
 			bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_first)

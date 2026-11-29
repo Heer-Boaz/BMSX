@@ -64,8 +64,6 @@ export type CompiledBlockExitSite = {
 	readonly exitWord: number;
 	readonly page: DecodedInstructionPage;
 	readonly cycles: number;
-	readonly registerTop: number;
-	readonly resetsRegisterTop: boolean;
 	readonly nextPc: number;
 	readonly currentPc: number;
 	readonly lastPc: number;
@@ -201,8 +199,6 @@ export function emitJavaScriptBlock(
 	let cycles = 0;
 	let admissionCycles = 0;
 	let sourceWords = 0;
-	let registerTop = 0;
-	let resetsRegisterTop = false;
 	let currentPc = pc;
 	let lastPc = pc;
 	let nextPc = pc;
@@ -229,22 +225,15 @@ export function emitJavaScriptBlock(
 		const eventCycles = op === OpCode.MFC0 && page.b[word] === COP0_EVENT_CYCLES;
 		const privilegedControl = control && (op === OpCode.MTC0 || !cop0UserReadable(page.b[word]));
 		const moveKind = page.c[word];
-		const windowMove = op === OpCode.MOV && moveKind >= ValueMoveKind.ReadTop && moveKind <= ValueMoveKind.SetTop;
-		if (windowMove) {
-			// These moves observe or set the exact frontier before the instruction.
-			if (resetsRegisterTop) source.push(registerTop === 0 ? 'T=F.top;' : `T=Math.max(F.top,${registerTop});`);
-			else if (registerTop !== 0) source.push(`if(T<${registerTop})T=${registerTop};`);
-			registerTop = 0;
-			resetsRegisterTop = false;
-		}
-		const sideExit = windowMove && moveKind !== ValueMoveKind.ReadTop ? CompiledBlockExit.ReservedInstruction
+		const windowMove = op === OpCode.MOV && (moveKind === ValueMoveKind.ReadIndexed || moveKind === ValueMoveKind.WriteIndexed);
+		const sideExit = windowMove ? CompiledBlockExit.ReservedInstruction
 			: control && !eventCycles && (!privilegedControl || controlAccess) && cop0FieldImplemented(page.b[word])
 				? undefined : sideExitKinds[op];
 		if (sideExit !== undefined) {
 			exits.push({ exit: sideExit,
 				exitA: page.a[word], exitB: page.b[word], exitC: page.c[word], exitBx: page.bx[word], exitWord: word, page,
 				skippedInstructionWidth: 0,
-				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+				cycles, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 		}
 		const arithmetic = compiledArithmeticSupports(op);
@@ -255,7 +244,7 @@ export function emitJavaScriptBlock(
 			exits.push({ exit: CompiledBlockExit.InvalidOperand,
 				exitA: page.a[word], exitB: page.b[word], exitC: page.c[word], exitBx: page.bx[word], exitWord: word, page,
 				skippedInstructionWidth: 0,
-				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+				cycles, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 			numericFault = registers.exit(faultIndex);
 		}
@@ -291,15 +280,6 @@ export function emitJavaScriptBlock(
 		if (words) formatCycles += page.c[word];
 		if ((load || store) && page.c[word] === MemoryAccessKind.F64LE) formatCycles += 2;
 		if (op === OpCode.LOADNIL) cycles += page.b[word];
-		if (windowMove) {
-			if (moveKind === ValueMoveKind.ReadTop || moveKind === ValueMoveKind.ReadIndexed) registerTop = page.a[word] + 1;
-		} else if (op === OpCode.JAL) registerTop = Math.max(registerTop, page.a[word] + 1);
-		else if (op === OpCode.JREG && page.c[word] === RegisterJumpMode.Link) registerTop = Math.max(registerTop, page.b[word] + 1);
-		else if (op === OpCode.LOADNIL) {
-			const count = page.b[word];
-			if (count > 0) registerTop = Math.max(registerTop, page.a[word] + count);
-		} else if (!compiledBlockEndsBlock(op, page.b[word]) && !store && !words
-			&& op !== OpCode.MTC0) registerTop = Math.max(registerTop, page.a[word] + 1);
 	}
 	source.push(registers.writeBack());
 	const finalOp = page.ops[finalWord];
@@ -318,7 +298,7 @@ export function emitJavaScriptBlock(
 		exit: terminalExit,
 		exitA: page.a[finalWord], exitB: page.b[finalWord], exitC: page.c[finalWord], exitBx: page.bx[finalWord], exitWord: finalWord, page,
 		skippedInstructionWidth,
-		cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+		cycles, nextPc, currentPc, lastPc,
 		linkedBlock: null, previousIncoming: null, nextIncoming: null,
 	};
 	const terminalIndex = exits.length;

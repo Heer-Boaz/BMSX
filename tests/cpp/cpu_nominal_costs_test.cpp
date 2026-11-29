@@ -143,7 +143,7 @@ void reservedOpcode10ChargesBeforeDispatch() {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto regs = m->cpu.activeThread()->currentFrame->registers;
 			regs.set(0, valueInteger(17)); regs.set(1, valueInteger(2)); regs.set(2, valueInteger(3));
-			m->cpu.activeThread()->currentFrame->setTop(3);
+
 		}
 		const u32 before = bmsx::HeapAllocator(generated.cpu.memory()).occupiedBytes();
 		require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == RunResult::Yielded

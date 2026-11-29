@@ -49,7 +49,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.set(1, initialKey);
 			frame.registers.set(2, valueInteger(91));
 			frame.registers.set(12, valueInteger(87));
-			frame.top = 13;
+
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK]);
 			cpu.runUntilDepth(0, (BASE_CYCLES[op] + 6) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
@@ -82,7 +82,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(frame.registers.get(0), valueTable(source), 'discarding results did not write the first register');
 				assert.equal(frame.registers.get(6), valueTable(source), 'LEN returned the first value without coercion');
 				assert.equal(frame.registers.getInteger(12), 87);
-				assert.equal(frame.top, 13);
+
 				assert.equal(frame.pc, base + 5 * INSTRUCTION_BYTES);
 				if (!length) assert.equal(tables.get(source, originalKey), valueNil(), 'hook did not fall through to raw assignment');
 				if (replay === 0) restoreCpuCheckpoint(cpu, pending);
@@ -179,7 +179,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		if (backend === CpuExecutionBackend.JavaScript) {
 			const page = frame.executionImage.decodedPages.get(pc & ~MAPPED_PAGE_BYTE_MASK)!;
 			const block = page.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
-			const run = { remainingCycles: BASE_CYCLES[OpCode.SETI], registerTop: frame.top, memoryAddress: 0 };
+			const run = { remainingCycles: BASE_CYCLES[OpCode.SETI], memoryAddress: 0 };
 			const exit = block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, run);
 			assert.notEqual(block.region.exits[exit].exit, CompiledBlockExit.WriteInteger,
 				'generated SETI can fill an empty array slot through the absence proof');

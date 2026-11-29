@@ -46,10 +46,6 @@ local receive<const> = function(owner, token, destination, count)
 	local output<const>: *u32 = words
 	local kind<const>: *u8 = kinds
 	*output, *kind = result, tags.integer_tag
-	local saved<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
-	if (saved.top & window_mask) <= destination then
-		saved.top = (saved.top & ~window_mask) | (destination + 1)
-	end
 	return nil
 end
 

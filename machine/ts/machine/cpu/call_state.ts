@@ -7,7 +7,7 @@ import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map'
 import type { Memory } from '../memory/memory';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 
-export const enum FrameField { Function = 0, CallSite = 4, RegisterBase = 12, Flags = 16, Pc = 20, Top = 40, StackBase = 48, StackCapacity = 52 }
+export const enum FrameField { Function = 0, CallSite = 4, RegisterBase = 12, Flags = 16, Pc = 20, StackBase = 48, StackCapacity = 52 }
 export const FRAME_CONTROL_BYTES = 56;
 export const FRAME_WINDOW_MASK = (MAIN_RAM_SIZE >>> 2) - 1;
 export const FRAME_EXCEPTION = 2;
@@ -23,7 +23,7 @@ export function frameBankWord(domain: ExecutionDomainId): number {
 }
 
 export function writeFrameEntryControl(memory: Memory, offset: number, fn: number, pc: number, callSite: number, domain: ExecutionDomainId,
-	top: number, base: number, capacity: number): void {
+	base: number, capacity: number): void {
 	const ram = memory.ramData();
 	writeLE32(ram, (offset + FrameField.Function) & RAM_RECORD_WORD_MASK, fn);
 	writeLE32(ram, (offset + FrameField.CallSite) & RAM_RECORD_WORD_MASK, callSite);
@@ -31,7 +31,6 @@ export function writeFrameEntryControl(memory: Memory, offset: number, fn: numbe
 	const bank = frameBankWord(domain);
 	writeLE32(ram, (offset + FrameField.Flags) & RAM_RECORD_WORD_MASK, bank);
 	writeLE32(ram, (offset + FrameField.Pc) & RAM_RECORD_WORD_MASK, pc);
-	writeLE32(ram, (offset + FrameField.Top) & RAM_RECORD_WORD_MASK, top);
 	writeLE32(ram, (offset + FrameField.StackBase) & RAM_RECORD_WORD_MASK, base);
 	writeLE32(ram, (offset + FrameField.StackCapacity) & RAM_RECORD_WORD_MASK, capacity);
 	const first = Math.min(FRAME_CONTROL_BYTES, MAIN_RAM_SIZE - offset);
@@ -67,9 +66,8 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(fn: number, pc: number, callSite: number, domain: ExecutionDomainId,
-		top: number, base: number, capacity: number): void {
-		writeFrameEntryControl(this.controlMemory, this.controlOffset, fn, pc, callSite, domain,
-			top, base, capacity);
+		base: number, capacity: number): void {
+		writeFrameEntryControl(this.controlMemory, this.controlOffset, fn, pc, callSite, domain, base, capacity);
 		this.activeRegisterBase = 0;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 	}
@@ -90,12 +88,6 @@ export class CallFrame {
 		this.registers.rebind(this.thread.stackRegisters, base + this.activeRegisterBase, capacity - this.activeRegisterBase);
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
 		memory.invalidateRamWrite(address, 4);
-	}
-	// Top is stored relative to the enclosing span, not to its selected register base.
-	public get top(): number { return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Top) & FRAME_WINDOW_MASK) - this.activeRegisterBase; }
-	public set top(word: number) {
-		const address = this.controlOffset + FrameField.Top;
-		this.controlMemory.writeRamRecordWord(address, (this.controlMemory.readRamRecordWord(address) & ~FRAME_WINDOW_MASK) | (this.activeRegisterBase + word));
 	}
 	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
 	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }

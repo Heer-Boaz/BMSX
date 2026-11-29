@@ -140,8 +140,7 @@ for (const opt of [0, 2, 3] as const) {
 		assert.deepEqual(tableCapacities(empty, emptyWindow), [0, 0]);
 		const firstReturn = empty.findIndex(instruction => instruction.op === OpCode.RET);
 		assert.equal(empty[firstReturn].a, emptyWindow.base, 'a free suffix needs no result move');
-		assert.ok(empty.slice(emptySite + 1, firstReturn).every(instruction =>
-			instruction.op === OpCode.MOV && instruction.c === ValueMoveKind.SetTopImmediate));
+		assert.equal(firstReturn, emptySite + 1, 'nothing separates the constructor call from the return');
 		const hinted = body(image, 'hinted');
 		assert.deepEqual(tableCapacities(hinted, tableWindow(hinted, callsTo(image, hinted, constructorPc)[0])), opt === 3 ? [1, 1] : [0, 0]);
 		const virtual = body(image, 'virtual');

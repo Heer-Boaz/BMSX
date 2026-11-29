@@ -234,7 +234,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		registers.set(0, valueClosure(test::seedTestCapturedClosure(cpu, rom.functionAddresses[1], cells)));
 		test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase() + 1, 0u);
 		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
-		frame.setTop(1);
+
 	}
 	if (workload == Workload::Globals) {
 		NativeGlobalBankReference::setGlobalByKey(cpu, bmsx::test::StringPoolReference(cpu).intern("value"), valueInteger(1));
@@ -243,7 +243,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	if (workload == Workload::FieldMiss) {
 		auto table = bmsx::test::allocateTableReference(cpu, 0, 64);
 		registers.set(0, valueTable(table.address()));
-		cpu.activeThread()->currentFrame->setTop(1);
+
 		const auto field = bmsx::test::StringPoolReference(cpu).intern("field");
 		const int home = table.beginStringProbe(field).node;
 		for (int n = 0, added = 0; added < fieldNodes; ++n) {
@@ -265,7 +265,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 			const int capacity = inherited ? 0 : std::max(64, fieldNodes) * (i == 1 && workload == Workload::FieldHitAlternatingSlot ? 2 : 1);
 			auto table = bmsx::test::allocateTableReference(cpu, 0, capacity);
 			registers.set(i, valueTable(table.address()));
-			cpu.activeThread()->currentFrame->setTop(i + 1);
+
 			if (inherited) {
 				auto meta = bmsx::test::allocateTableReference(cpu, 0, 1);
 				table.setMetatableAddress(meta.address());
@@ -300,7 +300,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		if (!inherited && ((slots[0] == slots[1]) != (workload == Workload::FieldHitStableSlot)))
 			throw std::runtime_error("Unexpected aliasing of predicted field slots.");
 		registers.set(7, valueInteger(0));
-		cpu.activeThread()->currentFrame->setTop(8);
+
 	}
 	if (workload == Workload::Tables) {
 		auto table = bmsx::test::allocateTableReference(cpu, 8, 1);

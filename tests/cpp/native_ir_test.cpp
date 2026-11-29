@@ -113,7 +113,7 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 			const auto& fault = exits[*instruction.slow];
 			require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == pc + INSTRUCTION_BYTES
 				&& fault.lastPc == pc + 2u * INSTRUCTION_BYTES && fault.nextPc == pc + 3u * INSTRUCTION_BYTES
-				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles && fault.registerTop == 5,
+				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles,
 				"the arithmetic fault pays the WIDE instruction, preserves its prefix PC and does not publish its destination");
 		}
 	};
@@ -363,7 +363,7 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 	for (const auto id : {target.entryReplay, *source.edgeReplay[0], *source.edgeReplay[1]}) {
 		const auto& replay = replays[id];
 		require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
-			&& replay.cycles == 0 && replay.registerTop == 0 && !replay.operands.replay.arithmetic,
+			&& replay.cycles == 0 &&!replay.operands.replay.arithmetic,
 			"admission never charges the denied target or republishes the predecessor's top floor");
 	}
 	const auto& withJump = replays[*source.edgeReplay[0]];
@@ -714,7 +714,7 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& fault.terminal.exit == NativeBlockExit::InvalidOperand && fault.terminal.currentPc == target + 4
 		&& fault.terminal.lastPc == target + 8 && fault.terminal.nextPc == target + 12
 		&& fault.admissionCycles == decoded[2].baseCycles && fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
-		&& fault.terminal.registerTop == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
+		&&fault.sourceWords == 4 && blocks[2].firstPc == independent,
 		"the fault is the only terminal: the dead NOT cannot add an exit, charge or top, and source dependencies stay intact");
 }
 

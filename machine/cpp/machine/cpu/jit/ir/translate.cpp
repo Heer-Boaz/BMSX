@@ -15,8 +15,8 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		case ValueMoveKind::Copy: case ValueMoveKind::FloatFromBits:
 		case ValueMoveKind::Tag: case ValueMoveKind::Payload:
 			return NativeMove{a, b, static_cast<ValueMoveKind>(c)};
-		case ValueMoveKind::ReadTop: case ValueMoveKind::ReadIndexed: case ValueMoveKind::WriteIndexed: case ValueMoveKind::SetTop:
-		case ValueMoveKind::ReadBase: case ValueMoveKind::SetBase: case ValueMoveKind::AddBase: case ValueMoveKind::SetTopImmediate:
+		case ValueMoveKind::ReadIndexed: case ValueMoveKind::WriteIndexed:
+		case ValueMoveKind::ReadBase: case ValueMoveKind::SetBase: case ValueMoveKind::AddBase:
 			return NativeWindowMove{a, static_cast<u16>(b), static_cast<ValueMoveKind>(c)};
 		}
 		return NativeReplay{};

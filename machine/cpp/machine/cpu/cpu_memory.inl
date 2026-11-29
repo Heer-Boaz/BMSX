@@ -24,7 +24,6 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 			return;
 		}
 		frame.registers.setEncoded(destination, static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot));
-		frame.extendTop(destination + 1);
 		return;
 	}
 	const u32 faultSequence = m_memory.readBusFaultSequence();
@@ -44,7 +43,6 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 		return;
 	}
 	frame.registers.setEncoded(destination, tag, payload);
-	frame.extendTop(destination + 1);
 }
 
 inline bool CPU::executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address) {

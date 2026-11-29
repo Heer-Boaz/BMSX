@@ -12,7 +12,7 @@ import { THREAD_HEAP_BYTES } from './thread_record';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
 
-export type CompiledRegionRunState = { remainingCycles: number; registerTop: number; effectiveAddress: number };
+export type CompiledRegionRunState = { remainingCycles: number; effectiveAddress: number };
 type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedInstructionPage,
 	frame: CallFrame, entry: number, state: CompiledRegionRunState) => number;
 
@@ -26,7 +26,7 @@ aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: '
 aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamRecordWord',
 	wb: 'writeRamRecordByte', wd: 'writeRamRecordWord' });
 
-// Generated names: B budget, T register top, X exit, N entry, F frame, S run
+// Generated names: B budget, X exit, N entry, F frame, S run
 // state, R the region loop, yN/zN the tag/payload of resident register N and
 // tN/wN block locals.
 
@@ -66,7 +66,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	// store them. Each block assigns a local before any read of it.
 	const locals = Math.max(0, ...blocks.map(block => block.registers.localCount));
 	const source = ['"use strict";return function(r,k,p,F,N,S){',
-		'let B=S.remainingCycles,T=S.registerTop,X;'];
+		'let B=S.remainingCycles,X;'];
 	if (blocks.some(block => block.memoryAccesses)) {
 		// Cached register Values and the current control frontier are not
 		// visible to direct RAM accesses until this region writes them back.
@@ -97,10 +97,8 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 		if (exit.exit === CompiledBlockExit.Continue) {
 			const target = entries.get(exit.nextPc);
 			if (target !== undefined) {
-				const top = exit.resetsRegisterTop ? (exit.registerTop === 0 ? 'T=F.top;' : `T=Math.max(F.top,${exit.registerTop});`)
-					: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
 				const required = admissionCycles[target];
-				return `if(B-${exit.cycles}>${required}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
+				return `if(B-${exit.cycles}>${required}){B-=${exit.cycles};${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
 			}
 		}
 		return block.registers.leaveResidents(index);
@@ -109,17 +107,14 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 		const block = blocks[index];
 		if (plans[index].fallthrough) {
 			const exit = block.terminal;
-			const top = exit.resetsRegisterTop ? (exit.registerTop === 0 ? 'T=F.top;' : `T=Math.max(F.top,${exit.registerTop});`)
-				: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
 			// Settle memory-format charges before the next fixed prefix.
 			const required = admissionCycles[index + 1];
 			const frontier = block.formatCycles !== 0
 				? `if(B-${exit.cycles}<=${required}){${block.registers.leaveResidents(block.terminalIndex)}}` : '';
-			source.push(`case ${index}:{${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
+			source.push(`case ${index}:{${block.body}\n${frontier}B-=${exit.cycles};}`);
 		} else source.push(`case ${index}:{${block.body}\n${finishJavaScriptBlock(plans[index].page, block, index => transfer(block, index))}}`);
 	}
-	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;',
-		'const t=e.resetsRegisterTop?F.top:T;S.registerTop=e.registerTop===0?t:Math.max(t,e.registerTop);return X;}');
+	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;return X;}');
 	// The admitted frame has one contiguous view per lane. Keep those
 	// same views through the region; normal exits still publish via r.s.
 	if (blocks.some(block => block.registers.readsTagPlane)) source[1] += 'const RT=r.tagPlane,TB=r.tagRamOffset();';

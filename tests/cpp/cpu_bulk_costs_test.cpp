@@ -50,7 +50,7 @@ void hostGrantScratch(bool scalar) {
  auto* frame = cpu.activeThread()->frameAtDepth(0);
  auto table = bmsx::test::allocateTableReference(cpu);
  const Value key = valueString(bmsx::test::StringPoolReference(cpu).intern("field"));
- frame->registers.set(0, valueTable(table.address())); frame->registers.set(1, key); frame->registers.set(2, valueInteger(91)); frame->writeControl(bmsx::FrameField::Top, 3);
+ frame->registers.set(0, valueTable(table.address())); frame->registers.set(1, key); frame->registers.set(2, valueInteger(91));
  cpu.instructionBudgetRemaining = 29; table.set(key, valueInteger(37));
  if (cpu.instructionBudgetRemaining != 29 || scheduler.currentNowCycles() != 73)
   throw std::runtime_error("host storage work must not advance machine time");
@@ -95,8 +95,6 @@ int main() {
     if (cpu.runUntilDepth(0, grant) != RunResult::Yielded
         || cpu.instructionBudgetRemaining != -static_cast<int>(expected.size()))
      throw std::runtime_error("NEXT charges only the primitive and result placement");
-    if (static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) != static_cast<int>(expected.size()))
-     throw std::runtime_error("NEXT success returns two values and exhaustion returns one nil");
     int index = 0;
     for (const auto value : expected) {
      if (frame->registers.get(index++) != value) throw std::runtime_error("NEXT result tuple changed at an exhausted grant");

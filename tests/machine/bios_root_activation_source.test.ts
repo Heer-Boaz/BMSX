@@ -28,7 +28,6 @@ test('authored System root uses the physical Function, Frame and Thread fields',
 		}],
 		['initial_frame', FRAME_CONTROL_BYTES, {
 			fn: FrameField.Function, call_site: FrameField.CallSite, open_head: STOCK_FRAME_OPEN_HEAD, flags: FrameField.Flags, pc: FrameField.Pc,
-			top: FrameField.Top,
 			stack_base: FrameField.StackBase, stack_capacity: FrameField.StackCapacity,
 		}],
 		['activation_thread', ThreadField.FrameBlock + 4, {

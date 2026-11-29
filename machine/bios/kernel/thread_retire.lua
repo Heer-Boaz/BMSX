@@ -52,9 +52,7 @@ struct stopped_frame
 	register_base: u32 -- F:19 G:41
 	flags: u32 -- F:19 G:41
 	pc: u32 -- F:19 G:41
-	_reserved: u32[4]
-	top: u32 -- F:19 G:41
-	_reserved_after_top: u32
+	_reserved: u32[6]
 	stack_base: u32 -- F:19,97 G:41,147
 	stack_capacity: u32 -- F:19,98 G:41,147
 end

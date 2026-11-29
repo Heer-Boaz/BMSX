@@ -53,7 +53,7 @@ local catch_fault<const> = function(owner, raised, tag, deadline)
 			local kinds<const>: *u8 = tags
 			payload[0], kinds[0] = 0, types.false_tag
 			payload[1], kinds[1] = raised, tag
-			frame.register_base, frame.top, frame.pc = basis, slot + 2, pc
+			frame.register_base, frame.pc = basis, pc
 			return true, pc, nil
 		end
 		return false, nil, nil

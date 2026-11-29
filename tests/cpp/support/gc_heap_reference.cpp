@@ -402,9 +402,9 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 		if (depth != 0u) {
 			const u32 frame = layout.frameAddress(depth - 1u);
 			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase)) & FRAME_WINDOW_MASK;
-			const u32 top = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Top)) & FRAME_WINDOW_MASK;
+			// No register top: the innermost window is live in full.
 			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity)) & FRAME_WINDOW_MASK;
-			liveTop = std::max(liveTop, base + std::min(top, capacity));
+			liveTop = std::max(liveTop, base + capacity);
 		}
 		auto slots = layout.slots(memory, liveTop > layout.valueCapacity);
 		while (next < liveTop && work < limit) {

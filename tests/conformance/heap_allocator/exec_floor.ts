@@ -85,7 +85,7 @@ function verifyFullArenaTransfer(native: string, directory: string) {
 	assert.equal(frame.functionAddress, target.address);
 	assert.equal(frame.pc, target.codeAddress);
 	assert.equal(frame.closureAddress, 0);
-	assert.equal(frame.top, 2);
+
 	assert.equal(frame.registers.get(0), valueNil());
 	assert.equal(frame.registers.get(1), valueNil());
 	commands.push(`H ${offset} ${offset + FRAME_CONTROL_BYTES}`);

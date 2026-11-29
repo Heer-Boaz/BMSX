@@ -32,7 +32,7 @@ for (const level of [0, 3] as const) {
 			assert.equal(callee.openUpvalueHead, cell, 'the failed attempt has not closed the issuing frame');
 			assert.equal(thread.currentFrame, callee);
 			assert.equal(caller.stackCapacity, prior.receiver);
-			assert.equal(caller.top, prior.top);
+
 			assert.equal(caller.registers.get(0), prior.value);
 			assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(caller.stackBase + 128));
 			assert.equal(cpu.activeThread.currentFrame!.registers.get(1), valueInteger(0));

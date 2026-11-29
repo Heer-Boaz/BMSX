@@ -207,8 +207,7 @@ void romReplacementAndSelectionKeepRamCode() {
 		require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)]) == RunResult::Yielded
 			&& cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && cpu.readEpcWord() == DYNAMIC_RAM_BASE,
 			"existing native code discovers a shortened ROM and takes the data-bus exception at the WIDE head");
-		require(frame.registers.get(0) == valueInteger(55) && frame.readWindow(FrameField::Top) == oldTop
-			&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
+		require(frame.registers.get(0) == valueInteger(55) &&machine.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
 			&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == CART_ROM_BASE
 			&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS) == (BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_WORD),
 			"the unbacked word is not committed and retains the ordinary physical read address and width");
@@ -292,10 +291,10 @@ void romDoublesFaultAtTheFirstUnbackedWord() {
 			machine.memory.writeMappedWord(IO_CART_SELECT, slot);
 			frame.registers.set(0, valueInteger(73));
 			frame.registers.set(1, valueInteger(address));
-			frame.writeControl(FrameField::Top, 0);
+
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
 			require(cpu.runUntilDepth(0, 20) == RunResult::Halted && frame.registers.get(0) == valueInteger(73)
-				&& frame.readWindow(FrameField::Top) == 0 && cpu.readEpcWord() == rom.textAddress
+				&&cpu.readEpcWord() == rom.textAddress
 				&& cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR,
 				"F64 faults preserve the destination and top at the WIDE head");
 			require(machine.memory.readBusFaultSequence() == 1u
@@ -401,7 +400,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 		}
 		const auto& a = *native.cpu.activeThread()->frameAtDepth(0); const auto& b = *scalar.cpu.activeThread()->frameAtDepth(0);
 		require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
-			&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc), "native socket changes retain scalar PC and register-top publication");
+			&&a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc), "native socket changes retain scalar PC and register-top publication");
 		for (int reg = 0; reg < a.stackCapacity(); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all socket-switch registers agree");
 	}
 	const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1);

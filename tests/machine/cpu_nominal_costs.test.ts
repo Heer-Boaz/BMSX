@@ -146,7 +146,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.setInteger(0, 17);
 		frame.registers.setInteger(1, 2);
 		frame.registers.setInteger(2, 3);
-		frame.top = 3;
+
 		assert.equal(compiledBlockSupports(0x10, 63, 63), false);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, -1, 'one instruction-supply charge');

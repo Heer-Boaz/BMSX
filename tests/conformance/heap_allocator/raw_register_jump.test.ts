@@ -48,7 +48,7 @@ test('WIDE JAL reaches a sibling ROM body and writes the complete successor into
 		const { cpu, scheduler } = boot(backend).machine;
 		for (let visit = 0; visit < 24; ++visit) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, caller.address, caller.codeAddress);
-			cpu.activeThread.currentFrame!.top = 0;
+
 			assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 			assert.equal(1 - cpu.instructionBudgetRemaining, 2);
 			assert.equal(cpu.readFrameFunctionAddress(0), caller.address);

@@ -113,7 +113,7 @@ return true`, 3);
   scheduler.setNowCycles(73);
   const r = cpu.rootThread.currentFrame!.registers, table = createReferenceTable(cpu);
   const key = valueString(nativeHeapReference(cpu).stringPool.intern('field'));
-  r.setTable(0, table); r.set(1, key); r.setInteger(2, 91); cpu.rootThread.currentFrame!.top = 3;
+  r.setTable(0, table); r.set(1, key); r.setInteger(2, 91);
   cpu.instructionBudgetRemaining = 29;
   nativeHeapReference(cpu).gc.tables.set(table, key, valueInteger(37));
   assert.equal(cpu.instructionBudgetRemaining, 29);

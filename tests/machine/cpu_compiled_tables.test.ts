@@ -272,7 +272,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-	assert.equal(frame.top, 8); assert.equal(frame.registers.get(7), frame.registers.get(9));
+ assert.equal(frame.registers.get(7), frame.registers.get(9));
 	assert.ok(frame.registers.get(6) === frame.registers.get(9), 'failed lookup does not replace the method destination with a transient missing value');
 });
 
@@ -303,14 +303,14 @@ for (const [op, key] of [
 		nativeHeapReference(cpu).gc.tables.set(table, encodedKey, valueNil());
 		const meta = createReferenceTable(cpu, 0, 1);
 		nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(table)); nativeHeapReference(cpu).gc.tables.setMetatableAddress(table, meta);
-		r.setInteger(3, 91); r.setInteger(4, 57); frame.top = 0;
+		r.setInteger(3, 91); r.setInteger(4, 57);
 		cpu.runUntilDepth(0, 4);
 		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(r.getInteger(3), 91, 'an exhausted lookup has no result to publish');
 		assert.equal(r.getInteger(4), 57, 'the following instruction did not execute');
 		assert.equal(r.getInteger(6), 17, 'the completed prefix remains visible');
-		assert.equal(frame.top, 7);
+
 	}
 });
 

@@ -15,7 +15,7 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { isReservedValueMoveKind, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode, BASE_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { COP0_EPC, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
@@ -114,7 +114,7 @@ test(`${backend}: system entry does not place declared Lua parameters`, () => {
 		functions: [{ firstWord: 0, wordCount: 1, numParams: 3, maxStack: 4 }] }), backend);
 	const frame = cpu.activeThread.currentFrame!;
 	assert.equal(frame.stackCapacity, 4);
-	assert.equal(frame.top, 0);
+
 });
 
 test(`${backend}: MOV, control and bus transfers transport raw register words`, () => {
@@ -150,7 +150,7 @@ test(`${backend}: MOV preserves raw payloads and tags and rejects reserved selec
 		regs.setInteger(2,917);
 		cpu.runUntilDepth(0,1);
 		assert.equal(cpu.instructionBudgetRemaining,-1);
-		if (kind === 1 || kind > ValueMoveKind.SetTopImmediate) {
+		if (isReservedValueMoveKind(kind)) {
 			assert.equal(cpu.readCauseWord(),CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			assert.equal(cpu.readFrameRegister(0,2),v.valueInteger(917));
 		} else {

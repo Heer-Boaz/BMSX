@@ -46,7 +46,7 @@ test('generated register loads follow a rebound nonzero RAM window on both physi
 		window.set(12, direct);
 		window.setInteger(3, index);
 		window.set(index, selected);
-		const state = { remainingCycles: grant, registerTop: 13, effectiveAddress: 0 };
+		const state = { remainingCycles: grant, effectiveAddress: 0 };
 		const exit = block.region.exits[block.region.execute(window, frame.executionImage.constWords, page, frame, block.entry, state)];
 		assert.equal(exit.nextPc, pc);
 		assert.equal(state.remainingCycles, 0);
@@ -92,7 +92,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 		for (const grant of [1, 64]) {
 			r.set(2, value);
 			r.setInteger(8, 73); r.setInteger(20, 74); r.setInteger(21, 75);
-			const state = { remainingCycles: grant, registerTop: 3, memoryAddress: 0 };
+			const state = { remainingCycles: grant, memoryAddress: 0 };
 			block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state);
 			for (const register of grant === 1 ? [8, 20] : [8, 20, 21]) {
 				assert.equal(r.get(register), value, `${source} upvalue tag and payload R${register}`);
@@ -127,19 +127,19 @@ test('output locals become observable only after their definition, including hel
 		memory.writeMappedWord(address, 71);
 		const writes = new Uint32Array(22);
 		observeRegisterStores(r, register => { ++writes[register]; });
-		const state = { remainingCycles: grant, registerTop: 3, memoryAddress: 0 };
+		const state = { remainingCycles: grant, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
 		if (!mapped) {
 			assert.equal(exit.exit, CompiledBlockExit.ReadMemory);
 			assert.equal(r.getTag(0), ValueTag.False); assert.equal(r.getPayload(0), 37);
 			assert.equal(r.getPayload(20), old); assert.equal(writes[20], 0);
-			assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 3);
+			assert.equal(r.get(21), valueFloatBits(0x80000000));
 		} else {
 			assert.equal(r.getInteger(0), 71); assert.equal(r.getPayload(20), source);
 			if (grant === 1) {
-				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 21);
+				assert.equal(r.get(21), valueFloatBits(0x80000000));
 			} else {
-				assert.equal(r.getPayload(21), source); assert.equal(state.registerTop, 22);
+				assert.equal(r.getPayload(21), source);
 			}
 		}
 	}

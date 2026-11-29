@@ -4,6 +4,7 @@ import { ReturnSource, decodeValueCount } from './ir_opcode';
 import { GuestCallRegister as R } from './call_abi';
 import type { Instruction } from './optimizer';
 import { controlInstruction } from './window_instructions';
+import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 
 // The resolver borrows slots above the incoming header. Its width and target
 // come from the same linked BIOS symbol as the resident compiler's emitter.
@@ -81,12 +82,21 @@ export class IndirectCallEmitter {
 		this.op(O.KSMI, R.Destination, destination);
 		this.op(O.ADD, R.Destination, R.Destination, R.OutgoingWork);
 		this.place(requested);
+		if (requested < 0) {
+			// The copy ran in the parent's basis. Hand the open end to the next
+			// instruction in this window's own Limit slot, relative to its basis.
+			this.op(O.SUB, R.Limit, R.Limit, R.OutgoingWork);
+			this.op(O.KSMI, R.Index, R.Limit);
+			this.op(O.ADD, R.Index, R.Index, R.OutgoingWork);
+			this.op(O.MOV, R.Index, R.Limit, M.WriteIndexed);
+		}
 		this.op(O.MOV, R.Index, 0, M.ReadBase);
 		this.op(O.ADD, R.Index, R.Index, R.OutgoingWork);
-		if (requested < 0) this.op(O.MOV, 0, R.Limit, M.SetTop);
 		this.op(O.MOV, 0, R.Index, M.SetBase);
 	}
-	ret(row: Instruction, parameters: number): void {
+	/** The open tuple left by `arguments` or `invoke` with open results. */
+	static readonly openEnd: OpenTupleEnd = { register: R.Limit };
+	ret(row: Instruction, parameters: number, openEnd?: OpenTupleEnd): void {
 		const count = decodeValueCount(row.b, -1);
 		if (row.c === ReturnSource.ExtraArguments) {
 			if (parameters !== 0) {
@@ -109,7 +119,7 @@ export class IndirectCallEmitter {
 			this.op(O.K0, R.Count, 0);
 			this.op(O.K0, R.First, 0);
 		} else {
-			if (count < 0) this.op(O.MOV, R.Count, 0, M.ReadTop);
+			if (count < 0) emitOpenTupleEnd(this.rows, this.origin, R.Count, openEnd);
 			this.op(O.KSMI, R.First, row.a);
 			if (count < 0) this.op(O.SUB, R.Count, R.Count, R.First);
 			else this.op(O.KSMI, R.Count, count);
@@ -118,7 +128,7 @@ export class IndirectCallEmitter {
 		}
 		this.op(O.JREG, R.Link, 0);
 	}
-	invoke(base: number, supplied: number, requested: number, transfer: () => number): number {
+	invoke(base: number, supplied: number, requested: number, transfer: () => number, openEnd?: OpenTupleEnd): number {
 		const first = base + 1, delta = first + Math.max(supplied, 0);
 		if (supplied >= 0) {
 			this.op(O.KSMI, R.OutgoingWork, delta);
@@ -129,7 +139,7 @@ export class IndirectCallEmitter {
 			this.op(O.MOV, delta + R.Closure, base);
 			this.op(O.MOV, 0, delta, M.AddBase);
 		} else {
-			this.op(O.MOV, R.OutgoingWork, 0, M.ReadTop);
+			emitOpenTupleEnd(this.rows, this.origin, R.OutgoingWork, openEnd);
 			this.op(O.KSMI, R.Index, first);
 			this.op(O.SUB, R.Remaining, R.OutgoingWork, R.Index);
 			this.op(O.MOV, R.Destination, 0, M.ReadBase);
@@ -144,8 +154,7 @@ export class IndirectCallEmitter {
 		const transferWidth = transfer();
 		if (supplied >= 0) this.op(O.MOV, 0, -delta, M.AddBase);
 		else this.op(O.MOV, 0, R.ParentBase, M.SetBase);
-		if (requested === 0) this.op(O.MOV, base, 0, M.SetTopImmediate);
-		else if (requested === 1 && supplied >= 0) {
+		if (requested === 1 && supplied >= 0) {
 			this.op(O.K0, R.Word, 0);
 			this.op(O.EQ, 1, delta + R.Count, R.Word);
 			const empty = this.op(O.JMP, 0, 0);
@@ -155,8 +164,7 @@ export class IndirectCallEmitter {
 			empty.target = this.rows.length;
 			this.op(O.KNIL, base, 0);
 			done.target = this.rows.length;
-			this.op(O.MOV, first, 0, M.SetTopImmediate);
-		} else {
+		} else if (requested !== 0) {
 			if (supplied < 0) this.source();
 			else {
 				this.op(O.MOV, R.Remaining, delta + R.Count);
@@ -164,8 +172,6 @@ export class IndirectCallEmitter {
 			}
 			this.op(O.KSMI, R.Destination, base);
 			this.place(requested);
-			if (requested === 1) this.op(O.MOV, first, 0, M.SetTopImmediate);
-			else this.op(O.MOV, 0, R.Limit, M.SetTop);
 		}
 		return delta + Math.max(R.FirstLocal, transferWidth);
 	}

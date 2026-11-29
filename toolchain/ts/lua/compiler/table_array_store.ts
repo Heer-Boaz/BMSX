@@ -167,7 +167,6 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	} else if (rhs === null) emitFrontier(key, index);
 	else emitFrontier(index, key);
 	if (hole) hole.target = instructions.length;
-	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	if (miss.length === 0 && !outside) return 'fallthrough';
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);

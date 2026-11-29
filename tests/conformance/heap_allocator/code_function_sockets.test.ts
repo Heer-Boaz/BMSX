@@ -72,7 +72,7 @@ test('ROM callable Values preserve physical socket through ordinary CALL', t => 
 	store(frames + FrameField.Function, -1);
 	const pcOperand = constants.length;
 	store(frames + FrameField.Pc, -2);
-	store(frames + FrameField.Top, 8);
+
 	store(frames + FrameField.StackCapacity, window);
 	store(values, factory.address);
 	store(values + 4 * 15, factory.address + alternate);

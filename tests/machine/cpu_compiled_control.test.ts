@@ -102,14 +102,14 @@ test('compiled CP0 loads retain raw words as Integers and consume the live regis
 			const state = cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_USER_MODE_CURRENT;
 			cpu.restoreRuntimeState(state);
 			const frame = cpu.rootThread.frameAtDepth(0);
-			frame.registers.setInteger(0, 73); frame.registers.setInteger(8, 73); frame.top = 0;
+			frame.registers.setInteger(0, 73); frame.registers.setInteger(8, 73);
 			frame.pc = image.image.functions[0].codeAddress; cpu.runUntilDepth(0, 18);
 		}
 		assertParity(js, ref);
 		const issuer = js.rootThread.frameAtDepth(0);
 		assert.equal(issuer.registers.get(0), valueInteger(CPU_STATUS_USER_MODE_CURRENT));
 		assert.equal(issuer.registers.get(8), valueInteger(1));
-		assert.equal(issuer.top, 9);
+
 		assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 	}
@@ -157,7 +157,7 @@ test('a compiled Status write returns for pending IRQ arbitration before its suc
 	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu, memory, irqController } of [js, ref]) {
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 0);
-		cpu.runUntilDepth(0, 400); frame.top = 0; frame.registers.setInteger(0, 1); frame.registers.setInteger(6, 73);
+		cpu.runUntilDepth(0, 400); frame.registers.setInteger(0, 1); frame.registers.setInteger(6, 73);
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK); irqController.raise(IRQ_VBLANK);
 		assert.equal(cpu.runUntilDepth(0, 32), RunResult.Halted); assert.equal(cpu.fixedInterruptActive(), true); assert.equal(cpu.isExceptionFrame(0), true);
 	}

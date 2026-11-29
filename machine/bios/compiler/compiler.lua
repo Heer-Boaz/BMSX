@@ -454,13 +454,12 @@ local environment_register<const> = function(state)
 	)
 end
 
-local emit_software_call<const> = function(state, instructions, base, pc, width, results)
+local emit_software_call<const> = function(state, instructions, base, pc, width)
 	local extent<const> = base + width
 	if extent > state.max_stack then state.max_stack = extent end
 	if base ~= 0 then bytecode.emit_add_base(instructions, base) end
 	bytecode.emit_integer(instructions, 0, pc)
 	bytecode.emit_abc(instructions, isa.op_jreg, 0, 0, isa.register_jump_link)
-	bytecode.emit_abc(instructions, isa.op_mov, results, 0, isa.move_set_top_immediate)
 	if base ~= 0 then bytecode.emit_add_base(instructions, -base) end
 end
 
@@ -473,9 +472,9 @@ local emit_capture<const> = function(state, words, register, capture, write)
 	if write then
 		local input<const> = reserve_register(state)
 		bytecode.emit_abc(words, isa.op_mov, input, register, 0)
-		emit_software_call(state, words, call, startup.write_capture_pc, startup.write_capture_width, 0)
+		emit_software_call(state, words, call, startup.write_capture_pc, startup.write_capture_width)
 	else
-		emit_software_call(state, words, call, startup.read_capture_pc, startup.read_capture_width, 1)
+		emit_software_call(state, words, call, startup.read_capture_pc, startup.read_capture_width)
 		bytecode.emit_abc(words, isa.op_mov, register, call, 0)
 	end
 	state.free_register = call
@@ -488,7 +487,7 @@ local emit_index<const> = function(state, words, target, receiver, key, immediat
 	bytecode.emit_abc(words, isa.op_mov, arg, receiver, 0)
 	if immediate then bytecode.emit_integer(words, index, key)
 	else bytecode.emit_abc(words, isa.op_mov, index, key, 0) end
-	emit_software_call(state, words, call, startup.index_table_pc, startup.index_table_width, private_pool and 1 or 2)
+	emit_software_call(state, words, call, startup.index_table_pc, startup.index_table_width)
 	-- The compiler owns the constant pool; it has no index metamethod.
 	if not private_pool then
 		local own<const> = bytecode.emit_signed_abx(words, isa.op_jmpifnot, arg, 0)
@@ -551,7 +550,7 @@ emit_path = function(
 			bytecode.emit_abc(instruction_words, isa.op_mov, name_register,
 				constant_register(state, expression.constant_index), 0)
 			if expression.global_key ~= nil then
-				emit_software_call(state, instruction_words, call_base, startup.read_named_global_pc, startup.read_named_global_width, 1)
+				emit_software_call(state, instruction_words, call_base, startup.read_named_global_pc, startup.read_named_global_width)
 			else
 				calls.invoke(state, instruction_words, call_base, 1, 1)
 			end
@@ -721,7 +720,7 @@ local emit_call_expression<const> = function(
 			local call<const> = reserve_register(state)
 			local first<const> = reserve_register(state)
 			bytecode.emit_integer(instruction_words, first, 0)
-			emit_software_call(state, instruction_words, call, startup.close_scope_pc, startup.close_scope_width, 0)
+			emit_software_call(state, instruction_words, call, startup.close_scope_pc, startup.close_scope_width)
 			state.free_register = temporary_base
 		end
 		bytecode.emit_abc(instruction_words, isa.op_rfe, 0, 0, 0)
@@ -887,7 +886,7 @@ local emit_comparison_expression<const> = function(
 		bytecode.emit_abc(instruction_words, isa.op_mov, right, right_register, 0)
 		bytecode.emit_abc(instruction_words, opcode_by_comparison_operator[expression.operator] == isa.op_le
 			and isa.op_ktrue or isa.op_kfalse, inclusive, 0, 0)
-		emit_software_call(state, instruction_words, base, startup.order_values_pc, startup.order_values_width, 1)
+		emit_software_call(state, instruction_words, base, startup.order_values_pc, startup.order_values_width)
 		if base ~= target then bytecode.emit_abc(instruction_words, isa.op_mov, target, base, 0) end
 		state.free_register = temporary_base
 		return target
@@ -925,7 +924,7 @@ local emit_table_store<const> = function(state, instructions, call, original_key
 	bytecode.emit_integer(instructions, call + 4, original_key == nil and -1 or 0)
 	if proved_absent then bytecode.emit_abc(instructions, isa.op_mov, call + 5, call, 0)
 	else bytecode.emit_abc(instructions, isa.op_knil, call + 5, 0, 0) end
-	emit_software_call(state, instructions, call, startup.assign_table_pc, startup.assign_table_width, original_key == nil and 1 or 2)
+	emit_software_call(state, instructions, call, startup.assign_table_pc, startup.assign_table_width)
 	if original_key ~= nil then
 		-- The firmware returns only the method and its resolved receiver. The
 		-- method still receives the originally evaluated key and value.
@@ -966,7 +965,7 @@ local emit_binary_expression<const> = function(
 		local call<const> = reserve_register(state)
 		local count<const> = reserve_register(state)
 		bytecode.emit_integer(instruction_words, count, call - first)
-		emit_software_call(state, instruction_words, call, startup.concat_values_pc, startup.concat_values_width, 1)
+		emit_software_call(state, instruction_words, call, startup.concat_values_pc, startup.concat_values_width)
 		bytecode.emit_abc(instruction_words, isa.op_mov, target, call, 0)
 		state.free_register = temporary_base
 		return target
@@ -1036,7 +1035,7 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 	local hash_hint<const> = reserve_register(state)
 	bytecode.emit_integer(instruction_words, array_hint, expression.array_size)
 	bytecode.emit_integer(instruction_words, hash_hint, expression.hash_size)
-	emit_software_call(state, instruction_words, table_register, startup.construct_table_pc, startup.construct_table_width, 1)
+	emit_software_call(state, instruction_words, table_register, startup.construct_table_pc, startup.construct_table_width)
 
 	local fields<const> = expression.fields
 	local call<const> = table_register + 1
@@ -1149,10 +1148,7 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true)
 		end
 		emit_table_store(state, instruction_words, call, nil, nil)
-		if hit ~= nil then
-			bytecode.patch_branch(instruction_words, hit, #instruction_words - hit)
-			bytecode.emit_abc(instruction_words, isa.op_mov, call + 1, 0, isa.move_set_top_immediate)
-		end
+		if hit ~= nil then bytecode.patch_branch(instruction_words, hit, #instruction_words - hit) end
 	end
 	if table_register ~= target then
 		bytecode.emit_abc(instruction_words, isa.op_mov, target, table_register, 0)
@@ -1202,7 +1198,7 @@ emit_value = function(
 		local parent<const> = reserve_register(state)
 		bytecode.emit_abc(instruction_words, isa.op_mov, basis, 0, isa.move_read_base)
 		bytecode.emit_abc(instruction_words, isa.op_mov, parent, isa.call_closure, 0)
-		emit_software_call(state, instruction_words, result, startup.bind_function_pc, startup.bind_function_width, 1)
+		emit_software_call(state, instruction_words, result, startup.bind_function_pc, startup.bind_function_width)
 		if result ~= target then
 			bytecode.emit_abc(instruction_words, isa.op_mov, target, result, 0)
 		end
@@ -1235,7 +1231,7 @@ emit_value = function(
 			local arg<const> = reserve_register(state)
 			local other<const> = reserve_register(state)
 			bytecode.emit_abc(instruction_words, isa.op_mov, arg, operand, 0)
-			emit_software_call(state, instruction_words, call, startup.measure_length_pc, startup.measure_length_width, 2)
+			emit_software_call(state, instruction_words, call, startup.measure_length_pc, startup.measure_length_width)
 			local plain<const> = bytecode.emit_signed_abx(instruction_words, isa.op_jmpifnot, arg, 0)
 			bytecode.emit_abc(instruction_words, isa.op_mov, arg, operand, 0)
 			bytecode.emit_abc(instruction_words, isa.op_mov, other, operand, 0)
@@ -1339,7 +1335,7 @@ local emit_assignment<const> = function(
 				bytecode.emit_abc(instruction_words, isa.op_mov, value_target, value_register, 0)
 			end
 			if target.global_key ~= nil then
-				emit_software_call(state, instruction_words, call_base, startup.write_named_global_pc, startup.write_named_global_width, 0)
+				emit_software_call(state, instruction_words, call_base, startup.write_named_global_pc, startup.write_named_global_width)
 			else
 				calls.invoke(state, instruction_words, call_base, 2, 0)
 			end
@@ -1434,7 +1430,6 @@ local emit_assignment<const> = function(
 	emit_table_store(state, instruction_words, call, key, value, proved_absent)
 	if array_hit ~= nil then bytecode.patch_branch(instruction_words, array_hit, #instruction_words - array_hit) end
 	if field_hit ~= nil then bytecode.patch_branch(instruction_words, field_hit, #instruction_words - field_hit) end
-	bytecode.emit_abc(instruction_words, isa.op_mov, temporary_base, 0, isa.move_set_top_immediate)
 	state.free_register = temporary_base
 end
 
@@ -2073,18 +2068,20 @@ local compile_function<const> = function(state)
 			bytecode.patch_branch(instruction_words, branch, #instruction_words - branch)
 		end
 		-- The open result tuple can extend beyond the static temporaries. Borrow
-		-- the suffix above Top, keeping the link and tuple live across close_scope.
+		-- the slots past its end, which the published header describes, keeping
+		-- the link and tuple live across close_scope.
 		local top<const>, base<const>, one<const> = isa.call_work, isa.call_source, isa.call_one
-		bytecode.emit_abc(instruction_words, isa.op_mov, top, 0, isa.move_read_top)
+		bytecode.emit_abc(instruction_words, isa.op_mov, base, 0, isa.move_read_base)
+		bytecode.emit_abc(instruction_words, isa.op_add, top, isa.call_first, isa.call_count)
+		bytecode.emit_abc(instruction_words, isa.op_sub, top, top, base)
 		bytecode.emit_integer(instruction_words, one, first_temporary_register)
 		bytecode.emit_abc(instruction_words, isa.op_lt, 1, top, one)
 		bytecode.emit_abc(instruction_words, isa.op_mov, top, one, 0)
-		bytecode.emit_abc(instruction_words, isa.op_mov, base, 0, isa.move_read_base)
 		bytecode.emit_abc(instruction_words, isa.op_mov, top, base, isa.move_write_indexed)
 		bytecode.emit_abc(instruction_words, isa.op_add, top, top, base)
 		bytecode.emit_abc(instruction_words, isa.op_mov, 0, top, isa.move_set_base)
 		bytecode.emit_abc(instruction_words, isa.op_mov, 2, 0, 0)
-		emit_software_call(state, instruction_words, 1, startup.close_scope_pc, startup.close_scope_width, 0)
+		emit_software_call(state, instruction_words, 1, startup.close_scope_pc, startup.close_scope_width)
 		bytecode.emit_abc(instruction_words, isa.op_mov, 0, 0, isa.move_set_base)
 		bytecode.emit_abc(instruction_words, isa.op_jreg, isa.call_link, 0, 0)
 		state.max_stack = state.max_stack + 1 + startup.close_scope_width

@@ -71,11 +71,10 @@ In conditions, only nil and false are false; the number 0 is true.
 | `R(i)` or `R[i]` | Register i of the current function |
 | `K(i)` or `K[i]` | Constant i of the program |
 | `RK(x)` | `R(x)` if x ≥ 0, otherwise `K(−1 − x)`; thus `RK(−1)` is `K(0)` |
-| `top` | One past the last register in use; a range from A holds max(top − A, 0) values |
 | `index(base, key)` | Table lookup or assignment |
 
-Writing a register sets `top` to at least one past that register, unless the
-instruction says otherwise.
+The CPU does not count the registers in use. A range of registers is always
+given by its first register and an explicit count.
 
 ### Example: loading bytes {#sec-cpu-from-stored-bytes-to-a-frame-value}
 
@@ -230,8 +229,7 @@ instruction raises `INVALID_ARGUMENT` (10) before it reads or writes anything.
 A skipped instruction raises no fault.
 
 A function has as many registers as the largest of 1, its declared number of
-registers and its parameter count. Missing parameters are nil. Registers at or
-above `top` are not kept across calls. Accessing a register outside the
+registers and its parameter count. Missing parameters are nil. Accessing a register outside the
 function's registers, or a captured variable that the closure does not have,
 raises `INVALID_ARGUMENT` (10).
 
@@ -333,15 +331,28 @@ of R[B]; its tag does not affect the lookup.
 
 ### MOV {#sec-cpu-numeric-word-moves}
 
-| C | Source | Result |
-|---|---|---|
-| 0 | Any value | Copy |
-| 1 | Float | Integer with the same 32 bits |
-| 2 | Integer | Float with the same 32 bits |
+The registers of a function are a window into its thread's register backing.
+R0 is the slot at the window's **basis**; the window extends to the end of the
+activation's backing. C selects what MOV transfers:
 
-Kinds 1 and 2 keep every bit, NaN payloads and the sign of zero included. A
-source of the wrong kind raises `INVALID_ARGUMENT` (10). Other values of C raise
-Reserved Instruction.
+| C | Function |
+|---:|---|
+| 0 | `R[A] = R[B]`, kind and bits unchanged |
+| 2 | `R[A]` = Float with the 32 bits of R[B] |
+| 3 | `R[A]` = Integer kind number of R[B] (nil 0, false 1, true 2, Integer 3, Float 4, String 5, Table 6, Closure 7, Thread 9, ROM function without captures 12) |
+| 5 | `R[A] = R[R[B]]`; R[B] is an unsigned slot index |
+| 6 | `R[R[A]] = R[B]`; R[A] is an unsigned slot index |
+| 8 | `R[A]` = Integer with the 32 bits of R[B] |
+| 9 | `R[A]` = basis, as an Integer slot number |
+| 10 | basis = R[B] |
+| 11 | basis = basis + B, with B a signed field |
+
+Kinds 2 and 8 keep every bit, NaN payloads and the sign of zero included.
+After kind 10 or 11, R0 names the slot at the new basis; a call places its
+callee's window this way, and the return restores the caller's basis. An index
+past the window or a basis past the end of the backing raises Reserved
+Instruction before anything is written. Other values of C also raise Reserved
+Instruction.
 
 ### Arithmetic {#sec-cpu-arithmetic}
 
@@ -573,8 +584,8 @@ a nested call. Jump to the saved address to return.
 
 The caller and callee agree where arguments and results reside. For a
 variable-length sequence, pass the length along with its first slot so that
-a trailing nil is distinguishable from an absent value. Copying values,
-padding with nil and adjusting the register top are software operations.
+a trailing nil is distinguishable from an absent value. Copying values and
+padding with nil are software operations.
 
 ### Closures {#sec-cpu-closures-and-captured-variables}
 
@@ -953,7 +964,7 @@ words for System entry without arguments are:
 | `14H` | Entry PC |
 | `18H`, `1CH` | Not written on entry |
 | `20H`, `24H` | Not written on entry |
-| `28H` | Top: 0 |
+| `28H` | Not written on entry |
 | `2CH` | Not written on entry |
 | `30H`, `34H` | Register base: 0; register capacity: window size |
 

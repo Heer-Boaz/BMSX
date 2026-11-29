@@ -194,7 +194,7 @@ export function deriveBlua32FixedStack(
 				continue;
 			}
 			let reads = OPCODE_SCALAR_REGISTER_READS[op];
-			if (op === OpCode.MOV && (c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase || c === ValueMoveKind.SetTopImmediate))
+			if (op === OpCode.MOV && c === ValueMoveKind.ReadBase)
 				reads = 0;
 			else if (op === OpCode.MOV && c === ValueMoveKind.WriteIndexed)
 				reads = REGISTER_OPERAND_A | REGISTER_OPERAND_B;
@@ -254,18 +254,6 @@ export function deriveBlua32FixedStack(
 					}
 					break;
 				case OpCode.MOV: {
-					if (c === ValueMoveKind.SetTop) {
-						// An interrupt may collect and clear the suffix immediately.
-						const tops = branches === null ? undefined : rawWords(basis + b);
-						if (tops === undefined) firstClobbered = Math.min(firstClobbered, basis);
-						else for (const top of tops) firstClobbered = Math.min(firstClobbered, basis + top);
-						break;
-					}
-					if (c === ValueMoveKind.SetTopImmediate) {
-						if (a > width) reject('frontier exceeds the owning register window');
-						firstClobbered = Math.min(firstClobbered, basis + a);
-						break;
-					}
 					if (c === ValueMoveKind.WriteIndexed) {
 						const targets = rawWords(basis + a);
 						if (targets === undefined) {
@@ -291,7 +279,7 @@ export function deriveBlua32FixedStack(
 							else branches.set(basis + a, source);
 						}
 					} else if (c === ValueMoveKind.Tag || c === ValueMoveKind.Payload || c === ValueMoveKind.FloatFromBits
-						|| c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase || c === ValueMoveKind.ReadIndexed) {
+						|| c === ValueMoveKind.ReadBase || c === ValueMoveKind.ReadIndexed) {
 						branches?.delete(basis + a);
 					} else reject(`invalid register move format ${c}`);
 					break;

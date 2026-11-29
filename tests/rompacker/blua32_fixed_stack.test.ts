@@ -89,8 +89,6 @@ test('fixed TEXT uses high link slots without changing the basis or clobbering t
 	assert.deepEqual(deriveBlua32FixedStack(image, [0]), { valueSlots: 5, frames: 1 });
 	writeInstruction(image.textBytes, 4, OpCode.K1, 1, 0, 0);
 	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
-	writeInstruction(image.textBytes, 4, OpCode.MOV, 1, 0, ValueMoveKind.SetTopImmediate);
-	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
 });
 
 test('a finite linked register jump uses the same extent for each TEXT target', () => {
@@ -153,10 +151,12 @@ test('fixed stack admits only ordinary bus formats', () => {
 
 test('fixed stack admits the ordinary scalar moves', () => {
 	for (const kind of [ValueMoveKind.Copy, ValueMoveKind.FloatFromBits, ValueMoveKind.Tag,
-		ValueMoveKind.ReadIndexed, ValueMoveKind.WriteIndexed, ValueMoveKind.SetTop, ValueMoveKind.Payload])
+		ValueMoveKind.ReadIndexed, ValueMoveKind.WriteIndexed, ValueMoveKind.Payload])
 		assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(OpCode.MOV, 0, kind), [0]), { valueSlots: 2, frames: 1 });
-	assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(OpCode.MOV, 63, ValueMoveKind.ReadTop), [0]), { valueSlots: 2, frames: 1 });
-	assert.throws(() => deriveBlua32FixedStack(scalarInstruction(OpCode.MOV, 0, 1), [0]), /invalid register move format/);
+	assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(OpCode.MOV, 63, ValueMoveKind.ReadBase), [0]), { valueSlots: 2, frames: 1 });
+	// Reserved kinds, including the retired register-top moves 4, 7 and 12.
+	for (const kind of [1, 4, 7, 12])
+		assert.throws(() => deriveBlua32FixedStack(scalarInstruction(OpCode.MOV, 0, kind), [0]), /invalid register move format/);
 });
 
 test('indexed transfers preserve proved targets only when their physical lanes are known', () => {
@@ -165,7 +165,7 @@ test('indexed transfers preserve proved targets only when their physical lanes a
 	writeInstruction(text, 1, OpCode.KSMI, 1, 0, 2);
 	writeInstruction(text, 2, OpCode.MOV, 1, 0, ValueMoveKind.WriteIndexed);
 	writeInstruction(text, 3, OpCode.MOV, 3, 1, ValueMoveKind.ReadIndexed);
-	writeInstruction(text, 4, OpCode.MOV, 63, 1, ValueMoveKind.SetTop);
+	writeInstruction(text, 4, OpCode.KNIL, 2, 0, 0);
 	writeInstruction(text, 5, OpCode.JREG, 3, 0, RegisterJumpMode.Jump);
 	writeInstruction(text, 6, OpCode.JMP, 0, 63, 63, 255);
 	const { image } = linkRawTestSystemBlua32({ text, verifiedControlFlow: true, constants: [integerConstant(0)],
@@ -173,23 +173,9 @@ test('indexed transfers preserve proved targets only when their physical lanes a
 	writeLE32(image.bytes, image.header.constantTableAddress - image.address + BLUA32_CONSTANT_PAYLOAD_OFFSET,
 		image.functions[0].codeAddress + 6 * INSTRUCTION_BYTES);
 	assert.deepEqual(deriveBlua32FixedStack(image, [0]), { valueSlots: 4, frames: 1 });
-	writeInstruction(image.textBytes, 1, OpCode.MOV, 1, 63, ValueMoveKind.ReadTop);
+	writeInstruction(image.textBytes, 1, OpCode.MOV, 1, 63, ValueMoveKind.ReadBase);
 	writeInstruction(image.textBytes, 5, OpCode.JREG, 0, 0, RegisterJumpMode.Jump);
 	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
-});
-
-test('fixed stack admits a WIDE immediate frontier at exactly the full window width', () => {
-	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.WIDE, 1, 0, 0);
-	// B decodes as 511, outside the window; this mode does not read it.
-	writeInstruction(text, 1, OpCode.MOV, 0, 63, ValueMoveKind.SetTopImmediate, 7 << 3);
-	writeInstruction(text, 2, OpCode.JMP, 0, 63, 63, 255);
-	const { image } = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
-		functions: [{ firstWord: 0, wordCount: 3, maxStack: 256 }] });
-	assert.deepEqual(deriveBlua32FixedStack(image, [0]), { valueSlots: 256, frames: 1 });
-
-	writeInstruction(image.textBytes, 1, OpCode.MOV, 1, 63, ValueMoveKind.SetTopImmediate, 7 << 3);
-	assert.throws(() => deriveBlua32FixedStack(image, [0]), /frontier exceeds the owning register window/);
 });
 
 test('inspecting a register tag destroys its jump-target proof', () => {

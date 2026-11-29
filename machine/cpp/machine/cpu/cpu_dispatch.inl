@@ -13,28 +13,16 @@ DISPATCH_LABEL(MOV) {
 	else if (kind == ValueMoveKind::Payload) { SET_REGISTER_FAST(a, valueFromTag(ValueTag::Integer, FRAME.registers.payload(b))); }
 	else if (kind == ValueMoveKind::FloatFromBits) { SET_REGISTER_FAST(a, valueFloatBits(FRAME.registers.payload(b))); } else {
 		const auto& registers = FRAME.registers;
-		if (kind == ValueMoveKind::ReadTop && registers.containsRange(a, 1)) {
-			const int before = Instrumented ? FRAME.registerTop() : registerTop;
-			SET_REGISTER_FAST(a, valueInteger(std::max(before, 0)));
-			DISPATCH_NEXT();
-		}
 		if (kind == ValueMoveKind::ReadBase && registers.containsRange(a, 1)) {
 			SET_REGISTER_FAST(a, valueInteger(FRAME.registerBase()));
 			DISPATCH_NEXT();
 		}
 		if ((kind == ValueMoveKind::SetBase && registers.containsRange(b, 1)) || kind == ValueMoveKind::AddBase) {
-			const int oldBase = FRAME.registerBase();
 			const u32 base = kind == ValueMoveKind::SetBase ? registers.payload(b)
-				: static_cast<u32>(oldBase + b);
+				: static_cast<u32>(FRAME.registerBase() + b);
 			const int width = FRAME.readWindow(FrameField::StackCapacity);
 			if (base <= static_cast<u32>(width)) {
-				const int selected = static_cast<int>(base);
-				FRAME.setRegisterBase(selected, width);
-				if constexpr (!Instrumented) {
-					// Both frontiers still denote the same physical slot.
-					registerTop += oldBase - selected;
-					publishedTop += oldBase - selected;
-				}
+				FRAME.setRegisterBase(static_cast<int>(base), width);
 				DISPATCH_NEXT();
 			}
 		}
@@ -49,14 +37,6 @@ DISPATCH_LABEL(MOV) {
 			const u32 destination = registers.payload(a);
 			if (destination < registers.size()) {
 				SET_REGISTER_FAST(destination, registers.get(b));
-				DISPATCH_NEXT();
-			}
-		}
-		if (kind == ValueMoveKind::SetTopImmediate || (kind == ValueMoveKind::SetTop && registers.containsRange(b, 1))) {
-			const u32 top = kind == ValueMoveKind::SetTopImmediate ? static_cast<u32>(a) : registers.payload(b);
-			if (top <= registers.size()) {
-				if constexpr (Instrumented) FRAME.setTop(static_cast<int>(top));
-				else registerTop = static_cast<int>(top);
 				DISPATCH_NEXT();
 			}
 		}
@@ -80,7 +60,6 @@ DISPATCH_LABEL(LOADNIL) {
 	if (b != 0) {
 		FRAME.registers.clear(a, b);
 		instructionBudgetRemaining -= b;
-		EXTEND_TOP(a + b);
 	}
 	DISPATCH_NEXT();
 }

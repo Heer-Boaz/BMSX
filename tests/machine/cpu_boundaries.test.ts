@@ -58,14 +58,14 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 		assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Pc), entry + 4 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, entry + 3 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(2), 42);
-		assert.ok(frame.top >= 3);
+
 		return 73;
 	});
 	frame.registers.setInteger(3, IO_IRQ_MASK);
 	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 	cpu.clearHaltUntilIrq();
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-	frame.top = 0;
+
 	const pcs: number[] = [], tops: number[] = [];
 	const write = memory.writeRamRecordWord.bind(memory);
 	memory.writeRamRecordWord = (address, word) => {
@@ -152,7 +152,7 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 		assert.equal(runCpuParity(js, scalar, grant), RunResult.Yielded);
 		assert.equal(frame.registers.get(0), valueInteger(byte ? nextPc & 0xff : 7));
 		assert.equal(frame.pc, nextPc);
-		assert.equal(frame.top, 1);
+
 	}
 	assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
 });
@@ -256,7 +256,7 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			const callee = cpu.rootThread.frameAtDepth(1);
 			const samples: Value[] = [valueFloat(-0), valueNil(), valueBool(false), valueString(nativeHeapReference(cpu).stringPool.intern('result')), valueTable(table)];
 			for (let i = 0; i < produced; ++i) callee.registers.set(5 + i, samples[i % 5]);
-			callee.top = 5 + produced;
+
 			assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
 			assert.equal(cpu.getFrameDepth(), 1);
 			const targetCount = requested === 0 ? produced : requested;

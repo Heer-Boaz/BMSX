@@ -156,7 +156,7 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	const cycles = BASE_CYCLES[OpCode.K1] + 3 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	const probe = new ValueSlots(frame.stackCapacity);
 	probe.setInteger(0, 0);
-	const run = { remainingCycles: cycles, registerTop: frame.top, memoryAddress: 0 };
+	const run = { remainingCycles: cycles, memoryAddress: 0 };
 	const exit = head.region.exits[head.region.execute(probe, frame.executionImage.constWords, first, frame, head.entry, run)];
 	assert.equal(exit.exit, CompiledBlockExit.Continue);
 	assert.equal(exit.nextPc, pc, 'one generated entry executes the complete loop without a CPU/page handoff');
@@ -220,7 +220,7 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const probe = new ValueSlots(frame.stackCapacity);
 		probe.setInteger(1, 4 - (displaced ? 1020 : 0));
 		probe.setInteger(2, 1);
-		const run = { remainingCycles: block.admissionCycles + 1, registerTop: frame.top, memoryAddress: 0 };
+		const run = { remainingCycles: block.admissionCycles + 1, memoryAddress: 0 };
 		const exit = block.region.execute(probe, frame.executionImage.constWords, page, frame, block.entry, run);
 		assert.equal(block.region.exits[exit].nextPc, image.image.functions[0].codeAddress,
 			'a backed system-ROM load and dependent arithmetic do not return through the bus owner');
@@ -280,7 +280,7 @@ test('ROM replacement, data selection, reset and restore keep a generated RAM en
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		assert.equal(cpu.readEpcWord(), DYNAMIC_RAM_BASE);
 		assert.equal(frame.registers.get(0), valueInteger(55));
-		assert.equal(frame.top, top);
+
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), CART_ROM_BASE);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_WORD);
@@ -316,11 +316,11 @@ test('F64 on physical storage reports the first unbacked word without committing
 			cpu.runUntilDepth(0, 1000);
 			if (index === 0) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]);
 			memory.writeMappedWord(IO_CART_SELECT, slot);
-			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address); frame.top = 0;
+			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			runGuestToHalt(cpu, 20);
 			assert.equal(frame.registers.get(0), valueInteger(73));
-			assert.equal(frame.top, 0);
+
 			assert.equal(cpu.readEpcWord(), pc);
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			assert.equal(memory.readBusFaultSequence(), 1);
@@ -611,7 +611,7 @@ for (const ramRecord of [false, true]) {
 				memory.writeBytes(code, systemText.subarray(6 * INSTRUCTION_BYTES));
 				registers.setClosure(5, seedTestMappedStaticClosure(cpu, record));
 			}
-			frame.top = ramRecord ? 6 : 5;
+
 			memory.writeMappedWord(IO_CART_SELECT, 1);
 			assert.equal(memory.readMappedU32LE(pair.cartSymbols.functionAddresses[1]), other.cartImage.functions[2].codeAddress,
 				'ordinary data reads see the different record fitted to socket 1');

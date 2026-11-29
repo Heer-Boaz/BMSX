@@ -50,7 +50,7 @@ struct Machine {
 		frame.registers.set(1, valueClosure(test::seedTestCapturedClosure(cpu, rom.functionAddresses[1], cells)));
 		test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase(), 0u);
 		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
-		frame.setTop(2);
+
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "fixture reaches HALT");
 	}
 };
@@ -101,7 +101,7 @@ void liveReferencesAndReuse() {
 	require(bmsx::test::GcHeap(cpu).closureRecordAddress(cell) == 0u, "a cell address cannot resolve to a closure");
 	checkReferences(cpu);
 	auto roots = bmsx::test::allocateTableReference(cpu, 512);
-	frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	frame.registers.set(0,valueTable(roots.address()));
 	ValueStorage slots(400);
 	for (size_t i = 0; i < slots.capacity(); ++i) {
 		auto table = bmsx::test::allocateTableReference(cpu); roots.setInteger(static_cast<int>(i + 1), valueTable(table.address()));
@@ -116,13 +116,13 @@ void liveReferencesAndReuse() {
 	auto replacement = bmsx::test::allocateTableReference(cpu);
 	require(replacement.address() == freeId, "a freed guest record address becomes available again");
 	require(bmsx::test::GcHeap(cpu).tableRecordAddress(freeId) == replacement.address(), "the recycled address names the new RAM record");
-	frame.registers.set(2,valueTable(replacement.address())); frame.writeControl(bmsx::FrameField::Top, 3);
+	frame.registers.set(2,valueTable(replacement.address()));
 }
 
 void restoreRebindsWithoutRetainingDiscardedFutures() {
 	Machine machine; auto& cpu = machine.cpu;
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = bmsx::test::allocateTableReference(cpu, 4); frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	auto roots = bmsx::test::allocateTableReference(cpu, 4); frame.registers.set(0,valueTable(roots.address()));
 	for (int i = 1; i <= 4; ++i) roots.setInteger(i, valueTable(bmsx::test::allocateTableReference(cpu).address()));
 	// Leave holes before saving, then consume them on a discarded timeline.
 	bmsx::test::allocateTableReference(cpu);
@@ -157,7 +157,7 @@ void restoreRebindsWithoutRetainingDiscardedFutures() {
 
 void incrementalRestore() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = bmsx::test::allocateTableReference(cpu, 1024); frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	auto roots = bmsx::test::allocateTableReference(cpu, 1024); frame.registers.set(0,valueTable(roots.address()));
 	for (int i = 1; i <= 1000; ++i) {
 		roots.setInteger(i, valueTable(bmsx::test::allocateTableReference(cpu, 1, 1).address()));
 		auto dead = bmsx::test::allocateTableReference(cpu, 1); dead.setInteger(1, valueTable(bmsx::test::allocateTableReference(cpu).address()));
@@ -179,7 +179,7 @@ void incrementalRestore() {
 void builtinIdentitiesStayOutsideTheGcHeap() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	auto functions = bmsx::test::allocateTableReference(cpu, BUILTIN_FUNCTION_COUNT);
-	frame.registers.set(0,valueTable(functions.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	frame.registers.set(0,valueTable(functions.address()));
 	const auto before = test::allocatedObjectRecords(cpu);
 	for (size_t i = 0; i < BUILTIN_FUNCTION_COUNT; ++i)
 		functions.setInteger(static_cast<int>(i + 1), cpu.createBuiltinFunction(static_cast<BuiltinFunctionId>(i)));

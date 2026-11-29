@@ -200,12 +200,12 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 24);
 		r.setInteger(4, 29);
-		const inline = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
+		const inline = { remainingCycles: 24, memoryAddress: 0 };
 		const updated = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, inline)];
 		assert.equal(updated.exit, CompiledBlockExit.Continue);
 		assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(existing, key), constant ? valueBool(false) : valueInteger(29));
 		const empty = createReferenceTable(cpu, 0, 8); r.setTable(0, empty); r.set(3, values[3]); r.set(4, values[3]); r.setNil(9);
-		const state = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
+		const state = { remainingCycles: 24, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
 		assert.equal(exit.exit, generic ? CompiledBlockExit.WriteIndex : CompiledBlockExit.WriteField);
 		assert.equal(nativeHeapReference(cpu).gc.tables.hashSize(empty), 8); assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(empty, key), valueNil());
@@ -240,7 +240,7 @@ for (const generic of [false, true]) test(`a storage-window vector receives a mo
 		const retained = createReferenceTable(cpu, 1024, 1); nativeHeapReference(cpu).gc.tables.setStringKey(retained, nativeHeapReference(cpu).stringPool.intern('payload'), valueString(nativeHeapReference(cpu).stringPool.intern('retained')));
 		const key = nativeHeapReference(cpu).stringPool.find('field')!, receiver = createReferenceTable(cpu, 0, 1);
 		nativeHeapReference(cpu).gc.tables.setStringKey(receiver, key, valueInteger(71));
-		r.setTable(0, receiver); r.setTable(9, retained); frame.top = 0;
+		r.setTable(0, receiver); r.setTable(9, retained);
 
 	}
 	runCpuParity(js, ref, 516);

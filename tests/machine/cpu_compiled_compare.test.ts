@@ -262,11 +262,11 @@ test('resolved comparison skips retire when their fetched WIDE width changes', (
 		writeInstruction(replacement, 0, wide ? OpCode.WIDE : OpCode.K0, 0, 0, 0);
 		for (const { cpu, memory } of machines) {
 			memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, replacement);
-			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(2, 73);
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(2, 73);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.EQ]);
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE + (wide ? 4 : 3) * INSTRUCTION_BYTES);
-			assert.equal(frame.registers.getInteger(2), 73); assert.equal(frame.top, 4);
+			assert.equal(frame.registers.getInteger(2), 73);
 		}
 		assert.equal(page.compiledBlocks!.entries[0], null, 'the resolved edge must not retain its old width');
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());

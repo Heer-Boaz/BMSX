@@ -85,7 +85,7 @@ struct Machine {
 		frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringByte));
 		frame.registers.set(1, invalid ? valueInteger(17) : valueString(bmsx::test::StringPoolReference(cpu).intern("Az")));
 		frame.registers.set(2, valueInteger(2));
-		frame.writeControl(bmsx::FrameField::Top, 3);
+
 	}
 	void closure() {
 		const auto closure = test::seedTestCapturedClosure(cpu, rom.functionAddresses[2], {});
@@ -169,7 +169,7 @@ void builtinPaths() {
 		auto& frame = *machine->cpu.rootThread()->currentFrame;
 		frame.registers.set(0, machine->cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineRunning));
 		frame.registers.set(1, valueInteger(17));
-		frame.writeControl(bmsx::FrameField::Top, 2);
+
 	}
 	parity(generated, scalar, 100);
 	require(generated.cpu.rootThread()->currentFrame->registers.get(0) == valueThread(generated.cpu.rootThread()->address),

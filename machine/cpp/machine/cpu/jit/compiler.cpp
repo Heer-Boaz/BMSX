@@ -23,7 +23,7 @@ namespace {
 NativeBlockExitSite materializeExit(const NativeIrExit& exit) {
 	NativeBlockExitSite site{
 		.exit = exit.exit, .operands = exit.operands,
-		.cycles = exit.cycles, .registerTop = exit.registerTop,
+		.cycles = exit.cycles,
 		.nextPc = exit.nextPc, .currentPc = exit.currentPc, .lastPc = exit.lastPc,
 		.link = {},
 	};

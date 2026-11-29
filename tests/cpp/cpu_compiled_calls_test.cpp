@@ -65,7 +65,7 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const CallFrame* firstFrame = first.firstFrame; const CallFrame* secondFrame = second.firstFrame;
 	for (size_t index = 0; index < first.frameDepth(); ++index, firstFrame = firstFrame->next, secondFrame = secondFrame->next) {
 		const auto& a = *firstFrame; const auto& b = *secondFrame;
-		require(a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && a.readControl(FrameField::Function) == b.readControl(FrameField::Function) && a.stackCapacity() == b.stackCapacity()
+		require(a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc) &&a.readControl(FrameField::Function) == b.readControl(FrameField::Function) && a.stackCapacity() == b.stackCapacity()
 			&& a.stackBase() == b.stackBase() && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::VarargBase)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::VarargBase)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ArgumentCount)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ArgumentCount))
 			&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnBase)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnBase)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnCount)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnCount)) && a.readControl(FrameField::CallSite) == b.readControl(FrameField::CallSite),
 			"both executions retain the same caller, callee and result ranges after stack growth");
@@ -405,7 +405,7 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 		valueFloatBits(0xffa12345), valueBool(true), valueFloatBits(0x80000000)};
 	for (int index = 0; index < args; ++index) caller->registers.set(base + 1 + index, payloads[index]);
 
-	caller->writeControl(bmsx::FrameField::Top, open ? base + 1 + args : caller->stackCapacity());
+
 	if (ramRecord) {
 		// The cross-page record can change after closure creation without
 		// changing the reserved frame or native call target.
@@ -462,13 +462,11 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	const Value first = params > 0 ? (args > 0 ? payloads[0] : valueNil()) : valueInteger(63);
 	require(NativeGlobalBankReference::getGlobalByKey(machine.cpu, marker) == first && thread->currentFrame == spare && thread->frameDepth() == 2,
 		"warm CALL tail-jumps through the raw native entry without the C++ CALL handler");
-	require(caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 4 * INSTRUCTION_BYTES && static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == callerTop
-		&& spare->readControl(FrameField::CallSite) == machine.rom.textAddress + 3 * INSTRUCTION_BYTES
+	require(caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 4 * INSTRUCTION_BYTES &&spare->readControl(FrameField::CallSite) == machine.rom.textAddress + 3 * INSTRUCTION_BYTES
 		&& static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::ReturnBase)) == base && static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::ReturnCount)) == 2 && !spare->hasControlFlag(FRAME_COMPLETION),
 		"native CALL publishes exact caller continuation and callee result obligations");
 	require(static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::VarargBase)) == base + 1 + params && spare->varargCount() == count && spare->readControl(FrameField::ArgumentCount) == static_cast<u32>(args)
-		&& spare->stackBase() == calleeBase && static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::Top)) == params
-		&& spare->stackCapacity() == capacity,
+		&& spare->stackBase() == calleeBase &&spare->stackCapacity() == capacity,
 		"bound record fields govern shared argument and working windows, including formal parameters beyond maxStack");
 	for (int index = 0; index < params; ++index) require(spare->registers.get(index) == (index < args ? payloads[index] : valueNil()),
 		"fixed arguments retain raw Value bits and missing arguments are nil");
@@ -601,7 +599,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 			frame.registers.set(slot, valueClosure(closure));
 		}
 		frame.registers.set(3, valueClosure(alternate));
-		frame.setTop(4);
+
 	}
 	generated.cpu.prepareSystemNativeCode();
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "arrive at the initial CALL probe boundary");
@@ -782,17 +780,15 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 			require(leafFrame.readControl(FrameField::Function) == machine.rom.functionAddresses[2]
 				&& leafFrame.readControl(FrameField::CallSite) == text + middle * INSTRUCTION_BYTES
 				&& leafFrame.readControl(FrameField::Pc) == text + leafPcWord * INSTRUCTION_BYTES
-				&& leafFrame.stackBase() == 2 && leafFrame.readWindow(FrameField::Top) == 2
-				&& leafFrame.registers.get(0) == valueInteger(73)
+				&& leafFrame.stackBase() == 2 &&leafFrame.registers.get(0) == valueInteger(73)
 				&& leafFrame.registers.get(1) == valueInteger(IO_GX_GPU_GP0),
 				"the bus observes the leaf's real continuation and live register window");
 			require(body.readControl(FrameField::Function) == machine.rom.functionAddresses[1]
 				&& body.readControl(FrameField::CallSite) == text + parentCall * INSTRUCTION_BYTES
 				&& body.readControl(FrameField::Pc) == text + (middle + 1u) * INSTRUCTION_BYTES
-				&& body.stackBase() == 1 && body.readWindow(FrameField::Top) == 2
-				&& body.readWindow(FrameField::ReturnBase) == 0 && body.readWindow(FrameField::ReturnCount) == (openOuter ? 0 : 2)
+				&& body.stackBase() == 1 &&body.readWindow(FrameField::ReturnBase) == 0 && body.readWindow(FrameField::ReturnCount) == (openOuter ? 0 : 2)
 				&& parent.readControl(FrameField::Pc) == text + (parentCall + 1u) * INSTRUCTION_BYTES
-				&& parent.readWindow(FrameField::Top) == 3,
+,
 				"the two parked callers retain their own continuation, top and result placement");
 		}
 	};
@@ -819,7 +815,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 			registers.set(0, registers.get(8));
 			registers.set(1, registers.get(9));
 			registers.set(2, valueInteger(target));
-			frame.setTop(3);
+
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[3],
 				machine->rom.textAddress + parentCall * INSTRUCTION_BYTES);
 		}
@@ -910,7 +906,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 		}
 		require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
-			&& generated.cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 1,
+,
 			"the blocked store and both returns continue after restoring the saved RAM frames");
 		for (const auto& device : devices) require(device.committed == 1, "the resumed write commits once");
 		requireParity(generated, scalar);
@@ -1106,7 +1102,7 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 	const std::array<Value, 6> payloads{valueNil(), valueBool(false), valueFloatBits(0x80000000),
 		valueString(bmsx::test::StringPoolReference(machine.cpu).intern("native-return-payload")), caller->registers.get(4), valueFloatBits(0xffa12345)};
 	for (int index = 0; index < produced; ++index) callee->registers.set(1 + index, payloads[index]);
-	callee->writeControl(FrameField::Top, 0xab000000u | static_cast<u32>(1 + produced));
+
 	callee->writeControl(FrameField::ReturnBase, 0xc0000000u | static_cast<u32>(base));
 	callee->writeControl(FrameField::ReturnCount, 0xd0000000u | static_cast<u32>(wanted == 0 ? 0 : wanted + 1));
 	if (exceptionFrame) callee->addControlFlags(FRAME_EXCEPTION | FRAME_NMI);
@@ -1190,7 +1186,7 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 			&& callee->registers.tags() == thread->stack.tags() + callee->stackBase() && callee->hasControlFlag(FRAME_COMPLETION)
 		&& !callee->hasControlFlag(FRAME_EXCEPTION) && !callee->hasControlFlag(FRAME_NMI),
 		"a real activation rebinds the retired native node without inheriting exception state");
-	callee->registers.set(1, valueInteger(17)); callee->writeControl(bmsx::FrameField::Top, 2);
+	callee->registers.set(1, valueInteger(17));
 	require(machine.cpu.runUntilDepth(2, returnBase + 1) == RunResult::Halted && thread->currentFrame == caller
 		&& machine.cpu.instructionBudgetRemaining == 0,
 		"the reused node returns once without resuming the redirected continuation");
@@ -1248,7 +1244,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 		const int count = vararg ? std::max(args - params, 0) : 0;
 		const int capacity = std::max({maxStack, params, 1});
 		require(thread->frameDepth() == 2 && callee->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress + 5 * INSTRUCTION_BYTES
-			&& callee->stackCapacity() == capacity && static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::Top)) == params && callee->varargCount() == count && callee->readControl(FrameField::ArgumentCount) == static_cast<u32>(args),
+			&& callee->stackCapacity() == capacity &&callee->varargCount() == count && callee->readControl(FrameField::ArgumentCount) == static_cast<u32>(args),
 			"CALL exposes exact fixed-parameter and reserved-capacity counts at its exhausted grant");
 		const std::array<Value, 5> payloads{valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueBool(true),
 			valueString(bmsx::test::StringPoolReference(machine->cpu).intern("frame-argument")), valueInteger(99)};
@@ -1272,7 +1268,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 			valueString(bmsx::test::StringPoolReference(machine->cpu).intern("frame-argument")), valueInteger(99)};
 		machine->cpu.beginCompletionCall(bmsx::test::asClosure(caller->registers.get(6), bmsx::test::GcHeap(machine->cpu)), ArgumentSpan(payloads.data(), args));
 		auto* callee = thread->currentFrame;
-		require(callee->stackCapacity() == std::max({maxStack, params, 1}) && static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::Top)) == params && callee->hasControlFlag(FRAME_COMPLETION),
+		require(callee->stackCapacity() == std::max({maxStack, params, 1}) &&callee->hasControlFlag(FRAME_COMPLETION),
 			"raw argument calls retain the same frame sizing and completion owner");
 		for (int index = 0; index < params; ++index) require(callee->registers.get(index) == (index < args ? payloads[index] : valueNil()),
 			"raw argument admission preserves supplied bits and initializes only the missing formal tail");
@@ -1304,13 +1300,13 @@ void returnGrowthCollection() {
 		auto* callee = machine.cpu.activeThread()->currentFrame;
 		const Value result = valueString(bmsx::test::StringPoolReference(machine.cpu).intern("retained-only-by-returning-frame"));
 		callee->registers.set(0, result);
-		callee->writeControl(bmsx::FrameField::Top, 1);
+
 		const auto heap = std::pair{bmsx::LuaHeap(machine.cpu).usedBytes(), bmsx::LuaHeap(machine.cpu).collectionTarget()};
 		bmsx::LuaHeap(machine.cpu).setCollectionTarget(heap.first);
 		require(machine.cpu.runUntilDepth(1, 100) == RunResult::Halted, "return stops at the caller depth after growing its window");
 		require(bmsx::test::GcHeap(machine.cpu).active(), "return window growth triggers an allocation assist");
 		require(bmsx::test::StringPoolReference(machine.cpu).find("retained-only-by-returning-frame") == asStringId(result)
-			&& caller->registers.get(0) == result && caller->stackCapacity() == 64 && static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == 62,
+			&& caller->registers.get(0) == result && caller->stackCapacity() == 64,
 			"return values remain rooted across collection and caller/callee window relocation");
 		for (int index = 1; index < 62; ++index) require(caller->registers.get(index) == valueNil(), "missing fixed returns are nil");
 		require(machine.cpu.activeThread()->currentFrame == caller && caller->next == callee,
@@ -1395,7 +1391,7 @@ void returnPlacementCycles() {
 			require(machine.cpu.runUntilDepth(1, grant) == RunResult::Halted, "RET finishes at the caller depth");
 			require(machine.cpu.instructionBudgetRemaining == grant - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - placed, "RET charges base plus selected range, even beyond the grant");
 			const auto* caller = machine.cpu.activeThread()->currentFrame;
-			require(caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 6 * INSTRUCTION_BYTES && static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == 4 + placed,
+			require(caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 6 * INSTRUCTION_BYTES,
 				"RET consumes no receiving instruction and selects the exact top");
 			for (int i = 0; i < placed; ++i) require(caller->registers.get(4 + i) == (i < produced ? valueInteger(i == 0 ? 17 : 29) : valueNil()),
 				"copied and nil-filled receiving slots are both charged");
@@ -1411,7 +1407,7 @@ void rootReturnPlacementCycles() {
 		image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 2}};
 		CpuMachine machine(image, scalar);
 		auto* frame = machine.cpu.activeThread()->currentFrame;
-		frame->registers.set(0, valueInteger(17)); frame->registers.set(1, valueInteger(29)); frame->writeControl(bmsx::FrameField::Top, 2);
+		frame->registers.set(0, valueInteger(17)); frame->registers.set(1, valueInteger(29));
 		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Halted, "root RET completes");
 		const int count = producedOperand == 0 ? 2 : producedOperand - 1;
 		require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - count && machine.cpu.readCompletionValues().size() == static_cast<size_t>(count),

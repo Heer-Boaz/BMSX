@@ -20,7 +20,6 @@ struct NativeIrExit {
 	NativeBlockExit exit = NativeBlockExit::Continue;
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;

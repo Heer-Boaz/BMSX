@@ -116,7 +116,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const parent = cpu.rootThread.currentFrame!, outer = new Uint32Array(1);
 		parent.registers.set(0, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[2], outer)));
 		parent.registers.setInteger(5, 37);
-		parent.top = 6;
+
 		bindOpen(memory, outer[0], parent.thread.address, parent.stackBase + 5, 0);
 		parent.openUpvalueHead = outer[0];
 		const childEntry = image.image.functions[1].codeAddress;
@@ -125,7 +125,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const child = cpu.rootThread.currentFrame!, inner = new Uint32Array(1);
 		assert.equal(child.stackBase, parent.stackBase + 5);
 		child.registers.set(1, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[3], inner)));
-		child.top = 2;
+
 		bindOpen(memory, inner[0], child.thread.address, child.stackBase, 0);
 		child.openUpvalueHead = inner[0];
 		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -206,12 +206,12 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 3
 		const frame = cpu.rootThread.currentFrame!, cells = new Uint32Array(1);
 		frame.registers.setTable(2, createReferenceTable(cpu));
 		frame.registers.set(0, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[1], cells)));
-		frame.top = 3;
+
 		bindOpen(memory, cells[0], frame.thread.address, frame.stackBase + 2, 0);
 		frame.openUpvalueHead = cells[0];
 		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
-		assert.equal(cpu.rootThread.currentFrame!.top, top);
+
 		nativeHeapReference(cpu).gc.collect(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
 		const table = cpu.rootThread.currentFrame!.registers.get(2);
 		assert.equal(cpu.rootThread.currentFrame!.registers.getTag(2), ValueTag.Table, 'capture owns its cell independently of the open result range');

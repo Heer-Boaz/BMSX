@@ -609,7 +609,7 @@ void installedForwardJoinChecksIndependentEntry() {
 			auto& frame = *cpu.activeThread()->frameAtDepth(0);
 			frame.registers.set(0, valueBool(route == 1));
 			frame.registers.set(7, valueFloat(3.25f));
-			frame.setTop(8);
+
 		}
 		auto& cpu = native.cpu;
 		const auto& active = *cpu.activeThread()->frameAtDepth(0)->executionImage;
@@ -660,7 +660,7 @@ void typedLoopBoundaries() {
 				for (size_t i = 0; i < completed.size(); ++i)
 					values.push_back(completed.get(i));
 				return std::tuple{result, m.cpu.instructionBudgetRemaining, active ? frame->readControl(bmsx::FrameField::Pc) : 0,
-					active ? static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
+					registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
 					m.cpu.lastPc};
 			};
 			const auto expected = execute(scalar), actual = execute(native);

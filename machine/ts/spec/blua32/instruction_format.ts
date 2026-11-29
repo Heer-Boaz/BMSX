@@ -1,8 +1,11 @@
+// Kinds 1, 4, 7 and 12 and above are reserved.
 export const enum ValueMoveKind {
 	Copy = 0, FloatFromBits = 2, Tag = 3,
-	ReadTop = 4, ReadIndexed = 5, WriteIndexed = 6, SetTop = 7,
+	ReadIndexed = 5, WriteIndexed = 6,
 	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
-	SetTopImmediate = 12,
+}
+export function isReservedValueMoveKind(kind: number): boolean {
+	return kind === 1 || kind === 4 || kind === 7 || kind > ValueMoveKind.AddBase;
 }
 export const enum RegisterJumpMode { Jump = 0, Link = 1 }
 

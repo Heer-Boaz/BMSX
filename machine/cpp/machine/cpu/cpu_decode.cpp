@@ -140,7 +140,7 @@ void CPU::decodeInstructionWords(
 				break;
 		}
 		if (isReservedOpcode(static_cast<OpCode>(op))
-			|| (op == static_cast<u8>(OpCode::MOV) && (rawC == 1 || rawC > static_cast<u32>(ValueMoveKind::SetTopImmediate)))
+			|| (op == static_cast<u8>(OpCode::MOV) && isReservedValueMoveKind(rawC))
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
 				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM

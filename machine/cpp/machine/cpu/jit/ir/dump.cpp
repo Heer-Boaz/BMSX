@@ -30,11 +30,8 @@ struct OperationName {
 	const char* operator()(const NativeMove&) const { return "move"; }
 	const char* operator()(const NativeWindowMove& op) const {
 		switch (op.kind) {
-		case ValueMoveKind::ReadTop: return "read-top";
 		case ValueMoveKind::ReadIndexed: return "read-indexed-slot";
 		case ValueMoveKind::WriteIndexed: return "write-indexed-slot";
-		case ValueMoveKind::SetTop: return "set-top";
-		case ValueMoveKind::SetTopImmediate: return "set-top-immediate";
 		case ValueMoveKind::ReadBase: return "read-basis";
 		case ValueMoveKind::SetBase: return "set-basis";
 		case ValueMoveKind::AddBase: return "add-basis";
@@ -138,7 +135,7 @@ struct OperationPlan {
 
 void writeExit(std::ostream& out, const NativeIrExit& exit) {
 	out << " kind=" << unsigned(exit.exit) << " pc=" << exit.currentPc
-		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << exit.registerTop;
+		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles;
 	if (exit.exit == NativeBlockExit::ScalarBoundary && exit.operands.replay.arithmetic) {
 		const auto [left, right] = *exit.operands.replay.arithmetic;
 		out << " assumed=" << unsigned(left) << ',' << unsigned(right);

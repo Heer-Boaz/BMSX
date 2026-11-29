@@ -66,7 +66,6 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 	end
 	words[abi.call_count], words[abi.call_first] = count, result
 	tags[abi.call_count], tags[abi.call_first] = types.integer_tag, types.integer_tag
-	frame.top = (frame.top & ~window_mask) | stop
 	return words[abi.call_link]
 end
 
@@ -111,7 +110,6 @@ local first_resume<const> = function(interrupted, target, first, count, bank) --
 	-- The wrapper executes in System ROM without changing the cartridge bank.
 	frame.fn, frame.pc, frame.flags, frame.head = fn, prototype.code, bank, 0
 	frame.stack_base, frame.stack_capacity, frame.register_base = 0, extent, basis
-	frame.top = basis + abi.call_first_local
 	context.stack_top, context.frame_depth = extent, 1
 	context.entry = 0
 	return prototype.code

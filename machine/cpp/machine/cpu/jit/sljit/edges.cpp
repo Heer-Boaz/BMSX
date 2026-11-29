@@ -52,17 +52,6 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);
 }
 
-void NativeLowering::emitTop(int extent) {
-	if (extent == 0)
-		return;
-	sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_MEM1(NativeBlockAbi::state),
-		offsetof(NativeBlockRunState, registerBase), SLJIT_IMM, extent);
-	auto* retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-		SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, physicalTop), SLJIT_R1, 0);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::state),
-		offsetof(NativeBlockRunState, physicalTop), SLJIT_R1, 0);
-	sljit_set_label(retained, sljit_emit_label(m_compiler));
-}
 void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 	m_cache.publish();
 	emitPublishedLeave(exit, charge);
@@ -70,7 +59,7 @@ void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 
 void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge) {
 	const auto& gate = nativeBlockGate();
-	void* target = charge == Charge::Pending && (exit.cycles != 0 || exit.registerTop != 0)
+	void* target = charge == Charge::Pending && exit.cycles != 0
 		? gate.publishSegment : gate.leaveSegment;
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
 	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(target));
@@ -85,7 +74,6 @@ void NativeLowering::lowerOperation(const NativeRegisterJump& jump, const Native
 	}
 	m_cache.publish();
 	emitPayload(jump.target, SLJIT_R2);
-	emitTop(exit.registerTop);
 	sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::budget, 0,
 		NativeBlockAbi::budget, 0, SLJIT_IMM, exit.cycles);
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
@@ -100,7 +88,6 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		const auto& source = m_cache.state();
 		const auto& successor = m_ir[target];
 		const auto replayId = block.edgeReplay[edge];
-		emitTop(exit.registerTop);
 		if (successor.admissionCycles != 0) {
 			sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::budget, 0,
 				NativeBlockAbi::budget, 0, SLJIT_IMM, exit.cycles);
@@ -171,7 +158,6 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		}
 		*sharedExternal = sljit_emit_label(m_compiler);
 	}
-	emitTop(exit.registerTop);
 	sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::budget, 0,
 		NativeBlockAbi::budget, 0, SLJIT_IMM, exit.cycles);
 	// Positive grants can take the patched edge without loading the exit

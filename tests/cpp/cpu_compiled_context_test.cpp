@@ -66,7 +66,7 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const CallFrame* firstFrame = first.firstFrame; const CallFrame* secondFrame = second.firstFrame;
 	for (size_t i = 0; i < first.frameDepth(); ++i, firstFrame = firstFrame->next, secondFrame = secondFrame->next) {
 		const auto& x = *firstFrame; const auto& y = *secondFrame;
-		require(x.readControl(bmsx::FrameField::Pc) == y.readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::Top)) && x.stackBase() == y.stackBase() && x.stackCapacity() == y.stackCapacity()
+		require(x.readControl(bmsx::FrameField::Pc) == y.readControl(bmsx::FrameField::Pc) &&x.stackBase() == y.stackBase() && x.stackCapacity() == y.stackCapacity()
 			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::VarargBase)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::VarargBase)) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::ArgumentCount)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::ArgumentCount)), "all live frame ranges agree after relocation");
 	}
 }
@@ -92,7 +92,7 @@ void physicalVarargWindow() {
 			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::ArgumentCount), 1u);
 			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::StackBase), source + 1u);
 			frame.growRegisterWindow(frame.stackCapacity());
-			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::Top), 0xc0000000u);
+			machine->
 			machine->memory.writeRamRecordWord(thread->stackOffset() + source * 4u, 73);
 			machine->memory.writeRamRecordByte(thread->stack.tagAddress() + source, static_cast<u8>(ValueTag::Integer));
 		}
@@ -101,7 +101,7 @@ void physicalVarargWindow() {
 		requireParity(native, scalar);
 		const auto& frame = *native.cpu.activeThread()->currentFrame;
 		require(frame.registers.get(0) == valueInteger(7) && frame.registers.get(1) == valueInteger(73)
-			&& frame.readControl(FrameField::Top) == 0xc0000002u,
+,
 			"VARARG copies the current physical source, including a folded address, without replacing top high bits");
 	}
 }
@@ -130,7 +130,7 @@ void hotVarargFrames(int fixed) {
 			const auto closure = test::seedTestRomClosure(m->cpu, m->rom.functionAddresses[1]);
 			m->cpu.activeThread()->currentFrame->registers.set(20, bmsx::valueClosure(closure));
 		}
-		m->cpu.runUntilDepth(0, 2); m->cpu.activeThread()->frameAtDepth(0)->writeControl(bmsx::FrameField::Top, 1);
+		m->cpu.runUntilDepth(0, 2);
 		m->cpu.runUntilDepth(0, 9002);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -150,7 +150,7 @@ void hotVarargFrames(int fixed) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress + 3u * INSTRUCTION_BYTES);
 			root.registers.set(0, valueClosure(closure));
 			for (int i = 0; i < count; ++i) root.registers.set(i + 1, i == 0 ? valueBool(false) : i == count - 1 ? valueNil() : valueInteger(i));
-			root.writeControl(bmsx::FrameField::Top, count + 1);
+
 			require(cpu.runUntilDepth(0, 2) == RunResult::Yielded && static_cast<bmsx::i32>(thread->frameAtDepth(1)->readControl(bmsx::FrameField::ArgumentCount)) == count,
 				"a new frame binds its current saved-argument range before entering hot code");
 		}
@@ -226,7 +226,7 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 			auto& frame = *lane.activeThread()->currentFrame;
 			frame.registers.set(0, frame.registers.get(15));
 			for (size_t i = 0; i < arguments.size(); ++i) frame.registers.set(i + 1u, arguments[i]);
-			frame.setTop(static_cast<int>(1u + arguments.size()));
+
 		}
 		// One relocated formal, then all extras read by open VARARG and all
 		// results placed by open RET. HALT must begin with positive budget.
@@ -301,7 +301,7 @@ void hotEmptyVararg() {
 	}
 	requireParity(native, scalar);
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
-	require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 31 && frame.stackCapacity() == 4 && frame.registers.get(0) == valueInteger(73),
+	require(frame.stackCapacity() == 4 && frame.registers.get(0) == valueInteger(73),
 		"zero saved varargs change top without forming an out-of-range host slot or extending capacity");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
@@ -376,7 +376,7 @@ void hotConstantTrap() {
 			require(frame.registers.size() == 514, "the managed WIDE subject owns the original full window");
 			frame.registers.set(513, valueInteger(0));
 			m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 300);
-			frame.registers.set(513, bad); frame.registers.set(256, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
+			frame.registers.set(513, bad); frame.registers.set(256, valueInteger(73));
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
@@ -391,7 +391,7 @@ void hotConstantTrap() {
 		require(native.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES
 			&& native.cpu.activeThread()->frameAtDepth(0)->registers.get(256) == valueInteger(73)
-			&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 8, "a WIDE load traps after its prefix, without writing its destination or top");
+, "a WIDE load traps after its prefix, without writing its destination or top");
 	}
 }
 
@@ -429,7 +429,7 @@ void hotGlobalBanks() {
 		requireParity(native, scalar);
 		require(NativeGlobalBankReference::getSystemGlobalByKey(native.cpu, bmsx::test::StringPoolReference(native.cpu).intern("copied")) == value
 			&& NativeGlobalBankReference::getGlobalByKey(native.cpu, bmsx::test::StringPoolReference(native.cpu).intern("copied")) == valueInteger(73)
-			&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 3, "grown global banks remain live, distinct and do not extend top on stores");
+, "grown global banks remain live, distinct and do not extend top on stores");
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(page.nativeBlocks->entries[entry].get() == block, "guest bank relocation does not invalidate an unrelated compiled instruction page");
@@ -478,7 +478,7 @@ void hotUpvalueAlias() {
 		test::runCpuParity(native.cpu, scalar.cpu, loopCycles); requireParity(native, scalar);
 		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 		require(frame.registers.get(3) == valueInteger(10) && frame.registers.get(4) == valueInteger(9)
-			&& frame.registers.get(6) == value && static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 7, "a self-alias side exit writes the actual cell without losing live values or extending top");
+			&& frame.registers.get(6) == value, "a self-alias side exit writes the actual cell without losing live values or extending top");
 	}
 
 }
@@ -534,15 +534,14 @@ void hotGlobalWritesDeferTheirReferences() {
 		frame.registers.set(2, valueInteger(23));
 		NativeBlockRunState state{.frame = &frame, .memory = &machine.memory,
 			.globalValues = &globals, .systemGlobalValues = &systemGlobals,
-			.remainingCycles = loopCycles, .physicalTop = 2};
+			.remainingCycles = loopCycles};
 		const auto& exit = *block->run(frame.registers, state);
 		const auto issue = machine.rom.textAddress + (systemStore ? INSTRUCTION_BYTES : 0);
 		const auto spent = BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]
 			+ (systemStore ? BASE_CYCLES[static_cast<u8>(OpCode::SETSYS)] : 0);
 		require(exit.exit == (systemStore ? NativeBlockExit::WriteSystemGlobal : NativeBlockExit::WriteGlobal)
 			&& exit.currentPc == issue && exit.nextPc == issue + INSTRUCTION_BYTES
-			&& state.remainingCycles == loopCycles - spent && state.physicalTop == 2
-			&& frame.registers.get(0) == cartSource && frame.registers.get(1) == systemSource
+			&& state.remainingCycles == loopCycles - spent &&frame.registers.get(0) == cartSource && frame.registers.get(1) == systemSource
 			&& frame.registers.get(2) == valueInteger(23),
 			"the native block publishes the reference source and exact next PC before leaving");
 		require(globals.get(0) == valueInteger(systemStore ? 37 : 17) && systemGlobals.get(0) == valueInteger(19)
@@ -589,15 +588,14 @@ void rawContextValues(CpuMachine& machine) {
 		if (valueTagIsStorageReference(valueTag(value))) {
 			require(exit.exit == NativeBlockExit::WriteGlobal && exit.currentPc == globals.source[0].pc
 				&& exit.nextPc == globals.source[1].pc && state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]
-				&& state.physicalTop == 0 && registers.get(12) == value && registers.get(0) == valueNil()
+				&&registers.get(12) == value && registers.get(0) == valueNil()
 				&& ordinary.get(1) == valueNil() && system.get(1) == valueNil(),
 				"all reference kinds leave with the sampled source before touching either bank");
 			continue;
 		}
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == globals.source.back().pc && exit.nextPc == 0
 			&& registers.get(0) == value && registers.get(1) == value
-			&& ordinary.get(1) == value && system.get(1) == value && ordinary.get(0) == valueInteger(1) && system.get(0) == valueNil()
-			&& state.physicalTop == 3, "raw global banks preserve primitive values, cached definitions and namespace without a source-top write");
+			&& ordinary.get(1) == value && system.get(1) == value && ordinary.get(0) == valueInteger(1) && system.get(0) == valueNil(), "raw global banks preserve primitive values, cached definitions and namespace without a source-top write");
 	}
 	// Growth rebinds a bank descriptor without replacing the bank itself.
 	// A retained grant must use the new lanes, even for an already emitted body.
@@ -642,8 +640,7 @@ void rawContextValues(CpuMachine& machine) {
 	NativeBlockRunState alias{.frame = &frame, .memory = &machine.memory, .remainingCycles = 100, .ram = machine.memory.ramData()};
 	const auto& aliasExit = *captures.blocks.front()->run(captureRegisters, alias);
 	require(aliasExit.exit == NativeBlockExit::WriteUpvalue && aliasExit.currentPc == captures.source[3].pc
-		&& aliasExit.nextPc == captures.source[4].pc && alias.physicalTop == 3
-		&& captureRegisters.get(0) == valueInteger(1) && captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(2) == valueInteger(9)
+		&& aliasExit.nextPc == captures.source[4].pc &&captureRegisters.get(0) == valueInteger(1) && captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(2) == valueInteger(9)
 		&& captureRegisters.get(3) == valueNil(), "the self-alias guard publishes the exact prefix before writing a captured register");
 	test::bindOpenUpvalueFixture(machine.memory, open, owner->address, 16, 0);
 	ContextBlock outerRead(machine, {{OpCode::GETUP, 1}, {OpCode::K1, 0}, {OpCode::ADD, 3, 0, 1},
@@ -661,7 +658,7 @@ void rawContextValues(CpuMachine& machine) {
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == outerRead.source.back().pc && exit.nextPc == 0
 			&& captureRegisters.get(0) == valueInteger(1)
 			&& captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(3) == valueInteger(2)
-			&& captureRegisters.get(6) == value && Upvalue::load(machine.memory, closed) == value && state.physicalTop == 7,
+			&& captureRegisters.get(6) == value && Upvalue::load(machine.memory, closed) == value,
 			"native outer and closed cells preserve raw values without invalidating unrelated register definitions");
 	}
 	machine.memory.writeRamRecordByte(closed + bmsx::test::GC_COLOR_OFFSET, heap.white());
@@ -743,7 +740,7 @@ void rawContextValues(CpuMachine& machine) {
 			const auto& exit = *pool.blocks.front()->run(registers.view(), state);
 			require(exit.exit == NativeBlockExit::Continue && exit.currentPc == pool.source.back().pc && exit.nextPc == 0
 				&& registers.get(3) == constants.get(expected)
-				&& registers.get(8) == valueNil() && registers.get(9) == valueNil() && state.physicalTop == 10,
+				&& registers.get(8) == valueNil() && registers.get(9) == valueNil(),
 				"nil fill discards dirty definitions and pool loads retain raw kinds across U32 conversion and aliases");
 		}
 	}
@@ -801,10 +798,9 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 	ContextBlock empty(machine, {{OpCode::VARARG, 31, 0}, {OpCode::JMP}});
 	frame.writeControl(FrameField::VarargBase, frame.stackBase()); frame.writeControl(bmsx::FrameField::StackCapacity, 16);
 	for (size_t i = 0; i < stack.size(); ++i) stack.set(i, valueInteger(73));
-	NativeBlockRunState zero{.frame = &frame, .remainingCycles = 100, .physicalTop = 48};
+	NativeBlockRunState zero{.frame = &frame, .remainingCycles = 100};
 	const auto& emptyExit = *empty.blocks.front()->run(frame.registers, zero);
-	require(emptyExit.exit == NativeBlockExit::Continue && emptyExit.currentPc == empty.source.back().pc && emptyExit.nextPc == 0
-		&& zero.physicalTop == 31,
+	require(emptyExit.exit == NativeBlockExit::Continue && emptyExit.currentPc == empty.source.back().pc && emptyExit.nextPc == 0,
 		"an empty open VARARG resets top without touching or growing the destination range");
 	for (size_t i = 0; i < stack.size(); ++i) require(stack.get(i) == valueInteger(73), "empty window leaves both planes unchanged");
 	// The fixed form charges requested slots (also nil padding), never available slots.
@@ -814,11 +810,10 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 	for (const int count : {0, 1, 5}) {
 		const u16 first = count ? 6 : 31;
 		ContextBlock fixed(machine, {{OpCode::VARARG, first, static_cast<i16>(count + 1)}});
-		NativeBlockRunState state{.frame = &frame, .remainingCycles = 100, .physicalTop = 3};
+		NativeBlockRunState state{.frame = &frame, .remainingCycles = 100};
 		const auto& exit = *fixed.blocks.front()->run(frame.registers, state);
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == fixed.source.front().pc
-			&& exit.nextPc == fixed.source.front().pc + INSTRUCTION_BYTES && state.physicalTop == (count ? first + count : 3)
-			&& state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] - count,
+			&& exit.nextPc == fixed.source.front().pc + INSTRUCTION_BYTES &&state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] - count,
 			"native fixed VARARG completes without a dispatch and charges the requested slots once");
 		for (int i = 0; i < count; ++i)
 			require(frame.registers.get(first + i) == (i < 2 ? stack.get(14 + i) : valueNil()), "fixed arguments truncate or nil-pad both planes");
@@ -835,10 +830,10 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 			frame.writeControl(bmsx::FrameField::VarargBase, frame.stackBase() - count);
 			for (int i = 0; i < count; ++i) stack.set(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::VarargBase)) + i, values[i]);
 			frame.registers.set(14, valueInteger(1));
-			NativeBlockRunState state{.frame = &frame, .remainingCycles = 100, .physicalTop = 16};
+			NativeBlockRunState state{.frame = &frame, .remainingCycles = 100};
 			const auto& exit = *first.blocks.front()->run(frame.registers, state);
 			require(exit.exit == NativeBlockExit::InvalidConstant && exit.currentPc == second.source[1].pc
-				&& exit.nextPc == second.source[1].pc + INSTRUCTION_BYTES && state.physicalTop == count,
+				&& exit.nextPc == second.source[1].pc + INSTRUCTION_BYTES,
 				"an invalid pool load after a linked open VARARG publishes its exact lowered top, not an earlier block maximum");
 			for (int i = 0; i < count; ++i) require(frame.registers.get(i) == values[i], "varargs preserve every raw value bit");
 			require(frame.registers.get(15) == valueInteger(fixed == 0 && count == 8 ? -1 : -2),
@@ -853,8 +848,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 			NativeBlockRunState state{.frame = &frame, .remainingCycles = 100};
 			const auto& exit = *first.blocks.front()->run(frame.registers, state);
 			require(exit.exit == NativeBlockExit::Vararg && exit.currentPc == first.source[2].pc
-				&& exit.nextPc == first.source[3].pc && state.physicalTop == 8
-				&& frame.registers.get(1) == valueInteger(1) && frame.registers.get(7) == valueInteger(1) && frame.registers.get(2) == valueInteger(73),
+				&& exit.nextPc == first.source[3].pc &&frame.registers.get(1) == valueInteger(1) && frame.registers.get(7) == valueInteger(1) && frame.registers.get(2) == valueInteger(73),
 				"a capacity exit materializes only the prefix, before any copy or top reset");
 		}
 	}

@@ -53,8 +53,6 @@ struct NativeBlockRunState {
 	Memory* memory = nullptr;
 	u32* cop0Words = nullptr;
 	int remainingCycles = 0;
-	// Exclusive live extent relative to the unshifted frame origin.
-	i32 physicalTop = 0;
 	// Owns the selector during the grant. CallFrame is rebound only when
 	// its physical projection is needed outside the generated code.
 	i32 registerBase = 0;
@@ -76,7 +74,6 @@ struct NativeBlockExitSite {
 	mutable std::array<u8, CARTRIDGE_SLOT_COUNT> sideExitVisits{};
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;

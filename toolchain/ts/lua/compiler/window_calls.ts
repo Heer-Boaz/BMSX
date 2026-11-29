@@ -20,6 +20,7 @@ import { emitHashOverwrite, hashOverwriteWords } from './table_hash_store';
 import { createWindowCallTargetProof } from './window_call_targets';
 import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } from './window_varargs';
 import { windowOperandFrontiers } from './window_operands';
+import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 
 type Body = { hardware: boolean; id: string; constants: readonly ProgramConstant[]; proto: Proto; instructions: readonly Instruction[] };
 type CallSite = { caller: number; instruction: number; producer: number; targets: readonly number[]; targetLive: readonly number[];
@@ -196,9 +197,8 @@ function shiftWindowRegisters(instruction: Instruction, bias: number): Instructi
 	if (instruction.op < 0) return { ...instruction, a: instruction.a + bias };
 	if (instruction.op === OpCode.MOV) {
 		const mode = instruction.c;
-		const hasA = mode !== ValueMoveKind.AddBase && mode !== ValueMoveKind.SetBase && mode !== ValueMoveKind.SetTop;
-		const hasB = mode !== ValueMoveKind.ReadTop && mode !== ValueMoveKind.ReadBase
-			&& mode !== ValueMoveKind.SetTopImmediate && mode !== ValueMoveKind.AddBase;
+		const hasA = mode !== ValueMoveKind.AddBase && mode !== ValueMoveKind.SetBase;
+		const hasB = mode !== ValueMoveKind.ReadBase && mode !== ValueMoveKind.AddBase;
 		return { ...instruction, a: instruction.a + (hasA ? bias : 0), b: instruction.b + (hasB ? bias : 0) };
 	}
 	if (instruction.op === OpCode.JREG)
@@ -235,12 +235,12 @@ function fixedReturnLink(entry: WindowLayout, sourceEnd: number, count: number):
 }
 
 function lowerOpenReturn(instructions: Instruction[], origin: Instruction, sourceEnd: number, entry: WindowLayout,
-	linkSlots: WindowBodyLowering['linkSlots'][number][]): void {
+	linkSlots: WindowBodyLowering['linkSlots'][number][], openEnd: OpenTupleEnd | undefined): void {
 	// The child's bounded suffix is initialized even when its actual result
-	// is shorter. Materializing an index above Top must not expose stale tags.
+	// is shorter. Materializing an index past the open end must not expose stale tags.
 	const end = Math.max(sourceEnd, entry.sealed ? entry.max : 0);
 	const index = end + 1, count = end + 2, one = end + 3, link = end + 4, value = end + 5;
-	instructions.push(controlInstruction(origin, OpCode.MOV, sourceEnd, 0, ValueMoveKind.ReadTop));
+	emitOpenTupleEnd(instructions, origin, sourceEnd, openEnd);
 	if (end !== sourceEnd) {
 		if (end !== sourceEnd + 1)
 			instructions.push(controlInstruction(origin, OpCode.LOADNIL, sourceEnd + 1, end - sourceEnd - 1));
@@ -281,7 +281,8 @@ function lowerOpenReturn(instructions: Instruction[], origin: Instruction, sourc
 	linkSlots.push({ instruction: instructions.length, slot: 0 });
 }
 
-function prepareWindowCall(instructions: Instruction[], origin: Instruction, base: number, call: WindowCallSite): number {
+function prepareWindowCall(instructions: Instruction[], origin: Instruction, base: number, call: WindowCallSite,
+	openEnd?: OpenTupleEnd): number {
 	const { callee, supplied } = call;
 	let initialized = base + supplied.max + 1;
 	const formals = base + callee.bias;
@@ -292,11 +293,11 @@ function prepareWindowCall(instructions: Instruction[], origin: Instruction, bas
 			instructions.push(controlInstruction(origin, OpCode.KSMI, count, supplied.max));
 			initialized = count + 1;
 		} else {
-			// The open producer sealed this site's argument prefix. Sample
-			// Top before any later nil padding or formal copies can raise it.
+			// The open producer sealed this site's argument prefix. Read its
+			// end before nil padding or formal copies reuse the scratch lanes.
 			const sample = initialized;
 			const subtract = sample === count ? count + 1 : count;
-			instructions.push(controlInstruction(origin, OpCode.MOV, sample, 0, ValueMoveKind.ReadTop));
+			emitOpenTupleEnd(instructions, origin, sample, openEnd);
 			if (sample + 1 < subtract)
 				instructions.push(controlInstruction(origin, OpCode.LOADNIL, sample + 1, subtract - sample - 1));
 			instructions.push(controlInstruction(origin, OpCode.KSMI, subtract, base + 1));
@@ -409,7 +410,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		else new IndirectCallEmitter(instructions, origin).arguments(generalBias, 0, body.proto.numParams);
 		for (let pc = 0; pc < instructions.length; ++pc) origins.push(0);
 	}
-	function invoke(row: Instruction, base: number, supplied: number, requested: number) {
+	function invoke(row: Instruction, base: number, supplied: number, requested: number, openEnd?: OpenTupleEnd) {
 		const width = new IndirectCallEmitter(instructions, row).invoke(base, supplied, requested, () => {
 			const target = row.op === CallOperation.Call ? row.callProtoIndex : undefined;
 			if (target != null && !windows.has(target)) {
@@ -427,11 +428,12 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			instructions.push(controlInstruction(row, OpCode.MOV, 0, -resolver, ValueMoveKind.AddBase),
 				controlInstruction(row, OpCode.JREG, resolver, R.Link, RegisterJumpMode.Link));
 			return resolver + indirect.callee.width;
-		});
+		}, openEnd);
 		maxStack = Math.max(maxStack, width);
+		return requested < 0 ? IndirectCallEmitter.openEnd : undefined;
 	}
-	function finish(row: Instruction) {
-		if (!body.hardware) new IndirectCallEmitter(instructions, row).ret(row, body.proto.numParams);
+	function finish(row: Instruction, openEnd?: OpenTupleEnd) {
+		if (!body.hardware) new IndirectCallEmitter(instructions, row).ret(row, body.proto.numParams, openEnd);
 		else {
 			const halt = instructions.length;
 			instructions.push(controlInstruction(row, OpCode.HALT, 0, 0), { ...controlInstruction(row, OpCode.JMP, 0, 0), target: halt });
@@ -439,7 +441,11 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 	}
 	let maxStack = entry === undefined ? body.proto.maxStack + generalBias : entry.width + placement;
 	if (placement !== 0) linkSlots.push({ instruction: 0, slot: placement });
+	// An open producer hands its tuple end to the next instruction only.
+	let openEnd: OpenTupleEnd | undefined;
 	for (let i = 0; i < body.instructions.length; ++i) {
+		const incomingEnd = openEnd;
+		openEnd = undefined;
 		const instruction = generalBias ? shiftWindowRegisters(body.instructions[i], generalBias) : body.instructions[i];
 		const tail = tailTransfers?.get(i), tailReturn = tailTransfers?.get(i - 1);
 		const tailArgument = tailArgumentRegisters?.get(i);
@@ -463,19 +469,18 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				controlInstruction(instruction, OpCode.KSMI, base + 2, instruction.b));
 			if (!read) instructions.push(controlInstruction(instruction, OpCode.MOV, base + 3, instruction.a));
 			const jump = prepareWindowCall(instructions, instruction, base, call);
-			instructions.push(controlInstruction(instruction, OpCode.MOV, +read, 0, ValueMoveKind.SetTopImmediate),
-				controlInstruction(instruction, OpCode.MOV, 0, -base, ValueMoveKind.AddBase));
+			instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -base, ValueMoveKind.AddBase));
 			if (read) instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base));
 			softwareCalls.push({ origin: i, start: starts[i], jump, end: instructions.length, baseDelta: base,
 				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
 			maxStack = Math.max(maxStack, callWindowEnd(base, +read, call));
 		} else if (operandBase !== undefined && instruction.op === CallOperation.Return
 			&& instruction.b === 0 && instruction.c === ReturnSource.Registers) {
-			// Top belongs to the open producer, not to the static register allocator.
+			// The open end belongs to the producer, not to the static register allocator.
 			// Keep both its tuple and the open cells below the firmware's borrowed window.
 			const close = closeScope!;
-			instructions.push(controlInstruction(instruction, OpCode.MOV, R.OutgoingWork, 0, ValueMoveKind.ReadTop),
-				controlInstruction(instruction, OpCode.KSMI, R.Index, operandBase),
+			emitOpenTupleEnd(instructions, instruction, R.OutgoingWork, incomingEnd);
+			instructions.push(controlInstruction(instruction, OpCode.KSMI, R.Index, operandBase),
 				controlInstruction(instruction, OpCode.LT, 1, R.Index, R.OutgoingWork),
 				controlInstruction(instruction, OpCode.MOV, R.Index, R.OutgoingWork),
 				controlInstruction(instruction, OpCode.MOV, R.Source, 0, ValueMoveKind.ReadBase),
@@ -485,9 +490,8 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				controlInstruction(instruction, OpCode.MOV, 2, 0));
 			prepareWindowCall(instructions, instruction, 1, close);
 			instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -1, ValueMoveKind.AddBase),
-				controlInstruction(instruction, OpCode.MOV, 0, 0, ValueMoveKind.SetBase),
-				controlInstruction(instruction, OpCode.MOV, 0, R.OutgoingWork, ValueMoveKind.SetTop));
-			finish(instruction);
+				controlInstruction(instruction, OpCode.MOV, 0, 0, ValueMoveKind.SetBase));
+			finish(instruction, { register: R.OutgoingWork });
 			maxStack = Math.max(maxStack, operandBase + 1 + close.callee.width);
 		} else if (operandBase !== undefined && (instruction.op === OpCode.JMP || instruction.op === OpCode.RFE || instruction.op === CallOperation.Return)) {
 			const call = closeScope!;
@@ -500,7 +504,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				controlInstruction(instruction, OpCode.ADD, operandBase + 1, operandBase + 1, operandBase));
 			const jump = prepareWindowCall(instructions, instruction, operandBase, call);
 			if (operandBase !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -operandBase, ValueMoveKind.AddBase));
-			instructions.push(controlInstruction(instruction, OpCode.MOV, operandBase, 0, ValueMoveKind.SetTopImmediate));
 			softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: operandBase,
 				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
 			// The return values are still in their original slots. JMP
@@ -526,7 +529,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			emitKey();
 			const jump = prepareWindowCall(instructions, instruction, base, call);
 			const placement = call.callee.placement, displacement = base - placement;
-			instructions.push(controlInstruction(instruction, OpCode.MOV, placement + 2, 0, ValueMoveKind.SetTopImmediate));
 			if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
 			softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: displacement,
 				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
@@ -539,8 +541,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			emitKey();
 			invoke(instruction, base, 2, 1);
 			own.target = instructions.length;
-			instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base),
-				controlInstruction(instruction, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate));
+			instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base));
 			maxStack = Math.max(maxStack, callWindowEnd(base, 2, call), base + 3);
 		} else if (operandBase !== undefined) {
 			const storeBase = operandBase;
@@ -592,10 +593,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				const jump = prepareWindowCall(instructions, instruction, storeBase, call);
 				const placement = call.callee.placement;
 				const displacement = storeBase - placement;
-				// An unpublished constructor cannot call __newindex. Discard
-				// both assignment results at return, before restoring the base.
-				const kept = instruction.freshReceiver ? 0 : 2;
-				instructions.push(controlInstruction(instruction, OpCode.MOV, placement + kept, 0, ValueMoveKind.SetTopImmediate));
 				if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
 				softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: displacement,
 					targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
@@ -615,7 +612,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 					emitPhysicalOperand(instructions, instruction, storeBase + 3, instruction.c);
 					invoke(instruction, storeBase, 3, 0);
 					assigned.target = instructions.length;
-					instructions.push(controlInstruction(instruction, OpCode.MOV, storeBase, 0, ValueMoveKind.SetTopImmediate));
 				}
 				if (hit !== undefined) hit.target = instructions.length;
 				if (sparseHash) sparseHash.hit.target = instructions.length;
@@ -623,8 +619,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 6);
 			}
 		} else if (entry !== undefined && tailTargetLoads?.has(i)) {
-			// Argument evaluation can raise Top through this outgoing lane.
-			// Define it without materializing the now-unused function address.
+			// Define the outgoing lane without materializing the now-unused function address.
 			instructions.push(controlInstruction(instruction, OpCode.KNIL, instruction.a + registerBias, 0));
 		} else if (tailArgument !== undefined) {
 			if (instruction.op === OpCode.MOV && instruction.b === tailArgument) continue;
@@ -640,7 +635,6 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				if (copied < tail.parameters)
 					instructions.push(controlInstruction(instruction, OpCode.LOADNIL, registerBias + copied, tail.parameters - copied));
 			}
-			instructions.push(controlInstruction(instruction, OpCode.MOV, registerBias + tail.parameters, 0, ValueMoveKind.SetTopImmediate));
 		} else if (tailReturn !== undefined) {
 			const jump = controlInstruction(instruction, OpCode.JMP, 0, 0);
 			if (tailReturn.target === protoIndex) {
@@ -654,7 +648,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 		} else if (instruction.op === CallOperation.ReadLink) {
 			instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a + registerBias, entry === undefined ? R.Link : placement));
 		} else if (entry !== undefined && (instruction.op === CallOperation.ArgumentCount || instruction.op === CallOperation.Varargs)) {
-			lowerWindowVararg(instructions, instruction, entry, linkSlots);
+			openEnd = lowerWindowVararg(instructions, instruction, entry, linkSlots);
 		} else if (entry !== undefined && instruction.op === CallOperation.Return) {
 			const skip = returns!.suffixes.get(i);
 			const suffix = skip === undefined ? undefined : windowVarargRange(entry.extras, skip);
@@ -664,7 +658,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			if (suffix !== undefined && suffix.min !== suffix.max) {
 				lowerWindowVararg(instructions, instruction, entry, linkSlots, skip);
 			} else if (child !== undefined && child.min !== child.max) {
-				lowerOpenReturn(instructions, instruction, producer.a + entry.bias + child.max, entry, linkSlots);
+				lowerOpenReturn(instructions, instruction, producer.a + entry.bias + child.max, entry, linkSlots, incomingEnd);
 			} else {
 				const count = suffix !== undefined ? suffix.max : child === undefined ? decodeValueCount(instruction.b, 0)
 					: producer.a - instruction.a + child.max;
@@ -690,11 +684,14 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			}
 		} else {
 			const call = callees?.get(i);
-			if (call === undefined && instruction.op === CallOperation.Return) finish(instruction);
+			if (call === undefined && instruction.op === CallOperation.Return) finish(instruction, incomingEnd);
 			else if (call === undefined && instruction.op === CallOperation.Call)
-				invoke(instruction, instruction.a, decodeValueCount(instruction.b, -1), decodeValueCount(instruction.c, -1));
-			else if (instruction.op === CallOperation.Varargs)
-				new IndirectCallEmitter(instructions, instruction).arguments(instruction.a, body.proto.numParams, decodeValueCount(instruction.b, -1));
+				openEnd = invoke(instruction, instruction.a, decodeValueCount(instruction.b, -1), decodeValueCount(instruction.c, -1), incomingEnd);
+			else if (instruction.op === CallOperation.Varargs) {
+				const requested = decodeValueCount(instruction.b, -1);
+				new IndirectCallEmitter(instructions, instruction).arguments(instruction.a, body.proto.numParams, requested);
+				if (requested < 0) openEnd = IndirectCallEmitter.openEnd;
+			}
 			else if (instruction.op === CallOperation.ArgumentCount)
 				instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, R.Count));
 			else if (call === undefined) {
@@ -711,29 +708,34 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 						controlInstruction(instruction, OpCode.ADD, base + 2, base + 2, base + 3),
 						controlInstruction(instruction, body.hardware ? OpCode.KNIL : OpCode.MOV, base + 3, body.hardware ? 0 : R.Closure));
 				}
-				const jump = prepareWindowCall(instructions, instruction, base, call);
+				const jump = prepareWindowCall(instructions, instruction, base, call, incomingEnd);
 				const placement = callee.placement;
-				// The count and link must remain below Top until the raw
-				// jump retires: firmware can clear the dead suffix on IRQ.
-				if (wanted === -1 && callee.publishesCount)
-					instructions.push(controlInstruction(instruction, OpCode.MOV, 0, callee.max, ValueMoveKind.SetTop));
-				else {
-					const results = wanted === -1 ? callee.max : wanted;
-					if (results > callee.max)
-						instructions.push(controlInstruction(instruction, OpCode.LOADNIL, placement + callee.max, results - callee.max));
-					instructions.push(controlInstruction(instruction, OpCode.MOV, placement + results, 0, ValueMoveKind.SetTopImmediate));
-				}
+				if (wanted !== -1 && wanted > callee.max)
+					instructions.push(controlInstruction(instruction, OpCode.LOADNIL, placement + callee.max, wanted - callee.max));
 				const displacement = base - placement;
 				if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
+				if (wanted === -1 && callee.publishesCount) {
+					// The callee published its result count; turn it into the open end in place.
+					const countSlot = displacement + callee.max;
+					if (displacement !== 0) {
+						instructions.push(controlInstruction(instruction, OpCode.KSMI, countSlot + 1, displacement),
+							controlInstruction(instruction, OpCode.ADD, countSlot, countSlot, countSlot + 1));
+						maxStack = Math.max(maxStack, countSlot + 2);
+					}
+					openEnd = { register: countSlot };
+				} else if (wanted === -1) openEnd = { constant: displacement + placement + callee.max };
 				softwareCalls.push({ origin: i, start: starts[i], jump, end: instructions.length,
 					baseDelta: displacement, targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
 				if (entry === undefined) maxStack = Math.max(maxStack, callWindowEnd(base, wanted, call));
 			}
 		}
+		// A transfer whose operands are already in place emits no instruction.
 		const first = instructions[starts[i]];
-		first.statementRange = instruction.statementRange;
-		first.resumeRange = instruction.resumeRange;
-		first.resumeId = instruction.resumeId;
+		if (first !== undefined) {
+			first.statementRange = instruction.statementRange;
+			first.resumeRange = instruction.resumeRange;
+			first.resumeId = instruction.resumeId;
+		}
 		for (let written = starts[i]; written < instructions.length; ++written) origins.push(i);
 	}
 	starts[body.instructions.length] = instructions.length;

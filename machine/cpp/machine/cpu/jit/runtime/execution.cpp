@@ -6,7 +6,6 @@
 namespace bmsx {
 
 void NativeBlockRunState::readWindow(const CallFrame& frame) noexcept {
-	physicalTop = frame.readAdmittedWindow(FrameField::Top);
 	registerBase = frame.registerBase();
 	stackOrigin = frame.readAdmittedWindow(FrameField::StackBase);
 	windowWidth = frame.readAdmittedWindow(FrameField::StackCapacity);
@@ -22,7 +21,6 @@ void NativeBlockRunState::publishRegisterBase() const noexcept {
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	state.publishRegisterBase();
 	state.frame->writeAdmittedControl(FrameField::Pc, pc);
-	state.frame->setAdmittedPhysicalTop(state.physicalTop);
 }
 
 NativeCpuRunState::NativeCpuRunState(CPU& owner, int depth)

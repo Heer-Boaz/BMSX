@@ -17,7 +17,7 @@ function generatedRegisterReads(op: OpCode, b: number, c: number): number {
 		case OpCode.RESERVED_0A: case OpCode.SVC: return 0;
 		case OpCode.JREG: return REGISTER_OPERAND_A;
 		case OpCode.MOV:
-			return c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase ? 0
+			return c === ValueMoveKind.ReadBase ? 0
 				: c === ValueMoveKind.WriteIndexed ? REGISTER_OPERAND_A | REGISTER_OPERAND_B : REGISTER_OPERAND_B;
 		case OpCode.MTC0: return (b !== COP0_STATUS && cop0WriteRetiresControl(b)) ? 0 : REGISTER_OPERAND_A;
 		default: return OPCODE_SCALAR_REGISTER_READS[op];
@@ -28,7 +28,7 @@ function fixedRegisterWrites(op: OpCode, b: number, c: number): number {
 	switch (op) {
 		case OpCode.LOADNIL: return b;
 		case OpCode.JAL: return 1;
-		case OpCode.MOV: return c === ValueMoveKind.SetTop || c === ValueMoveKind.WriteIndexed ? 0 : 1;
+		case OpCode.MOV: return c === ValueMoveKind.WriteIndexed ? 0 : 1;
 		case OpCode.MFC0: return cop0FieldImplemented(b) ? 1 : 0;
 		default: return OPCODE_WRITES_REGISTER_A[op] === 0 || compiledBlockEndsBlock(op, b) ? 0 : 1;
 	}

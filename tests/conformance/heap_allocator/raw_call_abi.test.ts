@@ -143,7 +143,7 @@ test('bare System ROM enters closures from its own private arena, including a ca
 	store(context + ThreadField.FrameBlock, frames);
 	bind(frames + FrameField.Function, 1);
 	bind(frames + FrameField.Pc, 1, true);
-	store(frames + FrameField.Top, 7);
+
 	store(frames + FrameField.StackCapacity, window);
 	store(values, plain);
 	store(values + 6 * 4, captured);

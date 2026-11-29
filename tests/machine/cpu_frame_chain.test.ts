@@ -66,7 +66,7 @@ test('Thread growth at its logical assist threshold admits only the new capacity
 	const oldValues = read(ThreadField.StackBlock), oldFrames = read(ThreadField.FrameBlock);
 	const oldValueCount = read(ThreadField.StackCapacity), oldFrameCount = read(ThreadField.FrameCapacity);
 	const pc = frame.pc;
-	frame.registers.setInteger(0, 73); frame.top = 1;
+	frame.registers.setInteger(0, 73);
 	let target = heap.usedBytes() + (64 - oldValueCount) * THREAD_STACK_SLOT_BYTES + oldFrameCount * FRAME_CONTROL_BYTES;
 	heap.setCollectionTarget(target);
 	reserveThreadFrameReference(cpu, thread, 64);
@@ -91,7 +91,7 @@ test('full collection trims both Thread execution reservations with no replaceme
 	const thread = cpu.rootThread, arena = nativeHeapReference(cpu).heapAllocator, frame = thread.currentFrame!;
 	reserveThreadStorageReference(cpu, thread.address, 64, 8, valueNil());
 	thread.bindStack();
-	frame.registers.setInteger(0, 73); frame.top = 1;
+	frame.registers.setInteger(0, 73);
 	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
 	const blocks = [ThreadField.StackBlock, ThreadField.FrameBlock];
 	const before = blocks.map(read), pc = frame.pc;
@@ -154,7 +154,7 @@ test('second-lane physical failure does not publish either replacement or charge
 	const { cpu, memory } = createTestHeapServiceCpu(callImage(8, 1));
 	const thread = cpu.rootThread, frame = thread.currentFrame!, arena = nativeHeapReference(cpu).heapAllocator;
 	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	frame.registers.setInteger(0, 73); frame.top = 1;
+	frame.registers.setInteger(0, 73);
 	nativeHeapReference(cpu).gc.collect();
 	const fields = [ThreadField.StackBlock, ThreadField.FrameBlock, ThreadField.StackCapacity, ThreadField.FrameCapacity];
 	const before = fields.map(read), used = nativeHeapReference(cpu).luaHeap.usedBytes();
@@ -303,13 +303,13 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			memory.writeRamRecordWord(frame.controlOffset + FrameField.ArgumentCount, 1);
 			memory.writeRamRecordWord(frame.controlOffset + FrameField.StackBase, source + 1);
 			frame.growRegisterWindow(frame.stackCapacity);
-			memory.writeRamRecordWord(frame.controlOffset + FrameField.Top, 0xc0000000);
+
 			memory.writeRamRecordWord(stack + source * 4, 73);
 			memory.writeRamRecordByte(stack + thread.stackRegisters.capacity() * 4 + source, ValueTag.Integer);
 			cpu.runUntilDepth(0, 10);
 			assert.equal(frame.registers.get(0), valueInteger(7));
 			assert.equal(frame.registers.get(1), valueInteger(73));
-			assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Top), 0xc0000002);
+
 		}
 	});
 
@@ -322,7 +322,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		frame.registers.setInteger(0, 7);
 		frame.registers.setInteger(1, 14);
 		frame.registers.setInteger(2, 21);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.Top, 0x80000002);
+
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
@@ -391,13 +391,13 @@ return pcall(target)
 		for (let grant = 0; grant < 8 && thread.frameDepth !== 2; ++grant) cpu.runUntilDepth(0, 1);
 		assert.equal(thread.frameDepth, 2);
 		const caller = thread.firstFrame!, callee = thread.currentFrame!;
-		const result = nativeHeapReference(cpu).stringPool.intern('returning-frame-only'); callee.registers.set(0, valueString(result)); callee.top = 1;
+		const result = nativeHeapReference(cpu).stringPool.intern('returning-frame-only'); callee.registers.set(0, valueString(result));
 		const trackedBytes = nativeHeapReference(cpu).luaHeap.usedBytes();
 		nativeHeapReference(cpu).luaHeap.setCollectionTarget(trackedBytes);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		assert.ok(nativeHeapReference(cpu).gc.active(), 'caller window growth triggers an allocation assist');
 		assert.equal(nativeHeapReference(cpu).stringPool.find('returning-frame-only'), result);
-		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64); assert.equal(caller.top, 62);
+		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64);
 		for (let index = 1; index < 62; ++index) assert.equal(caller.registers.getTag(index), ValueTag.Nil);
 		assert.equal(thread.currentFrame, caller); assert.equal(caller.next, callee);
 	});

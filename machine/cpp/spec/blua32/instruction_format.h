@@ -5,11 +5,15 @@
 
 namespace bmsx {
 
+// Kinds 1, 4, 7 and 12 and above are reserved.
 enum class ValueMoveKind : uint32_t {
 	Copy = 0, FloatFromBits = 2, Tag = 3,
-	ReadTop = 4, ReadIndexed = 5, WriteIndexed = 6, SetTop = 7,
-	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11, SetTopImmediate = 12,
+	ReadIndexed = 5, WriteIndexed = 6,
+	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
 };
+constexpr bool isReservedValueMoveKind(uint32_t kind) {
+	return kind == 1u || kind == 4u || kind == 7u || kind > static_cast<uint32_t>(ValueMoveKind::AddBase);
+}
 enum class RegisterJumpMode : uint32_t {
 	Jump = 0, Link = 1,
 };

@@ -95,7 +95,7 @@ void generatedArithmeticKeepsItsEntry(bool liveFeedbackIsAlreadyStable) {
 			frame.registers.set(0, left);
 			frame.registers.set(4, valueInteger(91));
 			frame.registers.set(5, valueInteger(73));
-			frame.setTop(6);
+
 		}
 		require(test::runCpuParity(cpu, scalar.cpu, prefixCycles + 1) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 1 - sumCycles
@@ -186,8 +186,7 @@ void adaptiveArithmeticReplay() {
 	const auto& exits = page.nativeBlocks->entries[entry]->sideExits;
 	require(exits.size() == 1 && exits.front().exit == NativeBlockExit::ScalarBoundary
 		&& exits.front().nextPc == wide && exits.front().currentPc == pc && exits.front().lastPc == pc
-		&& exits.front().cycles == prefixCycles && exits.front().registerTop == 3
-		&& exits.front().operands.replay.hasCompletedInstruction
+		&& exits.front().cycles == prefixCycles &&exits.front().operands.replay.hasCompletedInstruction
 		&& exits.front().operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Integer, ValueTag::Integer},
 		"published WIDE arithmetic keeps its exact scalar replay, not a dead semantic fault site");
 	const auto feedback = page.words[entry + 1u].nativeNumericTypes();
@@ -226,7 +225,7 @@ void adaptiveArithmeticReplay() {
 	const auto& generic = page.nativeBlocks->entries[entry]->sideExits;
 	require(generic.size() == 1 && generic.front().exit == NativeBlockExit::InvalidOperand
 		&& generic.front().currentPc == wide && generic.front().lastPc == wide + INSTRUCTION_BYTES
-		&& generic.front().nextPc == suffix && generic.front().cycles == complete && generic.front().registerTop == 3,
+		&& generic.front().nextPc == suffix && generic.front().cycles == complete,
 		"the widened site retains the exact WIDE fault, but cannot request another type promotion");
 	const auto published = page.nativeBlocks->entries[entry]->region;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -292,7 +291,7 @@ void widenedArithmeticPairs() {
 				frame.registers.set(1, right);
 				frame.registers.set(2, valueNil());
 				frame.registers.set(5, valueInteger(73));
-				frame.setTop(6);
+
 			}
 		};
 		for (int sample = 0; sample < 16; ++sample) {
@@ -418,7 +417,7 @@ void dynamicWordPairs() {
 				frame.registers.set(0, left);
 				frame.registers.set(1, valueInteger(3));
 				frame.registers.set(5, valueInteger(73));
-				frame.setTop(2);
+
 			}
 		};
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -450,8 +449,7 @@ void dynamicWordPairs() {
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readEpcWord() == wide
 			&& cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.memory().readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) == suspended
-			&& ThreadRecord::readFrameWord(cpu.memory(), suspended, 0, FrameField::Top) == 4
-			&& suspendedRegisters.get(0) == valueFloat(6.5f) && suspendedRegisters.get(1) == valueInteger(3)
+			&&suspendedRegisters.get(0) == valueFloat(6.5f) && suspendedRegisters.get(1) == valueInteger(3)
 			&& suspendedRegisters.get(3) == valueInteger(1) && suspendedRegisters.get(5) == valueInteger(73)
 			&& test::sameLanguageRam(cpu, scalar.cpu),
 			"out-of-line conversion faults without overwriting its aliased operand or recharging the prefix");
@@ -509,8 +507,7 @@ void copiedArithmeticReplay() {
 		"the copied arithmetic is a published proof-specialized native block");
 	const auto& replay = block->sideExits.front();
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.currentPc == pc && replay.lastPc == pc
-		&& replay.nextPc == wide && replay.cycles == copyCycles && replay.registerTop == 2
-		&& replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Integer, ValueTag::Integer},
+		&& replay.nextPc == wide && replay.cycles == copyCycles &&replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Integer, ValueTag::Integer},
 		"the copied-input proof failure replays at the WIDE prefix after committing only the MOV");
 #endif
 	run(valueFloat(1.25f), valueFloat(2.5f), copyCycles + 1);
@@ -566,7 +563,7 @@ void exactRegisterJumpGrant() {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], issue);
 				auto& frame = *machine->cpu.activeThread()->currentFrame;
 				frame.registers.set(0, valueFromTag(ValueTag::Float, rawTarget)); // A raw payload, not a number conversion.
-				frame.setTop(0); // Top does not limit access to an admitted register.
+// Top does not limit access to an admitted register.
 			}
 			return test::runCpuParity(cpu, scalar.cpu, cycles);
 		};
@@ -575,7 +572,7 @@ void exactRegisterJumpGrant() {
 		require(jump(1, target) == RunResult::Yielded && cpu.instructionBudgetRemaining == 1 - base
 			&& cpu.readCurrentInstructionPc() == issue && cpu.lastPc == issue + INSTRUCTION_BYTES
 			&& cpu.readFramePc(0) == target && cpu.readFrameRegister(0, 0) == r0
-			&& cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == mode,
+,
 			"JREG retires its raw target and any optional link before the expired grant returns");
 		require(jump(base + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)], target) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == target + INSTRUCTION_BYTES,
@@ -704,7 +701,7 @@ void registerJumpBetweenRoms() {
 		const auto setup = [&] {
 			for (auto* lane : {&generated.cpu, &scalar.cpu}) {
 				lane->writeFrameExecution(0, slot, rom.functionAddresses[0], rom.textAddress);
-				lane->activeThread()->currentFrame->setTop(0);
+
 			}
 		};
 		const auto authority = [&] {
@@ -854,7 +851,7 @@ void exactFramelessLeafGrant() {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 				auto& active = *machine->cpu.activeThread()->currentFrame;
 				for (int slot = 0; slot < width; ++slot) active.registers.set(slot, expectedValues[slot]);
-				active.setTop(initialTop);
+
 			}
 		};
 		const auto checkFrontier = [&](u32 pc, int top) {
@@ -945,13 +942,13 @@ void exactRebasedLeafGrant() {
 			auto& frame = *lane.activeThread()->currentFrame;
 			frame.registers.set(5, valueInteger(19));
 			frame.registers.set(6, valueInteger(23));
-			frame.setTop(7);
+
 		}
 	};
 	prepare();
 	require(test::runCpuParity(cpu, scalar.cpu, BASE_CYCLES[mov]) == RunResult::Yielded
 		&& cpu.getFrameDepth() == 1 && frame.registerBase() == basis
-		&& frame.readWindow(FrameField::Top) == 7 && frame.registers.size() == 4
+		&&frame.registers.size() == 4
 		&& test::sameLanguageRam(cpu, scalar.cpu), "base selection preserves the enclosing live prefix");
 	const int rest = BASE_CYCLES[static_cast<u8>(OpCode::JAL)] + BASE_CYCLES[static_cast<u8>(OpCode::JREG)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[mov];
@@ -1037,8 +1034,7 @@ void exactResidentRebasedEdges() {
 	const int grant = 3 * BASE_CYCLES[ksmi] + 2 * BASE_CYCLES[mov] + 2 * BASE_CYCLES[sum] + BASE_CYCLES[jmp];
 	require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == at(7)
-		&& frame.registerBase() == 0 && frame.readWindow(FrameField::Top) == 6
-		&& frame.registers.get(0) == valueInteger(61) && frame.registers.get(1) == valueInteger(19)
+		&& frame.registerBase() == 0 &&frame.registers.get(0) == valueInteger(61) && frame.registers.get(1) == valueInteger(19)
 		&& frame.registers.get(2) == valueInteger(42) && test::sameLanguageRam(cpu, scalar.cpu),
 		"overlapping dirty lanes and the hidden caller lane reconstruct the exact physical planes");
 
@@ -1089,13 +1085,13 @@ void exactPhysicalWindowMoves() {
 	};
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::KSMI), 2, 0, 9);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KSMI), 9, 0, 8);
-	move(2, 3, 63, ValueMoveKind::ReadTop);
+	move(2, 3, 9, ValueMoveKind::Copy);
 	move(3, 2, 1, ValueMoveKind::WriteIndexed);
 	move(4, 4, 2, ValueMoveKind::ReadIndexed);
-	move(5, 63, 6, ValueMoveKind::SetTop);
-	move(6, 0, 63, ValueMoveKind::ReadTop);
+	move(5, 0, 6, ValueMoveKind::Payload);
+	move(6, 0, 0, ValueMoveKind::Copy);
 	move(7, 2, 2, ValueMoveKind::ReadIndexed);
-	move(8, 5, 63, ValueMoveKind::ReadTop);
+	move(8, 5, 9, ValueMoveKind::Copy);
 	move(9, 7, 2, ValueMoveKind::Payload);
 	move(10, 8, 8, ValueMoveKind::Payload);
 	writeInstruction(image.text, 11, static_cast<u8>(OpCode::JMP), 0, 0, 0);
@@ -1109,7 +1105,7 @@ void exactPhysicalWindowMoves() {
 		frame.registers.set(1, floatBits);
 		frame.registers.set(6, valueFromTag(ValueTag::Float, 1u));
 		frame.registers.set(8, valueFromTag(ValueTag::False, 0x80000005u));
-		frame.setTop(2);
+
 	}
 	auto& cpu = native.cpu;
 	const auto pc = native.rom.textAddress;
@@ -1119,28 +1115,28 @@ void exactPhysicalWindowMoves() {
 	const auto* page = lookup.find(pc, 0);
 	const auto& entry = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
 	require(entry && entry->sourceWords == 12
-		&& std::ranges::count(entry->sideExits, NativeBlockExit::ReservedInstruction, &NativeBlockExitSite::exit) == 4,
-		"both frontier and indexed operations have actual generated code with precise bounds-fault side exits");
+		&& std::ranges::count(entry->sideExits, NativeBlockExit::ReservedInstruction, &NativeBlockExitSite::exit) == 2,
+		"indexed operations have actual generated code with precise bounds-fault side exits");
 #endif
 	const auto grant = 2 * loadCycles + 9 * movCycles + jumpCycles;
 	require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == pc + 12u * INSTRUCTION_BYTES && cpu.instructionBudgetRemaining == 0
-		&& cpu.readFrameRegister(0, 3) == valueInteger(10)
+		&& cpu.readFrameRegister(0, 3) == valueInteger(8)
 		&& cpu.readFrameRegister(0, 0) == valueInteger(1)
-		&& cpu.readFrameRegister(0, 5) == valueInteger(3)
+		&& cpu.readFrameRegister(0, 5) == valueInteger(8)
 		&& cpu.readFrameRegister(0, 9) == floatBits
 		&& cpu.readFrameRegister(0, 4) == floatBits
 		&& cpu.readFrameRegister(0, 2) == floatBits
 		&& cpu.readFrameRegister(0, 7) == valueFromTag(ValueTag::Integer, 0xff812345u)
 		&& cpu.readFrameRegister(0, 8) == valueFromTag(ValueTag::Integer, 0x80000005u)
 		&& test::sameLanguageRam(cpu, scalar.cpu),
-		"indexed lanes, aliases and decreases to the live frontier are exact inside an ordinary generated grant");
+		"indexed lanes and aliases are exact inside an ordinary generated grant");
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
 		lane.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc);
 		auto& frame = *lane.activeThread()->currentFrame;
 		frame.registers.set(6, valueFromTag(ValueTag::Float, 0xffffffffu));
-		frame.setTop(2);
+
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto reserved = static_cast<size_t>(NativeBlockExit::ReservedInstruction);
@@ -1149,53 +1145,11 @@ void exactPhysicalWindowMoves() {
 	test::runCpuParity(cpu, scalar.cpu, grant);
 	const auto fault = cpu.captureRuntimeState();
 	require(fault.epcWord == pc + 5u * INSTRUCTION_BYTES && fault.causeWord == CPU_CAUSE_CODE_RESERVED_INSTRUCTION
-		&& cpu.rootThread()->frameAtDepth(0)->readWindow(FrameField::Top) == 10
-		&& test::sameLanguageRam(cpu, scalar.cpu), "the invalid frontier faults without changing Top or losing prior writes");
+		&&test::sameLanguageRam(cpu, scalar.cpu), "the invalid frontier faults without changing Top or losing prior writes");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
 	require(cpu.nativeGateProfile().exits[reserved].entries == beforeFault + 1u,
 		"the generated bounds guard delivers the precise instruction exception");
 #endif
-
-	test::Blua32TestImage immediate;
-	immediate.mappedCode = false;
-	immediate.text.resize(11u * INSTRUCTION_BYTES);
-	immediate.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 321}, {.firstWord = 9, .wordCount = 2}};
-	immediate.exceptionFunctionIndex = 1;
-	const auto setImmediate = static_cast<u8>(ValueMoveKind::SetTopImmediate);
-	writeInstruction(immediate.text, 0, static_cast<u8>(OpCode::KSMI), 4, 0, 42);
-	writeInstruction(immediate.text, 1, static_cast<u8>(OpCode::WIDE), 1, 63, 0);
-	writeInstruction(immediate.text, 2, mov, 1, 63, setImmediate, 64); // A = 321, regardless of B.
-	writeInstruction(immediate.text, 3, mov, 0, 63, static_cast<u8>(ValueMoveKind::ReadTop));
-	writeInstruction(immediate.text, 4, mov, 1, 63, setImmediate);
-	writeInstruction(immediate.text, 5, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(immediate.text, 6, static_cast<u8>(OpCode::WIDE), 63, 0, 0);
-	writeInstruction(immediate.text, 7, mov, 63, 63, setImmediate, 192); // A = 16383, outside the enclosure.
-	writeInstruction(immediate.text, 8, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(immediate.text, 9, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(immediate.text, 10, static_cast<u8>(OpCode::RFE), 0, 0, 0);
-	Machine immediateNative(immediate, false), immediateScalar(immediate, true);
-	auto& immediateCpu = immediateNative.cpu;
-	auto& immediateFrame = *immediateCpu.rootThread()->frameAtDepth(0);
-	const auto immediateStart = immediateNative.rom.textAddress;
-	const auto immediateFault = immediateStart + 6u * INSTRUCTION_BYTES;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	immediateCpu.prepareSystemNativeCode();
-	const auto& immediateCode = *immediateFrame.executionImage->nativeCodeLookup;
-	const auto& immediateEntry = *immediateCode.find(immediateStart, 0)->nativeBlocks->entries[(immediateStart & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-	require(immediateEntry.terminal.currentPc == immediateStart + 5u * INSTRUCTION_BYTES
-		&& std::ranges::count(immediateEntry.sideExits, NativeBlockExit::ReservedInstruction, &NativeBlockExitSite::exit) == 2,
-		"both immediate top writes lower inside a single generated block");
-#endif
-	require(test::runCpuParity(immediateCpu, immediateScalar.cpu, loadCycles + 3 * movCycles + jumpCycles) == RunResult::Yielded
-		&& immediateCpu.instructionBudgetRemaining == 0 && immediateCpu.readFramePc(0) == immediateFault
-		&& immediateFrame.readWindow(FrameField::Top) == 1 && immediateFrame.registers.get(0) == valueInteger(321)
-		&& immediateFrame.registers.get(4) == valueInteger(42) && test::sameLanguageRam(immediateCpu, immediateScalar.cpu),
-		"immediate top grows and shrinks the frontier without writing a Value or reading B");
-	require(test::runCpuParity(immediateCpu, immediateScalar.cpu, 1) == RunResult::Yielded
-		&& immediateCpu.instructionBudgetRemaining == 1 - movCycles && immediateFrame.readWindow(FrameField::Top) == 1
-		&& immediateCpu.readCauseWord() == CPU_CAUSE_CODE_RESERVED_INSTRUCTION
-		&& immediateCpu.readEpcWord() == immediateFault && test::sameLanguageRam(immediateCpu, immediateScalar.cpu),
-		"an invalid immediate faults at its WIDE prefix without changing the selected top");
 
 	// Both the old and rebased register views have dirty lanes at the
 	// semantic jump exit. A valid link writes a third rebased lane, while
@@ -1225,7 +1179,7 @@ void exactPhysicalWindowMoves() {
 			auto& unbased = *thread.frameAtDepth(0);
 			unbased.registers.set(1, valueInteger(80));
 			unbased.registers.set(4, valueInteger(target + invalid));
-			unbased.setTop(5);
+
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		active.prepareSystemNativeCode();
@@ -1238,7 +1192,7 @@ void exactPhysicalWindowMoves() {
 		const int grant = loadCycles + 2 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::JREG)];
 		require(test::runCpuParity(active, interpreted.cpu, grant) == RunResult::Yielded
 			&& active.instructionBudgetRemaining == 0 && frame.registerBase() == 2
-			&& frame.readWindow(FrameField::Top) == 7 && frame.registers.size() == 6
+			&&frame.registers.size() == 6
 			&& frame.registers.get(4) == valueInteger(31)
 			&& active.rootThread()->stack.get(frame.stackBase() - 1) == valueInteger(80)
 			&& test::sameLanguageRam(active, interpreted.cpu),
@@ -1287,7 +1241,7 @@ void exactPhysicalWindowMoves() {
 			auto& root = *machine->cpu.rootThread()->frameAtDepth(0);
 			root.registers.set(0, valueInteger(70));
 			root.registers.set(1, valueInteger(80));
-			root.setTop(2);
+
 		}
 	};
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1313,7 +1267,7 @@ void exactPhysicalWindowMoves() {
 			&& callCpu.readFramePc(0) == continuation + 2u * INSTRUCTION_BYTES && parent.registerBase() == 0
 			&& parent.registers.get(0) == valueInteger(70) && parent.registers.get(1) == valueInteger(80)
 			&& parent.registers.get(2) == valueInteger(42) && parent.registers.get(4) == valueInteger(42)
-			&& parent.readWindow(FrameField::Top) == 5 && test::sameActiveLanguageRam(callCpu, callerScalar.cpu),
+			&&test::sameActiveLanguageRam(callCpu, callerScalar.cpu),
 			"legacy RET places the result relative to the parked basis and preserves the enclosing prefix");
 	};
 	require(test::runCpuParity(callCpu, callerScalar.cpu, fromChild) == RunResult::Yielded,
@@ -1372,8 +1326,7 @@ void exactImmutableCodeConstantGrant() {
 	const auto check = [&](u32 pc, u32 last, int top, Value value) {
 		for (auto* cpu : {&native, &scalar.cpu}) {
 			const auto& frame = *cpu->activeThread()->currentFrame;
-			require(cpu->readFramePc(0) == pc && cpu->lastPc == last && frame.readWindow(FrameField::Top) == top
-				&& frame.registers.get(destination) == value, "the WIDE LOADK publishes exact PC, Top and tagged Value");
+			require(cpu->readFramePc(0) == pc && cpu->lastPc == last &&frame.registers.get(destination) == value, "the WIDE LOADK publishes exact PC, Top and tagged Value");
 		}
 	};
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1484,7 +1437,7 @@ void exactJumpAndLinkGrant() {
 		for (auto* machine : {&native, &scalar}) {
 			auto& frame = *machine->cpu.activeThread()->currentFrame;
 			frame.registers.set(1, valueInteger(17));
-			frame.setTop(1);
+
 		}
 		const auto result = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		for (auto* machine : {&native, &scalar}) {
@@ -1681,7 +1634,7 @@ void exactGrantSweep(bool scalarControl) {
 			frame.registers.set(4, valueInteger(address));
 			frame.registers.set(5, valueInteger(0x12345678));
 			// These inputs are live across JAL and its successor, not just within the register capacity.
-			frame.setTop(6);
+
 		}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		if (!scalarControl) native.cpu.setNativeCompilationProfiling(true);
@@ -1945,7 +1898,7 @@ void exactCallVarargSweep() {
 #endif
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], machine->rom.textAddress + 2u * INSTRUCTION_BYTES);
-			frame->registers.set(0, valueNil()); frame->registers.set(1, valueNil()); frame->writeControl(bmsx::FrameField::Top, 11);
+			frame->registers.set(0, valueNil()); frame->registers.set(1, valueNil());
 			machine->memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -1970,7 +1923,7 @@ void exactCallVarargSweep() {
 		if (nativeThread->frameDepth() == scalarThread->frameDepth()) {
 			for (u32 depth = 0; depth < nativeThread->frameDepth(); ++depth) {
 				const auto* a = nativeThread->frameAtDepth(depth); const auto* b = scalarThread->frameAtDepth(depth);
-				equal &= a->readControl(bmsx::FrameField::Pc) == b->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(a->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b->readControl(bmsx::FrameField::Top)) && static_cast<bmsx::i32>(a->readControl(bmsx::FrameField::ArgumentCount)) == static_cast<bmsx::i32>(b->readControl(bmsx::FrameField::ArgumentCount));
+				equal &= a->readControl(bmsx::FrameField::Pc) == b->readControl(bmsx::FrameField::Pc) &&static_cast<bmsx::i32>(a->readControl(bmsx::FrameField::ArgumentCount)) == static_cast<bmsx::i32>(b->readControl(bmsx::FrameField::ArgumentCount));
 				for (int reg = 0; reg < 3; ++reg) {
 					const Value av = a->registers.get(reg), bv = b->registers.get(reg);
 					equal &= av == bv;

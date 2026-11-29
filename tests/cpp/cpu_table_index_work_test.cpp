@@ -120,7 +120,7 @@ void grantsAndRestore() {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				auto& frame = *m->cpu.activeThread()->currentFrame;
 				auto r = frame.registers; r.set(6, valueInteger(91)); r.set(7, valueNil()); r.set(8, valueInteger(57));
-				frame.setTop(2);
+
 			}
 			require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "an ordinary read loop remains runnable");
 			int remaining = grant, completed = 0;
@@ -129,8 +129,6 @@ void grantsAndRestore() {
 			require(generated.cpu.instructionBudgetRemaining == remaining, "each additionally visited Table costs exactly8, including debt");
 			require(frame->readControl(bmsx::FrameField::Pc) == generated.rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
 				"the completed read frontier precedes every unadmitted marker");
-			const int top = completed >= 3 ? 9 : completed == 2 && op == OpCode::SELF ? 8 : completed != 0 ? 7 : 2;
-			require(frame->readWindow(FrameField::Top) == top, "the exhausted grant publishes only results written by admitted instructions");
 			if (completed == 2) {
 				const auto readPc = generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
 				require(generated.cpu.readCurrentInstructionPc() == readPc
@@ -418,7 +416,7 @@ void warmedOneHopUsesLiveMappings() {
 					m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 					auto* frame = m->cpu.activeThread()->currentFrame;
 					frame->registers.set(7, valueNil()); frame->registers.set(8, valueInteger(57));
-					frame->writeControl(FrameField::Top, 0x49000003u);
+
 				}
 				require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 					"one-hop lookup remains runnable across exact and short grants");
@@ -429,7 +427,7 @@ void warmedOneHopUsesLiveMappings() {
 				const u32 top = completed == 3 ? 9u : completed == 2 && op == OpCode::SELF ? 8u : 7u;
 				require(generated.cpu.instructionBudgetRemaining == remaining
 					&& frame->readControl(FrameField::Pc) == generated.rom.textAddress + program.starts[completed] * INSTRUCTION_BYTES
-					&& frame->readControl(FrameField::Top) == (0x49000000u | top),
+,
 					"the live lookup charges only visited Tables and publishes exact PC and register top");
 				require(r.get(6) == (completed >= 2 ? result : r.get(0))
 					&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
@@ -487,7 +485,7 @@ void callableIndexUsesARealDetachedActivation() {
 			test::reserveReferenceThreadFrame(bmsx::test::GcHeap(cpu), thread, thread.stackTop() + 8); // The exact grant measures placement, not acquiring storage.
 			auto* frame = cpu.activeThread()->currentFrame;
 			frame->registers.set(3, valueClosure(closure));
-			frame->writeControl(FrameField::Top, 0x4900000bu);
+
 			auto root = bmsx::test::allocateTableReference(cpu, 0, 2);
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
 			auto receiver = makeChain(cpu, root, 2, key, valueNil());
@@ -530,8 +528,7 @@ void callableIndexUsesARealDetachedActivation() {
 			const auto* frame = generated.cpu.activeThread()->currentFrame;
 			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
 			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
-				&& frame->readControl(FrameField::Pc) == frontier && frame->readControl(FrameField::Top) == 0x4900000bu
-				&& frame->registers.get(6) == frame->registers.get(2)
+				&& frame->readControl(FrameField::Pc) == frontier &&frame->registers.get(6) == frame->registers.get(2)
 				&& frame->registers.get(8) == (successorCycles != 0 ? frame->registers.get(2) : valueInteger(57))
 				&& frame->registers.get(9) == valueInteger(99),
 				"RET places only the first result, preserves caller top, and executes only the admitted successor");
@@ -553,12 +550,12 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			root.setMetatableAddress(meta.address());
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(57));
-			frame->writeControl(FrameField::Top, 0x4900000bu);
+
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
 		const auto* frame = generated.cpu.activeThread()->firstFrame;
 		require(frame->registers.get(7) == frame->registers.get(0) && frame->registers.get(8) == valueInteger(57)
-			&& frame->readControl(FrameField::Top) == 0x4900000bu,
+,
 			"method lookup preserves SELF's receiver and the original caller top even when invocation faults");
 		if (fault) {
 			require(generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_EXPLICIT_ERROR
@@ -625,7 +622,7 @@ void suspendedIndexRestoresItsPlacement() {
 		const auto* caller = generated.cpu.activeThread()->currentFrame;
 		require(generated.cpu.getFrameDepth() == 1
 			&& caller->readControl(FrameField::Pc) == generated.rom.textAddress + 3 * INSTRUCTION_BYTES
-			&& caller->readWindow(FrameField::Top) == 11 && caller->registers.get(0) == valueInteger(17)
+			&&caller->registers.get(0) == valueInteger(17)
 			&& valueIsTable(caller->registers.get(1)) && caller->registers.get(10) == valueInteger(1),
 			"the resumed indexer fills only the selected result without shortening the live caller window");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
@@ -662,14 +659,14 @@ void stringReceiver() {
 			TableRecord installed(m->cpu.memory(), m->cpu.captureRuntimeState().stringIndexTableWord);
 			bmsx::test::NativeTableReference(bmsx::test::GcHeap(m->cpu), installed.metatableAddress()).setStringKey(bmsx::test::StringPoolReference(m->cpu).intern("__index"), valueTable(bmsx::test::allocateTableReference(m->cpu).address()));
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress + program.starts[0] * INSTRUCTION_BYTES);
-			m->cpu.activeThread()->currentFrame->writeControl(FrameField::Top, 0x49000001u);
+
 		}
 		// Grant exactly the prefix, the live two-table lookup, and its
 		// receiving MOV. The earlier run exhausted its grant in the helper.
 		test::runCpuParity(generated.cpu, scalar.cpu, 2 + 24 + 2);
 		require(generated.cpu.instructionBudgetRemaining == 0
 			&& isNil(generated.cpu.readFrameRegister(0, 6)) && isNil(generated.cpu.readFrameRegister(0, 8))
-			&& generated.cpu.activeThread()->currentFrame->readControl(FrameField::Top) == 0x49000009u,
+,
 			"the updated String lookup resumes its receiving window, publishes its extent, and charges the marker once");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");

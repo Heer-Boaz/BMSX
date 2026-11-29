@@ -69,7 +69,7 @@ function assemble(user: boolean) {
 		store(base + FrameField.VarargBase, slot);
 		store(base + FrameField.StackBase, slot);
 		store(base + FrameField.StackCapacity, window);
-		store(base + FrameField.Top, top);
+
 	}
 	function ownedValue(context: number, slot: number, value: number) {
 		store(valueBlock(context) + 4 * slot, value);

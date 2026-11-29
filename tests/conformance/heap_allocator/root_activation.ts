@@ -103,7 +103,7 @@ try {
 		for (const [field, value] of [
 			[FrameField.Function, target.address], [FrameField.CallSite, target.codeAddress],
 			[FrameField.Pc, target.codeAddress],
-			[FrameField.Top, target.numParams],
+
 			[FrameField.StackCapacity, target.maxStack],
 		]) {
 			writeLE32(expectedFrame, field, value);

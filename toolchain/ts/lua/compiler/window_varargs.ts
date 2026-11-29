@@ -3,6 +3,7 @@ import { RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blu
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './optimizer';
 import { controlInstruction } from './window_instructions';
+import type { OpenTupleEnd } from './open_tuple';
 
 export const WINDOW_VARARG_SCRATCH_WORDS = 5;
 
@@ -25,17 +26,18 @@ export function windowVarargRange(extras: WindowVarargLayout['extras'], skip: nu
 /**
  * R0 holds the link and the bounded original tuple starts at R1. The
  * optional actual count follows it; locals and scratch don't alias it.
+ * An open placement returns its end for the adjacent consumer.
  */
 export function lowerWindowVararg(
 	instructions: Instruction[], origin: Instruction, layout: WindowVarargLayout,
 	linkSlots: { instruction: number; slot: number }[], skip = 0,
-): void {
+): OpenTupleEnd | undefined {
 	const { bias, parameters, extras, scratch, argumentCountSlot } = layout;
 	if (origin.op === CallOperation.ArgumentCount) {
 		instructions.push(argumentCountSlot === 0
 			? controlInstruction(origin, OpCode.KSMI, origin.a + bias, layout.argumentCount)
 			: controlInstruction(origin, OpCode.MOV, origin.a + bias, argumentCountSlot));
-		return;
+		return undefined;
 	}
 	const returning = origin.op === CallOperation.Return;
 	const destination = returning ? 0 : origin.a + bias;
@@ -49,9 +51,7 @@ export function lowerWindowVararg(
 			instructions.push(controlInstruction(origin, OpCode.MOV, destination + slot, first + slot));
 		if (copied < count)
 			instructions.push(controlInstruction(origin, OpCode.LOADNIL, destination + copied, count - copied));
-		if (requested === -1)
-			instructions.push(controlInstruction(origin, OpCode.MOV, destination + count, 0, ValueMoveKind.SetTopImmediate));
-		return;
+		return requested === -1 && !returning ? { constant: destination + count } : undefined;
 	}
 
 	// Scratch lives in the initialized prefix, clear of the returned Values.
@@ -94,6 +94,7 @@ export function lowerWindowVararg(
 		if (layout.publishesCount) instructions.push(controlInstruction(origin, OpCode.MOV, layout.max, output));
 		instructions.push(controlInstruction(origin, OpCode.JREG, link, 0, RegisterJumpMode.Jump));
 		linkSlots.push({ instruction: instructions.length, slot: 0 });
+		return undefined;
 	}
-	else instructions.push(controlInstruction(origin, OpCode.MOV, 0, output, ValueMoveKind.SetTop));
+	return { register: output };
 }

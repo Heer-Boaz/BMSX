@@ -153,7 +153,6 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.STORE_MEM, kind, tagAddress, MemoryAccessKind.U8);
 		frontier(false);
 	}
-	const clearTop = controlInstruction(origin, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	const integerKey = base + 10;
 	const finish = () => {
@@ -178,7 +177,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 				disp: StockTableField.LengthHint >>> 2 });
 			for (const branch of skip) branch.target = instructions.length;
 		}
-		instructions.push(clearTop, hit);
+		instructions.push(hit);
 	};
 	let finished = instructions.length;
 	let retireObject: Instruction | undefined;

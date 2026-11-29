@@ -229,10 +229,10 @@ for (const { numParams, maxStack, argCount } of [
 				assert.equal(callee.pc, calleeEntry);
 				assert.equal(callee.stackBase, base);
 				assert.equal(callee.stackCapacity, capacity);
-				assert.equal(callee.top, numParams);
+
 				assert.equal(thread.stackTop, base + capacity, 'all formal parameters belong to the active rooted reservation');
 				assert.equal(caller.stackCapacity, 8);
-				assert.equal(caller.top, 0, 'activation does not change the caller active-register extent');
+
 				assert.equal(thread.stackRegisters.capacity(), retainedCapacities[machineIndex]);
 				for (let index = 0; index < argCount; ++index) assert.equal(callee.registers.get(index), argumentsByMachine[machineIndex][index],
 					'argument movement preserves number identity, value tags and references');
@@ -291,7 +291,7 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		const callee = thread.currentFrame!;
 		assert.equal(callee.stackBase, 11);
 		assert.equal(callee.stackCapacity, 4);
-		assert.equal(callee.top, 1);
+
 		assert.equal(callee.registers.get(0), valueInteger(71));
 		assert.equal(callee.varargBase, 9);
 		assert.equal(callee.varargCount, 2);

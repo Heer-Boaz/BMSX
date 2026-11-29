@@ -1,8 +1,8 @@
-import { RegisterJumpMode, ValueMoveKind } from '../../spec/blua32/instruction_format';
+import { isReservedValueMoveKind, RegisterJumpMode, ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
 import { StringPool } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -93,9 +93,8 @@ import {
 import {
 
 	ValueTag,
-	valueNil, valueInteger, valuePayload, valueFromTag,
+	valueInteger, valuePayload, valueFromTag,
 	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual,
-	valueTag,
 	type Value,
 } from './value';
 import { OPERAND_TRAP } from './errors';
@@ -228,7 +227,8 @@ export class CPU implements MappedPageInvalidator {
 	private deviceClock: DeviceScheduler | null = null;
 	private readonly pendingMemory: PendingMemoryOperation = { kind: PendingMemoryKind.None, instructionPc: 0, nextPc: 0, address: 0, accessKind: MemoryAccessKind.Word, registerIndex: 0, wordCount: 0 };
 	private currentInstructionPc = 0;
-	private scalarRegisterTop: number | null = null;
+	// Set while dispatch keeps the PC in a local; published at the frontier.
+	private scalarLocal = false;
 	private lastExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	private hardHalted = false;
 	private readonly cop0Words = new Uint32Array(COP0_STRING_INDEX_TABLE + 1);
@@ -249,7 +249,7 @@ export class CPU implements MappedPageInvalidator {
 	private compiledSourceGraph: CompiledSourceGraph | null = null;
 	private readonly compiledCodeCache = new CompiledCodeCache();
 	private readonly compiledRunState: CompiledRegionRunState = {
-		remainingCycles: 0, registerTop: 0, effectiveAddress: 0,
+		remainingCycles: 0, effectiveAddress: 0,
 	};
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
 		new Array<Blua32ExecutionImage | null>(EXECUTION_DOMAIN_COUNT).fill(null);
@@ -873,7 +873,7 @@ export class CPU implements MappedPageInvalidator {
 				page.c[pageOffset] = (rkOperands & RK_OPERAND_C) !== 0
 					? signExtend(rawC, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawC;
 				if (isReservedOpcode(op)
-					|| (op === OpCode.MOV && (rawC === 1 || rawC > ValueMoveKind.SetTopImmediate))
+					|| (op === OpCode.MOV && isReservedValueMoveKind(rawC))
 					|| (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
@@ -1560,8 +1560,7 @@ export class CPU implements MappedPageInvalidator {
 		const frame = thread.acquireFrame();
 		frame.executionImage = image;
 		frame.decodedPage = null;
-		frame.initializeControl(functionAddress, codeAddress, epcWord ?? codeAddress, executionDomainId,
-			0, base, capacity);
+		frame.initializeControl(functionAddress, codeAddress, epcWord ?? codeAddress, executionDomainId, base, capacity);
 		if (epcWord !== undefined) frame.enterException(nmi);
 		thread.stackTop = end;
 		thread.enterFrame(frame);
@@ -1669,10 +1668,10 @@ export class CPU implements MappedPageInvalidator {
 							this.currentInstructionPc = pc;
 							nextPc = (pc + width * INSTRUCTION_BYTES) >>> 0;
 							if (SCALAR_LOCAL_PC[dispatchOp] || (dispatchOp === OpCode.MOV
-								&& page.c[pageOffset] <= ValueMoveKind.SetTopImmediate)
+								&& !isReservedValueMoveKind(page.c[pageOffset]))
 								|| dispatchOp === OpCode.JREG
 								|| dispatchOp === OpCode.JMP) {
-								if (scalarFrame === null) this.scalarRegisterTop = frame.top;
+								this.scalarLocal = true;
 								scalarFrame = frame;
 							} else {
 								if (scalarFrame === null) frame.pc = nextPc;
@@ -1712,8 +1711,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private publishScalarFrontier(frame: CallFrame, pc: number): void {
 		frame.pc = pc;
-		if (this.scalarRegisterTop !== frame.top) frame.top = this.scalarRegisterTop!;
-		this.scalarRegisterTop = null;
+		this.scalarLocal = false;
 	}
 
 	private runUntilDepthInstrumented(targetDepth: number, instructionBudget: number): RunResult {
@@ -1887,11 +1885,12 @@ export class CPU implements MappedPageInvalidator {
 		return this.activeThread.frameAtDepth(frameIndex).isNonMaskableExceptionFrame;
 	}
 
+	/** Registers addressable in the frame's current window. */
 	public getFrameRegisterCount(frameIndex: number): number {
 		const address = this.readThreadFrameAddress(this.activeThread.address, frameIndex);
-		const top = this.memory.readRamRecordWord(address + FrameField.Top) & FRAME_WINDOW_MASK;
+		const capacity = this.memory.readRamRecordWord(address + FrameField.StackCapacity) & FRAME_WINDOW_MASK;
 		const base = this.memory.readRamRecordWord(address + FrameField.RegisterBase) & FRAME_WINDOW_MASK;
-		return Math.max(top - base, 0);
+		return Math.max(capacity - base, 0);
 	}
 
 	public readFrameRegister(frameIndex: number, registerIndex: number): Value {
@@ -1950,7 +1949,7 @@ export class CPU implements MappedPageInvalidator {
 		const isAddShl = op === DecodedDispatchOp.FusedAddShl;
 		const firstResult = isAddShl ? valueAdd(left, right) : valueInteger(op === DecodedDispatchOp.FusedShlBxor
 			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right)));
-		this.setRegisterValueFast(frame, registers, a, firstResult);
+		registers.set(a, firstResult);
 		if (this.instructionBudgetRemaining <= 0) {
 			return;
 		}
@@ -1982,7 +1981,7 @@ export class CPU implements MappedPageInvalidator {
 		const secondLeft = integerOperand(this.readRKValue(registers, image, secondRkB));
 		const secondRight = integerOperand(this.readRKValue(registers, image, secondRkC));
 		const secondResult = isAddShl ? luaShiftLeft(secondLeft, secondRight) : secondLeft ^ secondRight;
-		this.setRegisterIntegerFast(frame, registers, secondPage.a[secondPageOffset], secondResult);
+		registers.setInteger(secondPage.a[secondPageOffset], secondResult);
 	}
 
 	private dataAperture(address: number, bytes: number): RamAperture {
@@ -2005,7 +2004,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			const ram = this.memory.ramView;
 			frame.registers.setEncoded(destination, ram.getUint8(offset + VALUE_MEMORY_TAG_OFFSET) as ValueTag, ram.getUint32(offset, true));
-			this.bumpRegisterTop(frame, destination);
 			return;
 		}
 		const faultSequence = this.memory.readBusFaultSequence();
@@ -2024,7 +2022,6 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		frame.registers.setEncoded(destination, tag, payload);
-		this.bumpRegisterTop(frame, destination);
 	}
 
 	private executeMemoryStore(frame: CallFrame, source: number, kind: MemoryAccessKind, address: number): void {
@@ -2281,13 +2278,12 @@ export class CPU implements MappedPageInvalidator {
 		for (;;) {
 			const registers = frame.registers;
 			let current = block;
-			let registerTop = frame.top;
 			let exit: CompiledBlockExitSite;
 			const run = this.compiledRunState;
 			for (;;) {
-				run.remainingCycles = remaining; run.registerTop = registerTop;
+				run.remainingCycles = remaining;
 				exit = current.region.exits[current.region.execute(registers, image.constWords, current.page, frame, current.entry, run)];
-				remaining = run.remainingCycles; registerTop = run.registerTop;
+				remaining = run.remainingCycles;
 				if (exit.exit !== CompiledBlockExit.Continue) break;
 				const target = exit.linkedBlock;
 				if (target === null) break;
@@ -2297,7 +2293,6 @@ export class CPU implements MappedPageInvalidator {
 			this.instructionBudgetRemaining = remaining;
 			frame.pc = exit.nextPc;
 			frame.compilationEntry = true;
-			frame.top = registerTop;
 			this.currentInstructionPc = exit.currentPc;
 			this.lastExecutionDomainId = image.executionDomainId;
 			this.lastPc = exit.lastPc;
@@ -2315,7 +2310,7 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.Halt: this.haltUntilIrq(); redispatch = true; break;
 				case CompiledBlockExit.ControlFault:
 					if (exit.page.ops[exit.exitWord] === OpCode.MFC0 && exit.exitB === COP0_EVENT_CYCLES)
-						this.setRegisterIntegerFast(frame, registers, exit.exitA, this.remainingDeviceCycles());
+						registers.setInteger(exit.exitA, this.remainingDeviceCycles());
 					else if (this.isUserMode()) this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 					else this.hardHalt();
 					redispatch = true; break;
@@ -2417,60 +2412,50 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				case OpCode.MOV: {
 					const kind = page.c[pageOffset], b = page.b[pageOffset];
-					if (kind === ValueMoveKind.Copy) this.copyRegisterFast(frame, registers, a, b);
-					else if (kind === ValueMoveKind.Tag) this.setRegisterIntegerFast(frame, registers, a, registers.getTag(b));
-					else if (kind === ValueMoveKind.Payload) this.setRegisterIntegerFast(frame, registers, a, registers.getPayload(b));
-					else if (kind === ValueMoveKind.FloatFromBits) this.setRegisterValueFast(frame, registers, a, valueFromTag(ValueTag.Float, registers.getPayload(b))); else if (kind === ValueMoveKind.ReadTop)
-						this.setRegisterIntegerFast(frame, registers, a, Math.max(this.scalarRegisterTop ?? frame.top, 0));
-					else if (kind === ValueMoveKind.ReadBase) this.setRegisterIntegerFast(frame, registers, a, frame.registerBase);
+					if (kind === ValueMoveKind.Copy) registers.copySlot(a, b);
+					else if (kind === ValueMoveKind.Tag) registers.setInteger(a, registers.getTag(b));
+					else if (kind === ValueMoveKind.Payload) registers.setInteger(a, registers.getPayload(b));
+					else if (kind === ValueMoveKind.FloatFromBits) registers.set(a, valueFromTag(ValueTag.Float, registers.getPayload(b)));
+					else if (kind === ValueMoveKind.ReadBase) registers.setInteger(a, frame.registerBase);
 					else if (kind === ValueMoveKind.ReadIndexed || kind === ValueMoveKind.WriteIndexed) {
 						const reading = kind === ValueMoveKind.ReadIndexed, index = registers.getPayload(reading ? b : a);
 						if (index >= registers.capacity()) throw RESERVED_INSTRUCTION_SIGNAL;
-						this.copyRegisterFast(frame, registers, reading ? a : index, reading ? index : b);
+						registers.copySlot(reading ? a : index, reading ? index : b);
 					} else if (kind === ValueMoveKind.SetBase || kind === ValueMoveKind.AddBase) {
-						const oldBase = frame.registerBase;
-						const base = kind === ValueMoveKind.SetBase ? registers.getPayload(b) : (oldBase + b) >>> 0;
+						const base = kind === ValueMoveKind.SetBase ? registers.getPayload(b) : (frame.registerBase + b) >>> 0;
 						const capacity = frame.stackCapacity;
 						if (base > capacity) throw RESERVED_INSTRUCTION_SIGNAL;
 						frame.setRegisterBase(base, capacity);
-						// The live prefix remains relative to the enclosing frame.
-						if (this.scalarRegisterTop !== null) this.scalarRegisterTop += oldBase - base;
 						frame.compilationEntry = true;
-					} else if (kind === ValueMoveKind.SetTopImmediate || kind === ValueMoveKind.SetTop) {
-						const top = kind === ValueMoveKind.SetTopImmediate ? a : registers.getPayload(b);
-						if (top > registers.capacity()) throw RESERVED_INSTRUCTION_SIGNAL;
-						if (this.scalarRegisterTop === null) frame.top = top;
-						else this.scalarRegisterTop = top;
 					} else this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					return;
 				}
 				case OpCode.LOADK: {
-					this.setRegisterConstantFast(frame, registers, a, image, page.bx[pageOffset]);
+					registers.setEncoded(a, image.constTags[page.bx[pageOffset]], image.constWords[page.bx[pageOffset]]);
 					return;
 				}
 				case OpCode.KNIL:
-					this.setRegisterNilFast(frame, registers, a);
+					registers.setNil(a);
 					return;
 				case OpCode.KFALSE:
-					this.setRegisterBoolFast(frame, registers, a, false);
+					registers.setBoolean(a, false);
 					return;
 				case OpCode.KTRUE:
-					this.setRegisterBoolFast(frame, registers, a, true);
+					registers.setBoolean(a, true);
 					return;
 				case OpCode.K0:
-					this.setRegisterIntegerFast(frame, registers, a, 0);
+					registers.setInteger(a, 0);
 					return;
 				case OpCode.K1:
-					this.setRegisterIntegerFast(frame, registers, a, 1);
+					registers.setInteger(a, 1);
 					return;
 				case OpCode.KSMI:
-					this.setRegisterIntegerFast(frame, registers, a, page.sbx[pageOffset]);
+					registers.setInteger(a, page.sbx[pageOffset]);
 					return;
 				case OpCode.LOADNIL: {
 					const b = page.b[pageOffset];
 					registers.clear(b, a);
 					this.charge(b);
-					if (b !== 0) this.bumpRegisterTop(frame, a + b - 1);
 					return;
 				}
 				case OpCode.HALT: this.haltUntilIrq(); return;
@@ -2487,64 +2472,59 @@ export class CPU implements MappedPageInvalidator {
 						this.cop0Words[COP0_BAD_ADDRESS] = target;
 						throw INSTRUCTION_ADDRESS_ERROR_SIGNAL;
 					}
-					const local = this.scalarRegisterTop !== null;
+					const local = this.scalarLocal;
 					if (mode === RegisterJumpMode.Link) {
 						const returnPc = local ? this.currentInstructionPc + page.widths[pageOffset] * INSTRUCTION_BYTES : frame.pc;
-						this.setRegisterIntegerFast(frame, registers, page.b[pageOffset], returnPc);
+						registers.setInteger(page.b[pageOffset], returnPc);
 					}
 					if (local) return target;
 					frame.pc = target;
 					return;
 				}
 				case OpCode.ADD:
-					this.setRegisterValueFast(frame, registers, a, valueAdd(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueAdd(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.SUB:
-					this.setRegisterValueFast(frame, registers, a, valueSubtract(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueSubtract(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.MUL:
-					this.setRegisterValueFast(frame, registers, a, valueMultiply(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueMultiply(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.DIV:
-					this.setRegisterValueFast(frame, registers, a, valueDivide(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueDivide(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.MOD:
-					this.setRegisterValueFast(frame, registers, a, valueModulo(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueModulo(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.FLOORDIV:
-					this.setRegisterValueFast(frame, registers, a, valueFloorDivide(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valueFloorDivide(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.POW:
-					this.setRegisterValueFast(frame, registers, a, valuePower(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
+					registers.set(a, valuePower(this.readRKValue(registers, image, page.b[pageOffset]), this.readRKValue(registers, image, page.c[pageOffset]))); return;
 				case OpCode.BAND: {
 					const left = integerOperand(this.readRKValue(registers, image, page.b[pageOffset])), right = integerOperand(this.readRKValue(registers, image, page.c[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, left & right); return;
+					registers.setInteger(a, left & right); return;
 				}
 				case OpCode.BOR: {
 					const left = integerOperand(this.readRKValue(registers, image, page.b[pageOffset])), right = integerOperand(this.readRKValue(registers, image, page.c[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, left | right); return;
+					registers.setInteger(a, left | right); return;
 				}
 				case OpCode.BXOR: {
 					const left = integerOperand(this.readRKValue(registers, image, page.b[pageOffset])), right = integerOperand(this.readRKValue(registers, image, page.c[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, left ^ right); return;
+					registers.setInteger(a, left ^ right); return;
 				}
 				case OpCode.SHL: {
 					const left = integerOperand(this.readRKValue(registers, image, page.b[pageOffset])), right = integerOperand(this.readRKValue(registers, image, page.c[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, luaShiftLeft(left, right)); return;
+					registers.setInteger(a, luaShiftLeft(left, right)); return;
 				}
 				case OpCode.SHR: {
 					const left = integerOperand(this.readRKValue(registers, image, page.b[pageOffset])), right = integerOperand(this.readRKValue(registers, image, page.c[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, luaShiftRight(left, right)); return;
+					registers.setInteger(a, luaShiftRight(left, right)); return;
 				}
 				case OpCode.UNM: {
-					this.setRegisterValueFast(frame, registers, a, valueNegate(registers.get(page.b[pageOffset])));
+					registers.set(a, valueNegate(registers.get(page.b[pageOffset])));
 					return;
 				}
 				case OpCode.NOT:
-					this.setRegisterBoolFast(
-						frame,
-						registers,
-						a,
-						!registers.isTruthy(page.b[pageOffset]),
-					);
+					registers.setBoolean(a, !registers.isTruthy(page.b[pageOffset]));
 					return;
 				case OpCode.BNOT: {
 					const value = integerOperand(registers.get(page.b[pageOffset]));
-					this.setRegisterIntegerFast(frame, registers, a, ~value);
+					registers.setInteger(a, ~value);
 					return;
 				}
 				case OpCode.EQ: {
@@ -2574,7 +2554,7 @@ export class CPU implements MappedPageInvalidator {
 					const value = field === COP0_CURRENT ? frame.thread.address : field === COP0_EVENT_CYCLES ? this.remainingDeviceCycles()
 						: field === COP0_RAM_END ? this.memory.ramBusEnd()
 						: cop0ReadAsZero(field) ? 0 : this.cop0Words[field];
-					this.setRegisterIntegerFast(frame, registers, a, value);
+					registers.setInteger(a, value);
 					return;
 				}
 				case OpCode.MTC0:
@@ -2588,13 +2568,7 @@ export class CPU implements MappedPageInvalidator {
 					if (constantIndex >= image.constTags.length || image.constTags[constantIndex] === ValueTag.UnboundStringLiteral) {
 						throw RESERVED_INSTRUCTION_SIGNAL;
 					}
-					this.setRegisterConstantFast(
-						frame,
-						registers,
-						a,
-						image,
-						constantIndex,
-					);
+					registers.setEncoded(a, image.constTags[constantIndex], image.constWords[constantIndex]);
 					return;
 				}
 
@@ -2607,7 +2581,7 @@ export class CPU implements MappedPageInvalidator {
 
 				case OpCode.JMP: {
 					const successor = page.bx[pageOffset];
-					if (this.scalarRegisterTop !== null) return successor;
+					if (this.scalarLocal) return successor;
 					frame.pc = successor;
 					return;
 				}
@@ -2615,14 +2589,14 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.JMPIFNOT: {
 					if (registers.isTruthy(a) !== (op === OpCode.JMPIF)) return;
 					const target = page.bx[pageOffset];
-					if (this.scalarRegisterTop !== null) return target;
+					if (this.scalarLocal) return target;
 					frame.pc = target;
 					return;
 				}
 				case OpCode.JAL: {
-					const local = this.scalarRegisterTop !== null;
+					const local = this.scalarLocal;
 					const returnPc = local ? this.currentInstructionPc + page.widths[pageOffset] * INSTRUCTION_BYTES : frame.pc;
-					this.setRegisterIntegerFast(frame, registers, a, returnPc);
+					registers.setInteger(a, returnPc);
 					const target = page.bx[pageOffset];
 					if (local) return target;
 					frame.pc = target;
@@ -2650,54 +2624,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-
-
-	private bumpRegisterTop(frame: CallFrame, index: number): void {
-		const nextTop = index + 1;
-		if (this.scalarRegisterTop !== null) this.scalarRegisterTop = Math.max(this.scalarRegisterTop, nextTop);
-		else if (nextTop > frame.top) {
-			frame.top = nextTop;
-		}
-	}
-
-	private copyRegisterFast(frame: CallFrame, registers: ValueSlots, dst: number, src: number): void {
-		registers.copySlot(dst, src);
-		this.bumpRegisterTop(frame, dst);
-	}
-
-	private setRegisterNilFast(frame: CallFrame, registers: ValueSlots, index: number): void {
-		registers.setNil(index);
-		this.bumpRegisterTop(frame, index);
-	}
-
-	private setRegisterBoolFast(frame: CallFrame, registers: ValueSlots, index: number, value: boolean): void {
-		registers.setBoolean(index, value);
-		this.bumpRegisterTop(frame, index);
-	}
-
-	private setRegisterValueFast(frame: CallFrame, registers: ValueSlots, index: number, value: Value): void {
-		registers.set(index, value); this.bumpRegisterTop(frame, index);
-	}
-
-	private setRegisterIntegerFast(frame: CallFrame, registers: ValueSlots, index: number, value: number): void {
-		registers.setInteger(index, value);
-		this.bumpRegisterTop(frame, index);
-	}
-
-	private setRegisterConstantFast(
-		frame: CallFrame,
-		registers: ValueSlots,
-		registerIndex: number,
-		image: Blua32ExecutionImage,
-		constantIndex: number,
-	): void {
-		registers.setEncoded(
-			registerIndex,
-			image.constTags[constantIndex],
-			image.constWords[constantIndex],
-		);
-		this.bumpRegisterTop(frame, registerIndex);
-	}
 
 
 	private readRKValue(registers: ValueSlots, image: Blua32ExecutionImage, rk: number): Value {

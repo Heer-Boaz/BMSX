@@ -118,7 +118,7 @@ inline bool nativeSourceCanEmit(const DecodedInstruction& instruction) {
 
 	switch (static_cast<OpCode>(instruction.op)) {
 		case OpCode::MFC0: return instruction.b != COP0_EVENT_CYCLES;
-		case OpCode::MOV: return instruction.c <= static_cast<int>(ValueMoveKind::SetTopImmediate);
+		case OpCode::MOV: return !isReservedValueMoveKind(static_cast<u32>(instruction.c));
 		default: return nativeBlockSupports(instruction.op);
 	}
 }

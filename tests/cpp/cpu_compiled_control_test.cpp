@@ -67,7 +67,7 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const CallFrame* x = left.firstFrame; const CallFrame* y = right.firstFrame;
 	require(left.frameDepth() == right.frameDepth(), "control transitions preserve frame depth");
 	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next) {
-		require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y->readControl(bmsx::FrameField::Top)) && x->stackBase() == y->stackBase()
+		require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) &&x->stackBase() == y->stackBase()
 			&& x->stackCapacity() == y->stackCapacity() && x->hasControlFlag(FRAME_EXCEPTION) == y->hasControlFlag(FRAME_EXCEPTION)
 			&& x->hasControlFlag(FRAME_NMI) == y->hasControlFlag(FRAME_NMI), "all live frame boundaries agree");
 	}
@@ -110,15 +110,14 @@ void rawReadsRetainFullWords() {
 			auto state = m->cpu.captureRuntimeState(); state.statusWord = CPU_STATUS_USER_MODE_CURRENT;
 			m->cpu.restoreRuntimeState(state);
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
-			frame.registers.set(0, valueInteger(73)); frame.registers.set(8, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
+			frame.registers.set(0, valueInteger(73)); frame.registers.set(8, valueInteger(73));
 			frame.writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
 			m->cpu.runUntilDepth(0, 18);
 		}
 		requireParity(native, scalar);
 		const auto& issuer = *native.cpu.rootThread()->frameAtDepth(0);
 		require(issuer.registers.get(0) == valueInteger(73) && issuer.registers.get(8) == valueInteger(1)
-			&& static_cast<bmsx::i32>(issuer.readControl(bmsx::FrameField::Top)) == 9
-			&& native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE && native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES,
+			&&native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE && native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES,
 			"user execution faults at MFC0 Status even in a warm System ROM block, before writing the destination");
 	}
 }
@@ -155,7 +154,7 @@ void writesConvertWithoutChangingSources() {
 		requireParity(native, scalar);
 		require(native.cpu.readEpcWord() == word && native.cpu.readCauseWord() == 0
 			&& native.cpu.readFrameRegister(0, 5) == valueInteger(word) && native.cpu.readFrameRegister(0, 6) == result
-			&& native.cpu.readFrameRegister(0, 0) == source && static_cast<bmsx::i32>(native.cpu.activeThread()->currentFrame->readControl(bmsx::FrameField::Top)) == 7,
+			&& native.cpu.readFrameRegister(0, 0) == source,
 			"MTC0 converts the word without rewriting its numeric source, and ignored writes retain Cause");
 	}
 }
@@ -188,7 +187,7 @@ void rawNativeControlWrites() {
 			}
 			require(exit == &block->terminal, "an admitted word write reaches the native terminal without semantic redispatch");
 			require(cp[field] == (field == COP0_CAUSE ? 0xdeadbeefu : word) && registers.get(0) == value
-				&& run.physicalTop == 0 && run.remainingCycles == 9 - BASE_CYCLES[op],
+				&&run.remainingCycles == 9 - BASE_CYCLES[op],
 				"CP0 writes convert both numeric tags and leave the raw source and its extent unchanged");
 		}
 	}
@@ -224,7 +223,7 @@ void statusWriteRechecksInterrupts() {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(0));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 400); frame.writeControl(bmsx::FrameField::Top, 0); frame.registers.set(0, valueInteger(1)); frame.registers.set(6, valueInteger(73));
+		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 400);frame.registers.set(0, valueInteger(1)); frame.registers.set(6, valueInteger(73));
 		m->memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK); m->irq.raise(IRQ_VBLANK);
 		require(m->cpu.runUntilDepth(0, 32) == RunResult::Halted && m->cpu.isExceptionFrame(1),
 			"enabling interrupts enters the IRQ handler before the successor instruction");
@@ -296,7 +295,7 @@ void unknownFieldStillFaultsAfterAnEarlierGuard() {
 	requireParity(native, scalar);
 	require(native.cpu.readCurrentInstructionPc() == native.rom.textAddress + 3u * INSTRUCTION_BYTES
 		&& native.cpu.readFrameRegister(0, 6) == valueInteger(native.rom.textAddress + 2u * INSTRUCTION_BYTES)
-		&& valueIsTable(native.cpu.readFrameRegister(0, 12)) && static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 7,
+		&& valueIsTable(native.cpu.readFrameRegister(0, 12)),
 		"the later sparse fault edge publishes the successful CP0-read prefix, not the rejected destination");
 }
 
@@ -358,7 +357,7 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 	}
 	requireParity(native, scalar);
 	require(native.cpu.captureRuntimeState().hardHalted && native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE
-		&& (op == OpCode::MTC0 ? native.cpu.readFrameRegister(0, 12) == valueInteger(-1) : valueIsTable(native.cpu.readFrameRegister(0, 12))) && static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 4,
+		&& (op == OpCode::MTC0 ? native.cpu.readFrameRegister(0, 12) == valueInteger(-1) : valueIsTable(native.cpu.readFrameRegister(0, 12))),
 		"a rejected control operation preserves Cause, its unwritten destination and prefix top");
 }
 

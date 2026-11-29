@@ -70,7 +70,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(readStockGlobalValue(js.memory, nativeHeapReference(js).stringPool.find('copied')!, SYSTEM_GLOBAL_BANK_OFFSET), frame.registers.get(12));
 		assert.equal(readStockGlobalValue(js.memory, nativeHeapReference(js).stringPool.find('copied')!), valueInteger(73));
-		assert.equal(frame.top, 3, 'global stores do not extend top to the source register');
+
 	}
 	assert.ok(page.compiledBlocks!.entries[entry] === block, 'growing the bank does not retire or strand the compiled consumer');
 	const saved = js.captureRuntimeState();
@@ -108,7 +108,7 @@ for (const system of [false, true]) test(`generated ${system ? 'SETSYS' : 'SETGL
 	const tag = RAM_BASE + bank.slots.ramOffset() + 4 * bank.slots.capacity() + slot;
 	const successor = pc + (source + 1) * INSTRUCTION_BYTES;
 	frame.registers.setTable(source, target);
-	const run = { remainingCycles: loopCycles, registerTop: frame.top, memoryAddress: 0 };
+	const run = { remainingCycles: loopCycles, memoryAddress: 0 };
 	const exit = block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, run)];
 	assert.equal(exit.exit, system ? CompiledBlockExit.WriteSystemGlobal : CompiledBlockExit.WriteGlobal);
 	assert.equal(exit.nextPc, successor);
@@ -176,7 +176,7 @@ test('fixed selectors must name an entry of the expected kind in their own image
 				assert.equal(cpu.lastPc, pc + (width - 1) * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(0), valueInteger(73));
 				assert.equal(frame.registers.get(1), valueInteger(75));
-				assert.equal(frame.top, 0);
+
 				assert.equal(readStockGlobalValue(cpu.memory, g), valueInteger(81));
 				assert.equal(readStockGlobalValue(cpu.memory, s, SYSTEM_GLOBAL_BANK_OFFSET), valueInteger(91));
 				assert.equal(observations, dispatch === 'observed' ? 1 : 0);
@@ -271,7 +271,7 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 			assert.equal(frame.registers.get(0), original);
 			assert.equal(frame.registers.get(2), valueInteger(75));
-			assert.equal(frame.top, 0);
+
 		}
 	}
 });
@@ -346,14 +346,14 @@ test('compiled upvalues follow open aliases and closed values without stale nume
 		assert.equal(frame.registers.get(3), valueInteger(10), 'SETUP invalidates the earlier cached alias of R0');
 		assert.equal(frame.registers.get(4), valueInteger(9));
 		assert.equal(frame.registers.get(6), frame.registers.get(12));
-		assert.equal(frame.top, 7, 'SETUP does not extend top to its source register');
+
 	}
 	const upvalue = ClosureRecord.captureAddress(js.memory, frame.closure, 0);
 	closeUpvalueReference(js, upvalue); storeUpvalueReference(js, upvalue, ValueTag.Integer, 1);
 	const r = frame.registers, writes = new Uint32Array(16);
 	observeRegisterStores(r, index => { ++writes[index]; });
 	const block = page.compiledBlocks!.entries[entry]!, run = {
-		remainingCycles: block.region.entries.reduce((cycles, entry) => cycles + entry.terminal.cycles, 0), registerTop: frame.top, memoryAddress: 0,
+		remainingCycles: block.region.entries.reduce((cycles, entry) => cycles + entry.terminal.cycles, 0), memoryAddress: 0,
 	};
 	const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, run)];
 	assert.equal(exit.nextPc, image.image.functions[0].codeAddress); assert.equal(run.remainingCycles, 0);
@@ -435,7 +435,7 @@ end
 		}
 		assert.ok(elapsed > 0);
 		assert.equal(frame.pc, issue + INSTRUCTION_BYTES, 'no caller successor ran before BIOS RFE');
-		assert.equal(frame.top, top, 'an implicit write receives no results and changes no caller slots');
+
 		runGuestToHalt(cpu, 10_000);
 		assert.equal(Upvalue.load(memory, cell), valueTable(child));
 		assert.equal(gc.isAlive(child), true, 'the new edge is traced before final remark');
@@ -454,7 +454,7 @@ test('an empty compiled open VARARG changes top without touching or growing the 
 	}
 	assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 	const frame = js.rootThread.frameAtDepth(0);
-	assert.equal(frame.top, 31); assert.equal(frame.stackCapacity, 4); assert.equal(frame.registers.get(0), valueInteger(73));
+ assert.equal(frame.stackCapacity, 4); assert.equal(frame.registers.get(0), valueInteger(73));
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = frame.decodedPage!.compiledBlocks!.entries[entry]!;
 	assert.equal(block.sourceWords, 2);

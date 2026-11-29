@@ -133,7 +133,7 @@ void tableReplacementAdmitsOnlyItsLogicalIncrease() {
 		Machine machine(image()); auto& cpu = machine.cpu;
 		auto table = packArrayIntoHash ? bmsx::test::allocateTableReference(cpu, 8, 0) : bmsx::test::allocateTableReference(cpu, 1, 0);
 		auto& frame = *cpu.rootThread()->currentFrame;
-		frame.registers.set(0, valueTable(table.address())); frame.setTop(1);
+		frame.registers.set(0, valueTable(table.address()));
 		const int residentKey = packArrayIntoHash ? 8 : 1, trigger = packArrayIntoHash ? 9 : 2;
 		table.setInteger(residentKey, valueInteger(100 + residentKey));
 		const auto logical = bmsx::LuaHeap(cpu).usedBytes();
@@ -162,7 +162,7 @@ void tableBackingRecoveryRetriesEachEpoch() {
 		auto gc = bmsx::test::GcHeap(cpu); bmsx::HeapAllocator arena(cpu.memory());
 		auto table = bmsx::test::allocateTableReference(cpu, 512, 0);
 		auto& frame = *cpu.rootThread()->currentFrame;
-		frame.registers.set(0, valueTable(table.address())); frame.setTop(1);
+		frame.registers.set(0, valueTable(table.address()));
 		for (int key = 1; key <= 512; ++key) table.setInteger(key, valueInteger(key));
 		const u32 garbage = pressure != Pressure::Unavailable ? bmsx::test::allocateTableReference(cpu, 1024, 0).address() : 0u;
 		const u32 spare = arena.allocate(4088u, true);
@@ -235,11 +235,11 @@ void physicalPressurePacesLargeLiveHeap() {
 	auto heap = bmsx::test::GcHeap(cpu); bmsx::HeapAllocator arena(cpu.memory());
 	auto owner = bmsx::test::allocateTableReference(cpu, 512, 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(owner.address())); frame.setTop(1);
+	frame.registers.set(0, valueTable(owner.address()));
 	for (int key = 1; key <= 512; ++key) owner.setInteger(key, valueInteger(key));
-	frame.registers.set(1, valueTable(bmsx::test::allocateTableReference(cpu, 225280, 0).address())); frame.setTop(2);
+	frame.registers.set(1, valueTable(bmsx::test::allocateTableReference(cpu, 225280, 0).address()));
 	const u32 garbage = bmsx::test::allocateTableReference(cpu, 65536, 0).address();
-	frame.registers.set(2, valueTable(garbage)); frame.setTop(3);
+	frame.registers.set(2, valueTable(garbage));
 	// With its header the request occupies 4096 bytes, so the workload
 	// consumes headroom without stranding a smaller hole per chunk.
 	constexpr u32 initialIntervals = 140u, pressureBytes = 4088u;
@@ -252,7 +252,7 @@ void physicalPressurePacesLargeLiveHeap() {
 	} while (arena.unoccupiedBytes() > initialIntervals * pressureBytes);
 	assistPhysicalPressureAtTickReference(machine);
 	bmsx::test::GcHeap(cpu).collect(); // calibrate a completed live epoch, then make the large reserve garbage.
-	frame.setTop(2);
+
 	const u8 white = heap.white();
 	cpu.instructionBudgetRemaining = 89;
 	u32 physicalSteps = 0u;
@@ -300,7 +300,7 @@ void physicalReservationsPayMarkWork() {
 	bmsx::LuaHeap heap(cpu); auto gc = bmsx::test::GcHeap(cpu); bmsx::HeapAllocator arena(cpu.memory());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	const u32 live = bmsx::test::allocateTableReference(cpu, 131072, 0).address();
-	frame.registers.set(0, valueTable(live)); frame.setTop(1);
+	frame.registers.set(0, valueTable(live));
 	bmsx::test::GcHeap(cpu).collect(); // calibrate a completed epoch with a long mark.
 	// The logical budget stays far below its threshold while physical room
 	// is short: only the physical pace may advance marking.
@@ -339,7 +339,7 @@ void physicalReservationsPaySweepWork(bmsx::test::GcPhase phase) {
 	live.setInteger(1, valueInteger(73));
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(live.address()));
-	frame.setTop(1);
+
 
 	// Keep enough distinct garbage for more than one reservation assist in
 	// each phase, without having to force a physical allocation failure.
@@ -404,7 +404,7 @@ void canonicalPoolAndRootRanges() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(bmsx::test::allocateTableReference(cpu, 2, 3).address())); //32+10+40=82 logical bytes.
 	frame.registers.set(1, valueString(bmsx::test::StringPoolReference(cpu).intern("é😀"))); //6 UTF8 bytes.
-	frame.writeControl(bmsx::FrameField::Top, 2);
+
 	require(budget.usedBytes() == bootBytes + 82 + 22, "canonical reserved table capacity and UTF8 text bytes agree");
 	require(bmsx::test::GcHeap(cpu).collect() == bootCollectionWork + (9 + 2 + 8 + 1) + 2 + 2 * 3
 		&& cpu.instructionBudgetRemaining == 7 && budget.usedBytes() == bootBytes + 82 + 22,
@@ -429,7 +429,7 @@ void canonicalPoolAndRootRanges() {
 	auto& released = *cpu.rootThread()->currentFrame;
 	released.registers.set(0, valueNil());
 	released.registers.set(1, valueNil());
-	released.setTop(0);
+
 	bmsx::test::GcHeap(cpu).collect();
 	require(cpu.instructionBudgetRemaining == 123 && budget.usedBytes() == bootBytes,
 		"the reference collector reclaims the objects after their roots are gone");
@@ -447,7 +447,7 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 			test::reserveReferenceThreadStorage(bmsx::test::GcHeap(cpu), doomed, 0u, reservedFrames, valueThread(doomed));
 		}
 		auto& frame = *thread.currentFrame;
-		frame.registers.set(0, valueTable(retained)); frame.setTop(1);
+		frame.registers.set(0, valueTable(retained));
 		cpu.instructionBudgetRemaining = 9;
 		std::vector<std::pair<bmsx::test::GcPhase, size_t>> steps;
 		do {
@@ -731,7 +731,7 @@ void incrementalStateAndBarriers() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto roots = bmsx::test::allocateTableReference(cpu, 1024, 0);
 	cpu.rootThread()->currentFrame->registers.set(0, valueTable(roots.address()));
-	cpu.rootThread()->currentFrame->writeControl(bmsx::FrameField::Top, 1);
+
 	const auto field = bmsx::test::StringPoolReference(cpu).intern("child");
 	for (int i = 1; i <= 1000; ++i) {
 		auto item = bmsx::test::allocateTableReference(cpu, 1, 1);
@@ -760,7 +760,7 @@ void incrementalStateAndBarriers() {
 		if (bmsx::test::GcHeap(cpu).phase() == bmsx::test::GcPhase::Sweep && bornId == 0) {
 			auto born = bmsx::test::allocateTableReference(cpu); bornId = born.address();
 			auto* frame = cpu.rootThread()->currentFrame;
-			frame->registers.set(1, valueTable(born.address())); frame->writeControl(bmsx::FrameField::Top, 2);
+			frame->registers.set(1, valueTable(born.address()));
 			state = cpu.captureRuntimeState();
 		}
 		const auto ram = cpu.memory().captureSaveState();
@@ -930,7 +930,7 @@ void resumesLargeClosureCaptures() {
 	test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase(), 0u);
 	test::bindOpenUpvalueFixture(memory, cells[1], frame.thread->address, frame.stackBase() + 1, cells[0]);
 	frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[1]);
-	frame.setTop(4);
+
 	require(cpu.runUntilDepth(0, 20000) == RunResult::Halted, "guest closes both capture cells");
 	frame.registers.clear(0, 3);
 	const u32 closure = valuePayload(frame.registers.get(3));
@@ -993,7 +993,7 @@ void resumesOpenThreadAfterClosingInstruction() {
 		const auto target = bmsx::test::allocateTableReference(machine.cpu).address();
 		auto& frame = *machine.cpu.rootThread()->currentFrame;
 		frame.registers.set(1, valueTable(target));
-		frame.setTop(2);
+
 		return target;
 	};
 	const u32 target = setup(generated);
@@ -1013,7 +1013,7 @@ void resumesOpenThreadAfterClosingInstruction() {
 		}
 		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, head);
 		frame.registers.set(3, valueClosure(record));
-		frame.setTop(4);
+
 	}
 	const u32 control = bmsx::HeapAllocator(generated.cpu.memory()).managementOffset() + bmsx::test::HEAP_GC_CONTROL_OFFSET;
 	const auto step = [](Machine& machine) { return bmsx::test::GcHeap(machine.cpu).step(valueNil(), valueNil(), valueNil()); };
@@ -1067,7 +1067,7 @@ void resumesTableAfterPrimitiveDisplacement() {
 	const u32 victim = bmsx::test::allocateTableReference(cpu).address();
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(table.address()));
-	frame.setTop(1);
+
 	table.setInteger(keys[0], valueInteger(0));
 	table.setInteger(victimKey, valueTable(victim)); // chained at the last node
 	for (u32 home = occupiedTail; home < count - 1; ++home) table.setInteger(keys[home], valueInteger(0));
@@ -1113,7 +1113,7 @@ void weakKeysTraceStrongValues() {
 	both.setMetatableAddress(weakBoth.address());
 	frame.registers.set(0, valueTable(entries.address()));
 	frame.registers.set(1, valueTable(both.address()));
-	frame.setTop(2);
+
 
 	auto key = bmsx::test::allocateTableReference(cpu), value = bmsx::test::allocateTableReference(cpu);
 	value.setInteger(1, valueTable(key.address()));
@@ -1142,7 +1142,7 @@ void weakHashClearingOnlyMarksSurvivingStrings() {
 	bmsx::test::StringPoolReference strings(cpu);
 	auto weak = bmsx::test::allocateTableReference(cpu, 0, 8), meta = bmsx::test::allocateTableReference(cpu, 0, 1);
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(weak.address())); frame.setTop(1);
+	frame.registers.set(0, valueTable(weak.address()));
 	meta.setStringKey(strings.intern("__mode"), valueString(strings.intern("kv")));
 	weak.setMetatableAddress(meta.address());
 	weak.setStringKey(strings.intern("orphan key"), valueTable(bmsx::test::allocateTableReference(cpu).address()));
@@ -1167,7 +1167,7 @@ void weakValuesSkipMarkingStorageWithoutStrongEdges() {
 		meta.setStringKey(strings.intern("__mode"), valueString(strings.intern(bothWeak ? "kv" : "v")));
 		weak.setMetatableAddress(meta.address());
 		auto& frame = *cpu.rootThread()->currentFrame;
-		frame.registers.set(0, valueTable(weak.address())); frame.setTop(1);
+		frame.registers.set(0, valueTable(weak.address()));
 		const u32 deadValue = bmsx::test::allocateTableReference(cpu).address(), key = bmsx::test::allocateTableReference(cpu).address();
 		const auto text = strings.intern("text held only by a surviving weak entry");
 		weak.setInteger(1, valueTable(deadValue));
@@ -1197,7 +1197,7 @@ void incrementalSharedWeakMode() {
 	auto roots = bmsx::test::allocateTableReference(cpu, 1024, 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(roots.address()));
-	frame.writeControl(bmsx::FrameField::Top, 1);
+
 	for (int i = 1; i <= 1000; ++i) roots.setInteger(i, valueTable(bmsx::test::allocateTableReference(cpu).address()));
 	const auto modeKey = bmsx::test::StringPoolReference(cpu).intern("__mode");
 	auto metatable = bmsx::test::allocateTableReference(cpu, 0, 1);
@@ -1251,7 +1251,7 @@ void resumesMetatableModeProbe() {
 	auto target = bmsx::test::allocateTableReference(cpu, 1, 0), meta = bmsx::test::allocateTableReference(cpu, 0, capacity);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(target.address()));
-	frame.setTop(1);
+
 	target.setMetatableAddress(meta.address());
 	for (i32 key = -1, count = 0; count < static_cast<i32>(bmsx::test::GC_STEP_WORDS + 64); --key) {
 		if ((hashCanonicalTableKey(valueInteger(key)) & (capacity - 1u)) != home) continue;
@@ -1299,7 +1299,7 @@ void resumesFinalWeakCleanup() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(weak.address()));
 	frame.registers.set(1, valueTable(strong.address()));
-	frame.setTop(2);
+
 	const auto mode = bmsx::test::StringPoolReference(cpu).intern("__mode");
 	auto weakMeta = bmsx::test::allocateTableReference(cpu, 0, 1), strongMeta = bmsx::test::allocateTableReference(cpu, 0, 1);
 	weakMeta.setStringKey(mode, valueString(bmsx::test::StringPoolReference(cpu).intern("v")));
@@ -1350,7 +1350,7 @@ void resumesWeakTableRemark() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(roots.address()));
 	frame.registers.set(1, valueTable(changed.address()));
-	frame.setTop(2);
+
 	const auto modeKey = bmsx::test::StringPoolReference(cpu).intern("__mode");
 	auto meta = bmsx::test::allocateTableReference(cpu, 0, 1);
 	meta.setStringKey(modeKey, valueString(bmsx::test::StringPoolReference(cpu).intern("v")));
@@ -1406,7 +1406,7 @@ void consumesSelfLinkedGrayEdge() {
 	auto rooted = bmsx::test::allocateTableReference(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(rooted.address()));
-	frame.writeControl(FrameField::Top, 1);
+
 	const u32 index = (rooted.address() & bmsx::test::GC_RECORD_MASK) >> bmsx::test::GC_RECORD_SHIFT;
 	machine.memory.writeRamRecordByte(rooted.address() + bmsx::test::GC_COLOR_OFFSET, 2);
 	machine.memory.writeRamRecordWord(rooted.address() + bmsx::test::GC_RECORD_LINK, index);
@@ -1425,7 +1425,7 @@ void secondMarkPassAndCredit() {
 	frame.registers.set(0, valueTable(bmsx::test::allocateTableReference(cpu, 8192, 0).address()));
 	frame.registers.set(1, valueTable(bmsx::test::allocateTableReference(cpu).address()));
 	frame.registers.set(2, valueTable(bmsx::test::allocateTableReference(cpu).address()));
-	frame.writeControl(bmsx::FrameField::Top, 3);
+
 	const auto before = bmsx::LuaHeap(cpu).usedBytes();
 	bmsx::LuaHeap(cpu).setCollectionTarget(before); cpu.instructionBudgetRemaining = 0;
 	bmsx::test::allocateTableReference(cpu);
@@ -1471,7 +1471,7 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows) {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(table.address()));
 	frame.registers.set(1, valueTable(pending.address()));
-	frame.setTop(2);
+
 	const u32 control = bmsx::HeapAllocator(cpu.memory()).managementOffset() + bmsx::test::HEAP_GC_CONTROL_OFFSET;
 	const auto phase = [&](u32 offset) { return memory.readRamRecordWord(control + offset); };
 	const auto color = [&](u32 record) { return memory.readRamRecordByte(record + bmsx::test::GC_COLOR_OFFSET) & bmsx::test::GC_COLOR_MASK; };
@@ -1549,7 +1549,7 @@ void automaticAssistDefersScopedRoots() {
 		assist();
 		frame.registers.set(0, valueTable(published));
 		frame.registers.set(1, valueString(publishedText));
-		frame.setTop(2);
+
 		strings.endLocalRoots();
 	}
 	for (int step = 0; heap.finalMarkPending() && step < 20; ++step) heap.stepFinalMark();
@@ -1568,7 +1568,7 @@ void referenceExplicitAtomicOwnsOnePass() {
 	meta.setStringKey(bmsx::test::StringPoolReference(cpu).intern("__mode"), valueString(bmsx::test::StringPoolReference(cpu).intern("v")));
 	weak.setMetatableAddress(meta.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(weak.address())); frame.setTop(1);
+	frame.registers.set(0, valueTable(weak.address()));
 	for (int i = 0; !heap.finalMarkPending() && i < 20; ++i) bmsx::test::GcHeap(cpu).step(valueNil(), valueNil(), valueNil());
 	require(heap.finalMarkPending(), "the final pass is ready");
 	const auto state = cpu.captureRuntimeState();
@@ -1594,7 +1594,7 @@ void collectUnattachedThreadRecord() {
 	const auto layout = ThreadRecord::storageLayout(memory, address);
 	const u32 frame = layout.frameAddress(0);
 	memory.writeRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity), bmsx::test::THREAD_INITIAL_VALUES);
-	memory.writeRamRecordWord(frame + static_cast<u32>(FrameField::Top), 1u);
+
 	const u32 child = bmsx::test::allocateTableReference(cpu).address();
 	memory.writeRamRecordWord(block, child);
 	memory.writeRamRecordByte(block + capacity * sizeof(u32), static_cast<u8>(ValueTag::Table));
@@ -1619,8 +1619,7 @@ void collectUnattachedThreadRecord() {
 	const auto reduced = ThreadRecord::storageLayout(memory, address);
 	const size_t reducedBytes = bytes - stackBytes + arena.allocationBytes(reduced.block);
 	require(reduced.valueCapacity == capacity / 2 && reduced.block == block && reduced.frameBlock == layout.frameBlock
-		&& reduced.slots(memory).get(0) == valueTable(child)
-		&& memory.readRamRecordWord(reduced.frameAddress(0) + static_cast<u32>(FrameField::Top)) == 1u,
+		&& reduced.slots(memory).get(0) == valueTable(child),
 		"shrinking retains the payload and frame addresses and moves the live tag");
 	require(shrinkWork == liveWork + 2 * (reduced.valueBytes() / sizeof(u32))
 		&& arena.occupiedBytes() == baselineBytes + reducedBytes + childBytes,
@@ -1656,7 +1655,7 @@ void sweepCoroutineRecord() {
 	require(gc.threadRecordAddress(address) == address, "fixture published a physical Thread reference");
 	const auto bytes = gc.allocationBytes(address);
 	frame.registers.set(1, valueClosure(cpu.memory().readRamRecordWord(address + bmsx::test::THREAD_ENTRY)));
-	frame.writeControl(FrameField::Top, 2);
+
 	const auto sweep = [&] {
 		while (gc.phase() != bmsx::test::GcPhase::Sweep) gc.step(valueNil(), valueNil(), valueNil());
 		size_t work = 0;
@@ -1721,7 +1720,7 @@ void sweepUnselectsSuspendedTransferFrames() {
 		auto& root = *cpu.rootThread()->currentFrame;
 		root.registers.set(0, valueThread(address));
 		root.registers.set(1, valueInteger(address));
-		root.setTop(2);
+
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.activeThread() == cpu.rootThread(),
 			"CURRENT runs the authored inactive frame chain and switches back");
 		require(observation.maxDepth == count && observation.bank->address == address
@@ -1748,7 +1747,7 @@ void stackShrinkAndAdmission() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto* thread = cpu.rootThread(); auto& frame = *thread->currentFrame;
 	test::resizeReferenceThreadStack(bmsx::test::GcHeap(cpu), *thread, 1024);
-	frame.registers.set(0, valueInteger(123)); frame.writeControl(bmsx::FrameField::Top, 1);
+	frame.registers.set(0, valueInteger(123));
 	const u32 values = thread->stackOffset();
 	do { bmsx::test::GcHeap(cpu).step(valueNil(), valueNil(), valueNil()); } while (bmsx::test::GcHeap(cpu).active());
 	require(thread->stackCapacity == 1024 && thread->stackOffset() == values,
@@ -1762,7 +1761,7 @@ void stackShrinkAndAdmission() {
 	frame.writeControl(bmsx::FrameField::StackCapacity, 200);
 	test::reserveReferenceThreadFrame(bmsx::test::GcHeap(cpu), *thread, thread->stackCapacity);
 	auto* child = thread->acquireFrame();
-	child->writeControl(bmsx::FrameField::StackBase, 2); child->writeControl(bmsx::FrameField::StackCapacity, 8); child->writeControl(bmsx::FrameField::Top, 0);
+	child->writeControl(bmsx::FrameField::StackBase, 2); child->writeControl(bmsx::FrameField::StackCapacity, 8);
 	child->writeControl(bmsx::FrameField::Closure, frame.readControl(bmsx::FrameField::Closure)); child->executionImage = frame.executionImage;
 	child->registers = thread->stack.subspan(2, 8);
 	thread->enterFrame(child); thread->setStackTop(10);
@@ -1788,7 +1787,7 @@ void weakTableAdmissionReplansAfterCollection() {
 		weak.setMetatableAddress(meta.address());
 		auto& frame = *cpu.rootThread()->currentFrame;
 		frame.registers.set(0, valueTable(weak.address()));
-		frame.setTop(1);
+
 		bmsx::test::GcHeap(cpu).collect();
 		const i32 weakKey = reuseHome ? 3 : 2, strongKey = reuseHome ? 2 : 3, incoming = 4;
 		const auto home = [](i32 key) { return hashCanonicalTableKey(valueInteger(key)) & (hash - 1u); };
@@ -1825,7 +1824,7 @@ void threadReplacementAdmitsOnlyItsLogicalIncrease() {
 	bmsx::LuaHeap heap(cpu); auto& memory = cpu.memory();
 	const auto before = ThreadRecord::storageLayout(memory, thread.address);
 	const u32 pc = frame.readControl(FrameField::Pc);
-	frame.registers.set(0, valueInteger(73)); frame.setTop(1);
+	frame.registers.set(0, valueInteger(73));
 	const u32 valueIncrease = (64u - before.valueCapacity) * THREAD_STACK_SLOT_BYTES;
 	const u32 frameIncrease = before.frameBytes();
 	u32 target = static_cast<u32>(heap.usedBytes()) + valueIncrease + frameIncrease;
@@ -1852,7 +1851,7 @@ void fullCollectionTrimsWithoutFreeBacking() {
 	auto& memory = cpu.memory(); auto& frame = *thread.currentFrame;
 	test::reserveReferenceThreadStorage(bmsx::test::GcHeap(cpu), thread.address, 64, 8, valueNil());
 	thread.bindStack();
-	frame.registers.set(0, valueInteger(73)); frame.setTop(1);
+	frame.registers.set(0, valueInteger(73));
 	const auto before = ThreadRecord::storageLayout(memory, thread.address);
 	const auto pc = frame.readControl(FrameField::Pc);
 	while (arena.allocate(4088, true)) {}
@@ -1891,7 +1890,7 @@ void failedThreadReplacementLeavesBothOwnedLanes() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto& thread = *cpu.rootThread(); auto& frame = *thread.currentFrame;
 	bmsx::HeapAllocator arena(cpu.memory()); auto& memory = cpu.memory();
-	frame.registers.set(0, valueInteger(73)); frame.setTop(1);
+	frame.registers.set(0, valueInteger(73));
 	bmsx::test::GcHeap(cpu).collect();
 	const auto before = ThreadRecord::storageLayout(memory, thread.address);
 	const auto used = bmsx::LuaHeap(cpu).usedBytes();
@@ -1922,7 +1921,7 @@ void highRetainedPacing() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto retained = bmsx::test::allocateTableReference(cpu, 419430, 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(retained.address())); frame.writeControl(bmsx::FrameField::Top, 1);
+	frame.registers.set(0, valueTable(retained.address()));
 	bmsx::test::GcHeap(cpu).collect();
 		int pauses = 0;
 	for (int i = 0; i < 2400; ++i) {

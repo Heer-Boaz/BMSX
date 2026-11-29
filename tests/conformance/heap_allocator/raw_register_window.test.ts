@@ -68,7 +68,7 @@ function assemble(operation: OpcodeCase) {
 			[ThreadField.FrameDepth, 1], [ThreadField.FrameCapacity, returning ? 4 : 2], [ThreadField.FrameBlock, control],
 		] as const) store(owner + field, value);
 		for (const [field, value] of [
-			[FrameField.Top, 0], [FrameField.StackBase, vararg ? 2 : 0],
+[FrameField.StackBase, vararg ? 2 : 0],
 			[FrameField.StackCapacity, vararg ? 2 : callerCapacity], [FrameField.ArgumentCount, vararg ? 2 : 0],
 		] as const) store(control + field, value);
 		if (operation === 'CALL') store(childPadding, paddingPattern);

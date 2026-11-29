@@ -58,7 +58,6 @@ private:
 	enum class EdgePosition { Tail, BeforeAlternate };
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr);
 	void emitPublicEntry(size_t index);
-	void emitTop(int extent);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);
 	void emitPoolTag(u32 index, sljit_s32 tag);

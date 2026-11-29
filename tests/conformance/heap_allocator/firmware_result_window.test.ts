@@ -173,7 +173,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
 	assert.equal(cpu.readThreadFrameDepth(owner), depth);
 	assert.equal(cpu.readThreadFrameWord(owner, depth - 1, FrameField.Pc), successor, 'the completed producer is not retried');
-	assert.equal(cpu.readThreadFrameWord(owner, depth - 1, FrameField.Top) & FRAME_WINDOW_MASK, initialTop);
+
 	assert.equal(memory.readRamRecordWord(owner + ThreadField.StackBlock), stack);
 	assert.equal(memory.readRamRecordWord(owner + ThreadField.StackCapacity), initialCapacity);
 
@@ -217,7 +217,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 			assert.equal(cpu.readFramePc(depth - 1), successor);
 			assert.equal(cpu.readEpcWord(), successor);
 			assert.ok(cpu.activeThread.stackRegisters.capacity() >= required);
-			assert.equal(cpu.activeThread.currentFrame!.top, top);
+
 			for (let i = 0; i < selected; ++i)
 				assert.equal(cpu.readFrameRegister(depth - 1, instruction.a + i), i < output.length ? output[i] : valueNil());
 			if (weak) {

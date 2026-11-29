@@ -38,7 +38,7 @@ function machine(): CPU {
 	frame.registers.set(1, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[1], cells)));
 	bindOpen(memory, cells[0], frame.thread.address, frame.stackBase, 0);
 	frame.openUpvalueHead = cells[0];
-	frame.top = 2;
+
 	runGuestToHalt(cpu, 1000);
 	return cpu;
 }
@@ -76,7 +76,7 @@ test('32-bit object payloads survive heap growth and collection', () => {
 	assert.equal(nativeHeapReference(cpu).gc.closureRecordAddress(cell), 0);
 	checkReferences(cpu);
 	const roots = createReferenceTable(cpu, 512), slots = new ValueStorage(400);
-	frame.registers.setTable(0, roots); frame.top = 2;
+	frame.registers.setTable(0, roots);
 	for (let i = 0; i < slots.capacity; ++i) {
 		const object = createReferenceTable(cpu); nativeHeapReference(cpu).gc.tables.setInteger(roots, i + 1, valueTable(object));
 		slots.words[i] = object; slots.tags[i] = ValueTag.Table;
@@ -108,7 +108,7 @@ test('equally initialized CPUs have independent address spaces', () => {
 test('restore publishes physical roots and drops discarded future records', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!, roots = createReferenceTable(cpu, 4);
 	frame.closureAddress = seedTestRomClosure(cpu, frame.functionAddress);
-	frame.registers.setTable(0, roots); frame.top = 2;
+	frame.registers.setTable(0, roots);
 	for (let i = 1; i <= 4; ++i) nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu)));
 	createReferenceTable(cpu);
 	createReferenceTable(cpu);
@@ -135,7 +135,7 @@ test('restore publishes physical roots and drops discarded future records', () =
 
 test('incremental GC and phase-preserving restore keep physical attachments synchronized', () => {
 	const cpu = machine(), roots = createReferenceTable(cpu, 1024), frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, roots); frame.top = 2;
+	frame.registers.setTable(0, roots);
 	for (let i = 1; i <= 1000; ++i) {
 		nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu, 1, 1)));
 		const dead = createReferenceTable(cpu, 1); nativeHeapReference(cpu).gc.tables.setInteger(dead, 1, valueTable(createReferenceTable(cpu)));
@@ -154,7 +154,7 @@ test('incremental GC and phase-preserving restore keep physical attachments sync
 
 test('builtin functions retain their own ids outside the GC heap', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!, functions = createReferenceTable(cpu, BUILTIN_FUNCTIONS.length);
-	frame.registers.setTable(0, functions); frame.top = 2;
+	frame.registers.setTable(0, functions);
 	const before = allocatedObjectRecords(cpu);
 	for (const builtin of BUILTIN_FUNCTIONS) nativeHeapReference(cpu).gc.tables.setInteger(functions, builtin.id + 1, valueBuiltinFunction(builtin.id));
 	const after = allocatedObjectRecords(cpu);

@@ -154,7 +154,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 				assert.equal(cpu.instructionBudgetRemaining, grant - BASE_CYCLES[OpCode.RET] - placed, 'the admitted RET completes atomically, including an overrun');
 				const caller = cpu.rootThread.currentFrame!;
 				assert.equal(caller.pc, image.image.functions[0].codeAddress + 6 * INSTRUCTION_BYTES);
-				assert.equal(caller.top, 4 + placed);
+
 				for (let i = 0; i < placed; ++i) assert.equal(caller.registers.get(4 + i), i < produced ? valueInteger([17, 29][i]) : valueNil());
 			}
 		});

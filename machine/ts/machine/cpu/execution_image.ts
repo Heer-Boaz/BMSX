@@ -263,8 +263,8 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 			// Source values are consumed only after the bus admits the write.
 			return Math.max(0, b + 1);
 		case OpCode.MOV:
-			if (c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase) return a + 1;
-			if (c === ValueMoveKind.SetTop || c === ValueMoveKind.SetBase) return b + 1;
+			if (c === ValueMoveKind.ReadBase) return a + 1;
+			if (c === ValueMoveKind.SetBase) return b + 1;
 			if (c > ValueMoveKind.Payload) return 0;
 			break;
 		case OpCode.MFC0:
