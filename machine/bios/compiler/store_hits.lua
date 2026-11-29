@@ -106,7 +106,7 @@ local field<const> = function(code, misses, proved_absent, receiver, key, value,
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
 	local may_erase<const> = scalar_tag == nil or scalar_tag == types.nil_tag
 	local absent<const> = may_erase and {} or misses
-	local exhausted<const> = proved_absent or absent
+	local exhausted<const> = proved_absent and scalar_tag == nil and {} or proved_absent or absent
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
 	bytecode.emit_integer(code, tmp, 0)
 	branch_if(code, exhausted, isa.op_eq, 1, capacity, tmp)
@@ -262,6 +262,11 @@ local field<const> = function(code, misses, proved_absent, receiver, key, value,
 	if may_erase then
 		-- An absent key needs neither insertion nor accounting for a nil RHS.
 		-- Metatable and barrier exits bypass this decision.
+		if proved_absent and scalar_tag == nil then
+			for i = 1, #exhausted do bytecode.patch_branch(code, exhausted[i], #code - exhausted[i]) end
+			bytecode.emit_integer(code, tmp, types.nil_tag)
+			branch_if(code, proved_absent, isa.op_eq, 0, kind, tmp)
+		end
 		for i = 1, #absent do bytecode.patch_branch(code, absent[i], #code - absent[i]) end
 		if not erase_only then
 			bytecode.emit_integer(code, tmp, types.nil_tag)
@@ -392,7 +397,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
 		if outside ~= nil and not dynamic_key then bytecode.patch_branch(code, outside, #code - outside) end
-		if not dynamic_key and scalar_tag ~= nil and scalar_tag ~= types.nil_tag then proved_absent = {} end
+		if not dynamic_key and scalar_tag ~= types.nil_tag then proved_absent = {} end
 		field_hit = field(code, misses, proved_absent, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 		if outside ~= nil then
 			-- Only positive integer keys participate in length accounting.

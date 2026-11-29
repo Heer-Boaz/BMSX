@@ -51,8 +51,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const absent: Instruction[] = mayErase ? [] : miss;
 	// Exhausting a canonical fixed-key chain proves absence. Finding a
 	// retained key with a dead value does not: insertion reuses that node.
-	const absentKeys: Instruction[] | undefined = fixedKey !== undefined && !mayErase ? [] : undefined;
-	const exhausted = absentKeys ?? absent;
+	const absentKeys: Instruction[] | undefined = fixedKey !== undefined && rhs !== null ? [] : undefined;
+	const exhausted = absentKeys && rhs === undefined ? [] : absentKeys ?? absent;
 	const reject = (op: OpCode, test: 0 | 1, left: number, right: number, exits = miss) => {
 		emit(op, test, left, right);
 		const branch = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -262,6 +262,10 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	reject(OpCode.LT, 1, home, zero, exhausted);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	if (mayErase) {
+		if (absentKeys && rhs === undefined) {
+			for (const branch of exhausted) branch.target = instructions.length;
+			reject(OpCode.EQ, 0, kind, zero, absentKeys);
+		}
 		for (const branch of absent) branch.target = instructions.length;
 		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
 		// A raw Float hit is already canonical. A miss is not proof of

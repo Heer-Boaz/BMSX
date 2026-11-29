@@ -159,11 +159,11 @@ test('a captured destination still names its old table throughout loaded constru
 });
 
 const redirected = rom.add(`
-local write = assert(load('return function(t) t[-255] = 17 end'))()
+local write = assert(load('return function(t,v) t[-255] = v end'))()
 local calls = 0
 local target = setmetatable({[-255]=9}, {__newindex=function() calls=calls+1 end})
 local source = setmetatable({}, {__newindex=target})
-write(source)
+write(source,17)
 return calls, rawget(source,-255), rawget(target,-255)
 `);
 

@@ -200,7 +200,8 @@ test('fixed hash insertion does not search a completed collision chain again', (
 local t = require('kernel/bios_create_table').construct(0, 8)
 t[-1] = 1; t[-56] = 2; t[-104] = 3; t[-152] = 4
 halt_until_irq
-t[-255] = 5
+local function put(v) t[-255] = v end
+put(nil); put(5)
 halt_until_irq
 return t[-255], t[-152]`, 3);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
