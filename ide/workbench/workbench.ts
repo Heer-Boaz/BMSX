@@ -160,7 +160,7 @@ export class StudioWorkbench {
 		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest);
 		this.projectContent = new ProjectContentIndex(models, sources.catalog, this.behaviorSources.registrations, this.sceneSources);
 		this.tools = new WorkspaceToolService(models, sources, this.diagnostics, this.scenarioRuns, this.inspection,
-			this.frameNavigation, gameCapture, this.debuggerExecution, this.actorExecution,
+			this.frameNavigation, gameCapture, this.debuggerExecution,
 			this.behaviorSources, this.textFileSaves, this.boots, this.hotResumes, this.events, this.gte, this.gpu, clock);
 		runtime.onStateRestored = origin => {
 			this.events.didRestore(origin);

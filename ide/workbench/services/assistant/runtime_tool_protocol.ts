@@ -63,8 +63,7 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 		case 'studio_event_history': case 'studio_read_events': case 'studio_seek_event': return decodeEventToolRequest(name, input);
 		case 'studio_gpu_history': case 'studio_read_gpu_operations': case 'studio_read_gpu_words': case 'studio_seek_gpu_operation': return decodeGpuToolRequest(name, input);
 		case 'studio_gte_history': case 'studio_read_gte_commands': case 'studio_seek_gte_command': return decodeGteToolRequest(name, input);
-		case 'studio_list_actors': case 'studio_read_actor_tree': case 'studio_read_actor_node': case 'studio_list_actor_operations':
-		case 'studio_actor_action': case 'studio_call_actor_method': case 'studio_actor_execution_status': case 'studio_control_actor': return decodeActorToolRequest(name, input);
+		case 'studio_list_actors': case 'studio_read_actor_tree': case 'studio_read_actor_node': case 'studio_list_actor_operations': return decodeActorToolRequest(name, input);
 		case 'studio_runtime_status': toolArguments(input, NO_FIELDS); return { name };
 		case 'studio_read_runtime_stack': {
 			const value = toolArguments(input, STACK_FIELDS);

@@ -30,12 +30,10 @@ import { ResourceDiagnosticsService } from '../../ide/workbench/services/diagnos
 import { TextFileSaveService } from '../../ide/workbench/services/working_copy/text_file_save';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
-import { createTestRuntime } from '../helpers/runtime_sources';
+import { createFrameRuntime } from '../helpers/frame_runtime';
 import { ScenarioRunService } from '../../ide/workbench/services/testing/scenario_runs';
 import { ScenarioTestCollection } from '../../ide/testing/scenario/test_collection';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
-import { compileLuaSource } from '../helpers/cpu_test_harness';
-import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { afterTest } from '../helpers/test_cleanup';
 
 class Connection implements AssistantConnection {
@@ -65,16 +63,14 @@ function fixture(t: TestContext, waitForConnection?: (connection: Connection) =>
 	const connections: Connection[] = [];
 	const model = models.retain(sources.catalog.luaResources[0], 'lua', 'return old\n');
 	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- unsaved\n' }]);
-	const image = linkTestSystemBlua32(compileLuaSource('return nil', 'conversation', 0));
-	const runtime = createTestRuntime(image.romBytes);
-	runtime.machine.cpu.reset();
+	const runtime = createFrameRuntime();
 	const guest = new SuspendedGuestSession(runtime);
-	const { events, gteHistory, gpuHistory, hotResumes, boots, actorExecution, debuggerExecution, inspection, frameNavigation, gameCapture, presenter, backend, tasks, presentation } = createRuntimeInspectionFixture(runtime, sources, guest, models, storage);
+	const { events, gteHistory, gpuHistory, hotResumes, boots, debuggerExecution, inspection, frameNavigation, gameCapture, presenter, backend, tasks, presentation } = createRuntimeInspectionFixture(runtime, sources, guest, models, storage);
 	const diagnostics = new ResourceDiagnosticsService(models, sources.catalog, new VirtualHeadlessClock());
 	const testRuns = new ScenarioRunService(models, sources, new Map(), runtime.model, () => assert.fail('this fixture cannot create test targets'));
 	const testResults = testRuns.results;
 	const saves = new TextFileSaveService(models, new VirtualHeadlessClock(), sources.catalog);
-	const tools = new WorkspaceToolService(models, sources, diagnostics, testRuns, inspection, frameNavigation, gameCapture, debuggerExecution, actorExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, boots, hotResumes, events, gteHistory, gpuHistory, new VirtualHeadlessClock());
+	const tools = new WorkspaceToolService(models, sources, diagnostics, testRuns, inspection, frameNavigation, gameCapture, debuggerExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, boots, hotResumes, events, gteHistory, gpuHistory, new VirtualHeadlessClock());
 	const conversation = new AssistantConversation(models, sources, tools, async (_signal, emit) => {
 		const connection = new Connection(emit); connections.push(connection);
 		await waitForConnection?.(connection);

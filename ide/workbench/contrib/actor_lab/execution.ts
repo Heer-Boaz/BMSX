@@ -32,13 +32,11 @@ export type ActorExecutionResult = { readonly status: 'completed' | 'interrupted
 	readonly tags: readonly ValueTag[]; readonly reason?: string; readonly spawnedActorHashId?: number };
 export type ActorExecutionLifetime = {
 	readonly isCurrent?: () => boolean;
-	readonly signal?: AbortSignal;
 };
 
 export class ActorExecutionOperation {
 	private readonly settled = Promise.withResolvers<ActorExecutionResult>();
 	public readonly completion = this.settled.promise;
-	public readonly listeners = new Set<() => void>();
 	public result: ActorExecutionResult | undefined;
 	public outcome: ActorExecutionResult | undefined;
 	public status: 'queued' | 'running' | 'paused' = 'queued';
@@ -77,27 +75,13 @@ export class ActorExecutionService {
 		return this.canExecute && domain === this.runtime.machine.cpu.activeCartridgeSlot();
 	}
 	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
-	public observe(operation: ActorExecutionOperation) {
-		return { id: operation.id, invoked: operation.invoked, revoked: operation.revoked,
-			status: operation.result?.status ?? operation.status, values: operation.result?.values ?? [], tags: operation.result?.tags ?? [],
-			reason: operation.result?.reason, spawnedActorHashId: operation.result?.spawnedActorHashId };
-	}
 	public start(request: ActorInvocation, lifetime?: ActorExecutionLifetime): ActorExecutionOperation {
-		lifetime?.signal?.throwIfAborted();
 		if (!this.canExecute) throw new Error('Actor execution is unavailable during another machine operation, history review or recovery.');
 		const domain = request.kind === 'spawn' ? request.domain : request.target.domain;
 		const worldHashId = request.kind === 'spawn' ? request.worldHashId : request.target.worldHashId;
 		if (domain !== this.runtime.machine.cpu.activeCartridgeSlot()) throw new Error('Actor operation does not belong to the active cartridge.');
 		const operation = new ActorExecutionOperation(++this.serial, this.execution.revision), generation = this.generation;
 		this.active = operation;
-		// A pause may settle the tool waiter before admission. Its original prompt
-		// still owns the uninvoked request, unless a newer controller took over.
-		if (lifetime?.signal !== undefined) {
-			const signal = lifetime.signal, version = operation.controlVersion;
-			const abort = () => { if (!operation.admitted) this.cancel(operation, version); };
-			signal.addEventListener('abort', abort, { once: true });
-			void operation.completion.then(() => signal.removeEventListener('abort', abort));
-		}
 		void scheduleRuntimeGuestCall(this.runtime, this.guest, this.debuggerState, this.tasks, {
 			honorUserStops: true,
 			isCurrent: () => generation === this.generation && operation.result === undefined && !operation.revoked && (lifetime?.isCurrent?.() ?? true),
@@ -286,43 +270,10 @@ export class ActorExecutionService {
 		}
 		const status = this.paused ? 'paused' : 'running';
 		if (operation.status === status) return;
-		operation.status = status; for (const listener of operation.listeners) listener();
-	}
-	public waitForStop(operation: ActorExecutionOperation, signal: AbortSignal): Promise<ReturnType<ActorExecutionService['observe']>> {
-		const version = operation.controlVersion;
-		return new Promise((resolve, reject) => {
-			const dispose = () => { operation.listeners.delete(changed); signal.removeEventListener('abort', abort); };
-			const changed = () => {
-				// Admission lifetime cancellation can retire the call before this
-				// waiter's abort listener runs. It is still cancellation, not a reply.
-				if (signal.aborted) { abort(); return; }
-				if (operation.result === undefined && (operation.outcome !== undefined || operation.status !== 'paused')) return;
-				operation.listeners.delete(changed);
-				if (operation.admitted || operation.result !== undefined) signal.removeEventListener('abort', abort);
-				else {
-					// A control request can acquire a still-uninvoked admission from
-					// an earlier controller. Paused observation does not abandon it.
-					void operation.completion.then(() => signal.removeEventListener('abort', abort));
-				}
-				resolve(this.observe(operation));
-			};
-			const abort = () => {
-				dispose();
-				this.cancel(operation, version);
-				reject(signal.reason);
-			};
-			operation.listeners.add(changed); signal.addEventListener('abort', abort, { once: true });
-			if (signal.aborted) abort(); else changed();
-		});
-	}
-	private cancel(operation: ActorExecutionOperation, version: number): void {
-		if (this.active !== operation || operation.outcome !== undefined || operation.controlVersion !== version || operation.executionRevision !== this.execution.revision) return;
-		if (!operation.admitted && !operation.invoked) operation.revoked = true;
-		this.setPaused(operation, true);
+		operation.status = status;
 	}
 	private finish(operation: ActorExecutionOperation, result: ActorExecutionResult): void {
 		operation.finish(result); this.lastResult = operation; this.active = undefined;
-		for (const listener of operation.listeners) listener();
 	}
 	public didReplaceMachine(): void {
 		this.generation++;

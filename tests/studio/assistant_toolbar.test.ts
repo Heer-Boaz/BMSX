@@ -17,9 +17,7 @@ import { WorkspaceEditProposal } from '../../ide/workbench/services/working_copy
 import { WorkspaceSourceContext } from '../../ide/workbench/services/working_copy/source_context';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { createTestRuntime } from '../helpers/runtime_sources';
-import { linkTestSystemBlua32 } from '../helpers/blua32';
-import { compileLuaSource } from '../helpers/cpu_test_harness';
+import { createFrameRuntime } from '../helpers/frame_runtime';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
 import { PointerButton } from '../../hosts/common/input/pointer_event';
 import type { EditorCommandRunner } from '../../ide/common/commands';
@@ -62,14 +60,13 @@ function fixture(t: TestContext) {
 	const models = new EditorTextModelService(), clock = new VirtualHeadlessClock();
 	const sources = createScenarioTestSourceState([createScenarioTestSourceRecord('cart.lua', 1, 'return old\n')]);
 	const model = models.retain(sources.catalog.luaResources[0], 'lua', 'return old\n');
-	const image = linkTestSystemBlua32(compileLuaSource('return nil', 'toolbar', 0));
-	const runtime = createTestRuntime(image.romBytes); runtime.machine.cpu.reset();
+	const runtime = createFrameRuntime();
 	const guest = new SuspendedGuestSession(runtime), f = createRuntimeInspectionFixture(runtime, sources, guest, models);
 	const diagnostics = new ResourceDiagnosticsService(models, sources.catalog, clock);
 	const runs = new ScenarioRunService(models, sources, new Map(), runtime.model, () => assert.fail('no target creation'));
 	const saves = new TextFileSaveService(models, clock, sources.catalog);
 	const tools = new WorkspaceToolService(models, sources, diagnostics, runs, f.inspection, f.frameNavigation, f.gameCapture,
-		f.debuggerExecution, f.actorExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, f.boots,
+		f.debuggerExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, f.boots,
 		f.hotResumes, f.events, f.gteHistory, f.gpuHistory, clock);
 	const conversation = new TranscriptProducer(models, sources, tools), input = new AssistantInput(conversation);
 	const proposal = (title: string) => new WorkspaceEditProposal(title, new WorkspaceSourceContext(models, sources.catalog), {
