@@ -290,7 +290,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
 	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, scalar_value and may_erase)
-	local array_hit, field_hit, non_integer, hash_integer, outside, sparse_hash
+	local array_hit, field_hit, non_integer, hash_integer, outside
 	if array_path then
 		if dynamic_key then
 			local tag<const> = scratch + 3
@@ -311,17 +311,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		array_hit, outside = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	end
 	if field_path then
-		if outside ~= nil then bytecode.patch_branch(code, outside, #code - outside) end
 		if non_integer ~= nil then
-			-- Outside the array, an integer may still name a live hash node.
-			-- Adjacent keys can change the length hint; the assignment
-			-- routine owns that transition on the general hash path.
-			bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.length))
-			branch_if(code, misses, isa.op_eq, 1, tmp, key)
-			bytecode.emit_integer(code, zero, 1)
-			bytecode.emit_abc(code, isa.op_sub, zero, key, zero)
-			branch_if(code, misses, isa.op_eq, 1, tmp, zero)
-			sparse_hash = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, non_integer, #code - non_integer)
 			bytecode.emit_integer(code, tmp, types.string_tag)
 			local tag<const>, home<const> = scratch + 3, scratch + 4
@@ -359,7 +349,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, object, #code - object)
 			bytecode.emit_integer(code, tmp, types.thread_tag)
 			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
-			bytecode.patch_branch(code, sparse_hash, #code - sparse_hash)
+			bytecode.patch_branch(code, outside, #code - outside)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
 			bytecode.patch_branch(code, hash_float, #code - hash_float)
 			bytecode.patch_branch(code, hash_code, #code - hash_code)
@@ -379,11 +369,22 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, boolean_ready, #code - boolean_ready)
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
+		if outside ~= nil and not dynamic_key then bytecode.patch_branch(code, outside, #code - outside) end
 		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
-		if outside ~= nil and not dynamic_key then
-			-- Every successful fixed positive hash path (including absent
-			-- nil without a metatable) owes the same frontier as an array slot.
+		if outside ~= nil then
+			-- Only positive integer keys participate in length accounting.
 			bytecode.patch_branch(code, field_hit, #code - field_hit)
+			if dynamic_key then
+				bytecode.emit_abc(code, isa.op_mov, tmp, key, isa.move_tag)
+				bytecode.emit_integer(code, zero, types.integer_tag)
+				bytecode.emit_abc(code, isa.op_eq, 0, tmp, zero)
+				local other<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+				bytecode.patch_branch(code, other, array_hit - 1 - other)
+				bytecode.emit_integer(code, zero, 0)
+				bytecode.emit_abc(code, isa.op_le, 1, key, zero)
+				local nonpositive<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+				bytecode.patch_branch(code, nonpositive, array_hit - 1 - nonpositive)
+			end
 			bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
 			bytecode.emit_integer(code, zero, 1)
 			bytecode.emit_abc(code, isa.op_sub, zero, key, zero)

@@ -58,16 +58,13 @@ local subject, value = store_subject, store_reference
 if *command == 1 or *command == 4 then
 	subject[1] = value
 	return subject[1], #subject
-elseif *command == 12 then
+elseif *command >= 11 then
 	local hint<const>: *word = blua32.payload(subject) + ${StockTableField.LengthHint}
 	*hint = 999999
-	sparse(subject, value)
+	if *command == 12 then sparse(subject, value) else loaded(subject, 1000000, value) end
 	local stored, raised = subject[1000000], *hint
-	sparse(subject, nil)
+	if *command == 12 then sparse(subject, nil) else loaded(subject, 1000000, nil) end
 	return stored, raised, *hint
-elseif *command == 11 then
-	loaded(subject, 1000000, value)
-	return subject[1000000], #subject
 elseif *command >= 9 then
 	loaded(subject, 'edge', value)
 	return subject.edge, #subject
@@ -193,7 +190,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			const head = needsBarrier ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
 			assert.equal(memory.readRamRecordWord(traceHead), head);
 			commands.push(`H ${traceHead} ${traceHead + 4}`); rows.push(String(hashBytes(memory.ramData(), traceHead, 4)));
-			if (mode === 12) {
+			if (mode >= 11) {
 				for (let i = 0; i < 4096 && tables.get(receiver, key) !== valueNil(); ++i) {
 					assert.notEqual(cpu.readFramePc(cpu.getFrameDepth() - 1), assign.codeAddress, 'frontier erasure stays in loaded code');
 					assert.equal(grant(1), RunResult.Yielded);
@@ -201,7 +198,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 				assert.equal(tables.get(receiver, key), valueNil());
 			}
 			assert.equal(grant(4096), RunResult.Halted);
-			const result = mode === 12 ? [valueTable(reference), valueInteger(1000000), valueInteger(999999)] : [valueTable(reference), valueInteger(1)];
+			const result = mode >= 11 ? [valueTable(reference), valueInteger(1000000), valueInteger(999999)] : [valueTable(reference), valueInteger(1)];
 			assert.deepEqual(runtime.readCompletionValues(), result);
 			commands.push('c');
 			rows.push([result.length, ...result.flatMap(v => [valueTag(v), valuePayload(v)])].join(' '));

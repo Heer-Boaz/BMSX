@@ -207,10 +207,11 @@ for i = 1, 3 do
 		or tags[slot + *cap] ~= ${ValueTag.DeadKey} or words[slot + *cap] ~= blua32.payload(key)
 		or registry[key] ~= nil or next(registry, key) ~= nil then return false end
 end
-local function sparse_store(t, k)
-	t[k] = 22 -- SCALAR-HASH
-	local seen = t[k]
-	t[k] = nil -- SCALAR-HASH
+local function sparse_store(t, k, live, erased)
+	t[k] = live -- SCALAR-HASH
+	local h<const>: *word = blua32.payload(t) + ${StockTableField.LengthHint}
+	local seen = *h == k and t[k]
+	t[k] = erased -- SCALAR-HASH
 	return seen
 end
 local sparse_int = {}
@@ -224,7 +225,8 @@ if sparse_int[1000000] ~= nil or *sparse_hint ~= 999999 then return false end
 *sparse_hint = 0
 sparse_int[1000000] = 11
 if sparse_int[1000000] ~= 11 then return false end
-if sparse_store(sparse_int, 1000000) ~= 22 or sparse_int[1000000] ~= nil then return false end
+*sparse_hint = 999999
+if sparse_store(sparse_int, 1000000, 22, nil) ~= 22 or *sparse_hint ~= 999999 or sparse_int[1000000] ~= nil then return false end
 local pair = {9, 8}
 pair[2.0] = 12 -- SCALAR-HASH
 local seen = 0

@@ -150,10 +150,34 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	}
 	const clearTop = controlInstruction(origin, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
+	const finish = () => {
+		if (polymorphic) {
+			const skip: Instruction[] = [];
+			reject(OpCode.EQ, 0, expectedTag, integer, skip);
+			reject(OpCode.LE, 1, keyValue, zero, skip);
+			emit(OpCode.SUB, word, keyValue, one);
+			emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
+			field(work, words, StockTableField.LengthHint);
+			// Select the old and new frontier from the original RHS.
+			if (rhs === undefined) {
+				emit(OpCode.MOV, home, keyValue);
+				emit(OpCode.EQ, 1, kind, zero);
+				emit(OpCode.MOV, home, word);
+				emit(OpCode.EQ, 1, kind, zero);
+				emit(OpCode.MOV, word, keyValue);
+			}
+			emit(OpCode.EQ, 1, work, rhs === null ? keyValue : word);
+			instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D,
+				rhs === null ? word : rhs === undefined ? home : keyValue, words, MemoryAccessKind.Word),
+				disp: StockTableField.LengthHint >>> 2 });
+			for (const branch of skip) branch.target = instructions.length;
+		}
+		instructions.push(clearTop, hit);
+	};
 	let finished = instructions.length;
 	let retireObject: Instruction | undefined;
 	let eraseValue: number;
-	if (rhs !== null) instructions.push(clearTop, hit);
+	if (rhs !== null) finish();
 	if (erase) erase.target = instructions.length;
 	if (mayErase) {
 		// Erasure retains the key and links. Larger hash planes
@@ -208,7 +232,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	}
 	if (rhs === null) {
 		finished = instructions.length;
-		instructions.push(clearTop, hit);
+		finish();
 	} else if (erase) instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	// A numeric key can have the requested String's payload. Both mismatches
 	// start from the same node; compare both lanes at every successor.
@@ -314,12 +338,6 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		// Enter only from a proved integer array-capacity miss. The array
 		// path leaves the receiver payload in base+2 and clobbers word.
 		sparseIntegerEntry = instructions.length;
-		field(work, words, StockTableField.LengthHint);
-		// The generic hash epilogue does not publish an integer frontier.
-		// Leave adjacent keys to the firmware that owns that transition.
-		reject(OpCode.EQ, 1, work, keyValue);
-		emit(OpCode.SUB, home, keyValue, one);
-		reject(OpCode.EQ, 1, work, home);
 		emitPhysicalOperand(instructions, origin, expectedTag, integer);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		array.target = instructions.length;
