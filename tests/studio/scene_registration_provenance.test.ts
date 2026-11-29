@@ -1,5 +1,6 @@
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
+import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,7 +8,8 @@ import { asInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { PieceTreeBuffer } from '../../ide/editor/text/piece_tree_buffer';
 import { readLuaSourceRange } from '../../ide/language/lua/source_edits';
 import { SceneRegistrationProvenance } from '../../ide/workbench/contrib/scene_editor/registration_provenance';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { eventHistoryRuntime } from '../helpers/event_history';
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
 import { WORLD_CPU_MODULES, WORLD_CPU_SETUP } from '../helpers/world_cpu';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
@@ -38,17 +40,19 @@ last = scenes.instantiate('same')
 	const library = readFileSync('cartlib/world/scene_library.lua', 'utf8').replace(
 		'function scene_library.register(id, definition)',
 		'function scene_library.register(id, definition)\n for i = 1, 3 do registration_visits = (registration_visits or 0) + 1 end');
-	const { cpu, images } = createCartlibProgramHarness(source, { optLevel, traceStatements,
+	const { images } = compileCartlibProgram(source, { optLevel, traceStatements,
 		modules: [...WORLD_CPU_MODULES, { path: 'cartlib/world/scene_library', source: library }] });
-	const provenance = new SceneRegistrationProvenance(cpu, { layout: images.cartImage, symbols: images.cartSymbols }, 0);
+	const { cpu, sources } = eventHistoryRuntime(images);
+	const provenance = new SceneRegistrationProvenance(cpu, sources.currentBlua32Media.cartridgeSlots[0]!, 0, sources);
 	cpu.setInstructionObserver(provenance);
 	try { runGuestToHalt(cpu, 10_000_000); }
 	finally { cpu.setInstructionObserver(null); }
-	assert.equal(asInteger(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('registration_visits')!)), 15);
+	const strings = new StockStringIndex(cpu.memory), tables = stockTables(cpu.memory);
+	assert.equal(asInteger(readStockGlobalValue(cpu.memory, strings.find('registration_visits')!)), 15);
 	assert.equal(provenance.plans.size, 4, 'failed compilation has no plan publication');
 	const plans = ['first', 'second', 'third', 'last'].map(name => {
-		const scene = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(name)!));
-		return valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(scene, nativeHeapReference(cpu).stringPool.find('definition')!));
+		const scene = valuePayload(readStockGlobalValue(cpu.memory, strings.find(name)!));
+		return valuePayload(tables.getStringKey(scene, strings.find('definition')!));
 	});
 	assert.equal(new Set(plans.map(plan => plan)).size, 4, 'plan identity survives repeated registry keys');
 	for (let index = 0; index < plans.length; index++) {

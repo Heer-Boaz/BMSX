@@ -9,7 +9,8 @@ local definitions<const> = {}
 local scene_library<const> = {}
 
 function scene_library.register(id, definition)
-	definitions[id] = scene_plan.compile(definition)
+	local plan<const> = scene_plan.compile(definition)
+	definitions[id] = plan
 end
 
 function scene_library.definition(id)

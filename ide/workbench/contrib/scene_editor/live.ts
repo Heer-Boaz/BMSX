@@ -62,7 +62,7 @@ export class SceneLiveService {
 		for (const domain of [-1, 0, 1] as const) {
 			const image = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
 			if (image?.symbols == null) continue;
-			const observation = new SceneRegistrationProvenance(this.cpu, image, domain);
+			const observation = new SceneRegistrationProvenance(this.cpu, image, domain, this.sources);
 			this.observations[domain + 1] = observation;
 			this.subscriptions.push(this.observers.add(observation));
 		}

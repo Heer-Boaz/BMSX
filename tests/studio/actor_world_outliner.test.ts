@@ -180,8 +180,8 @@ test('live Outliner selection, disclosure, Details and viewport navigation do no
 	assert.equal(view.actorHashId, second.hashId, 'disclosure changes row focus without changing live selection');
 	assert.equal(view.details!.subject!.actorHashId, second.hashId);
 	assert.equal(tree.rows.find(row => row.element.hashId === first.hashId)!.element.containsSelection, true);
-	for (let i = 0; i < 4; i++) await f.frame();
-	assert.ok(updates() > before); assert.equal(f.execution.paused, false);
+	await f.until(() => updates() > before);
+	assert.equal(f.execution.paused, false);
 	assert.equal(view.worldOutliner.revision, revision, 'ordinary simulation does not rebuild World topology');
 	pane.focus(); editor.commands.execute('contextMenu', pane.commandTarget);
 	assert.equal(editor.contextMenu.visible, true);
