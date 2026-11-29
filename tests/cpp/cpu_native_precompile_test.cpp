@@ -610,6 +610,27 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 		"a newly hot side publishes independently of the original branch");
 }
 
+void adaptiveLinkIncludesObservedReturn() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	image.text.resize(4u * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JAL), 1, 0, 2);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 0, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JREG), 1, 0, 0);
+	image.functions = {{.firstWord=0, .wordCount=3, .maxStack=2}, {.firstWord=3, .wordCount=1, .maxStack=2}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	require(cpu.runUntilDepth(0, 2048) == RunResult::Yielded && cpu.readFrameRegister(0, 0) == valueInteger(1),
+		"JREG returns to the link set by JAL");
+	const u32 pc = machine.rom.textAddress;
+	const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+	test::waitForNativeEntry(cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	const auto* continuation = entryAt(cpu, pc + INSTRUCTION_BYTES);
+	require(continuation && continuation->region == entryAt(cpu, pc)->region,
+		"the visited return address is published with its caller");
+}
+
 void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -794,6 +815,7 @@ int main() {
 		verifiedSinglePagePreparationSharesTheColdBatch();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);
+		adaptiveLinkIncludesObservedReturn();
 		verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar();
 		wideFunctionUsesDemandedBoundedRegions();
 		verifiedStartupReachabilityOutranksDescriptiveHints();

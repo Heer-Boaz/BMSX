@@ -69,7 +69,11 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 			enqueue(successorPc, true);
 		} else if (op == OpCode::JMP || op == OpCode::JAL || op == OpCode::JMPIF || op == OpCode::JMPIFNOT) {
 			enqueue(instruction.bx(), true);
-			if (op == OpCode::JMPIF || op == OpCode::JMPIFNOT) enqueue(successorPc, true);
+			// A register jump can return to the link address. Compile that
+			// entry with its caller only when execution has actually reached it.
+			if (op == OpCode::JMPIF || op == OpCode::JMPIFNOT
+				|| (op == OpCode::JAL && source.verifiedRom && !requested && successor < DECODED_PAGE_WORDS
+					&& page.nativeVisits[successor])) enqueue(successorPc, true);
 		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b, instruction.c)) enqueue(successorPc, false);
 		else if (nativeBlockHasTerminalContinuation(instruction.op, instruction.b, instruction.c)) enqueue(successorPc, true);
 	}
