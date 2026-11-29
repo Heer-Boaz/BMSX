@@ -1,15 +1,12 @@
-import { isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
 import { readActionEffectInstances } from '../behavior_lens/action_effect_runtime';
 import type { ResourceDomain } from '../../../common/resource';
 import { showEditorMessage } from '../../../common/feedback_state';
 import type { InputFocusTarget } from '../../../input/focus';
-import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import { prepareLuaArguments, prepareLuaLiteral } from '../../../runtime/lua_literal';
-import type { SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { EditorGroupView } from '../../services/editor/editor_group';
 import type { QuickInputController } from '../../services/quick_input/controller';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';
-import type { QuickPickItem } from '../../services/quick_input/provider';
 import type { WorkbenchPropertyInspector } from '../../ui/property_inspector/control';
 import { canOpenBehaviorInspectionSource } from '../behavior_lens/inspection_source';
 import { actorDetailsPropertyMatchesSelection, captureActorDetailsSelection, type ActorDetailsProperty } from './details';
@@ -207,38 +204,5 @@ export class ActorLabEditorActions {
 		}, lifetime => {
 			lifetime.add({ dispose: controller.guest.onDidInvalidate(() => this.quickInput.hide()) });
 		});
-	}
-
-	public spawn(input: ActorLabInput): void {
-		const controller = input.controller;
-		input.interaction.running = false;
-		const prefab = readRuntimeLuaModuleExport(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab');
-		const choices: (QuickPickItem & { id: SuspendedValueIdentity; definition: SuspendedValueIdentity })[] = [];
-		if (prefab.kind === 'value' && !isNil(prefab.value)) {
-			const definitions = readRuntimeLuaModuleCapture(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab',
-				controller.guest.readStringMember(prefab.value, 'define'), 'definitions');
-			if (definitions.kind === 'value') controller.guest.visitTableEntries(definitions.value, (id, definition) => {
-				choices.push({ label: controller.guest.formatValue(id), description: '', detail: '', id: controller.guest.identity(id), definition: controller.guest.identity(definition) });
-			});
-		}
-		this.quickInput.pick('SPAWN REGISTERED PREFAB', `Current world / cart ${input.domain}`,
-			(_origin, lifetime) => {
-				lifetime.add({ dispose: controller.guest.onDidInvalidate(() => this.quickInput.hide()) });
-				return new TextQuickPickProvider(choices);
-			}, choice => {
-				this.quickInput.input('SPAWN ARGUMENTS', 'World.spawn: object options and optional placement', '{}',
-					async text => prepareLuaArguments(text), args => this.run(input, { kind: 'spawn', domain: input.domain,
-						worldHashId: controller.guest.identityScalar(runtimeWorld(controller.sources, controller.guest, input.domain)!, ValueTag.Table),
-						definitionId: choice.id, definition: choice.definition, args }, result => {
-					if (result.status !== 'completed') return;
-					input.stateGraph = undefined; input.navigation = 'actor'; input.inspection = 'outline'; input.follow.stop(); input.historical = false;
-					input.actorHashId = result.spawnedActorHashId!;
-					input.selectionPath = undefined;
-					input.dirty = true;
-					controller.refresh(input); controller.projection.reveal(input.runtime.roots[0]);
-				}), lifetime => {
-					lifetime.add({ dispose: controller.guest.onDidInvalidate(() => this.quickInput.hide()) });
-				});
-			});
 	}
 }

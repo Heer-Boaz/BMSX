@@ -2,7 +2,7 @@ import type { StockStringIndex } from '../../../../toolchain/ts/firmware/stock_s
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
 import { textToByteString } from '../../../../machine/ts/common/byte_string';
 import { isRamStringId } from '../../../../machine/ts/machine/cpu/string_pool';
-import { valuePayload, isNil, valueClosure, valueInteger, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { valuePayload, valueClosure, valueInteger, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
@@ -14,7 +14,7 @@ import type { RuntimeFaultState } from '../../../runtime/fault_state';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type SourceExecutionState } from '../../../runtime/debugger_state';
 import { scheduleRuntimeGuestCall, type RuntimeGuestCall } from '../../../runtime/guest_call';
 import { luaLiteralSource, type PreparedLuaLiteral } from '../../../runtime/lua_literal';
-import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
+import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { ResourceDomain } from '../../../common/resource';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from './runtime';
 import { resolveActorPath, type ActorTarget } from './target';
@@ -23,11 +23,9 @@ import { actorActions } from './operations';
 export type ActorInvocation =
 	| { readonly kind: 'action'; readonly target: ActorTarget; readonly method: string; readonly args: readonly PreparedLuaLiteral[] }
 	| { readonly kind: 'method'; readonly target: ActorTarget; readonly method: string; readonly identity: SuspendedValueIdentity; readonly args: readonly PreparedLuaLiteral[] }
-	| { readonly kind: 'event'; readonly target: ActorTarget; readonly name: string; readonly payload: PreparedLuaLiteral }
-	| { readonly kind: 'spawn'; readonly domain: ResourceDomain; readonly worldHashId: number; readonly definitionId: SuspendedValueIdentity;
-		readonly definition: SuspendedValueIdentity; readonly args: readonly PreparedLuaLiteral[] };
+	| { readonly kind: 'event'; readonly target: ActorTarget; readonly name: string; readonly payload: PreparedLuaLiteral };
 export type ActorExecutionResult = { readonly status: 'completed' | 'interrupted' | 'rejected' | 'host-error'; readonly values: readonly string[];
-	readonly tags: readonly ValueTag[]; readonly reason?: string; readonly spawnedActorHashId?: number };
+	readonly tags: readonly ValueTag[]; readonly reason?: string };
 export type ActorExecutionLifetime = {
 	readonly isCurrent?: () => boolean;
 };
@@ -75,8 +73,7 @@ export class ActorExecutionService {
 	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
 	public start(request: ActorInvocation, lifetime?: ActorExecutionLifetime): ActorExecutionOperation {
 		if (!this.canExecute) throw new Error('Actor execution is unavailable during another machine operation, history review or recovery.');
-		const domain = request.kind === 'spawn' ? request.domain : request.target.domain;
-		const worldHashId = request.kind === 'spawn' ? request.worldHashId : request.target.worldHashId;
+		const { domain, worldHashId } = request.target;
 		if (domain !== this.runtime.machine.cpu.activeCartridgeSlot()) throw new Error('Actor operation does not belong to the active cartridge.');
 		const operation = new ActorExecutionOperation(++this.serial, this.execution.revision), generation = this.generation;
 		this.active = operation;
@@ -98,7 +95,7 @@ export class ActorExecutionService {
 				if (operation.result !== undefined) return;
 				const world = this.world(domain, worldHashId);
 				let call: RuntimeGuestCall | undefined;
-				try { if (world !== undefined) call = this.prepare(request, world, operation); }
+				try { if (world !== undefined) call = this.prepare(request, operation); }
 				finally { this.tree.release(); }
 				if (call === undefined) { this.finish(operation, { status: 'rejected', values: [], tags: [], reason: 'Actor target or operation changed before invocation.' }); return; }
 				return call;
@@ -117,7 +114,7 @@ export class ActorExecutionService {
 					? 'Lua argument preparation interrupted.' : 'Actor invocation cancelled before entry.' }); return; }
 			const values = this.debuggerState.plans.calls.values;
 			const result: ActorExecutionResult = { status: 'completed', values: values.map(value => this.guest.previewValue(value, 1, 8)),
-				tags: values.map(valueTag), spawnedActorHashId: request.kind === 'spawn' ? this.guest.identityScalar(values[0], ValueTag.Table) : undefined };
+				tags: values.map(valueTag) };
 			operation.outcome = result;
 		}, error => { if (operation.result === undefined) this.finish(operation, { status: 'host-error', values: [], tags: [], reason: String(error) }); });
 		return operation;
@@ -126,21 +123,8 @@ export class ActorExecutionService {
 		const world = runtimeWorld(this.sources, this.guest, domain);
 		return world !== undefined && this.guest.identityScalar(world, ValueTag.Table) === hashId ? world : undefined;
 	}
-	private prepare(request: ActorInvocation, world: Value, operation: ActorExecutionOperation): RuntimeGuestCall | undefined {
+	private prepare(request: ActorInvocation, operation: ActorExecutionOperation): RuntimeGuestCall | undefined {
 		const guest = this.guest;
-		if (request.kind === 'spawn') {
-			const module = readRuntimeLuaModuleExport(this.sources, guest, request.domain, 'cartlib/world/prefab');
-			if (module.kind !== 'value' || isNil(module.value)) return;
-			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/prefab', guest.readStringMember(module.value, 'define'), 'definitions');
-			if (definitions.kind !== 'value') return;
-			let id = valueNil();
-			guest.visitTableEntries(definitions.value, (key, definition) => {
-				if (guest.matchesIdentity(key, request.definitionId) && guest.matchesIdentity(definition, request.definition)) id = key;
-			});
-			if (isNil(id)) return;
-			return this.prepareArguments(request.domain, valuePayload(guest.readStringMember(world, 'spawn')),
-				[world, id], request.args, operation);
-		}
 		const { target } = request, tree = this.tree;
 		tree.update(this.sources, guest, target.domain, findRuntimeActor(this.sources, guest, target.domain, target.actorHashId));
 		const node = resolveActorPath(tree.roots, target.path);

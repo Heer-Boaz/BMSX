@@ -165,7 +165,6 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 				isEnabled: () => this.hasInput && this.input.actorPresent && !this.input.dirty,
 				run: () => this.actorActions.findMember(this.input, () => { this.update(); this.focus(); }),
 			});
-			target.registerCommand('actorLab.spawn', { isEnabled: () => this.hasInput && this.controller.canInteract(), run: () => this.actorActions.spawn(this.input) });
 			target.registerCommand('actorLab.emit', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.input.actorPresent && !this.input.dirty, run: () => this.actorActions.emitEvent(this.input) });
 			target.registerCommand('actorLab.actions', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.controller.hasActions(this.input), run: () => this.actorActions.actions(this.input, this.controller.selected(this.input)!) });
 			target.registerCommand('actorLab.run', { isEnabled: () => {

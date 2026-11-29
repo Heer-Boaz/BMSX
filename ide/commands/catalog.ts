@@ -268,7 +268,6 @@ export const EDITOR_COMMAND_PRESENTATION: Readonly<
 	'actorLab.run': { category: 'Actor Lab', title: 'Run Selected Behavior', shortTitle: 'Run' },
 	'actorLab.select': { category: 'Actor Lab', title: 'Select Running Actor', shortTitle: 'Actor' },
 	'actorLab.find': { category: 'Actor Lab', title: 'Find in Actor', shortTitle: 'Find in Actor' },
-	'actorLab.spawn': { category: 'Actor Lab', title: 'Spawn Registered Prefab', shortTitle: 'Spawn' },
 	'actorLab.emit': { category: 'Actor Lab', title: 'Emit Event', shortTitle: 'Event' },
 	'actorLab.actions': { category: 'Actor Lab', title: 'Instance Actions', shortTitle: 'Actions' },
 	'actorLab.call': { category: 'Actor Lab', title: 'Call Lua Method', shortTitle: 'Call' },
