@@ -53,6 +53,7 @@ export type Instruction = {
 	fieldGrowthSlots?: number;
 	freshReceiver?: boolean;
 	scalarLiteralList?: boolean;
+	literalArrayCapacity?: number;
 	literalListPrefix?: number;
 	literalKeyLane?: 'string' | 'sequence' | 'denseSequence';
 	format: InstructionFormat;

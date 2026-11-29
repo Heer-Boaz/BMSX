@@ -21,6 +21,7 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	freshReceiver: instruction.freshReceiver,
 	literalKeyLane: instruction.literalKeyLane,
 	scalarLiteralList: instruction.scalarLiteralList,
+	literalArrayCapacity: instruction.literalArrayCapacity,
 	literalListPrefix: instruction.literalListPrefix,
 	format: instruction.format,
 	rkMask: instruction.rkMask,

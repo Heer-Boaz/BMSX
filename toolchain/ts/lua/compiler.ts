@@ -5399,6 +5399,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.LOADKR, element, element, 0);
 			this.emitABC(OpCode.SETT, receiver, key, element, RK_B | RK_C);
 			this.code[this.code.length - 1].scalarLiteralList = literal.scalarList;
+			if (!keyed) this.code[this.code.length - 1].literalArrayCapacity = arrayCount;
 			if (!keyed && !literal.denseList) this.code[this.code.length - 1].literalListPrefix = literal.prefix;
 			this.code[this.code.length - 1].literalKeyLane = keyed ? 'string' : literal.denseList ? 'denseSequence' : 'sequence';
 			this.code[this.code.length - 1].freshReceiver = true;

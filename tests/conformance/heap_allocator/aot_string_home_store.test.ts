@@ -10,7 +10,7 @@ import { ValueTag, valueBool, valueInteger, valuePayload, valueTag } from '../..
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
+import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -301,11 +301,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		}
 		if (line === listLine) {
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
-			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.ArrayCapacity >>> 2)) {
-				++listCapacities;
-				const next = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, row.pc + INSTRUCTION_BYTES);
-				assert.ok(next.op !== OpCode.LE || next.b !== row.a, 'a constructor-bound cursor needs no second capacity check');
-			}
+			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.ArrayCapacity >>> 2)) ++listCapacities;
 			if (optLevel === 3 && row.op === OpCode.LOAD_MEM_D)
 				assert.notEqual(row.disp, StockTableField.LengthHint >>> 2, 'dense literal stores advance length without reading it');
 			if (row.op === OpCode.LOADKR) {
@@ -369,7 +365,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		assert.equal(fieldReads, 40, 'two fresh records load ten key/value pairs each');
 		assert.equal(fieldTagTests, 0, 'the caller never probes a known string key as an integer array index');
 		for (const reads of listLookups.values()) assert.equal(reads % 8, 0, 'each emitted loop reuses one pool load for all eight elements');
-		assert.equal(listCapacities, 16, 'both list initializers exercised the inline array store');
+		assert.equal(listCapacities, 0, 'the constructor capacity locates the tag plane without reloading the header');
 		assert.equal(listReads, 16, 'two fresh lists read their eight bound constants in sequence');
 	}
 	assert.equal(dynamicEraseStores, 6, 'two live deletions and one method flag write per hash width; repeated deletion writes nothing');
