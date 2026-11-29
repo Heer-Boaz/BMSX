@@ -59,8 +59,12 @@ if *command == 1 or *command == 4 then
 	subject[1] = value
 	return subject[1], #subject
 elseif *command == 12 then
+	local hint<const>: *word = blua32.payload(subject) + ${StockTableField.LengthHint}
+	*hint = 999999
 	sparse(subject, value)
-	return subject[1000000], #subject
+	local stored, raised = subject[1000000], *hint
+	sparse(subject, nil)
+	return stored, raised, *hint
 elseif *command == 11 then
 	loaded(subject, 1000000, value)
 	return subject[1000000], #subject
@@ -189,8 +193,15 @@ test('stock table stores leave marked reference writes and displaced-node collis
 			const head = needsBarrier ? (reference - RAM_BASE) >>> GC_RECORD_SHIFT : 0;
 			assert.equal(memory.readRamRecordWord(traceHead), head);
 			commands.push(`H ${traceHead} ${traceHead + 4}`); rows.push(String(hashBytes(memory.ramData(), traceHead, 4)));
+			if (mode === 12) {
+				for (let i = 0; i < 4096 && tables.get(receiver, key) !== valueNil(); ++i) {
+					assert.notEqual(cpu.readFramePc(cpu.getFrameDepth() - 1), assign.codeAddress, 'frontier erasure stays in loaded code');
+					assert.equal(grant(1), RunResult.Yielded);
+				}
+				assert.equal(tables.get(receiver, key), valueNil());
+			}
 			assert.equal(grant(4096), RunResult.Halted);
-			const result = [valueTable(reference), valueInteger(1)];
+			const result = mode === 12 ? [valueTable(reference), valueInteger(1000000), valueInteger(999999)] : [valueTable(reference), valueInteger(1)];
 			assert.deepEqual(runtime.readCompletionValues(), result);
 			commands.push('c');
 			rows.push([result.length, ...result.flatMap(v => [valueTag(v), valuePayload(v)])].join(' '));
