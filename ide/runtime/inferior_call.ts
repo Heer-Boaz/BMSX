@@ -82,9 +82,5 @@ export class StudioInferiorCalls {
 		this.pending.splice(index, 1);
 		thread.leaveFrame();
 	}
-	public discardFrom(thread: number, depth: number): void {
-		for (let i = this.pending.length - 1; i >= 0; --i)
-			if (this.pending[i].thread === thread && this.pending[i].depth >= depth) this.pending.splice(i, 1);
-	}
 	public clear(): void { this.pending.length = this.values.length = 0; }
 }

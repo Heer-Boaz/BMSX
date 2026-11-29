@@ -67,7 +67,6 @@ export function advanceStudioFrame(
 		if (supervisorFaultSequence !== workbench.fault.supervisorFaultSequence) {
 			session.execution.finishFrameStep();
 			workbench.fault.supervisorFaultSequence = supervisorFaultSequence;
-			workbench.debugger.plans.faultCompletionBatches(supervisorFaultSequence);
 			handleSupervisorFault(
 				logOutput,
 				workbench.fault,
@@ -80,7 +79,6 @@ export function advanceStudioFrame(
 			}
 		} else {
 			if (workbench.debugger.plans.controlActive) didExecuteRuntimeDebuggerPlan(workbench.debugger);
-			workbench.debugger.plans.pruneCompletedCompletionBatches();
 		}
 		if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 		action = HostFrameAction.PresentPending;
