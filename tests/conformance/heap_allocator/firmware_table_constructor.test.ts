@@ -60,6 +60,14 @@ for index = 1, 12 do
 	assert(compiled[index] == dynamic[index])
 end
 assert(next(compiled[13]) == nil and next(dynamic[13]) == nil)
+local mixed = {false, nil, 3.5, named = true}
+local k, v = next(mixed)
+assert(k == 1 and v == false)
+k, v = next(mixed, k)
+assert(k == 3 and v == 3.5)
+mixed[k] = nil
+k, v = next(mixed, k)
+assert(k == 'named' and v == true and next(mixed, k) == nil)
 local fixed = assert(load("return function(t) t[false]=13; t[true]=nil; t[0]=19; t[1.5]=23; t[2.0]=29; t[-2.0]=31 end"))()
 local fixed_table = {1,2,[false]=1,[true]=2,[0]=3,[1.5]=4,[-2]=5}
 fixed(fixed_table)
