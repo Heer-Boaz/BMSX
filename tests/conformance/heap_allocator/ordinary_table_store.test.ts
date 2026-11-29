@@ -225,3 +225,33 @@ return t[-255], t[-152]`, 3);
 	runGuestToHalt(cpu, 2_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5), valueInteger(4)]);
 });
+
+test('distinct prepared constructor fields insert without probing for prior mappings', () => {
+	const linked = linkManagedTestSystem(`
+local function record(a, b) return {left=a, right=b} end
+halt_until_irq
+local t = record(12, 34)
+escaped_record = t
+halt_until_irq
+return t.left, t.right`, 3);
+	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
+	runGuestToHalt(cpu, 2_000_000);
+	assert.ok(cpu.isHaltedUntilIrq());
+	const entry = (name: string) => linked.layout.functions[linked.symbols.metadata.functionIds.findIndex(id => id.endsWith(name))].codeAddress;
+	const probe = entry('__find_hash_node'), insert = entry('__insert_hash_without_growth');
+	let probes = 0, inserts = 0;
+	cpu.setExecutionHook((_domain, pc) => {
+		if (pc === probe) ++probes;
+		if (pc === insert) ++inserts;
+		return false;
+	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 2_000_000);
+	assert.ok(cpu.isHaltedUntilIrq());
+	assert.equal(inserts, 2);
+	assert.equal(probes, 0);
+	cpu.setExecutionHook(null, 0, 0);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 2_000_000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(12), valueInteger(34)]);
+});

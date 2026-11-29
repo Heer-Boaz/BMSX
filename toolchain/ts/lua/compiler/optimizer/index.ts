@@ -51,7 +51,7 @@ export type Instruction = {
 	c: number;
 	disp?: number;
 	fieldGrowthSlots?: number;
-	freshReceiver?: boolean;
+	freshReceiver?: true | 'distinctField';
 	scalarLiteralList?: boolean;
 	literalArrayCapacity?: number;
 	literalListPrefix?: number;

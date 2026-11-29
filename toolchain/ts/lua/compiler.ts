@@ -5351,7 +5351,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitTableCreation(call, call, 0, keys.length);
 			for (let i = 0; i < keys.length; i += 1) {
 				this.emitTableSetConst(call, this.program.constIndex(keys[i]), base + i);
-				this.code[this.code.length - 1].freshReceiver = true;
+				this.code[this.code.length - 1].freshReceiver = 'distinctField';
 			}
 			this.emitABC(OpCode.MOV, target, call, ValueMoveKind.Copy);
 			this.tempTop = tempBase;

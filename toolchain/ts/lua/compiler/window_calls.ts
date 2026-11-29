@@ -482,7 +482,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				const growth = instruction.fieldGrowthSlots ?? 0;
 				const extra = instruction.freshReceiver ? ~growth : growth;
 				instructions.push(controlInstruction(instruction, extra === 0 ? OpCode.K0 : OpCode.KSMI, storeBase + 4, extra));
-				instructions.push(controlInstruction(instruction, absentKeys ? OpCode.MOV : OpCode.KNIL, storeBase + 5, absentKeys ? storeBase : 0));
+				instructions.push(controlInstruction(instruction, absentKeys ? OpCode.MOV : instruction.freshReceiver === 'distinctField' ? OpCode.KTRUE : OpCode.KNIL, storeBase + 5, absentKeys ? storeBase : 0));
 				const jump = prepareWindowCall(instructions, instruction, storeBase, call);
 				const placement = call.callee.placement;
 				const displacement = storeBase - placement;
