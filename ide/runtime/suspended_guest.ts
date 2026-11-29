@@ -13,7 +13,7 @@ import {
 	type TableLookupResult,
 } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, isTruthy, valueFromTag, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { type Value, asInteger, asStringId, isTruthy, valueFromTag, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
@@ -80,7 +80,7 @@ export class SuspendedGuestSession {
 	private readonly invalidationListeners = new Set<(reason: GuestInvalidationReason) => void>();
 	private readonly historyReviewEndListeners = new Set<() => void>();
 
-	public constructor(private readonly runtime: Runtime) {
+	public constructor(runtime: Runtime) {
 		this.cpu = runtime.machine.cpu;
 		this.tables = stockTables(this.cpu.memory);
 		this.stringPool = this.cpu.stringPool;
@@ -153,15 +153,6 @@ export class SuspendedGuestSession {
 				return observedRecordLifetime(this.cpu, tag, valuePayload(value));
 			default: return this.identityScalar(value, tag);
 		}
-	}
-
-	/** The borrowed result view is invalidated by subsequent CPU execution, call entry, reset, or state restore. */
-	public callClosure(
-		value: SuspendedGuestValue,
-		args: ReadonlyArray<SuspendedGuestValue> = EMPTY_CALL_ARGS,
-	): ReadonlyArray<SuspendedGuestValue> {
-		this.invalidate();
-		return this.runtime.callClosure(valuePayload(value), args);
 	}
 
 	public kind(value: SuspendedGuestValue): SuspendedGuestValueKind {

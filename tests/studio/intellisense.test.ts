@@ -1,3 +1,4 @@
+import { createFrameRuntime } from '../helpers/frame_runtime';
 import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { writeBinding } from '../helpers/native_heap/closure_record';
 import { asClosure } from '../helpers/native_heap/gc_heap';
@@ -1001,18 +1002,12 @@ return pending
 	});
 }
 
-test('suspended inspection borrowers release on invalidation and before an explicit guest call', () => {
-	const { runtime, bridge } = createIntellisenseRuntime('callback = function() return 7 end\nhalt_until_irq');
-	runtime.machine.cpu.reset();
-	runGuestToHalt(runtime.machine.cpu, 10_000);
-	const guest = bridge.suspendedGuest, events: string[] = [];
+test('suspended inspection borrowers can release themselves during invalidation', () => {
+	const guest = new SuspendedGuestSession(createFrameRuntime()), events: string[] = [];
 	const releaseFirst = guest.onDidInvalidate(() => { events.push('first'); releaseFirst(); });
 	const releaseSecond = guest.onDidInvalidate(() => { events.push('second'); releaseSecond(); });
 	guest.invalidate(); guest.invalidate();
 	assert.deepEqual(events, ['first', 'second']);
-	const releaseThird = guest.onDidInvalidate(() => { events.push('call'); releaseThird(); });
-	guest.callClosure(guest.global('callback'));
-	assert.deepEqual(events, ['first', 'second', 'call']);
 });
 
 test('suspended inspection requires installed source correspondence, and regains it after Undo', async () => {
