@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { CompiledBlockExit, CpuExecutionBackend, compiledBlockSupports } from '../../machine/ts/machine/cpu/compiled_block';
-import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY, COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY, COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -34,72 +33,67 @@ function baseProgram(backend: CpuExecutionBackend, loop = false) {
 	const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
 		cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
-	const { cpu, scheduler } = runtime.machine;
-	const initial = image.functions[0].codeAddress, context = cpu.activeThread.address;
-	const raw = (field: FrameField) => cpu.readThreadFrameWord(context, 0, field);
+	const { cpu } = runtime.machine;
+	const initial = image.functions[0].codeAddress;
 	const step = (op: OpCode) => {
-		assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+		assert.equal(cpu.run(1), RunResult.Yielded);
 		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[op]);
 	};
-	return { runtime, cpu, scheduler, initial, context, raw, step };
+	return { runtime, cpu, initial, step };
 }
 
-test('register basis changes neither the enclosing frame nor its backing, including across NMI and save/restore', () => {
+test('register basis changes preserve the backing, including across NMI and save/restore', () => {
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { runtime, cpu, initial, context, raw, step } = baseProgram(backend);
-		const frameAddress = cpu.readThreadFrameAddress(context, 0), depth = cpu.getFrameDepth();
-		const origin = raw(FrameField.StackBase), capacity = raw(FrameField.StackCapacity), end = cpu.activeThread.stackTop;
+		const { runtime, cpu, initial, step } = baseProgram(backend);
+		const origin = cpu.backingAddress, capacity = cpu.registers.capacity();
 		step(OpCode.KSMI);
 		step(OpCode.MOV);
 		step(OpCode.JMP);
-		assert.equal(raw(FrameField.RegisterBase), 5);
+		assert.equal(cpu.registerBase, 5);
 
 		const saved = captureRuntimeSaveState(runtime);
 		cpu.requestNonMaskableInterrupt();
 		assert.equal(cpu.enterPendingInterrupt(), true);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_NMI);
-		assert.equal(cpu.activeThread.currentFrame!.registerBase, 0);
+		assert.equal(cpu.registerBase, 0);
 		step(OpCode.RFE);
 		assert.equal(cpu.pc, initial + 3 * INSTRUCTION_BYTES);
 
-		assert.equal(raw(FrameField.RegisterBase), 5);
+		assert.equal(cpu.registerBase, 5);
 		for (let replay = 0; replay < 2; ++replay) {
 			if (replay !== 0) applyRuntimeSaveState(runtime, saved);
 			step(OpCode.K0);
-			assert.equal(cpu.readFrameRegister(0, 1), valueInteger(0));
+			assert.equal(cpu.registers.get(1), valueInteger(0));
 
 			step(OpCode.MOV);
-			assert.equal(cpu.readFrameRegister(0, 2), valueInteger(5));
+			assert.equal(cpu.registers.get(2), valueInteger(5));
 			step(OpCode.MOV);
-			assert.equal(raw(FrameField.RegisterBase), 0);
+			assert.equal(cpu.registerBase, 0);
 
-			assert.equal(cpu.readFrameRegister(0, 0), valueInteger(5));
-			assert.equal(cpu.readFrameRegister(0, 6), valueInteger(0));
-			assert.equal(cpu.readFrameRegister(0, 7), valueInteger(5));
-			assert.equal(cpu.getFrameDepth(), depth);
-			assert.equal(cpu.readThreadFrameAddress(context, 0), frameAddress);
-			assert.equal(raw(FrameField.StackBase), origin);
-			assert.equal(raw(FrameField.StackCapacity), capacity);
-			assert.equal(cpu.activeThread.stackTop, end);
+			assert.equal(cpu.registers.get(0), valueInteger(5));
+			assert.equal(cpu.registers.get(6), valueInteger(0));
+			assert.equal(cpu.registers.get(7), valueInteger(5));
+			assert.equal(cpu.backingAddress, origin);
+			assert.equal(cpu.registers.capacity(), capacity);
 			step(OpCode.MOV);
-			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_REGISTER_WINDOW);
 			assert.equal(cpu.readEpcWord(), initial + 7 * INSTRUCTION_BYTES);
-			assert.equal(raw(FrameField.RegisterBase), 0);
+			assert.equal(cpu.registerBase, 0);
 		}
 	}
 });
 
 test('scalar register writes stay physical through both basis changes in one grant', () => {
-	const { cpu, scheduler, initial, raw } = baseProgram(CpuExecutionBackend.Interpreter);
+	const { cpu, initial } = baseProgram(CpuExecutionBackend.Interpreter);
 	const cycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.K0] + 3 * BASE_CYCLES[OpCode.MOV];
-	assert.equal(scheduler.runCpuSlice(0, cycles, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+	assert.equal(cpu.run(cycles), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(cpu.pc, initial + 7 * INSTRUCTION_BYTES);
-	assert.equal(raw(FrameField.RegisterBase), 0);
+	assert.equal(cpu.registerBase, 0);
 
-	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(5));
-	assert.equal(cpu.readFrameRegister(0, 6), valueInteger(0));
-	assert.equal(cpu.readFrameRegister(0, 7), valueInteger(5));
+	assert.equal(cpu.registers.get(0), valueInteger(5));
+	assert.equal(cpu.registers.get(6), valueInteger(0));
+	assert.equal(cpu.registers.get(7), valueInteger(5));
 });
 
 test('scalar JAL and JREG preserve prefixed links, aliased targets and the precise fault across grants and rewind', () => {
@@ -127,22 +121,22 @@ test('scalar JAL and JREG preserve prefixed links, aliased targets and the preci
 		cpuExecutionBackend: CpuExecutionBackend.Interpreter },
 		{ sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
-	const { cpu, scheduler } = runtime.machine, context = cpu.activeThread.address;
+	const { cpu } = runtime.machine;
+	const { scheduler } = runtime.machine;
 	const first = image.functions[0].codeAddress;
 	const at = (word: number) => first + word * INSTRUCTION_BYTES;
 	const invalid = at(12) + 2;
-	const frame = cpu.activeThread.currentFrame!;
-	frame.registers.setInteger(0, at(7));
-	frame.registers.setInteger(1, invalid);
-	frame.registers.setInteger(3, at(9));
-	const raw = (field: FrameField) => cpu.readThreadFrameWord(context, 0, field);
+	const backing = cpu.registers.ramOffset();
+	cpu.registers.setInteger(0, at(7));
+	cpu.registers.setInteger(1, invalid);
+	cpu.registers.setInteger(3, at(9));
 	const run = (budget: number, cycles: number) => {
-		assert.equal(scheduler.runCpuSlice(0, budget, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+		assert.equal(cpu.run(budget), RunResult.Yielded);
 		assert.equal(budget - cpu.instructionBudgetRemaining, cycles);
 	};
 	run(1, BASE_CYCLES[OpCode.JAL]);
 	assert.equal(cpu.pc, at(4));
-	assert.equal(cpu.readThreadRegister(context, 0, 2), valueInteger(at(2)));
+	assert.equal(cpu.registers.get(2), valueInteger(at(2)));
 	const insideCall = BASE_CYCLES[OpCode.JAL];
 	scheduler.advanceTo(insideCall);
 	const history = runtime.history;
@@ -150,28 +144,27 @@ test('scalar JAL and JREG preserve prefixed links, aliased targets and the preci
 	history.captureCheckpoint();
 	run(1, BASE_CYCLES[OpCode.JREG]);
 	assert.equal(cpu.pc, at(7));
-	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(6)));
+	assert.equal(cpu.registers.get(0), valueInteger(at(6)));
 	scheduler.advanceTo(insideCall + BASE_CYCLES[OpCode.JREG]);
 	history.recordInputBoundary(false);
 	history.captureCheckpoint();
 	history.beginSeek(insideCall);
 	assert.equal(scheduler.currentNowCycles(), insideCall);
-	assert.equal(cpu.getFrameDepth(), 1, 'rewind does not synthesize a nested activation');
 	assert.equal(cpu.pc, at(4));
-	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(7)));
-	assert.equal(cpu.readThreadRegister(context, 0, 2), valueInteger(at(2)));
+	assert.equal(cpu.registers.get(0), valueInteger(at(7)));
+	assert.equal(cpu.registers.get(2), valueInteger(at(2)));
 	history.stop();
 	run(1, BASE_CYCLES[OpCode.JREG]);
 	assert.equal(cpu.pc, at(7));
-	assert.equal(cpu.readThreadRegister(context, 0, 0), valueInteger(at(6)));
+	assert.equal(cpu.registers.get(0), valueInteger(at(6)));
 	const preceding = BASE_CYCLES[OpCode.JREG] + BASE_CYCLES[OpCode.KSMI];
 	run(preceding + 1, preceding + BASE_CYCLES[OpCode.JREG]);
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD);
 	assert.equal(cpu.readBadAddressWord(), invalid);
 	assert.equal(cpu.readEpcWord(), at(10));
 
-	assert.equal(cpu.readThreadRegister(context, 0, 1), valueInteger(invalid));
-	assert.equal(cpu.readThreadRegister(context, 0, 5), valueInteger(17));
+	assert.equal(runtime.machine.memory.readRamRecordWord(backing + 4), invalid);
+	assert.equal(runtime.machine.memory.readRamRecordWord(backing + 20), 17);
 });
 
 test('an out-of-bank jump publishes the local frontier before the fetch-fault handler runs', () => {
@@ -187,28 +180,26 @@ test('an out-of-bank jump publishes the local frontier before the fetch-fault ha
 		cpuExecutionBackend: CpuExecutionBackend.Interpreter },
 		{ sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
-	const { cpu, scheduler } = runtime.machine, interrupted = cpu.activeThread;
-	interrupted.currentFrame!.registers.setInteger(1, SYSTEM_ROM_SIZE);
+	const { cpu } = runtime.machine;
+	cpu.registers.setInteger(1, SYSTEM_ROM_SIZE);
 	const grant = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JREG] + 1 + BASE_CYCLES[OpCode.K1];
-	assert.equal(scheduler.runCpuSlice(0, grant, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+	assert.equal(cpu.run(grant), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR);
 	assert.equal(cpu.readEpcWord(), SYSTEM_ROM_SIZE);
 
 	assert.equal(cpu.pc, image.functions[1].codeAddress + INSTRUCTION_BYTES);
-	assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(1));
+	assert.equal(cpu.registers.get(0), valueInteger(1));
 });
 
-test('generated branches do not extend a live prefix below the selected register basis', () => {
-	const { cpu, scheduler, initial, raw, step } = baseProgram(CpuExecutionBackend.JavaScript, true);
+test('a generated branch loop preserves the selected register basis and target PC', () => {
+	const { cpu, initial, step } = baseProgram(CpuExecutionBackend.JavaScript, true);
 	step(OpCode.KSMI);
 	step(OpCode.MOV);
-	for (let n = 0; n < 12; ++n) assert.equal(scheduler.runCpuSlice(0, 41, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
+	for (let n = 0; n < 12; ++n) assert.equal(cpu.run(41), RunResult.Yielded);
 
-	assert.equal(raw(FrameField.RegisterBase), 5);
-	const pages = cpu.activeThread.currentFrame!.executionImage.decodedPages;
-	const entries = [...pages.values()].flatMap(page => page.compiledBlocks?.entries ?? []);
-	assert.ok(entries.some(entry => entry?.terminal.currentPc === initial + 2 * INSTRUCTION_BYTES && entry.terminal.exit === CompiledBlockExit.Continue));
+	assert.equal(cpu.registerBase, 5);
+	assert.equal(cpu.pc, initial + 2 * INSTRUCTION_BYTES);
 });
 
 test('RFE selects the bank written to EDOMAIN before restoring the NMI latches', () => {
@@ -224,12 +215,12 @@ test('RFE selects the bank written to EDOMAIN before restoring the NMI latches',
 		const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
 			cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 		runtime.boot();
-		const { cpu, scheduler } = runtime.machine;
+		const { cpu } = runtime.machine;
 		cpu.requestNonMaskableInterrupt();
 		assert.ok(cpu.enterPendingInterrupt());
-		scheduler.runCpuSlice(0, 1);
-		assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(-1));
-		for (let i = 0; i < 3; ++i) scheduler.runCpuSlice(0, 1);
+		cpu.run(1);
+		assert.equal(cpu.registers.get(0), valueInteger(-1));
+		for (let i = 0; i < 3; ++i) cpu.run(1);
 		assert.equal(cpu.activeCartridgeSlot(), 1);
 		assert.equal(cpu.pc, image.functions[0].codeAddress);
 		assert.equal(cpu.readExceptionDomainWord(), 0);

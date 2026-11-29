@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { CPU_RESET_BANK_ADDRESS } from '../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_VALUE_ADDRESS } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
@@ -67,21 +67,20 @@ export function bootManagedTestSystem(linked: LinkedSystemBlua32Image,
 	entryPath = 'main', slots = cartridgeSlots()) {
 	const startup = linked.symbols.metadata.functionIds.indexOf(`module:${entryPath}/startup`);
 	assert.notEqual(startup, -1, 'the linked program has a managed startup');
-	const start = linked.symbols.functionAddresses[startup];
 	const runtime = new Runtime({ systemRomBytes: writeTestBlua32Rom(linked), cartridgeSlots: slots, machineModel: PSX_MACHINE_SPEC }, input);
 	runtime.boot();
 	const { cpu } = runtime.machine;
-	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
+	assert.equal(cpu.backingAddress, CPU_FIXED_VALUE_ADDRESS);
 	const entryPc = linked.layout.functions[startup].codeAddress;
 	cpu.setExecutionHook((_domain, pc) => pc === entryPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	let result = RunResult.Yielded, remaining = 1_000_000;
 	while (result === RunResult.Yielded && remaining > 0) {
-		result = cpu.runUntilDepth(0, remaining);
+		result = cpu.run(remaining);
 		remaining = cpu.instructionBudgetRemaining;
 	}
 	assert.equal(result, RunResult.ExecutionStopped);
 	cpu.setExecutionHook(null, 0, 0);
-	assert.equal(cpu.readFrameFunctionAddress(0), start, 'the BIOS transferred to the managed System startup');
-	assert.notEqual(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
+	assert.equal(cpu.pc, entryPc, 'the BIOS transferred to the managed System startup');
+	assert.notEqual(cpu.backingAddress, CPU_FIXED_VALUE_ADDRESS);
 	return runtime.machine;
 }

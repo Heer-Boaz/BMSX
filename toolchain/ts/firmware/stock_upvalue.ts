@@ -1,6 +1,6 @@
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK, RAM_REFERENCE_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
-import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
+import { StockThreadField } from './stock_thread';
 import { type Value, type ValueTag, valueFromTag } from '../../../machine/ts/machine/cpu/value';
 
 export const STOCK_FRAME_OPEN_HEAD = 8;
@@ -24,7 +24,7 @@ export function load(memory: Memory, address: number): Value {
 	const word = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
 	if (!isOpen(memory, cell)) return valueFromTag(memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG), word);
 	const owner = memory.readRamRecordWord(cell + UPVALUE_OWNER);
-	const block = memory.readRamRecordWord(owner + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-	const capacity = memory.readRamRecordWord(owner + ThreadField.StackCapacity);
+	const block = memory.readRamRecordWord(owner + StockThreadField.Backing) & RAM_RECORD_WORD_MASK;
+	const capacity = memory.readRamRecordWord(owner + StockThreadField.Capacity);
 	return valueFromTag(memory.readRamRecordByte(block + capacity * 4 + word), memory.readRamRecordWord(block + word * 4));
 }

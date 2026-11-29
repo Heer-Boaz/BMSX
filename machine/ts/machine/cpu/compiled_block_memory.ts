@@ -7,7 +7,6 @@ import { ValueTag } from './value';
 import type { DecodedInstructionPage } from './execution_image';
 import type { Memory } from '../memory/memory';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
-import { THREAD_HEAP_BYTES } from './thread_record';
 
 const viewMethods = ['Uint32', 'Uint8', 'Uint16', 'Uint32', 'Uint32', 'Float64'] as const;
 // A native register/control alias must publish the region before using RAM.

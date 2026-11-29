@@ -102,13 +102,13 @@ test('SVC reads its operand without defining a result register', () => {
 });
 
 for (const optLevel of [0, 3] as const) test(`SVC preserves its operand and successor (O${optLevel})`, () => {
-	const image = linkManagedTestSystem('blua32.svc(37); return 40', optLevel, [], [], 'svc.lua');
+	const image = linkManagedTestSystem('blua32.svc(37); blua32.svc(11, 22); return 40', optLevel, [], [], 'svc.lua');
 	const entry = image.symbols.metadata.functionIds.indexOf('module:svc.lua/entry');
 	const listing = disassembleTestBlua32Functions({ image: image.layout, symbols: image.symbols }, [image.symbols.functionAddresses[entry]]);
 	assert.match(listing, /KSMI r(\d+), 37[\s\S]*SVC r\1[\s\S]*KSMI r(\d+), 40/);
 	assert.throws(() => compileLuaSource('return blua32.svc(37)'), /svc is a statement-only/);
 	assert.throws(() => compileLuaSource('blua32.svc()'), /svc expects (?:one|1) argument/);
-	assert.throws(() => compileLuaSource('blua32.svc(1, 2)'), /svc expects (?:one|1) argument/);
+	assert.match(listing, /SVC r\d+, 1\b/);
 });
 
 test('an authored exception branch can emit RFE without returning a Lua value', () => {
