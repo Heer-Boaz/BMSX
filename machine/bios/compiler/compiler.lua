@@ -735,8 +735,20 @@ local emit_call_expression<const> = function(
 		return target
 	end
 	if intrinsic == 'svc' then
-		local source<const> = emit_value(state, instruction_words, expression.arguments[1], target, target_is_temporary)
-		bytecode.emit_abc(instruction_words, isa.op_svc, source, 0, 0)
+		local arguments<const> = expression.arguments
+		local count<const> = #arguments
+		if count == 1 then
+			local source<const> = emit_value(state, instruction_words, arguments[1], target, target_is_temporary)
+			bytecode.emit_abc(instruction_words, isa.op_svc, source, 0, 0)
+		else
+			for index = 1, count do
+				local slot<const> = reserve_register(state)
+				local source<const> = emit_value(state, instruction_words, arguments[index], slot, true)
+				if source ~= slot then bytecode.emit_abc(instruction_words, isa.op_mov, slot, source, 0) end
+				state.free_register = slot + 1
+			end
+			bytecode.emit_abc(instruction_words, isa.op_svc, temporary_base, count, 0)
+		end
 		state.free_register = temporary_base
 		return target
 	end

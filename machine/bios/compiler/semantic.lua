@@ -279,7 +279,11 @@ bind_value = function(state, expression, context)
 						end
 						arity = ~arity
 					end
-					if #arguments ~= arity then fail(state.chunk_name, 'blua32.' .. operation .. ' expects ' .. arity .. ' arguments', expression) end
+					if operation == 'svc' then
+						if #arguments == 0 then fail(state.chunk_name, 'blua32.svc requires an operand', expression) end
+					elseif #arguments ~= arity then
+						fail(state.chunk_name, 'blua32.' .. operation .. ' expects ' .. arity .. ' arguments', expression)
+					end
 					expression.intrinsic = operation
 				end
 			end
