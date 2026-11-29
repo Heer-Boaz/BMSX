@@ -1,3 +1,5 @@
+import { THREAD_INITIAL_VALUES, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { bindOpen } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord, setCaptureAddress } from '../helpers/native_heap/closure_record';
@@ -18,14 +20,13 @@ import { test } from 'node:test';
 import { GcDiagnostics } from '../helpers/native_heap/gc_diagnostics';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
-import { THREAD_INITIAL_VALUES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
 import { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { GC_ASSIST_BYTES, GC_STEP_WORDS } from '../helpers/native_heap/lua_heap';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import * as Closure from '../../machine/ts/machine/cpu/closure';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as Closure from '../../toolchain/ts/firmware/stock_closure';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
 import { hashCanonicalTableKey } from '../../toolchain/ts/firmware/stock_table_key';
 import { ValueTag, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -93,7 +94,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 	const meta = createReferenceTable(cpu, 0, 1);
 	tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__mode'), valueString(nativeHeapReference(cpu).stringPool.intern('v')));
 	tables.setMetatableAddress(weak, meta);
-	const prototype = cpu.captureClosureBinding(frame.closureAddress);
+	const prototype = readStockClosureBinding(cpu.memory, frame.closureAddress);
 	const cells = new Uint32Array(1);
 	const holder = allocateClosureRecordReference(cpu, 1, false, cells, 1);
 	initializeRecord(memory, holder, prototype, false, gc.white(), 1);
@@ -426,12 +427,12 @@ test('CURRENT selects the new frame window when a swept Thread address is reused
 		gc.threads.readLayout(address, layout);
 		for (let index = 0; index < count; ++index) {
 			const base = index * width;
-			writeFrameEntryControl(memory, gc.threads.frameAddress(layout, index), fn, pc, pc, false, SYSTEM_EXECUTION_DOMAIN_ID,
-				base, 0, 0, 0, 1, entry, base, width);
+			writeFrameEntryControl(memory, gc.threads.frameAddress(layout, index), fn, pc, pc, SYSTEM_EXECUTION_DOMAIN_ID,
+				1, base, width);
 		}
 		memory.writeRamRecordWord(address + ThreadField.FrameDepth, count);
 		memory.writeRamRecordWord(address + ThreadField.StackTop, count * width);
-		memory.writeRamRecordWord(address + ThreadField.Status, ThreadStatus.Suspended);
+		memory.writeRamRecordWord(address + StockThreadField.Status, ThreadStatus.Suspended);
 		const first = (count - 1) * width;
 		memory.writeRamRecordWord(layout.block + 4 * first, cpu.rootThread.address);
 		memory.writeRamRecordByte(layout.block + 4 * layout.capacity + first, ValueTag.Integer);
@@ -1032,7 +1033,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	const cpu = machine(), { memory } = cpu, { gc } = nativeHeapReference(cpu);
 	const baselineWork = gc.collect(), baselineBytes = nativeHeapReference(cpu).heapAllocator.occupiedBytes();
 	const address = allocateThreadRecordReference(cpu, 0);
-	memory.writeRamRecordWord(address + ThreadField.Status, ThreadStatus.Suspended);
+	memory.writeRamRecordWord(address + StockThreadField.Status, ThreadStatus.Suspended);
 	const wide = 64;
 	reserveThreadStorageReference(cpu, address, wide, 0, valueNil());
 	const block = memory.readRamRecordWord(address + ThreadField.StackBlock);
@@ -1100,7 +1101,7 @@ test('a collected coroutine releases its object and stack allocations', () => {
 	const { gc } = nativeHeapReference(cpu), frame = cpu.rootThread.currentFrame!;
 	const address = valuePayload(frame.registers.get(0));
 	const bytes = gc.allocationBytes(address);
-	frame.registers.setClosure(1, cpu.memory.readRamRecordWord(address + ThreadField.Entry));
+	frame.registers.setClosure(1, cpu.memory.readRamRecordWord(address + StockThreadField.Entry));
 	frame.top = 2;
 	const sweep = () => {
 		while (gc.phase() !== GcPhase.Sweep) gc.step();

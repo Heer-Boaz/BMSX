@@ -542,7 +542,6 @@ indivisible operation.
 | Field | Register | Access |
 |---|---:|---|
 | `cop0.bad_address` | 8 | Read |
-| `cop0.lua_fault_reason` | 9 | Read |
 | `cop0.status` | 12 | Read, write |
 | `cop0.cause` | 13 | Read |
 | `cop0.epc` | 14 | Read, write |
@@ -573,13 +572,15 @@ address from the [ROM header](program-images.md#sec-memory-rom-header-fields).
 
 The standard interrupt routine reads FLAGS, calls `irq(flags)` if it is not 0
 and returns with RFE. The standard exception routine calls
-`exception(error_value)` and returns with RFE. See
+`exception()` with no arguments and returns with RFE. The handler reads
+`cop0.cause` and `cop0.epc` for the hardware exception. See
 [exceptions](cpu.md#sec-cpu-exception-entry-and-cartridge-dispatch).
 
 ### blua32 {#sec-blua-programs-intrinsic-calls-blua32}
 
 | Form | Function |
 | --- | --- |
+| `blua32.numeric_lt(a, b)`, `blua32.numeric_le(a, b)` | Numeric ordering; false for nonnumeric operands. Neither reads string data. |
 | `blua32.closure(address)` | Closure of a function record |
 | `blua32.float_bits(f)` | The 32 bits of a Float, as an Integer |
 | `blua32.float_from_bits(w)` | The Float with bits w |

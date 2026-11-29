@@ -12,15 +12,15 @@ local collector<const> = require('kernel/gc_control') -- G:191-192 J:112-113
 local strings<const> = require('kernel/gc_strings') -- S:447-449 R:438-439
 local hashes<const> = require('kernel/table_reinsert') -- T:61 C:48
 
-local name_charge<const> = 9 -- T:10 C:9
+local name_charge<const> = 12 -- one name word and one value cell
 local name_index_slot_bytes<const> = 12
-local backing_slot_bytes<const> = 17 -- T:95 C:86
+local backing_slot_bytes<const> = 20 -- name-index storage plus one value cell
 local integer_tag<const> = 3 -- T:61 C:48 K:9
 local mark_phase<const> = 1 -- G:68
 local atomic_phase<const> = 3 -- G:68
 
 struct namespace_bank
-	values: addr -- T:9,15 H:10; CPU-visible payload plane
+	values: addr -- T:9,15 H:10; address of the first value cell
 	capacity: u32 -- T:9,16 H:11
 	count: u32 -- T:9,17 H:12
 end
@@ -54,12 +54,10 @@ end
 
 local read_name<const> = function(address, key)
 	local slot<const> = find_name(address, key)
-	if slot < 0 then return 0, 0 end
+	if slot < 0 then return nil end
 	local bank<const>: *namespace_bank = address
-	local values<const>, capacity<const> = bank.values, bank.capacity
-	local words<const>: *u32 = values
-	local tags<const>: *u8 = values + 4 * capacity
-	return words[slot], tags[slot]
+	local cells<const>: *value = bank.values
+	return cells[slot]
 end
 
 local grow<const> = function(address, backing, capacity) -- T:78-87 C:66-79
@@ -74,14 +72,9 @@ local grow<const> = function(address, backing, capacity) -- T:78-87 C:66-79
 	local values<const> = backing + name_index_slot_bytes * capacity
 	bank.values = values -- T:84 C:75,13
 	bank.capacity = capacity -- T:84 C:75,13
-	local words<const>: *u32 = values -- T:85 C:75-77,18-19
-	local tags<const>: *u8 = values + 4 * capacity -- T:85 V:42-44 C:75-77,18-19
-	local old_words<const>: *u32 = old_values -- T:85 V:49 C:68,76,18-19
-	local old_tags<const>: *u8 = old_values + 4 * prior -- T:85 V:49 C:68,76,18-19
-	for index = 0, count - 1 do words[index] = old_words[index] end -- T:85 V:49 C:76 W:158-164
-	for index = 0, count - 1 do tags[index] = old_tags[index] end -- T:85 V:49 C:76 W:158-164
-	for index = count, capacity - 1 do words[index] = 0 end -- T:85 V:50 C:77 W:166-172
-	for index = count, capacity - 1 do tags[index] = 0 end -- T:85 V:51 C:77 W:166-172
+	local cells<const>: *value = values
+	local old_cells<const>: *value = old_values
+	for index = 0, count - 1 do cells[index] = old_cells[index] end
 	local slots<const>: *u32 = backing + 4 * capacity -- T:57 C:41-42
 	for slot = 0, count - 1 do -- T:86 C:78
 		local bucket<const> = bucket_for(backing, capacity, names[slot]) -- T:86 C:78
@@ -108,10 +101,8 @@ local commit_name<const> = function(management, address, key, backing, capacity)
 	local bucket<const> = bucket_for(base, size, key) -- T:101 C:93
 	local names<const>: *u32 = base -- T:102 C:94
 	names[slot] = key -- T:102 C:94
-	local words<const>: *u32 = values -- T:103 C:95,18-19
-	local tags<const>: *u8 = values + 4 * size -- T:103 C:95,18-19
-	words[slot] = 0 -- T:103 C:95 W:46-58
-	tags[slot] = 0 -- T:103 C:95 W:46-58
+	local cells<const>: *value = values
+	cells[slot] = nil
 	local slots<const>: *u32 = base + 4 * size -- T:57,104 C:42,96
 	slots[bucket] = slot + 1 -- T:57,104 C:42,96
 	bank.count = slot + 1 -- T:105 C:97
@@ -145,34 +136,58 @@ local mark_written_reference<const> = function(management, tag, payload) -- T:30
 end
 
 -- Publish the Value in the same order as the register store, then mark its edge.
-local write_slot<const> = function(management, address, slot, tag, payload) -- T:26-31 H:27-31
-	local bank<const>: *namespace_bank = address -- H:28-29
-	local values<const>, capacity<const> = bank.values, bank.capacity -- H:28-29
-	local words<const>: *u32 = values -- T:28 H:28
-	local tags<const>: *u8 = values + 4 * capacity -- T:29 H:29
-	words[slot] = payload -- T:28 H:28
-	tags[slot] = tag -- T:29 H:29
-	if barrier.internal.has_edge(tag) then mark_written_reference(management, tag, payload) end -- T:30 H:30
+local write_slot<const> = function(management, address, slot, item)
+	local bank<const>: *namespace_bank = address
+	local cells<const>: *value = bank.values
+	cells[slot] = item
+	local tag<const> = blua32.tag(item)
+	if barrier.internal.has_edge(tag) then mark_written_reference(management, tag, blua32.payload(item)) end
 end
 
--- 8fcebc11c: the SETGL/SETSYS datapath already selected the physical
--- Value lanes, and has not written either one. No name lookup or growth.
-local store_reference<const> = function(word_address, tag_address, reference) -- T:26 H:27
-	local management<const> = layout.management_offset -- H:30 G:202; firmware owns the control base
-	local word<const>: *u32 = word_address -- T:28 H:28 W:32,48
-	local tag<const>: *u8 = tag_address -- T:29 H:29 W:33,48
-	local payload<const>, kind<const> = blua32.payload(reference), blua32.tag(reference) -- T:27 H:28-29 W:49-50
-	*word = payload -- T:28 H:28 W:49
-	*tag = kind -- T:29 H:29 W:50
-	mark_written_reference(management, kind, payload) -- T:30 H:30
+-- A nonnegative operand indexes the system image's name map. A
+-- complemented operand indexes the executing cartridge socket's map.
+local resolve_slot<const> = function(operand, system)
+	local maps<const>: *image_operand_map = layout.ram_base + layout.management_offset + layout.image_operand_maps_offset
+	local lane = 0
+	if operand < 0 then
+		local thread<const>: *stopped_thread = cop0.current
+		local frames<const>: *stopped_frame = thread.frame_block
+		lane = 1 + ((frames[(thread.frame_depth & 0x3ffff) - 1].flags >> 4) & 1)
+		operand = ~operand
+	end
+	local slots<const>: *u32 = system and maps[lane].system or maps[lane].ordinary
+	return slots[operand]
+end
+
+local read_global<const> = function(operand)
+	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.ordinary_global_bank_offset
+	local cells<const>: *value = bank.values
+	return cells[resolve_slot(operand, false)]
+end
+
+local read_system_global<const> = function(operand)
+	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.system_global_bank_offset
+	local cells<const>: *value = bank.values
+	return cells[resolve_slot(operand, true)]
+end
+
+local write_global<const> = function(slot, value)
+	write_slot(layout.management_offset, layout.ram_base + layout.management_offset + layout.ordinary_global_bank_offset,
+		resolve_slot(slot, false), value)
+end
+
+local write_system_global<const> = function(slot, value)
+	write_slot(layout.management_offset, layout.ram_base + layout.management_offset + layout.system_global_bank_offset,
+		resolve_slot(slot, true), value)
 end
 
 return {
 	internal = {
-		bucket_for = bucket_for, grow = grow, mark_written_reference = mark_written_reference,
+		resolve_slot = resolve_slot, bucket_for = bucket_for, grow = grow, mark_written_reference = mark_written_reference,
 		name_index_slot_bytes = name_index_slot_bytes,
 	},
 	find_name = find_name, read_name = read_name, growth_capacity = growth_capacity, commit_name = commit_name,
-	write_slot = write_slot, store_reference = store_reference,
+	read_global = read_global, read_system_global = read_system_global,
+	write_global = write_global, write_system_global = write_system_global, write_slot = write_slot,
 	name_charge = name_charge, backing_slot_bytes = backing_slot_bytes,
 }

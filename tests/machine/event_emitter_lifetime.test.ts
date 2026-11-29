@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -8,7 +9,7 @@ import { valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/c
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION } from '../helpers/bios_fault_reason';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { logicalThreadBytes, profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -359,10 +360,10 @@ return true`, { optLevel });
 		for (let grant = 0; grant < 10000 && cpu.readExceptionReturnFrameDepth() === -1; grant++) {
 			cpu.runUntilDepth(0, 1);
 		}
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION,
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_CALL_NON_FUNCTION,
 			'event dispatch must not catch and rethrow a native fault as an explicit error');
 		const handler = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('faulty_handler')!), nativeHeapReference(cpu).gc);
-		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(cpu.captureClosureBinding(handler).functionAddress),
+		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(readStockClosureBinding(cpu.memory, handler).functionAddress),
 			'original listener frame remains available to the fault debugger');
 	});
 

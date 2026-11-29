@@ -1,3 +1,4 @@
+import { VALUE_MEMORY_SIZE, VALUE_MEMORY_TAG_OFFSET } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import type { StringId } from '../../../machine/ts/machine/cpu/string_pool';
 import { hashCanonicalTableKey } from './stock_table_key';
 import { valueFromTag, valueInteger, valueNil, type Value, type ValueTag } from '../../../machine/ts/machine/cpu/value';
@@ -39,13 +40,15 @@ export function findStockGlobalSlot(memory: Memory, descriptor: number, key: Str
 	return findStockGlobalName(memory, values - STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity, capacity, key);
 }
 
-/** Names are a stock firmware data structure, not part of the ordinal operand path. */
+export function readStockGlobalSlotValue(memory: Memory, values: number, slot: number): Value {
+	const cell = (values & RAM_RECORD_WORD_MASK) + VALUE_MEMORY_SIZE * slot;
+	return valueFromTag(memory.readRamRecordByte(cell + VALUE_MEMORY_TAG_OFFSET) as ValueTag, memory.readRamRecordWord(cell));
+}
+
 export function readStockGlobalValue(memory: Memory, key: StringId, bank = GLOBAL_BANK_OFFSET): Value {
 	const descriptor = CPU_FIXED_STACK_BASE + bank;
 	const capacity = memory.readRamRecordWord(descriptor + GlobalBankField.Capacity);
 	const values = memory.readRamRecordWord(descriptor + GlobalBankField.Values);
 	const slot = findStockGlobalName(memory, values - STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity, capacity, key);
-	const slots = values & RAM_RECORD_WORD_MASK;
-	return slot === undefined ? valueNil()
-		: valueFromTag(memory.readRamRecordByte(slots + 4 * capacity + slot) as ValueTag, memory.readRamRecordWord(slots + 4 * slot));
+	return slot === undefined ? valueNil() : readStockGlobalSlotValue(memory, values, slot);
 }

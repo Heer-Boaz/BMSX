@@ -7,7 +7,8 @@ import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
-import { COP0_EPC, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EPC } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
 import { ValueTag, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -259,7 +260,7 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, Op
 				runCpuParity(js, ref, BASE_CYCLES[op] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 				assert.equal(js.getFrameDepth(), ref.getFrameDepth());
 				if (js.getFrameDepth() === 2) {
-					assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+					assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 					assert.equal(js.readEpcWord(), pc);
 					assert.equal(js.readFrameRegister(0, destination), destination === 0 ? left : destination === 1 ? right : valueInteger(91));
 					assert.equal(js.readFrameRegister(0, 3), valueInteger(97), 'neither the failed write nor its following MOV commits');

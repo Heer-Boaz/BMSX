@@ -1,7 +1,7 @@
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';

@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -342,7 +343,7 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 			const kernels = [];
 			for (const name of ['clean', 'motion', 'compose', 'traverse']) {
 				const kernel = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)!), nativeHeapReference(cpu).gc);
-				const emitted = linked.image.functions.find(fn => fn.address === cpu.captureClosureBinding(kernel).functionAddress)!;
+				const emitted = linked.image.functions.find(fn => fn.address === readStockClosureBinding(cpu.memory, kernel).functionAddress)!;
 				let f64Accesses = 0;
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);

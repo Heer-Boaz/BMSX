@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,9 +7,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_LATCHED_PROTOTYPE, closureRecordBytes } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_LATCHED_PROTOTYPE, closureRecordBytes } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { isOpen } from '../../../machine/ts/machine/cpu/upvalue';
+import { isOpen } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueBool, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { MAPPED_BUS_MASTER_CPU } from '../../../machine/ts/machine/memory/bus_signals';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -169,7 +170,7 @@ return make(7, 8, (&raw_record[0] + ${alignment}) & ~${alignment}, false)()
 		const value = frame.registers.get(0), address = valuePayload(value);
 		assert.equal(valueTag(value), ValueTag.Closure);
 		assert.equal(memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS), CLOSURE_LATCHED_PROTOTYPE | (domain + 1));
-		const binding = cpu.captureClosureBinding(address);
+		const binding = readStockClosureBinding(cpu.memory, address);
 		assert.equal(binding.functionAddress, prototype);
 		assert.deepEqual([binding.codeAddress, binding.numParams, binding.maxStack, binding.flags,
 			binding.upvalueTableAddress, binding.recordUpvalueCount], words);

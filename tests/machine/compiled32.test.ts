@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { bindOpen } from '../helpers/native_heap/upvalue_record';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -9,7 +10,7 @@ import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { seedTestCapturedClosure } from '../helpers/blua32';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -75,7 +76,7 @@ for (const scenario of ['chain', 'table', 'memory', 'upvalue', 'words', 'control
 				m.setup(scenario,scenario==='control'?v.valueInteger(0):v.valueInteger(3));m.cpu.runUntilDepth(0, 1000);
 			}
 		}
-		const js = machines[1], page = js.owner.compiledCodeLookup!.find(js.cpu.captureClosureBinding(js.closure).codeAddress, 0)!;
+		const js = machines[1], page = js.owner.compiledCodeLookup!.find(readStockClosureBinding(js.cpu.memory, js.closure).codeAddress, 0)!;
 		assert.ok(page.compiledBlocks, 'real CPU execution must install a generated region');
 		const regions = new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region));
 		let generatedRuns = 0;

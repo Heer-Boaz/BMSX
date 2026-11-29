@@ -38,7 +38,7 @@ struct stopped_thread
 	_before_error: u32 -- R:23 S:22
 	error_word: u32 -- R:23 S:22 I:60-61 J:48-49
 	error_kind: u32 -- R:23 S:22 I:60-61 J:48-49
-	call_base: u32 -- R:23 S:22
+	protected_scope: u32 -- R:23 S:22
 	return_count: u32 -- R:23 S:22
 	frame_depth: u32 -- R:24 S:23
 	_before_frames: u32 -- R:24 S:23
@@ -52,12 +52,9 @@ struct stopped_frame
 	register_base: u32 -- F:19 G:41
 	flags: u32 -- F:19 G:41
 	pc: u32 -- F:19 G:41
-	vararg_base: u32 -- F:19 G:41
-	argument_count: u32 -- F:19 G:41
-	return_base: u32 -- F:19 G:41
-	return_count: u32 -- F:19 G:41
+	_reserved: u32[4]
 	top: u32 -- F:19 G:41
-	closure: addr -- F:19 G:41
+	_reserved_after_top: u32
 	stack_base: u32 -- F:19,97 G:41,147
 	stack_capacity: u32 -- F:19,98 G:41,147
 end
@@ -105,7 +102,7 @@ local close_scope<const> = function(first)
 	local depth<const> = thread.frame_depth & frame_count_mask
 	local address<const> = ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
 	local frame<const>: *stopped_frame = address
-	local first_slot<const> = first == 0 and 0 or (frame.stack_base & frame_window_mask) + first - 1
+	local first_slot<const> = (frame.stack_base & frame_window_mask) + first
 	local management<const> = layout.management_offset
 	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, address, first_slot)
 end
@@ -141,6 +138,7 @@ local prepare_exec<const> = function(management, address) -- T:860 C:3195; ordin
 		local frame<const> = ram_base + ((frames + index * sizeof(stopped_frame)) & word_mask) -- T:865 F:21 C:3200 G:42
 		retire_open_cells(control, arena, frame, 0) -- T:866 C:3201
 	end
+	thread.protected_scope = 0
 	thread.entry = 0 -- T:873 I:53 C:3208
 	thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49
 	thread.error_kind = 0 -- T:874 I:60-61 C:3209 J:48-49
@@ -155,6 +153,7 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 		local capacity<const> = thread.stack_capacity -- T:869 I:141 C:3204 J:141 S:63-64
 		values.internal.clear_stack_range(thread.stack_block & word_mask, capacity, 0, capacity) -- T:869 I:141 C:3204 J:135-150 S:37,43-46
 		thread.stack_top = 0 -- T:870 I:17 C:3205
+		thread.protected_scope = 0
 		thread.status = dead -- T:872 I:46 C:3207 J:34
 		thread.entry = 0 -- T:873 I:53 C:3208
 		thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49; Nil payload before kind

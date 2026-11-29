@@ -25,10 +25,6 @@ struct Thread {
 
 	CallFrame* acquireFrame();
 	void enterFrame(CallFrame* frame) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		// Ordinary/interpreter and exception entries have no compiled callsite.
-		if (currentFrame) currentFrame->nativeContinuationCells = {};
-#endif
 		currentFrame = frame;
 		publishDepth(static_cast<u32>(frameDepth()) + 1u);
 	}
@@ -56,20 +52,6 @@ struct Thread {
 	CallFrame* retainedFrameForEntry(const CallFrame& caller, u32 nextDepth) const {
 		return nextDepth < retainedFrameLimit() ? caller.next : nullptr;
 	}
-	void publishAdmittedFrame(CallFrame& frame, u32 depth, i32 top) {
-		currentFrame = &frame;
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
-	}
-	void retireAdmittedFrame(CallFrame& leaving, CallFrame& caller, u32 depth) {
-		const auto base = caller.readAdmittedWindow(FrameField::StackBase);
-		publishAdmittedFrame(caller, depth, base + caller.readAdmittedWindow(FrameField::StackCapacity));
-		releaseFrameView(leaving);
-	}
-	void discardPendingFrame(CallFrame& leaving) {
-		leaving.pendingNativeCall = nullptr;
-		releaseFrameView(leaving);
-	}
 	void recordNativeWrites(MappedPageWriteWatches& watches) {
 		const u32 epoch = watches.historyEpoch();
 		if (recordedWriteEpoch == epoch) return;
@@ -83,13 +65,6 @@ struct Thread {
 	}
 #endif
 	u32 address;
-	ThreadStatus status() const;
-	void setStatus(ThreadStatus status);
-	u32 resumer() const;
-	void setResumer(u32 thread);
-	void setEntry(u32 closure) { write(ThreadField::Entry, closure); }
-	Value error() const;
-	void setError(Value value);
 	// Retained nodes are this CPU view bank's translation cache. Physical RAM
 	// depth and windows, not these nodes, determine active roots.
 	CallFrame* firstFrame = nullptr;

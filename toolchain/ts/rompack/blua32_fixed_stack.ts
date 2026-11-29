@@ -30,16 +30,14 @@ type FixedStackFootprint = Blua32FixedStack & { readonly firstClobbered: number 
 type FixedStackInput = {
 	pc: number;
 	basis: number;
-	values: Uint32Array;
 	words: Map<number, RegisterTargets> | null;
 };
 
 /**
  * Derive the backing required for fixed-window ROM entry points and
  * check that the linked operations stay within their scalar instruction set.
- * Prove over linked instructions, after inlining and relocation. CALL places
- * the next non-vararg frame at A+1 in the current stack, not at the end of
- * the caller's own window. This does not give ordinary calls private memory authority.
+ * After inlining and relocation, follow linked jumps at the register basis
+ * established by guest code; the branch itself does not allocate a frame.
  */
 export function deriveBlua32FixedStack(
 	image: Blua32ImageLayout,
@@ -67,7 +65,7 @@ export function deriveBlua32FixedStack(
 		return instructions;
 	}
 
-	function admitConstant(index: number, reject: (reason: string) => never, load = false): number {
+	function admitConstant(index: number, reject: (reason: string) => never, load = false): void {
 		if (index >= image.header.constantCount) reject('constant index exceeds the linked pool');
 		const offset = constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
 		const tag = readLE32(image.bytes, offset + BLUA32_CONSTANT_TAG_OFFSET);
@@ -78,12 +76,11 @@ export function deriveBlua32FixedStack(
 			const record = image.functions[target];
 			if ((record.flags & BLUA32_FUNCTION_CODE) === 0 || !record.staticClosure || record.isVararg || record.upvalues.length !== 0)
 				reject('CodeFunction must be static, fixed-arity and capture-free');
-			return address;
+			return;
 		}
 		if (tag !== Blua32ConstantTag.Nil && tag !== Blua32ConstantTag.False
 			&& tag !== Blua32ConstantTag.True && tag !== Blua32ConstantTag.Integer)
 			reject('constant is not an Integer, nil or Boolean');
-		return 0;
 	}
 
 	function measure(index: number, entryLink?: number): FixedStackFootprint {
@@ -92,20 +89,13 @@ export function deriveBlua32FixedStack(
 		if (known !== undefined) return known;
 		const fn = image.functions[index];
 		if (ancestors.has(index)) throw new Error(`Recursive fixed-stack function at 0x${fn.address.toString(16)}.`);
-		// A proved physical entry already supplies the bounded register window.
-		// The source signature only controls ordinary CALL/direct entry.
-		const ordinary = entryLink === undefined;
-		if (!fn.staticClosure || fn.upvalues.length !== 0 || (ordinary && fn.isVararg))
-			throw new Error(`Fixed-stack function at 0x${fn.address.toString(16)} must be static${ordinary ? ', fixed-arity' : ''} and capture-free.`);
 		ancestors.add(index);
-		const frameWidth = Math.max(1, fn.numParams, fn.maxStack);
+		const frameWidth = Math.max(1, fn.maxStack);
 		let valueSlots = frameWidth, frames = 1, firstClobbered = frameWidth;
 		// Index facts by physical backing, not by the current register basis.
 		// A linked software branch changes neither the backing nor its depth.
 		const inputs = new Map<number, FixedStackInput>();
 		const pending: FixedStackInput[] = [];
-		const values = new Uint32Array(frameWidth);
-		const views = new Map([[0, values]]);
 		let tracksRawWords = false;
 		const entryInstructions = instructionsFor(index);
 		let instructions = entryInstructions;
@@ -125,17 +115,12 @@ export function deriveBlua32FixedStack(
 			const key = pc + basis * image.textBytes.length;
 			const other = inputs.get(key);
 			if (other === undefined) {
-				const input = { pc, basis, values: values.slice(), words: branches === null ? null : new Map(branches) };
+				const input = { pc, basis, words: branches === null ? null : new Map(branches) };
 				inputs.set(key, input);
 				pending.push(input);
 				return;
 			}
 			let changed = false;
-			for (let i = 0; i < frameWidth; ++i) {
-				if (other.values[i] === 0 || other.values[i] === values[i]) continue;
-				other.values[i] = 0;
-				changed = true;
-			}
 			if (branches !== null) {
 				for (const [register, earlier] of other.words!) {
 					const later = branches.get(register);
@@ -165,10 +150,6 @@ export function deriveBlua32FixedStack(
 			const { op, a, b, c, bx, sbx, pc: body, rkBitsB, rkBitsC } = instructions.get(pc)!;
 			const next = body + INSTRUCTION_BYTES;
 			const width = frameWidth - basis;
-			const cached = views.get(basis);
-			const registers = cached ?? values.subarray(basis);
-			if (cached === undefined) views.set(basis, registers);
-			values.set(input.values);
 			if (branches !== null) {
 				branches.clear();
 				for (const [register, targets] of input.words!) branches.set(register, targets);
@@ -182,7 +163,6 @@ export function deriveBlua32FixedStack(
 			// Propagate where the callee can clobber slots, separately
 			// from how much backing it requires.
 			function applyLinkedTargets(targets: readonly number[], link: number): void {
-				registers[link] = 0;
 				branches!.set(basis + link, { words: [next] });
 				firstClobbered = Math.min(firstClobbered, basis + link);
 				let clobbered = 0, clobberedFrom = width, returned = false;
@@ -201,7 +181,6 @@ export function deriveBlua32FixedStack(
 				}
 				if (returned) {
 					firstClobbered = Math.min(firstClobbered, basis + clobberedFrom);
-					registers.fill(0, clobberedFrom, clobbered);
 					for (const register of branches!.keys())
 						if (register >= basis + clobberedFrom && register < basis + clobbered) branches!.delete(register);
 					merge(next, basis);
@@ -215,7 +194,7 @@ export function deriveBlua32FixedStack(
 				continue;
 			}
 			let reads = OPCODE_SCALAR_REGISTER_READS[op];
-			if (op === OpCode.MOV && (c === ValueMoveKind.ReadTop || c === ValueMoveKind.SetTopImmediate))
+			if (op === OpCode.MOV && (c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase || c === ValueMoveKind.SetTopImmediate))
 				reads = 0;
 			else if (op === OpCode.MOV && c === ValueMoveKind.WriteIndexed)
 				reads = REGISTER_OPERAND_A | REGISTER_OPERAND_B;
@@ -232,12 +211,12 @@ export function deriveBlua32FixedStack(
 				&& c > MemoryAccessKind.Value)
 				reject('not an ordinary CPU memory format');
 			if ((OPCODE_WRITES_REGISTER_A[op] !== 0 && op !== OpCode.MOV && op !== OpCode.JAL)
-				|| (op === OpCode.LOADNIL && b !== 0) || op === OpCode.CALL)
+				|| (op === OpCode.LOADNIL && b !== 0))
 				firstClobbered = Math.min(firstClobbered, basis + a);
 			switch (op) {
 				case OpCode.LOADK:
 					if (a >= width) reject('destination exceeds the function record');
-					registers[a] = admitConstant(bx, reject, true);
+					admitConstant(bx, reject, true);
 					if (branches !== null) {
 						const constant = constantTableOffset + bx * BLUA32_CONSTANT_RECORD_SIZE;
 						const tag = readLE32(image.bytes, constant + BLUA32_CONSTANT_TAG_OFFSET);
@@ -246,37 +225,15 @@ export function deriveBlua32FixedStack(
 						else branches.delete(basis + a);
 					}
 					break;
-				case OpCode.CALL:
-					if (b === 0 || c === 0) reject('open call window');
-					if (a + b > width || a + c - 1 > width) reject('call window exceeds the function record');
-					// The shared callee window and result overwrite this suffix.
-					registers.fill(0, a);
-					if (branches !== null) for (const register of branches.keys()) if (register >= basis + a) branches.delete(register);
-					break;
-				case OpCode.RET:
-					if (entryLink !== undefined || basis !== 0) reject('register link has not returned to the owning frame');
-					if (boundary?.exceptionVectors.has(index))
-						reject('exception vector ends with RFE or an exception transfer');
-					if (c !== 0) reject('return from a variadic window requires an ordinary activation');
-					if (b === 0) reject('open return window');
-					if (a + b - 1 > width) reject('return window exceeds the function record');
-					continue;
 				case OpCode.HALT:
 					if (boundary?.interruptible !== true) reject('HALT requires an ordinary interruptible frame');
 					break;
 				case OpCode.RFE:
 					if (entryLink !== undefined || basis !== 0 || !boundary?.exceptionVectors.has(index)) reject('not an authored exception vector');
 					continue;
-				case OpCode.ARGC:
-					if (!ordinary || basis !== 0) reject('argument count requires an ordinary activation');
-					if (a >= width) reject('not an ordinary CPU argument count read');
-					registers[a] = 0;
-					branches?.delete(basis + a);
-					break;
 				case OpCode.MFC0:
 					if (!cop0FieldImplemented(b) || a >= width)
 						reject('not an ordinary CPU control read');
-					registers[a] = 0;
 					branches?.delete(basis + a);
 					break;
 				case OpCode.MTC0:
@@ -313,13 +270,11 @@ export function deriveBlua32FixedStack(
 						const targets = rawWords(basis + a);
 						if (targets === undefined) {
 							firstClobbered = Math.min(firstClobbered, basis);
-							registers.fill(0);
 							for (const register of branches!.keys()) if (register >= basis) branches!.delete(register);
 						} else for (const slot of targets) {
 							if (slot >= width) continue;
 							firstClobbered = Math.min(firstClobbered, basis + slot);
 							const source = targets.length === 1 ? branches!.get(basis + b) : undefined;
-							registers[slot] = targets.length === 1 ? registers[b] : 0;
 							if (source === undefined) branches!.delete(basis + slot);
 							else branches!.set(basis + slot, source);
 						}
@@ -330,22 +285,19 @@ export function deriveBlua32FixedStack(
 					const indexed = c === ValueMoveKind.ReadIndexed ? rawWords(basis + b) : undefined;
 					const sourceRegister = c === ValueMoveKind.Copy ? b : indexed?.length === 1 && indexed[0] < width ? indexed[0] : -1;
 					if (sourceRegister >= 0) {
-						registers[a] = registers[sourceRegister];
 						if (branches !== null) {
 							const source = branches.get(basis + sourceRegister);
 							if (source === undefined) branches.delete(basis + a);
 							else branches.set(basis + a, source);
 						}
-					} else if (c === ValueMoveKind.Tag || c === ValueMoveKind.Payload || c === ValueMoveKind.FloatBits || c === ValueMoveKind.FloatFromBits
-						|| c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadIndexed) {
-						registers[a] = 0;
+					} else if (c === ValueMoveKind.Tag || c === ValueMoveKind.Payload || c === ValueMoveKind.FloatFromBits
+						|| c === ValueMoveKind.ReadTop || c === ValueMoveKind.ReadBase || c === ValueMoveKind.ReadIndexed) {
 						branches?.delete(basis + a);
-					} else reject('invalid register move format');
+					} else reject(`invalid register move format ${c}`);
 					break;
 				}
 				case OpCode.LOADNIL:
 					if (a + b > width) reject('nil window exceeds the function record');
-					registers.fill(0, a, a + b);
 					if (branches !== null) for (let register = a; register < a + b; ++register) branches.delete(basis + register);
 					break;
 				case OpCode.JREG: {
@@ -370,10 +322,10 @@ export function deriveBlua32FixedStack(
 					continue;
 				case OpCode.JMP: {
 					const target = next + sbx * INSTRUCTION_BYTES;
-					if (!instructions.has(target) && !ordinary && a === 0 && basis === 0) {
+					if (!instructions.has(target) && entryLink !== undefined && basis === 0) {
 						const index = functionByEntry.get(target) ?? reject('no finite local target or linked entry');
 						const peer = image.functions[index];
-						if (!peer.staticClosure || peer.upvalues.length !== 0 || Math.max(peer.numParams, peer.maxStack) > frameWidth)
+						if (peer.maxStack > frameWidth)
 							reject('tail entry exceeds the admitted frame');
 						if (ancestors.has(index)) reject('tail entry re-enters a caller frame');
 						// Analyse the peer with actual incoming registers and the
@@ -398,7 +350,6 @@ export function deriveBlua32FixedStack(
 					break;
 				case OpCode.KSMI:
 					if (a >= width) reject('destination exceeds the function record');
-					registers[a] = 0;
 					branches?.set(basis + a, { words: [sbx >>> 0] });
 					break;
 				case OpCode.KNIL:
@@ -424,7 +375,6 @@ export function deriveBlua32FixedStack(
 				case OpCode.BNOT:
 					if (OPCODE_WRITES_REGISTER_A[op] !== 0) {
 						if (a >= width) reject('destination exceeds the function record');
-						registers[a] = 0;
 						branches?.delete(basis + a);
 					}
 					break;
@@ -434,15 +384,6 @@ export function deriveBlua32FixedStack(
 			merge(next, basis);
 		}
 
-		for (const { pc, basis, values } of inputs.values()) {
-			const { op, a } = instructions.get(pc)!;
-			if (op !== OpCode.CALL) continue;
-			const target = blua32FunctionIndexAtAddress(image, values[basis + a]);
-			if (target < 0) throw new Error(`Fixed-stack CALL at 0x${pc.toString(16)} has no single static callee.`);
-			const below = measure(target);
-			valueSlots = Math.max(valueSlots, basis + a + 1 + below.valueSlots);
-			frames = Math.max(frames, 1 + below.frames);
-		}
 		ancestors.delete(index);
 		for (const peer of tailPeers) ancestors.delete(peer);
 		const result = { valueSlots, frames, firstClobbered };

@@ -1,5 +1,5 @@
 local trig<const> = require('math/trig')
-local tointeger<const> = __bmsx_tointeger
+local tointeger<const> = require('number/tointeger')
 local types<const> = require('kernel/value_type')
 local time_ms<const>: *word = 0x08010228
 

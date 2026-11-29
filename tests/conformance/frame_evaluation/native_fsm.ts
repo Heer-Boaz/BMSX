@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -99,7 +100,7 @@ for (const optLevel of [0, 3] as const) {
 				const cartEnd = CART_ROM_BASE + images.cartRomBytes.length;
 				for (let evaluator = 0; evaluator < (phase >= 5 ? 2 : 1); evaluator++) {
 					const closure = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!), nativeHeapReference(cpu).gc);
-					const binding = cpu.captureClosureBinding(closure);
+					const binding = readStockClosureBinding(cpu.memory, closure);
 					assert.equal(binding.executionDomainId, image.executionDomainId);
 					const address = binding.functionAddress;
 					const code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
@@ -123,7 +124,7 @@ for (const optLevel of [0, 3] as const) {
 				if (phase >= 4) {
 					const bindings = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('fsm_bindings')!));
 					for (let index = 1; index <= 3; index++)
-						assert.equal(cpu.captureClosureBinding(asClosure(nativeHeapReference(cpu).gc.tables.getInteger(bindings, index), nativeHeapReference(cpu).gc)).functionAddress, primaryFunction);
+						assert.equal(readStockClosureBinding(cpu.memory, asClosure(nativeHeapReference(cpu).gc.tables.getInteger(bindings, index), nativeHeapReference(cpu).gc)).functionAddress, primaryFunction);
 				}
 			}
 			if (phase !== 8) cpu.clearHaltUntilIrq();

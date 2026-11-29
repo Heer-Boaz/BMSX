@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,7 +14,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION, BIOS_FAULT_INVALID_ARGUMENT, BIOS_FAULT_OUT_OF_MEMORY } from '../helpers/bios_fault_reason';
 import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32, seedTestMappedStaticClosure, seedTestRomClosure } from '../helpers/blua32';
 import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
@@ -84,8 +85,8 @@ for (const open of [false, true]) for (const recordOffset of [0x1800, 0x1ff0]) {
 			cpu.restoreRuntimeState(state);
 			const restored = cpu.rootThread.currentFrame!.closure!;
 			assert.equal(restored, closure, 'the active frame retains its physical closure reference');
-			assert.equal(cpu.captureClosureBinding(restored).functionAddress, record);
-			assert.equal(cpu.captureClosureBinding(restored).maxStack, 1024, 'the restored binding still supplies the published stack extent');
+			assert.equal(readStockClosureBinding(cpu.memory, restored).functionAddress, record);
+			assert.equal(readStockClosureBinding(cpu.memory, restored).maxStack, 1024, 'the restored binding still supplies the published stack extent');
 			assert.equal(cpu.runUntilDepth(1, 50), RunResult.Halted);
 			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(4), valueInteger(7));
 		}
@@ -333,7 +334,7 @@ test('RET admits only the source values the receiver actually reads', () => {
 			} else {
 				assert.equal(cpu.runUntilDepth(1, grant), RunResult.Yielded);
 				assert.equal(cpu.readEpcWord(), image.image.functions[1].codeAddress + INSTRUCTION_BYTES);
-				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 				assert.equal(caller.registers.get(0), before);
 				assert.equal(callee.registers.get(0), valueInteger(1));
 				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.RET]);
@@ -358,7 +359,7 @@ test('CALL rejects a Function whose value extent exceeds physical capacity befor
 		const value = caller.registers.get(0);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_OUT_OF_MEMORY);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL]);
 		assert.equal(caller.registers.get(0), value);
 		assert.equal(caller.stackCapacity, 1);
@@ -401,7 +402,7 @@ for (const wide of [false, true]) test(`generated CALL/RET preserve full state a
 		assert.equal(cpu.getFrameDepth(), 1);
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(4, 77);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_CALL_NON_FUNCTION);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES);
 		assert.equal(cpu.readFrameRegister(0, 6), valueInteger(1));
 	}

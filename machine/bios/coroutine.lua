@@ -1,5 +1,5 @@
-local running<const> = __bmsx_coroutine_running
-local raise<const> = __bmsx_error
+local running<const> = require('kernel/current_thread').running
+local raise<const> = require('kernel/raise')
 local frame_scopes<const> = require('debug/frame_scopes')
 local entries<const> = require('bmsx/startup')
 local fault<const> = require('kernel/fault_control')
@@ -13,16 +13,9 @@ bss result_cell: value
 
 local create<const> = function(entry)
 	local address<const>, reason<const> = create_thread(blua32.payload(entry), blua32.tag(entry), cop0.event_cycles)
-	local thread
-	if reason == nil then
-		local word<const>: *u32 = result_cell
-		local tag<const>: *u8 = result_cell + layout.value_cell_tag_offset
-		*word, *tag = address, tags.thread_tag
-		local value<const>: *value = result_cell
-		thread = *value
-	end
 	if reason ~= nil then blua32.svc_value(fault.raised, reason) end
-	return thread
+	local self<const>: *value = address + offsetof(new_thread_record.self_word)
+	return *self
 end
 
 local status<const> = function(thread)
@@ -69,7 +62,7 @@ function coroutine.isyieldable(...)
 		blua32.svc_value(fault.raised, fault.invalid_argument)
 		return
 	end
-	local allowed<const> = yieldable(blua32.payload(thread), entries.protected_handler)
+	local allowed<const> = yieldable(blua32.payload(thread))
 	return allowed
 end
 

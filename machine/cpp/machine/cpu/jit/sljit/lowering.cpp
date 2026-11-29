@@ -155,7 +155,7 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 	m_workspace.coldBranches.push_back({jump, m_workspace.coldExits.size()});
 	m_workspace.coldExits.push_back({target, state});
 }
-void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction& row) {
+void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction&) {
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {
 		if (instruction.result == instruction.source) return;
@@ -192,13 +192,9 @@ void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeI
 			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
 		return;
 	}
-	const ValueTag required = mode == ValueMoveKind::FloatBits ? ValueTag::Float : ValueTag::Integer;
-	if (instruction.conversionCheck == NativeTagCheck::Dynamic)
-		fault(guardTag(instruction.source, required, SLJIT_R0), *sideExit(row.slow), m_cache.state());
-	const auto source = readTyped(instruction.source, required);
-	const auto target = m_cache.write(instruction.result, required == ValueTag::Float ? ValueTag::Integer : ValueTag::Float);
-	sljit_emit_fcopy(m_compiler, required == ValueTag::Float ? SLJIT_COPY32_FROM_F32 : SLJIT_COPY32_TO_F32,
-		required == ValueTag::Float ? source.reg : target.reg, required == ValueTag::Float ? target.reg : source.reg);
+	emitPayload(instruction.source, SLJIT_R0);
+	const auto target = m_cache.write(instruction.result, ValueTag::Float);
+	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target.reg, SLJIT_R0);
 }
 
 void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeInstruction& row) {
@@ -310,16 +306,6 @@ void NativeLowering::lowerOperation(const NativeReplay&, const NativeInstruction
 }
 
 void NativeLowering::lowerOperation(const NativeJump& jump, const NativeInstruction& row) {
-	if (jump.checksOpenCaptures) {
-		// Deferred CALL frames enter with no open captures. Opening one
-		// publishes the frame before the semantic operation.
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, frame));
-		auto* pending = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, pendingNativeCall), SLJIT_IMM, 0);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, nativeControl));
-		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
-			static_cast<int>(FrameField::OpenHead), SLJIT_IMM, 0), *sideExit(row.replay), m_cache.state());
-		sljit_set_label(pending, sljit_emit_label(m_compiler));
-	}
 	if (jump.link >= 0)
 		emitConstant(static_cast<NativeSlot>(jump.link), valueInteger(toSignedWord(row.pc + u32{row.width} * INSTRUCTION_BYTES)));
 	emitExit(m_blocks[m_current]->terminal);
@@ -342,6 +328,7 @@ void NativeLowering::lowerOperation(const NativeTruthBranch& branch, const Nativ
 	emitExit(branch.takeOnTruthy ? terminal : *sideExit(block.taken), !branch.takeOnTruthy);
 }
 
+
 void NativeLowering::lower(const NativeInstruction& source) {
 	++m_instruction;
 	if (m_terminal)
@@ -349,14 +336,6 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	m_cache.beginInstruction([&](int guest) { return m_uses.nextRead(m_instruction - 1, guest); });
 
 	m_cache.applyConstraints(m_constraints[m_instruction - 1]);
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	if (std::holds_alternative<NativeCallSite>(source.operation)) {
-		constexpr sljit_sw offset = offsetof(NativeBlockRunState, diagnosticOpcodes) + offsetof(DiagnosticNativeOpcodeCounts, call);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(NativeBlockAbi::state), offset);
-		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::state), offset, SLJIT_R0, 0);
-	}
-#endif
 	std::visit([&](const auto& op) {
 		lowerOperation(op, source);
 	}, source.operation);

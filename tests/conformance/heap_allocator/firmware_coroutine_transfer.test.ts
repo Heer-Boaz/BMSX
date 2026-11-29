@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -98,7 +99,7 @@ test(`ordinary coroutine transfers resume a ${codeEntry ? 'CodeFunction' : 'Clos
 		const current = cpu.activeThread.currentFrame;
 		if (threadEntry && !resumedCode && cpu.activeThread.address === threadEntry && current?.functionAddress === entry) {
 			assert.equal(current.registers.get(0), valueFromTag(ValueTag.CodeFunction, protectedCall));
-			assert.equal(memory.readRamRecordWord(threadEntry + ThreadField.Entry), 0);
+			assert.equal(memory.readRamRecordWord(threadEntry + StockThreadField.Entry), 0);
 			resumedCode = true;
 		}
 		if (!cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_SYSCALL
@@ -111,7 +112,7 @@ test(`ordinary coroutine transfers resume a ${codeEntry ? 'CodeFunction' : 'Clos
 			const target = cpu.activeThread.currentFrame!.registers.get(0);
 			assert.equal(valueTag(target), ValueTag.Thread);
 			threadEntry = valuePayload(target);
-			assert.equal(memory.readRamRecordWord(threadEntry + ThreadField.Entry), protectedCall | 1);
+			assert.equal(memory.readRamRecordWord(threadEntry + StockThreadField.Entry), protectedCall | 1);
 			assert.equal(cpu.readThreadFrameDepth(threadEntry), 0);
 			save();
 		}

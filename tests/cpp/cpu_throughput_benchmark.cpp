@@ -4,7 +4,7 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
 #include "machine/memory/memory.h"
@@ -233,7 +233,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		std::array<u32, 1> cells{};
 		registers.set(0, valueClosure(test::seedTestCapturedClosure(cpu, rom.functionAddresses[1], cells)));
 		test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase() + 1, 0u);
-		frame.writeControl(FrameField::OpenHead, cells[0]);
+		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 		frame.setTop(1);
 	}
 	if (workload == Workload::Globals) {

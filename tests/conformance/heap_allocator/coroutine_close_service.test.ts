@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,10 +7,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import * as Closure from '../../../machine/ts/machine/cpu/closure';
+import * as Closure from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
-import * as Upvalue from '../../../machine/ts/machine/cpu/upvalue';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
+import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueBool, valueInteger, valueNil, valuePayload, valueString, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -43,9 +44,9 @@ end)
 resume(abandoned)
 
 failure = { retained = 83 }
-failed = create(function() __bmsx_error(failure) end)
+failed = create(function() require([[kernel/raise]])(failure) end)
 resume(failed)
-failed_with_nil = create(function() __bmsx_error(nil) end)
+failed_with_nil = create(function() require([[kernel/raise]])(nil) end)
 resume(failed_with_nil)
 
 function close_fixed(thread)
@@ -61,7 +62,7 @@ end
 function close_open(thread) return close(thread) end
 
 function close_running()
-  local ok, reason = protect(close, (__bmsx_coroutine_running()))
+  local ok, reason = protect(close, (require('kernel/current_thread').running()))
   return ok, reason
 end
 
@@ -88,8 +89,8 @@ for (const optLevel of [0, 3] as const) {
 		const global = (name: string) => readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(name)!);
 		const target = global('abandoned'), record = valuePayload(target);
 		const capture = Closure.captureAddress(memory, asClosure(global('escaped'), nativeHeapReference(cpu).gc), 0);
-		const read = (field: ThreadField) => memory.readRamRecordWord(record + field);
-		const status = () => read(ThreadField.Status);
+		const read = (field: ThreadField | StockThreadField) => memory.readRamRecordWord(record + field);
+		const status = () => read(StockThreadField.Status);
 		assert.equal(status(), ThreadStatus.Suspended);
 		assert.equal(Upvalue.isOpen(memory, capture), true);
 		assert.equal(Upvalue.load(memory, capture), valueInteger(209));
@@ -144,8 +145,8 @@ for (const optLevel of [0, 3] as const) {
 		assert.deepEqual(runtime.readCompletionValues(), want);
 		assert.equal(status(), ThreadStatus.Dead);
 		assert.equal(Upvalue.load(memory, capture), valueInteger(209));
-		for (const field of [ThreadField.FrameDepth, ThreadField.StackTop, ThreadField.Entry,
-			ThreadField.ErrorWord, ThreadField.ErrorKind]) assert.equal(read(field), 0);
+		for (const field of [ThreadField.FrameDepth, ThreadField.StackTop, StockThreadField.Entry,
+			StockThreadField.ErrorWord, StockThreadField.ErrorKind]) assert.equal(read(field), 0);
 		assert.ok(memory.ramData().subarray(bank, bank + slotBytes).every(byte => byte === 0));
 
 		applyRuntimeSaveState(runtime, checkpoint);

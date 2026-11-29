@@ -42,7 +42,6 @@ private:
 	{
 		emitExit(m_blocks[m_current]->terminal);
 	}
-	void lowerOperation(const NativeArgumentCount&, const NativeInstruction&);
 	void lowerOperation(const NativeLiteral&, const NativeInstruction&);
 	void lowerOperation(const NativeConstantLoad&, const NativeInstruction&);
 	void lowerOperation(const NativeMove&, const NativeInstruction&);
@@ -50,15 +49,11 @@ private:
 	void lowerOperation(const NativeNot&, const NativeInstruction&);
 	void lowerOperation(const NativeClearSlots&, const NativeInstruction&);
 	void lowerOperation(const NativeArithmetic&, const NativeInstruction&);
-	void lowerOperation(const NativeGlobalAccess&, const NativeInstruction&);
 	void lowerOperation(const NativePoolRead&, const NativeInstruction&);
-	void lowerOperation(const NativeUpvalueAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeControlAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeMemoryAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
-	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
-	void lowerOperation(const NativeVararg&, const NativeInstruction&);
 
 	enum class EdgePosition { Tail, BeforeAlternate };
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr);
@@ -93,8 +88,6 @@ private:
 	sljit_s32 readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch);
 	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
-	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
-	void emitReferenceStoreGate(NativeReferenceStore, sljit_s32 tag, sljit_s32 scratch, NativeBlockExitSite&);
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
 		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
@@ -148,7 +141,6 @@ private:
 		NativeBlockExitSite* bus;
 		State registers;
 		int slot;
-		bool checkTag;
 	};
 	struct RamMiss {
 		sljit_jump* ramMiss;

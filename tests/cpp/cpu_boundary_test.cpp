@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "common/endian.h"
 #include "support/string_pool_reference.h"
 #include "support/heap_allocator_reference.h"
@@ -482,7 +483,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 			"a failing native call unwinds through the normal Lua-fault owner");
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_CALL_NON_FUNCTION
+			require(cpu.readLuaFaultReasonWord() == BIOS_FAULT_CALL_NON_FUNCTION
 				&& cpu.readEpcWord() == machine->rom.textAddress + 3u * INSTRUCTION_BYTES
 				&& cpu.rootThread()->frameAtDepth(0)->registers.get(6) == valueInteger(1),
 				"native call failure commits its exact faulting PC and preserves the caller continuation");
@@ -664,7 +665,7 @@ void stringBytePositions() {
 			registers.set(1, valueString(bmsx::test::StringPoolReference(cpu).intern(testCase.source)));
 			registers.set(2, testCase.position);
 			require(cpu.runUntilDepth(0, 100) == RunResult::Halted, "string.byte executes in both dispatch modes");
-			if (testCase.faults) require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+			if (testCase.faults) require(cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 				&& cpu.readEpcWord() == machine.rom.textAddress, "nonfinite position faults at CALL");
 			else require(cpu.readCauseWord() == 0 && cpu.readFrameRegister(0, 0) == testCase.expected,
 				"string.byte preserves byte, default and signed-word position semantics");
@@ -685,7 +686,7 @@ void loadKrIndices() {
 		const u32 pc = machine.cpu.readFramePc(0);
 		machine.cpu.runUntilDepth(0, 1);
 		require(machine.cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP, "LOADKR word or range fault");
-		require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT, "LOADKR argument reason");
+		require(machine.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT, "LOADKR argument reason");
 		require(machine.cpu.readEpcWord() == pc, "LOADKR fault EPC");
 	}
 }
@@ -732,7 +733,7 @@ void invalidImageOperandsTrapAtExecution() {
 			cpu.setInstructionObserver(std::move(observer));
 		}
 		require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the failed operation consumes the short grant");
-		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.readEpcWord() == pc, "invalid image operands trap at the logical instruction head");
 		require(frame.registers.get(0) == valueInteger(97), "operand admission precedes the operation");
 		require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(op)]
@@ -783,7 +784,7 @@ void fusionRequiresBothImageOperandsAdmitted() {
 		const u32 pc = frame.readControl(FrameField::Pc);
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + 1;
 		cpu.runUntilDepth(0, grant);
-		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.readEpcWord() == pc + (invalidHead ? 0u : INSTRUCTION_BYTES),
 			"an invalid head or successor cannot execute as an arithmetic fusion");
 		require(frame.registers.get(2) == valueInteger(invalidHead ? 97 : 16),
@@ -826,7 +827,7 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 		const u32 allocationBefore = bmsx::HeapAllocator(cpu.memory()).occupiedBytes();
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + 1;
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the current grant stops on the rejected operand");
-		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.readEpcWord() == pc + INSTRUCTION_BYTES, "nonempty operands must fit their window regardless of larger backing");
 		const int cycles = BASE_CYCLES[static_cast<u8>(op)]
 			+ (op == OpCode::LOAD_MEM_D ? F64_ACCESS_EXTRA_CYCLES : 0);
@@ -892,7 +893,7 @@ void functionReservationIsAdmittedBeforeActivation() {
 		const u32 occupied = bmsx::HeapAllocator(cpu.memory()).occupiedBytes();
 		const auto* callerThread = cpu.activeThread();
 		cpu.runUntilDepth(0, 1);
-		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
+		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == BIOS_FAULT_OUT_OF_MEMORY
 			&& cpu.readEpcWord() == pc + 2 * INSTRUCTION_BYTES && callerThread->frameDepth() == 1 && cpu.fixedInterruptActive(),
 			"an impossible raw frame reservation raises OOM at CALL without entering its target");
 		require(bmsx::HeapAllocator(cpu.memory()).occupiedBytes() == occupied && cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
@@ -1870,7 +1871,7 @@ int main(int argc, char** argv) {
 			return 0;
 		}
 		for (const auto op : {OpCode::JREG, OpCode::SETT, OpCode::SETFIELD, OpCode::SETI,
-			OpCode::GETT, OpCode::GETFIELD, OpCode::GETI, OpCode::SELF, OpCode::ITERN, OpCode::LEN})
+			OpCode::GETT, OpCode::GETFIELD, OpCode::GETI, OpCode::SELF, OpCode::RESERVED_0A, OpCode::LEN})
 			for (const bool wide : {false, true}) reservedEncodingTrapsBeforeEffects(op, wide);
 		if (argc == 2 && std::string_view(argv[1]) == "reserved-encodings") return 0;
 		compactAndPaddedRomFunctionRecordsAgree();

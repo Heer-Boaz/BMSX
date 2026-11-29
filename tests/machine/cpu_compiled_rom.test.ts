@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -679,10 +680,10 @@ test('closure records bind their selected socket and survive cross-domain calls 
 		const frame = cpu.rootThread.frameAtDepth(0);
 		const closures = [seedTestRomClosure(cpu, record, 0), seedTestRomClosure(cpu, record, 1)];
 		assert.notEqual(closures[0], closures[1]);
-		assert.equal(cpu.captureClosureBinding(closures[0]).executionDomainId, 0);
-		assert.equal(cpu.captureClosureBinding(closures[1]).executionDomainId, 1);
-		assert.equal(cpu.captureClosureBinding(closures[0]).codeAddress, pair.cartImage.functions[0].codeAddress);
-		assert.equal(cpu.captureClosureBinding(closures[1]).codeAddress, pair.cartImage.functions[1].codeAddress);
+		assert.equal(readStockClosureBinding(cpu.memory, closures[0]).executionDomainId, 0);
+		assert.equal(readStockClosureBinding(cpu.memory, closures[1]).executionDomainId, 1);
+		assert.equal(readStockClosureBinding(cpu.memory, closures[0]).codeAddress, pair.cartImage.functions[0].codeAddress);
+		assert.equal(readStockClosureBinding(cpu.memory, closures[1]).codeAddress, pair.cartImage.functions[1].codeAddress);
 		frame.registers.setClosure(0, closures[0]);
 		frame.registers.setClosure(1, closures[1]);
 		const state = cpu.captureRuntimeState();

@@ -1,5 +1,4 @@
 export type FrameState = {
-	updateExecuted: boolean;
 	cycleBudgetRemaining: number;
 	cycleBudgetGranted: number;
 	cycleCarryGranted: number;

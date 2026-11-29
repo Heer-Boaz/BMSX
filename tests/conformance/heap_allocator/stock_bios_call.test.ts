@@ -13,7 +13,8 @@ import { parseSystemRomImage } from '../../../machine/ts/rompack/image';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IO_SYS_SUPERVISOR_FAULT_DOMAIN, IO_SYS_SUPERVISOR_FAULT_SEQUENCE, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
 import { CART_ROM_BASE, HEAP_PAGE_SIZE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { CPU_CAUSE_CODE_MASK, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_MASK, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_CODE_TRAP } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_OUT_OF_MEMORY } from '../../helpers/bios_fault_reason';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
@@ -216,13 +217,13 @@ return table, table[1]
 	const report = address('monitor_entry');
 	assert.equal(memory.readRamRecordWord(report + 4), CPU_CAUSE_CODE_TRAP);
 	assert.equal(memory.readRamRecordWord(report + 8), issue, 'the terminal gets the cart call site, not the SVC in System ROM');
-	assert.equal(memory.readRamRecordWord(report + 16), LUA_FAULT_REASON_OUT_OF_MEMORY);
+	assert.equal(memory.readRamRecordWord(report + 16), BIOS_FAULT_OUT_OF_MEMORY);
 	assert.equal(memory.readRamRecordWord(address('source_location_valid')), 1);
 	assert.equal(memory.readRamRecordWord(address('source_location_line')), 3);
 	const reportWords = [IO_SYS_SUPERVISOR_FAULT_SEQUENCE, IO_SYS_SUPERVISOR_FAULT_DOMAIN, report + 4, report + 8,
 		report + 16, address('source_location_valid'), address('source_location_line')];
 	for (const word of reportWords) commands.push(`M ${word}`);
-	observations.push(...[1, 0, CPU_CAUSE_CODE_TRAP, issue, LUA_FAULT_REASON_OUT_OF_MEMORY, 1, 3].map(word => `${word} 0`));
+	observations.push(...[1, 0, CPU_CAUSE_CODE_TRAP, issue, BIOS_FAULT_OUT_OF_MEMORY, 1, 3].map(word => `${word} 0`));
 	writeFileSync(tracePath, commands.join('\n'));
 	const native = nativeConformanceRunner('bmsx_machine_conformance_runner');
 	const observed = execFileSync(native, [systemPath, tracePath, seed, cartPath], { encoding: 'utf8' }).trimEnd().split('\n');

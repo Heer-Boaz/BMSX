@@ -43,7 +43,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,

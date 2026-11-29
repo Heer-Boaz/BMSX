@@ -1,3 +1,4 @@
+import { TableOperation, CallOperation } from './ir_opcode';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph } from './control_flow';
 import type { Instruction } from './optimizer';
@@ -26,10 +27,10 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 		for (let index = start; index < end; ++index) {
 			const row = rows[index];
 			visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, open, mark);
-			if (reads && (row.op === OpCode.GETT || row.op === OpCode.GETI || row.op === OpCode.GETFIELD || row.op === OpCode.SELF)
-				|| stores && (row.op === OpCode.SETT || row.op === OpCode.SETFIELD || row.op === OpCode.SETI)) {
+			if (reads && (row.op === TableOperation.Get || row.op === TableOperation.GetInteger || row.op === TableOperation.GetField)
+				|| stores && (row.op === TableOperation.Set || row.op === TableOperation.SetField || row.op === TableOperation.SetInteger)) {
 				frontiers.set(index, open.lastIndexOf(1) + 1);
-			} else if (closes && ((row.op === OpCode.JMP && row.a !== 0) || (row.op === OpCode.RET && row.b !== 0))) {
+			} else if (closes && ((row.op === OpCode.JMP && row.a !== 0) || row.op === OpCode.RFE || row.op === CallOperation.Return)) {
 				const lastOpen = open.lastIndexOf(1);
 				if (lastOpen >= (row.op === OpCode.JMP ? row.a - 1 : 0)) frontiers.set(index, lastOpen + 1);
 			}
@@ -37,7 +38,7 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 		const live = liveOut[blockIndex];
 		for (let index = end - 1; index >= start; --index) {
 			const row = rows[index];
-			if (row.op !== OpCode.ITERN) visitInstructionDefs(row, maxRegister, live, clear);
+			visitInstructionDefs(row, maxRegister, live, clear);
 			visitInstructionUses(row, maxRegister, resolveClosure, live, mark);
 			const openEnd = frontiers.get(index);
 			if (openEnd !== undefined) frontiers.set(index, Math.max(openEnd, live.lastIndexOf(1) + 1));

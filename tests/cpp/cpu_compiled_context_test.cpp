@@ -1,7 +1,8 @@
+#include "support/bios_fault_reason.h"
 #include "support/firmware_heap_layout.h"
 #include "support/string_pool_reference.h"
 #include "support/heap_allocator_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/compiler.h"
@@ -186,44 +187,6 @@ void hotVarargFrames(int fixed) {
 			"open return preserves every argument, including trailing nil");
 }
 
-void returnArgumentSuffix() {
-	test::Blua32TestImage image;
-	image.mappedCode = false;
-	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 5, 4);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 0, static_cast<int>(ReturnSource::ExtraArguments));
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 5},
-		{.firstWord = 3, .wordCount = 1, .numParams = 1, .maxStack = 1, .isVararg = true}};
-	CpuMachine generated(image), scalar(image, true);
-	const auto raw = valueFloatBits(0xffa12345u);
-	for (auto* machine : {&generated, &scalar}) {
-		auto& cpu = machine->cpu;
-		test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), 8);
-		const auto closure = test::seedTestRomClosure(cpu, machine->rom.functionAddresses[1]);
-		auto& slots = cpu.activeThread()->currentFrame->registers;
-		slots.set(0, valueClosure(closure));
-		slots.set(1, valueInteger(1));
-		slots.set(2, valueBool(false));
-		slots.set(3, raw);
-		slots.set(4, valueBool(true));
-	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	generated.cpu.prepareSystemNativeCode();
-	const u32 pc = generated.rom.textAddress + 3 * INSTRUCTION_BYTES;
-	const auto* page = generated.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(pc, 0);
-	const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[word]
-		&& page->nativeBlocks->entries[word]->terminal.exit == NativeBlockExit::Return
-		&& page->nativeBlocks->entries[word]->terminal.operands.returned.fromArguments, "argument RET has a native return entry");
-#endif
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
-		&& generated.cpu.readFrameRegister(0, 0) == raw && generated.cpu.readFrameRegister(0, 1) == valueBool(true)
-		&& generated.cpu.readFrameRegister(0, 2) == valueNil(), "RET selects an extra-argument suffix before caller padding");
-	requireParity(generated, scalar);
-}
-
 void nativeGenericVarargCallRetiresPhysicalControl() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::Blua32TestImage image;
@@ -372,7 +335,7 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 		const auto& root = *cpu.activeThread()->frameAtDepth(0);
 		require(root.registers.size() == 16, "the existing activation has already grown");
 		const u32 closure = test::seedTestCapturedClosure(cpu, machine->rom.functionAddresses[0], {});
-		cpu.beginCompletionCall(closure, BuiltinArgsView(arguments.view()));
+		cpu.beginCompletionCall(closure, ArgumentSpan(arguments.view()));
 		require(cpu.activeThread()->frameAtDepth(1)->registers.size() == 8,
 			"the new activation starts with the original function reservation");
 	}
@@ -425,7 +388,7 @@ void hotConstantTrap() {
 		}), "the compiled WIDE constant load has its own trapped instruction boundary");
 #endif
 		test::runCpuParity(native.cpu, scalar.cpu, 3); requireParity(native, scalar);
-		require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		require(native.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES
 			&& native.cpu.activeThread()->frameAtDepth(0)->registers.get(256) == valueInteger(73)
 			&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 8, "a WIDE load traps after its prefix, without writing its destination or top");
@@ -604,7 +567,7 @@ struct ContextBlock {
 		}
 		const std::array runs{NativeBlockSource{source}};
 		auto& strings = machine.cpu.stringPool();
-		blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, strings));
+		blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory));
 	}
 };
 
@@ -901,7 +864,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 
 int main() {
 	try {
-		returnArgumentSuffix(); physicalVarargWindow(); hotVarargFrames(0); hotVarargFrames(5); hotEmptyVararg(); freshVarargActivationGrowsBeforeWarmContinuation();
+		physicalVarargWindow(); hotVarargFrames(0); hotVarargFrames(5); hotEmptyVararg(); freshVarargActivationGrowsBeforeWarmContinuation();
 		nativeGenericVarargCallRetiresPhysicalControl();
 		hotConstantTrap(); hotUpvalueAlias(); hotGlobalBanks();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

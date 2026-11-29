@@ -115,7 +115,7 @@ local find_open<const> = function(state, frame, slot) -- T:567-577 C:2975-2986
 	return 0 -- T:577 C:2985
 end
 
-local prepare_closure<const> = function(state, frame, binding, descriptor_address, workspace) -- T:4075-4111 C:3021-3050
+local prepare_closure<const> = function(state, frame, binding, descriptor_address, workspace, local_base, parent) -- T:4075-4111 C:3021-3050
 	local proto<const>: *closure_binding = binding -- T:4076 C:3003
 	local count<const> = proto.count -- T:4077 C:3021
 	local latched<const> = (proto.binding_flags >> latched_shift) & 1 -- T:4078 S:36,62 C:159,3021 N:19-20
@@ -134,17 +134,17 @@ local prepare_closure<const> = function(state, frame, binding, descriptor_addres
 		local capture<const> = word & index_mask -- T:4100 C:3039
 		local reference -- T:4104,4109 C:3043,3047
 		if (word & in_stack) ~= 0 then -- T:4101 C:3040
-			if capture >= (frame_view.stack_capacity & frame_window_mask) then return -(invalid_argument + 1) end -- T:4102 F:52 C:3041 H:128 E:44
-			local cell<const> = find_open(state, frame, (frame_view.stack_base & frame_window_mask) + capture) -- T:568,4103 F:51 C:2976,3042 H:128
+			local slot<const> = local_base + capture
+			if slot >= (frame_view.stack_capacity & frame_window_mask) then return -(invalid_argument + 1) end -- T:4102 F:52 C:3041 H:128 E:44
+			local cell<const> = find_open(state, frame, (frame_view.stack_base & frame_window_mask) + slot) -- T:568,4103 F:51 C:2976,3042 H:128
 			if cell == 0 then -- T:4104-4105 C:3043-3044
-				reference = capture -- T:4104,4117,4122 C:3043,3055,3058; retain original validated slot
+				reference = slot -- T:4104,4117,4122 C:3043,3055,3058; retain original validated slot
 				plan = plan | (1 << (index & 31)) -- T:4104-4105,4117 C:3043-3044,3055
 				missing = missing + 1 -- T:4105 C:3044
 			else -- T:4104-4105 C:3043-3044
 				reference = cell -- T:4104 C:3043
 			end
 		else -- T:4107-4108 C:3045
-			local parent<const> = frame_view.closure -- T:4108-4109 F:69,103,106-108 C:3046-3047 H:33
 			if parent == 0 or capture >= captures.internal.capture_count(parent) then return -(invalid_argument + 1) end -- T:4108 C:3046 E:44 S:37,50-53 B:68-71; a hardware frame has no outer capture binding
 			reference = captures.internal.capture_address(parent, capture) -- T:4109 C:3047 S:55-56 B:74-75
 		end

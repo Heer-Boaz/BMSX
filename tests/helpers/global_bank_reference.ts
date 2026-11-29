@@ -1,7 +1,7 @@
+import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from './native_heap/reference';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_CHANGED_HEAD, GC_TRACE_HEAD, GcPhase, RemarkStage, type GcHeap } from './native_heap/gc_heap';
-import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread_record';
 import type { GlobalBank } from '../../machine/ts/machine/cpu/global_bank';
 import type { StringId } from '../../machine/ts/machine/cpu/string_pool';
 import { valueNil, valuePayload, valueString, valueTag, valueTagIsStorageReference, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';

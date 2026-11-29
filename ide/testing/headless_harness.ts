@@ -1,3 +1,5 @@
+import { CPU_FIXED_STACK_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
 import { captureEditorActionPresentation, performHotResume, performReboot } from '../commands/actions';
 import { inputFocus } from '../input/focus';
 import type { BootOperation } from '../workbench/services/execution/boot';
@@ -190,7 +192,7 @@ export function createHeadlessIdeHarness(
 				functions: executable.layout.functions.length,
 				constants: executable.layout.constants.length,
 				codeBytes: executable.layout.header.textByteCount,
-				globals: cpu.globalSlotCount,
+				globals: cpu.memory.readRamRecordWord(CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET + GlobalBankField.Count),
 			};
 		},
 	};

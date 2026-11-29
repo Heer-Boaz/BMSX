@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "support/table_key_reference.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
@@ -398,7 +399,7 @@ void inheritedAndFullWordKeys(CPU& cpu, Memory& memory) {
 	for (const bool nan : {false, true}) {
 		bool rejected = false;
 		try { raw.set(nan ? valueFloatBits(0xffc01234u) : valueNil(), valueNil()); }
-		catch (const LuaExecutionError& error) { rejected = error.reason == (nan ? LUA_FAULT_REASON_INDEX_NAN : LUA_FAULT_REASON_INDEX_NIL); }
+		catch (u32 reason) { rejected = reason == (nan ? BIOS_FAULT_INDEX_NAN : BIOS_FAULT_INDEX_NIL); }
 		require(rejected, "raw mutation rejects invalid insertion keys even for a nil source");
 	}
 	const Value highBitKey = valueFromTag(ValueTag::String, key ^ 0x80000000u);

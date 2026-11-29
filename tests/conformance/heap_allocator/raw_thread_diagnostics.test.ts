@@ -1,3 +1,4 @@
+import { THREAD_RECORD_KIND, StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,20 +8,22 @@ import { test } from 'node:test';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_CAPTURE_WORDS, CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_CAPTURE_WORDS, CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD } from '../../../machine/ts/machine/cpu/closure';
-import { THREAD_RECORD_KIND, ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD } from '../../../toolchain/ts/firmware/stock_closure';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
+import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueBool, valueFloatBits, valueInteger, valuePayload, valueTag, valueThread } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
-import { COP0_CONTEXT, COP0_EPC, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_CONTEXT, COP0_EPC, CPU_CAUSE_CODE_TRAP } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../../helpers/bios_fault_reason';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, ValueMoveKind, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
-import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../../toolchain/ts/lua/compiler/ir_opcode';
 import { CPU_FIXED_STACK_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import type { ProgramConstant } from '../../../toolchain/ts/lua/compiler/program';
@@ -50,7 +53,7 @@ test('Thread diagnostics use independent firmware RAM, not allocator ownership',
 		return index;
 	}
 	for (const [field, word] of [
-		[ThreadField.Header, THREAD_RECORD_KIND], [ThreadField.Status, ThreadStatus.Running],
+		[StockThreadField.Header, THREAD_RECORD_KIND], [StockThreadField.Status, ThreadStatus.Running],
 		[ThreadField.StackTop, capacity], [ThreadField.StackBlock, values], [ThreadField.StackCapacity, capacity],
 		[ThreadField.FrameDepth, 1], [ThreadField.FrameCapacity, 2], [ThreadField.FrameBlock, frame],
 	]) store(owner + field, word);
@@ -83,7 +86,7 @@ test('Thread diagnostics use independent firmware RAM, not allocator ownership',
 	}
 	invoke(0, BuiltinFunctionId.CoroutineRunning, 0, 2);
 	emit(OpCode.MOV, 2, 0, ValueMoveKind.Payload);
-	int(3, ThreadField.Status);
+	int(3, StockThreadField.Status);
 	emit(OpCode.ADD, 2, 2, 3);
 	emit(OpCode.LOAD_MEM, 2, 2, MemoryAccessKind.Word);
 	emit(OpCode.MOV, 4, 0);
@@ -147,12 +150,12 @@ test('Thread diagnostics use independent firmware RAM, not allocator ownership',
 		rows.push(`${result} ${1 - cpu.instructionBudgetRemaining} ${memory.ramBusEnd()} ${cpu.activeCartridgeSlot()}`);
 		if (cpu.fixedInterruptActive() && cpu.activeThread.currentFrame!.pc === vector.codeAddress) {
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 			assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
 			const pc = cpu.readEpcWord();
 			traps.push(pc);
 			trace.push('Z');
-			rows.push(`${CPU_CAUSE_CODE_TRAP} ${LUA_FAULT_REASON_INVALID_ARGUMENT} ${pc}`);
+			rows.push(`${CPU_CAUSE_CODE_TRAP} ${BIOS_FAULT_INVALID_ARGUMENT} ${pc}`);
 		}
 	}
 	assert.deepEqual(traps, [wrongTag, outside].map(word => receiver.codeAddress + word * INSTRUCTION_BYTES));

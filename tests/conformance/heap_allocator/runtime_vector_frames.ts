@@ -9,7 +9,8 @@ import { valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, CPU_CAUSE_NMI, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, CPU_CAUSE_NMI } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
@@ -171,7 +172,7 @@ try {
 	fault.machine.memory.writeRamRecordWord(0, 0x01000000);
 	faultCpu.runUntilDepth(0, 128);
 	assert.equal(faultCpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-	assert.equal(faultCpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(faultCpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	assert.equal(faultCpu.readEpcWord(), badPc);
 	assert.equal(faultCpu.getFrameDepth(), 2);
 	assert.equal(faultCpu.readFrameRegister(1, 0), valueNil(), 'a raw trap reports its numeric reason, not an unbound language String');
@@ -183,7 +184,7 @@ try {
 	writeFileSync(commands, cmds.join('\n'));
 	const lines = execFileSync(native, [rom, commands, portable], { encoding: 'utf8' }).trimEnd().split('\n');
 	assert.deepEqual(lines.slice(1), [
-		`${CPU_CAUSE_CODE_TRAP} ${LUA_FAULT_REASON_INVALID_ARGUMENT} ${badPc}`,
+		`${CPU_CAUSE_CODE_TRAP} ${BIOS_FAULT_INVALID_ARGUMENT} ${badPc}`,
 		String(heapHash), String(hashBytes(faultRam, values, valuesEnd - values)),
 	]);
 	if (profile) assert.equal(lines[0], '1', 'an actual generated capture admission replays before reading a Closure');

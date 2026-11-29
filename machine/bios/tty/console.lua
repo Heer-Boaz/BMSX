@@ -1,6 +1,6 @@
 local terminal<const> = require('tty/terminal')
 
-local byte<const> = __bmsx_string_byte
+local byte<const> = require('string/byte')
 local read_utf8<const> = require('utf8').read
 local console<const> = {}
 

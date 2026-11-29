@@ -1,8 +1,9 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../toolchain/ts/firmware/stock_closure';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import { ValueTag, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ probe = {
 `;
 
 function inspectInstalledKernel(cpu: CPU, image: Blua32ImageLayout, closure: number, owner: string) {
-	const address = cpu.captureClosureBinding(closure).functionAddress;
+	const address = readStockClosureBinding(cpu.memory, closure).functionAddress;
 	const codeAddress = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const codeBytes = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 	const maxStackSlots = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_MAX_STACK_OFFSET);
@@ -171,7 +172,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 		const tracks = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(program, nativeHeapReference(cpu).stringPool.find('tracks')!));
 		const runners = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(tracks, nativeHeapReference(cpu).stringPool.find('spatial_runners')!));
 		const closure = asClosure(nativeHeapReference(cpu).gc.tables.getInteger(runners, 1), nativeHeapReference(cpu).gc);
-		assert.ok(!images.cartImage.functions.some(fn => fn.address === cpu.captureClosureBinding(closure).functionAddress), 'inspect actual RAM firmware output, not an AOT stand-in');
+		assert.ok(!images.cartImage.functions.some(fn => fn.address === readStockClosureBinding(cpu.memory, closure).functionAddress), 'inspect actual RAM firmware output, not an AOT stand-in');
 		const group = inspectInstalledKernel(cpu, images.cartImage, closure, `spatial-group-${index}`);
 		assert.equal(group.calls.length, 1, 'one publication per group, independent of two/six/twelve coefficient width');
 		assert.equal(group.methodLookups, 0);
@@ -184,7 +185,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 			assert.equal(inspected.methodLookups, 0);
 			// The production evaluation factory shares one shape-specialized
 			// evaluator between these entries; it is one installed code owner.
-			if (!kernels.some(kernel => cpu.captureClosureBinding(kernel.closure).functionAddress === cpu.captureClosureBinding(inspected.closure).functionAddress)) kernels.push(inspected);
+			if (!kernels.some(kernel => readStockClosureBinding(cpu.memory, kernel.closure).functionAddress === readStockClosureBinding(cpu.memory, inspected.closure).functionAddress)) kernels.push(inspected);
 		}
 	}
 	const sites = new Map(kernels.flatMap(kernel => kernel.calls.map(call => [call.pc, { ...call, owner: kernel.owner }] as const)));
@@ -199,7 +200,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	// firmware compiler's bus; register observations belong to that domain.
 	const points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
 	for (const kernel of kernels) {
-		const domainPoints = points[cpu.captureClosureBinding(kernel.closure).executionDomainId + 1];
+		const domainPoints = points[readStockClosureBinding(cpu.memory, kernel.closure).executionDomainId + 1];
 		for (const { pc } of kernel.calls) domainPoints.add(pc);
 		for (const { pc } of kernel.reads) domainPoints.add(pc);
 	}
@@ -243,7 +244,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 		const writer = asClosure(nativeHeapReference(cpu).gc.tables.getInteger(valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(entry, nativeHeapReference(cpu).stringPool.find('channel_writers')!)), 1), nativeHeapReference(cpu).gc);
 		const calls = observed.get(`spatial-group-${index}`)!;
 		assert.equal(calls.size, 1);
-		assert.ok(calls.has(cpu.captureClosureBinding(writer).functionAddress), 'the sole group call must be its admitted substantive writer');
+		assert.ok(calls.has(readStockClosureBinding(cpu.memory, writer).functionAddress), 'the sole group call must be its admitted substantive writer');
 	}
 	const measurements = [];
 	for (const name of ['run2','run3','visual','tick']) {
@@ -255,7 +256,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	}
 	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check')!), nativeHeapReference(cpu).gc), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	const addressOwners = new Map(kernels.map(kernel => [cpu.captureClosureBinding(kernel.closure).functionAddress, kernel.owner]));
+	const addressOwners = new Map(kernels.map(kernel => [readStockClosureBinding(cpu.memory, kernel.closure).functionAddress, kernel.owner]));
 	const callOwners = [...observed].map(([owner, targets]) => ({ owner, targets: [...targets].map(([address, calls]) => {
 		const index = images.cartImage.functions.findIndex(fn => fn.address === address);
 		return { callee: addressOwners.get(address) || images.cartSymbols.metadata.functionDisplayNames[index], calls };

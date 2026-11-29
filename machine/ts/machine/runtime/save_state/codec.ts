@@ -3,7 +3,6 @@ import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
 import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
 import type { MachineSaveState } from '../../save_state';
 import type { CpuRuntimeState } from '../../cpu/cpu';
-import type { Value } from '../../cpu/value';
 import type { IrqControllerState } from '../../devices/irq/save_state';
 import type { CartridgeCardState, CartridgeControllerState, CartridgeMailboxState } from '../../devices/cartridge/contracts';
 import type { AudioControllerState, ApuBadpDecoderSaveState, ApuBiquadFilterState, ApuOutputState, ApuOutputVoiceState, ApuSampleTransferState } from '../../devices/audio/save_state';
@@ -82,7 +81,6 @@ function readFrameSchedulerStateSnapshot(reader: BinaryReader): FrameSchedulerSt
 }
 
 function writeFrameState(writer: BinarySink, state: FrameState): void {
-	writer.bool(state.updateExecuted);
 	writer.i64(state.cycleBudgetRemaining);
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
@@ -91,7 +89,6 @@ function writeFrameState(writer: BinarySink, state: FrameState): void {
 
 function readFrameState(reader: BinaryReader): FrameState {
 	return {
-		updateExecuted: reader.bool(),
 		cycleBudgetRemaining: reader.i64(),
 		cycleBudgetGranted: reader.i64(),
 		cycleCarryGranted: reader.i64(),
@@ -1032,7 +1029,6 @@ function writeSystemControllerState(writer: BinarySink, state: SystemControllerS
 	writer.u32(state.supervisorFaultCauseWord);
 	writer.u32(state.supervisorFaultEpcWord);
 	writer.u32(state.supervisorFaultBadAddressWord);
-	writer.u32(state.supervisorFaultLuaReasonWord);
 	writer.u32(state.supervisorFaultDomainWord);
 }
 
@@ -1047,7 +1043,6 @@ function readSystemControllerState(reader: BinaryReader): SystemControllerState 
 		supervisorFaultCauseWord: reader.u32(),
 		supervisorFaultEpcWord: reader.u32(),
 		supervisorFaultBadAddressWord: reader.u32(),
-		supervisorFaultLuaReasonWord: reader.u32(),
 		supervisorFaultDomainWord: reader.u32(),
 	};
 }
@@ -1119,9 +1114,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
-	writer.u32(state.completionThreadAddress);
-	writer.u32(state.completionValues.length);
-	for (const value of state.completionValues) writer.u64(value);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.bool(state.hardHalted);
@@ -1138,9 +1130,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const scan = state.stringComparison;
-	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
-	writer.i32(scan.order); writer.bool(scan.skipLess); writer.bool(scan.skipTie);
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
 	writer.u32(state.previousRootContextWord);
@@ -1148,13 +1137,13 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
-	writer.u32(state.luaFaultReasonWord);
+	writer.u32(state.svcOperandsWord);
+	writer.u32(state.windowRequestWord);
 	writer.u32(state.stringIndexTableWord);
 	writer.u32(state.exceptionDomainWord);
 	writer.u32(state.nmiReturnCauseWord);
 	writer.u32(state.nmiReturnEpcWord);
 	writer.u32(state.nmiReturnBadAddressWord);
-	writer.u32(state.nmiReturnLuaFaultReasonWord);
 	writer.u32(state.nmiReturnExceptionDomainWord);
 	writer.bool(state.nonMaskableInterruptPending);
 	writer.bool(state.yieldRequested);
@@ -1166,8 +1155,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		programExecutionDomainId: reader.i32() as ExecutionDomainId,
 		rootThreadAddress: reader.u32(),
 		activeThreadAddress: reader.u32(),
-		completionThreadAddress: reader.u32(),
-		completionValues: reader.u64s(reader.u32()) as Value[],
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
 		hardHalted: reader.bool(),
@@ -1183,10 +1170,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
-		stringComparison: {
-			left: reader.u32(), right: reader.u32(), offset: reader.u32(), remaining: reader.u32(),
-			order: reader.i32(), skipLess: reader.bool(), skipTie: reader.bool(),
-		},
 		statusWord: reader.u32(),
 		systemVectorWord: reader.u32(),
 		previousRootContextWord: reader.u32(),
@@ -1194,13 +1177,13 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),
 		badAddressWord: reader.u32(),
-		luaFaultReasonWord: reader.u32(),
+		svcOperandsWord: reader.u32(),
+		windowRequestWord: reader.u32(),
 		stringIndexTableWord: reader.u32(),
 		exceptionDomainWord: reader.u32(),
 		nmiReturnCauseWord: reader.u32(),
 		nmiReturnEpcWord: reader.u32(),
 		nmiReturnBadAddressWord: reader.u32(),
-		nmiReturnLuaFaultReasonWord: reader.u32(),
 		nmiReturnExceptionDomainWord: reader.u32(),
 		nonMaskableInterruptPending: reader.bool(),
 		yieldRequested: reader.bool(),
@@ -1211,7 +1194,6 @@ function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): voi
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
-	writer.bool(state.pendingEntryCall);
 }
 
 function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
@@ -1219,7 +1201,6 @@ function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuV
 		ram: reader.bytes(ramByteCount),
 		machineState: readRuntimeSaveMachineState(reader, gxGpuVramByteCount),
 		cpuState: readCpuRuntimeState(reader),
-		pendingEntryCall: reader.bool(),
 	};
 }
 

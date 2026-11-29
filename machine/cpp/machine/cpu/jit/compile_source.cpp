@@ -131,7 +131,7 @@ void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, De
 	const auto* version = verified ? functions.atPc(pc) : functions.mappedCode ? functions.find(functionAddress) : nullptr;
 	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
 	if (version) {
-		const bool singlePage = verified && version->entry.codeAddress >= pagePc
+		const bool singlePage = verified && version->codeAddress >= pagePc
 			&& version->endPc - pagePc <= MAPPED_PAGE_BYTE_SIZE;
 		if (!singlePage) {
 			if (version->contains(pc) && prepareNativeFunction(image, *version, pc, busSignals, nullptr)) return;
@@ -142,7 +142,7 @@ void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, De
 	NativeCompilationSource source(page, pagePc, busSignals,
 		m_memory.cartridgeController().selectedSlot(busSignals), verified);
 	if (verified) {
-		source.firstPc = version->entry.codeAddress;
+		source.firstPc = version->codeAddress;
 		source.lastPc = version->endPc - INSTRUCTION_BYTES;
 	}
 	source.enqueue(pc, true, nullptr, true);
@@ -247,7 +247,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
 	captureImageConstants(instructions.first(instructionCount), image.constPool, imageConstants);
 	const auto bindingsPages = std::span(codePages).first(codePageCount);
-	NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
+	NativeCodeBindings bindings(m_memory, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (pending) {
 		pending->image = &image;

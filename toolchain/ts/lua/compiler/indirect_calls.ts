@@ -1,0 +1,172 @@
+import { ValueMoveKind as M } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { OpCode as O } from '../../../../machine/ts/spec/blua32/opcode';
+import { ReturnSource, decodeValueCount } from './ir_opcode';
+import { GuestCallRegister as R } from './call_abi';
+import type { Instruction } from './optimizer';
+import { controlInstruction } from './window_instructions';
+
+// The resolver borrows slots above the incoming header. Its width and target
+// come from the same linked BIOS symbol as the resident compiler's emitter.
+export class IndirectCallEmitter {
+	constructor(private readonly rows: Instruction[], private readonly origin: Instruction) {}
+
+	private op(op: O, a: number, b: number, c = 0): Instruction {
+		const row = controlInstruction(this.origin, op, a, b, c);
+		this.rows.push(row);
+		return row;
+	}
+	private header(field: R, reg: R, write = false): void {
+		this.op(O.KSMI, R.Index, field);
+		this.op(O.ADD, R.Index, R.OutgoingWork, R.Index);
+		if (write) this.op(O.MOV, R.Index, reg, M.WriteIndexed);
+		else this.op(O.MOV, reg, R.Index, M.ReadIndexed);
+	}
+	private source(): void {
+		this.header(R.Count, R.Remaining);
+		this.header(R.First, R.Source);
+		this.op(O.MOV, R.Index, 0, M.ReadBase);
+		this.op(O.SUB, R.Source, R.Source, R.Index);
+	}
+	private place(requested: number): void {
+		if (requested === 1) {
+			this.op(O.KNIL, R.Word, 0);
+			this.op(O.K0, R.Index, 0);
+			this.op(O.LT, 1, R.Index, R.Remaining);
+			this.op(O.MOV, R.Word, R.Source, M.ReadIndexed);
+			this.op(O.MOV, R.Destination, R.Word, M.WriteIndexed);
+			return;
+		}
+		const copyEnd = requested < 0 ? R.Limit : R.Index;
+		this.op(O.ADD, copyEnd, R.Destination, R.Remaining);
+		if (requested >= 0) {
+			this.op(O.KSMI, R.Limit, requested);
+			this.op(O.ADD, R.Limit, R.Destination, R.Limit);
+			this.op(O.LT, 1, R.Limit, copyEnd);
+			this.op(O.MOV, copyEnd, R.Limit);
+		}
+		this.op(O.K1, R.One, 0);
+		const loop = this.rows.length;
+		this.op(O.LT, 0, R.Destination, copyEnd);
+		const done = this.op(O.JMP, 0, 0);
+		this.op(O.MOV, R.Word, R.Source, M.ReadIndexed);
+		this.op(O.ADD, R.Source, R.Source, R.One);
+		this.op(O.MOV, R.Destination, R.Word, M.WriteIndexed);
+		this.op(O.ADD, R.Destination, R.Destination, R.One);
+		this.op(O.JMP, 0, 0).target = loop;
+		done.target = this.rows.length;
+		if (requested >= 0) {
+			this.op(O.KNIL, R.Word, 0);
+			const pad = this.rows.length;
+			this.op(O.LT, 0, R.Destination, R.Limit);
+			const filled = this.op(O.JMP, 0, 0);
+			this.op(O.MOV, R.Destination, R.Word, M.WriteIndexed);
+			this.op(O.ADD, R.Destination, R.Destination, R.One);
+			this.op(O.JMP, 0, 0).target = pad;
+			filled.target = this.rows.length;
+		}
+	}
+	arguments(destination: number, skip: number, requested: number): void {
+		this.op(O.MOV, 0, R.ParentBase, M.SetBase);
+		this.source();
+		if (skip !== 0) {
+			this.op(O.KSMI, R.Index, skip);
+			this.op(O.ADD, R.Source, R.Source, R.Index);
+			this.op(O.SUB, R.Remaining, R.Remaining, R.Index);
+			if (requested < 0) {
+				this.op(O.K0, R.Word, 0);
+				this.op(O.LT, 1, R.Remaining, R.Word);
+				this.op(O.K0, R.Remaining, 0);
+			}
+		}
+		this.op(O.KSMI, R.Destination, destination);
+		this.op(O.ADD, R.Destination, R.Destination, R.OutgoingWork);
+		this.place(requested);
+		this.op(O.MOV, R.Index, 0, M.ReadBase);
+		this.op(O.ADD, R.Index, R.Index, R.OutgoingWork);
+		if (requested < 0) this.op(O.MOV, 0, R.Limit, M.SetTop);
+		this.op(O.MOV, 0, R.Index, M.SetBase);
+	}
+	ret(row: Instruction, parameters: number): void {
+		const count = decodeValueCount(row.b, -1);
+		if (row.c === ReturnSource.ExtraArguments) {
+			if (parameters !== 0) {
+				this.op(O.KSMI, R.Index, parameters);
+				this.op(O.SUB, R.Count, R.Count, R.Index);
+				this.op(O.ADD, R.First, R.First, R.Index);
+			}
+			this.op(O.K0, R.Index, 0);
+			this.op(O.LT, 1, row.a, R.Index);
+			const negative = this.op(O.JMP, 0, 0);
+			this.op(O.LE, 1, R.Count, row.a);
+			const empty = this.op(O.JMP, 0, 0);
+			this.op(O.ADD, R.First, R.First, row.a);
+			this.op(O.SUB, R.Count, R.Count, row.a);
+			this.op(O.JREG, R.Link, 0);
+			negative.target = empty.target = this.rows.length;
+			this.op(O.K0, R.Count, 0);
+			this.op(O.K0, R.First, 0);
+		} else if (count === 0) {
+			this.op(O.K0, R.Count, 0);
+			this.op(O.K0, R.First, 0);
+		} else {
+			if (count < 0) this.op(O.MOV, R.Count, 0, M.ReadTop);
+			this.op(O.KSMI, R.First, row.a);
+			if (count < 0) this.op(O.SUB, R.Count, R.Count, R.First);
+			else this.op(O.KSMI, R.Count, count);
+			this.op(O.MOV, R.Index, 0, M.ReadBase);
+			this.op(O.ADD, R.First, R.First, R.Index);
+		}
+		this.op(O.JREG, R.Link, 0);
+	}
+	invoke(base: number, supplied: number, requested: number, transfer: () => number): number {
+		const first = base + 1, delta = first + Math.max(supplied, 0);
+		if (supplied >= 0) {
+			this.op(O.KSMI, R.OutgoingWork, delta);
+			this.op(O.KSMI, delta + R.Count, supplied);
+			this.op(O.MOV, delta + R.ParentBase, 0, M.ReadBase);
+			this.op(O.KSMI, R.Index, first);
+			this.op(O.ADD, delta + R.First, delta + R.ParentBase, R.Index);
+			this.op(O.MOV, delta + R.Closure, base);
+			this.op(O.MOV, 0, delta, M.AddBase);
+		} else {
+			this.op(O.MOV, R.OutgoingWork, 0, M.ReadTop);
+			this.op(O.KSMI, R.Index, first);
+			this.op(O.SUB, R.Remaining, R.OutgoingWork, R.Index);
+			this.op(O.MOV, R.Destination, 0, M.ReadBase);
+			this.op(O.ADD, R.Limit, R.Index, R.Destination);
+			this.header(R.Count, R.Remaining, true);
+			this.header(R.First, R.Limit, true);
+			this.header(R.Closure, base, true);
+			this.header(R.ParentBase, R.Destination, true);
+			this.op(O.ADD, R.Source, R.Destination, R.OutgoingWork);
+			this.op(O.MOV, 0, R.Source, M.SetBase);
+		}
+		const transferWidth = transfer();
+		if (supplied >= 0) this.op(O.MOV, 0, -delta, M.AddBase);
+		else this.op(O.MOV, 0, R.ParentBase, M.SetBase);
+		if (requested === 0) this.op(O.MOV, base, 0, M.SetTopImmediate);
+		else if (requested === 1 && supplied >= 0) {
+			this.op(O.K0, R.Word, 0);
+			this.op(O.EQ, 1, delta + R.Count, R.Word);
+			const empty = this.op(O.JMP, 0, 0);
+			this.op(O.SUB, R.Source, delta + R.First, delta + R.ParentBase);
+			this.op(O.MOV, base, R.Source, M.ReadIndexed);
+			const done = this.op(O.JMP, 0, 0);
+			empty.target = this.rows.length;
+			this.op(O.KNIL, base, 0);
+			done.target = this.rows.length;
+			this.op(O.MOV, first, 0, M.SetTopImmediate);
+		} else {
+			if (supplied < 0) this.source();
+			else {
+				this.op(O.MOV, R.Remaining, delta + R.Count);
+				this.op(O.SUB, R.Source, delta + R.First, delta + R.ParentBase);
+			}
+			this.op(O.KSMI, R.Destination, base);
+			this.place(requested);
+			if (requested === 1) this.op(O.MOV, first, 0, M.SetTopImmediate);
+			else this.op(O.MOV, 0, R.Limit, M.SetTop);
+		}
+		return delta + Math.max(R.FirstLocal, transferWidth);
+	}
+}

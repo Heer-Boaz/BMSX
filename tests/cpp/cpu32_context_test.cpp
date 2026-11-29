@@ -1,6 +1,7 @@
+#include "support/bios_fault_reason.h"
 #include "support/firmware_heap_layout.h"
 #include "support/string_pool_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
 #include "support/gc_heap_reference.h"
 #include "support/number32_cpu_fixture.h"
@@ -94,7 +95,7 @@ void indexedConstants() {
 					"constant indexing truncates finite Floats and copies the selected raw subtype");
 			}
 			if (grant >= 3 && !valid) {
-				require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT &&
+				require(native.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT &&
 							native.cpu.readFrameRegister(0, 2) == valueInteger(917),
 					"invalid constant indices do not publish a destination");
 				if (grant == 3)
@@ -162,7 +163,7 @@ void controlWords() {
 									(user ? CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE : CPU_CAUSE_CODE_TRAP),
 							"control privilege faults precede even invalid source conversion");
 						require(
-							native.cpu.readLuaFaultReasonWord() == (user ? 0u : LUA_FAULT_REASON_INVALID_ARGUMENT) &&
+							native.cpu.readLuaFaultReasonWord() == (user ? 0u : BIOS_FAULT_INVALID_ARGUMENT) &&
 								native.cpu.readEpcWord() == native.rom.textAddress + 3 * INSTRUCTION_BYTES &&
 								native.cpu.readFrameRegister(0, 2) == valueInteger(917),
 							"ignored/unknown control fields still obey operand admission");
@@ -241,7 +242,7 @@ u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
 	std::array<u32, 1> cells{};
 	const auto record = test::seedTestCapturedClosure(machine.cpu, machine.rom.functionAddresses[0], cells);
 	test::bindOpenUpvalueFixture(machine.memory, cells[0], definition.thread->address, definition.stackBase() + 8, 0u);
-	definition.writeControl(FrameField::OpenHead, cells[0]);
+	definition.controlMemory->writeRamRecordWord(definition.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 	definition.registers.set(9, valueClosure(record));
 	require(machine.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the seeded defining frame returns or suspends");
 	auto closure = bmsx::test::asClosure(suspended ? machine.cpu.activeThread()->currentFrame->registers.get(9)
@@ -270,9 +271,9 @@ void captures() {
 						if (source == 1) {
 							// Redirect the live open cell into the injected frame, retaining
 							// actual thread/frame ownership and its matching open-cell chain.
-							parents[i]->writeControl(FrameField::OpenHead, 0);
-							test::bindOpenUpvalueFixture(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead));
-							frame->writeControl(FrameField::OpenHead, cell);
+							parents[i]->controlMemory->writeRamRecordWord(parents[i]->controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, 0);
+							test::bindOpenUpvalueFixture(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->controlMemory->readRamRecordWord(frame->controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD));
+							frame->controlMemory->writeRamRecordWord(frame->controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cell);
 						}
 					}
 					bmsx::test::storeUpvalueReference(m.cpu, cell, value);

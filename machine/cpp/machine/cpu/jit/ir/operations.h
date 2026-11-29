@@ -42,17 +42,12 @@ struct NativeSlotAccess {
 	}
 };
 
-enum class NativeAccess : u8 { Read, Write };
-enum class NativeGlobalBank : u8 { Execution, System };
-enum class NativeTagCheck : u8 { Dynamic, Proved, Rejected };
 enum class NativeWordSource : u8 { Dynamic, Integer, Float, Invalid };
-enum class NativeReferenceStore : u8 { Dynamic, None, Reference };
 enum class NativeNilValue : u8 { Dynamic, Nil, Present };
 enum class NativeArrayLengthEffect : u8 { ByValue, AdvanceAtBoundary, RetreatAtBoundary };
 enum class NativeHashStore : u8 { Exit, Index, Integer, Identity, String };
 
 struct NativeStorePlan {
-	NativeReferenceStore referenceStore = NativeReferenceStore::Dynamic;
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
 	// Applies only on an admitted in-capacity integer-key route.
 	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
@@ -65,7 +60,6 @@ struct NativeReplay {
 struct NativeJump {
 	u32 target;
 	NativeValueRef link = NATIVE_NO_OPERAND;
-	bool checksOpenCaptures = false;
 	constexpr NativeSlotAccess slots() const {
 		return {.writes = link < 0 ? NativeSlotRange{} : NativeSlotRange{static_cast<u16>(link), 1}};
 	}
@@ -95,17 +89,6 @@ struct NativeExceptionReturn {
 	static constexpr auto terminalExit = NativeBlockExit::ExceptionReturn;
 	constexpr NativeSlotAccess slots() const { return {}; }
 };
-struct NativeReturnSite : NativeExitOperands::Return {
-	static constexpr auto terminalExit = NativeBlockExit::Return;
-	constexpr NativeSlotAccess slots() const {
-		if (fromArguments) return {.readsRange = {first, 1}};
-		return {.readsRange = {first, static_cast<u16>(std::max<int>(produced, 0)), produced < 0}};
-	}
-};
-struct NativeArgumentCount {
-	NativeSlot result;
-	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
-};
 struct NativeLiteral {
 	NativeSlot result;
 	Value value;
@@ -121,7 +104,6 @@ struct NativeMove {
 	NativeValueRef source;
 	ValueMoveKind conversion;
 	std::optional<ValueTag> sourceTag{};
-	NativeTagCheck conversionCheck = NativeTagCheck::Dynamic;
 	constexpr NativeSlotAccess slots() const { return {{source, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 struct NativeWindowMove {
@@ -154,38 +136,14 @@ struct NativeClearSlots {
 };
 struct NativePoolRead {
 	NativeSlot result, index;
-	NativeWordSource indexPlan = NativeWordSource::Dynamic;
 	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(index), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
-struct NativeGlobalAccess {
-	NativeSlot slot;
-	u32 index;
-	NativeGlobalBank bank;
-	NativeAccess access;
-	NativeReferenceStore referenceStore = NativeReferenceStore::Dynamic;
-	constexpr NativeSlotAccess slots() const {
-		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
-			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
-	}
-};
-struct NativeUpvalueAccess {
-	NativeSlot slot;
-	u16 capture;
-	NativeAccess access;
-	NativeReferenceStore referenceStore = NativeReferenceStore::Dynamic;
-	constexpr NativeSlotAccess slots() const {
-		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
-			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
-	}
-};
-
 enum class NativeControlMode : u8 { ReadWord, ReadZero, WriteWord, ConsumeWord, ReadFault, WriteSemantic };
 struct NativeControlAccess {
 	NativeSlot slot;
 	u16 field;
 	NativeControlMode mode;
 	bool checkPrivilege;
-	NativeWordSource operand = NativeWordSource::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		switch (mode) {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero:
@@ -209,7 +167,6 @@ struct NativeMemoryAccess {
 	MemoryAccessKind format;
 	NativeMemoryMode mode;
 	u16 wordCount;
-	NativeTagCheck addressCheck = NativeTagCheck::Dynamic;
 	NativeWordSource store = NativeWordSource::Dynamic;
 
 	constexpr NativeSlotAccess slots() const {
@@ -257,26 +214,12 @@ struct NativeComparison {
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 
-struct NativeCallSite : NativeExitOperands::Call {
-	static constexpr auto terminalExit = NativeBlockExit::Call;
-	NativeTagCheck calleeCheck = NativeTagCheck::Dynamic;
-	constexpr NativeSlotAccess slots() const {
-		return {.reads = {static_cast<i16>(callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
-			.writes = {callee, static_cast<u16>(std::max<int>(requested, 0)), requested < 0},
-			.readsRange = {u32{callee} + 1u, static_cast<u16>(std::max<int>(supplied, 0)), supplied < 0}};
-	}
-};
-struct NativeVararg : NativeExitOperands::Vararg {
-	constexpr NativeSlotAccess slots() const {
-		return {.writes = {first, static_cast<u16>(std::max<int>(requested, 0)), requested < 0}};
-	}
-};
 
 using NativeOperation = std::variant<
-	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn, NativeReturnSite,
-	NativeArgumentCount, NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
-	NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
-	NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
+	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn,
+	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
+	NativeControlAccess, NativeMemoryAccess,
+	NativeArithmetic, NativeTruthBranch, NativeComparison>;
 
 struct NativeSlotType {
 	NativeSlot slot;

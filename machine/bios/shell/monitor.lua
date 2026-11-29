@@ -1,6 +1,5 @@
-local frame_count<const> = __bmsx_frame_count
-local frame_header<const> = __bmsx_frame_header
-local running<const> = __bmsx_coroutine_running
+local frame_header<const> = require('debug/frame_record').header
+local running<const> = require('kernel/current_thread').running
 local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local layout<const> = require('tty/layout')
@@ -15,7 +14,7 @@ local gx_gpu<const> = require('gpu/gpu')
 local assets<const> = require('bmsx/system_assets')
 local exception_bridge<const> = require('kernel/exception_bridge')
 
-local byte<const> = __bmsx_string_byte
+local byte<const> = require('string/byte')
 local monitor<const> = {}
 
 local irq_mask<const>: *word = 0x08000008
@@ -427,9 +426,10 @@ function monitor.enter()
 	local owns_supervisor_context<const> = entry.owns_supervisor_context ~= 0
 	local error_value<const> = exception_bridge.take_trap_value()
 	local thread<const> = running()
-	local retained_frames = frame_count(thread) - 1
+	local context<const>: *stopped_thread = blua32.payload(thread)
+	local retained_frames = (context.frame_depth & 0x3ffff) - 1
 	while true do
-		local _<const>, _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
+		local _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
 		if exception then break end
 		retained_frames = retained_frames - 1
 	end

@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,8 @@ import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_TRAP, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_TRAP, CPU_STATUS_USER_MODE_CURRENT } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_EXPLICIT_ERROR } from '../../helpers/bios_fault_reason';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import { VALUE_MEMORY_SIZE, VALUE_MEMORY_TAG_OFFSET } from '../../../machine/ts/spec/blua32/memory_access_kind';
@@ -36,7 +38,7 @@ const trapBits = 0xff812345, errorPadding = 0xa46e5300, guard = 0x36c9583a, reac
 for (const optLevel of [0, 3] as const) test(`System firmware retains the outer trap across nested register-window growth (O${optLevel})`, t => {
 	const linked = linkManagedTestSystem(`
 local bridge<const> = require('kernel/exception_bridge')
-local raise<const> = __bmsx_error
+local raise<const> = require([[kernel/raise]])
 struct trap_report_record
 	left: u32
 	payload: value
@@ -131,10 +133,10 @@ return 77
 	assert.equal(entry.registers.get(0), valueFloatBits(trapBits));
 	assert.equal(cpu.isUserMode(), false);
 	assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), 0, 'CPU must not write Thread.error');
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorKind), errorPadding);
-	record('Z', `${CPU_CAUSE_CODE_TRAP} ${LUA_FAULT_REASON_EXPLICIT_ERROR} ${issue}`);
-	sampleMemory(runtime, owner + ThreadField.ErrorWord, VALUE_MEMORY_SIZE);
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), 0, 'CPU must not write Thread.error');
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorKind), errorPadding);
+	record('Z', `${CPU_CAUSE_CODE_TRAP} ${BIOS_FAULT_EXPLICIT_ERROR} ${issue}`);
+	sampleMemory(runtime, owner + StockThreadField.ErrorWord, VALUE_MEMORY_SIZE);
 	sampleMemory(runtime, RAM_BASE + entry.controlOffset, FRAME_CONTROL_BYTES);
 	const fixedStack = RAM_BASE + entry.thread.stackOffset();
 	sampleMemory(runtime, fixedStack + 4 * entry.stackBase, 4);
@@ -145,7 +147,7 @@ return 77
 			[IO_SYS_SUPERVISOR_FAULT_CAUSE, CPU_CAUSE_CODE_TRAP],
 			[IO_SYS_SUPERVISOR_FAULT_EPC, issue],
 			[IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS, badAddress],
-			[IO_SYS_SUPERVISOR_FAULT_LUA_REASON, LUA_FAULT_REASON_EXPLICIT_ERROR],
+			[IO_SYS_SUPERVISOR_FAULT_LUA_REASON, BIOS_FAULT_EXPLICIT_ERROR],
 			[IO_SYS_SUPERVISOR_FAULT_DOMAIN, SYSTEM_EXECUTION_DOMAIN_ID >>> 0],
 		]) {
 			assert.equal(rt.machine.memory.readIoU32(address), expected);
@@ -162,9 +164,9 @@ return 77
 	assert.equal(target.isExceptionFrame, true);
 	assert.equal(target.argumentCount, 0, 'the managed transfer is a generic vector entry');
 	assert.equal(target.registers.get(0), valueNil());
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), trapBits, 'firmware owns the payload now');
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorKind), (errorPadding | ValueTag.Float) >>> 0);
-	sampleMemory(runtime, owner + ThreadField.ErrorWord, VALUE_MEMORY_SIZE);
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), trapBits, 'firmware owns the payload now');
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorKind), (errorPadding | ValueTag.Float) >>> 0);
+	sampleMemory(runtime, owner + StockThreadField.ErrorWord, VALUE_MEMORY_SIZE);
 	sampleMemory(runtime, RAM_BASE + target.controlOffset, FRAME_CONTROL_BYTES);
 
 	const values = memory.readRamRecordWord(owner + ThreadField.StackCapacity);
@@ -181,14 +183,14 @@ return 77
 	const caller = memory.readRamRecordWord(owner + ThreadField.FrameBlock) + (depth - 1) * FRAME_CONTROL_BYTES;
 	assert.equal(memory.readRamRecordWord(caller + FrameField.Pc), nestedIssue, 'the issuing managed CALL has not entered');
 	assert.equal(memory.readRamRecordWord(report + 4), 0, 'the managed handler has not consumed the trap');
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), trapBits);
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), trapBits);
 	const nested = cpu.activeThread.currentFrame!;
 	assert.equal(nested.argumentCount, 4);
 	const valueEnd = valuePayload(nested.registers.get(0)), frameEnd = valuePayload(nested.registers.get(1));
 	assert.ok(valueEnd > values || frameEnd > frames, 'physical backing is short at the nested CALL');
 	record('Z', `${CPU_CAUSE_CODE_REGISTER_WINDOW} ${cpu.readLuaFaultReasonWord()} ${nestedIssue}`);
 	sampleMemory(runtime, caller, FRAME_CONTROL_BYTES);
-	sampleMemory(runtime, owner + ThreadField.ErrorWord, VALUE_MEMORY_SIZE);
+	sampleMemory(runtime, owner + StockThreadField.ErrorWord, VALUE_MEMORY_SIZE);
 	sampleSupervisorFault(runtime);
 	record(`x ${nativeState}`);
 	writeFileSync(tsState, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
@@ -206,8 +208,8 @@ return 77
 		assert.ok((memory.readRamRecordWord(owner + ThreadField.FrameCapacity) & THREAD_CONTROL_COUNT_MASK) >= frameEnd);
 		assert.equal(cpu.captureRuntimeState().statusWord, CPU_STATUS_USER_MODE_CURRENT);
 		assert.equal(cpu.readEpcWord(), issue + INSTRUCTION_BYTES);
-		assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), 0);
-		assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorKind), errorPadding);
+		assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), 0);
+		assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorKind), errorPadding);
 		assert.equal(memory.readRamRecordWord(report), guard);
 		assert.equal(memory.readRamRecordWord(report + 4), trapBits);
 		assert.equal(memory.readRamRecordByte(report + 4 + VALUE_MEMORY_TAG_OFFSET), ValueTag.Float);
@@ -221,13 +223,13 @@ return 77
 		assert.equal(memory.readRamRecordWord(report + 40), CPU_CAUSE_CODE_TRAP);
 		assert.equal(memory.readRamRecordWord(report + 44), issue);
 		assert.equal(memory.readRamRecordWord(report + 48), badAddress);
-		assert.equal(memory.readRamRecordWord(report + 52), LUA_FAULT_REASON_EXPLICIT_ERROR);
+		assert.equal(memory.readRamRecordWord(report + 52), BIOS_FAULT_EXPLICIT_ERROR);
 		assert.deepEqual(rt.readCompletionValues(), [valueInteger(77)]);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_REGISTER_WINDOW, 'hardware retains the latest exception independently');
 		record('Z', `${CPU_CAUSE_CODE_REGISTER_WINDOW} ${cpu.readLuaFaultReasonWord()} ${issue + INSTRUCTION_BYTES}`);
 		record('c', `1 ${valueTag(valueInteger(77))} ${valuePayload(valueInteger(77))}`);
 		sampleSupervisorFault(rt);
-		sampleMemory(rt, owner + ThreadField.ErrorWord, VALUE_MEMORY_SIZE);
+		sampleMemory(rt, owner + StockThreadField.ErrorWord, VALUE_MEMORY_SIZE);
 		sampleMemory(rt, report, bss.byteCount);
 	}
 	finish(runtime);

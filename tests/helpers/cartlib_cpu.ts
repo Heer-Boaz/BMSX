@@ -12,12 +12,14 @@ import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
-import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from './cpu_test_harness';
-import { captureCpuCheckpoint, restoreCpuCheckpoint } from './cpu_execution';
+import { parseLuaChunk, runGuestToHalt } from './cpu_test_harness';
+import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuWithinBudget } from './cpu_execution';
 import { WORLD_CPU_MODULES } from './world_cpu';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { asClosure } from './native_heap/gc_heap';
+import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
+import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from './native_heap/reference';
 
 /** Real cartlib/compiler/CPU and BIOS math; no host, ICU or world scheduler. */
@@ -39,6 +41,7 @@ const SYSTEM_MODULE_FILES = [
 	['compiler/arena', 'machine/bios/compiler/arena.lua'],
 	['compiler/store_hits', 'machine/bios/compiler/store_hits.lua'],
 	['compiler/bytecode', 'machine/bios/compiler/bytecode.lua'],
+	['compiler/call', 'machine/bios/compiler/call.lua'],
 	['compiler/compiler', 'machine/bios/compiler/compiler.lua'],
 	['compiler/lexer', 'machine/bios/compiler/lexer.lua'],
 	['compiler/linker', 'machine/bios/compiler/linker.lua'],
@@ -252,7 +255,7 @@ export function createCartlibProgramHarness(cartEntrySource: string, options: Ca
  */
 export function createCartlibCaseRom(prelude: string, options: CartlibProgramOptions = {}) {
 	const bodies: string[] = [];
-	let booted: { cpu: CPU; runner: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
+	let booted: { cpu: CPU; selector: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
 	const rom = {
 		add(body: string): number {
 			assert.equal(booted, undefined, 'cases are added before the first case runs');
@@ -266,19 +269,38 @@ export function createCartlibCaseRom(prelude: string, options: CartlibProgramOpt
 		run(index: number, budget = 20_000_000): CPU {
 			if (booted === undefined) {
 				const cases = bodies.map(body => `function()\n${body}\nend,`).join('\n');
-				const { cpu } = createCartlibProgramHarness(`${prelude}
+				const { cpu, cart, images } = createCartlibProgramHarness(`bss test_selector: u32
+local pack_case_results<const> = table.pack
+${prelude}
 local test_cases<const> = {
 ${cases}
 }
-return function(index) return test_cases[index]() end
+local selector<const>: *u32 = test_selector
+*selector = 0xffffffff
+test_case_results = pack_case_results(test_cases[*selector]())
+*selector = 0
+halt_until_irq
 `, options);
-				runGuestToHalt(cpu, budget);
-				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc), checkpoint: captureCpuCheckpoint(cpu) };
+				const selector = images.cartImage.header.bssAddress + cart.bss.symbols.find(symbol => symbol.name.endsWith('/bss:test_selector'))!.offset;
+				cpu.setExecutionHook(() => cpu.memory.readRamRecordWord(selector) === 0xffffffff, executionDomainBit(0), 0);
+				assert.equal(runCpuWithinBudget(cpu, budget), RunResult.ExecutionStopped);
+				cpu.setExecutionHook(null, 0, 0);
+				booted = { cpu, selector, checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);
-			runCompletionClosure(booted.cpu, booted.runner, [valueInteger(index)], budget);
-			assert.equal(booted.cpu.completionCallPending(), false, 'the guest case returned to its runner');
+			booted.cpu.memory.writeRamRecordWord(booted.selector, index);
+			runGuestToHalt(booted.cpu, budget);
+			assert.equal(booted.cpu.memory.readRamRecordWord(booted.selector), 0, 'the case did not return to its guest runner');
 			return booted.cpu;
 		},
 	};
 	return rom;
+}
+
+/** Read the tuple the test cartridge published, including its trailing nils. */
+export function readCartlibCaseResults(cpu: CPU) {
+	const pool = nativeHeapReference(cpu).stringPool;
+	const table = valuePayload(readStockGlobalValue(cpu.memory, pool.find('test_case_results')!));
+	const tables = stockTables(cpu.memory);
+	const count = valuePayload(tables.getStringKey(table, pool.find('n')!));
+	return Array.from({ length: count }, (_, index) => tables.getInteger(table, index + 1));
 }

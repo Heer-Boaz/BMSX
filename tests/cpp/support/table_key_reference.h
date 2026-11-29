@@ -32,7 +32,6 @@ inline uint32_t hashCanonicalTableKey(Value value) {
 		case ValueTag::True: return 0x9e3779b9u;
 		// The payload is an interned record address, not a byte offset key.
 		case ValueTag::String: return valuePayload(value) >> BLUA32_STRING_RECORD_ALIGNMENT_SHIFT;
-		case ValueTag::BuiltinFunction: return (valuePayload(value) + 1u) * 0x27d4eb2du;
 		default: BMSX_UNREACHABLE();
 	}
 }

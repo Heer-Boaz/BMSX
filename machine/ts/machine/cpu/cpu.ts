@@ -1,8 +1,8 @@
-import { RegisterJumpMode, ReturnSource, ValueMoveKind } from '../../spec/blua32/instruction_format';
+import { RegisterJumpMode, ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
-import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
+import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_STACK_BASE, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
 import { StringPool } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -21,16 +21,15 @@ import {
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
 import type { DeviceScheduler } from '../scheduler/device';
-import { BASE_CYCLES, INLINE_STRING_COMPARE_BYTES, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode, decodeValueCount } from '../../spec/blua32/opcode';
+import { BASE_CYCLES, isReservedOpcode, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode } from '../../spec/blua32/opcode';
 import {
 	cop0FieldImplemented, cop0ReadAsZero, cop0UserReadable,
 	COP0_BAD_ADDRESS,
 	COP0_CAUSE,
 	COP0_EPC,
-	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_PREVIOUS_ACTIVE, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_CURRENT, COP0_EVENT_CYCLES,
+	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_PREVIOUS_ACTIVE, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_CURRENT, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
 	COP0_STRING_INDEX_TABLE,
-	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT, CPU_INTERRUPT_STATE_WINDOW,
-	COP0_LUA_FAULT_REASON,
+	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT,
 	COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
@@ -38,7 +37,6 @@ import {
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
 	CPU_CAUSE_CODE_SYSCALL,
 	CPU_CAUSE_CODE_REGISTER_WINDOW,
-	CPU_CAUSE_CODE_REFERENCE_STORE,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
 	CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	CPU_CAUSE_CODE_TRAP,
@@ -50,10 +48,6 @@ import {
 	CPU_STATUS_RFE_RESTORE_MASK,
 	CPU_STATUS_SYSTEM_ENTRY,
 	CPU_STATUS_USER_MODE_CURRENT, CPU_STATUS_INHIBIT_RESET,
-	LUA_FAULT_REASON_CALL_NON_FUNCTION,
-	LUA_FAULT_REASON_EXPLICIT_ERROR,
-	LUA_FAULT_REASON_INVALID_ARGUMENT,
-	LUA_FAULT_REASON_OUT_OF_MEMORY,
 } from '../../spec/blua32/cop0';
 import {
 	BASE_OPERAND_A_BITS, BASE_OPERAND_BC_BITS, INSTRUCTION_BYTES, MAX_OPERAND_BITS,
@@ -64,21 +58,16 @@ import {
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_FLAGS_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
+
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_STATIC, BLUA32_FUNCTION_CODE,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_VARARG,
+
+
 	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
 	BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
 	BLUA32_IMAGE_MAGIC,
 	BLUA32_IMAGE_MAGIC_OFFSET,
-	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	Blua32ConstantTag,
 } from '../../spec/blua32/image_format';
 import {
@@ -91,34 +80,26 @@ import {
 	SYSTEM_EXECUTION_DOMAIN_ID,
 	type ExecutionDomainId,
 	type ExecutionDomainMask,
-	executionImageBindingOffset, EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_SYSTEM_OFFSET,
-	EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, GLOBAL_BANK_OFFSET, SYSTEM_GLOBAL_BANK_OFFSET,
+	executionImageBindingOffset,
+	EXECUTION_IMAGE_BINDING_STRINGS_OFFSET,
 } from '../../spec/blua32/execution_domain';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, VALUE_MEMORY_SIZE, VALUE_MEMORY_TAG_OFFSET, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { ScratchBuffer } from '../../common/scratchbuffer';
 import { luaFloatResultBits, luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SIZE,
 	mappedPageDomainIndex, mappedPageAddressKey,
 } from '../memory/mapped_page';
-import { BuiltinFunctionId, BUILTIN_FUNCTION_COUNT } from '../../spec/blua32/builtin';
 import {
-	EMPTY_CALL_ARGS,
+
 	ValueTag,
 	valueNil, valueInteger, valuePayload, valueFromTag,
-	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBool, valueThread,
-	valueTag, valueTagIsStorageReference, valueToInteger,
+	valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual,
+	valueTag,
 	type Value,
 } from './value';
-import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import * as Closure from './closure';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, type FunctionPrototype } from './closure';
-import { UPVALUE_NEXT, UPVALUE_CHAIN_LIMIT } from './upvalue';
-import * as Upvalue from './upvalue';
+import { OPERAND_TRAP } from './errors';
 import { ValueSlots } from './value_slots';
-import { GlobalBank } from './global_bank';
-import { BuiltinArgsView, BuiltinResults, BUILTIN_FUNCTIONS } from './builtin_values';
 import {
 	COMPILED_VERSION_MAX_PAGES,
 	DECODED_PAGE_SHIFT,
@@ -127,8 +108,6 @@ import {
 	DECODED_REFRESH_DECODE,
 	DECODED_REFRESH_FUSION,
 	createDecodedInstructionPage,
-	codeFunctionAddress,
-	codeFunctionDomain,
 	codeFunctionWord,
 	decodedDispatchCanFuse,
 	decodedDispatchOp,
@@ -136,10 +115,7 @@ import {
 	admitsFunctionPc,
 	findRomFunctionExtentAtPc,
 	isRomInstructionHead,
-	readPublishedPrototype,
-	readRomEntry,
 	romFunctionVersionLane,
-	RomCallBindings,
 	RomFunctionLane,
 	SCALAR_LOCAL_PC,
 	readRomFunctionDirectory,
@@ -148,13 +124,12 @@ import {
 	DecodedDispatchOp,
 	type Blua32ExecutionImage,
 	type Blua32FunctionRecordLatch,
-	type Blua32RomFunctionDirectory,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FRAME_COMPLETION, FRAME_EXTEND_RESULT_TOP, FrameField, frameBankWord, frameExecutionBank, CALL_RESULT_EXTEND_TOP, selectedCallResultCount, CallFrame, frameCaptureCount, registerWindowBucket } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, CallFrame } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
-import { Thread, ThreadStatus } from './thread';
-import { invokeThreadDiagnostic, ThreadField, THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES } from './thread_record';
+import { Thread } from './thread';
+import { ThreadField, THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES } from './thread_record';
 import {
 	CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD,
 	compiledBlockSupports, compiledBlockEndsBlock, compiledBlockComparison, compiledBlockHasContinuation, compiledBlockAdmits,
@@ -177,8 +152,6 @@ export type CpuRuntimeState = {
 	hardHalted: boolean;
 	rootThreadAddress: number;
 	activeThreadAddress: number;
-	completionThreadAddress: number;
-	completionValues: Value[];
 	lastExecutionDomainId: ExecutionDomainId;
 	lastPc: number;
 	haltedUntilIrqFrameDepth: number;
@@ -186,7 +159,6 @@ export type CpuRuntimeState = {
 	interruptEventPending: boolean;
 	memoryWriteBlocked: boolean;
 	memoryWriteBlockedAddress: number;
-	stringComparison: StringComparisonLatch;
 	pendingMemory: PendingMemoryOperation;
 	statusWord: number;
 	systemVectorWord: number;
@@ -195,13 +167,13 @@ export type CpuRuntimeState = {
 	causeWord: number;
 	epcWord: number;
 	badAddressWord: number;
-	luaFaultReasonWord: number;
+	svcOperandsWord: number;
+	windowRequestWord: number;
 	stringIndexTableWord: number;
 	exceptionDomainWord: number;
 	nmiReturnCauseWord: number;
 	nmiReturnEpcWord: number;
 	nmiReturnBadAddressWord: number;
-	nmiReturnLuaFaultReasonWord: number;
 	nmiReturnExceptionDomainWord: number;
 	nonMaskableInterruptPending: boolean;
 	yieldRequested: boolean;
@@ -221,11 +193,6 @@ export const enum RunResult {
 
 export const enum CpuRunKind { Idle, Direct, Scheduled }
 
-class StringComparisonLatch {
-	left = 0; right = 0; offset = 0; remaining = 0;
-	order = 0; skipLess = false; skipTie = false;
-}
-
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
 export type InstructionObserverBinding = {
 	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>, ReadonlySet<number>];
@@ -237,6 +204,7 @@ export type ExecutionHook = (
 	pc: number,
 ) => boolean;
 
+class RegisterExtentFault { constructor(readonly count: number) {} }
 const RESERVED_INSTRUCTION_SIGNAL = Symbol('Reserved instruction');
 const INSTRUCTION_ADDRESS_ERROR_SIGNAL = Symbol('Instruction address error');
 
@@ -249,8 +217,6 @@ export class CPU implements MappedPageInvalidator {
 	private unpublishedRomMask: ExecutionDomainMask = 0;
 	private readonly threadBanks: readonly Thread[];
 	private readonly irqThread: Thread;
-	private completionThread = 0;
-	private readonly inspectionThreadValues = new ValueSlots(0);
 	public readonly memory: Memory;
 
 	public readonly stringPool: StringPool;
@@ -260,7 +226,6 @@ export class CPU implements MappedPageInvalidator {
 	private memoryWriteBlocked = false;
 	private memoryWriteBlockedAddress = 0;
 	private deviceClock: DeviceScheduler | null = null;
-	private stringComparison = new StringComparisonLatch();
 	private readonly pendingMemory: PendingMemoryOperation = { kind: PendingMemoryKind.None, instructionPc: 0, nextPc: 0, address: 0, accessKind: MemoryAccessKind.Word, registerIndex: 0, wordCount: 0 };
 	private currentInstructionPc = 0;
 	private scalarRegisterTop: number | null = null;
@@ -271,7 +236,6 @@ export class CPU implements MappedPageInvalidator {
 	private nmiReturnCauseWord = 0;
 	private nmiReturnEpcWord = 0;
 	private nmiReturnBadAddressWord = 0;
-	private nmiReturnLuaFaultReasonWord = 0;
 	private nmiReturnExceptionDomainWord = 0;
 	private nonMaskableInterruptPending = false;
 	private systemResetInputHigh = false; // Board latch, serialized by SystemController.
@@ -287,16 +251,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly compiledRunState: CompiledRegionRunState = {
 		remainingCycles: 0, registerTop: 0, effectiveAddress: 0,
 	};
-	private readonly registerBuiltinArgsScratch = new ScratchBuffer<BuiltinArgsView>(
-		() => new BuiltinArgsView(),
-		1,
-	);
-	private registerBuiltinArgsScratchIndex = 0;
-	private readonly builtinResultsScratch = new ScratchBuffer<BuiltinResults>(
-		() => new BuiltinResults(),
-		1,
-	);
-	private builtinResultsScratchIndex = 0;
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
 		new Array<Blua32ExecutionImage | null>(EXECUTION_DOMAIN_COUNT).fill(null);
 	private systemImage!: Blua32ExecutionImage;
@@ -314,14 +268,13 @@ export class CPU implements MappedPageInvalidator {
 	};
 	private readonly functionRecordLatch: Blua32FunctionRecordLatch = {
 		image: null!,
-		romBacked: false,
+
 		functionAddress: 0,
 		codeAddress: 0,
-		numParams: 0,
+
 		maxStack: 0,
-		flags: 0,
-		upvalueTableAddress: 0,
-		recordUpvalueCount: 0,
+
+
 		executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID,
 	};
 	private readonly executionReadView: MemoryByteView = {
@@ -334,12 +287,7 @@ export class CPU implements MappedPageInvalidator {
 		byteOffset: 0,
 		byteLength: 0,
 	};
-	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private stateReplacementListeners: Set<() => void> | null = null;
-	private readonly systemGlobalBank: GlobalBank;
-	private readonly globalBank: GlobalBank;
-	private completionValueSlots = new ValueSlots(8);
-	private completionValueCount = 0;
 
 	constructor(
 		memory: Memory,
@@ -353,8 +301,6 @@ export class CPU implements MappedPageInvalidator {
 		memory.setRamBusEnd(DYNAMIC_RAM_BASE);
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 		this.stringPool = new StringPool(memory);
-		this.systemGlobalBank = new GlobalBank(memory, CPU_FIXED_STACK_BASE + SYSTEM_GLOBAL_BANK_OFFSET);
-		this.globalBank = new GlobalBank(memory, CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET);
 		this.rootThread = new Thread(memory);
 		this.threadBanks = [this.rootThread, new Thread(memory), new Thread(memory)];
 		this.irqThread = new Thread(memory);
@@ -382,9 +328,7 @@ export class CPU implements MappedPageInvalidator {
 		memory.writeRamRecordPair(CPU_INTERRUPTED_CONTEXT_ADDRESS, 0, 0);
 		memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, 0);
 		this.irqThread.bindAddress(0);
-		this.rootThread.status = ThreadStatus.Running;
 		this.activeThread = this.rootThread;
-		this.completionThread = CPU_RESET_BANK_ADDRESS;
 	}
 
 	private bindFixedIrqBank(): void {
@@ -393,50 +337,6 @@ export class CPU implements MappedPageInvalidator {
 		this.irqThread.reserveFrameViews(CPU_FIXED_FRAME_COUNT);
 	}
 
-	private clearCompletionValues(): void {
-		this.completionValueSlots.clear(this.completionValueCount);
-		this.completionValueCount = 0;
-	}
-
-	private latchCompletionValues(
-		source: ValueSlots,
-		sourceBase: number,
-		sourceCount: number,
-	): void {
-		if (sourceCount > this.completionValueSlots.capacity()) {
-			let capacity = this.completionValueSlots.capacity() * 2;
-			while (capacity < sourceCount) {
-				capacity *= 2;
-			}
-			this.completionValueSlots = new ValueSlots(capacity);
-		} else {
-			this.completionValueSlots.clear(this.completionValueCount);
-		}
-		this.completionValueSlots.copyRangeFrom(source, 0, sourceBase, sourceCount);
-		this.completionValueCount = sourceCount;
-	}
-
-	private acquireRegisterBuiltinArgs(): BuiltinArgsView {
-		const args = this.registerBuiltinArgsScratch.get(this.registerBuiltinArgsScratchIndex);
-		this.registerBuiltinArgsScratchIndex += 1;
-		return args;
-	}
-
-	private releaseRegisterBuiltinArgs(args: BuiltinArgsView): void {
-		args.clear();
-		this.registerBuiltinArgsScratchIndex -= 1;
-	}
-
-	private acquireBuiltinResults(): BuiltinResults {
-		const results = this.builtinResultsScratch.get(this.builtinResultsScratchIndex);
-		this.builtinResultsScratchIndex += 1;
-		return results;
-	}
-
-	private releaseBuiltinResults(results: BuiltinResults): void {
-		results.clear();
-		this.builtinResultsScratchIndex -= 1;
-	}
 
 	public reset(): void {
 		if (this.fixedInterruptDefersReset()) throw new Error('System IRQ must retire before reset.');
@@ -451,9 +351,6 @@ export class CPU implements MappedPageInvalidator {
 		this.compiledCodeCache.retireAll();
 		const systemBoot = this.executionAddressSpace.resolveSystemDomain();
 		const systemResetFunctionAddress = systemBoot.startupFunctionAddress;
-		this.clearCompletionValues();
-		this.systemGlobalBank.slots.unbind();
-		this.globalBank.slots.unbind();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
 		this.haltedUntilIrqFrameDepth = -1;
 		this.haltedUntilIrqThread = 0;
@@ -461,20 +358,19 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
 		this.pendingMemory.kind = PendingMemoryKind.None;
-		this.stringComparison = new StringComparisonLatch();
 		this.hardHalted = false;
 		this.programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
 		this.cop0Words[COP0_CAUSE] = 0;
 		this.cop0Words[COP0_EPC] = 0;
 		this.cop0Words[COP0_BAD_ADDRESS] = 0;
-		this.cop0Words[COP0_LUA_FAULT_REASON] = 0;
+		this.cop0Words[COP0_SVC_OPERANDS] = 0;
+		this.cop0Words[COP0_WINDOW_REQUEST] = 0;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = 0;
 		this.exceptionDomainWord = 0;
 		this.nmiReturnCauseWord = 0;
 		this.nmiReturnEpcWord = 0;
 		this.nmiReturnBadAddressWord = 0;
-		this.nmiReturnLuaFaultReasonWord = 0;
 		this.nmiReturnExceptionDomainWord = 0;
 		this.nonMaskableInterruptPending = false;
 		this.yieldRequested = false;
@@ -501,8 +397,6 @@ export class CPU implements MappedPageInvalidator {
 		constTags: Uint8Array, constWords: Uint32Array,
 		stringBinding: number,
 		constantStringSlots: Uint32Array,
-		romFunctions: Blua32RomFunctionDirectory,
-		systemFunctions: Blua32RomFunctionDirectory | undefined,
 	): void {
 		let stringIndex = 0;
 		for (let index = 0; index < constTags.length; index += 1) {
@@ -530,23 +424,8 @@ export class CPU implements MappedPageInvalidator {
 				case Blua32ConstantTag.CodeFunction: {
 					const address = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET);
 					const domain = address < CART_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : executionDomainId;
-					const directory = domain === executionDomainId ? romFunctions : systemFunctions!;
-					const lane = romFunctionVersionLane(directory, address);
-					const flags = BLUA32_FUNCTION_CODE | BLUA32_FUNCTION_STATIC;
-					if (address === 0 || directory.mappedCode || lane < 0
-						|| (directory.versions[lane + RomFunctionLane.Flags] & flags) !== flags
-						|| directory.versions[lane + RomFunctionLane.UpvalueCount] !== 0)
-						throw new Error('BLua32 code constant must name an immutable ROM function.');
 					constTags[index] = ValueTag.CodeFunction;
 					constWords[index] = codeFunctionWord(address, domain);
-					break;
-				}
-				case Blua32ConstantTag.Builtin: {
-					const id = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-					if (executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID || id >= BUILTIN_FUNCTION_COUNT)
-						throw new Error('BLua32 builtin constant is invalid for this image.');
-					constTags[index] = ValueTag.BuiltinFunction;
-					constWords[index] = id;
 					break;
 				}
 				case Blua32ConstantTag.String: {
@@ -579,8 +458,6 @@ export class CPU implements MappedPageInvalidator {
 			throw new Error('BLua32 image magic is invalid.');
 		}
 		const constantCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
-		const globalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET);
-		const systemGlobalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
 		if (constantCount > CART_ROM_SIZE / BLUA32_CONSTANT_RECORD_SIZE) {
 			throw new Error('BLua32 constant table exceeds the ROM address window.');
 		}
@@ -603,12 +480,12 @@ export class CPU implements MappedPageInvalidator {
 				stringCount += +(tag === Blua32ConstantTag.String);
 			}
 		}
-		if (Math.max(globalNameCount, systemGlobalNameCount, stringCount) > MAIN_RAM_SIZE / 4)
+		if (stringCount > MAIN_RAM_SIZE / 4)
 			throw new Error('BLua32 image bank extents exceed main RAM.');
 		const romFunctions = readRomFunctionDirectory(this.memory, executionBoot.executionDomainId, this.executionReadView);
 		return {
 			constantBytes, constantOffset, constantCount, stringCount, reused,
-			globalNameCount, systemGlobalNameCount, romFunctions,
+			romFunctions,
 		};
 	}
 
@@ -616,10 +493,9 @@ export class CPU implements MappedPageInvalidator {
 		executionBoot: Blua32ExecutionBoot,
 		header: ReturnType<CPU['readExecutionImageHeader']>,
 		stringBinding: number,
-		systemFunctions = this.executionImagesByDomain[0]?.romFunctions,
 	): Blua32ExecutionImage {
 		const executionDomainId = executionBoot.executionDomainId;
-		const { constantBytes, constantOffset, constantCount, stringCount, reused, globalNameCount, systemGlobalNameCount } = header;
+		const { constantBytes, constantOffset, constantCount, stringCount, reused } = header;
 		let constWords: Uint32Array, constTags: Uint8Array, constantStringSlots: Uint32Array;
 		if (reused === null) {
 			const buffer = new ArrayBuffer(constantCount * 5);
@@ -627,7 +503,7 @@ export class CPU implements MappedPageInvalidator {
 			constTags = new Uint8Array(buffer, constantCount * 4, constantCount);
 			constantStringSlots = new Uint32Array(stringCount);
 			this.decodeConstantPool(executionDomainId, constantBytes, constantOffset, constTags, constWords,
-				stringBinding, constantStringSlots, header.romFunctions, systemFunctions);
+				stringBinding, constantStringSlots);
 		} else {
 			// Only the String bindings belong to the restored guest state.
 			// Literal words and tags still belong to the mounted ROM.
@@ -646,9 +522,7 @@ export class CPU implements MappedPageInvalidator {
 			constantRecordBytes: constantBytes,
 			constantRecordOffset: constantOffset,
 			constantStringSlots,
-			globalNameCount, systemNameCount: systemGlobalNameCount,
 			romFunctions: header.romFunctions,
-			romCallBindings: new RomCallBindings(),
 			decodedPages: new Map(),
 			compiledCodeLookup: null,
 		};
@@ -666,7 +540,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const header = this.readExecutionImageHeader(executionBoot);
 		const strings = readInstalledImageStrings(this.memory, executionDomainId,
-			header.globalNameCount, header.systemGlobalNameCount, header.stringCount);
+			header.stringCount);
 		if (strings === null) return null;
 		const image = this.materializeExecutionImage(executionBoot, header, strings);
 		this.executionImagesByDomain[imageIndex] = image;
@@ -701,27 +575,15 @@ export class CPU implements MappedPageInvalidator {
 		this.latchActiveExecutionImage(domain, image);
 	}
 
-	/** Cold inspector/hot-resume snapshot. Execution uses the caller-owned latch. */
-	public captureClosureBinding(address: number, record: FunctionPrototype = { functionAddress: 0, codeAddress: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID }): FunctionPrototype {
-		this.readClosureBinding(address, this.memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS), record);
-		return record;
-	}
-	private readClosureBinding(address: number, flags: number, target: FunctionPrototype): void {
-		const image = this.executionImageForDomain(Closure.executionDomain(flags))!;
-		Closure.readBinding(this.memory, address, flags, image.romFunctions, this.executionReadView, target);
-	}
-
 	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[]): void {
 		if (executionBoots.length === 0) return;
 		if (this.fixedInterruptActive()) throw new Error('Fixed execution must retire before replacing code execution.');
-		const systemBoot = executionBoots.find(boot => boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID);
-		const systemHeader = systemBoot === undefined ? undefined : this.readExecutionImageHeader(systemBoot);
 		const images = executionBoots.map(boot => {
-			const header = boot === systemBoot ? systemHeader! : this.readExecutionImageHeader(boot);
+			const header = this.readExecutionImageHeader(boot);
 			const strings = readInstalledImageStrings(this.memory, boot.executionDomainId,
-				header.globalNameCount, header.systemGlobalNameCount, header.stringCount);
+				header.stringCount);
 			if (strings === null) throw new Error('Replacement image requires an installed operand binding.');
-			return this.materializeExecutionImage(boot, header, strings, systemHeader?.romFunctions);
+			return this.materializeExecutionImage(boot, header, strings);
 		});
 		// The new images are only host views. The existing operands and the
 		// firmware's binding descriptor do not change when code is republished.
@@ -818,11 +680,6 @@ export class CPU implements MappedPageInvalidator {
 		this.bindPhysicalFrames(bank);
 		return bank;
 	}
-	public readThreadStatus(address: number): ThreadStatus { return this.memory.readRamRecordWord(address + ThreadField.Status); }
-	public readThreadResumer(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.Resumer); }
-	public readThreadError(address: number): Value {
-		return valueFromTag(this.memory.readRamRecordByte(address + ThreadField.ErrorKind), this.memory.readRamRecordWord(address + ThreadField.ErrorWord));
-	}
 	public readThreadFrameDepth(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
 	public readThreadFrameAddress(address: number, index: number): number {
 		return (this.memory.readRamRecordWord(address + ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK) + index * FRAME_CONTROL_BYTES;
@@ -877,8 +734,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			// A constant table can be in a different physical ROM from its header.
 			if (romReplaced) image.constantRecordBytes = null;
-			if (address < SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE || (address >= CART_ROM_BASE && address < CART_ROM_END))
-				image.romCallBindings.invalidate();
 			this.rebindDecodedRange(image.decodedPages, invalidationStart, endKey);
 		}
 	}
@@ -1006,7 +861,7 @@ export class CPU implements MappedPageInvalidator {
 						break;
 				}
 				if (op === OpCode.LOADK && (bx >= image.constWords.length || image.constTags[bx] === ValueTag.UnboundStringLiteral)) {
-					page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
+					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				}
 			} else {
 				page.a[pageOffset] = (wideA << BASE_OPERAND_A_BITS) | ((ext >>> 6) << MAX_OPERAND_BITS) | aLow;
@@ -1017,8 +872,9 @@ export class CPU implements MappedPageInvalidator {
 					? signExtend(rawB, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawB;
 				page.c[pageOffset] = (rkOperands & RK_OPERAND_C) !== 0
 					? signExtend(rawC, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawC;
-				if (op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF
-					|| op === OpCode.LEN || op === OpCode.ITERN || op === OpCode.SETI || op === OpCode.SETT || op === OpCode.SETFIELD || (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
+				if (isReservedOpcode(op)
+					|| (op === OpCode.MOV && (rawC === 1 || rawC > ValueMoveKind.SetTopImmediate))
+					|| (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC > MemoryAccessKind.Value && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
@@ -1026,7 +882,7 @@ export class CPU implements MappedPageInvalidator {
 					if (-page.b[pageOffset] > constantCount || -page.c[pageOffset] > constantCount
 						|| (page.b[pageOffset] < 0 && image.constTags[-1 - page.b[pageOffset]] === ValueTag.UnboundStringLiteral)
 						|| (page.c[pageOffset] < 0 && image.constTags[-1 - page.c[pageOffset]] === ValueTag.UnboundStringLiteral)) {
-						page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
+						page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 					}
 				}
 				if (op === OpCode.MOV && rawC === ValueMoveKind.AddBase)
@@ -1034,18 +890,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			page.requiredSlots[pageOffset] = page.ops[pageOffset] === op
 				? fixedRegisterExtent(op, page.a[pageOffset], page.b[pageOffset], page.c[pageOffset]) : 0;
-		}
-		if (op >= OpCode.GETSYS && op <= OpCode.SETGL) {
-			const system = op <= OpCode.SETSYS;
-			const index = instructionBx(bodyWord, wideB);
-			if (this.resetBankSelected() || index >= (system ? image.systemNameCount : image.globalNameCount)) {
-				page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
-			} else {
-				const binding = executionImageBindingOffset(image.executionDomainId);
-				const base = this.memory.readRamRecordWord(binding
-					+ (system ? EXECUTION_IMAGE_BINDING_SYSTEM_OFFSET : EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET));
-				page.bx[pageOffset] = this.memory.readRamRecordWord(base + 4 * index);
-			}
 		}
 		page.dispatchOps[pageOffset] = page.ops[pageOffset];
 		page.dispatchCycles[pageOffset] = decodedInstructionBaseCycles(page, pageOffset);
@@ -1064,7 +908,7 @@ export class CPU implements MappedPageInvalidator {
 			return true;
 		}
 		if (instructionCacheable && this.executionBackend === CpuExecutionBackend.JavaScript
-			&& compiledBlockSupports(page.ops[pageOffset], page.a[pageOffset], page.c[pageOffset])) {
+			&& compiledBlockSupports(page.ops[pageOffset], page.c[pageOffset])) {
 			if (page.compiledBlocks === null) page.compiledBlocks = new CompiledBlockPage();
 			page.compiledBlocks.visits[pageOffset] = 0;
 			page.dispatchOps[pageOffset] = DecodedDispatchOp.CompiledWarm;
@@ -1128,47 +972,34 @@ export class CPU implements MappedPageInvalidator {
 		latch.image = image;
 		latch.functionAddress = address;
 		latch.executionDomainId = image.executionDomainId;
-		latch.romBacked = false;
+
 		const directory = image.romFunctions;
 		if (!directory.mappedCode) {
 			if ((this.unpublishedRomMask & executionDomainBit(image.executionDomainId)) !== 0) return false;
 			const lane = romFunctionVersionLane(directory, address);
 			if (lane >= 0) {
-				latch.romBacked = true;
-				readPublishedPrototype(directory.versions, lane, latch);
+
+				latch.codeAddress = directory.versions[lane + RomFunctionLane.FirstPc];
+				latch.maxStack = directory.versions[lane + RomFunctionLane.MaxStack];
+
 				return true;
 			}
 			if (((address - SYSTEM_ROM_BASE) >>> 0) < SYSTEM_ROM_SIZE || ((address - CART_ROM_BASE) >>> 0) < CART_ROM_SIZE) return false;
 		}
 		const view = this.executionReadView;
 		if (this.memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) {
-			latch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
+
 			const bytes = view.bytes;
 			const recordByteOffset = view.byteOffset;
 			latch.codeAddress = readLE32(
 				bytes,
 				recordByteOffset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 			);
-			latch.numParams = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-			);
 			latch.maxStack = readLE32(
 				bytes,
 				recordByteOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET,
 			);
-			latch.flags = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_FLAGS_OFFSET,
-			);
-			latch.upvalueTableAddress = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-			);
-			latch.recordUpvalueCount = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-			);
+
 			return admitsFunctionPc(image.romFunctions, address, latch.codeAddress);
 		}
 		const faultSequence = this.memory.readBusFaultSequence();
@@ -1176,26 +1007,11 @@ export class CPU implements MappedPageInvalidator {
 			(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) >>> 0,
 			busSignals,
 		);
-		latch.numParams = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_NUM_PARAMS_OFFSET) >>> 0,
-			busSignals,
-		);
 		latch.maxStack = this.memory.readMappedBusU32LE(
 			(address + BLUA32_FUNCTION_MAX_STACK_OFFSET) >>> 0,
 			busSignals,
 		);
-		latch.flags = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_FLAGS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.upvalueTableAddress = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.recordUpvalueCount = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) >>> 0,
-			busSignals,
-		);
+
 		return this.memory.readBusFaultSequence() === faultSequence && admitsFunctionPc(image.romFunctions, address, latch.codeAddress);
 	}
 
@@ -1259,8 +1075,8 @@ export class CPU implements MappedPageInvalidator {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			return;
 		}
-		if (source >= frame.registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const value = wordOperand(frame.registers.get(source));
+		if (source >= frame.registers.capacity()) { this.faultRegisterExtent(frame, source + 1); return; }
+		const value = frame.registers.getPayload(source);
 		switch (field) {
 			case COP0_STATUS: {
 				const previous = this.cop0Words[COP0_STATUS];
@@ -1279,7 +1095,8 @@ export class CPU implements MappedPageInvalidator {
 			case COP0_EXCEPTION_TARGET: this.transferExceptionVector(frame, value); return;
 			case COP0_PREVIOUS_ACTIVE:
 			case COP0_BAD_ADDRESS:
-			case COP0_LUA_FAULT_REASON:
+			case COP0_WINDOW_REQUEST:
+			case COP0_SVC_OPERANDS:
 			case COP0_EVENT_CYCLES:
 			case COP0_CAUSE: return;
 			default: this.hardHalt(); return;
@@ -1341,8 +1158,6 @@ export class CPU implements MappedPageInvalidator {
 			this.hardHalt();
 			return;
 		}
-		this.globalBank.bind();
-		this.systemGlobalBank.bind();
 		const image = this.systemImage;
 		const binding = executionImageBindingOffset(SYSTEM_EXECUTION_DOMAIN_ID);
 		const strings = memory.readRamRecordWord(binding + EXECUTION_IMAGE_BINDING_STRINGS_OFFSET), slots = image.constantStringSlots;
@@ -1361,7 +1176,6 @@ export class CPU implements MappedPageInvalidator {
 		this.bindFixedIrqBank();
 		this.rootThread.bindAddress(address);
 		this.bindPhysicalFrames(this.rootThread);
-		this.completionThread = address;
 		this.cop0Words[COP0_CONTEXT] = 0;
 		this.cop0Words[COP0_PREVIOUS_ACTIVE] = 0;
 		this.requestYield();
@@ -1376,7 +1190,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const directory = this.systemImage.romFunctions;
 		const lane = directory.mappedCode ? -1 : romFunctionVersionLane(directory, address);
-		if (lane < 0 || directory.versions[lane + RomFunctionLane.UpvalueCount] !== 0
+		if (lane < 0
 			|| directory.versions[lane + RomFunctionLane.FirstPc] >= directory.versions[lane + RomFunctionLane.EndPc]) {
 			this.enterSynchronousAddressException(frame, (address & 3) !== 0
 				? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, address);
@@ -1391,14 +1205,13 @@ export class CPU implements MappedPageInvalidator {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			return;
 		}
-		if (!frame.isExceptionFrame || frame.openUpvalueHead !== 0) {
+		if (!frame.isExceptionFrame) {
 			this.hardHalt();
 			return;
 		}
 		const address = target & CPU_EXCEPTION_TARGET_ADDRESS_MASK;
 		const signals = mappedBusSignalsForCartridgeSlot(target >>> CPU_EXCEPTION_TARGET_SOCKET_SHIFT);
-		if (!this.readFunctionRecordOnBus(this.systemImage, address, signals)
-			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) === 0) {
+		if (!this.readFunctionRecordOnBus(this.systemImage, address, signals)) {
 			this.hardHalt();
 			return;
 		}
@@ -1411,14 +1224,12 @@ export class CPU implements MappedPageInvalidator {
 		const nmi = frame.isNonMaskableExceptionFrame;
 		this.activeThread.leaveFrame();
 		if (resumesContext) this.resumeInterruptedContext();
-		this.enterLatchedExceptionFrame(nmi, this.cop0Words[COP0_EPC]);
+		this.enterDirectFrame(this.cop0Words[COP0_EPC], nmi);
 	}
 
 	private resumeInterruptedContext(): void {
 		const context = this.memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS);
 		this.memory.writeRamRecordPair(CPU_INTERRUPTED_CONTEXT_ADDRESS, 0, 0);
-		this.globalBank.bind();
-		this.systemGlobalBank.bind();
 		const thread = this.bindThread(context);
 		if (thread.currentFrameViewMatches()) thread.bindStack(true);
 		else this.bindPhysicalFrames(thread);
@@ -1430,8 +1241,7 @@ export class CPU implements MappedPageInvalidator {
 		// Publish a receiving bank before a normal execution transfer.
 		const fixed = this.fixedInterruptActive();
 		if (!fixed && this.resetBankSelected()) { this.hardHalt(); return; }
-		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress, MAPPED_BUS_MASTER_CPU)
-			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) === 0) {
+		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress, MAPPED_BUS_MASTER_CPU)) {
 			this.hardHalt();
 			return;
 		}
@@ -1441,14 +1251,9 @@ export class CPU implements MappedPageInvalidator {
 			this.resumeInterruptedContext();
 		}
 		this.activeThread.discardFrames();
-		this.completionThread = this.activeThread.address;
 		this.latchActiveExecutionImage(image.executionDomainId, image);
 		this.programExecutionDomainId = image.executionDomainId;
 		const cartridgeEntry = image.executionDomainId >= 0;
-		if (cartridgeEntry && !fixed) {
-			this.systemGlobalBank.bind();
-			this.globalBank.bind();
-		}
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
 		this.haltedUntilIrqFrameDepth = -1;
 		this.haltedUntilIrqThread = 0;
@@ -1456,88 +1261,22 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
 		this.pendingMemory.kind = PendingMemoryKind.None;
-		this.stringComparison = new StringComparisonLatch();
 		this.hardHalted = false;
 		this.yieldRequested = false;
 		this.enterDirectFrame();
 	}
 
-	public beginCompletionCall(closure: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
-		this.beginCompletionActivation(closure, args);
+	private faultRegisterExtent(frame: CallFrame, count: number): void {
+		frame.pc = this.currentInstructionPc;
+		this.cop0Words[COP0_BAD_ADDRESS] = frame.registerStackBase + count;
+		this.cop0Words[COP0_WINDOW_REQUEST] = 0x80000000;
+		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, this.currentInstructionPc);
 	}
 
-	public beginCompletionCallInExecutionDomain(executionDomainId: ExecutionDomainId, functionAddress: number,
-		args: readonly Value[] = EMPTY_CALL_ARGS): void {
-		this.beginCompletionActivation(functionAddress, args, executionDomainId);
-	}
-
-	/** Request physical window extents at a settled, non-exception activation. */
-	public requestRegisterWindow(valueEnd: number, frameEnd: number, deadline: number): void {
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW,
-			this.activeThread.currentFrame!.pc, valueInteger(valueEnd), valueInteger(frameEnd), valueNil(), valueInteger(deadline));
-	}
-
-	private beginCompletionActivation(target: number, args: ReadonlyArray<Value>, namedDomain?: ExecutionDomainId): void {
-		if (this.fixedInterruptActive()) throw new Error('Fixed execution must retire before replacing code execution.');
-		if (this.stringComparison.remaining !== 0) throw new Error('Pending CPU work must retire before replacing code execution.');
-		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
-
-		const record = this.functionRecordLatch;
-		let closure = 0, image: Blua32ExecutionImage;
-		if (namedDomain === undefined) {
-			closure = target;
-			const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-			const resident = this.executionImagesByDomain[Closure.executionDomain(flags) + 1];
-			if (resident === null) throw new Error('External call requires a resident execution bank.');
-			image = resident;
-			Closure.readBinding(this.memory, closure, flags, image.romFunctions, this.executionReadView, record);
-		} else {
-			const resident = this.executionImagesByDomain[namedDomain + 1];
-			if (resident === null) throw new Error('External call requires a resident execution bank.');
-			image = resident;
-			const directory = image.romFunctions;
-			const lane = romFunctionVersionLane(directory, target);
-			if (lane < 0) throw new Error('External call requires a static capture-free Function.');
-			readPublishedPrototype(directory.versions, lane, record);
-			if ((record.flags & BLUA32_FUNCTION_STATIC) === 0 || record.recordUpvalueCount !== 0)
-				throw new Error('External call requires a static capture-free Function.');
-			record.functionAddress = target;
-		}
-
-		// A host injection borrows only already-backed storage above all live
-		// frames, including a wider ancestor of the current ordinary CALL.
-		const count = args.length;
-		if (count > MAX_THREAD_VALUE_SLOTS) throw new Error('External call exceeds the admitted register window.');
-		const thread = this.activeThread;
-		let argumentBase = thread.stackTop;
-		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
-			argumentBase = Math.max(argumentBase, frame.stackBase + frame.stackCapacity);
-		const { functionAddress, codeAddress, numParams, maxStack, flags } = record;
-		const vararg = (flags & BLUA32_FUNCTION_VARARG) !== 0;
-		const stackBase = vararg ? argumentBase + count : argumentBase;
-		const capacity = Math.max(1, numParams, maxStack), end = stackBase + capacity;
-		if (end > MAX_THREAD_VALUE_SLOTS || !thread.frameSpaceFits(end))
-			throw new Error('External call exceeds the admitted register window.');
-
-		const frame = thread.acquireFrame();
-		frame.executionImage = image;
-		frame.decodedPage = null;
-		const varargBase = argumentBase + numParams;
-		frame.initializeControl(functionAddress, codeAddress, codeAddress, true, image.executionDomainId,
-			varargBase, count, 0, 0, numParams, closure, stackBase, capacity);
-		const copied = Math.min(numParams, count);
-		for (let i = 0; i < copied; ++i) frame.registers.set(i, args[i]);
-		frame.registers.clear(numParams - copied, copied);
-		if (vararg) for (let i = numParams; i < count; ++i) thread.stackRegisters.set(argumentBase + i, args[i]);
-
-		// A borrowed argument view has been consumed before clearing results.
-		this.abortStalledMemoryWrite();
-		this.clearCompletionValues();
-		this.completionThread = thread.address;
-		this.yieldRequested = false;
-		thread.stackTop = end;
-		thread.enterFrame(frame);
-		this.latchActiveExecutionImage(image.executionDomainId, image);
+	public requestRegisterWindow(valueEnd: number, frameEnd: number): void {
+		this.cop0Words[COP0_BAD_ADDRESS] = valueEnd;
+		this.cop0Words[COP0_WINDOW_REQUEST] = frameEnd;
+		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, this.activeThread.currentFrame!.pc);
 	}
 
 	public requestYield(): void {
@@ -1661,14 +1400,13 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public enterPendingInterrupt(): boolean {
-		if (this.fixedInterruptActive() || this.pendingMemory.kind !== PendingMemoryKind.None || this.stringComparison.remaining !== 0) return false;
+		if (this.fixedInterruptActive() || this.pendingMemory.kind !== PendingMemoryKind.None) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
 			const hadHaltLatch = this.haltedUntilIrqFrameDepth >= 0;
 			const returnCauseWord = this.cop0Words[COP0_CAUSE];
 			const returnEpcWord = this.cop0Words[COP0_EPC];
 			const returnBadAddressWord = this.cop0Words[COP0_BAD_ADDRESS];
-			const returnLuaFaultReasonWord = this.cop0Words[COP0_LUA_FAULT_REASON];
 			const returnExceptionDomainWord = this.exceptionDomainWord;
 			this.clearHaltAfterAcceptedInterrupt();
 			this.enterException(
@@ -1680,7 +1418,6 @@ export class CPU implements MappedPageInvalidator {
 			this.nmiReturnCauseWord = returnCauseWord;
 			this.nmiReturnEpcWord = returnEpcWord;
 			this.nmiReturnBadAddressWord = returnBadAddressWord;
-			this.nmiReturnLuaFaultReasonWord = returnLuaFaultReasonWord;
 			this.nmiReturnExceptionDomainWord = returnExceptionDomainWord;
 			if (!hadHaltLatch) this.interruptEventPending = true;
 			return true;
@@ -1702,11 +1439,11 @@ export class CPU implements MappedPageInvalidator {
 				this.hardHalt();
 				return true;
 			}
-			if (canDetach && (irqVector !== 0 || (!user && (this.functionRecordLatch.flags & BLUA32_FUNCTION_CODE) !== 0))) {
+			if (canDetach && (irqVector !== 0 || !user)) {
 				this.memory.writeRamRecordPair(CPU_INTERRUPTED_CONTEXT_ADDRESS, this.activeThread.address, accepted);
 				this.activeThread = this.irqThread;
 			}
-			this.enterLatchedExceptionFrame(false, epc);
+			this.enterDirectFrame(epc);
 			return true;
 		}
 		return false;
@@ -1729,40 +1466,10 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeSupervisorCall(frame: CallFrame, source: number, window: number): void {
-		const vector = this.cop0Words[COP0_SYSTEM_VECTOR], token = frame.registers.get(source);
-		if (window === 0) {
-			this.enterException(this.systemImage, vector, CPU_CAUSE_CODE_SYSCALL, frame.pc, token);
-		} else {
-			this.enterException(this.systemImage, vector, CPU_CAUSE_CODE_SYSCALL, frame.pc, token,
-				valueInteger(frame.registerBase + source), valueInteger(window - 1));
-		}
-	}
-
-	private enterRegisterWindowException(
-		issuer: CallFrame, valueEnd: number, frameEnd: number, op: OpCode, operand: number,
-		resumePc = this.currentInstructionPc,
-	): void {
-		const deadline = this.remainingDeviceCycles();
-		issuer.pc = resumePc;
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW,
-			this.currentInstructionPc, valueInteger(valueEnd), valueInteger(frameEnd), valueInteger(op | (operand << 8)), valueInteger(deadline));
-	}
-
-	private enterLuaFaultException(error: Value): void {
-		this.cop0Words[COP0_LUA_FAULT_REASON] = LUA_FAULT_REASON_EXPLICIT_ERROR;
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_TRAP,
-			this.currentInstructionPc, error);
-	}
-
-	private retireNumericLuaFault(reason: number): void {
-		this.cop0Words[COP0_LUA_FAULT_REASON] = reason;
-		// A managed handler needs the progress already published by the
-		// issuing instruction; the cold numeric vector uses a precise retry.
-		if (this.resetBankSelected()) {
-			this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP);
-			return;
-		}
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_TRAP, this.currentInstructionPc);
+		const extent = source + Math.max(1, window);
+		if (extent > frame.registers.capacity()) { this.faultRegisterExtent(frame, extent); return; }
+		this.cop0Words[COP0_SVC_OPERANDS] = source | (window << 16);
+		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_SYSCALL, frame.pc);
 	}
 
 	private returnFromException(frame: CallFrame): void {
@@ -1773,26 +1480,6 @@ export class CPU implements MappedPageInvalidator {
 		if (!frame.isExceptionFrame) {
 			this.hardHalt();
 			return;
-		}
-		const fixed = this.fixedInterruptActive();
-		const aliases = frame.openUpvalueHead;
-		if (aliases !== 0) {
-			if (!fixed && !this.resetBankSelected()) {
-				const deadline = this.remainingDeviceCycles();
-				frame.pc = this.currentInstructionPc;
-				// Retire the interrupted window before popping the original
-				// exception. Entry must not push Status or overwrite its latches.
-				this.detachExceptionContext(CPU_INTERRUPT_STATE_WINDOW);
-				this.placeExceptionVector(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], false,
-					this.currentInstructionPc, valueInteger(0), valueInteger(0), valueInteger(OpCode.RFE), valueInteger(deadline));
-				return;
-			}
-			this.charge(this.closeFixedWindow(frame, aliases));
-		}
-		if (fixed && frame.previous === null && this.memory.readRamRecordWord(CPU_INTERRUPT_STATE_ADDRESS) === CPU_INTERRUPT_STATE_WINDOW) {
-			frame.thread.leaveFrame();
-			this.resumeInterruptedContext();
-			frame = this.activeThread.currentFrame!;
 		}
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
@@ -1810,7 +1497,6 @@ export class CPU implements MappedPageInvalidator {
 			this.cop0Words[COP0_CAUSE] = this.nmiReturnCauseWord;
 			this.cop0Words[COP0_EPC] = this.nmiReturnEpcWord;
 			this.cop0Words[COP0_BAD_ADDRESS] = this.nmiReturnBadAddressWord;
-			this.cop0Words[COP0_LUA_FAULT_REASON] = this.nmiReturnLuaFaultReasonWord;
 			this.exceptionDomainWord = this.nmiReturnExceptionDomainWord;
 		}
 	}
@@ -1820,14 +1506,6 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: number,
 		causeWord: number,
 		epcWord: number,
-		argument?: Value,
-		secondArgument?: Value,
-		thirdArgument?: Value,
-		fourthArgument?: Value,
-		supplied?: number,
-		tail?: ValueSlots,
-		tailSource = 0,
-		tailDestination = 0,
 	): CallFrame | null {
 		this.latchExceptionEntry(causeWord, epcWord);
 		if (this.fixedInterruptActive()) {
@@ -1836,8 +1514,7 @@ export class CPU implements MappedPageInvalidator {
 			return null;
 		}
 		if (vectorImage === this.systemImage && !this.resetBankSelected()) this.detachExceptionContext(0);
-		return this.placeExceptionVector(vectorImage, functionAddress, causeWord === CPU_CAUSE_NMI, epcWord,
-			argument, secondArgument, thirdArgument, fourthArgument, supplied, tail, tailSource, tailDestination);
+		return this.placeExceptionVector(vectorImage, functionAddress, causeWord === CPU_CAUSE_NMI, epcWord);
 	}
 
 	private detachExceptionContext(state: number): void {
@@ -1855,71 +1532,36 @@ export class CPU implements MappedPageInvalidator {
 		this.yieldRequested = false;
 	}
 
-	private placeExceptionVector(vectorImage: Blua32ExecutionImage, functionAddress: number, nmi: boolean, epcWord: number,
-		argument?: Value, secondArgument?: Value, thirdArgument?: Value, fourthArgument?: Value, supplied?: number,
-		tail?: ValueSlots, tailSource = 0, tailDestination = 0): CallFrame | null {
+	private placeExceptionVector(vectorImage: Blua32ExecutionImage, functionAddress: number, nmi: boolean, epcWord: number): CallFrame | null {
 		if (!this.readFunctionRecordOnBus(vectorImage, functionAddress, CPU.executionBusSignalsForDomain(vectorImage.executionDomainId))) {
 			this.hardHalt();
 			return null;
 		}
-		return this.enterLatchedExceptionFrame(nmi, epcWord, argument, secondArgument, thirdArgument, fourthArgument,
-			supplied, tail, tailSource, tailDestination);
+		return this.enterDirectFrame(epcWord, nmi);
 	}
 
-	private enterLatchedExceptionFrame(nmi: boolean, epcWord: number,
-		argument?: Value, secondArgument?: Value, thirdArgument?: Value, fourthArgument?: Value, supplied?: number,
-		tail?: ValueSlots, tailSource = 0, tailDestination = 0): CallFrame | null {
-		try {
-			return this.enterDirectFrame(epcWord, nmi, argument, secondArgument, thirdArgument, fourthArgument,
-				supplied, tail, tailSource, tailDestination);
-		} catch (error) {
-			if (error !== LUA_OUT_OF_MEMORY_SIGNAL) throw error;
-			this.hardHalt();
-			return null;
-		}
-	}
 
 	// Direct machine entry binds the sampled Function and no capture environment.
-	private enterDirectFrame(epcWord?: number, nmi = false,
-		argument?: Value, secondArgument?: Value, thirdArgument?: Value, fourthArgument?: Value, supplied?: number,
-		tail?: ValueSlots, tailSource = 0, tailDestination = 0): CallFrame | null {
+	private enterDirectFrame(epcWord?: number, nmi = false): CallFrame | null {
 		const entry = this.functionRecordLatch;
-		const { functionAddress, codeAddress, numParams, maxStack, executionDomainId } = entry;
+		const { functionAddress, codeAddress, maxStack, executionDomainId } = entry;
 		const thread = this.activeThread, base = thread.stackTop;
-		const argumentCount = supplied ?? (fourthArgument !== undefined ? 4 : thirdArgument !== undefined ? 3
-			: secondArgument !== undefined ? 2 : argument !== undefined ? 1 : 0);
-		const capacity = Math.max(1, numParams, maxStack, argumentCount);
+		const capacity = Math.max(1, maxStack);
 		const end = base + capacity;
 		const exception = epcWord !== undefined, boardBank = thread.address === CPU_RESET_BANK_ADDRESS;
-		if (!exception && !boardBank && !thread.frameSpaceFits(end)) {
+		const controls = exception ? 1 : 2;
+		if (end > MAX_THREAD_VALUE_SLOTS || (boardBank
+			? end > CPU_FIXED_VALUE_COUNT || thread.frameDepth + controls > CPU_FIXED_FRAME_COUNT
+			: !thread.frameSpaceFits(end, controls))) {
 			this.hardHalt();
 			return null;
 		}
-		if (end > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		const image = entry.image!;
-		if (boardBank) {
-			const frames = exception ? thread.frameDepth + 1 : thread.frameDepth + 2;
-			if (end > CPU_FIXED_VALUE_COUNT || frames > CPU_FIXED_FRAME_COUNT) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		} else if (exception && !thread.frameSpaceFits(end, 1)) {
-			throw LUA_OUT_OF_MEMORY_SIGNAL;
-		}
 		const frame = thread.acquireFrame();
 		frame.executionImage = image;
 		frame.decodedPage = null;
-		frame.initializeControl(functionAddress, codeAddress, epcWord ?? codeAddress, false, executionDomainId,
-			base + numParams, argumentCount, 0, 0, Math.max(numParams, argumentCount), 0, base, capacity);
-		const initialized = exception ? Math.max(1, numParams) : numParams;
-		if (tail === undefined) frame.registers.clear(initialized);
-		else {
-			// The exception bank can overlap the source. Move the actual Value
-			// window before writing its prefix; only absent formals are nilled.
-			frame.registers.copyRangeFrom(tail, tailDestination, tailSource, argumentCount - tailDestination,
-				Math.max(0, initialized - argumentCount));
-		}
-		if (argument !== undefined) frame.registers.set(0, argument);
-		if (secondArgument !== undefined) frame.registers.set(1, secondArgument);
-		if (thirdArgument !== undefined) frame.registers.set(2, thirdArgument);
-		if (fourthArgument !== undefined) frame.registers.set(3, fourthArgument);
+		frame.initializeControl(functionAddress, codeAddress, epcWord ?? codeAddress, executionDomainId,
+			0, base, capacity);
 		if (epcWord !== undefined) frame.enterException(nmi);
 		thread.stackTop = end;
 		thread.enterFrame(frame);
@@ -1971,7 +1613,6 @@ export class CPU implements MappedPageInvalidator {
 					if (this.instructionBudgetRemaining > 0 && !this.memoryWriteBlocked && !this.hardHalted
 						&& !this.yieldRequested && !this.isHaltedUntilIrq()) {
 						this.resumePendingMemoryOperation();
-						if (this.stringComparison.remaining !== 0) this.advanceStringComparison(thread.currentFrame!);
 					}
 					while (scalarFrame !== null || thread.frameDepth > targetDepth) {
 						if (this.hardHalted
@@ -2028,10 +1669,9 @@ export class CPU implements MappedPageInvalidator {
 							this.currentInstructionPc = pc;
 							nextPc = (pc + width * INSTRUCTION_BYTES) >>> 0;
 							if (SCALAR_LOCAL_PC[dispatchOp] || (dispatchOp === OpCode.MOV
-								&& (page.c[pageOffset] <= ValueMoveKind.ReadTop
-								|| (page.c[pageOffset] >= ValueMoveKind.SetTop && page.c[pageOffset] <= ValueMoveKind.SetTopImmediate)))
+								&& page.c[pageOffset] <= ValueMoveKind.SetTopImmediate)
 								|| dispatchOp === OpCode.JREG
-								|| (dispatchOp === OpCode.JMP && page.a[pageOffset] === 0)) {
+								|| dispatchOp === OpCode.JMP) {
 								if (scalarFrame === null) this.scalarRegisterTop = frame.top;
 								scalarFrame = frame;
 							} else {
@@ -2089,7 +1729,6 @@ export class CPU implements MappedPageInvalidator {
 				if (this.instructionBudgetRemaining > 0 && !this.memoryWriteBlocked && !this.hardHalted
 					&& !this.yieldRequested && !this.isHaltedUntilIrq()) {
 					this.resumePendingMemoryOperation();
-					if (this.stringComparison.remaining !== 0) this.advanceStringComparison(thread.currentFrame!);
 				}
 				while (thread.frameDepth > targetDepth) {
 					if (this.hardHalted
@@ -2175,12 +1814,10 @@ export class CPU implements MappedPageInvalidator {
 			this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 		} else if (error === INSTRUCTION_ADDRESS_ERROR_SIGNAL) {
 			this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD);
-		} else if (error === LUA_OUT_OF_MEMORY_SIGNAL) {
-			this.retireNumericLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY);
-		} else if (error instanceof LuaThrownValueError) {
-			this.enterLuaFaultException(error.value);
-		} else if (error instanceof LuaExecutionError) {
-			this.retireNumericLuaFault(error.reason);
+		} else if (error instanceof RegisterExtentFault) {
+			this.faultRegisterExtent(this.activeThread.currentFrame!, error.count);
+		} else if (error === OPERAND_TRAP) {
+			this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP);
 		} else throw error;
 	}
 
@@ -2230,23 +1867,8 @@ export class CPU implements MappedPageInvalidator {
 		return this.readThreadFrameWord(this.activeThread.address, childFrameIndex, FrameField.CallSite);
 	}
 
-	public completionCallPending(): boolean {
-		for (let index = 0, depth = this.readThreadFrameDepth(this.completionThread); index < depth; ++index) {
-			if ((this.readThreadFrameWord(this.completionThread, index, FrameField.Flags) & FRAME_COMPLETION) !== 0) return true;
-		}
-		return false;
-	}
-
-	public readFrameReturnsToCompletionLatch(frameIndex: number): boolean {
-		return this.activeThread.frameAtDepth(frameIndex).returnToCompletionLatch;
-	}
-
-	public get completionThreadAddress(): number { return this.completionThread; }
 	public get haltedUntilIrqThreadAddress(): number { return this.haltedUntilIrqThread; }
 
-	public readCompletionValues(target: Value[]): void {
-		this.completionValueSlots.copyTo(target, this.completionValueCount);
-	}
 
 	public isExceptionFrame(frameIndex: number): boolean {
 		return this.activeThread.frameAtDepth(frameIndex).isExceptionFrame;
@@ -2276,21 +1898,6 @@ export class CPU implements MappedPageInvalidator {
 		return this.readThreadRegister(this.activeThread.address, frameIndex, registerIndex);
 	}
 
-	public getFrameUpvalueCount(frameIndex: number): number {
-		return frameCaptureCount(this.memory, this.readThreadFrameWord(this.activeThread.address, frameIndex, FrameField.Closure));
-	}
-
-	public readFrameUpvalue(frameIndex: number, upvalueIndex: number): Value {
-		const closure = this.readThreadFrameWord(this.activeThread.address, frameIndex, FrameField.Closure);
-		if (closure === 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		return this.readClosureUpvalue(closure, upvalueIndex);
-	}
-
-	/** Read a retained closure without calling it or requiring an active frame. */
-	public readClosureUpvalue(closure: number, index: number): Value {
-		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, closure, index));
-	}
-
 	public readEpcWord(): number {
 		return this.cop0Words[COP0_EPC];
 	}
@@ -2305,9 +1912,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public get stringIndexTableAddress(): number { return this.cop0Words[COP0_STRING_INDEX_TABLE]; }
 
-	public readLuaFaultReasonWord(): number {
-		return this.cop0Words[COP0_LUA_FAULT_REASON];
-	}
 
 	public readExceptionDomainWord(): number {
 		return this.exceptionDomainWord;
@@ -2325,80 +1929,10 @@ export class CPU implements MappedPageInvalidator {
 		this.nmiReturnEpcWord = value;
 	}
 
-	public writeFrameExecution(
-		frameIndex: number,
-		executionDomainId: ExecutionDomainId,
-		functionAddress: number,
-		pc: number,
-	): void {
-		if (this.fixedInterruptActive() || this.stringComparison.remaining !== 0) throw new Error('Pending CPU work must retire before replacing code execution.');
-		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
-		const image = this.executionImagesByDomain[executionDomainId + 1];
-		if (image === null || !admitsFunctionPc(image.romFunctions, functionAddress, pc))
-			throw new Error('Frame execution must enter an instruction of its published function.');
-
-		const thread = this.activeThread, frame = thread.frameAtDepth(frameIndex), closure = frame.closureAddress;
-		const flags = closure === 0 ? 0 : this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-		const boundTarget = closure !== 0 && Closure.executionDomain(flags) === executionDomainId
-			&& this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) === functionAddress;
-		const count = frame.captureCount;
-		if (count !== 0 && !boundTarget) throw new Error('Frame execution does not preserve its capture binding.');
-
-		const directory = image.romFunctions, record = this.functionRecordLatch;
-		const lane = romFunctionVersionLane(directory, functionAddress);
-		if (boundTarget && (flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readBinding(this.memory, closure, flags, directory, this.executionReadView, record);
-		} else if (!directory.mappedCode && lane >= 0) {
-			readPublishedPrototype(directory.versions, lane, record);
-		} else {
-			const view = this.executionReadView;
-			const busSignals = CPU.executionBusSignalsForDomain(executionDomainId);
-			if ((!directory.mappedCode && (((functionAddress - SYSTEM_ROM_BASE) >>> 0) < SYSTEM_ROM_SIZE
-				|| ((functionAddress - CART_ROM_BASE) >>> 0) < CART_ROM_SIZE))
-				|| !this.memory.bindMappedReadView(functionAddress, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view))
-				throw new Error('Frame execution must enter an instruction of its published function.');
-			readRomEntry(view.bytes, view.byteOffset, record);
-			record.recordUpvalueCount = readLE32(view.bytes, view.byteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-			if (!admitsFunctionPc(directory, functionAddress, record.codeAddress))
-				throw new Error('Frame execution must enter an instruction of its published function.');
-		}
-
-		if (record.recordUpvalueCount !== count) throw new Error('Frame execution does not preserve its capture binding.');
-
-		const registerCount = Math.max(1, record.maxStack, record.numParams), currentWidth = frame.stackCapacity;
-		if (registerCount > MAX_THREAD_VALUE_SLOTS) throw new Error('Frame execution exceeds the admitted register window.');
-		let width = currentWidth;
-		if (registerCount > currentWidth) {
-			width = registerWindowBucket(registerCount);
-			const base = frame.stackBase, oldEnd = base + currentWidth, end = base + width;
-			if (end > thread.stackRegisters.capacity()) throw new Error('Frame execution exceeds the admitted register window.');
-			// Ordinary CALLs can already share physical slots. Replace only
-			// if none of the newly claimed slots belongs to another frame.
-			for (let other = thread.currentFrame; other !== null; other = other.previous) {
-				if (other === frame) continue;
-				const otherBase = other.stackBase;
-				if (oldEnd < otherBase + other.stackCapacity && end > Math.min(otherBase, other.varargBase))
-					throw new Error('Frame execution exceeds the admitted register window.');
-			}
-		}
-		if (frame === thread.currentFrame) this.abortStalledMemoryWrite();
-		if (width !== currentWidth) frame.growRegisterWindow(width);
-		frame.functionAddress = functionAddress;
-		frame.executionImage = image;
-		frame.savedExecutionBank = executionDomainId;
-		if (frame === thread.currentFrame) this.latchActiveExecutionImage(executionDomainId, image);
-		frame.decodedPage = null;
-		frame.compilationEntry = true;
-		frame.pc = pc;
-	}
-
 	public writeFrameCallSitePc(childFrameIndex: number, pc: number): void {
 		this.activeThread.frameAtDepth(childFrameIndex).callSitePc = pc;
 	}
 
-	public get globalSlotCount(): number {
-		return this.globalBank.count;
-	}
 
 	private executeFusedNumericPair(
 		frame: CallFrame,
@@ -2409,7 +1943,7 @@ export class CPU implements MappedPageInvalidator {
 	): void {
 		const registers = frame.registers;
 		const a = page.a[pageOffset];
-		if (page.requiredSlots[pageOffset] > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (page.requiredSlots[pageOffset] > registers.capacity()) throw new RegisterExtentFault(page.requiredSlots[pageOffset]);
 		const rkB = page.b[pageOffset];
 		const rkC = page.c[pageOffset];
 		const left = this.readRKValue(registers, image, rkB), right = this.readRKValue(registers, image, rkC);
@@ -2442,132 +1976,13 @@ export class CPU implements MappedPageInvalidator {
 		this.instructionBudgetRemaining -= BASE_CYCLES[
 			isAddShl ? OpCode.SHL : OpCode.BXOR
 		];
-		if (secondPage.requiredSlots[secondPageOffset] > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (secondPage.requiredSlots[secondPageOffset] > registers.capacity()) throw new RegisterExtentFault(secondPage.requiredSlots[secondPageOffset]);
 		const secondRkB = secondPage.b[secondPageOffset];
 		const secondRkC = secondPage.c[secondPageOffset];
 		const secondLeft = integerOperand(this.readRKValue(registers, image, secondRkB));
 		const secondRight = integerOperand(this.readRKValue(registers, image, secondRkC));
 		const secondResult = isAddShl ? luaShiftLeft(secondLeft, secondRight) : secondLeft ^ secondRight;
 		this.setRegisterIntegerFast(frame, registers, secondPage.a[secondPageOffset], secondResult);
-	}
-
-	private executeCall(frame: CallFrame, a: number, b: number, c: number): boolean {
-		const registers = frame.registers;
-		const argCount = decodeValueCount(b, Math.max(frame.top - a - 1, 0));
-		const capacity = registers.capacity();
-		if (a >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		switch (registers.getTag(a)) {
-			case ValueTag.CodeFunction:
-				return this.pushFrame(0, frame, a, c, frame.pc - INSTRUCTION_BYTES, a + 1, argCount,
-					registers.getPayload(a)) !== null;
-			case ValueTag.BuiltinFunction: {
-				// Unlike closure placement, a primitive does not reserve a new
-				// argument window. Its shared source must already be backed.
-				const last = a + argCount;
-				if (last >= capacity && frame.registerStackBase + last >= frame.thread.stackRegisters.capacity()) {
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				this.runBuiltinFunction(registers.getBuiltinFunctionId(a), frame, a, c, argCount);
-				return false;
-			}
-			case ValueTag.Closure: {
-				const closure = Closure.recordAddress(this.memory, registers.getPayload(a));
-				if (closure === 0) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-				return this.pushFrame(closure, frame, a, c, frame.pc - INSTRUCTION_BYTES, a + 1, argCount) !== null;
-			}
-			default:
-				throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-		}
-	}
-
-	private executeReturn(frame: CallFrame, a: number, b: number, mode = ReturnSource.Registers): boolean {
-		let source = frame.registers, first = a, total: number;
-		if (mode !== ReturnSource.Registers) {
-			if (a >= source.capacity() || source.getTag(a) !== ValueTag.Integer) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const base = frame.varargBase, available = Math.max(frame.stackBase - base, 0);
-			const start = Math.min(source.getPayload(a), available);
-			const suffix = available - start;
-			first = base + start;
-			total = Math.min(decodeValueCount(b, suffix), suffix);
-			source = frame.thread.stackRegisters;
-		} else {
-			total = decodeValueCount(b, Math.max(frame.top - a, 0));
-			if (total !== 0 && a + total > source.capacity()) {
-				const copied = this.returnSourceCount(frame, total);
-				if (copied !== 0 && a + copied > source.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			}
-		}
-		const caller = frame.previous;
-		if (frame.returnToCompletionLatch || caller === null) {
-			if (frame.openUpvalueHead !== 0) {
-				this.enterRegisterWindowException(frame, 0, 0, OpCode.RET, a);
-				return false;
-			}
-			const completes = frame.returnToCompletionLatch;
-			this.latchCompletionValues(source, first, total);
-			this.charge(total);
-			frame.thread.leaveFrame();
-			this.resumeFrameBank();
-			return !completes;
-		}
-		const destination = frame.returnBase, result = frame.returnCount;
-		const selected = selectedCallResultCount(result, total), end = destination + selected;
-		const copied = Math.min(total, selected), padded = selected - copied;
-		const sourceSlot = mode === ReturnSource.Registers ? frame.registerStackBase + a : first;
-		const top = (result & CALL_RESULT_EXTEND_TOP) === 0 || end > caller.top ? end : -1;
-		let capacity = 0;
-		if (selected !== 0 && end > caller.registers.capacity()) {
-			capacity = this.admitRegisterWindow(frame, caller, end, OpCode.RET, a);
-			if (capacity === 0) return false;
-		}
-		if (frame.openUpvalueHead !== 0) {
-			this.enterRegisterWindowException(frame, 0, 0, OpCode.RET, a);
-			return false;
-		}
-		if (capacity !== 0) caller.growRegisterWindow(capacity);
-		this.placeRegisterWindow(caller, destination, sourceSlot, copied, padded, top);
-		frame.thread.leaveFrame();
-		this.resumeFrameBank();
-		return true;
-	}
-
-	/** A receiver may discard part or all of the produced range without reading it. */
-	private returnSourceCount(frame: CallFrame, produced: number): number {
-		if (frame.returnToCompletionLatch || frame.previous === null) return produced;
-		return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
-	}
-
-	private executeVararg(frame: CallFrame, a: number, b: number): boolean {
-		const available = frame.varargCount, count = decodeValueCount(b, available);
-		const end = a + count;
-		const top = b === 0 || (count !== 0 && end > frame.top) ? end : -1;
-		if (count === 0) {
-			if (top >= 0) frame.top = top;
-			return false;
-		}
-		const source = frame.varargBase, copied = Math.min(count, available), padded = count - copied;
-		if (end > frame.registers.capacity()) {
-			const capacity = this.admitRegisterWindow(frame, frame, end, OpCode.VARARG, a);
-			if (capacity === 0) return true;
-			frame.growRegisterWindow(capacity);
-		}
-		this.placeRegisterWindow(frame, a, source, copied, padded, top);
-		return false;
-	}
-
-	// A RET's issuing frame remains live until the receiving window fits.
-	private admitRegisterWindow(issuer: CallFrame, receiver: CallFrame, end: number, op: OpCode, operand: number): number {
-		const capacity = registerWindowBucket(receiver.registerBase + end), extent = receiver.stackBase + capacity;
-		if (extent <= receiver.thread.stackRegisters.capacity()) return capacity;
-		if (this.resetBankSelected()) this.enterSynchronousException(issuer, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-		else this.enterRegisterWindowException(issuer, extent, 0, op, operand);
-		return 0;
-	}
-
-	private placeRegisterWindow(frame: CallFrame, destination: number, source: number, copied: number, padded: number, top: number): void {
-		frame.registers.copyRangeFrom(frame.thread.stackRegisters, destination, source, copied, padded);
-		this.charge(copied + padded);
-		if (top >= 0) frame.top = top;
 	}
 
 	private dataAperture(address: number, bytes: number): RamAperture {
@@ -2639,21 +2054,24 @@ export class CPU implements MappedPageInvalidator {
 			this.blockMappedWrite(frame, address);
 			return;
 		}
-		if (source >= frame.registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const value = frame.registers.get(source);
+		if (source >= frame.registers.capacity()) { this.faultRegisterExtent(frame, source + 1); return; }
 		const faultSequence = this.memory.readBusFaultSequence();
 		const aperture = this.dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[kind]);
 		switch (kind) {
-			case MemoryAccessKind.Word: this.memory.writeMappedWord(address, wordOperand(value), aperture); break;
-			case MemoryAccessKind.U8: this.memory.writeMappedU8(address, wordOperand(value), aperture); break;
-			case MemoryAccessKind.U16LE: this.memory.writeMappedU16LE(address, wordOperand(value), aperture); break;
-			case MemoryAccessKind.U32LE: this.memory.writeMappedU32LE(address, wordOperand(value), undefined, aperture); break;
-			case MemoryAccessKind.F32LE:
-				if (!valueIsNumber(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			case MemoryAccessKind.Word: this.memory.writeMappedWord(address, frame.registers.getPayload(source), aperture); break;
+			case MemoryAccessKind.U8: this.memory.writeMappedU8(address, frame.registers.getPayload(source), aperture); break;
+			case MemoryAccessKind.U16LE: this.memory.writeMappedU16LE(address, frame.registers.getPayload(source), aperture); break;
+			case MemoryAccessKind.U32LE: this.memory.writeMappedU32LE(address, frame.registers.getPayload(source), undefined, aperture); break;
+			case MemoryAccessKind.F32LE: {
+				const value = frame.registers.get(source);
+				if (!valueIsNumber(value)) throw OPERAND_TRAP;
 				this.memory.writeMappedU32LE(address, valueIsFloat(value) ? valuePayload(value) : numberToF32Bits(asInteger(value)), undefined, aperture); break;
-			case MemoryAccessKind.F64LE:
-				if (!valueIsNumber(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			}
+			case MemoryAccessKind.F64LE: {
+				const value = frame.registers.get(source);
+				if (!valueIsNumber(value)) throw OPERAND_TRAP;
 				this.memory.writeMappedF64LE(address, valueIsInteger(value) ? asInteger(value) : asFloat(value), aperture); break;
+			}
 		}
 		if (this.memory.readBusFaultSequence() !== faultSequence) {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -2682,38 +2100,22 @@ export class CPU implements MappedPageInvalidator {
 			this.blockMappedWrite(frame, blockedAddress);
 			return;
 		}
+		if (valueCount !== 0 && valueBase + valueCount > frame.registers.capacity()) {
+			this.faultRegisterExtent(frame, valueBase + valueCount);
+			return;
+		}
 		this.charge(valueCount);
 		const faultSequence = this.memory.readBusFaultSequence();
 		const aperture = this.dataAperture(addr, valueCount * IO_WORD_SIZE);
-		const available = Math.max(0, Math.min(valueCount, frame.registers.capacity() - valueBase));
 		let writeAddr = addr;
-		for (let offset = 0; offset < available; offset += 1) {
-			this.memory.writeMappedWord(writeAddr, wordOperand(frame.registers.get(valueBase + offset)), aperture);
+		for (let offset = 0; offset < valueCount; offset += 1) {
+			this.memory.writeMappedWord(writeAddr, frame.registers.getPayload(valueBase + offset), aperture);
 			if (this.memory.readBusFaultSequence() !== faultSequence) {
 				this.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 				return;
 			}
 			writeAddr = (writeAddr + 4) >>> 0;
 		}
-		if (available !== valueCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	}
-
-	private beginStringComparison(frame: CallFrame, left: number, right: number, ln: number, rn: number, inclusive: boolean, expected: boolean): void {
-		const s = this.stringComparison;
-		s.left = left; s.right = right; s.offset = 0; s.remaining = Math.min(ln, rn); s.order = 0;
-		s.skipLess = !expected; s.skipTie = (inclusive ? ln <= rn : ln < rn) !== expected;
-		if (this.instructionBudgetRemaining > 0) this.advanceStringComparison(frame);
-	}
-
-	private advanceStringComparison(frame: CallFrame): void {
-		const s = this.stringComparison, n = Math.min(s.remaining, this.instructionBudgetRemaining);
-		if (s.order === 0) s.order = Math.sign(this.stringPool.compareBytes(s.left, s.right, s.offset, n));
-		s.offset += n; s.remaining -= n; this.charge(n);
-		if (s.remaining !== 0) return;
-		const skip = s.order === 0 ? s.skipTie : (s.order < 0) === s.skipLess;
-		s.left = s.right = s.offset = s.order = 0;
-		s.skipLess = s.skipTie = false;
-		if (skip) this.skipNextInstruction(frame);
 	}
 
 	private resumePendingMemoryOperation(): void {
@@ -2806,11 +2208,7 @@ export class CPU implements MappedPageInvalidator {
 			const op = sourcePage.ops[sourceWord];
 			if ((sourcePage.refreshState[sourceWord] & DECODED_REFRESH_DECODE) !== 0
 				|| sourcePage.dispatchOps[sourceWord] === DecodedDispatchOp.Observe
-				|| !compiledBlockSupports(op, sourcePage.a[sourceWord], sourcePage.c[sourceWord])) continue;
-			if (op >= OpCode.GETSYS && op <= OpCode.SETGL) {
-				const bank = op <= OpCode.SETSYS ? this.systemGlobalBank : this.globalBank;
-				if (sourcePage.bx[sourceWord] >= bank.slots.capacity()) continue;
-			}
+				|| !compiledBlockSupports(op, sourcePage.c[sourceWord])) continue;
 			if (!(graph.flags[cursor] & SourceWord.Root) && watchesWrites && sourcePage.compiledBlocks!.visits[sourceWord] + 1 < COMPILED_BLOCK_THRESHOLD) continue;
 			const width = sourcePage.widths[sourceWord], successor = cursor + width, successorPc = pcAt(successor);
 			if (bounded && successor > endWord) continue;
@@ -2824,7 +2222,7 @@ export class CPU implements MappedPageInvalidator {
 					if ((nextPage.refreshState[nextWord] & DECODED_REFRESH_DECODE) === 0 && successor + skipWidth <= endWord) {
 						graph.skipWidths[cursor] = skipWidth;
 						graph.enqueue(pcAt(successor + skipWidth), true);
-						if (nextPage === sourcePage && nextPage.ops[nextWord] === OpCode.JMP && nextPage.a[nextWord] === 0
+						if (nextPage === sourcePage && nextPage.ops[nextWord] === OpCode.JMP
 							&& nextPage.dispatchOps[nextWord] !== DecodedDispatchOp.Observe) {
 							// The fused edge does not need an independent JMP entry.
 							graph.enqueue(nextPage.bx[nextWord], true);
@@ -2842,8 +2240,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { page.dispatchOps[word] = page.ops[word]; return; }
 		const plans = graph.plan(pages);
-		const region = compileJavaScriptRegion(plans, image, this.memory, this.stringPool,
-			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words);
+		const region = compileJavaScriptRegion(plans, image, this.memory, this.cop0Words);
 		if (!this.compiledCodeCache.install(region, merged)) {
 			page.dispatchOps[word] = page.ops[word];
 			return;
@@ -2911,6 +2308,7 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.InstructionAddressFault:
 					this.enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, run.effectiveAddress);
 					redispatch = true; break;
+				case CompiledBlockExit.InvalidConstant:
 				case CompiledBlockExit.ReservedInstruction:
 					this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					redispatch = true; break;
@@ -2926,34 +2324,8 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.SupervisorCall:
 					this.executeSupervisorCall(frame, exit.exitA, exit.exitB); redispatch = true; break;
 				case CompiledBlockExit.ExceptionReturn: this.returnFromException(frame); redispatch = true; break;
-				case CompiledBlockExit.Call:
-					redispatch = !this.executeCall(frame, exit.exitA, exit.exitB, exit.exitC);
-					break;
-				case CompiledBlockExit.Return:
-					redispatch = !this.executeReturn(frame, exit.exitA, exit.exitB);
-					break;
-				case CompiledBlockExit.StringOrder: {
-					const left = valuePayload(this.readRKValue(registers, image, exit.exitB)), right = valuePayload(this.readRKValue(registers, image, exit.exitC));
-					this.beginStringComparison(frame, left, right, this.stringPool.byteLength(left), this.stringPool.byteLength(right),
-						exit.page.ops[exit.exitWord] === OpCode.LE, exit.exitA !== 0);
-					redispatch = true; break;
-				}
 				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(frame); redispatch = true; break;
-				case CompiledBlockExit.Vararg: redispatch = this.executeVararg(frame, exit.exitA, exit.exitB); break;
-				case CompiledBlockExit.WriteGlobal:
-				case CompiledBlockExit.WriteSystemGlobal: {
-					const bank = exit.exit === CompiledBlockExit.WriteGlobal ? this.globalBank : this.systemGlobalBank;
-					this.copyRegisterToGlobal(frame, bank.slots, exit.exitBx, exit.exitA);
-					redispatch = true;
-					break;
-				}
-				case CompiledBlockExit.ReadUpvalue:
-					this.copyUpvalueToRegister(frame, registers, exit.exitA, frame.captureAddress(exit.exitB)); break;
-				case CompiledBlockExit.WriteUpvalue:
-					if (this.copyRegisterToUpvalue(frame, frame.captureAddress(exit.exitB), registers, exit.exitA)) return;
-					break;
-				case CompiledBlockExit.InvalidOperand:
-				case CompiledBlockExit.InvalidConstant: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				case CompiledBlockExit.InvalidOperand: throw OPERAND_TRAP;
 				case CompiledBlockExit.ReadMemory:
 				case CompiledBlockExit.WriteMemory:
 				case CompiledBlockExit.WriteWords: {
@@ -2964,25 +2336,18 @@ export class CPU implements MappedPageInvalidator {
 					redispatch = true; break;
 				}
 			}
-			// Device/builtin operations may change execution control. Consume those
+			// Device operations may change execution control. Consume those
 			// boundaries in the ordinary CPU loop, without re-running the opcode.
 			if (redispatch && (this.hardHalted || this.yieldRequested || this.threadSwitchRequested || this.memoryWriteBlocked
 				|| this.nonMaskableInterruptPending || ((this.cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) !== 0
 					&& this.irqController.hasAssertedMaskableInterruptLine()))) return;
-			// Warm continuations, including cross-page calls and builtins, keep the
+			// Warm continuations, including cross-page calls, keep the
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
 			if (thread.frameDepth <= targetDepth || remaining <= 0 || thread.stackRequiresScalar()
 				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)) return;
 			frame = thread.currentFrame!;
 			const pc = frame.pc;
-			if (exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
-				// Pure same-frame helpers retain the image and socket selection.
-				// Target retirement already withdraws this intrusive cache link.
-				block = exit.linkedBlock;
-				if (!compiledBlockAdmits(block, frame, remaining)) return;
-				continue;
-			}
 			if (this.instructionImageForFrame(frame, pc) !== image) return;
 			if ((pc & (INSTRUCTION_BYTES - 1)) !== 0) return;
 			const lookup = image.compiledCodeLookup;
@@ -2996,7 +2361,7 @@ export class CPU implements MappedPageInvalidator {
 			if (!compiledBlockAdmits(next, frame, remaining)) return;
 			// Only shared-memory system code entering the selectable cartridge
 			// window needs a fresh chip-select lookup on each traversal.
-			if (pc === exit.nextPc && (exit.resumesFrame || exit.exit === CompiledBlockExit.Continue) && exit.linkedBlock === null
+			if (pc === exit.nextPc && exit.exit === CompiledBlockExit.Continue && exit.linkedBlock === null
 				&& (image.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID
 					|| pc < CART_ROM_BASE || exit.currentPc >= CART_ROM_BASE)) linkCompiledBlock(exit, next);
 			block = next;
@@ -3018,15 +2383,11 @@ export class CPU implements MappedPageInvalidator {
 			switch (op) {
 				// Mode and selector faults precede these register operands.
 				case OpCode.MFC0: case OpCode.MTC0: break;
-				case OpCode.MOV:
-					if (page.c[pageOffset] <= ValueMoveKind.Tag || page.c[pageOffset] === ValueMoveKind.Payload)
-						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					throw RESERVED_INSTRUCTION_SIGNAL;
 				// F64LE bills its format before it reads a register.
 				case OpCode.LOAD_MEM: case OpCode.STORE_MEM: case OpCode.LOAD_MEM_D: case OpCode.STORE_MEM_D:
 					if (page.c[pageOffset] === MemoryAccessKind.F64LE) this.instructionBudgetRemaining -= 2;
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				default: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					throw new RegisterExtentFault(page.requiredSlots[pageOffset]);
+				default: throw new RegisterExtentFault(page.requiredSlots[pageOffset]);
 			}
 		}
 		switch (op) {
@@ -3054,24 +2415,18 @@ export class CPU implements MappedPageInvalidator {
 				case DecodedDispatchOp.ReservedInstruction:
 					this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					return;
-				case DecodedDispatchOp.InvalidImageOperand:
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				case OpCode.MOV: {
 					const kind = page.c[pageOffset], b = page.b[pageOffset];
 					if (kind === ValueMoveKind.Copy) this.copyRegisterFast(frame, registers, a, b);
 					else if (kind === ValueMoveKind.Tag) this.setRegisterIntegerFast(frame, registers, a, registers.getTag(b));
 					else if (kind === ValueMoveKind.Payload) this.setRegisterIntegerFast(frame, registers, a, registers.getPayload(b));
-					else if (kind === ValueMoveKind.FloatBits || kind === ValueMoveKind.FloatFromBits) {
-						const sourceTag = kind === ValueMoveKind.FloatBits ? ValueTag.Float : ValueTag.Integer;
-						if (registers.getTag(b) !== sourceTag) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-						this.setRegisterValueFast(frame, registers, a, valueFromTag(kind === ValueMoveKind.FloatBits ? ValueTag.Integer : ValueTag.Float, registers.getPayload(b)));
-					} else if (kind === ValueMoveKind.ReadTop)
+					else if (kind === ValueMoveKind.FloatFromBits) this.setRegisterValueFast(frame, registers, a, valueFromTag(ValueTag.Float, registers.getPayload(b))); else if (kind === ValueMoveKind.ReadTop)
 						this.setRegisterIntegerFast(frame, registers, a, Math.max(this.scalarRegisterTop ?? frame.top, 0));
 					else if (kind === ValueMoveKind.ReadBase) this.setRegisterIntegerFast(frame, registers, a, frame.registerBase);
 					else if (kind === ValueMoveKind.ReadIndexed || kind === ValueMoveKind.WriteIndexed) {
 						const reading = kind === ValueMoveKind.ReadIndexed, index = registers.getPayload(reading ? b : a);
-						if (index >= registers.capacity()) this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-						else this.copyRegisterFast(frame, registers, reading ? a : index, reading ? index : b);
+						if (index >= registers.capacity()) throw RESERVED_INSTRUCTION_SIGNAL;
+						this.copyRegisterFast(frame, registers, reading ? a : index, reading ? index : b);
 					} else if (kind === ValueMoveKind.SetBase || kind === ValueMoveKind.AddBase) {
 						const oldBase = frame.registerBase;
 						const base = kind === ValueMoveKind.SetBase ? registers.getPayload(b) : (oldBase + b) >>> 0;
@@ -3118,27 +2473,10 @@ export class CPU implements MappedPageInvalidator {
 					if (b !== 0) this.bumpRegisterTop(frame, a + b - 1);
 					return;
 				}
-				case OpCode.GETSYS:
-					registers.set(a, this.systemGlobalBank.slots.get(page.bx[pageOffset]));
-					this.bumpRegisterTop(frame, a);
-					return;
-				case OpCode.SETSYS:
-					this.copyRegisterToGlobal(frame, this.systemGlobalBank.slots, page.bx[pageOffset], a);
-					return;
-				case OpCode.GETGL:
-					registers.set(a, this.globalBank.slots.get(page.bx[pageOffset]));
-					this.bumpRegisterTop(frame, a);
-					return;
-				case OpCode.SETGL:
-					this.copyRegisterToGlobal(frame, this.globalBank.slots, page.bx[pageOffset], a);
-					return;
 				case OpCode.HALT: this.haltUntilIrq(); return;
-				case OpCode.GETT: case OpCode.GETI: case OpCode.GETFIELD: case OpCode.SELF:
-				case OpCode.LEN: case OpCode.ITERN: case OpCode.SETT: case OpCode.SETI: case OpCode.SETFIELD:
+				case OpCode.RESERVED_36: case OpCode.RESERVED_38: case OpCode.RESERVED_37: case OpCode.RESERVED_39: case OpCode.RESERVED_2F: case OpCode.RESERVED_30: case OpCode.RESERVED_2C: case OpCode.RESERVED_2D: case OpCode.RESERVED_2E: case OpCode.RESERVED_1D: case OpCode.RESERVED_0E: case OpCode.RESERVED_3A: case OpCode.RESERVED_3C: case OpCode.RESERVED_3E:
+				case OpCode.RESERVED_21: case OpCode.RESERVED_0A: case OpCode.RESERVED_0F: case OpCode.RESERVED_3B: case OpCode.RESERVED_3D:
 					throw RESERVED_INSTRUCTION_SIGNAL;
-				case OpCode.ARGC:
-					this.setRegisterIntegerFast(frame, registers, a, frame.argumentCount);
-					return;
 				case OpCode.SVC:
 					this.executeSupervisorCall(frame, a, page.b[pageOffset]);
 					return;
@@ -3222,16 +2560,6 @@ export class CPU implements MappedPageInvalidator {
 					const left = this.readRKValue(registers, image, page.b[pageOffset]), right = this.readRKValue(registers, image, page.c[pageOffset]);
 					let ok = false;
 					if (valueIsNumber(left) && valueIsNumber(right)) ok = compareNumbers(left, right) === NumericOrder.Less;
-					else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
-						const l = valuePayload(left), r = valuePayload(right);
-						const ln = this.stringPool.byteLength(l), rn = this.stringPool.byteLength(r), shared = Math.min(ln, rn);
-						if (shared > INLINE_STRING_COMPARE_BYTES) {
-							this.beginStringComparison(frame, l, r, ln, rn, false, a !== 0);
-							return;
-						}
-						this.charge(shared);
-						ok = (this.stringPool.compareBytes(l, r, 0, shared) || ln - rn) < 0;
-					}
 					if (ok !== (a !== 0)) this.skipNextInstruction(frame); return;
 				}
 
@@ -3242,7 +2570,7 @@ export class CPU implements MappedPageInvalidator {
 						return;
 					}
 					if (!cop0FieldImplemented(field)) { this.hardHalt(); return; }
-					if (a >= registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					if (a >= registers.capacity()) { this.faultRegisterExtent(frame, a + 1); return; }
 					const value = field === COP0_CURRENT ? frame.thread.address : field === COP0_EVENT_CYCLES ? this.remainingDeviceCycles()
 						: field === COP0_RAM_END ? this.memory.ramBusEnd()
 						: cop0ReadAsZero(field) ? 0 : this.cop0Words[field];
@@ -3256,9 +2584,9 @@ export class CPU implements MappedPageInvalidator {
 					this.returnFromException(frame);
 					return;
 				case OpCode.LOADKR: {
-					const constantIndex = wordOperand(registers.get(page.b[pageOffset]));
+					const constantIndex = registers.getPayload(page.b[pageOffset]);
 					if (constantIndex >= image.constTags.length || image.constTags[constantIndex] === ValueTag.UnboundStringLiteral) {
-						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+						throw RESERVED_INSTRUCTION_SIGNAL;
 					}
 					this.setRegisterConstantFast(
 						frame,
@@ -3274,25 +2602,13 @@ export class CPU implements MappedPageInvalidator {
 					const left = this.readRKValue(registers, image, page.b[pageOffset]), right = this.readRKValue(registers, image, page.c[pageOffset]);
 					let ok = false;
 					if (valueIsNumber(left) && valueIsNumber(right)) ok = compareNumbers(left, right) <= NumericOrder.Equal;
-					else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
-						const l = valuePayload(left), r = valuePayload(right);
-						const ln = this.stringPool.byteLength(l), rn = this.stringPool.byteLength(r), shared = Math.min(ln, rn);
-						if (shared > INLINE_STRING_COMPARE_BYTES) {
-							this.beginStringComparison(frame, l, r, ln, rn, true, a !== 0);
-							return;
-						}
-						this.charge(shared);
-						ok = (this.stringPool.compareBytes(l, r, 0, shared) || ln - rn) <= 0;
-					}
 					if (ok !== (a !== 0)) this.skipNextInstruction(frame); return;
 				}
 
 				case OpCode.JMP: {
 					const successor = page.bx[pageOffset];
 					if (this.scalarRegisterTop !== null) return successor;
-					if (a !== 0 && frame.openUpvalueHead !== 0)
-						this.enterRegisterWindowException(frame, 0, 0, OpCode.JMP, a, successor);
-					else frame.pc = successor;
+					frame.pc = successor;
 					return;
 				}
 				case OpCode.JMPIF:
@@ -3312,206 +2628,29 @@ export class CPU implements MappedPageInvalidator {
 					frame.pc = target;
 					return;
 				}
-				case OpCode.GETUP: {
-					const index = page.b[pageOffset];
-					if (index >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					const address = frame.captureAddress(index);
-					this.copyUpvalueToRegister(frame, registers, a, address);
-					return;
-				}
-				case OpCode.SETUP: {
-					const index = page.b[pageOffset];
-					if (index >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					const address = frame.captureAddress(index);
-					this.copyRegisterToUpvalue(frame, address, registers, a);
-					return;
-				}
-				case OpCode.VARARG: {
-					this.executeVararg(frame, a, page.b[pageOffset]);
-					return;
-				}
-				case OpCode.CALL:
-					this.executeCall(frame, a, page.b[pageOffset], page.c[pageOffset]);
-					return;
-				case OpCode.RET:
-					this.executeReturn(frame, a, page.b[pageOffset], page.c[pageOffset]);
-					return;
+				case OpCode.STORE_MEM_WORDS_D:
+				case OpCode.STORE_MEM_WORDS:
 				case OpCode.LOAD_MEM_D:
 				case OpCode.STORE_MEM_D:
 				case OpCode.LOAD_MEM:
 				case OpCode.STORE_MEM: {
-					const b = page.b[pageOffset];
-					const c = page.c[pageOffset] as MemoryAccessKind;
-					if (c === MemoryAccessKind.F64LE) this.instructionBudgetRemaining -= 2;
-					const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D;
-					const addr = displaced ? (wordOperand(registers.get(b)) + (page.operandByte[pageOffset] << 2)) >>> 0
-						: wordOperand(this.readRKValue(registers, image, b));
-					const load = op === OpCode.LOAD_MEM_D || op === OpCode.LOAD_MEM;
-					if (load) this.executeMemoryLoad(frame, a, c, addr);
-					else this.executeMemoryStore(frame, a, c, addr);
-					return;
-				}
-				case OpCode.STORE_MEM_WORDS_D:
-				case OpCode.STORE_MEM_WORDS: {
-					const b = page.b[pageOffset];
-					const address = op === OpCode.STORE_MEM_WORDS_D
-						? (wordOperand(registers.get(b)) + (page.operandByte[pageOffset] << 2)) >>> 0
-						: wordOperand(this.readRKValue(registers, image, b));
-					this.executeWordStores(frame, address, a, page.c[pageOffset]);
-					return;
-				}
-		}
-	}
-
-	private pushFrame(
-		closure: number, args: CallFrame | ValueSlots,
-		returnBase: number, returnCount: number, callSitePc: number,
-		argBase: number, count: number, codeFunction = 0,
-	): CallFrame | null {
-		const flags = closure !== 0 ? this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) : 0;
-		const domain = closure !== 0 ? Closure.executionDomain(flags) : codeFunctionDomain(codeFunction);
-		const image = this.executionImageForDomain(domain)!;
-		const prototype = closure !== 0 ? this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) : codeFunctionAddress(codeFunction);
-		let entry: Readonly<Closure.FunctionEntry>;
-		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
-			entry = this.latchedCallEntry;
-		} else entry = image.romCallBindings.bind(this.memory, image, prototype, this.executionReadView);
-		const { codeAddress, numParams, maxStack, flags: functionFlags } = entry;
-		const thread = this.activeThread;
-		const shared = args instanceof CallFrame;
-		const first = shared ? args.registerStackBase + argBase : argBase;
-		const argumentBase = shared ? first : thread.stackTop;
-		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
-		const extras = vararg ? Math.max(count - numParams, 0) : 0;
-		const stackBase = vararg ? argumentBase + count : argumentBase;
-		const capacity = Math.max(1, numParams, maxStack);
-		const end = stackBase + capacity;
-		if (end > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		const varargBase = argumentBase + numParams;
-		if (!thread.frameSpaceFits(end)) {
-			if (this.resetBankSelected()) throw LUA_OUT_OF_MEMORY_SIGNAL;
-			if (shared) {
-				this.enterRegisterWindowException(args, end, thread.frameDepth + 2, OpCode.CALL, argBase - 1);
-				return null;
-			}
-			// The lookup already selected the method and charged every visit.
-			// Preserve its actual operands in the fixed vector's register window,
-			// and leave the interrupted PC at the instruction's successor.
-			const vector = this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW,
-				this.currentInstructionPc, valueInteger(end), valueInteger(thread.frameDepth + 2), valueInteger(0),
-				valueInteger(this.remainingDeviceCycles()), 12 + count, args, first, 12);
-			if (vector !== null) {
-				const registers = vector.registers;
-				const frameFlags = frameBankWord(domain) | ((returnCount & CALL_RESULT_EXTEND_TOP) === 0 ? 0 : FRAME_EXTEND_RESULT_TOP);
-				registers.setInteger(4, prototype);
-				registers.setInteger(5, codeAddress);
-				registers.setInteger(6, closure);
-				registers.setInteger(7, frameFlags);
-				registers.setInteger(8, numParams);
-				registers.setInteger(9, stackBase);
-				registers.setInteger(10, returnBase);
-				registers.setInteger(11, returnCount & ~CALL_RESULT_EXTEND_TOP);
-			}
-			return null;
-		}
-		const frame = thread.acquireFrame();
-		frame.executionImage = image;
-		frame.decodedPage = null;
-		frame.initializeControl(prototype, codeAddress, callSitePc, false,
-			domain, varargBase, count, returnBase, returnCount, numParams, closure, stackBase, capacity);
-		const copied = Math.min(numParams, count);
-		if (shared) this.placeSharedFormals(frame, first, copied, numParams - copied, vararg);
-		else this.placeDetachedFormals(frame, args, first, copied, numParams - copied, varargBase, extras);
-		thread.stackTop = stackBase + capacity;
-		thread.enterFrame(frame);
-		this.latchActiveExecutionImage(domain, image);
-		return frame;
-	}
-
-	private placeSharedFormals(frame: CallFrame, first: number, copied: number, padded: number, relocate: boolean): void {
-		const stack = frame.thread.stackRegisters;
-		if (relocate) {
-			frame.registers.copyRangeFrom(stack, 0, first, copied, padded);
-			stack.clear(copied, first);
-		} else frame.registers.clear(padded, copied);
-		this.charge(relocate ? copied + padded : padded);
-	}
-
-	private placeDetachedFormals(frame: CallFrame, source: ValueSlots, first: number, copied: number, padded: number,
-		varargBase: number, extras: number): void {
-		frame.registers.copyRangeFrom(source, 0, first, copied, padded);
-		if (extras !== 0) frame.thread.stackRegisters.copyRangeFrom(source, varargBase, first + copied + padded, extras);
-		this.charge(copied + padded + extras);
-	}
-
-	private closeFixedWindow(frame: CallFrame, address: number): number {
-		let closed = 0;
-		while (address !== 0 && closed < UPVALUE_CHAIN_LIMIT) {
-			const cell = address & Upvalue.UPVALUE_ADDRESS_MASK;
-			if (this.memory.readRamRecordByte(cell) !== Upvalue.UPVALUE_RECORD_KIND || !Upvalue.isOpen(this.memory, cell)) break;
-			address = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-			Upvalue.close(this.memory, cell);
-			++closed;
-		}
-		frame.openUpvalueHead = 0;
-		return closed;
-	}
-
-	private copyUpvalueToRegister(frame: CallFrame, registers: ValueSlots, registerIndex: number, address: number): void {
-		registers.set(registerIndex, Upvalue.load(this.memory, address));
-		this.bumpRegisterTop(frame, registerIndex);
-	}
-
-	private copyRegisterToGlobal(frame: CallFrame, slots: ValueSlots, slot: number, registerIndex: number): void {
-		const registers = frame.registers;
-		const tag = registers.getTag(registerIndex), word = registers.getPayload(registerIndex);
-		if (!valueTagIsStorageReference(tag)) {
-			slots.setEncoded(slot, tag, word);
-			return;
-		}
-		this.cop0Words[COP0_BAD_ADDRESS] = RAM_BASE + ((slots.ramOffset() + 4 * slot) & RAM_RECORD_WORD_MASK);
-		const tagAddress = RAM_BASE + ((slots.tagRamOffset() + slot) & (MAIN_RAM_SIZE - 1));
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REFERENCE_STORE,
-			frame.pc, valueFromTag(tag, word), valueInteger(tagAddress));
-	}
-
-	private copyRegisterToUpvalue(frame: CallFrame, address: number, registers: ValueSlots, registerIndex: number): boolean {
-		const cell = address & Upvalue.UPVALUE_ADDRESS_MASK;
-		const tag = registers.getTag(registerIndex), word = registers.getPayload(registerIndex);
-		if (Upvalue.tryStoreDirect(this.memory, cell, tag, word)) return false;
-		this.cop0Words[COP0_BAD_ADDRESS] = RAM_BASE + cell;
-		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REFERENCE_STORE,
-			frame.pc, valueFromTag(tag, word));
-		return true;
-	}
-
-	private writeReturnValuesFromRegisters(frame: CallFrame, base: number, count: number, source: ValueSlots, sourceBase: number, sourceCount: number): void {
-		const targetCount = selectedCallResultCount(count, sourceCount);
-		const end = base + targetCount;
-		if (targetCount > 0) {
-			if (end > frame.registers.capacity()) {
-				const capacity = registerWindowBucket(frame.registerBase + end), extent = frame.stackBase + capacity;
-				if (extent > frame.thread.stackRegisters.capacity()) {
-					if (this.resetBankSelected()) throw LUA_OUT_OF_MEMORY_SIGNAL;
-					const top = (count & CALL_RESULT_EXTEND_TOP) === 0 ? end : Math.max(end, frame.top);
-					const vector = this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW,
-						this.currentInstructionPc, valueInteger(extent), valueInteger(top), valueInteger(-1),
-						valueInteger(this.remainingDeviceCycles()), 6 + sourceCount, source, sourceBase, 6);
-					if (vector !== null) {
-						vector.registers.setInteger(4, base);
-						vector.registers.setInteger(5, targetCount);
+					const b = page.b[pageOffset], c = page.c[pageOffset];
+					const base = b < 0 ? image.constWords[-1 - b] : registers.getPayload(b);
+					const addr = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D
+						? (base + (page.operandByte[pageOffset] << 2)) >>> 0 : base;
+					if (op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D) {
+						this.executeWordStores(frame, addr, a, c);
+					} else {
+						if (c === MemoryAccessKind.F64LE) this.instructionBudgetRemaining -= 2;
+						if (op === OpCode.LOAD_MEM_D || op === OpCode.LOAD_MEM) this.executeMemoryLoad(frame, a, c, addr);
+						else this.executeMemoryStore(frame, a, c, addr);
 					}
 					return;
 				}
-				frame.growRegisterWindow(capacity);
-			}
-			const copiedCount = Math.min(sourceCount, targetCount);
-			frame.registers.copyRangeFrom(source, base, sourceBase, copiedCount, targetCount - copiedCount);
 		}
-		frame.setCallResultTop(end, count);
-		this.charge(targetCount);
 	}
+
+
 
 	private bumpRegisterTop(frame: CallFrame, index: number): void {
 		const nextTop = index + 1;
@@ -3565,94 +2704,7 @@ export class CPU implements MappedPageInvalidator {
 		return rk < 0 ? valueFromTag(image.constTags[-1 - rk], image.constWords[-1 - rk]) : registers.get(rk);
 	}
 
-	private callBuiltinFunction(id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
-		switch (id) {
-			case BuiltinFunctionId.Reserved0:
-			case BuiltinFunctionId.Reserved4:
-			case BuiltinFunctionId.Reserved6:
-			case BuiltinFunctionId.Next:
-				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			case BuiltinFunctionId.ToInteger: {
-				const integer = valueToInteger(args.length > 0 ? args.registers.get(args.base) : valueNil());
-				out.push(integer === null ? valueNil() : valueInteger(integer));
-				break;
-			}
-			case BuiltinFunctionId.FrameCount:
-			case BuiltinFunctionId.FrameHeader:
-			case BuiltinFunctionId.GetFrameRegister:
-			case BuiltinFunctionId.SetFrameRegister:
-			case BuiltinFunctionId.GetFrameUpvalue:
-				invokeThreadDiagnostic(this.memory, this.inspectionThreadValues, id, args, out);
-				break;
-			case BuiltinFunctionId.StringByte:
-				this.runBuiltinStringByte(args, out);
-				break;
-			case BuiltinFunctionId.CoroutineRunning:
-				out.push(valueThread(this.activeThread.address));
-				out.push(valueBool(this.activeThread === this.rootThread));
-				break;
-			case BuiltinFunctionId.Error:
-				this.runBuiltinError(args);
-				break;
-		}
-	}
-
-	private runBuiltinFunction(id: BuiltinFunctionId, frame: CallFrame, callBase: number, returnCount: number, argCount: number,
-		detached?: ValueSlots, argumentBase = callBase + 1): void {
-		this.charge(BUILTIN_FUNCTIONS[id].cost.base);
-		const builtinArgs = this.acquireRegisterBuiltinArgs();
-		const results = this.acquireBuiltinResults();
-		try {
-			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
-			this.callBuiltinFunction(id, builtinArgs, results);
-			if (this.activeThread.frameDepth > 0 && this.activeThread.currentFrame! === frame) {
-				this.writeReturnValuesFromRegisters(frame, callBase, returnCount, results.slots, 0, results.length);
-			}
-		} finally {
-			this.releaseRegisterBuiltinArgs(builtinArgs);
-			this.releaseBuiltinResults(results);
-		}
-	}
-
-
-	private runBuiltinStringByte(args: BuiltinArgsView, out: BuiltinResults): void {
-		const registers = args.registers;
-		const base = args.base;
-		if (args.length === 0 || registers.getTag(base) !== ValueTag.String) {
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const sourceId = registers.getStringId(base);
-		let position = 1;
-		if (args.length > 1) {
-			const positionIndex = base + 1;
-			const positionTag = registers.getTag(positionIndex);
-			if (positionTag !== ValueTag.Nil) {
-				position = wordOperand(registers.get(positionIndex)) | 0;
-			}
-		}
-		if (position < 1 || position > this.stringPool.byteLength(sourceId)) {
-			out.push(valueNil());
-			return;
-		}
-		out.push(valueInteger(this.stringPool.byteAt(sourceId, position - 1)));
-	}
-
-	private runBuiltinError(args: BuiltinArgsView): never {
-		if (args.length === 0) {
-			throw new LuaThrownValueError(valueNil());
-		}
-		const registers = args.registers;
-		const index = args.base;
-		throw new LuaThrownValueError(
-			registers.get(index)
-		);
-	}
-
-	/** Reusing storage relinquishes the previous state backed by that snapshot. */
-	public captureRuntimeState(completionValues: Value[] = []): CpuRuntimeState {
-		completionValues.length = this.completionValueCount;
-		for (let i = 0; i < this.completionValueCount; ++i)
-			completionValues[i] = this.completionValueSlots.get(i);
+	public captureRuntimeState(): CpuRuntimeState {
 		let executionResidencyMask = 0;
 		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
 			const image = this.executionImagesByDomain[index];
@@ -3667,8 +2719,6 @@ export class CPU implements MappedPageInvalidator {
 			hardHalted: this.hardHalted,
 			rootThreadAddress: this.rootThread.address,
 			activeThreadAddress: this.activeThread.address,
-			completionThreadAddress: this.completionThread,
-			completionValues,
 			lastExecutionDomainId: this.lastExecutionDomainId,
 			lastPc: this.lastPc,
 			haltedUntilIrqFrameDepth: this.haltedUntilIrqFrameDepth,
@@ -3676,7 +2726,6 @@ export class CPU implements MappedPageInvalidator {
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: this.memoryWriteBlocked,
 			memoryWriteBlockedAddress: this.memoryWriteBlockedAddress,
-			stringComparison: { ...this.stringComparison },
 			pendingMemory: { ...this.pendingMemory },
 			statusWord: this.cop0Words[COP0_STATUS],
 			systemVectorWord: this.cop0Words[COP0_SYSTEM_VECTOR],
@@ -3685,13 +2734,13 @@ export class CPU implements MappedPageInvalidator {
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
 			badAddressWord: this.cop0Words[COP0_BAD_ADDRESS],
-			luaFaultReasonWord: this.cop0Words[COP0_LUA_FAULT_REASON],
+			svcOperandsWord: this.cop0Words[COP0_SVC_OPERANDS],
+			windowRequestWord: this.cop0Words[COP0_WINDOW_REQUEST],
 			stringIndexTableWord: this.cop0Words[COP0_STRING_INDEX_TABLE],
 			exceptionDomainWord: this.exceptionDomainWord,
 			nmiReturnCauseWord: this.nmiReturnCauseWord,
 			nmiReturnEpcWord: this.nmiReturnEpcWord,
 			nmiReturnBadAddressWord: this.nmiReturnBadAddressWord,
-			nmiReturnLuaFaultReasonWord: this.nmiReturnLuaFaultReasonWord,
 			nmiReturnExceptionDomainWord: this.nmiReturnExceptionDomainWord,
 			nonMaskableInterruptPending: this.nonMaskableInterruptPending,
 			yieldRequested: this.yieldRequested,
@@ -3705,7 +2754,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public restoreRuntimeState(state: CpuRuntimeState): void {
 		this.compiledCodeCache.retireAll();
-		this.clearCompletionValues();
 		if (this.stateReplacementListeners !== null)
 			for (const listener of this.stateReplacementListeners) listener();
 		for (const bank of this.threadBanks) {
@@ -3714,13 +2762,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		this.memory.clearMappedPageWriteWatches();
 		const boardBank = state.rootThreadAddress === CPU_RESET_BANK_ADDRESS;
-		if (boardBank) {
-			this.systemGlobalBank.slots.unbind();
-			this.globalBank.slots.unbind();
-		} else {
-			this.systemGlobalBank.bind();
-			this.globalBank.bind();
-		}
 		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
 			if ((state.executionResidencyMask & (1 << index)) !== 0) {
 				const boot = this.executionAddressSpace.resolveDomain((index - 1) as ExecutionDomainId)!;
@@ -3746,14 +2787,7 @@ export class CPU implements MappedPageInvalidator {
 			this.irqThread.dropParkedFrameViews();
 		}
 		if (this.activeThread.currentFrame !== null) this.activeThread.currentFrame.executionImage = this.activeExecutionImage;
-		this.completionThread = state.completionThreadAddress;
 		this.threadSwitchRequested = false;
-		if (state.completionValues.length > this.completionValueSlots.capacity()) {
-			this.completionValueSlots.resizeCapacity(state.completionValues.length);
-		}
-		for (let index = 0; index < state.completionValues.length; ++index)
-			this.completionValueSlots.set(index, state.completionValues[index]);
-		this.completionValueCount = state.completionValues.length;
 		this.programExecutionDomainId = state.programExecutionDomainId;
 		this.lastExecutionDomainId = state.lastExecutionDomainId;
 		this.lastPc = state.lastPc;
@@ -3762,7 +2796,6 @@ export class CPU implements MappedPageInvalidator {
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlocked = state.memoryWriteBlocked;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
-		Object.assign(this.stringComparison, state.stringComparison);
 		Object.assign(this.pendingMemory, state.pendingMemory);
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
@@ -3771,13 +2804,13 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;
 		this.cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
-		this.cop0Words[COP0_LUA_FAULT_REASON] = state.luaFaultReasonWord;
+		this.cop0Words[COP0_SVC_OPERANDS] = state.svcOperandsWord;
+		this.cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 		this.exceptionDomainWord = state.exceptionDomainWord;
 		this.nmiReturnCauseWord = state.nmiReturnCauseWord;
 		this.nmiReturnEpcWord = state.nmiReturnEpcWord;
 		this.nmiReturnBadAddressWord = state.nmiReturnBadAddressWord;
-		this.nmiReturnLuaFaultReasonWord = state.nmiReturnLuaFaultReasonWord;
 		this.nmiReturnExceptionDomainWord = state.nmiReturnExceptionDomainWord;
 		this.nonMaskableInterruptPending = state.nonMaskableInterruptPending;
 		this.yieldRequested = state.yieldRequested;

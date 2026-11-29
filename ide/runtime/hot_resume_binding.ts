@@ -1,7 +1,7 @@
 import { readLE32 } from '../../machine/ts/common/endian';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { readInstalledImageStrings } from '../../machine/ts/machine/cpu/execution_image';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import { executionImageBindingOffset, EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_SYSTEM_OFFSET, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import {
 	Blua32ConstantTag,
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
@@ -84,7 +84,10 @@ export function verifyHotResumeBinding(cpu: CPU, domain: ExecutionDomainId, prev
 	if (installed.size !== 0)
 		throw new Error('Hot Resume changes immutable ROM String records. Rebuild and boot the ROM.');
 
-	if (readInstalledImageStrings(cpu.memory, domain, old.globalNameCount, old.systemGlobalNameCount, stringCount) === null)
+	const binding = executionImageBindingOffset(domain);
+	if ((old.globalNameCount !== 0 && cpu.memory.readRamRecordWord(binding + EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET) === 0)
+		|| (old.systemGlobalNameCount !== 0 && cpu.memory.readRamRecordWord(binding + EXECUTION_IMAGE_BINDING_SYSTEM_OFFSET) === 0)
+		|| readInstalledImageStrings(cpu.memory, domain, stringCount) === null)
 		throw new Error('Hot Resume requires the firmware-installed operand binding.');
 	return old.globalNameCount !== revised.globalNameCount || old.systemGlobalNameCount !== revised.systemGlobalNameCount
 		|| after !== revised.constantCount || bssAppend;

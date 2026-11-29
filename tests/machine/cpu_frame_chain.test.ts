@@ -1,7 +1,7 @@
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { reserveThreadFrameReference, resizeThreadStackReference, reserveThreadStorageReference } from '../helpers/thread_allocation_reference';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD } from '../../toolchain/ts/firmware/stock_closure';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,10 +10,11 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_CONTROL_BYTES, FrameField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_CAPTURE_WORDS } from '../../machine/ts/machine/cpu/closure';
-import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
+import { CLOSURE_CAPTURE_WORDS } from '../../toolchain/ts/firmware/stock_closure';
+import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_OUT_OF_MEMORY } from '../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
@@ -416,7 +417,7 @@ return pcall(target)
 			assert.equal(cpu.memory.readRamRecordWord(thread.address + ThreadField.FrameBlock), frames);
 		} else {
 			cpu.runUntilDepth(0, 2);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_OUT_OF_MEMORY);
 			assert.equal(thread.frameDepth, 2); assert.equal(thread.stackTop, 16); assert.equal(thread.currentFrame!.stackBase, 8);
 		}
 		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, 0); assert.equal(caller.stackCapacity, 8);

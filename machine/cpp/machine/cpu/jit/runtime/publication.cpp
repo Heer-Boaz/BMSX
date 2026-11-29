@@ -17,14 +17,14 @@ namespace {
 constexpr Span<const u8> EMPTY_CARTRIDGE_ROM{};
 }
 
-NativeCodeBindings::NativeCodeBindings(Memory& memory, StringPool& pool, CPU* cpu,
+NativeCodeBindings::NativeCodeBindings(Memory& memory, CPU* cpu,
 	std::span<const NativeCodeSourcePage> sourcePages, bool historyWriteWatches)
 	: ramBytes(memory.ramByteCount()), ram(memory.ramData()), ramBusEnd(memory.ramBusEndAddress()),
 	  ramWriteGroups(memory.ramWriteWatches().groupData()),
 	  ramWatchWords(memory.ramWriteWatches().watchedWordMasks()),
 	  systemRom(&memory.systemRomStorage()),
 	  cartridgeRom(&memory.cartridgeController().cpuRomStorage()),
-	  strings(&pool), cpu(cpu), sourcePages(sourcePages), historyWriteWatches(historyWriteWatches) {
+	  cpu(cpu), sourcePages(sourcePages), historyWriteWatches(historyWriteWatches) {
 	for (u32 slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
 		const auto* rom = memory.cartridgeController().romStorage(slot);
 		qualifiedCartridgeRoms[slot] = rom ? rom : &EMPTY_CARTRIDGE_ROM;
@@ -171,10 +171,6 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		auto& page = *source.page;
 		page.nativeCode = lookup->install(source.pc, slot, page);
 	}
-	// Cartridge execution images pin instruction fetch to their physical bank.
-	// Only system code needs cells for both selectable cartridge mappings.
-	const u32 firstBank = image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : slot;
-	const u32 endBank = image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID ? CARTRIDGE_SLOT_COUNT : slot + 1u;
 #if defined(BMSX_NATIVE_PERF_MAP)
 	blocks.front()->region->recordPerfMap(image.executionDomainId, slot, blocks.front()->firstPc);
 #endif
@@ -183,35 +179,6 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		const auto& source = *std::ranges::lower_bound(sources, pagePc, {}, &NativeCodeSourcePage::pc);
 		auto& page = *source.page;
 		const u32 entry = (block->firstPc - pagePc) / INSTRUCTION_BYTES;
-		auto& exit = block->terminal;
-		if (exit.exit == NativeBlockExit::Call || nativeBlockExitResumesFrame(exit.exit)) {
-			for (u32 bank = firstBank; bank < endBank; ++bank)
-				exit.continuationCells[bank] = lookup->entrySlot(exit.nextPc, bank);
-		}
-		if (exit.exit == NativeBlockExit::Call && exit.operands.call.supplied >= 0 && source.immutable
-			&& Blua32RomFunctionDirectory::ownsAddress(image.executionDomainId, exit.currentPc)) {
-			// Only the CPU reads live call feedback. A worker may have emitted
-			// this body before the first observation, or before a contradiction.
-			auto& decoded = page.words[(exit.currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-			const auto prototype = decoded.nativeCallTarget();
-			if (prototype == DecodedInstruction::CALL_TARGET_UNSEEN) {
-				exit.observingCall = &decoded;
-				exit.callStrategy = NativeCallStrategy::Observe;
-			} else if (prototype != DecodedInstruction::CALL_TARGET_DISABLED) {
-				if (const auto plan = captureNativeFixedCall(image, prototype, exit.operands.call.supplied)) {
-					std::construct_at(&exit.fixedCall, NativeFixedCallBinding{*plan, {}});
-					for (u32 bank = firstBank; bank < endBank; ++bank)
-						exit.fixedCall.entryCells[bank] = lookup->entrySlot(plan->entryPc, bank);
-					exit.callStrategy = NativeCallStrategy::Fixed;
-				}
-			}
-		}
-		for (auto& side : block->sideExits) {
-			if (side.exit == NativeBlockExit::Call || nativeBlockExitResumesFrame(side.exit)) {
-				for (u32 bank = firstBank; bank < endBank; ++bank)
-					side.continuationCells[bank] = lookup->entrySlot(side.nextPc, bank);
-			}
-		}
 		page.publishNativeEntry(&source - sources.data(), entry, std::move(block));
 	}
 	if (m_nativeCompilationProfiling) {
@@ -223,15 +190,6 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		profile.peakCodeBytes = std::max(profile.peakCodeBytes, static_cast<u64>(m_nativeCode.codeBytes()));
 	}
 	return true;
-}
-
-void CPU::clearNativeContinuationBindings() {
-	// Include suspended coroutines, exception activations and pooled nodes;
-	// clearing only the running resumer chain would leave borrowed entry cells.
-	visitThreadViews([](Thread& thread) {
-		for (auto* frame = thread.firstFrame; frame; frame = frame->next)
-			frame->nativeContinuationCells = {};
-	});
 }
 
 } // namespace bmsx

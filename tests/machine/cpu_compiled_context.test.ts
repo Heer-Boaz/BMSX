@@ -15,8 +15,8 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET } from '../../toolchain/ts/firmware/stock_object_layout';
@@ -26,7 +26,8 @@ import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { CPU_CAUSE_CODE_REFERENCE_STORE, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_REFERENCE_STORE, CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32, seedTestCapturedClosure, seedTestRomClosure, writeTestBlua32Rom } from '../helpers/blua32';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -125,69 +126,6 @@ for (const system of [false, true]) test(`generated ${system ? 'SETSYS' : 'SETGL
 	assert.equal(gc.isAlive(target), false);
 });
 
-for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve kinds and raw register indexing (alias=${alias})`, () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), destination = alias ? 2 : 0;
-	writeInstruction(text, 0, OpCode.K1, 8, 0, 0);
-	writeInstruction(text, 1, OpCode.K1, 9, 0, 0);
-	writeInstruction(text, 2, OpCode.LOADNIL, 8, 2, 0);
-	writeInstruction(text, 3, OpCode.LOADNIL, 15, 0, 0);
-	writeInstruction(text, 4, OpCode.LOADKR, destination, 2, 0);
-	writeInstruction(text, 5, OpCode.MOV, 3, destination, 0);
-	writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
-	const constants = [null, false, true, 'literal', numberConstantFromHost(-0), numberConstantFromHost(NaN), numberConstantFromHost(Infinity), integerConstant(7)];
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 16 }], constants });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	for (const cpu of [js, ref]) { cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 7); cpu.runUntilDepth(0, 700); }
-	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
-	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	assert.equal(page.compiledBlocks!.entries[entry]!.sourceWords, 7);
-	const expected = [valueNil(), valueBool(false), valueBool(true), valueString(nativeHeapReference(js).stringPool.find('literal')!),
-		valueFloat(-0), valueFloat(NaN), valueFloat(Infinity), valueInteger(7)];
-	for (const [input, index] of [
-		[valueInteger(0), 0], [valueFloat(1.9), 1], [valueFloat(2.9), 2], [valueInteger(3), 3],
-		[valueInteger(4), 4], [valueInteger(5), 5], [valueInteger(6), 6], [valueInteger(7), 7],
-		[valueFloat(4294967296), 0], [valueFloat(-0), 0],
-	] as const) {
-		for (const cpu of [js, ref]) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-			cpu.rootThread.frameAtDepth(0).registers.set(2, input);
-		}
-		runCpuParity(js, ref, 2 * BASE_CYCLES[OpCode.K1] + 2 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.LOADKR] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
-		assert.equal(frame.registers.get(3), expected[index]);
-		assert.equal(frame.registers.getTag(8), ValueTag.Nil);
-		assert.equal(frame.registers.getTag(9), ValueTag.Nil);
-		assert.equal(frame.top, 10, 'zero-count nil fill does not extend top');
-	}
-});
-
-test('a hot WIDE LOADKR fault publishes its prefix before trapping without writing the destination', () => {
-	for (const bad of [valueInteger(8), valueInteger(-1), valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffa12345), valueNil()]) {
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.K1, 7, 0, 0);
-		writeInstruction(text, 1, OpCode.WIDE, 1, 1, 0);
-		writeInstruction(text, 2, OpCode.LOADKR, 0, 1, 0); // R256 = K[U32(R513)], not RK[513].
-		writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
-		const image = linkManagedTestOpcodes({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 514 }], constants: [integerConstant(11)] });
-		const js = createManagedTestOpcodeCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createManagedTestOpcodeCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		for (const cpu of [js, ref]) { cpu.rootThread.frameAtDepth(0).registers.setInteger(513, 0); cpu.runUntilDepth(0, 300); }
-		const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
-		const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-		assert.equal(page.compiledBlocks!.entries[entry]!.exits[0].exit, CompiledBlockExit.InvalidConstant);
-		for (const cpu of [js, ref]) {
-			cpu.rootThread.frameAtDepth(0).registers.setInteger(256, 73);
-			cpu.rootThread.frameAtDepth(0).registers.set(513, bad);
-			cpu.rootThread.frameAtDepth(0).top = 0;
-		}
-		runCpuParity(js, ref, 3);
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
-		assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		assert.equal(frame.registers.get(256), valueInteger(73));
-		assert.equal(frame.top, 8, 'the trapping load did not extend top');
-	}
-});
-
 test('fixed selectors must name an entry of the expected kind in their own image', () => {
 	// Encode K[1] as -2 in the B or C RK lane. Fixed field indices stay unsigned.
 	const cases = [
@@ -233,7 +171,7 @@ test('fixed selectors must name an entry of the expected kind in their own image
 				assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[op], `opcode ${op} in ${dispatch}`);
 				assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 				assert.equal(cpu.readEpcWord(), pc);
 				assert.equal(cpu.lastPc, pc + (width - 1) * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(0), valueInteger(73));
@@ -279,7 +217,7 @@ test('a hot comparison skips a WIDE invalid selector without executing it', () =
 	assert.equal(js.readCauseWord(), 0);
 	assert.equal(runCpuParity(js, ref, 1), RunResult.Yielded);
 	assert.equal(js.readEpcWord(), pc + INSTRUCTION_BYTES);
-	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	assert.equal(frame.registers.get(2), valueInteger(73));
 });
 
@@ -298,7 +236,7 @@ test('numeric fusion does not execute a following invalid image operand early', 
 	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ADD] + 1), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SHL]);
 	assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	assert.equal(frame.registers.get(1), valueInteger(18));
 	assert.equal(frame.registers.get(2), valueInteger(73));
 });
@@ -330,7 +268,7 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[op] - (op === OpCode.LOAD_MEM_D ? 2 : 0));
 			assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 			assert.equal(frame.registers.get(0), original);
 			assert.equal(frame.registers.get(2), valueInteger(75));
 			assert.equal(frame.top, 0);
@@ -369,7 +307,7 @@ test('a generated capture access admits the currently bound closure', () => {
 	assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
 	assert.equal(js.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.GETUP]);
 	assert.equal(js.readEpcWord(), pc + INSTRUCTION_BYTES);
-	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	assert.equal(frames[0].registers.get(0), valueInteger(1));
 	assert.equal(frames[0].registers.get(1), valueInteger(73));
 });

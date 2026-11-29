@@ -4,9 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { load as loadCapture, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { STOCK_FRAME_OPEN_HEAD, load as loadCapture, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -173,7 +172,7 @@ try {
 		const issuer = cpu.activeThread.currentFrame!;
 		const { a: register } = decodeBlua32InstructionAtPc(layout.textBytes, header.textAddress, transferPc);
 		const capture = CPU_FIXED_STACK_BASE - 0x80, cellOffset = capture - RAM_BASE;
-		const openHead = issuer.controlOffset + FrameField.OpenHead;
+		const openHead = issuer.controlOffset + STOCK_FRAME_OPEN_HEAD;
 		const capturedValue = issuer.registers.get(register);
 		for (const [address, word] of [
 			[capture, UPVALUE_RECORD_KIND | (UPVALUE_OPEN << (8 * UPVALUE_FLAGS))],

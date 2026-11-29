@@ -67,22 +67,25 @@ inline bool CPU::continueMemoryStore(CallFrame& frame, int source, MemoryAccessK
 		blockMappedWrite(frame, address);
 		return false;
 	}
-	if (static_cast<size_t>(source) >= frame.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const Value value = frame.registers.get(source);
+	if (static_cast<size_t>(source) >= frame.registers.size()) { faultRegisterExtent(frame, source + 1); return true; }
 	const u32 faultSequence = m_memory.readBusFaultSequence();
 	const auto aperture = dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[static_cast<size_t>(kind)]);
 	switch (kind) {
-		case MemoryAccessKind::Word: m_memory.writeMappedWord(address, wordOperand(value), aperture); break;
-		case MemoryAccessKind::U8: m_memory.writeMappedU8(address, static_cast<u8>(wordOperand(value)), aperture); break;
-		case MemoryAccessKind::U16LE: m_memory.writeMappedU16LE(address, wordOperand(value), aperture); break;
-		case MemoryAccessKind::U32LE: m_memory.writeMappedU32LE(address, wordOperand(value), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
-		case MemoryAccessKind::F32LE:
-			if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		case MemoryAccessKind::Word: m_memory.writeMappedWord(address, frame.registers.payload(source), aperture); break;
+		case MemoryAccessKind::U8: m_memory.writeMappedU8(address, static_cast<u8>(frame.registers.payload(source)), aperture); break;
+		case MemoryAccessKind::U16LE: m_memory.writeMappedU16LE(address, frame.registers.payload(source), aperture); break;
+		case MemoryAccessKind::U32LE: m_memory.writeMappedU32LE(address, frame.registers.payload(source), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
+		case MemoryAccessKind::F32LE: {
+			const Value value = frame.registers.get(source);
+			if (!valueIsNumber(value)) throw OperandTrap{};
 			m_memory.writeMappedU32LE(address, valueIsFloat(value) ? valuePayload(value) : numberToF32Bits(static_cast<float>(asInteger(value))),
 				BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
-		case MemoryAccessKind::F64LE:
-			if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		}
+		case MemoryAccessKind::F64LE: {
+			const Value value = frame.registers.get(source);
+			if (!valueIsNumber(value)) throw OperandTrap{};
 			m_memory.writeMappedF64LE(address, valueIsInteger(value) ? static_cast<double>(asInteger(value)) : static_cast<double>(asFloat(value)), aperture); break;
+		}
 		case MemoryAccessKind::Value: BMSX_UNREACHABLE(); // Tagged stores never wait on a bus device.
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {
@@ -106,19 +109,21 @@ inline bool CPU::continueWordStores(CallFrame& frame, u32 address, int source, i
 		blockMappedWrite(frame, blockedAddress);
 		return false;
 	}
+	if (count != 0 && static_cast<size_t>(source + count) > frame.registers.size()) {
+		faultRegisterExtent(frame, source + count);
+		return true;
+	}
 	instructionBudgetRemaining -= count;
 	const u32 faultSequence = m_memory.readBusFaultSequence();
 	const auto aperture = dataAperture(address, count * sizeof(u32));
-	const int available = std::clamp(static_cast<int>(frame.registers.size()) - source, 0, count);
-	for (int offset = 0; offset < available; ++offset) {
-		m_memory.writeMappedWord(address, wordOperand(frame.registers.get(source + offset)), aperture);
+	for (int offset = 0; offset < count; ++offset) {
+		m_memory.writeMappedWord(address, frame.registers.payload(source + offset), aperture);
 		if (m_memory.readBusFaultSequence() != faultSequence) {
 			enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return true;
 		}
 		address += 4u;
 	}
-	if (available != count) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	return true;
 }
 

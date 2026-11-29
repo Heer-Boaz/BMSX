@@ -23,7 +23,7 @@ local yield<const> = blua32.closure(coroutine_entries.coroutine_yield)
 local read<const> = __bmsx_get_frame_upvalue
 local protected_entries<const> = require('bmsx/startup')
 local protected<const> = blua32.closure(protected_entries.protected_call)
-local raise<const> = __bmsx_error
+local raise<const> = require([[kernel/raise]])
 local assert<const> = function(condition)
  if not condition then raise('unexpected frame capture') end
 end

@@ -1,3 +1,4 @@
+import { STOCK_FRAME_OPEN_HEAD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 import { FrameField, FRAME_WINDOW_MASK } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import * as cell from '../../../machine/ts/machine/cpu/upvalue';
+import * as cell from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueInteger, valuePayload, valueTag, type Value } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -95,7 +96,7 @@ for (const optLevel of [0, 3] as const) test(`scope exits close only their own c
 	const entry = layout.functions[index].codeAddress;
 	const sites = symbols.metadata.softwareFramesByFunction[index]!.calls.filter(site => site.targetFunctions.includes(closeIndex));
 	assert.ok(sites.length >= 2, 'both the branch and fixed return have scoped calls');
-	const frameHead = frame.controlOffset + FrameField.OpenHead;
+	const frameHead = frame.controlOffset + STOCK_FRAME_OPEN_HEAD;
 	const high = frame.openUpvalueHead & GC_RECORD_MASK;
 	const low = memory.readRamRecordWord(high + cell.UPVALUE_NEXT) & GC_RECORD_MASK;
 	assert.ok(cell.isOpen(memory, high) && cell.isOpen(memory, low));

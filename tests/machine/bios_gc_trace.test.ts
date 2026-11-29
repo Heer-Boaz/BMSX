@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { initialize as initializeCell } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord as initializeClosure, setCaptureAddress } from '../helpers/native_heap/closure_record';
 import { GC_TRACE_CURSOR, GC_TRACE_HEAD, GC_TRACE_RECORD, GC_THREAD_VISITS, GC_VISIT_COUNT, GcPhase, GcDiagnosticField } from '../helpers/native_heap/gc_heap';
@@ -12,7 +13,7 @@ import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GcTraceContextField, GC_TRACE_CONTEXT_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_MARK_WORK_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -64,7 +65,7 @@ function fixture(optLevel: 0 | 3) {
 	function closure(captured: number) {
 		return add(target => {
 			const address = allocateClosureRecordReference(target, 1);
-			initializeClosure(target.memory, address, target.captureClosureBinding(target.rootThread.currentFrame!.closure), false, nativeHeapReference(target).gc.white(), 1);
+			initializeClosure(target.memory, address, readStockClosureBinding(target.memory, target.rootThread.currentFrame!.closure), false, nativeHeapReference(target).gc.white(), 1);
 			setCaptureAddress(target.memory, address, 0, captured);
 			nativeHeapReference(target).gc.publishObject(address);
 			return address;

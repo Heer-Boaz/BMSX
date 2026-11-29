@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger, valueIsString } from '../../machine/ts/machine/cpu/value';
-import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION } from '../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_CART_SELECT } from '../../machine/ts/spec/bmsx/io';
@@ -246,7 +246,7 @@ return before, reason, invoke(5)
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }, CpuExecutionBackend.JavaScript);
 	runGuestToHalt(cpu, 1_000_000);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_CALL_NON_FUNCTION);
 	cpu.clearHaltUntilIrq();
 	runGuestToHalt(cpu, 100_000);
 	const result = materializeCpuCompletionValues(cpu);

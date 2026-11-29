@@ -57,7 +57,7 @@ local assign<const> = function(receiver, key, value, extra, key_absent)
 			local words<const>: *u32 = word_address
 			local mw<const> = words[hash + slot]
 			if mt ~= types.table_tag then
-				if mt ~= types.closure_tag and mt ~= types.code_tag and mt ~= types.builtin_tag then
+				if mt ~= types.closure_tag and mt ~= types.code_tag then
 					blua32.fault(fault.raised, assignment_to_non_table, cop0.event_cycles)
 					return nil, nil
 				end

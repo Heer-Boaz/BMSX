@@ -1,5 +1,6 @@
-import { ReturnSource, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import { cloneSourceRange } from '../source_range';
 import type { Instruction } from './index';
@@ -31,7 +32,6 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	tableConstructor: instruction.tableConstructor,
 	softwareCall: instruction.softwareCall,
 	borrowedPrefix: instruction.borrowedPrefix,
-	readSoftwareLink: instruction.readSoftwareLink,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
 	boundFunctionProto: instruction.boundFunctionProto,
 	unknownFunctionBinding: instruction.unknownFunctionBinding,
@@ -94,11 +94,10 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
-			case OpCode.GETSYS:
-			case OpCode.GETGL:
 			case OpCode.JAL:
-			case OpCode.GETUP:
-			case OpCode.ARGC:
+			case CallOperation.ReadCapture:
+			case CallOperation.ReadLink:
+			case CallOperation.ArgumentCount:
 			case OpCode.MFC0:
 				updateMax(instruction.a);
 				break;
@@ -106,9 +105,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.a);
 				updateMax(lastRegisterInRange(instruction.a, instruction.b));
 				break;
-			case OpCode.SETSYS:
-			case OpCode.SETGL:
-			case OpCode.SETUP:
+			case CallOperation.WriteCapture:
 			case OpCode.MTC0:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
@@ -139,12 +136,12 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.b);
 				break;
 			case OpCode.MOV:
-			case OpCode.GETI:
-			case OpCode.GETFIELD:
+			case TableOperation.GetInteger:
+			case TableOperation.GetField:
 			case OpCode.LOADKR:
 			case OpCode.UNM:
 			case OpCode.NOT:
-			case OpCode.LEN:
+
 			case OpCode.BNOT:
 				updateMax(instruction.a);
 				updateMax(instruction.b);
@@ -164,8 +161,8 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.GETT:
-			case OpCode.SETT:
+			case TableOperation.Get:
+			case TableOperation.Set:
 				updateMax(instruction.a);
 				if (instruction.b >= 0) {
 					updateMax(instruction.b);
@@ -174,31 +171,22 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 					updateMax(instruction.c);
 				}
 				break;
-			case OpCode.SETI:
-			case OpCode.SETFIELD:
+			case TableOperation.SetInteger:
+			case TableOperation.SetField:
 				updateMax(instruction.a);
 				if (instruction.c >= 0) {
 					updateMax(instruction.c);
 				}
 				break;
-			case OpCode.SELF:
-				updateMax(instruction.a);
-				updateMax(instruction.a + 1);
-				updateMax(instruction.b);
-				break;
-			case OpCode.ITERN:
-				updateMax(instruction.a + 2);
-				updateMax(lastRegisterInRange(instruction.b, instruction.c));
-				break;
-			case OpCode.VARARG:
+			case CallOperation.Varargs:
 				updateMax(instruction.a);
 				updateMax(lastRegisterInRange(instruction.a, decodeValueCount(instruction.b, 0)));
 				break;
-			case OpCode.CALL:
+			case CallOperation.Call:
 				updateMax(instruction.a);
 				updateMax(instruction.a + Math.max(decodeValueCount(instruction.b, 0), decodeValueCount(instruction.c, 0) - 1));
 				break;
-			case OpCode.RET:
+			case CallOperation.Return:
 				updateMax(instruction.c === ReturnSource.ExtraArguments
 					? instruction.a : lastRegisterInRange(instruction.a, decodeValueCount(instruction.b, 0)));
 				break;
@@ -217,7 +205,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 
 // A dead result is not permission to remove an instruction that can raise a Lua fault.
 export const createsTable = (instruction: Instruction): boolean =>
-	instruction.op === OpCode.CALL && instruction.tableConstructor === true;
+	instruction.op === CallOperation.Call && instruction.tableConstructor === true;
 
 export const isPureInstruction = (instruction: Instruction): boolean => {
 	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
@@ -233,11 +221,12 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
 		case OpCode.NOT:
-		case OpCode.GETUP:
-		case OpCode.ARGC:
-		case OpCode.VARARG:
+		case CallOperation.ReadCapture:
+		case CallOperation.ReadLink:
+		case CallOperation.ArgumentCount:
+		case CallOperation.Varargs:
 			return true;
-		case OpCode.CALL:
+		case CallOperation.Call:
 			return createsTable(instruction) || instruction.boundFunctionProto !== undefined;
 		default:
 			return false;

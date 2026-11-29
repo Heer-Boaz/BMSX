@@ -70,7 +70,7 @@ end`, opt);
 			assert.ok(cpu.isHaltedUntilIrq());
 			// Keep ordinary CALL window acquisition outside the allocator comparison.
 			const parked = cpu.rootThread;
-			cpu.requestRegisterWindow(512, 64, scheduler.cyclesUntilDeadline());
+			cpu.requestRegisterWindow(512, 64);
 			let outcome = CpuSuspendedRunResult.Yielded;
 			for (let grants = 0; grants < 128 && outcome === CpuSuspendedRunResult.Yielded; ++grants)
 				outcome = subject.cpuExecution.runSuspendedUntilDepth(parked.frameDepth, 4096, parked.address);

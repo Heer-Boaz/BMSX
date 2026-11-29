@@ -1,7 +1,9 @@
+#include "support/bios_fault_reason.h"
+#include "support/stock_closure.h"
 #include "support/firmware_heap_layout.h"
 #include "support/string_pool_reference.h"
 #include "support/lua_heap_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
@@ -69,7 +71,7 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 			"both executions retain the same caller, callee and result ranges after stack growth");
 		for (int reg = 0; reg < a.stackCapacity(); ++reg) {
 			const Value left = a.registers.get(reg), right = b.registers.get(reg);
-			if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(bmsx::test::asClosure(left, bmsx::test::GcHeap(native.cpu))).functionAddress == scalar.cpu.readClosureBinding(bmsx::test::asClosure(right, bmsx::test::GcHeap(scalar.cpu))).functionAddress,
+			if (valueIsClosure(left)) require(valueIsClosure(right) && bmsx::test::readStockClosureBinding(native.cpu.memory(), bmsx::test::asClosure(left, bmsx::test::GcHeap(native.cpu))).functionAddress == bmsx::test::readStockClosureBinding(scalar.cpu.memory(), bmsx::test::asClosure(right, bmsx::test::GcHeap(scalar.cpu))).functionAddress,
 				"corresponding closures retain the same raw function address");
 			else require(left == right, "every retained numeric/tagged register agrees across call transitions");
 		}
@@ -252,7 +254,7 @@ void valueRangePlacementCycles() {
 		const std::array args{valueInteger(17), valueInteger(29), valueInteger(31)};
 		const int placed = op == OpCode::LOADNIL ? operand : operand == 0 ? 3 : operand - 1;
 		for (int call = 0; call < 20; ++call) {
-			machine.cpu.beginCompletionCall(closure, BuiltinArgsView(args.data(), args.size()));
+			machine.cpu.beginCompletionCall(closure, ArgumentSpan(args.data(), args.size()));
 			const int base = machine.cpu.activeThread()->currentFrame->stackBase();
 			require(machine.cpu.runUntilDepth(1, 1000) == RunResult::Halted
 				&& machine.cpu.instructionBudgetRemaining == 1000 - BASE_CYCLES[static_cast<u8>(op)] - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - placed,
@@ -281,7 +283,7 @@ void closingSharedCaptureCycles() {
 		const auto second = test::seedTestCapturedClosure(machine.cpu, prototype, {}, cells);
 		test::bindOpenUpvalueFixture(machine.cpu.memory(), cells[0], frame.thread->address, frame.stackBase(), 0u);
 		test::bindOpenUpvalueFixture(machine.cpu.memory(), cells[1], frame.thread->address, frame.stackBase() + 1, cells[0]);
-		frame.writeControl(FrameField::OpenHead, cells[1]);
+		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[1]);
 		frame.registers.set(0, valueInteger(17));
 		frame.registers.set(2, valueClosure(first));
 		frame.registers.set(3, valueClosure(second));
@@ -698,9 +700,9 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	for (auto* machine : {&generated, &scalar}) {
 		const auto closure = bmsx::test::asClosure(machine->cpu.readFrameRegister(0, 2), bmsx::test::GcHeap(machine->cpu));
 		machine->memory.installSystemRom(replacement);
-		require(machine->cpu.readClosureBinding(closure).entry.maxStack == 3u, "unpublished physical bytes do not change the bound version");
+		require(bmsx::test::readStockClosureBinding(machine->cpu.memory(), closure).entry.maxStack == 3u, "unpublished physical bytes do not change the bound version");
 		machine->cpu.replaceExecutionImage(machine->addresses.resolveSystemDomain());
-		const auto binding = machine->cpu.readClosureBinding(closure);
+		const auto binding = bmsx::test::readStockClosureBinding(machine->cpu.memory(), closure);
 		require(binding.entry.codeAddress == newEntry && binding.entry.maxStack == 7u && binding.entry.numParams == 1u
 			&& binding.recordUpvalueCount == 1u, "the same closure projects the new published layout without losing its captures");
 	}
@@ -1268,7 +1270,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 		for (size_t i = thread->stackTop(); i < thread->stackCapacity; ++i) thread->stack.set(i, valueInteger(63));
 		const std::array<Value, 5> payloads{valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueBool(true),
 			valueString(bmsx::test::StringPoolReference(machine->cpu).intern("frame-argument")), valueInteger(99)};
-		machine->cpu.beginCompletionCall(bmsx::test::asClosure(caller->registers.get(6), bmsx::test::GcHeap(machine->cpu)), BuiltinArgsView(payloads.data(), args));
+		machine->cpu.beginCompletionCall(bmsx::test::asClosure(caller->registers.get(6), bmsx::test::GcHeap(machine->cpu)), ArgumentSpan(payloads.data(), args));
 		auto* callee = thread->currentFrame;
 		require(callee->stackCapacity() == std::max({maxStack, params, 1}) && static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::Top)) == params && callee->hasControlFlag(FRAME_COMPLETION),
 			"raw argument calls retain the same frame sizing and completion owner");
@@ -1354,7 +1356,7 @@ void failedCallAdmission() {
 				"rejecting the frame extent leaves the reserved callee slot and its view untouched");
 		} else {
 			machine.cpu.runUntilDepth(0, 2);
-			require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
+			require(machine.cpu.readLuaFaultReasonWord() == BIOS_FAULT_OUT_OF_MEMORY
 				&& thread->frameDepth() == 2 && thread->stackTop() == 16 && thread->currentFrame->stackBase() == 8,
 				"failed guest CALL enters its fault handler above the real caller, not a phantom callee window");
 		}
@@ -1433,7 +1435,7 @@ void rootReturnPlacementCycles() {
 		auto closure = bmsx::test::asClosure(machine.cpu.activeThread()->currentFrame->registers.get(0), bmsx::test::GcHeap(machine.cpu));
 		const Value args[]{valueInteger(17), valueInteger(29)};
 		for (int call = 0; call < 16; ++call) {
-			machine.cpu.beginCompletionCall(closure, BuiltinArgsView(args, 2));
+			machine.cpu.beginCompletionCall(closure, ArgumentSpan(args, 2));
 			require(machine.cpu.runUntilDepth(1, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 2,
 				"completion-latch RET charges its two produced slots even with an exhausted grant");
 			require(machine.cpu.readCompletionValues().size() == 2 && machine.cpu.readCompletionValues().get(0) == args[0]
@@ -1656,18 +1658,18 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		require(machine->cpu.readFrameRegister(0, 4) == valueInteger(-1), "the new closure calls its separate prototype");
 		const auto oldFunction = machine->cpu.readFrameRegister(0, 1);
 		const auto newFunction = machine->cpu.readFrameRegister(0, 0);
-		require(oldFunction != newFunction && machine->cpu.readClosureBinding(bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))) != machine->cpu.readClosureBinding(bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu)))
-			&& machine->cpu.readClosureBinding(bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress != machine->cpu.readClosureBinding(bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress,
+		require(oldFunction != newFunction && bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))) != bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu)))
+			&& bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress != bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress,
 			"different static prototypes have distinct canonical closures");
-		const u32 oldCode = machine->cpu.readClosureBinding(bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress;
-		const u32 newCode = machine->cpu.readClosureBinding(bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress;
+		const u32 oldCode = bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(oldFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress;
+		const u32 newCode = bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(newFunction, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress;
 		const auto snapshot = machine->cpu.captureRuntimeState();
 		const auto ram = machine->memory.captureSaveState();
 		machine->cpu.restoreRuntimeState(snapshot);
 		const auto restoredOld = machine->cpu.readFrameRegister(0, 1);
 		const auto restoredNew = machine->cpu.readFrameRegister(0, 0);
-		require(restoredOld != restoredNew && machine->cpu.readClosureBinding(bmsx::test::asClosure(restoredOld, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress == oldCode
-			&& machine->cpu.readClosureBinding(bmsx::test::asClosure(restoredNew, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress == newCode,
+		require(restoredOld != restoredNew && bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(restoredOld, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress == oldCode
+			&& bmsx::test::readStockClosureBinding(machine->cpu.memory(), bmsx::test::asClosure(restoredNew, bmsx::test::GcHeap(machine->cpu))).entry.codeAddress == newCode,
 			"snapshot restores both distinct canonical prototypes");
 		// A hot-resume relocation can bind two previously distinct closures to
 		// identical records. Their identities and hash keys must still survive.
@@ -1680,7 +1682,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		machine->cpu.restoreRuntimeState(snapshot);
 		const auto relocatedOld = bmsx::test::asClosure(machine->cpu.readFrameRegister(0, 1), bmsx::test::GcHeap(machine->cpu));
 		const auto relocatedNew = bmsx::test::asClosure(machine->cpu.readFrameRegister(0, 0), bmsx::test::GcHeap(machine->cpu));
-		require(relocatedOld != relocatedNew && machine->cpu.readClosureBinding(relocatedOld) == machine->cpu.readClosureBinding(relocatedNew),
+		require(relocatedOld != relocatedNew && bmsx::test::readStockClosureBinding(machine->cpu.memory(), relocatedOld) == bmsx::test::readStockClosureBinding(machine->cpu.memory(), relocatedNew),
 			"restore preserves distinct physical identities even when bound records coincide");
 		machine->memory.restoreSaveState(ram);
 		machine->cpu.restoreRuntimeState(snapshot);
@@ -1700,154 +1702,10 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	requireParity(native, scalar);
 }
 
-void rawClosureCallBinding(bool ramRecord, bool marker) {
-	const u32 sourceRecord = DYNAMIC_RAM_BASE + 0x1800u;
-	// Both immutable records must replace the same native prototype cache
-	// slot. The earlier record's entry cell stays published throughout.
-	constexpr size_t replacement = 65;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	static_assert(replacement - 1 == RomCallBinding::slotCount);
-#endif
-	test::Blua32TestImage image;
-	image.text.resize(4 * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-	// Keep this a generic native CALL: MOV sets top to R4 + 1 and the
-	// open argument suffix is empty, independently of prototype feedback.
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 4, 0, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	for (u32 page = 1; page <= 2; ++page) {
-		writeInstruction(image.text, page * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::KSMI), 0, 0, page == 1 ? 11 : 27);
-		writeInstruction(image.text, page * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	}
-	writeInstruction(image.text, 3 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::SETGL), 7, 0, 0);
-	writeInstruction(image.text, 3 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=16},
-		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8, .staticClosure=false},
-		{.firstWord=2 * DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8, .staticClosure=false},
-		{.firstWord=3 * DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8}};
-	if (!ramRecord) {
-		image.functions[1].staticClosure = true;
-		const auto prior = image.functions[1], next = image.functions[2];
-		image.functions.resize(replacement, prior);
-		image.functions.push_back(next);
-	}
-
-	image.globalNames = {"rawBindingMarker"};
-	CpuMachine generated(image, false), scalar(image, true);
-	for (auto* machine : {&generated, &scalar}) {
-		if (!ramRecord) {
-			const auto closure = test::seedTestRomClosure(machine->cpu, machine->rom.functionAddresses[1]);
-			machine->cpu.activeThread()->currentFrame->registers.set(0, valueClosure(closure));
-		}
-		if (ramRecord) {
-			machine->memory.writeBytes(sourceRecord, machine->rom.bytes.data() + machine->rom.functionAddresses[1], BLUA32_FUNCTION_RECORD_SIZE);
-			auto& cpu = machine->cpu;
-			const u32 closure = test::seedTestMappedClosure(cpu, sourceRecord, false);
-			cpu.activeThread()->currentFrame->registers.set(0, valueClosure(closure));
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 2 * INSTRUCTION_BYTES);
-		}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (machine == &generated) machine->cpu.prepareSystemNativeCode();
-#endif
-		if (!ramRecord) machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)]);
-		require(machine->cpu.readFramePc(0) == machine->rom.textAddress + 2 * INSTRUCTION_BYTES,
-			"the authored callable reaches the first CALL");
-		machine->cpu.runUntilDepth(0, 100);
-		require(machine->cpu.isHaltedUntilIrq() && machine->cpu.readFrameRegister(0, 4) == valueInteger(11),
-			"one real call/return admits the spare frame before testing the native gate");
-		if (!ramRecord) {
-			machine->cpu.clearHaltUntilIrq();
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
-				machine->rom.textAddress + 2 * INSTRUCTION_BYTES);
-			machine->cpu.runUntilDepth(0, 100);
-			require(machine->cpu.isHaltedUntilIrq() && machine->cpu.readFrameRegister(0, 4) == valueInteger(11),
-				"the call with an admitted spare frame can bind the incumbent ROM prototype");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (machine == &generated) {
-				const auto* owner = machine->cpu.activeThread()->currentFrame->executionImage;
-				const auto address = machine->rom.functionAddresses[1];
-				const auto& incumbent = owner->romCallBindings[
-					(address / BLUA32_FUNCTION_RECORD_SIZE) % RomCallBinding::slotCount];
-				require(incumbent.functionAddress == address && incumbent.entryCells[0] && *incumbent.entryCells[0],
-					"the incumbent cache entry has a live native target before replacement");
-			}
-#endif
-		}
-		machine->cpu.clearHaltUntilIrq();
-		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
-			machine->rom.textAddress + 2 * INSTRUCTION_BYTES);
-		auto* frame = machine->cpu.activeThread()->currentFrame;
-		const u32 closure = valuePayload(frame->registers.get(0));
-		require(machine->cpu.readClosureBinding(closure).entry.codeAddress
-			== machine->rom.textAddress + MAPPED_PAGE_BYTE_SIZE, "the newly constructed closure binds the original code record");
-		if (ramRecord) {
-			// Updating the source record does not change the construction-time RAM latch.
-			machine->memory.writeMappedU32LE(sourceRecord + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, machine->rom.textAddress);
-			const u32 tail = ClosureRecord::captureWordAddress(closure, 0);
-			require(machine->memory.readRamRecordWord(tail) == machine->rom.textAddress + MAPPED_PAGE_BYTE_SIZE,
-				"a RAM prototype is sampled once by its binding, independently of later source stores");
-			machine->memory.writeRamRecordWord(tail, machine->rom.textAddress + 2 * MAPPED_PAGE_BYTE_SIZE);
-		} else {
-			machine->memory.writeRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS, machine->rom.functionAddresses[replacement]);
-		}
-		frame->registers.set(12, valueInteger(73));
-	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (marker) {
-		auto& cpu = generated.cpu;
-		auto* owner = cpu.activeThread()->currentFrame->executionImage;
-		const u32 targetPc = generated.rom.textAddress + 2 * MAPPED_PAGE_BYTE_SIZE;
-		const u32 markerPc = generated.rom.textAddress + 3 * MAPPED_PAGE_BYTE_SIZE;
-		auto* target = owner->nativeCodeLookup->find(targetPc, 0);
-		auto* alternate = owner->nativeCodeLookup->find(markerPc, 0);
-		require(target && alternate && target->nativeCode && alternate->nativeCode,
-			"both raw target and independent marker have real native publications");
-		target->nativeCode[(targetPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]
-			= alternate->nativeCode[(markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-		cpu.runUntilDepth(0, 100);
-		require(NativeGlobalBankReference::getGlobalByKey(cpu, bmsx::test::StringPoolReference(cpu).intern("rawBindingMarker")) == valueInteger(73)
-			&& cpu.getFrameDepth() == 2, "native CALL reads the live raw binding and enters its independently redirected native target without general VM dispatch");
-		return;
-	}
-#else
-	(void)marker;
-#endif
-	const auto savedCpu = generated.cpu.captureRuntimeState();
-	const auto savedRam = generated.memory.captureSaveState();
-	for (const bool restore : {false, true}) {
-		for (auto* machine : {&generated, &scalar}) {
-			if (restore) {
-				machine->memory.restoreSaveState(savedRam);
-				machine->cpu.restoreRuntimeState(savedCpu);
-			}
-		}
-		for (const int grant : {0, 1, 2, 3, 5, 32, 1, 100}) {
-			test::runCpuParity(generated.cpu, scalar.cpu, grant);
-			requireParity(generated, scalar);
-			require(generated.cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
-				&& test::sameLanguageRam(generated.cpu, scalar.cpu), "all guest RAM and CPU latches agree at every raw-binding grant boundary");
-		}
-		require(generated.cpu.isHaltedUntilIrq() && generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
-			"new CALL uses the current closure binding without changing an already active frame");
-	}
-}
-
 } // namespace
 
-int main(int argc, char** argv) {
+int main() {
 	try {
-		for (const bool ram : {false, true}) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			rawClosureCallBinding(ram, true);
-#endif
-			rawClosureCallBinding(ram, false);
-		}
-		if (argc == 2 && std::string_view(argv[1]) == "--raw-bindings-only") {
-			std::cout << "Raw closure CALL binding tests passed\n";
-			return 0;
-		}
 		rewriteActiveReturnAddress();
 		ownedValueStack();
 		reusableFrameChain();

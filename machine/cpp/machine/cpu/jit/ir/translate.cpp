@@ -12,7 +12,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	switch (op) {
 	case OpCode::MOV:
 		switch (static_cast<ValueMoveKind>(c)) {
-		case ValueMoveKind::Copy: case ValueMoveKind::FloatBits: case ValueMoveKind::FloatFromBits:
+		case ValueMoveKind::Copy: case ValueMoveKind::FloatFromBits:
 		case ValueMoveKind::Tag: case ValueMoveKind::Payload:
 			return NativeMove{a, b, static_cast<ValueMoveKind>(c)};
 		case ValueMoveKind::ReadTop: case ValueMoveKind::ReadIndexed: case ValueMoveKind::WriteIndexed: case ValueMoveKind::SetTop:
@@ -21,7 +21,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		}
 		return NativeReplay{};
 
-	case OpCode::ARGC: return NativeArgumentCount{a};
 	case OpCode::NOT: return NativeNot{a, b};
 	case OpCode::LOADNIL: return NativeClearSlots{a, static_cast<u16>(b)};
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.bx()};
@@ -32,12 +31,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::K1: return NativeLiteral{a, valueInteger(1)};
 	case OpCode::KSMI: return NativeLiteral{a, valueInteger(instruction.sbx())};
 	case OpCode::LOADKR: return NativePoolRead{a, static_cast<u16>(b)};
-	case OpCode::GETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Read};
-	case OpCode::SETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Write};
-	case OpCode::GETGL: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::Execution, NativeAccess::Read};
-	case OpCode::SETGL: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::Execution, NativeAccess::Write};
-	case OpCode::GETSYS: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::System, NativeAccess::Read};
-	case OpCode::SETSYS: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::System, NativeAccess::Write};
 	case OpCode::MFC0: case OpCode::MTC0: {
 		const bool implemented = cop0FieldImplemented(b);
 		const auto mode = op == OpCode::MFC0
@@ -68,7 +61,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::BAND: case OpCode::BOR: case OpCode::BXOR: case OpCode::SHL: case OpCode::SHR:
 	case OpCode::UNM: case OpCode::BNOT:
 		return NativeArithmetic{a, b, c, op, NativeArithmeticHint{}};
-	case OpCode::JMP: return NativeJump{instruction.bx(), NATIVE_NO_OPERAND, a != 0};
+	case OpCode::JMP: return NativeJump{instruction.bx()};
 	case OpCode::JAL: return NativeJump{instruction.bx(), static_cast<NativeValueRef>(a)};
 	case OpCode::JREG:
 		return NativeRegisterJump{{a, c == static_cast<int>(RegisterJumpMode::Link) ? b : NATIVE_NO_OPERAND}};
@@ -76,9 +69,6 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		return NativeTruthBranch{instruction.bx(), static_cast<i16>(a), op == OpCode::JMPIF};
 	case OpCode::EQ: case OpCode::LT: case OpCode::LE:
 		return NativeComparison{b, c, op, a == 0};
-	case OpCode::CALL: return NativeCallSite{{a, static_cast<i16>(decodeValueCount(b, -1)), static_cast<i16>(decodeValueCount(c, -1))}};
-	case OpCode::VARARG: return NativeVararg{{a, static_cast<i16>(decodeValueCount(b, -1))}};
-	case OpCode::RET: return NativeReturnSite{{a, static_cast<i16>(decodeValueCount(b, -1)), c == static_cast<int>(ReturnSource::ExtraArguments)}};
 	case OpCode::HALT: return NativeHalt{};
 	case OpCode::SVC: return NativeSupervisorCall{{a, static_cast<u16>(b)}};
 	case OpCode::RFE: return NativeExceptionReturn{};

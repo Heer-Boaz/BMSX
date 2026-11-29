@@ -55,7 +55,6 @@ const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBl
 	state.exitCode = m_gate->exit;
 	state.ram = region->ram;
 	if (state.frame) {
-		state.closure = state.frame->closureAddress();
 		state.stackOrigin = state.frame->readWindow(FrameField::StackBase);
 		state.registerBase = state.frame->registerBase();
 	}

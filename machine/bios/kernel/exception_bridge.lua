@@ -2,29 +2,22 @@ module<const>
 
 local frames<const> = require('kernel/thread_frame_storage')
 local vectors<const> = require('bmsx/startup')
-local isa<const> = require('bmsx/blua32')
 local layout<const> = require('kernel/gc_runtime_layout')
 local operand_roots<const> = require('kernel/gc_operand_roots')
 local exception_report<const> = require('kernel/exception_report')
-local window<const> = require('kernel/register_window')
 local protected<const> = require('kernel/protected_return')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
 local retire<const> = require('kernel/thread_retire')
-local barrier<const> = require('kernel/gc_barrier')
-local globals<const> = require('kernel/global_bank')
 local events<const> = require('kernel/interrupts')
 local firmware_ids<const> = require('kernel/heap_control_ids')
 local fault_control<const> = require('kernel/fault_control')
 local thread_ids<const> = require('kernel/coroutine_control_ids')
 local value_tags<const> = require('kernel/value_type')
-local thread_calls<const> = require('kernel/coroutine_control')
 local image_control<const> = require('kernel/image_control_call')
 local syscall<const> = 8 << 2
 local trap<const> = 13 << 2
 local register_window<const> = 14 << 2
-local reference_store<const> = 15 << 2
 local explicit_error<const> = 8
-local out_of_memory<const> = 9
 local string_tag<const> = 5
 local nmi<const> = 1 << 16
 local system_supervisor_fault<const> = 1 << 3
@@ -32,7 +25,6 @@ local system_supervisor_resumable<const> = 1 << 2
 local control_count_mask<const> = (1 << 18) - 1
 local frame_window_mask<const> = (1 << 20) - 1
 local ram_word_mask<const> = 0x003ffffc
-local cartridge_bank<const> = 1 << 3
 local exception_frame<const> = 1 << 1
 local invalid_argument<const> = 10
 bss monitor_ready: word
@@ -54,7 +46,6 @@ bss monitor_nmi_epc: addr
 local frame_width<const> = function(address)
 	local entry<const>: *launch_function_record = address
 	local width = entry.maximum
-	if width < entry.formals then width = entry.formals end
 	if width == 0 then width = 1 end
 	return width
 end
@@ -88,45 +79,57 @@ local take_trap_value<const> = function()
 end
 
 -- These are System program entry points, not CPU service ordinals.
-local transfer_context<const> = function(address, operand)
+local transfer_context<const> = function(address, operand, slot, count)
 	local context<const>: *stopped_thread = address
 	local depth<const> = context.frame_depth & control_count_mask
 	local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	if (frame.flags & cartridge_bank) ~= 0 then return false, nil, nil, nil end
-	local fn<const> = frame.fn
-	if fn == vectors.frame_unwind then
-		if blua32.tag(operand) ~= value_tags.integer_tag or operand < 1 or operand >= depth then
-			return true, nil, address, invalid_argument
-		end
-		local block<const>: *stopped_frame = layout.ram_base + (context.frame_block & ram_word_mask)
-		for index = operand - 1, depth - 1 do
-			if (block[index].flags & exception_frame) ~= 0 then return true, nil, address, invalid_argument end
-		end
-		local pc<const> = block[operand - 1].pc
-		local management<const> = layout.management_offset
-		retire.retire_thread_frames(management + layout.control_offset, management + layout.arena_offset, address, operand)
-		return true, pc, address, nil
-	end
-	if fn == vectors.coroutine_resume then
-		local pc<const>, thread<const>, reason<const> = coroutine_transfer.resume(address, frame, blua32.payload(operand))
+	if operand == thread_ids.resume then
+		local pc<const>, thread<const>, reason<const> = coroutine_transfer.resume(address, frame)
 		return true, pc, thread, reason
-	end
-	if fn == vectors.coroutine_yield then
+	elseif operand == thread_ids.yield then
 		local pc<const>, thread<const>, reason<const> = coroutine_transfer.yield(address, frame)
 		return true, pc, thread, reason
-	end
-	if fn == vectors.coroutine_entry then
-		local pc<const>, thread<const>, reason<const> = coroutine_transfer.finish(address, frame, operand)
+	elseif operand == thread_ids.finish then
+		local pc<const>, thread<const>, reason<const> = coroutine_transfer.finish(address, frame)
 		return true, pc, thread, reason
+	end
+	if operand == thread_ids.unwind then
+		if count ~= 1 then return true, nil, address, invalid_argument end
+		local words<const>, tags<const> = frames.internal.value_planes(address, (frame.stack_base & frame_window_mask) + slot + 1)
+		local word<const>: *u32 = words
+		local tag<const>: *u8 = tags
+		local retained<const> = *word
+		if *tag ~= value_tags.integer_tag or retained < 1 or retained >= depth then return true, nil, address, invalid_argument end
+		local block<const>: *stopped_frame = layout.ram_base + (context.frame_block & ram_word_mask)
+		for index = retained - 1, depth - 1 do
+			if (block[index].flags & exception_frame) ~= 0 then return true, nil, address, invalid_argument end
+		end
+		local pc<const> = block[retained - 1].pc
+		local management<const> = layout.management_offset
+		retire.retire_thread_frames(management + layout.control_offset, management + layout.arena_offset, address, retained)
+		return true, pc, address, nil
 	end
 	return false, nil, nil, nil
 end
 
--- The direct entry reserves the full architectural call-overflow argument
--- prefix. Ordinary traps still supply their original shorter argument list.
-local enter<const> = function(values, depth, instruction, source_cycles, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14)
-	local state<const>: *u32 = isa.interrupt_state_address
-	local cause = *state == isa.interrupt_state_window and register_window or cop0.cause
+local enter<const> = function()
+	local values, depth, instruction
+	local cause = cop0.cause
+	local interrupted<const>: *addr = layout.interrupted_context_address
+	if cause == syscall and *interrupted ~= 0 then
+		local owner<const> = *interrupted
+		local context<const>: *stopped_thread = owner
+		local index<const> = (context.frame_depth & control_count_mask) - 1
+		local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + index * sizeof(stopped_frame)) & ram_word_mask)
+		local operands<const> = cop0.svc_operands
+		local slot<const> = (frame.register_base & frame_window_mask) + (operands & 0xffff)
+		local words<const>, tags<const> = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + slot)
+		local kind<const>: *u8 = tags
+		local word<const>: *u32 = words
+		if *kind == value_tags.integer_tag then values = *word end
+		local width<const> = operands >> 16
+		if width ~= 0 then depth, instruction = slot, width - 1 end
+	end
 	local pending<const>: *word = events.monitor_pending
 	if (cause & nmi) ~= 0 then
 		local wake<const>: *word = events.callback_pending
@@ -141,33 +144,36 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 		*pending = 0
 		cause = nmi
 	end
-	if cause == reference_store then
-		if blua32.argument_count() == 2 then globals.store_reference(cop0.bad_address, depth, values)
-		else barrier.store_closed_upvalue(cop0.bad_address, values) end
-		blua32.rfe()
-	end
 	local denied_window<const> = cause == register_window
-	local interrupted<const>: *addr = layout.interrupted_context_address
 	local transfer_fault
+	local payload, tag = 0, 0
 	local fault_site
 	local fault_deadline
 	if cause == syscall and *interrupted ~= 0 then
 		local handled, fault = false, nil
 		if blua32.tag(values) == value_tags.integer_tag then
-			if values == fault_control.raised and depth ~= nil then
+			if (values == fault_control.raised or values == fault_control.raise_value) and depth ~= nil then
 				local owner<const> = *interrupted
 				local context<const>: *stopped_thread = owner
 				local frame_depth<const> = context.frame_depth & control_count_mask
 				local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (frame_depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-				local words<const>: *u32 = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + depth + 1)
-				handled, fault = true, words[0]
-				-- A physical link follows the issuing jump word; CALL already
-				-- recorded the address of the issuing instruction itself.
-				fault_site = instruction >= 2 and words[1] - 4 or frame.call_site
-				if instruction == 3 then fault_deadline = words[2] end
-			elseif values == thread_ids.set_frame_upvalue then
+				local word_address<const>, tag_address<const> = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + depth + 1)
+				local words<const>: *u32 = word_address
 				handled = true
-				fault = thread_calls.receive(*interrupted, depth, instruction)
+				if values == fault_control.raise_value then
+					local kinds<const>: *u8 = tag_address
+					payload, tag = words[0], kinds[0]
+					fault = explicit_error
+					fault_site = cop0.epc
+				else
+					fault = words[0]
+					-- Attribute a linked fault to its jump; a direct SVC to its issuing word.
+					fault_site = instruction >= 2 and words[1] - 4 or cop0.epc - 4
+					if instruction == 3 then fault_deadline = words[2] end
+				end
+			elseif values == fault_control.protect then
+				handled = true
+				protected.install(*interrupted, depth, cop0.epc)
 			elseif values == firmware_ids.prepare_cartridge_entry or values == firmware_ids.bind_live_image then
 				handled = true
 				fault = image_control.receive(*interrupted, values, depth, instruction)
@@ -177,7 +183,7 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			if fault == nil then blua32.rfe() end
 			transfer_fault = fault
 		else
-			local handled<const>, pc<const>, thread<const>, reason<const> = transfer_context(*interrupted, values)
+			local handled<const>, pc<const>, thread<const>, reason<const> = transfer_context(*interrupted, values, depth, instruction)
 			if handled then
 				*interrupted = thread
 				if pc then
@@ -189,39 +195,32 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 		end
 	end
 	if denied_window then
-		if instruction == 0 then
-			local count<const> = blua32.argument_count() - 12
-			local pc<const> = window.land_call(values, depth, source_cycles, count,
-				r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14)
-			if pc then
-				cop0.epc = pc
-				blua32.rfe()
-			end
-		elseif instruction == -1 then
-			local available<const> = blua32.argument_count() - 6
-			local pc<const> = window.land_results(values, depth, source_cycles, r4, r5, available,
-				r6, r7, r8, r9, r10, r11, r12, r13, r14)
-			if pc then
-				cop0.epc = pc
-				blua32.rfe()
-			end
-		elseif window.recover(values, depth, instruction, source_cycles) then blua32.rfe() end
+		local request<const> = cop0.window_request
+		local reservation<const> = frames.prepare_frame_space(layout.management_offset, *interrupted, cop0.bad_address, request & control_count_mask, 0, cop0.event_cycles)
+		if (request & 0x80000000) == 0 then blua32.rfe() end
+		if reservation == 0 then
+			local context<const>: *stopped_thread = *interrupted
+			local index<const> = (context.frame_depth & control_count_mask) - 1
+			local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + index * sizeof(stopped_frame)) & ram_word_mask)
+			-- Only the top frame grows. Admit the backing already reserved for it,
+			-- rather than trapping again on each successive register operand.
+			local end_slot<const> = context.stack_capacity
+			frame.stack_capacity = (frame.stack_capacity & ~frame_window_mask) | (end_slot - (frame.stack_base & frame_window_mask))
+			context.stack_top = end_slot
+			blua32.rfe()
+		end
+		transfer_fault = reservation - 1
 	end
-	local reason<const> = transfer_fault or (denied_window and out_of_memory) or cop0.lua_fault_reason
-	local raised<const> = cause == trap or denied_window or transfer_fault ~= nil
-	local payload, tag = 0, 0
+	local reason<const> = transfer_fault or (cause == trap and invalid_argument or 0)
+	local raised<const> = cause == trap or transfer_fault ~= nil
 	if raised then
-		if reason == explicit_error then
-			-- The architectural argument is a Value, including a supplied Nil.
-			payload, tag = blua32.payload(values), blua32.tag(values)
-		else
-			-- Numeric traps supply only their reason. The BIOS owns these
-			-- boot-interned diagnostics and their root lifetime.
+		if reason ~= explicit_error then
+			-- Map the hardware trap to the stock diagnostic in guest software.
 			local diagnostics<const>: *startup_root_head = layout.ram_base + layout.management_offset + layout.remark_head_offset
 			local fault_ids<const>: *u32 = diagnostics.fault_ids
 			payload, tag = fault_ids[reason], string_tag
 		end
-		local deadline<const> = fault_deadline or (denied_window and source_cycles) or 0
+		local deadline<const> = fault_deadline or 0
 		local caught<const>, resume_pc<const>, resume_context<const> = protected.catch_fault(*interrupted, payload, tag, deadline)
 		if caught then
 			if resume_context then *interrupted = resume_context end
@@ -238,7 +237,7 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			*error_tag = tag
 		end
 		if prepare(frame_width(vectors.managed_exception), raised) then
-			-- A managed CALL can exhaust its window before the monitor reads
+			-- A register window can exhaust its backing before the monitor reads
 			-- CP0. Preserve the outer event while still on the fixed bank.
 			local irq_mask<const>: *word = 0x08000008
 			local system_control<const>: *word = 0x0801034c
@@ -258,6 +257,9 @@ local enter<const> = function(values, depth, instruction, source_cycles, r4, r5,
 			-- Let SYSTEM sample the same original cause, including its
 			-- execution domain. Publishing waits for the monitor display.
 			if (cause & nmi) == 0 then *system_control = system_supervisor_fault end
+			local owner<const>: *thread_storage_record = *interrupted
+			local records<const>: *stopped_frame = owner.frame_block
+			records[owner.frame_depth & control_count_mask].head = 0
 			cop0.exception_target = vectors.managed_exception
 		end
 	end

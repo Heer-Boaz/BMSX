@@ -66,12 +66,12 @@ int main() {
 	machine.geometry.pendingCycles = 17;
 	machine.memory.busFaultAddr = 0xffffffff;
 	state.machineState.schedulerNowCycles = (i64{1} << 40) + 17;
-	state.cpuState.stringComparison = {0x80000100u, 0x1000u, 129, 199, -1, true, false};
 	state.cpuState.pendingMemory = {PendingMemoryKind::WordStores, 0xfffffffcu, 0u, 0x12345678u, MemoryAccessKind::Word, 7, 9};
 	state.cpuState.rootThreadAddress = 0x083fa000u;
 	state.cpuState.activeThreadAddress = 0x083fa040u;
+	state.cpuState.svcOperandsWord = 0x00320201u;
+	state.cpuState.windowRequestWord = 0x80000000u;
 	state.cpuState.stringIndexTableWord = 0xffffffffu;
-	state.cpuState.completionValues = {valueInteger(INT32_MIN), valueFloatBits(0xffc12345u), valueBuiltinFunction(BuiltinFunctionId::Next)};
 	const size_t beforeOwned = allocations;
 	const auto expected = encodeRuntimeSaveState(state);
 	require(allocations == beforeOwned + 1, "owned encoding allocates exactly its final byte buffer, not an object tree");
@@ -86,7 +86,8 @@ int main() {
 	require(std::ranges::all_of(output, [](u8 value) { return value == 0xa5; }), "capacity admission happens before any output writes");
 	const auto decoded = decodeRuntimeSaveState(expected, state.ram.size(), machine.gxGpu.vramBytes.size());
 	require(encodeRuntimeSaveState(decoded) == expected, "every stored bit round-trips through typed state");
-	require(decoded.cpuState.stringComparison == state.cpuState.stringComparison, "String comparison restores both ROM socket identity and scan progress");
+	require(decoded.cpuState.svcOperandsWord == state.cpuState.svcOperandsWord, "saved SVC operands");
+	require(decoded.cpuState.windowRequestWord == state.cpuState.windowRequestWord, "saved window request");
 	require(decoded.cpuState.stringIndexTableWord == state.cpuState.stringIndexTableWord,
 		"String index control word round-trips all 32 bits");
 	require(decoded.machineState.machine.cartridge.slots[0]->ram.has_value()

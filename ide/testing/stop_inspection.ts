@@ -1,4 +1,4 @@
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { TestDebugger } from './debugger';
@@ -13,9 +13,9 @@ export class TestStopInspection extends TestInspection {
 		super(runtime, program, detached);
 		this.state = { ...stop, inspection: this.id, mode: 'stopped' as const, heap: 'stopped' as const,
 			source: 'compiled-test-images' as const, canEvaluate: false, globals: this.globals,
-			stack: runtime.machine.cpu.readThreadStatus(thread) === ThreadStatus.Dead ? { status: 'thread-closed' as const, thread }
+			stack: runtime.machine.cpu.memory.readRamRecordWord(thread + StockThreadField.Status) === ThreadStatus.Dead ? { status: 'thread-closed' as const, thread }
 				: { status: 'available' as const, thread,
 					reference: this.addStack(new TestStack(runtime.machine.cpu, thread, program,
-						runtime.machine.cpu.readThreadStatus(thread) === ThreadStatus.Failed ? 'failed-thread' : 'stopped-thread')) } };
+						runtime.machine.cpu.memory.readRamRecordWord(thread + StockThreadField.Status) === ThreadStatus.Failed ? 'failed-thread' : 'stopped-thread')) } };
 	}
 }

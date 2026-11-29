@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -7,11 +8,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { captureAddress } from '../../../machine/ts/machine/cpu/closure';
+import { FRAME_CONTROL_BYTES } from '../../../machine/ts/machine/cpu/call_state';
+import { captureAddress } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
-import { isOpen, load, UPVALUE_HEAP_BYTES } from '../../../machine/ts/machine/cpu/upvalue';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
+import { STOCK_FRAME_OPEN_HEAD, isOpen, load, UPVALUE_HEAP_BYTES } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -82,7 +83,7 @@ for (const optLevel of [0, 3] as const) test(`cartridge binding retires captures
 		const keeper = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(name)!));
 		const address = captureAddress(memory, keeper, 0);
 		const frame = depth - 2 + i;
-		assert.equal(cpu.readThreadFrameWord(owner, frame, FrameField.OpenHead), address);
+		assert.equal(cpu.memory.readRamRecordWord(cpu.readThreadFrameAddress(owner, frame) + STOCK_FRAME_OPEN_HEAD), address);
 		assert.ok(isOpen(memory, address));
 		return { address, frame, value: load(memory, address) };
 	});
@@ -105,7 +106,7 @@ for (const optLevel of [0, 3] as const) test(`cartridge binding retires captures
 	assert.equal(retired.size, captures.length);
 	assert.equal(cpu.getFrameDepth(), depth, 'firmware returned to the original EXEC issuer');
 	const before = captures.map(({ address, frame, value }) => {
-		assert.equal(cpu.readThreadFrameWord(owner, frame, FrameField.OpenHead), 0);
+		assert.equal(cpu.memory.readRamRecordWord(cpu.readThreadFrameAddress(owner, frame) + STOCK_FRAME_OPEN_HEAD), 0);
 		assert.equal(load(memory, address), value);
 		return hash(address, UPVALUE_HEAP_BYTES);
 	});
@@ -161,7 +162,7 @@ test('a raw fixed IRQ vector can EXEC into its interrupted physical context', t 
 	const { cpu, memory, scheduler, executionAddressSpace, irqController } = runtime.machine;
 	admitTestHeapServiceCpu(cpu, executionAddressSpace);
 	const root = cpu.rootThread, owner = root.address;
-	const status = owner + ThreadField.Status, error = owner + ThreadField.ErrorWord;
+	const status = owner + StockThreadField.Status, error = owner + StockThreadField.ErrorWord;
 	memory.writeRamRecordWord(status, ThreadStatus.Suspended);
 	memory.writeRamRecordPair(error, 0x76543210, ValueTag.Integer);
 	root.stackRegisters.setInteger(0, 91);

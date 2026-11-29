@@ -1,5 +1,6 @@
+import { CallOperation, decodeValueCount } from './ir_opcode';
 import { RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
-import { decodeValueCount, OpCode } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './optimizer';
 import { controlInstruction } from './window_instructions';
 
@@ -30,13 +31,13 @@ export function lowerWindowVararg(
 	linkSlots: { instruction: number; slot: number }[], skip = 0,
 ): void {
 	const { bias, parameters, extras, scratch, argumentCountSlot } = layout;
-	if (origin.op === OpCode.ARGC) {
+	if (origin.op === CallOperation.ArgumentCount) {
 		instructions.push(argumentCountSlot === 0
 			? controlInstruction(origin, OpCode.KSMI, origin.a + bias, layout.argumentCount)
 			: controlInstruction(origin, OpCode.MOV, origin.a + bias, argumentCountSlot));
 		return;
 	}
-	const returning = origin.op === OpCode.RET;
+	const returning = origin.op === CallOperation.Return;
 	const destination = returning ? 0 : origin.a + bias;
 	const first = parameters + 1 + skip;
 	const { min: minimum, max: maximum } = windowVarargRange(extras, skip);

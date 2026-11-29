@@ -1,3 +1,4 @@
+import { CallOperation } from './ir_opcode';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { getJumpTarget, isSkipInstruction } from './control_flow';
 import type { Instruction } from './optimizer';
@@ -16,7 +17,7 @@ function matchRegister(match: Match, register: number): void {
 }
 
 /** A relocated function may become a raw PC only if no path reads it as a
- * Value and every possible definition at its sole CALL can become raw. */
+ * Value and every possible definition at its sole call site can become raw. */
 export function createWindowCallTargetProof(
 	instructions: readonly Instruction[], maxStack: number, resolveClosure: ClosureUpvalueResolver,
 ): (load: number) => WindowCallTargetProof | undefined {
@@ -28,7 +29,7 @@ export function createWindowCallTargetProof(
 		const row = instructions[pc], next = pc + 1;
 		const outgoing = successors[pc];
 		switch (row.op) {
-			case OpCode.RET: case OpCode.RFE:
+			case CallOperation.Return: case OpCode.RFE:
 				break;
 			case OpCode.JMP:
 				outgoing.push(getJumpTarget(row));
@@ -46,7 +47,7 @@ export function createWindowCallTargetProof(
 
 	const match: Match = { register: 0, found: false };
 	function overwrites(row: Instruction): boolean {
-		if (row.op === OpCode.CALL && row.a <= match.register) return true;
+		if (row.op === CallOperation.Call && row.a <= match.register) return true;
 		match.found = false;
 		visitInstructionDefs(row, maxStack - 1, match, matchRegister);
 		return match.found;
@@ -67,7 +68,7 @@ export function createWindowCallTargetProof(
 			if (pc >= count || visited.has(pc)) continue;
 			visited.add(pc);
 			const row = instructions[pc];
-			if (row.op === OpCode.CALL && row.a === match.register) {
+			if (row.op === CallOperation.Call && row.a === match.register) {
 				if ((consumer !== -1 && consumer !== pc) || (pc > 0 && isSkipInstruction(instructions[pc - 1]))) {
 					consumer = -1;
 					break;

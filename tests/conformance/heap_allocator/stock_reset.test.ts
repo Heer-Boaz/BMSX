@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -11,12 +12,13 @@ import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { TableHeader } from '../../../toolchain/ts/firmware/stock_tables';
 import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { isOpen, UPVALUE_HEAP_BYTES, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { STOCK_FRAME_OPEN_HEAD, isOpen, UPVALUE_HEAP_BYTES, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { asInteger, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { COP0_EXEC, COP0_RAM_END, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_CODE_TRAP, CPU_STATUS_INHIBIT_RESET, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_EXEC, COP0_RAM_END, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_SYSCALL, CPU_CAUSE_CODE_TRAP, CPU_STATUS_INHIBIT_RESET } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../../helpers/bios_fault_reason';
 import { EXECUTION_DOMAIN_COUNT, EXECUTION_IMAGE_BINDINGS_OFFSET, EXECUTION_IMAGE_BINDING_SIZE, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, GLOBAL_BANK_OFFSET, GlobalBankField, SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK, SYSTEM_GLOBAL_BANK_OFFSET, executionDomainBit, executionImageBindingOffset } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, instructionLowB, instructionOpcode, MAX_LOW_OPERAND, MAX_OPERAND_BITS, RegisterJumpMode } from '../../../machine/ts/spec/blua32/instruction_format';
@@ -274,7 +276,7 @@ return 43, pick(2, 99, nil, 707, nil)
 	for (let n = 0; n < 4096 && memory.readMappedU32LE(report) !== 42; ++n)
 		if (grant(trace, 257) === RunResult.Halted) break;
 	assert.equal(memory.readMappedU32LE(report), 42, `last fault reason ${cpu.readLuaFaultReasonWord()}`);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	memory.writeMappedWord(report, 43);
 	trace.observe(`O ${report} 43`);
 
@@ -331,7 +333,7 @@ return 43, pick(2, 99, nil, 707, nil)
 		assert.equal(frame.varargBase, varargBase);
 		let result = RunResult.Yielded;
 		for (let n = 0; n < 4096 && result !== RunResult.Halted; ++n) result = grant(trace, 257);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 		assert.equal(result, RunResult.Halted);
 		assert.equal(memory.readMappedU32LE(report), 43);
 		const expected = [valueInteger(43), valueNil(), valueInteger(707), valueNil()];
@@ -481,7 +483,7 @@ function verifyExceptionBridge(rom: string, native: string, dir: string, optLeve
 	const argument = cpu.activeThread.currentFrame!.registers.get(0);
 	assert.equal(valueTag(argument), ValueTag.String);
 	const thrown = valuePayload(argument);
-	assert.equal(memory.readRamRecordByte(owner + ThreadField.ErrorKind), ValueTag.Nil,
+	assert.equal(memory.readRamRecordByte(owner + StockThreadField.ErrorKind), ValueTag.Nil,
 		'the CPU put the error in the exception argument, not the interrupted Thread record');
 	assert.match(cpu.stringPool.toString(thrown), /^detached trap: \d+$/);
 	const checkpoint = join(dir, 'detached-trap.state');
@@ -499,13 +501,13 @@ function verifyExceptionBridge(rom: string, native: string, dir: string, optLeve
 	const frame = cpu.activeThread.currentFrame!;
 	assert.equal(frame.isExceptionFrame, true);
 	assert.equal(frame.registers.get(0), valueNil(), 'changing the vector does not synthesize an argument');
-	assert.equal(memory.readRamRecordByte(owner + ThreadField.ErrorKind), ValueTag.String);
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), thrown);
-	const offset = owner - RAM_BASE + ThreadField.ErrorWord;
+	assert.equal(memory.readRamRecordByte(owner + StockThreadField.ErrorKind), ValueTag.String);
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), thrown);
+	const offset = owner - RAM_BASE + StockThreadField.ErrorWord;
 	trace.observe(`H ${offset} ${offset + 8}`, hashBytes(memory.ramData(), offset, 8));
-	for (let grant = 0; grant < 2000 && memory.readRamRecordByte(owner + ThreadField.ErrorKind) !== ValueTag.Nil; ++grant) step();
-	assert.equal(memory.readRamRecordByte(owner + ThreadField.ErrorKind), ValueTag.Nil, 'the guest monitor consumes the saved Value');
-	assert.equal(memory.readRamRecordWord(owner + ThreadField.ErrorWord), 0);
+	for (let grant = 0; grant < 2000 && memory.readRamRecordByte(owner + StockThreadField.ErrorKind) !== ValueTag.Nil; ++grant) step();
+	assert.equal(memory.readRamRecordByte(owner + StockThreadField.ErrorKind), ValueTag.Nil, 'the guest monitor consumes the saved Value');
+	assert.equal(memory.readRamRecordWord(owner + StockThreadField.ErrorWord), 0);
 	trace.observe(`H ${offset} ${offset + 8}`, hashBytes(memory.ramData(), offset, 8));
 	trace.replay('resume the fixed firmware bridge with the original tagged trap argument', rom, checkpoint);
 }
@@ -583,7 +585,7 @@ function verifyWarmReset(rom: string, native: string, dir: string, optLevel: Opt
 	const root = cpu.rootThread.address, active = cpu.activeThread.address;
 	assert.notEqual(root, active, 'hardware is running a real separate coroutine');
 	const oldFrame = cpu.activeThread.currentFrame!.controlOffset;
-	const cell = memory.readRamRecordWord(oldFrame + FrameField.OpenHead);
+	const cell = memory.readRamRecordWord(oldFrame + STOCK_FRAME_OPEN_HEAD);
 	assert.notEqual(cell, 0);
 	assert.equal(isOpen(memory, cell), true);
 	const diagnostics = management + GC_DIAGNOSTIC_OFFSET + GcDiagnosticField.Index;

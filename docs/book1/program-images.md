@@ -124,8 +124,8 @@ a table resize. Retention of physical RAM is not retention of Lua objects.
 
 ### EXEC {#sec-memory-exec-and-cartridge-entry}
 
-EXEC reads the function record; it must have the STATIC flag, otherwise the CPU
-halts. EXEC clears the call stack, selects the program of the cartridge and
+EXEC reads the code address and register count from the startup record. It
+discards the previous register windows, selects the cartridge program and
 starts the function without arguments, in user mode with interrupts enabled
 (Status bits 0 and 1).
 
@@ -306,9 +306,9 @@ String by the BIOS. The whole record must lie in ROM.
 | Flag | Meaning |
 |---|---|
 | VARARG | Extra arguments are kept |
-| STATIC | The function can be started with EXEC |
+| STATIC | Static function binding; not a condition for EXEC |
 | RESIDENT | System function on the system stack; STATIC, no varargs, no captures |
-| CODE | STATIC System ROM function-table entry without captures; `CLOSURE` returns a code reference without allocating a closure, and `CALL` uses the ordinary stack |
+| CODE | STATIC System ROM function-table entry without captures; the BIOS can bind a code reference without allocating a closure |
 
 Capture i is the word at capture-table address + 4i:
 

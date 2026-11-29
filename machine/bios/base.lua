@@ -1,5 +1,5 @@
 local entries<const> = require('bmsx/startup')
-local raise_error<const> = __bmsx_error
+local raise_error<const> = require('kernel/raise')
 local console<const> = require('tty/console')
 local fault<const> = require('kernel/fault_control')
 local raw_store<const> = require('kernel/table_grow').raw_set
@@ -27,7 +27,7 @@ type = function(value)
 	if tag == types.string_tag then return 'string' end
 	if tag == types.table_tag then return 'table' end
 	if tag == types.thread_tag then return 'thread' end
-	if tag == types.closure_tag or tag == types.builtin_tag or tag == types.code_tag then
+	if tag == types.closure_tag or tag == types.code_tag then
 		return 'function'
 	end
 	raise_error('Internal table metadata is not a language value.')

@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "common/primitives.h"
-#include "machine/cpu/closure.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/memory/bus_signals.h"
@@ -42,17 +41,11 @@ constexpr ExecutionDomainId codeFunctionDomain(u32 word) {
 	return codeFunctionAddress(word) < CART_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : static_cast<ExecutionDomainId>(word >> 31u);
 }
 
-constexpr bool isStaticCodeFunction(u32 flags, u32 upvalueCount) {
-	constexpr u32 required = BLUA32_FUNCTION_CODE | BLUA32_FUNCTION_STATIC;
-	return upvalueCount == 0u && (flags & required) == required;
-}
-
 // The directory is scoped to one mounted execution image. A version names a
 // checked ROM span, not a latched copy of physical RAM or MMIO code.
 struct Blua32RomFunctionVersion {
-	FunctionEntry entry;
-	u32 endPc, upvalueTableAddress, upvalueCount;
-	bool contains(u32 pc) const { return pc >= entry.codeAddress && pc < endPc; }
+	u32 codeAddress, endPc, maxStack;
+	bool contains(u32 pc) const { return pc >= codeAddress && pc < endPc; }
 };
 
 struct Blua32RomFunctionDirectory {
@@ -74,24 +67,9 @@ struct Blua32RomFunctionDirectory {
 
 struct Blua32FunctionRecordLatch {
 	Blua32ExecutionImage* image = nullptr;
-	bool romBacked = false; // True when the function data is backed by immutable ROM.
 	u32 address = 0;
 	u32 codeAddress = 0;
-	u32 numParams = 0;
 	u32 maxStack = 0;
-	u32 flags = 0;
-	u32 upvalueTableAddress = 0;
-	u32 upvalueCount = 0;
-};
-
-// ROM prototype words and image-owned dispatch cell addresses, never a closure or code pointer.
-struct RomCallBinding {
-	static constexpr u32 slotCount = 64u;
-	std::optional<u32> functionAddress;
-	FunctionEntry entry{};
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells{};
-#endif
 };
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -192,13 +170,7 @@ struct Blua32ExecutionImage {
 	std::vector<u32> constantStringSlots;
 	ConstValueSpan constPool;
 	// The ROM counts bound ordinary and System namespace operand ordinals.
-	u32 globalNameCount = 0, systemNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
-	std::array<RomCallBinding, RomCallBinding::slotCount> romCallBindings{};
-	RomCallBinding* bindRomFunction(const Memory& memory, u32 address) {
-		auto& binding = romCallBindings[(address / BLUA32_FUNCTION_RECORD_SIZE) % RomCallBinding::slotCount];
-		return binding.functionAddress == address ? &binding : loadRomFunction(memory, address, binding);
-	}
 	bool admitsFunctionPc(u32 record, u32 pc) const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	NativeImageWarmup nativeWarmup;
@@ -206,8 +178,6 @@ struct Blua32ExecutionImage {
 	std::unique_ptr<NativeCodeLookup> nativeCodeLookup;
 #endif
 	DecodedPageDirectory decodedPages;
-private:
-	RomCallBinding* loadRomFunction(const Memory&, u32 address, RomCallBinding&);
 };
 
 } // namespace bmsx

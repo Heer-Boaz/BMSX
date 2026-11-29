@@ -1,8 +1,7 @@
-import { ReturnSource } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { IR_REGISTER_READS, IR_WRITES_A, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import {
-	OpCode, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
-	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
-} from '../../../../../machine/ts/spec/blua32/opcode';
+	OpCode,
+	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './index';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,
@@ -55,7 +54,7 @@ export function allocateFrameSlots(
 		if (instruction.unknownFunctionBinding) return undefined;
 		const { op, a, b, c } = instruction;
 		switch (op) {
-			case OpCode.CALL:
+			case CallOperation.Call:
 				bands[a] = 1;
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
 				if (b === 1 && c === 1) discardCalls[a] = 1;
@@ -66,22 +65,15 @@ export function allocateFrameSlots(
 				// The saved context exposes the contiguous operand window.
 				if (b > 1) fixed.fill(1, a, a + b);
 				break;
-			case OpCode.VARARG:
+			case CallOperation.Varargs:
 				bands[a] = 1;
 				if (b === 0) openBase = Math.min(openBase, a);
 				fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
 				break;
-			case OpCode.RET:
+			case CallOperation.Return:
 				if (c === ReturnSource.ExtraArguments) break;
 				if (b === 0) openBase = Math.min(openBase, a);
 				if (b !== 2) fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
-				break;
-			case OpCode.SELF:
-				fixed.fill(1, a, a + 2);
-				break;
-			case OpCode.ITERN:
-				fixed.fill(1, a, a + 3);
-				fixed.fill(1, b, b + c);
 				break;
 			case OpCode.LOADNIL:
 				fixed.fill(1, a, a + Math.max(1, b));
@@ -116,11 +108,11 @@ export function allocateFrameSlots(
 	};
 	const liveAcrossDiscard = new Map<number, Set<number>>();
 	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', (index, live) => {
-		// The CALL tail is a liveness kill rather than a set of actual writes.
+		// The outgoing call window tail is a liveness kill rather than a set of actual writes.
 		// Only fixed results write actual slots; open windows are pinned.
 		const instruction = instructions[index];
 		ends.at = index * 2 + 1;
-		if (instruction.op === OpCode.CALL) {
+		if (instruction.op === CallOperation.Call) {
 			const length = decodeValueCount(instruction.c, 0);
 			for (let offset = 0; offset < length; offset += 1) markInterval(ends, instruction.a + offset);
 			const base = instruction.a;
@@ -135,9 +127,6 @@ export function allocateFrameSlots(
 					if (live[register] !== 0 || pinned[register] !== 0) kept.add(register);
 			}
 		} else {
-			// These instructions own an implicit register range. Treat the
-			// destination as busy for the whole operation.
-			if (instruction.op === OpCode.SELF || instruction.op === OpCode.ITERN) ends.at -= 1;
 			visitInstructionDefs(instruction, maxStack - 1, ends, markInterval);
 		}
 		ends.at = index * 2;
@@ -191,16 +180,16 @@ export function allocateFrameSlots(
 	if (!changed) return undefined;
 
 	const allocated = instructions.map(instruction => {
-		if (instruction.op === OpCode.RET) {
+		if (instruction.op < 0) {
 			const a = slots[instruction.a];
 			return a === instruction.a ? instruction : { ...instruction, a };
 		}
-		const reads = OPCODE_SCALAR_REGISTER_READS[instruction.op];
+		const reads = IR_REGISTER_READS[instruction.op];
 		if (instruction.op === OpCode.JREG) {
 			const a = slots[instruction.a];
 			return { ...instruction, a, b: instruction.c === 0 ? 0 : slots[instruction.b] };
 		}
-		const a = (reads & REGISTER_OPERAND_A) !== 0 || OPCODE_WRITES_REGISTER_A[instruction.op] !== 0
+		const a = (reads & REGISTER_OPERAND_A) !== 0 || IR_WRITES_A[instruction.op] !== 0
 			? slots[instruction.a] : instruction.a;
 		const b = (reads & REGISTER_OPERAND_B) !== 0 && instruction.b >= 0 ? slots[instruction.b] : instruction.b;
 		const c = (reads & REGISTER_OPERAND_C) !== 0 && instruction.c >= 0 ? slots[instruction.c] : instruction.c;

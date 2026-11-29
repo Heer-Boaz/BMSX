@@ -1,10 +1,10 @@
 #include "support/table_key_reference.h"
 #include "machine/cpu/value_slots.h"
-#include "machine/cpu/builtin_values.h"
+#include "machine/cpu/argument_span.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
-#include "machine/cpu/closure.h"
+#include "support/stock_closure.h"
 #include "common/number_format.h"
 #include "support/gc_heap_reference.h"
 #include "support/managed_fixture.h"
@@ -22,11 +22,11 @@ void storageAndFrames() {
 	ValueSlots slots(17);
 	require(slots.byteLength() == 85, "persistent values occupy five bytes");
 	slots.set(0, valueInteger(-1)); slots.set(1, valueFloatBits(0xffa12345)); slots.set(2, valueTable(0xffffffff));
-	const BuiltinArgsView args(slots.view().subspan(0, 3));
+	const ArgumentSpan args(slots.view().subspan(0, 3));
 	require(args[0] == valueInteger(-1) && args[3] == valueNil(), "builtin arguments read compact planes and supply missing nil");
 	require(args.tailFrom(1)[0] == valueFloatBits(0xffa12345) && args.tailFrom(4).empty(), "builtin tails retain word/tag ownership");
 	const Value transported[] = {valueInteger(7), valueBool(true)};
-	const BuiltinArgsView external(transported, 2);
+	const ArgumentSpan external(transported, 2);
 	require(external.tailFrom(1)[0] == valueBool(true), "temporary transport arguments do not become persistent slots");
 	auto borrowed = slots.view().subspan(1, 5);
 	require(borrowed.get(0) == valueFloatBits(0xffa12345), "borrowed raw NaN bits");
@@ -74,16 +74,18 @@ void storageAndFrames() {
 	// A frame descriptor may straddle the physical RAM mirror. Its host
 	// register view still belongs to the thread, not to the control record.
 	const FrameEntryControl entry{0x12345000u, 0x12345040u, 0x12340020u, FRAME_BANK_CART,
-		3, 2, CallResultPlacement::single(7), 4, 0x98765430u, 2, 8};
+		4, 2, 8};
 	const std::array<u32, 14> expected{entry.function, entry.callSite, 0, 0,
-		FRAME_BANK_CART | FRAME_EXTEND_RESULT_TOP, entry.pc, 3, 2, 7, entry.result.countWord(), 4,
-		entry.closure, 2, 8};
+		FRAME_BANK_CART, entry.pc, 99, 99, 99, 99, 4,
+		99, 2, 8};
 	for (const u32 offset : {MAIN_RAM_SIZE - FRAME_CONTROL_BYTES, MAIN_RAM_SIZE - 12u}) {
 		CallFrame activation;
 		activation.thread = &thread;
 		activation.bindControl(memory, offset);
 		memory.writeRamRecordWord(offset - 4u, 0xaabbccddu);
 		memory.writeRamRecordWord(offset + FRAME_CONTROL_BYTES, 0x11223344u);
+		for (u32 index = 6; index < 10; ++index) memory.writeRamRecordWord(offset + 4u * index, 99);
+		memory.writeRamRecordWord(offset + 44u, 99);
 		activation.initializeControl(entry);
 		for (u32 index = 0; index < expected.size(); ++index)
 			require(memory.readRamRecordWord(offset + 4u * index) == expected[index], "frame entry initializes physical words in order");

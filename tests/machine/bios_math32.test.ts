@@ -15,7 +15,7 @@ import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_i
 import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 
 const bootSource = `local startup<const> = require('bmsx/startup')
-return {pcall=blua32.closure(startup.protected_call),error=__bmsx_error}`;
+return {pcall=blua32.closure(startup.protected_call),error=require([[kernel/raise]])}`;
 const modules = ['math', 'math/trig', 'math/trig/reduce'].map(path =>
 	({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 modules.push({ path: 'test/boot', source: bootSource });

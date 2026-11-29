@@ -5,14 +5,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend, compiledBlockSupports } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledExitWriteBacks, JavaScriptRegisterCache } from '../../machine/ts/machine/cpu/compiled_block_registers';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
 import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BUS_FAULT_NONE, BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { createTestSystemCpu, linkRawTestSystemBlua32, RAM_CODE_FIXTURE_BYTES } from '../helpers/blua32';
@@ -127,7 +127,7 @@ test('generated indexed moves publish the exact tagged frontier', () => {
 		[OpCode.MOV, 63, 2, ValueMoveKind.SetTop],
 		[OpCode.MOV, 1, 63, ValueMoveKind.ReadTop],
 		[OpCode.MOV, 4, 0, ValueMoveKind.Payload],
-		[OpCode.JMP, 0, 0, 0], [OpCode.RET, 0, 1, 0],
+		[OpCode.JMP, 0, 0, 0], [OpCode.JREG, 0, 0, 0],
 		[OpCode.RFE, 0, 0, 0],
 	];
 	const text = new Uint8Array(instructions.length * INSTRUCTION_BYTES);
@@ -141,8 +141,8 @@ test('generated indexed moves publish the exact tagged frontier', () => {
 	const grant = instructions.slice(0, 9).reduce((cycles, [op]) => cycles + BASE_CYCLES[op], -1);
 	for (let visit = 0; visit <= 14; ++visit) {
 		for (const cpu of [js, scalar]) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, caller.address, caller.codeAddress);
 			const frame = cpu.rootThread.frameAtDepth(0);
+			frame.pc = caller.codeAddress;
 			frame.top = 2;
 			frame.registers.clear(6, 2);
 			frame.registers.set(0, sentinel);
@@ -264,28 +264,29 @@ for (const displaced of [false, true]) for (const count of [0, 5, 1025]) test(`g
 	assert.equal(frame.registers.getInteger(7), 2, 'clean cached sources remain live after the bulk call');
 });
 
-test('an invalid word after a valid prefix faults at WIDE, without undoing the prefix or writing the suffix', () => {
-	const image = wordLoop(3), pc = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
-	for (const invalid of [valueFloatBits(0xffc01234), valueFloat(Infinity), valueNil(), valueBool(true)]) {
-		const js = createManagedTestOpcodeCpu(image, CpuExecutionBackend.JavaScript), ref = createManagedTestOpcodeCpu(image, CpuExecutionBackend.Interpreter);
+test('a WIDE counted store transfers every payload regardless of register tag', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.STORE_MEM_WORDS, 8, 0, 3);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 11 }] }, RAM_CODE_FIXTURE_BYTES);
+	const pc = image.image.functions[0].codeAddress;
+	for (const source of [valueFloatBits(0xffc01234), valueFloat(Infinity), valueNil(), valueBool(true)]) {
+		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		for (const { cpu, memory } of [js, ref]) {
 			const r = cpu.rootThread.frameAtDepth(0).registers;
 			r.setInteger(0, DYNAMIC_RAM_BASE); r.set(8, valueFloat(-1.75)); r.setInteger(9, 92); r.setInteger(10, 93);
-			for (let i = 0; i < 12; ++i) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.runUntilDepth(0, 1);
-			}
+			cpu.runUntilDepth(0, 1200);
 			if (cpu === js.cpu) assert.ok(cpu.rootThread.currentFrame!.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
 			for (const offset of [0, 4, 8]) memory.writeMappedWord(DYNAMIC_RAM_BASE + offset, 0x87654321);
-			r.set(9, invalid);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+			r.set(9, source);
+			cpu.rootThread.currentFrame!.pc = pc;
 		}
 		runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 		for (const { cpu, memory } of [js, ref]) {
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT); assert.equal(cpu.readEpcWord(), pc);
 			assert.equal(cpu.instructionBudgetRemaining, 1 - 3 - 3);
 			assert.deepEqual([0, 4, 8].map(offset => memory.readMappedWord(DYNAMIC_RAM_BASE + offset)),
-				[0xffffffff, 0x87654321, 0x87654321]);
+				[0xbfe00000, valuePayload(source), 93]);
 		}
 	}
 });

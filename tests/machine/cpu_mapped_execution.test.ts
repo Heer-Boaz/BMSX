@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { reserveThreadFrameReference } from '../helpers/thread_allocation_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -19,7 +20,8 @@ import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
@@ -127,7 +129,7 @@ test('a published RAM function executes updated code without repeating the recor
 	writeInstruction(code, 1, OpCode.RET, 0, 2, 0);
 	writeRamFunction(memory, code, 1);
 	const closure = seedTestMappedStaticClosure(cpu, RAM_FUNCTION_ADDRESS);
-	assert.equal(cpu.captureClosureBinding(closure).functionAddress, RAM_FUNCTION_ADDRESS);
+	assert.equal(readStockClosureBinding(cpu.memory, closure).functionAddress, RAM_FUNCTION_ADDRESS);
 	cpu.beginCompletionCall(closure);
 	runGuestToHalt(cpu, 100, 1);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);

@@ -42,8 +42,9 @@ result.argument_next[1], result.second_with_extra = next_and_value(4, 2, 3)
 result.head, result.extra_count, result.extra[0], result.extra[1] = tail(7, 8, 9)
 result.bare_return_count = select('#', empty())
 result.bare_return_is_nil = empty() == nil and 1 or 0
--- Cartridge-source parentheses do not force this call to one result.
-result.parenthesized[0], result.parenthesized[1] = (pair())
+-- Parentheses request one result; the second destination receives nil.
+result.parenthesized[0], missing = (pair())
+result.parenthesized[1] = missing == nil and 1 or 0
 
 local values<const> = { 11, 22 }
 local alias<const> = values

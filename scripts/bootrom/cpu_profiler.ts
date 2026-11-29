@@ -573,10 +573,6 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	const pathOpcodePressure = collectCpuProfilerPathOpcodePressure(snapshot);
 	const functionOpcodePressure = collectCpuProfilerFunctionOpcodePressure(snapshot);
 	const branchGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.JAL || opcode === OpCode.JREG);
-	const tableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
-		opcode === OpCode.GETT || opcode === OpCode.SETT || opcode === OpCode.GETI || opcode === OpCode.SETI || opcode === OpCode.GETFIELD || opcode === OpCode.SETFIELD || opcode === OpCode.SELF
-	);
-	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CALL || opcode === OpCode.RET);
 	const memoryGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
 		opcode === OpCode.LOAD_MEM || opcode === OpCode.STORE_MEM || opcode === OpCode.STORE_MEM_WORDS || opcode === OpCode.LOAD_MEM_D || opcode === OpCode.STORE_MEM_D || opcode === OpCode.STORE_MEM_WORDS_D
 	);
@@ -623,19 +619,7 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	lines.push('Link and Register Branches');
 	for (let index = 0; index < branchGroupRows.length; index += 1) {
 		const row = branchGroupRows[index];
-		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} closures=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
-	}
-	lines.push('');
-	lines.push('Table-Access Heavy Functions');
-	for (let index = 0; index < tableGroupRows.length; index += 1) {
-		const row = tableGroupRows[index];
-		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} table_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
-	}
-	lines.push('');
-	lines.push('Call/Return Heavy Functions');
-	for (let index = 0; index < callGroupRows.length; index += 1) {
-		const row = callGroupRows[index];
-		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} call_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} branches=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
 	}
 	lines.push('');
 	lines.push('Memory I/O Heavy Functions');

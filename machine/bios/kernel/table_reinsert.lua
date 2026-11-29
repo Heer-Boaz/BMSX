@@ -10,21 +10,18 @@ local false_tag<const> = 1 -- V:9-11 W:21-23
 local true_tag<const> = 2 -- V:9-11 W:21-23
 local integer_tag<const> = 3 -- V:9-11 W:21-23
 local string_tag<const> = 5 -- V:9-11 W:21-23
-local builtin_tag<const> = 8 -- V:9-11 W:21-23
 local string_id_shift<const> = 3 -- I:54 J:60
 local byte_link_capacity<const> = 128 -- T:94,110-116 H:44,272-282
 local band_capacity<const> = 1024 -- T:96,100 H:46,266
 local header_free<const> = 28 -- T:34,135 H:27,60
 local next_end<const> = -1 -- T:625 C:555
 
-local builtin_hash_multiplier<const> = 0x27d4eb2d
 local hash_multiplier<const> = 0x85ebca6b
 local hash_canonical_table_key<const> = function(tag, word) -- V:90-104 W:109-126
 	if tag == string_tag then return word >> string_id_shift end -- V:102 W:124
 	if tag == nil_tag then return 0x27d4eb2d end -- V:98 W:120
 	if tag == false_tag then return 0x85ebca6b end -- V:99 W:121
 	if tag == true_tag then return 0x9e3779b9 end -- V:100 W:122
-	if tag == builtin_tag then return (word + 1) * builtin_hash_multiplier end -- V:103 W:125
 	-- The remaining canonical key tags mix their payload: Integer, Float,
 	-- Table, Closure, Thread. DeadKey belongs only to the retired value lane.
 	local bits<const> = (word ~ ((word << 14) | (word >> 18))) * hash_multiplier -- V:92-95 W:109-110,113-117
@@ -131,6 +128,6 @@ local reinsert_mapping<const> = function(record, array_base, array, words, tags,
 	return slot, free -- T:643 C:594-598; fixed result and local cursor transport
 end
 
-return { internal = { builtin_hash_multiplier = builtin_hash_multiplier, hash_multiplier = hash_multiplier, write_slot = write_slot, hash_canonical_table_key = hash_canonical_table_key,
+return { internal = { hash_multiplier = hash_multiplier, write_slot = write_slot, hash_canonical_table_key = hash_canonical_table_key,
 	hash_next = hash_next, set_hash_next = set_hash_next, find_free_index = find_free_index,
 	insert_absent_hash_key = insert_absent_hash_key, reinsert_mapping = reinsert_mapping } }

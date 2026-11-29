@@ -9,7 +9,8 @@ import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_TRAP } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -217,7 +218,7 @@ return targets.trace()
 		if (cpu.runUntilDepth(0, 43) === RunResult.Halted) break;
 	}
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 	assert.equal(decodeBlua32InstructionAtPc(fails.layout.textBytes, fails.layout.header.textAddress, cpu.readEpcWord()).op, OpCode.FLOORDIV);
 	const effects = fails.symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'effects')!.address!;
 	assert.equal(memory.readMappedU32LE(effects), 50);

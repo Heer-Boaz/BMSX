@@ -1,28 +1,26 @@
 -- A compiler scope for an ancestor pinned by its own thread's evaluation call.
 -- Names/locations come from installed symbols, never copied guest values.
-local running<const> = __bmsx_coroutine_running
-local get_register<const> = __bmsx_get_frame_register
-local set_register<const> = __bmsx_set_frame_register
-local get_upvalue<const> = __bmsx_get_frame_upvalue
-local thread_calls<const> = require('kernel/coroutine_control_ids')
-local frame_header<const> = __bmsx_frame_header
-local frame_count<const> = __bmsx_frame_count
+local running<const> = require('kernel/current_thread').running
+local get_register<const> = require('debug/frame_record').get_register
+local set_register<const> = require('debug/frame_record').set_register
+local capture_owner<const> = require('debug/frame_record').capture_owner
+local captures<const> = require('kernel/capture_access')
+local frame_header<const> = require('debug/frame_record').header
 local scopes<const> = require('debug/scopes')
 local lifetimes<const> = require('debug/frame_scopes')
 local cart_select<const>: *word = 0x08010420
-local raise<const> = __bmsx_error
+local raise<const> = require('kernel/raise')
 
 local frame<const> = {}
 
 -- Resolve the selected ancestor at its actual suspension, not the evaluator's PC.
 local suspension<const> = function(frame_index)
 	local thread<const> = running()
-	local function_address<const>, pc, _<const>, _<const>, domain<const> = frame_header(thread, frame_index)
-	if frame_index + 1 < frame_count(thread) then
-		local _<const>, _<const>, call_site<const>, completion<const> = frame_header(thread, frame_index + 1)
-		if not completion then
-			pc = call_site
-		end
+	local function_address<const>, pc, _<const>, domain<const> = frame_header(thread, frame_index)
+	local context<const>: *stopped_thread = blua32.payload(thread)
+	if frame_index + 1 < (context.frame_depth & 0x3ffff) then
+		local _<const>, _<const>, call_site<const> = frame_header(thread, frame_index + 1)
+		pc = call_site
 	end
 	local rom_base = 0
 	if domain ~= 0xffffffff then
@@ -64,7 +62,7 @@ function frame.open(frame_index, names, owner_frame)
 				return location.index
 			end
 			if location.upvalue then
-				return get_upvalue(thread, frame_index, location.index)
+				return captures.read(capture_owner(thread, frame_index, location.index), location.index)
 			end
 			return get_register(thread, frame_index, location.index)
 		end,
@@ -74,7 +72,7 @@ function frame.open(frame_index, names, owner_frame)
 				raise('Selected frame evaluation has ended.')
 			end
 			if location.upvalue then
-				blua32.svc_value(thread_calls.set_frame_upvalue, thread, frame_index, location.index, value)
+				captures.write(capture_owner(thread, frame_index, location.index), location.index, value)
 			else
 				set_register(thread, frame_index, location.index, value)
 			end

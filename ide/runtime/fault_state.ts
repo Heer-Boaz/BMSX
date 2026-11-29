@@ -131,6 +131,7 @@ export function clearFaultSnapshot(fault: RuntimeFaultState): void {
 function captureRuntimeCpuFaultFrames(
 	sources: RuntimeInstalledSourceState,
 	runtime: Runtime,
+	guest: SuspendedGuestSession,
 	frameDepth: number,
 	lastExecutionDomainId: ExecutionDomainId,
 	lastPc: number,
@@ -149,7 +150,7 @@ function captureRuntimeCpuFaultFrames(
 			throw new Error('Active BLua32 frame has no tooling image.');
 		}
 		const functionAddress = cpu.readFrameFunctionAddress(frameIndex);
-		const parked = frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1);
+		const parked = frameIndex + 1 < frameDepth;
 		const pc = parked ? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.readFramePc(frameIndex);
 		const functionIndex = functionAddress === 0 ? blua32FunctionIndexAtPc(image.layout, pc)
 			: blua32FunctionIndexAtAddress(image.layout, functionAddress);
@@ -168,10 +169,13 @@ function captureRuntimeCpuFaultFrames(
 			slot.set(0, cpu.readFrameRegister(frameIndex, registerIndex));
 			registers[registerIndex] = snapshot.read(slot, 0);
 		}
-		const upvalueCount = cpu.getFrameUpvalueCount(frameIndex);
+		const closure = guest.frameClosure(cpu.activeThread.address, frameIndex);
+		const binding = guest.functionLocation(closure);
+		const upvalueCount = functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
+			? image.layout.functions[functionIndex].upvalues.length : 0;
 		const upvalues = new Array<ValueSnapshot>(upvalueCount);
 		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
-			slot.set(0, cpu.readFrameUpvalue(frameIndex, upvalueIndex));
+			slot.set(0, guest.readCapture(closure, upvalueIndex));
 			upvalues[upvalueIndex] = snapshot.read(slot, 0);
 		}
 		frames[frameIndex] = {
@@ -248,6 +252,7 @@ function recordCpuFault(fault: RuntimeFaultState, sources: RuntimeInstalledSourc
 	fault.lastCpuFaultSnapshot = captureRuntimeCpuFaultFrames(
 		sources,
 		runtime,
+		session,
 		exceptionFrameIndex,
 		executionDomainId,
 		pc,

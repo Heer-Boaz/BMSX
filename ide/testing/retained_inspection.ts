@@ -1,4 +1,4 @@
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { TestFailureContext } from './failure_context';
@@ -18,7 +18,7 @@ export class TestTargetInspection extends TestInspection {
 			failures: result.failures.map((failure, index) => {
 				const context = contexts.find(entry => entry.failure === failure);
 				if (context === undefined) return { index, phase: failure.phase, message: failure.message, status: 'no-retained-guest-thread' as const };
-				if (runtime.machine.cpu.readThreadStatus(context.thread) === ThreadStatus.Dead) return { index, phase: failure.phase, message: failure.message, status: 'thread-closed' as const };
+				if (runtime.machine.cpu.memory.readRamRecordWord(context.thread + StockThreadField.Status) === ThreadStatus.Dead) return { index, phase: failure.phase, message: failure.message, status: 'thread-closed' as const };
 				return { index, phase: failure.phase, message: failure.message, status: 'available' as const,
 					reference: this.addStack(context.stack), origin: context.origin, cycles: context.cycles, videoTick: context.videoTick };
 			}),

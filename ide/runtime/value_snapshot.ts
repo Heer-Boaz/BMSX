@@ -4,7 +4,6 @@ import { f32BitsToNumber } from '../../machine/ts/common/float32';
 import { formatInteger, formatFloat } from '../../machine/ts/common/number_format';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */
 export type ValueSnapshot =
@@ -15,7 +14,6 @@ export type ValueSnapshot =
 	| { readonly kind: 'string'; readonly value: string; readonly omitted: boolean }
 	| { readonly kind: 'table'; readonly id: number; readonly entries: readonly ValueSnapshotEntry[]; readonly omitted: boolean }
 	| { readonly kind: 'reference' | 'function' | 'thread'; readonly id: number }
-	| { readonly kind: 'builtin'; readonly id: BuiltinFunctionId };
 export type ValueSnapshotEntry = { readonly key: ValueSnapshot; readonly value: ValueSnapshot };
 export const VALUE_SNAPSHOT_DEPTH = 3;
 export const VALUE_SNAPSHOT_ENTRIES = 64;
@@ -65,7 +63,6 @@ export class GuestValueSnapshot {
 			}
 			case ValueTag.Closure: case ValueTag.CodeFunction: return { kind: 'function', id: values.getPayload(index) };
 			case ValueTag.Thread: return { kind: 'thread', id: values.getPayload(index) };
-			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: values.getBuiltinFunctionId(index) };
 		}
 		const id = values.getPayload(index);
 		if (this.visited.has(id)) return { kind: 'reference', id };

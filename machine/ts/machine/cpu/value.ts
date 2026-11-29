@@ -1,11 +1,10 @@
 import { formatInteger, formatFloat } from '../../common/number_format';
 import { f32BitsToNumber } from '../../common/float32';
 import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../spec/blua32/numeric';
-import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import type { StringId, StringPool } from './string_pool';
 
 export const enum ValueTag {
-	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
+	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
 	DeadKey, // Table retirement metadata, never a language value.
 	CodeFunction = 12, // Immutable ROM Function with no environment.
 	UnboundStringLiteral = 0xff, // Only in a decoded operand bank, never a guest Value.
@@ -18,7 +17,7 @@ const TAG_SCALE = 0x1_0000_0000;
 export const EMPTY_CALL_ARGS: ReadonlyArray<Value> = [];
 export function valueFromTag(tag: ValueTag, word = 0): Value { return (tag * TAG_SCALE + word) as Value; }
 export function valueTagIsStorageReference(tag: ValueTag): boolean {
-	return tag >= ValueTag.String && tag <= ValueTag.Thread && tag !== ValueTag.BuiltinFunction;
+	return tag >= ValueTag.String && tag <= ValueTag.Thread;
 }
 export function valueTag(value: Value): ValueTag { return (value / TAG_SCALE) | 0; }
 export function valuePayload(value: Value): number { return value >>> 0; }
@@ -31,7 +30,6 @@ export function valueString(id: StringId): Value { return valueFromTag(ValueTag.
 export function valueTable(reference: number): Value { return valueFromTag(ValueTag.Table, reference); }
 export function valueClosure(reference: number): Value { return valueFromTag(ValueTag.Closure, reference); }
 export function valueThread(reference: number): Value { return valueFromTag(ValueTag.Thread, reference); }
-export function valueBuiltinFunction(id: BuiltinFunctionId): Value { return valueFromTag(ValueTag.BuiltinFunction, id); }
 export function valueIsInteger(value: Value): boolean { return valueTag(value) === ValueTag.Integer; }
 export function valueIsFloat(value: Value): boolean { return valueTag(value) === ValueTag.Float; }
 export function valueIsNaN(value: Value): boolean {
@@ -44,13 +42,11 @@ export function valueIsString(value: Value): boolean { return valueTag(value) ==
 export function valueIsTable(value: Value): boolean { return valueTag(value) === ValueTag.Table; }
 export function valueIsClosure(value: Value): boolean { return valueTag(value) === ValueTag.Closure; }
 export function valueIsThread(value: Value): boolean { return valueTag(value) === ValueTag.Thread; }
-export function valueIsBuiltinFunction(value: Value): boolean { return valueTag(value) === ValueTag.BuiltinFunction; }
 export function asInteger(value: Value): number { return value | 0; }
 export function asFloat(value: Value): number { return f32BitsToNumber(valuePayload(value)); }
 /** Host inspection of a guest Number, without the rounding of Float promotion. */
 export function numberToHost(value: Value): number { return valueIsInteger(value) ? asInteger(value) : asFloat(value); }
 export function asStringId(value: Value): StringId { return valuePayload(value); }
-export function asBuiltinFunctionId(value: Value): BuiltinFunctionId { return valuePayload(value); }
 export function numberAsFloat(value: Value): number { return valueIsInteger(value) ? Math.fround(asInteger(value)) : asFloat(value); }
 export function valueToWord(value: Value): number | null {
 	return valueIsInteger(value) ? valuePayload(value) : valueIsFloat(value) ? luaFloatToWord(valuePayload(value)) : null;
@@ -83,7 +79,7 @@ export function valueTypeNameForLuaTag(tag: ValueTag): string {
 		case ValueTag.String: return 'string';
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
-		case ValueTag.Closure: case ValueTag.BuiltinFunction: case ValueTag.CodeFunction: return 'function';
+		case ValueTag.Closure: case ValueTag.CodeFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}
 }
@@ -101,7 +97,7 @@ export function valueToByteString(value: Value, strings: StringPool): string {
 		case ValueTag.String: return strings.bytes(asStringId(value));
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
-		case ValueTag.Closure: case ValueTag.BuiltinFunction: case ValueTag.CodeFunction: return 'function';
+		case ValueTag.Closure: case ValueTag.CodeFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}
 }

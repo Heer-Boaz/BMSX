@@ -27,17 +27,6 @@ void Thread::select(u32 selected) {
 
 void Thread::write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 
-ThreadStatus Thread::status() const { return static_cast<ThreadStatus>(read(ThreadField::Status)); }
-void Thread::setStatus(ThreadStatus status) { write(ThreadField::Status, static_cast<u32>(status)); }
-u32 Thread::resumer() const { return read(ThreadField::Resumer); }
-void Thread::setResumer(u32 thread) { write(ThreadField::Resumer, thread); }
-
-Value Thread::error() const { return ThreadRecord::error(memory, address); }
-void Thread::setError(Value value) {
-	memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::ErrorWord), valuePayload(value), static_cast<u32>(valueTag(value)));
-}
-
-
 Thread::~Thread() {
 	for (auto* frame : {firstFrame, m_parkedFrameViews}) {
 		while (frame) {
@@ -129,10 +118,6 @@ CallFrame* Thread::frameNode(CallFrame* previous) {
 		frame->next = nullptr;
 		releaseFrameView(*frame);
 		frame->executionImage = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCells = {};
-		frame->nativeContinuationPc = 0;
-#endif
 	} else {
 		frame = new CallFrame;
 		frame->thread = this;
@@ -158,9 +143,6 @@ void Thread::detachFrameViews() {
 		frame->registers = {};
 		frame->decodedPage = nullptr;
 		frame->compilationEntry = true;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCells = {};
-#endif
 	}
 }
 
@@ -171,9 +153,6 @@ void Thread::bindFrameViews() {
 		currentFrame = frameNode(currentFrame);
 		currentFrame->decodedPage = nullptr;
 		currentFrame->compilationEntry = true;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		currentFrame->nativeContinuationCells = {};
-#endif
 	}
 	bindStack();
 }

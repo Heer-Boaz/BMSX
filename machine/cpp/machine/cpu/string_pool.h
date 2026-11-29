@@ -23,7 +23,6 @@ public:
 	void appendBytes(std::string& target, StringId id) const;
 	void appendBytes(std::string& target, StringId id, size_t offset, size_t count) const;
 	std::string toString(StringId id) const;
-	int compareBytes(StringId left, StringId right, size_t offset, size_t count) const;
 
 protected:
 	struct ByteSpan {

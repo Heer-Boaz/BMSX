@@ -13,6 +13,5 @@ struct DecodedInstruction;
 using NativeSamplingKernel = NativeNumericCompletion (*)(const Value*, Value*, DecodedInstruction*) noexcept;
 NativeNumericKernel nativeNumericKernel(OpCode);
 NativeSamplingKernel nativeSamplingKernel(OpCode);
-u32 nativeWordOperandKernel(const Value*, u32* result) noexcept;
 
 } // namespace bmsx

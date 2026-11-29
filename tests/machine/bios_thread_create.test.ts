@@ -1,3 +1,4 @@
+import { THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES, StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { bindReferenceDlmalloc } from '../helpers/native_heap/dlmalloc_wasm';
@@ -12,7 +13,7 @@ import { CpuRunKind, RunResult, type CPU } from '../../machine/ts/machine/cpu/cp
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ValueTag, valueClosure, valueNil, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
-import { THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
+import { THREAD_HEAP_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, HEAP_PAGE_SIZE, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_ROOT_BANKS_OFFSET, GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from '../helpers/firmware_heap_layout';
 import { encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
@@ -101,7 +102,7 @@ for (const opt of [0, 3] as const) {
 		assert.ok(cpu.heapServiceActive());
 		assert.equal(memory.readRamRecordByte(frames + frameBytes - 1), 0);
 		assert.equal(memory.readRamRecordByte(stack + valueBytes - 1), dirty, 'frame clear precedes value clear');
-		assert.equal(memory.readRamRecordWord(record + ThreadField.Entry), entry);
+		assert.equal(memory.readRamRecordWord(record + StockThreadField.Entry), entry);
 		assert.equal(memory.readRamRecordWord(control + objectHead), oldHead);
 		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), charge);
 		const checkpoint = captureCpuCheckpoint(cpu);
@@ -230,7 +231,7 @@ for (const opt of [0, 3] as const) {
 			assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(victim), 0);
 			assert.equal(nativeHeapReference(cpu).gc.closureRecordAddress(entry), entry);
 			assert.equal(memory.readRamRecordWord(control + objectHead), record);
-			assert.equal(memory.readRamRecordWord(record + ThreadField.Entry), entry);
+			assert.equal(memory.readRamRecordWord(record + StockThreadField.Entry), entry);
 			// Native work does not materialize the private BIOS root/frontier scratch.
 			f.compare(GC_ROOT_BANKS_OFFSET);
 			return cycles;
@@ -350,7 +351,7 @@ test('Thread creation maps and pins the original mutations and raw layout', () =
 	const layout = types.resolve(port, { name: 'new_thread_record', arrayLengths: [], span: chunk.body.get(0).span }).struct!;
 	assert.equal(layout.size, THREAD_HEAP_BYTES);
 	for (const [field, offset] of [
-		['header', ThreadField.Header], ['entry', ThreadField.Entry], ['stack_block', ThreadField.StackBlock], ['stack_capacity', ThreadField.StackCapacity],
+		['header', StockThreadField.Header], ['entry', StockThreadField.Entry], ['stack_block', ThreadField.StackBlock], ['stack_capacity', ThreadField.StackCapacity],
 		['frame_block', ThreadField.FrameBlock], ['frame_capacity', ThreadField.FrameCapacity],
 	] as const) assert.equal(layout.fields.get(field)!.offset, offset);
 });

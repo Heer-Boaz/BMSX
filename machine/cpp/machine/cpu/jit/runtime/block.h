@@ -51,8 +51,6 @@ struct NativeBlockRunState {
 	ConstValueSpan constants;
 	CallFrame* frame = nullptr;
 	Memory* memory = nullptr;
-	const ValueSpan* globalValues = nullptr;
-	const ValueSpan* systemGlobalValues = nullptr;
 	u32* cop0Words = nullptr;
 	int remainingCycles = 0;
 	// Exclusive live extent relative to the unshifted frame origin.
@@ -60,7 +58,6 @@ struct NativeBlockRunState {
 	// Owns the selector during the grant. CallFrame is rebound only when
 	// its physical projection is needed outside the generated code.
 	i32 registerBase = 0;
-	u32 closure = 0;
 	i32 stackOrigin = 0;
 	u32 frameDepth = 0;
 	void* exitCode = nullptr;
@@ -74,44 +71,16 @@ struct NativeBlockRunState {
 #endif
 };
 
-// Semantic exits with a fixed physical successor. The CPU uses it only if
-// the path taken retained the frame and image. Pure edges branch directly.
-inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
-	return exit == NativeBlockExit::ReadUpvalue || exit == NativeBlockExit::WriteUpvalue || exit == NativeBlockExit::Vararg;
-}
-
-enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
-
-struct NativeFixedCallPlan {
-	u32 prototype, entryPc, capacity;
-	int copied, padded;
-	u32 codeFunction;
-};
-
-struct NativeFixedCallBinding {
-	NativeFixedCallPlan plan;
-	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells;
-};
-
-
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;
 	mutable std::array<u8, CARTRIDGE_SLOT_COUNT> sideExitVisits{};
-	mutable NativeCallStrategy callStrategy = NativeCallStrategy::Generic;
 	NativeExitOperands operands{};
 	int cycles = 0;
 	int registerTop = 0;
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
-	union {
-		mutable NativeBlockLink link{};
-		mutable NativeFixedCallBinding fixedCall;
-		DecodedInstruction* observingCall;
-	};
-	// Bound on CPU-side publication for CALL returns and same-frame helpers.
-	// Image-lifetime cells survive retirement of the source or target region.
-	std::array<void* const*, 2> continuationCells{};
+	mutable NativeBlockLink link{};
 };
 
 // Entry descriptors share one executable allocation. Source invalidation retires

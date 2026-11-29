@@ -1,3 +1,4 @@
+import { THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES, StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { createReferenceTable } from '../../helpers/cpu_heap_reference';
 import { setReferenceGlobal } from '../../helpers/global_bank_reference';
@@ -8,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { ThreadField, ThreadStatus, THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES } from '../../../machine/ts/machine/cpu/thread_record';
+import { ThreadField, THREAD_HEAP_BYTES } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueBool, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, valueThread, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -156,8 +157,8 @@ try {
 				if (!failure) {
 					assert.equal(valueTag(values[0]), ValueTag.Thread);
 					assert.equal(gc.threadRecordAddress(word), word);
-					assert.equal(memory.readRamRecordWord(word + ThreadField.Entry), valuePayload(closure));
-					assert.equal(memory.readRamRecordWord(word + ThreadField.Status), ThreadStatus.New);
+					assert.equal(memory.readRamRecordWord(word + StockThreadField.Entry), valuePayload(closure));
+					assert.equal(memory.readRamRecordWord(word + StockThreadField.Status), ThreadStatus.New);
 					assert.equal(memory.readRamRecordWord(word + ThreadField.StackTop), 0);
 					assert.equal(memory.readRamRecordWord(word + ThreadField.FrameDepth), 0);
 					assert.equal(memory.readRamRecordWord(word + ThreadField.StackCapacity), THREAD_INITIAL_VALUES);

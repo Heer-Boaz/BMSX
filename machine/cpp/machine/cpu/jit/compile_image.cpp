@@ -19,7 +19,7 @@ namespace bmsx {
 
 namespace {
 u32 functionPageCount(const Blua32RomFunctionVersion& version) {
-	return ((version.endPc - 1u) >> MAPPED_PAGE_BYTE_SHIFT) - (version.entry.codeAddress >> MAPPED_PAGE_BYTE_SHIFT) + 1u;
+	return ((version.endPc - 1u) >> MAPPED_PAGE_BYTE_SHIFT) - (version.codeAddress >> MAPPED_PAGE_BYTE_SHIFT) + 1u;
 }
 } // namespace
 
@@ -32,7 +32,7 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 	if (image.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID && static_cast<u32>(image.executionDomainId) != slot) return false;
 	const auto& functions = image.romFunctions;
 	const bool verified = !functions.mappedCode;
-	const u32 bodyFirst = version.entry.codeAddress & ~MAPPED_PAGE_BYTE_MASK;
+	const u32 bodyFirst = version.codeAddress & ~MAPPED_PAGE_BYTE_MASK;
 	const u32 bodyLast = (version.endPc - 1u) & ~MAPPED_PAGE_BYTE_MASK;
 	const u32 bodyPages = functionPageCount(version);
 	constexpr u32 limit = NATIVE_VERSION_REGION_MAX_PAGES;
@@ -43,7 +43,7 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 	if ((!verified || warmup) && (bodyPages <= 1u || bodyPages > limit)) return false;
 	const u32 first = bodyPages <= limit ? bodyFirst : rootPc & ~MAPPED_PAGE_BYTE_MASK;
 	const u32 count = std::min(limit, (bodyLast - first) / MAPPED_PAGE_BYTE_SIZE + 1u);
-	const u32 firstPc = std::max(first, version.entry.codeAddress);
+	const u32 firstPc = std::max(first, version.codeAddress);
 	u32 endPc = std::min(version.endPc, first + count * MAPPED_PAGE_BYTE_SIZE);
 	// The body word of a WIDE is not a new entry. Stop before the prefix
 	// when the cap splits its encoding; a later request at the prefix
@@ -77,9 +77,9 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 		&& root->page.nativeBlocks->entries[(rootPc - root->pagePc) / INSTRUCTION_BYTES])) return false;
 	root->enqueue(rootPc, true, nullptr, true);
 	u32 ready = 1u << rootPage;
-	if (warmup && version.entry.codeAddress >= firstPc) {
+	if (warmup && version.codeAddress >= firstPc) {
 		if (auto* entry = bindSource(0)) {
-			entry->enqueue(version.entry.codeAddress, true, nullptr, true);
+			entry->enqueue(version.codeAddress, true, nullptr, true);
 			ready |= 1u;
 		}
 	}
@@ -123,7 +123,7 @@ void CPU::prepareSystemNativeCode() {
 	}
 #endif
 	const auto* startup = m_systemImage->romFunctions.find(m_executionAddressSpace.resolveSystemDomain().startupFunctionAddress);
-	prepareNativeImageCode(*m_systemImage, startup ? std::optional{startup->entry.codeAddress} : std::nullopt);
+	prepareNativeImageCode(*m_systemImage, startup ? std::optional{startup->codeAddress} : std::nullopt);
 }
 
 void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32> entryPc) {
@@ -191,7 +191,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 	}
 	for (const auto& version : versions) {
 		const u32 count = functionPageCount(version);
-		if (count == 1u || count > NATIVE_VERSION_REGION_MAX_PAGES) enqueue(version.entry.codeAddress);
+		if (count == 1u || count > NATIVE_VERSION_REGION_MAX_PAGES) enqueue(version.codeAddress);
 	}
 
 	// Discover before emitting so all incoming function and cross-page roots
@@ -208,7 +208,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 			page.pagePc + page.pending[0] * INSTRUCTION_BYTES, &warmup.published);
 	}
 	for (const auto& version : versions)
-		prepareNativeFunction(image, version, version.entry.codeAddress, busSignals, &warmup);
+		prepareNativeFunction(image, version, version.codeAddress, busSignals, &warmup);
 }
 
 } // namespace bmsx

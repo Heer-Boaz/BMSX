@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "machine/cpu/value_arithmetic.h"
 #include "support/number32_cpu_fixture.h"
 #include "support/cpu_execution_parity.h"
@@ -118,7 +119,7 @@ void watchedAndCounted() {
 		if (words) {
 			require(native.memory.readMappedWord(address)==16777217u && native.memory.readMappedWord(address+4)==0xffffffffu &&
 				native.memory.readMappedWord(address+8)==0xffa12345, "counted stores retain earlier effects before a bad third source");
-			require(native.cpu.readLuaFaultReasonWord()==LUA_FAULT_REASON_INVALID_ARGUMENT, "the partial span reports its source fault");
+			require(native.cpu.readLuaFaultReasonWord()==BIOS_FAULT_INVALID_ARGUMENT, "the partial span reports its source fault");
 			require(native.cpu.instructionBudgetRemaining==18,"the started counted span pays all three words before its partial source fault");
 		} else {
 			require(native.memory.readMappedF64LE(address)==16777217.0, "a watched F64 transfer widens Integer exactly");
@@ -165,7 +166,7 @@ void retainedWrites() {
 		require(devices[0].words==devices[1].words && devices[0].highProbes==0 && devices[1].highProbes==0,
 			"F64 checks readiness at its starting address only, including after restore");
 		if (bad)
-			require(devices[0].words.empty() && native.cpu.readLuaFaultReasonWord()==LUA_FAULT_REASON_INVALID_ARGUMENT &&
+			require(devices[0].words.empty() && native.cpu.readLuaFaultReasonWord()==BIOS_FAULT_INVALID_ARGUMENT &&
 				native.cpu.instructionBudgetRemaining==30,"a resumed source fault does not charge the format again");
 		else
 			require(devices[0].words==std::vector<u32>{0x10000000,0x41700000} &&

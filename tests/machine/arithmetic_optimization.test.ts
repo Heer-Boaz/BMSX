@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 import { runCpuWithinBudget } from '../helpers/cpu_execution';
 
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
@@ -55,7 +55,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 				if (cpu.runUntilDepth(0, 1) === RunResult.Halted) break;
 			}
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1, expr);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT, expr);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT, expr);
 		}
 	});
 }

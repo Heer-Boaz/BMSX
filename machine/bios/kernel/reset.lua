@@ -68,7 +68,7 @@ roots.root = address
 -- Prepare the startup window before either managed entry can execute.
 if frames.prepare_frame_space(management, address, start.managed_entry_slots, 2, 0, cop0.event_cycles) ~= 0 then stop_reset() end
 root.publish_system_root(address, start.prepared_entry)
--- The very first managed CALL can require new backing, before the monitor
+-- The first managed register window can require new backing, before the monitor
 -- or the rest of the System libraries have started.
 local monitor_ready<const>: *word = bridge.monitor_ready
 *monitor_ready = 0

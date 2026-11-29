@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ValueTag, valuePayload, valueString, valueTable, valueTag } from '../../machine/ts/machine/cpu/value';
-import { LUA_FAULT_REASON_INDEX_NAN } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INDEX_NAN } from '../helpers/bios_fault_reason';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
 import { encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
@@ -56,11 +56,11 @@ function fixture(optLevel: 0 | 3) {
 	const left = string('comparison left'), right = string('comparison right'), key = string('pending SETT key');
 	const mode = same(t => nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.Mode));
 	const descriptor = same(t => {
-		const base = nativeHeapReference(t).heapAllocator.allocate(72 + 4 * (LUA_FAULT_REASON_INDEX_NAN + 1), true);
+		const base = nativeHeapReference(t).heapAllocator.allocate(72 + 4 * (BIOS_FAULT_INDEX_NAN + 1), true);
 		assert.ok(base);
 		const faultBase = base + 72, ram = t.memory;
 		const originalFaults = nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.FaultIds);
-		for (let reason = 0; reason <= LUA_FAULT_REASON_INDEX_NAN; ++reason)
+		for (let reason = 0; reason <= BIOS_FAULT_INDEX_NAN; ++reason)
 			ram.writeRamRecordWord(faultBase + reason * 4, ram.readRamRecordWord(originalFaults + reason * 4));
 		const fields = [
 			9, mode, nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.Index), nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.NewIndex), nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.Length), nativeHeapReference(t).gc.diagnosticWord(GcDiagnosticField.Error),

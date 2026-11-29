@@ -1,7 +1,7 @@
 #include "support/string_pool_reference.h"
 #include "support/lua_heap_reference.h"
 #include "support/heap_allocator_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state.h"
 #include "machine/runtime/save_state/codec.h"
@@ -189,7 +189,7 @@ void capturesUsePhysicalRecords() {
 	std::array<bmsx::u32, 1> cells{};
 	const auto seeded = bmsx::test::seedTestCapturedClosure(cpu, machine.rom.functionAddresses[1], cells);
 	bmsx::test::bindOpenUpvalueFixture(cpu.memory(), cells[0], definition.thread->address, definition.stackBase(), 0u);
-	definition.writeControl(bmsx::FrameField::OpenHead, cells[0]);
+	definition.controlMemory->writeRamRecordWord(definition.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 	definition.registers.set(1, bmsx::valueClosure(seeded));
 	cpu.runUntilDepth(0, 1000);
 	const auto closure = bmsx::test::asClosure(cpu.readCompletionValues().get(1), bmsx::test::GcHeap(cpu));
@@ -216,7 +216,7 @@ void inspectOpenAndClosedClosure() {
 	std::array<bmsx::u32, 1> cells{};
 	const auto seeded = bmsx::test::seedTestCapturedClosure(cpu, machine.rom.functionAddresses[1], cells);
 	bmsx::test::bindOpenUpvalueFixture(cpu.memory(), cells[0], definition.thread->address, definition.stackBase(), 0u);
-	definition.writeControl(bmsx::FrameField::OpenHead, cells[0]);
+	definition.controlMemory->writeRamRecordWord(definition.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 	definition.registers.set(1, bmsx::valueClosure(seeded));
 	auto stopPc = machine.rom.textAddress + 5u * bmsx::INSTRUCTION_BYTES;
 	cpu.setExecutionHook({

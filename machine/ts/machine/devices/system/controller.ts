@@ -5,9 +5,8 @@ import {
 	IO_SYS_STATUS,
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE_INDEX,
-	IO_SYS_SUPERVISOR_FAULT_DOMAIN_INDEX,
+	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 	IO_SYS_SUPERVISOR_FAULT_EPC_INDEX,
-	IO_SYS_SUPERVISOR_FAULT_LUA_REASON_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_WORD_COUNT,
@@ -47,8 +46,7 @@ const SYSTEM_SUPERVISOR_FAULT_REGISTER_SEQUENCE = 0;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE = IO_SYS_SUPERVISOR_FAULT_CAUSE_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC = IO_SYS_SUPERVISOR_FAULT_EPC_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS = IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
-const SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON = IO_SYS_SUPERVISOR_FAULT_LUA_REASON_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
-const SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = IO_SYS_SUPERVISOR_FAULT_DOMAIN_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
+const SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS + 1;
 
 export type SystemControllerState = {
 	resetRequested: boolean;
@@ -60,7 +58,6 @@ export type SystemControllerState = {
 	supervisorFaultCauseWord: number;
 	supervisorFaultEpcWord: number;
 	supervisorFaultBadAddressWord: number;
-	supervisorFaultLuaReasonWord: number;
 	supervisorFaultDomainWord: number;
 };
 
@@ -243,7 +240,6 @@ export class SystemController {
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = this.cpu.readCauseWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = this.cpu.readEpcWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = this.cpu.readBadAddressWord();
-		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = this.cpu.readLuaFaultReasonWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = this.cpu.readExceptionDomainWord();
 		this.writeSupervisorFaultIo();
 		if (this.supervisorPhase === SYSTEM_SUPERVISOR_PHASE_ACTIVE) {
@@ -321,7 +317,6 @@ export class SystemController {
 			supervisorFaultCauseWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE]!,
 			supervisorFaultEpcWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC]!,
 			supervisorFaultBadAddressWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS]!,
-			supervisorFaultLuaReasonWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON]!,
 			supervisorFaultDomainWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN]!,
 		};
 	}
@@ -336,7 +331,6 @@ export class SystemController {
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = state.supervisorFaultCauseWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = state.supervisorFaultEpcWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = state.supervisorFaultBadAddressWord;
-		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = state.supervisorFaultLuaReasonWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = state.supervisorFaultDomainWord;
 		this.audio.setVoiceClockHeld(
 			this.supervisorPhase !== SYSTEM_SUPERVISOR_PHASE_USER,
@@ -374,11 +368,12 @@ export class SystemController {
 	}
 
 	private writeSupervisorFaultIo(): void {
-		for (let index = 0; index < IO_SYS_SUPERVISOR_FAULT_WORD_COUNT; index += 1) {
+		for (let index = 0; index <= SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS; index += 1) {
 			this.memory.writeIoU32(
 				IO_SYS_SUPERVISOR_FAULT_SEQUENCE + index * IO_WORD_SIZE,
 				this.supervisorFaultRegisterWords[index]!,
 			);
 		}
+		this.memory.writeIoU32(IO_SYS_SUPERVISOR_FAULT_DOMAIN, this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN]!);
 	}
 }

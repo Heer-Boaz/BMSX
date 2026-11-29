@@ -1,5 +1,5 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { valuePayload, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { blua32FunctionIndexAtAddress, blua32FunctionIndexAtPc, type Blua32UpvalueRecord } from '../../toolchain/ts/rompack/blua32_image';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
@@ -172,7 +172,7 @@ export function readRuntimeLuaModuleCapture(
 		upvalueIndex = index;
 	}
 	return upvalueIndex === -1 ? NOT_IN_SCOPE : {
-		kind: 'value', value: guest.cpu.readClosureUpvalue(valuePayload(closure), upvalueIndex),
+		kind: 'value', value: guest.readCapture(closure, upvalueIndex),
 	};
 }
 
@@ -297,7 +297,7 @@ export function readRuntimeLuaValue(
 		const image = captured === undefined ? blua32ToolingImageForDomain(sources.currentBlua32Media, frameDomain) : captured.toolingImage;
 		if (image === null || image.symbols === null) continue;
 		const pc = captured !== undefined ? captured.tracePc
-			: frameIndex + 1 < depth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
+			: frameIndex + 1 < depth
 				? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.readFramePc(frameIndex);
 		const address = captured === undefined ? cpu.readFrameFunctionAddress(frameIndex) : captured.functionAddress;
 		const functionIndex = captured !== undefined ? captured.functionIndex : address === 0
@@ -326,7 +326,7 @@ export function readRuntimeLuaValue(
 			if (location === null || !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
 			if (captured !== undefined) return readCapturedPath(captured,
 				location.inStack ? captured.registers[location.index] : captured.upvalues[location.index], parts);
-			const value = location.inStack ? cpu.readFrameRegister(frameIndex, location.index) : cpu.readFrameUpvalue(frameIndex, location.index);
+			const value = location.inStack ? cpu.readFrameRegister(frameIndex, location.index) : guest.readCapture(guest.frameClosure(cpu.activeThread.address, frameIndex), location.index);
 			return guest.readStringPath(value, parts, 1);
 		}
 	}

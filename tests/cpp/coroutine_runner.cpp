@@ -1,3 +1,4 @@
+#include "support/stock_thread.h"
 #include <tuple>
 #include <fstream>
 #include <iostream>
@@ -44,7 +45,7 @@ static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
 		cpu.runUntilDepth(depth, 1, thread);
 		if (fault && cpu.fixedInterruptActive() && cpu.readCauseWord() == bmsx::CPU_CAUSE_CODE_TRAP) break;
 	}
-	if (bmsx::ThreadRecord::read(cpu.memory(), thread, bmsx::ThreadField::Status) != static_cast<bmsx::u32>(bmsx::ThreadStatus::Running)
+	if (cpu.memory().readRamRecordWord(thread + bmsx::test::THREAD_STATUS) != static_cast<bmsx::u32>(bmsx::test::ThreadStatus::Running)
 		|| interruptedFrame() != interrupted) throw std::runtime_error("completion changed interrupted coroutine frame");
 	if (fault) {
 		if (!cpu.fixedInterruptActive() || cpu.readCauseWord() != bmsx::CPU_CAUSE_CODE_TRAP || !cpu.completionCallPending()
@@ -100,7 +101,7 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	const auto finish = [&] {
 		while (result == RunResult::Yielded) result = step();
 		const auto values = runtime.readCompletionValues();
-		if (result != RunResult::Halted || cpu.activeThread()->address != root || cpu.activeThread()->status() != ThreadStatus::Running
+		if (result != RunResult::Halted || cpu.activeThread()->address != root || cpu.memory().readRamRecordWord(root + bmsx::test::THREAD_STATUS) != static_cast<u32>(bmsx::test::ThreadStatus::Running)
 			|| cpu.getFrameDepth() != 0 || values.size() != 1 || values.get(0) != valueBool(true))
 			throw std::runtime_error("nested history must finish in the root thread");
 	};
@@ -209,9 +210,8 @@ int main(int argc, char** argv) {
 				const u32 thread = valuePayload(value);
 				const auto& memory = cpu.memory();
 				if (!valueIsThread(value) || bmsx::test::GcHeap(cpu).threadRecordAddress(thread) != thread
-					|| memory.readRamRecordByte(thread) != THREAD_RECORD_KIND
-					|| ThreadRecord::read(memory, thread, ThreadField::Status) != static_cast<u32>(ThreadStatus::Failed)
-					|| ThreadRecord::read(memory, thread, ThreadField::ErrorWord) != valuePayload(ThreadRecord::error(memory, thread)))
+					|| memory.readRamRecordByte(thread) != bmsx::test::THREAD_RECORD_KIND
+					|| memory.readRamRecordWord(thread + bmsx::test::THREAD_STATUS) != static_cast<u32>(bmsx::test::ThreadStatus::Failed))
 					throw std::runtime_error("a failed Thread value must refer to its physical record");
 			}
 		}

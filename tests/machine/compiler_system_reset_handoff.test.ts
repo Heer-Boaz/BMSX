@@ -117,6 +117,7 @@ for (const optLevel of [0, 3] as const) test('ordinary System reset admits the f
 
 for (const optLevel of [0, 3] as const) test('an independent System reset selects its own prepared function at O' + optLevel, () => {
 	const context = DYNAMIC_RAM_BASE, frames = context + 0x100, values = context + 0x200;
+	const result = context + 0x300;
 	const preparedEntry = { path: 'alternate/program', exportPathKey: 'run', valueSlots: 4 };
 	const entries = [
 		['main', 'module<entry>\nreturn 0'],
@@ -131,7 +132,7 @@ mem[${context + ThreadField.FrameBlock}] = ${frames}
 mem[${context + ThreadField.FrameCapacity}] = 2
 layout.publish_system_root(${context}, startup.prepared_entry)
 cop0.context = ${context}`],
-		[preparedEntry.path, 'module<const>\nlocal run<const> = function() return 73 end\nreturn { run = run }'],
+		[preparedEntry.path, `module<const>\nlocal run<const> = function() mem[${result}] = 73 end\nreturn { run = run }`],
 		['kernel/root_activation', readFileSync('machine/bios/kernel/root_activation.lua', 'utf8')],
 	];
 	const { linked } = buildBlua32Image({
@@ -150,9 +151,9 @@ cop0.context = ${context}`],
 		assert.equal(scheduler.runCpuSlice(0, 7, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 	}
 	assert.equal(cpu.rootThread.address, context);
-	assert.equal(cpu.activeThread.currentFrame!.closureAddress, 0);
+	assert.equal(cpu.memory.readRamRecordWord(result), 0);
 	assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), 0);
 	assert.equal(scheduler.runCpuSlice(0, 64, undefined, CpuRunKind.Scheduled), RunResult.Halted);
-	assert.deepEqual(runtime.readCompletionValues(), [valueInteger(73)]);
+	assert.equal(cpu.memory.readRamRecordWord(result), 73);
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), 0);
 });

@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { StockFirmwareOperand } from '../../toolchain/ts/lua/compiler/program';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
@@ -51,7 +52,8 @@ import {
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
 import { decodeBlua32BootHeader } from '../../toolchain/ts/rompack/blua32_image';
-import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { valueInteger, valueNil, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
@@ -505,7 +507,7 @@ return
 	runtime.machine.irqController.raise(IRQ_VBLANK);
 	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
 	assert.equal(runtime.machine.cpu.isCartridgeExecutionActive(), false);
-	assert.equal(runtime.pendingCall, 'entry');
+	assert.equal(runtime.isDrawPending, true);
 	assert.equal(runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 42);
 	assert.equal(runtime.machine.systemController.captureState().resetRequested, false);
 	assert.equal(runtime.frameScheduler.lastTickSequence, 0);
@@ -596,7 +598,7 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	const slot0Closure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	const slot0Object = asClosure(slot0Closure, nativeHeapReference(cpu).gc);
 	const guest = new SuspendedGuestSession(runtime);
-	assert.deepEqual(guest.linkedFunctionLocation(slot0Closure), { domain: 0, address: cpu.captureClosureBinding(slot0Object).functionAddress });
+	assert.deepEqual(guest.linkedFunctionLocation(slot0Closure), { domain: 0, address: readStockClosureBinding(cpu.memory, slot0Object).functionAddress });
 	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(111));
 	const savedClosureName = nativeHeapReference(cpu).stringPool.intern('saved_closure');
 	const closureTableName = nativeHeapReference(cpu).stringPool.intern('closure_table');
@@ -614,10 +616,10 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	const slot1Closure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	assert.notEqual(slot1Closure, slot0Closure, 'different execution domains own distinct canonical closures');
-	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
+	assert.equal(readStockClosureBinding(cpu.memory, asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress, readStockClosureBinding(cpu.memory, slot0Object).functionAddress, 'both slots use the same mapped address');
 	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot0Closure), valueInteger(77));
 	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot1Closure), valueNil());
-	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress });
+	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: readStockClosureBinding(cpu.memory, asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress });
 	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(222));
 	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
 	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure, nativeHeapReference(cpu).gc)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
@@ -688,7 +690,7 @@ test('distinct non-static closures remain distinct table keys through the runtim
 	runGuestToHalt(cpu, 100_000);
 	const secondClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	assert.notEqual(firstClosure, secondClosure);
-	assert.deepEqual(cpu.captureClosureBinding(asClosure(firstClosure, nativeHeapReference(cpu).gc)), cpu.captureClosureBinding(asClosure(secondClosure, nativeHeapReference(cpu).gc)));
+	assert.deepEqual(readStockClosureBinding(cpu.memory, asClosure(firstClosure, nativeHeapReference(cpu).gc)), readStockClosureBinding(cpu.memory, asClosure(secondClosure, nativeHeapReference(cpu).gc)));
 
 	const firstName = nativeHeapReference(cpu).stringPool.intern('first_closure');
 	const secondName = nativeHeapReference(cpu).stringPool.intern('second_closure');
@@ -714,7 +716,7 @@ test('distinct non-static closures remain distinct table keys through the runtim
 	const restoredSecond = readStockGlobalValue(cpu.memory, secondName);
 	const restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
 	assert.notEqual(restoredFirst, restoredSecond);
-	assert.deepEqual(cpu.captureClosureBinding(asClosure(restoredFirst, nativeHeapReference(cpu).gc)), cpu.captureClosureBinding(asClosure(restoredSecond, nativeHeapReference(cpu).gc)));
+	assert.deepEqual(readStockClosureBinding(cpu.memory, asClosure(restoredFirst, nativeHeapReference(cpu).gc)), readStockClosureBinding(cpu.memory, asClosure(restoredSecond, nativeHeapReference(cpu).gc)));
 	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredFirst), valueInteger(11));
 	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredSecond), valueInteger(22));
 });
@@ -746,7 +748,7 @@ test('mixed static and non-static cartridge closures keep their identities acros
 	runGuestToHalt(cpu, 100_000);
 	const canonicalClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
 	assert.notEqual(dynamicClosure, canonicalClosure);
-	assert.equal(cpu.captureClosureBinding(asClosure(dynamicClosure, nativeHeapReference(cpu).gc)).functionAddress, cpu.captureClosureBinding(asClosure(canonicalClosure, nativeHeapReference(cpu).gc)).functionAddress);
+	assert.equal(readStockClosureBinding(cpu.memory, asClosure(dynamicClosure, nativeHeapReference(cpu).gc)).functionAddress, readStockClosureBinding(cpu.memory, asClosure(canonicalClosure, nativeHeapReference(cpu).gc)).functionAddress);
 
 	const dynamicName = nativeHeapReference(cpu).stringPool.intern('dynamic_closure');
 	const canonicalName = nativeHeapReference(cpu).stringPool.intern('canonical_closure');

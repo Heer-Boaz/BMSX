@@ -9,7 +9,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { STOCK_FRAME_OPEN_HEAD, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { type Value, valueFloatBits, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -225,7 +225,7 @@ for (const { name, status, source, payload, edit } of [
 		}
 		const closes = edit === 'close' && op === OpCode.RFE && cpu.readFrameFunctionAddress(depth - 1) === functions[2].address;
 		if (closes) {
-			assert.equal(memory.readRamRecordWord(CPU_FIXED_FRAME_ADDRESS + FrameField.OpenHead), captures[0]);
+			assert.equal(memory.readRamRecordWord(CPU_FIXED_FRAME_ADDRESS + STOCK_FRAME_OPEN_HEAD), captures[0]);
 			for (const [index, cell] of captures.entries()) {
 				assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS), UPVALUE_OPEN);
 				assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), captureRegisters[index]);
@@ -269,7 +269,7 @@ for (const { name, status, source, payload, edit } of [
 	if (edit === 'close') {
 		// The fixed register/frame aperture is not guest writable. This
 		// machine-state fixture attaches the ROM's raw records to the frame.
-		const head = CPU_FIXED_FRAME_ADDRESS + FrameField.OpenHead;
+		const head = CPU_FIXED_FRAME_ADDRESS + STOCK_FRAME_OPEN_HEAD;
 		memory.writeRamRecordWord(head, captures[0]);
 		observe(`W ${head} ${captures[0]}`);
 	}
@@ -304,7 +304,7 @@ for (const { name, status, source, payload, edit } of [
 		assert.equal(cpu.captureRuntimeState().statusWord, status);
 		assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), 0);
 		if (edit === 'close') {
-			assert.equal(memory.readRamRecordWord(CPU_FIXED_FRAME_ADDRESS + FrameField.OpenHead), 0);
+			assert.equal(memory.readRamRecordWord(CPU_FIXED_FRAME_ADDRESS + STOCK_FRAME_OPEN_HEAD), 0);
 			for (const [index, value] of [payload, valueInteger(1)].entries()) {
 				const cell = captures[index];
 				assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS), 0);

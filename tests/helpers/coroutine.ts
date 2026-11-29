@@ -5,7 +5,7 @@ import { COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
 
 const testModules = ['context', 'execution'].map(name => ({ path: `testlib/${name}`, source: readFileSync(`testlib/${name}.lua`, 'utf8') }));
 const bootSource = `local entries<const> = require('bmsx/startup')
-local raise<const> = __bmsx_error
+local raise<const> = require([[kernel/raise]])
 assert = function(value, message) if not value then raise(message) end end
 pcall = blua32.closure(entries.protected_call)
 xpcall = blua32.closure(entries.protected_xcall)

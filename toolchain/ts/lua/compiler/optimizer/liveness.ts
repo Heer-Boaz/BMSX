@@ -1,5 +1,5 @@
-import { ReturnSource } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph, type Block } from '../control_flow';
 import type { UpvalueDesc } from '../program';
 import type { Instruction } from './index';
@@ -60,13 +60,11 @@ export function visitInstructionUses<T>(
 		case OpCode.MOV:
 		case OpCode.UNM:
 		case OpCode.NOT:
-		case OpCode.LEN:
+
 		case OpCode.BNOT:
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.SETSYS:
-		case OpCode.SETGL:
-		case OpCode.SETUP:
+		case CallOperation.WriteCapture:
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
 		case OpCode.MTC0:
@@ -87,25 +85,24 @@ export function visitInstructionUses<T>(
 			visitRegisterRange(state, visitor, instruction.a, instruction.c);
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.GETI:
-		case OpCode.GETFIELD:
-		case OpCode.SELF:
+		case TableOperation.GetInteger:
+		case TableOperation.GetField:
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.GETT:
+		case TableOperation.Get:
 			visitRegister(state, visitor, instruction.b);
 			if (isRegisterOperand(instruction, RK_C, instruction.c)) {
 				visitRegister(state, visitor, instruction.c);
 			}
 			break;
-		case OpCode.SETI:
-		case OpCode.SETFIELD:
+		case TableOperation.SetInteger:
+		case TableOperation.SetField:
 			visitRegister(state, visitor, instruction.a);
 			if (isRegisterOperand(instruction, RK_C, instruction.c)) {
 				visitRegister(state, visitor, instruction.c);
 			}
 			break;
-		case OpCode.SETT:
+		case TableOperation.Set:
 			visitRegister(state, visitor, instruction.a);
 			if (isRegisterOperand(instruction, RK_B, instruction.b)) {
 				visitRegister(state, visitor, instruction.b);
@@ -136,9 +133,6 @@ export function visitInstructionUses<T>(
 				visitRegister(state, visitor, instruction.c);
 			}
 			break;
-		case OpCode.ITERN:
-			visitRegisterRange(state, visitor, instruction.a, 3);
-			break;
 		case OpCode.LOAD_MEM:
 			visitRegister(state, visitor, instruction.b);
 			break;
@@ -150,14 +144,14 @@ export function visitInstructionUses<T>(
 			visitRegisterRange(state, visitor, instruction.a, instruction.c);
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.CALL: {
+		case CallOperation.Call: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a);
 			const borrowed = instruction.borrowedPrefix ?? 0;
 			visitRegisterRange(state, visitor, instruction.a - borrowed, borrowed + count + 1);
 			visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosureUpvalues, state, visitor);
 			break;
 		}
-		case OpCode.RET: {
+		case CallOperation.Return: {
 			const count = instruction.c === ReturnSource.ExtraArguments
 				? 1 : decodeValueCount(instruction.b, maxRegister - instruction.a + 1);
 			visitRegisterRange(state, visitor, instruction.a, count);
@@ -187,11 +181,9 @@ export function visitInstructionDefs<T>(
 		case OpCode.KSMI:
 		case OpCode.LOADK:
 		case OpCode.LOADKR:
-		case OpCode.GETSYS:
-		case OpCode.GETGL:
-		case OpCode.GETI:
-		case OpCode.GETFIELD:
-		case OpCode.GETT:
+		case TableOperation.GetInteger:
+		case TableOperation.GetField:
+		case TableOperation.Get:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
@@ -206,35 +198,29 @@ export function visitInstructionDefs<T>(
 		case OpCode.SHR:
 		case OpCode.UNM:
 		case OpCode.NOT:
-		case OpCode.LEN:
+
 		case OpCode.BNOT:
 		case OpCode.JAL:
-		case OpCode.GETUP:
+		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
-		case OpCode.ARGC:
+		case CallOperation.ReadLink:
+		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
 			visitRegister(state, visitor, instruction.a);
-			break;
-		case OpCode.SELF:
-			visitRegisterRange(state, visitor, instruction.a, 2);
 			break;
 		case OpCode.SVC:
 			visitRegisterRange(state, visitor, instruction.a, instruction.b);
 			break;
-		case OpCode.ITERN:
-			visitRegister(state, visitor, instruction.a + 2);
-			visitRegisterRange(state, visitor, instruction.b, instruction.c);
-			break;
 		case OpCode.LOADNIL:
 			visitRegisterRange(state, visitor, instruction.a, instruction.b);
 			break;
-		case OpCode.VARARG: {
+		case CallOperation.Varargs: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a + 1);
 			visitRegisterRange(state, visitor, instruction.a, count);
 			break;
 		}
-		case OpCode.CALL: {
+		case CallOperation.Call: {
 			const count = maxRegister - instruction.a + 1;
 			visitRegisterRange(state, visitor, instruction.a, count);
 			break;
@@ -322,10 +308,7 @@ export function computeBlockLiveOut(
 				blockState,
 				markBlockUse,
 			);
-			// ITERN can fall through without writing. It never kills a live-in value.
-			if (instructions[index].op !== OpCode.ITERN) {
-				visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
-			}
+			visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
 		}
 	}
 
@@ -461,7 +444,7 @@ export function computeInstructionLivenessAt(
 				result[candidateIndex] = live.slice();
 			}
 			const instruction = instructions[index];
-			if (instruction.op !== OpCode.ITERN) visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
+			visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
 			visitInstructionUses(
 				instruction,
 				maxRegister,

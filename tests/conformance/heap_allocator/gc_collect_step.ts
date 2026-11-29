@@ -64,7 +64,7 @@ try {
 			runGuestToHalt(cpu, 4_194_304);
 			assert.ok(cpu.isHaltedUntilIrq());
 			const thread = cpu.rootThread;
-			cpu.requestRegisterWindow(512, 64, scheduler.cyclesUntilDeadline());
+			cpu.requestRegisterWindow(512, 64);
 			runGuestToHalt(cpu, 65_536, thread.frameDepth - 1);
 			assert.ok(cpu.isHaltedUntilIrq());
 			cpu.clearHaltUntilIrq();

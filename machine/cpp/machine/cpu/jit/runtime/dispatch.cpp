@@ -1,8 +1,6 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
 
 #include <algorithm>
@@ -17,83 +15,15 @@ namespace bmsx {
 namespace {
 enum class NativeBlockTransition : u8 {
 	Redispatch,
-	RebindFrame,
 	// The same frame/image remains active. Its register window can change
 	// within the already-bound physical Thread backing.
 	NextInstruction,
 	// Read-only lookup plus a result write in the already-admitted window.
-	SameWindow,
 };
 } // namespace
 
-#include "machine/cpu/cpu_calls.inl"
 #include "machine/cpu/cpu_memory.inl"
 #include "machine/cpu/cpu_control.inl"
-
-NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept {
-	state->publishRegisterBase();
-	const auto& call = exit->operands.call;
-	const int base = call.callee;
-	const int count = call.supplied < 0 ? std::max(state->physicalTop - state->registerBase - base - 1, 0) : call.supplied;
-	auto& frame = *state->frame;
-	auto& registers = frame.registers;
-	ConstValueSpan args;
-	if (registers.containsRange(base + 1, count)) {
-		args = registers.subspan(base + 1, count);
-	} else {
-		const int first = state->stackOrigin + state->registerBase + base + 1;
-		if (!frame.thread->stack.containsRange(first, count)) return NativeBuiltinCallOutcome::Declined;
-		args = frame.thread->stack.subspan(first, count);
-	}
-	const auto& function = cpu->m_builtinFunctions[static_cast<size_t>(static_cast<BuiltinFunctionId>(builtinWord))];
-	const int receiving = call.requested == 0 ? 0 : 1;
-	if (call.requested > 1 || !registers.containsRange(base, receiving)) return NativeBuiltinCallOutcome::Declined;
-	Value result;
-	if (!cpu->executeBuiltinLeaf(function.id, BuiltinArgsView(args), result)) return NativeBuiltinCallOutcome::Declined;
-	if (receiving) registers.set(base, result);
-	state->physicalTop = state->registerBase + base + receiving;
-	state->remainingCycles -= static_cast<int>(function.cycleBase) + receiving;
-	if (state->remainingCycles <= 0 || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
-		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<int>(state->frameDepth)))
-		return NativeBuiltinCallOutcome::CompletedStop;
-	return NativeBuiltinCallOutcome::CompletedResume;
-}
-
-void* CPU::tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept {
-	auto& cpu = *run->cpu;
-	auto& state = run->state;
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	++cpu.m_nativeGateProfile.builtinAttempts;
-#endif
-	CallFrame& frame = *state.frame;
-	const auto completion = runNativeBuiltinLeaf(&cpu, &state, exit, builtinWord);
-	if (completion == NativeBuiltinCallOutcome::Declined) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		++cpu.m_nativeGateProfile.builtinDeclines;
-#endif
-		return nullptr;
-	}
-	frame.compilationEntry = true;
-	cpu.m_currentInstructionPc = exit->currentPc;
-	cpu.m_lastExecutionDomainId = run->codeImage->executionDomainId;
-	cpu.lastPc = exit->lastPc;
-	if (completion == NativeBuiltinCallOutcome::CompletedResume && static_cast<int>(state.frameDepth) > run->targetDepth) {
-		void* const* const cell = exit->continuationCells[run->cartridgeSlot];
-		if (void* target = cell ? *cell : nullptr) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++cpu.m_nativeGateProfile.builtinResumes;
-#endif
-			return target;
-		}
-	}
-	// Completion only needs a RAM frontier when it leaves the native grant.
-	run->publishActivation(exit->nextPc);
-	cpu.instructionBudgetRemaining = state.remainingCycles;
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	++cpu.m_nativeGateProfile.builtinStops;
-#endif
-	return nativeBlockGate().exit;
-}
 
 void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 target) noexcept {
 	auto& cpu = *run->cpu;
@@ -197,28 +127,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 		return nullptr;
 	}
-	// A helper may retire its source descriptor. The image owns this cell;
-	// reading it after the helper observes any target withdrawal/publication.
-	void* const* continuation = exit->continuationCells[run->cartridgeSlot];
-	u32 continuationPc = exit->nextPc;
 	try {
 		auto transition = NativeBlockTransition::NextInstruction;
 		switch (kind) {
-		case NativeBlockExit::CompletedCall:
-			transition = NativeBlockTransition::Redispatch;
-			break;
-		case NativeBlockExit::Call: {
-			const auto call = exit->operands.call;
-			transition = cpu.executeCall(*frame, call.callee, call.supplied, call.requested)
-				? NativeBlockTransition::RebindFrame : NativeBlockTransition::Redispatch;
-			break;
-		}
-		case NativeBlockExit::Return: {
-			const auto& returned = exit->operands.returned;
-			transition = cpu.executeReturn(*frame, returned.first, returned.produced, returned.fromArguments)
-				? NativeBlockTransition::RebindFrame : NativeBlockTransition::Redispatch;
-			break;
-		}
+		case NativeBlockExit::InvalidConstant:
 		case NativeBlockExit::ReservedInstruction:
 			cpu.enterSynchronousException(*frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			transition = NativeBlockTransition::Redispatch;
@@ -249,44 +161,13 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			transition = NativeBlockTransition::Redispatch;
 			break;
 
-		case NativeBlockExit::Vararg:
-			if (cpu.executeVararg(*frame, exit->operands.vararg.first, exit->operands.vararg.requested))
-				transition = NativeBlockTransition::Redispatch;
-			break;
-		case NativeBlockExit::WriteGlobal:
-		case NativeBlockExit::WriteSystemGlobal: {
-			auto& bank = exit->exit == NativeBlockExit::WriteGlobal ? cpu.m_globalBank : cpu.m_systemGlobalBank;
-			const auto [index, source] = exit->operands.global;
-			const Value value = frame->registers.get(source);
-			if (!bank.tryWriteSlot(index, value)) cpu.enterGlobalReferenceStore(*frame, bank.values(), index, value);
-			transition = NativeBlockTransition::Redispatch;
-			break;
-		}
-		case NativeBlockExit::ReadUpvalue: {
-			const auto access = exit->operands.upvalue;
-			frame->registers.set(access.slot, Upvalue::load(cpu.m_memory, frame->captureAddress(access.capture)));
-			frame->extendTop(access.slot + 1);
-			transition = NativeBlockTransition::SameWindow;
-			break;
-		}
-		case NativeBlockExit::WriteUpvalue: {
-			const auto access = exit->operands.upvalue;
-			const u32 cell = frame->captureAddress(access.capture) & RAM_REFERENCE_MASK;
-			const Value value = frame->registers.get(access.slot);
-			if (!Upvalue::tryStoreDirect(cpu.m_memory, cell, value)) {
-				cpu.enterReferenceStore(*frame, RAM_BASE + cell, value);
-				transition = NativeBlockTransition::Redispatch;
-			}
-			break;
-		}
 		case NativeBlockExit::InvalidOperand:
-		case NativeBlockExit::InvalidConstant:
-			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			throw OperandTrap{};
 		case NativeBlockExit::ReadMemory:
 		case NativeBlockExit::WriteMemory:
 		case NativeBlockExit::WriteWords: {
 			const auto& access = exit->operands.memory;
-			const u32 address = wordOperand(readRK(codeImage, frame->registers, access.address)) + access.displacement;
+			const u32 address = readRKPayload(codeImage, frame->registers, access.address) + access.displacement;
 			if (exit->exit == NativeBlockExit::ReadMemory)
 				cpu.executeMemoryLoad(*frame, access.slot, access.format, address);
 			else if (exit->exit == NativeBlockExit::WriteMemory)
@@ -315,46 +196,22 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		const bool sameWindow = transition == NativeBlockTransition::SameWindow;
-		if (!sameWindow) {
-			auto& thread = *cpu.m_activeThread;
-			const auto depth = static_cast<int>(thread.frameDepth());
-			if (depth <= run->targetDepth
-				|| cpu.retargetsHaltedFrame(thread, depth)
-				|| thread.stackRequiresScalar()) {
+		auto& thread = *cpu.m_activeThread;
+		const auto depth = static_cast<int>(thread.frameDepth());
+		if (depth <= run->targetDepth
+			|| cpu.retargetsHaltedFrame(thread, depth)
+			|| thread.stackRequiresScalar()) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-				++gateProfile.returns;
+			++gateProfile.returns;
 #endif
-				return nullptr;
-			}
-			thread.recordNativeWrites(cpu.m_memory.ramWriteWatches());
-			frame = thread.currentFrame;
-			state.frame = frame;
-			state.frameDepth = depth;
-			run->nativeStackCapacity = thread.stackCapacity;
-			run->nativeFrameLimit = thread.retainedFrameLimit();
-			run->haltedCallDepth = cpu.m_haltedUntilIrqThreadAddress == thread.address ? cpu.m_haltedUntilIrqFrameDepth : -1;
+			return nullptr;
 		}
-		// Read-only helpers preserve the admitted window. Other same-frame
-		// helpers can relocate it but leave the image, bank and globals bound.
-		const bool sameFrame = sameWindow || transition == NativeBlockTransition::NextInstruction;
+		thread.recordNativeWrites(cpu.m_memory.ramWriteWatches());
+		frame = thread.currentFrame;
+		state.frame = frame;
+		state.frameDepth = depth;
+		const bool sameFrame = transition == NativeBlockTransition::NextInstruction;
 		const u32 pc = frame->readControl(FrameField::Pc);
-		// A record write can change the physical frame's PC. A cached cell
-		// is an optimization of the sequential continuation, not its owner.
-		if (sameFrame && continuation && continuationPc == pc) {
-			void* target = *continuation;
-			if (target) {
-				state.remainingCycles = cpu.instructionBudgetRemaining;
-				state.readWindow(*frame);
-			}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			if (target) ++gateProfile.resumes;
-			else ++gateProfile.returns;
-#endif
-			return target;
-		}
-		// CALL/RET have already committed the real activation. Rebind its image
-		// and instruction chip-select before looking up a warm receiving body.
 		if (!frame->executionImage) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
@@ -397,12 +254,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		run->codeImage = receivingCode;
 		run->codeRoot = lookup->root(slot);
 		run->cartridgeSlot = slot;
-		run->frameBank = frameBankWord(frame->executionImage->executionDomainId);
-		run->closureCallHeader = ClosureRecord::fixedCallHeader(frame->executionImage->executionDomainId);
 		state.constants = receivingCode->constPool;
 		if (!sameFrame) {
 			run->ramAliases = frame->thread->nativeRamAliases;
-			state.closure = frame->closureAddress();
 		}
 		state.remainingCycles = cpu.instructionBudgetRemaining;
 		state.readWindow(*frame);

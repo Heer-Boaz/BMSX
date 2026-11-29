@@ -10,7 +10,6 @@ class Runtime;
 struct RuntimeCheckpointState {
 	RuntimeSaveMachineState machineState;
 	CpuRuntimeState cpuState;
-	bool pendingEntryCall = false;
 };
 
 struct RuntimeSaveState : RuntimeCheckpointState {

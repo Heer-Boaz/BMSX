@@ -159,12 +159,12 @@ test('a compiled Status write returns for pending IRQ arbitration before its suc
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 0);
 		cpu.runUntilDepth(0, 400); frame.top = 0; frame.registers.setInteger(0, 1); frame.registers.setInteger(6, 73);
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK); irqController.raise(IRQ_VBLANK);
-		assert.equal(cpu.runUntilDepth(0, 32), RunResult.Halted); assert.equal(cpu.isExceptionFrame(1), true);
+		assert.equal(cpu.runUntilDepth(0, 32), RunResult.Halted); assert.equal(cpu.fixedInterruptActive(), true); assert.equal(cpu.isExceptionFrame(0), true);
 	}
 	assertParity(js.cpu, ref.cpu);
-	assert.equal(js.cpu.readFramePc(0), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
-	assert.equal(js.cpu.readFrameRegister(0, 6), valueInteger(73));
-	assert.equal(js.cpu.readCauseWord(), CPU_CAUSE_IRQ); assert.equal(js.cpu.readEpcWord(), js.cpu.readFramePc(0));
+	assert.equal(js.cpu.rootThread.frameAtDepth(0).pc, image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
+	assert.equal(js.cpu.rootThread.frameAtDepth(0).registers.get(6), valueInteger(73));
+	assert.equal(js.cpu.readCauseWord(), CPU_CAUSE_IRQ); assert.equal(js.cpu.readEpcWord(), js.cpu.rootThread.frameAtDepth(0).pc);
 });
 
 test('clearing Status reset inhibit yields before the successor only for an active board request', () => {

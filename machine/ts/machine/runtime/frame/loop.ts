@@ -12,7 +12,6 @@ export type FrameLoopStateSnapshot = {
 
 export class FrameLoopState {
 	public readonly frameState: FrameState = {
-		updateExecuted: false,
 		cycleBudgetRemaining: 0,
 		cycleBudgetGranted: 0,
 		cycleCarryGranted: 0,
@@ -31,7 +30,6 @@ export class FrameLoopState {
 	public reset(): void {
 		this.frameActive = false;
 		const state = this.frameState;
-		state.updateExecuted = false;
 		state.cycleBudgetRemaining = 0;
 		state.cycleBudgetGranted = 0;
 		state.cycleCarryGranted = 0;
@@ -48,7 +46,6 @@ export class FrameLoopState {
 	public restoreState(snapshot: FrameLoopStateSnapshot): void {
 		this.reset();
 		const state = this.frameState;
-		state.updateExecuted = snapshot.frameState.updateExecuted;
 		state.cycleBudgetRemaining = snapshot.frameState.cycleBudgetRemaining;
 		state.cycleBudgetGranted = snapshot.frameState.cycleBudgetGranted;
 		state.cycleCarryGranted = snapshot.frameState.cycleCarryGranted;
@@ -68,7 +65,6 @@ export class FrameLoopState {
 	public beginFrameState(budget: number, carry: number): FrameState {
 		const runtime = this.runtime;
 		const state = this.frameState;
-		state.updateExecuted = false;
 		state.cycleBudgetRemaining = budget;
 		state.cycleBudgetGranted = budget;
 		state.cycleCarryGranted = carry;
@@ -88,9 +84,8 @@ export class FrameLoopState {
 		const previousFrameActive = this.frameActive;
 		const previousRemaining = previousFrameActive ? this.frameState.cycleBudgetRemaining : -1;
 		const frameScheduler = runtime.frameScheduler;
-		const previousPendingEntry = runtime.pendingCall === 'entry';
 		const previousSequence = frameScheduler.lastTickSequence;
-		if (!this.prepareScheduledFrame()) {
+		if (!runtime.isDrawPending || !this.prepareScheduledFrame()) {
 			return false;
 		}
 		const executionStopped = this.runActiveFrameState();
@@ -111,10 +106,6 @@ export class FrameLoopState {
 		if (nextFrameActive && this.frameState.cycleBudgetRemaining !== previousRemaining) {
 			return true;
 		}
-		const nextPendingCall = runtime.pendingCall;
-		if ((nextPendingCall === 'entry') !== previousPendingEntry) {
-			return true;
-		}
 		const nextSequence = frameScheduler.lastTickSequence;
 		return nextSequence !== previousSequence;
 	}
@@ -126,9 +117,8 @@ export class FrameLoopState {
 		}
 		const previousFrameActive = this.frameActive;
 		const previousRemaining = previousFrameActive ? this.frameState.cycleBudgetRemaining : -1;
-		const previousPendingEntry = runtime.pendingCall === 'entry';
 		const previousSequence = runtime.frameScheduler.lastTickSequence;
-		if (!this.prepareScheduledFrame()) {
+		if (!runtime.isDrawPending || !this.prepareScheduledFrame()) {
 			return InstructionStepResult.Blocked;
 		}
 		const result = this.runActiveFrameInstruction();
@@ -138,7 +128,6 @@ export class FrameLoopState {
 		}
 		if (this.frameActive !== previousFrameActive
 			|| (this.frameActive && this.frameState.cycleBudgetRemaining !== previousRemaining)
-			|| ((runtime.pendingCall === 'entry') !== previousPendingEntry)
 			|| runtime.frameScheduler.lastTickSequence !== previousSequence) {
 			return InstructionStepResult.Advanced;
 		}
@@ -182,10 +171,8 @@ export class FrameLoopState {
 				|| runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
 			if (this.consumeSystemReset()) return false;
 		}
-		const state = this.frameState;
-		if (runtime.pendingCall === 'entry') {
+		if (runtime.executionEnabled) {
 			const executionStopped = this.runUpdatePhase();
-			state.updateExecuted = runtime.pendingCall !== 'entry';
 			this.finalizeUpdateSlice();
 			return executionStopped;
 		}
@@ -200,19 +187,18 @@ export class FrameLoopState {
 			this.finalizeUpdateSlice();
 			return InstructionStepResult.Advanced;
 		}
-		if (runtime.pendingCall !== 'entry') {
+		if (!runtime.executionEnabled) {
 			this.finalizeUpdateSlice();
 			return InstructionStepResult.Advanced;
 		}
 		const result = this.runUpdateInstruction();
-		this.frameState.updateExecuted = runtime.pendingCall !== 'entry';
 		this.finalizeUpdateSlice();
 		return result;
 	}
 
 	private finalizeUpdateSlice(): void {
 		const runtime = this.runtime;
-		if (runtime.pendingCall === 'entry' && !runtime.vblank.tickCompleted) {
+		if (runtime.executionEnabled && !runtime.vblank.tickCompleted) {
 			return;
 		}
 		this.abandonFrameState();
@@ -231,17 +217,11 @@ export class FrameLoopState {
 				}
 				continue;
 			}
-			if (runtime.pendingCall !== 'entry') {
+			if (!runtime.executionEnabled) {
 				return false;
 			}
 			const result = runtime.cpuExecution.runWithBudget(state);
 			if (this.consumeSystemReset()) {
-				return false;
-			}
-			if (result === CpuExecutionResult.Halted && cpu.getFrameDepth() === 0) {
-				runtime.pendingCall = null;
-				runtime.frameScheduler.clearQueuedTime();
-				this.abandonFrameState();
 				return false;
 			}
 			if (cpu.isHaltedUntilIrq()) {
@@ -264,15 +244,9 @@ export class FrameLoopState {
 					: InstructionStepResult.Blocked;
 			}
 		}
-		if (runtime.pendingCall !== 'entry') {
+		if (!runtime.executionEnabled) {
 			return InstructionStepResult.Blocked;
 		}
-		const result = runtime.cpuExecution.runInstruction(state);
-		if (cpu.getFrameDepth() === 0) {
-			runtime.pendingCall = null;
-			runtime.frameScheduler.clearQueuedTime();
-			this.abandonFrameState();
-		}
-		return result;
+		return runtime.cpuExecution.runInstruction(state);
 	}
 }

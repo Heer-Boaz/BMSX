@@ -19,7 +19,7 @@ function ramAliasGuard(width: number, touched: number): string {
 
 /** The entire counted span must be unwatched CPU data RAM. */
 export function emitWordStores(page: DecodedInstructionPage, word: number, address: string, exit: string,
-	numericFault: string, registers: JavaScriptRegisterCache): string {
+	registers: JavaScriptRegisterCache): string {
 	const count = page.c[word], source = page.a[word];
 	if (count === 0) return `{const a=${address}; if((a&3)!==0) ${exit}}`;
 	return `{const a=${address},o=(a-${RAM_BASE})>>>0;
@@ -28,8 +28,7 @@ const end=(o+${count * 4 - 4})>>>${MAPPED_PAGE_BYTE_SHIFT};
 for(let p=o>>>${MAPPED_PAGE_BYTE_SHIFT};p<=end;++p) if(g[p]!==0) ${exit}
 ${registers.publishRange(source, source + count)}
 B-=${count};
-for(let i=0;i<${count};++i){const tag=r.t(${source}+i),word=r.p(${source}+i);
-const v=tag===${ValueTag.Integer}?word:(tag===${ValueTag.Float}?fw(word):null);if(v===null) ${numericFault} m.setUint32(o+i*4,v,true);}}`;
+for(let i=0;i<${count};++i)m.setUint32(o+i*4,r.p(${source}+i),true);}`;
 }
 
 function emitRomStorageRead(storage: string, read: string, width: number, exit: string): string {
@@ -77,6 +76,6 @@ if(${alignment === 0 ? '' : `(a&${alignment})!==0||`}o<${IO_SLOT_COUNT * IO_WORD
 	let conversion: string;
 	if (kind === MemoryAccessKind.F32LE) conversion = `const mt=${tag},mw=${value};if(mt!==${ValueTag.Integer}&&mt!==${ValueTag.Float}) ${numericFault}const v=mt===${ValueTag.Integer}?fb(mw|0):mw;`;
 	else if (kind === MemoryAccessKind.F64LE) conversion = `const mt=${tag},mw=${value};if(mt!==${ValueTag.Integer}&&mt!==${ValueTag.Float}) ${numericFault}const v=mt===${ValueTag.Integer}?mw|0:bf(mw);`;
-	else conversion = `const v=${tag}===${ValueTag.Integer}?${value}:(${tag}===${ValueTag.Float}?fw(${value}):null);if(v===null) ${numericFault}`;
+	else conversion = `const v=${value};`;
 	return `${guard}${conversion}m.set${viewMethods[kind]}(o,v${endian});}`;
 }

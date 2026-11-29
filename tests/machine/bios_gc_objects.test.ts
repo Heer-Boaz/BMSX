@@ -1,3 +1,4 @@
+import { ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { initialize as initializeCell } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord as initializeClosure } from '../helpers/native_heap/closure_record';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -6,12 +7,12 @@ import { allocateClosureRecordReference } from '../helpers/captured_closure_refe
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FRAME_CONTROL_BYTES } from '../../machine/ts/machine/cpu/call_state';
-import { closureRecordBytes } from '../../machine/ts/machine/cpu/closure';
+import { closureRecordBytes } from '../../toolchain/ts/firmware/stock_closure';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
-import { THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES, ThreadField, ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES } from '../../machine/ts/machine/cpu/upvalue';
+import { THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
+import { UPVALUE_HEAP_BYTES } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueInteger, valueNil, valueThread } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from '../helpers/firmware_heap_layout';

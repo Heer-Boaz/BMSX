@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -123,7 +124,7 @@ return from_address, from_address == callable, ordinary, rejected, payload
 	assert.equal(values[0], valueFromTag(ValueTag.CodeFunction, callable.address));
 	assert.equal(values[1], valueBool(true));
 	assert.equal(valueTag(values[2]), ValueTag.Closure);
-	assert.equal(cpu.captureClosureBinding(valuePayload(values[2])).functionAddress, ordinary.address);
+	assert.equal(readStockClosureBinding(cpu.memory, valuePayload(values[2])).functionAddress, ordinary.address);
 	assert.deepEqual(values.slice(3), [valueBool(false), valueInteger(73)]);
 	const dir = mkdtempSync(join(tmpdir(), 'bmsx-computed-function-binding-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));

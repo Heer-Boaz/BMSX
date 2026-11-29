@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, StockTableField } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { inspectStockTableBorder } from '../../../toolchain/ts/firmware/stock_table_border';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
@@ -8,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolchain/ts/firmware/stock_closure';
 import { valueBool, valueInteger, valueNil, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -308,7 +309,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		for (const fn of image.functions) {
 			for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 				const op = decodeBlua32InstructionAtPc(image.textBytes, image.header.textAddress, pc);
-				assert.ok(op.op !== OpCode.GETT && op.op !== OpCode.GETI && op.op !== OpCode.GETFIELD && op.op !== OpCode.SELF);
+				assert.ok(op.op !== OpCode.GETT && op.op !== OpCode.GETI && op.op !== OpCode.GETFIELD && op.op !== OpCode.RESERVED_3E && op.op !== OpCode.RESERVED_21);
 				pc = op.pc + INSTRUCTION_BYTES;
 			}
 		}
@@ -532,7 +533,7 @@ return sum, add, raw, blua32.payload(false)
 		assert.equal(values.length, 4);
 		assert.equal(values[0], valueInteger(36));
 		assert.equal(valueTag(values[1]), ValueTag.Closure);
-		assert.equal(cpu.captureClosureBinding(valuePayload(values[1])).codeAddress, code);
+		assert.equal(readStockClosureBinding(cpu.memory, valuePayload(values[1])).codeAddress, code);
 		assert.deepEqual(values.slice(2), [valueInteger(0xff812345), valueInteger(0)]);
 		commands.push('c');
 		rows.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));

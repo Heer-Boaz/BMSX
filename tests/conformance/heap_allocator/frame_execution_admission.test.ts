@@ -6,17 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { registerWindowBucket } from '../../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_PROTOTYPE_ADDRESS, captureAddress } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS, captureAddress } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueFloatBits, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../../toolchain/ts/lua/compiler/ir_opcode';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32, seedTestCapturedClosure, seedTestRomClosure } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
@@ -59,7 +59,7 @@ test('frame redirection uses backed slots without occupying a suspended child wi
 	const child = root.currentFrame!;
 	assert.equal(child.previous, parent);
 	assert.equal(parent.stackBase + wider.maxStack, child.varargBase, 'the backed expansion ends at the child suffix');
-	assert.equal(parent.stackBase + registerWindowBucket(overlap.maxStack), child.stackBase,
+	assert.equal(parent.stackBase + overlap.maxStack, child.stackBase,
 		'the overlapping tail reaches the variadic arguments, not the child register window');
 	assert.equal(child.varargCount, 8);
 	assert.equal(root.stackRegisters.get(child.stackBase - 1), extra);

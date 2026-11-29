@@ -1,3 +1,5 @@
+import { StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { bindOpen, initialize as initializeCell } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord as initializeClosure } from '../helpers/native_heap/closure_record';
 import { GC_THREAD_TRACE_OPEN, GC_THREAD_VISITS, GC_TRACE_CURSOR, GC_TRACE_RECORD, GC_VISIT_COUNT, GcPhase } from '../helpers/native_heap/gc_heap';
@@ -10,7 +12,8 @@ import { FRAME_CONTROL_BYTES, FrameField } from '../../machine/ts/machine/cpu/ca
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_BITS } from '../../toolchain/ts/firmware/stock_object_layout';
 import { THREAD_CONTROL_COUNT_MASK, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { close, UPVALUE_HEAP_BYTES } from '../../machine/ts/machine/cpu/upvalue';
+import { close } from '../helpers/native_heap/upvalue_record';
+import { STOCK_FRAME_OPEN_HEAD, UPVALUE_HEAP_BYTES } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -79,7 +82,7 @@ function fixture(optLevel: 0 | 3) {
 	function closure() {
 		return add(target => {
 			const address = allocateClosureRecordReference(target, 0);
-			initializeClosure(target.memory, address, target.captureClosureBinding(target.rootThread.currentFrame!.closure), false, nativeHeapReference(target).gc.white(), 0);
+			initializeClosure(target.memory, address, readStockClosureBinding(target.memory, target.rootThread.currentFrame!.closure), false, nativeHeapReference(target).gc.white(), 0);
 			nativeHeapReference(target).gc.publishObject(address);
 			return address;
 		});
@@ -132,19 +135,19 @@ for (const optLevel of [0, 3] as const) {
 		const err = add(target => nativeHeapReference(target).stringPool.intern('thread-error-value'));
 		const prior = add(target => nativeHeapReference(target).stringPool.intern('thread-pending-value'));
 		const frames = memory.readRamRecordWord(thread + ThreadField.FrameBlock);
-		word(thread + ThreadField.Resumer, resumer);
-		word(thread + ThreadField.Entry, entry);
-		word(thread + ThreadField.ErrorWord, err);
-		word(thread + ThreadField.ErrorKind, ValueTag.String);
+		word(thread + StockThreadField.Resumer, resumer);
+		word(thread + StockThreadField.Entry, entry);
+		word(thread + StockThreadField.ErrorWord, err);
+		word(thread + StockThreadField.ErrorKind, ValueTag.String);
 		word(thread + ThreadField.FrameDepth, 2);
 		word(frames + FrameField.Closure, framed);
-		word(frames + FrameField.OpenHead, open);
+		word(frames + STOCK_FRAME_OPEN_HEAD, open);
 		const last = frames + FRAME_CONTROL_BYTES;
 		word(last + FrameField.Closure, 0);
 		// The source reads the canonical header even for a null Closure.
 		// A matching public word still fails the allocator-issued predicate.
 		word(RAM_BASE, ValueTag.Closure | (nativeHeapReference(cpu).gc.white() << 8));
-		word(last + FrameField.OpenHead, 0);
+		word(last + STOCK_FRAME_OPEN_HEAD, 0);
 		word(last + FrameField.StackBase, 2);
 		word(last + FrameField.Top, 3);
 		word(last + FrameField.StackCapacity, 6);

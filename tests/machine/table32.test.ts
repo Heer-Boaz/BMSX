@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { TableLookupStatus, TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INDEX_NAN, BIOS_FAULT_INDEX_NIL } from '../helpers/bios_fault_reason';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
@@ -255,8 +255,8 @@ test('raw nil and NaN keys miss and cannot mutate a Table even with a nil value'
 	const { cpu } = bootManagedTestSystem(tableRom);
 	const table = createReferenceTable(cpu);
 	nativeHeapReference(cpu).gc.tables.setInteger(table, 1, v.valueInteger(91));
-	for (const [key, reason] of [[v.valueNil(), LUA_FAULT_REASON_INDEX_NIL],
-		[v.valueFloatBits(0x7fa12345), LUA_FAULT_REASON_INDEX_NAN], [v.valueFloatBits(0xffc54321), LUA_FAULT_REASON_INDEX_NAN]] as const) {
+	for (const [key, reason] of [[v.valueNil(), BIOS_FAULT_INDEX_NIL],
+		[v.valueFloatBits(0x7fa12345), BIOS_FAULT_INDEX_NAN], [v.valueFloatBits(0xffc54321), BIOS_FAULT_INDEX_NAN]] as const) {
 		assert.equal(nativeHeapReference(cpu).gc.tables.get(table, key), v.valueNil());
 		assert.throws(() => nativeHeapReference(cpu).gc.tables.set(table, key, v.valueInteger(7)), { reason });
 		assert.throws(() => nativeHeapReference(cpu).gc.tables.set(table, key, v.valueNil()), { reason });

@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,11 +8,11 @@ import { test } from 'node:test';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_CAPTURE_WORDS, CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD, CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_CAPTURE_WORDS, CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD, CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
+import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger, valueNil, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { COP0_CONTEXT } from '../../../machine/ts/spec/blua32/cop0';
@@ -133,7 +134,7 @@ test('bare System ROM enters closures from its own private arena, including a ca
 		bindingLanes.push({ slot: constants.length, fn, code });
 		store(address, -1 - constants.length);
 	}
-	store(context + ThreadField.Status, ThreadStatus.Running);
+	store(context + StockThreadField.Status, ThreadStatus.Running);
 	store(context + ThreadField.StackTop, window);
 	store(context + ThreadField.StackBlock, values);
 	store(context + ThreadField.StackCapacity, slots);

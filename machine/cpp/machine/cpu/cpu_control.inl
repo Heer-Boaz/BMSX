@@ -1,12 +1,11 @@
-// Shared privileged control-write datapath. Admission precedes source
-// conversion; even ignored/unknown fields retain that conversion's faults.
+// Privilege is sampled before the source window.
 inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 	if (isUserMode()) {
 		enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		return;
 	}
-	if (static_cast<size_t>(source) >= frame.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 value = wordOperand(frame.registers.get(source));
+	if (static_cast<size_t>(source) >= frame.registers.size()) { faultRegisterExtent(frame, source + 1); return; }
+	const u32 value = frame.registers.payload(source);
 	switch (field) {
 	case COP0_STATUS: {
 		const u32 previous = m_cop0Words[COP0_STATUS];
@@ -38,9 +37,10 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 		transferExceptionVector(frame, value);
 		return;
 	case COP0_PREVIOUS_ACTIVE:
+	case COP0_WINDOW_REQUEST:
+	case COP0_SVC_OPERANDS:
 	case COP0_EVENT_CYCLES:
 	case COP0_BAD_ADDRESS:
-	case COP0_LUA_FAULT_REASON:
 	case COP0_CAUSE:
 		break;
 	default:

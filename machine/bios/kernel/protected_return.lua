@@ -3,92 +3,63 @@ module<const>
 local layout<const> = require('kernel/gc_runtime_layout')
 local frames<const> = require('kernel/thread_frame_storage')
 local retire<const> = require('kernel/thread_retire')
-local roots<const> = require('kernel/gc_operand_roots')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
-local entries<const> = require('bmsx/startup')
+local abi<const> = require('bmsx/blua32')
+local types<const> = require('kernel/value_type')
+local _scope_layout<const> = require('kernel/protected_scope')
+local window_mask<const> = (1 << 20) - 1
+local depth_mask<const> = (1 << 18) - 1
+local handler_bit<const> = 1 << 30
 
-local word_mask<const> = 0x003ffffc
-local window_mask<const> = 0x000fffff
-local control_count_mask<const> = 0x0003ffff
-local exception_or_completion<const> = 3
-local cartridge_bank<const> = 1 << 3
-local string_tag<const> = 5
-
--- Replace the protected activation, preserving its return destination and
--- attributed call site. Both landing bodies return through ordinary RET.
-local land<const> = function(interrupted, control_address, index, fn, raised, tag, deadline)
-	local block<const>: *stopped_frame = control_address
-	local thread<const>: *stopped_thread = interrupted
-	local frame<const>: *stopped_frame = &block[index]
-	local base<const> = frame.stack_base & window_mask
-	local entry<const>: *system_entry_record = fn
-	local width<const> = entry.maximum
-	local end_slot<const> = base + width
-	if end_slot > thread.stack_capacity then
-		local scope<const> = roots.single_value_scope(layout.management_offset, tag, raised)
-		if frames.prepare_frame_space(layout.management_offset, interrupted, end_slot, 0, scope, deadline) ~= 0 then return nil end
-	end
-	local words_address<const>, tags_address<const> = frames.internal.value_planes(interrupted, base)
-	local words<const>: *u32 = words_address
-	local tags<const>: *u8 = tags_address
-	local argc = 1
-	if fn == entries.protected_handler then
-		local parent<const>: *stopped_frame = &block[index - 1]
-		local word_address<const>, tag_address<const> = frames.internal.value_planes(interrupted, parent.vararg_base & window_mask)
-		local handler_word<const>: *u32 = word_address
-		local handler_tag<const>: *u8 = tag_address
-		words[0], tags[0] = *handler_word, *handler_tag
-		argc = 2
-	end
-	words[argc - 1], tags[argc - 1] = raised, tag
-	frame.fn = fn
-	frame.pc = entry.code
-	frame.vararg_base = base
-	frame.argument_count = argc
-	frame.top = argc
-	frame.stack_capacity = width
-	thread.stack_top = end_slot
-	return entry.code
+local install<const> = function(owner, slot, successor)
+	local thread<const>: *stopped_thread = owner
+	local depth<const> = thread.frame_depth & depth_mask
+	local block<const>: *stopped_frame = thread.frame_block
+	local frame<const>: *stopped_frame = &block[depth - 1]
+	local origin<const> = frame.stack_base & window_mask
+	local basis<const> = frame.register_base & window_mask
+	local header_address<const> = frames.internal.value_planes(owner, origin + basis)
+	local header<const>: *u32 = header_address
+	local index<const> = origin + header[abi.call_first]
+	local record_address<const> = frames.internal.value_planes(owner, index)
+	local record<const>: *protected_scope_record = record_address
+	record.previous = thread.protected_scope
+	record.depth, record.basis, record.landing, record.output = depth, basis, successor, slot
+	local handling<const> = record.handling ~= 0 and handler_bit or (record.previous & handler_bit)
+	thread.protected_scope = index | handling
+	local words<const>, tags<const> = frames.internal.value_planes(owner, origin + slot)
+	local status<const>: *u32 = words
+	local kind<const>: *u8 = tags
+	*status, *kind = 0, types.true_tag
 end
 
-local catch_fault<const> = function(interrupted, raised, tag, deadline)
-	local context<const>: *stopped_thread = interrupted
-	local depth<const> = context.frame_depth & control_count_mask
-	local control_address<const> = layout.ram_base + (context.frame_block & word_mask)
-	local block<const>: *stopped_frame = control_address
-	for at = depth - 1, 0, -1 do
-		local frame<const>: *stopped_frame = &block[at]
-		if (frame.flags & exception_or_completion) ~= 0 then return false, nil, nil end
-		if (frame.flags & cartridge_bank) == 0 then
-			local fn<const> = frame.fn
-			local xpcall_body = false
-			-- A raw CLOSURE can name a ROM function by address. The
-			-- protected body gets its handler only from its own wrapper.
-			if fn == entries.protected_body and at ~= 0 then
-				local parent<const>: *stopped_frame = &block[at - 1]
-				xpcall_body = parent.fn == entries.protected_xcall and (parent.flags & cartridge_bank) == 0
-			end
-			if fn == entries.protected_call or xpcall_body or fn == entries.protected_handler then
-				local control<const> = layout.management_offset + layout.control_offset
-				local arena<const> = layout.management_offset + layout.arena_offset
-				retire.retire_thread_frames(control, arena, interrupted, at + 1)
-				if fn == entries.protected_call then
-					local pc<const> = land(interrupted, control_address, at, entries.protected_failure, raised, tag, deadline)
-					return pc ~= nil, pc, nil
-				end
-				if xpcall_body then
-					local pc<const> = land(interrupted, control_address, at, entries.protected_handler, raised, tag, deadline)
-					if pc then return true, pc, nil end
-				end
-				local diagnostics<const>: *startup_root_head = layout.ram_base + layout.management_offset + layout.remark_head_offset
-				local pc<const> = land(interrupted, control_address, at, entries.protected_failure, diagnostics.error, string_tag, deadline)
-				return pc ~= nil, pc, nil
-			end
+local catch_fault<const> = function(owner, raised, tag, deadline)
+	local thread<const>: *stopped_thread = owner
+	local head<const> = thread.protected_scope
+	if head ~= 0 then
+		local address<const> = frames.internal.value_planes(owner, head & window_mask)
+		local scope<const>: *protected_scope_record = address
+		local depth<const> = thread.frame_depth & depth_mask
+		if depth == scope.depth then
+			local block<const>: *stopped_frame = thread.frame_block
+			local frame<const>: *stopped_frame = &block[depth - 1]
+			local origin<const> = frame.stack_base & window_mask
+			local basis<const>, slot<const>, pc<const> = scope.basis, scope.output, scope.landing
+			retire.retire_open_cells(layout.management_offset + layout.control_offset, layout.management_offset + layout.arena_offset,
+				&block[depth - 1], origin + basis)
+			thread.protected_scope = scope.previous
+			local words<const>, tags<const> = frames.internal.value_planes(owner, origin + slot)
+			local payload<const>: *u32 = words
+			local kinds<const>: *u8 = tags
+			payload[0], kinds[0] = 0, types.false_tag
+			payload[1], kinds[1] = raised, tag
+			frame.register_base, frame.top, frame.pc = basis, slot + 2, pc
+			return true, pc, nil
 		end
+		return false, nil, nil
 	end
-
-	local pc<const>, resumer<const> = coroutine_transfer.fail(interrupted, raised, tag, deadline)
+	local pc<const>, resumer<const> = coroutine_transfer.fail(owner, raised, tag, deadline)
 	return pc ~= nil, pc, resumer
 end
 
-return { catch_fault = catch_fault, internal = { land = land } }
+return { install = install, catch_fault = catch_fault }

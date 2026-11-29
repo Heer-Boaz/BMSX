@@ -198,7 +198,7 @@ export class BehaviorRuntimeProperties {
 			let label = presentation?.label;
 			if (label === undefined) {
 				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
-				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.BuiltinFunction)
+				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread)
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
 			}

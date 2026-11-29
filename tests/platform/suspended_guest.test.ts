@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { setReferenceGlobal } from '../helpers/global_bank_reference';
@@ -69,7 +70,7 @@ test('suspended classification and inspection distinguish machine numeric subtyp
 	assert.equal(guest.isTruthy(v.valueBool(false)), false);
 	const frame = cpu.activeThread.currentFrame!;
 	assert.deepEqual(guest.functionLocation(v.valueClosure(frame.closure)),
-		{ domain: cpu.captureClosureBinding(frame.closure).executionDomainId, address: cpu.captureClosureBinding(frame.closure).functionAddress });
+		{ domain: readStockClosureBinding(cpu.memory, frame.closure).executionDomainId, address: readStockClosureBinding(cpu.memory, frame.closure).functionAddress });
 	assert.deepEqual(cpu.captureRuntimeState(), before);
 	inspection.dispose();
 });

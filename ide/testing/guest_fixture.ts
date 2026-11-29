@@ -27,7 +27,7 @@ export class GuestFixture {
 	private readonly suiteSlot: string;
 	public readonly stringIndex: StockStringIndex;
 	private readonly stoppedGrant: FrameState = {
-		updateExecuted: false, cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
+		cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
 		cycleCarryGranted: 0, activeCpuUsedCycles: 0,
 	};
 

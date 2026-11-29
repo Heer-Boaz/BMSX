@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import type { SuspendedGuestSession } from './suspended_guest';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
@@ -152,7 +153,7 @@ export function applyAemSourceRevision(
 		const continueInstall = (windowRequested: boolean, scopesRetired: boolean) => {
 			const relocation = windowRequested || scopesRetired ? buildHotResumeRelocation(cpu, built.revision.revisions, depth) : built.relocation;
 			const thread = cpu.activeThread, reload = reloadClosure();
-			const binding = cpu.captureClosureBinding(reload);
+			const binding = readStockClosureBinding(cpu.memory, reload);
 			const revision = built.revision.revisions[binding.executionDomainId + 1];
 			const rebound = relocation.closures.get(reload) ?? binding.functionAddress;
 			const target = revision === null ? -1 : blua32FunctionIndexAtAddress(revision.nextImage, rebound);
@@ -162,7 +163,7 @@ export function applyAemSourceRevision(
 			const needsRetirement = retire !== undefined && hasOpenFrameScopes(guest, retire.registry)
 				&& !(unchangedScopes ??= preservesFrameScopes(sources, built.revision));
 			if (needsRetirement) {
-				const { maxStack, numParams } = cpu.captureClosureBinding(retire.closure);
+				const { maxStack, numParams } = readStockClosureBinding(cpu.memory, retire.closure);
 				callWidth = Math.max(callWidth, maxStack, numParams);
 			}
 			const valueEnd = Math.max(thread.stackTop, relocation.valueEnd) + callWidth;
@@ -173,7 +174,7 @@ export function applyAemSourceRevision(
 					return;
 				}
 				runPreparation(
-					() => cpu.requestRegisterWindow(valueEnd, depth + 2, runtime.machine.scheduler.cyclesUntilDeadline()),
+					() => cpu.requestRegisterWindow(valueEnd, depth + 2),
 					() => continueInstall(true, scopesRetired),
 				);
 				return;

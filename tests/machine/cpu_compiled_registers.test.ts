@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { bindOpen } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord, setCaptureAddress } from '../helpers/native_heap/closure_record';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 import { closeUpvalueReference, storeUpvalueReference } from '../helpers/upvalue_store_reference';
 import { test } from 'node:test';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ValueTag, valueTag, valuePayload, valueFloatBits, valueFromTag, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -71,7 +72,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 	const replacement = allocateClosureRecordReference(cpu, 1, false, cells, cells.length);
 	const upvalue = cells[0];
 	bindOpen(cpu.memory, upvalue, frame.thread.address, frame.stackBase + 8, 0);
-	initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(bound), false, nativeHeapReference(cpu).gc.white(), 1);
+	initializeRecord(cpu.memory, replacement, readStockClosureBinding(cpu.memory, bound), false, nativeHeapReference(cpu).gc.white(), 1);
 	setCaptureAddress(cpu.memory, replacement, 0, upvalue);
 	frame.closureAddress = replacement;
 	cpu.runUntilDepth(0, 1024);

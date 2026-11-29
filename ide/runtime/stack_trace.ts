@@ -51,7 +51,7 @@ export function readRuntimeStackFrames(cpu: CPU, sources: RuntimeSourceState): R
 		const executionDomainId = cpu.readFrameExecutionDomain(index);
 		const toolingImage = (executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[executionDomainId])!;
 		const functionAddress = cpu.readFrameFunctionAddress(index);
-		const tracePc = index + 1 < depth && !cpu.readFrameReturnsToCompletionLatch(index + 1)
+		const tracePc = index + 1 < depth
 			? cpu.readFrameCallSitePc(index + 1) : cpu.readFramePc(index);
 		frames[index] = { executionDomainId, toolingImage, functionAddress,
 			functionIndex: functionAddress === 0 ? blua32FunctionIndexAtPc(toolingImage.layout, tracePc)

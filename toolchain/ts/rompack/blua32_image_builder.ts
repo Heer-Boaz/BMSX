@@ -215,7 +215,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	if (authoredReset) {
 		startupSymbols.push('managed_entry');
 		if (options.preparedEntry !== undefined) startupSymbols.push('prepared_entry', 'managed_entry_slots');
-		startupSymbols.push('managed_exception');
 		if (options.userIrqEntry !== undefined) startupSymbols.push('user_irq');
 		if (options.exceptionBridge !== undefined) startupSymbols.push('exception_bridge');
 	}
@@ -297,6 +296,11 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			diagnosticSources,
 		};
 	}
+	const physicalEntries = [
+		...(options.preparedEntry === undefined ? [] : [options.preparedEntry]),
+		...(options.userIrqEntry === undefined ? [] : [options.userIrqEntry]),
+		...(options.exceptionBridge === undefined ? [] : [options.exceptionBridge]),
+	];
 	const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
 		entryOrigin,
 		optLevel: options.optLevel,
@@ -307,12 +311,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		irqModule: options.irqModule,
 		exceptionModule: options.exceptionModule,
 		managedEntries,
-		linkedStaticExports: [
-			...options.biosExports,
-			...(options.preparedEntry === undefined ? [] : [options.preparedEntry]),
-			...(options.userIrqEntry === undefined ? [] : [options.userIrqEntry]),
-			...(options.exceptionBridge === undefined ? [] : [options.exceptionBridge]),
-		],
+		physicalEntries,
+		linkedStaticExports: [...options.biosExports, ...physicalEntries],
 		traceStatements: options.traceStatements,
 		preloadModules: options.preloadModules,
 		captureLayout: options.previous?.captureSources === undefined
@@ -328,10 +328,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	if (authoredReset) {
 		const managed = linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.startupProtoIndex)];
 		values.set('managed_entry', managed.address);
-		if (compiled.managedExceptionProtoIndex !== undefined) {
-			const handler = linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.managedExceptionProtoIndex)];
-			values.set('managed_exception', handler.address);
-		}
 		const resolveStaticEntry = (entry: Blua32StaticExport, role: string) => {
 			const exported = object.sections.rodata.moduleExports.find(candidate =>
 				candidate.path === entry.path && candidate.exportPathKey === entry.exportPathKey);
@@ -343,10 +339,10 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		const prepared = options.preparedEntry;
 		if (prepared !== undefined) {
 			const target = linked.layout.functions[resolveStaticEntry(prepared, 'Prepared System entry')];
-			if (Math.max(target.numParams, target.maxStack) > prepared.valueSlots)
+			if (Math.max(1, target.maxStack) > prepared.valueSlots)
 				throw new Error(`Prepared System entry '${prepared.path}:${prepared.exportPathKey}' does not fit its ${prepared.valueSlots}-slot frame.`);
 			values.set('prepared_entry', target.address);
-			values.set('managed_entry_slots', Math.max(1, managed.numParams, managed.maxStack));
+			values.set('managed_entry_slots', Math.max(1, managed.maxStack, target.maxStack));
 		}
 		userIrq = options.userIrqEntry === undefined ? undefined
 			: resolveStaticEntry(options.userIrqEntry, 'User IRQ entry');

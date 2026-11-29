@@ -284,14 +284,9 @@ add_library(bmsx_core STATIC
 
 	machine/cpu/cpu.cpp
 	machine/cpu/execution_image.cpp
-	machine/cpu/cpu_builtins_leaf.cpp
 	machine/cpu/cpu_decode.cpp
 	machine/cpu/thread.cpp
-	machine/cpu/thread_record.cpp
 	machine/cpu/call_state.cpp
-	machine/cpu/closure.cpp
-	machine/cpu/upvalue.cpp
-	machine/cpu/global_bank.cpp
 	machine/cpu/value.cpp
 	machine/execution_address_space.cpp
 	spec/blua32/pow.cpp
@@ -406,14 +401,11 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/type_propagation.cpp
 		machine/cpu/jit/ir/value_flow.cpp
 
-		machine/cpu/jit/sljit/builtin_call.cpp
 		machine/cpu/jit/sljit/comparison.cpp
 		machine/cpu/jit/sljit/context.cpp
 		machine/cpu/jit/sljit/control.cpp
 		machine/cpu/jit/sljit/edges.cpp
 		machine/cpu/jit/sljit/gate.cpp
-		machine/cpu/jit/sljit/fixed_call_gate.cpp
-		machine/cpu/jit/sljit/return_gate.cpp
 		machine/cpu/jit/sljit/lowering.cpp
 		machine/cpu/jit/sljit/memory.cpp
 		machine/cpu/jit/sljit/numeric.cpp
@@ -421,13 +413,11 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 
 		machine/cpu/jit/runtime/block.cpp
 		machine/cpu/jit/runtime/code_cache.cpp
-		machine/cpu/jit/runtime/closure_call.cpp
 		machine/cpu/jit/runtime/execution.cpp
 		machine/cpu/jit/runtime/dispatch.cpp
 		machine/cpu/jit/runtime/feedback.cpp
 		machine/cpu/jit/runtime/numeric_kernel.cpp
 		machine/cpu/jit/runtime/publication.cpp
-		machine/cpu/jit/runtime/return.cpp
 	)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)
 	target_link_libraries(bmsx_core PRIVATE bmsx_sljit)
@@ -737,6 +727,22 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_machine_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/heap_service_conformance_runner.cpp)
 	target_link_libraries(bmsx_machine_conformance_runner PRIVATE bmsx_core)
+	if(UNIX AND NOT APPLE AND BMSX_ENABLE_GLES2)
+		find_library(BMSX_TEST_EGL_LIBRARY EGL REQUIRED)
+		add_executable(bmsx_runtime_execution_benchmark
+			../../tests/cpp/runtime_execution_benchmark.cpp
+			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
+			${BMSX_LIBRETRO_DIR}/presentation_state.cpp)
+		target_include_directories(bmsx_runtime_execution_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
+		target_link_libraries(bmsx_runtime_execution_benchmark PRIVATE bmsx_host_support bmsx_rom_image ${BMSX_TEST_EGL_LIBRARY})
+	endif()
+
+	add_executable(bmsx_runtime_save_state_codec_tests
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_save_state_codec_test.cpp
+	)
+	target_link_libraries(bmsx_runtime_save_state_codec_tests PRIVATE bmsx_core)
+	add_test(NAME bmsx_runtime_save_state_codec_tests COMMAND bmsx_runtime_save_state_codec_tests)
+
 	add_library(bmsx_native_heap_reference STATIC
 		../common/dlmalloc/dlmalloc.c
 		../../tests/cpp/support/gc_heap_reference.cpp
@@ -746,6 +752,7 @@ if(BMSX_BUILD_TESTS)
 		../../tests/cpp/support/string_pool_reference.cpp
 		../../tests/cpp/support/table_record_reference.cpp
 		../../tests/cpp/support/table_reference.cpp
+		../../tests/cpp/support/stock_upvalue.cpp
 		../../tests/cpp/support/thread_storage_reference.cpp
 	)
 	target_link_libraries(bmsx_native_heap_reference PUBLIC bmsx_core)
@@ -1023,13 +1030,6 @@ if(BMSX_BUILD_TESTS)
 	endif()
 
 	if(UNIX AND NOT APPLE AND BMSX_ENABLE_GLES2)
-		find_library(BMSX_TEST_EGL_LIBRARY EGL REQUIRED)
-		add_executable(bmsx_runtime_execution_benchmark
-			../../tests/cpp/runtime_execution_benchmark.cpp
-			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-			${BMSX_LIBRETRO_DIR}/presentation_state.cpp)
-		target_include_directories(bmsx_runtime_execution_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_runtime_execution_benchmark PRIVATE bmsx_host_support bmsx_rom_image ${BMSX_TEST_EGL_LIBRARY})
 		configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/support/gx_gpu_words_shader.h.in"
 			"${CMAKE_CURRENT_BINARY_DIR}/generated/tests/gx_gpu_words_shader.h" @ONLY)
 		add_executable(bmsx_gles2_gx_words_tests
@@ -1274,12 +1274,6 @@ if(BMSX_BUILD_TESTS)
 		target_link_options(bmsx_table_storage_pool_tests PRIVATE -static-libstdc++ -static-libgcc)
 	endif()
 
-	add_executable(bmsx_runtime_save_state_codec_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_save_state_codec_test.cpp
-	)
-	target_link_libraries(bmsx_runtime_save_state_codec_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_runtime_save_state_codec_tests COMMAND bmsx_runtime_save_state_codec_tests)
-
 	add_executable(bmsx_cpu_save_state_replay_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cpu_save_state_replay_test.cpp
 		${BMSX_TEST_ROM_OBJECTS}
@@ -1329,21 +1323,6 @@ if(BMSX_BUILD_TESTS)
 		target_link_options(bmsx_cpu_compiled_calls_tests PRIVATE -static-libstdc++ -static-libgcc)
 	endif()
 	add_test(NAME bmsx_cpu_compiled_calls_tests COMMAND bmsx_cpu_compiled_calls_tests)
-	add_executable(bmsx_cpu_native_builtin_leaf_tests ../../tests/cpp/cpu_native_builtin_leaf_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_native_builtin_leaf_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	if(BMSX_ENABLE_NATIVE_BLOCKS)
-		target_link_libraries(bmsx_cpu_native_builtin_leaf_tests PRIVATE bmsx_sljit)
-	endif()
-	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_cpu_native_builtin_leaf_tests PRIVATE -static-libstdc++ -static-libgcc)
-	endif()
-	add_test(NAME bmsx_cpu_native_builtin_leaf_tests COMMAND bmsx_cpu_native_builtin_leaf_tests)
-	add_executable(bmsx_cpu_native_builtin_continuity_tests ../../tests/cpp/cpu_native_builtin_continuity_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_native_builtin_continuity_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	if(BMSX_ENABLE_NATIVE_BLOCKS)
-		target_link_libraries(bmsx_cpu_native_builtin_continuity_tests PRIVATE bmsx_sljit)
-	endif()
-	add_test(NAME bmsx_cpu_native_builtin_continuity_tests COMMAND bmsx_cpu_native_builtin_continuity_tests)
 	add_executable(bmsx_cpu_cross_image_resume_tests ../../tests/cpp/cpu_cross_image_resume_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 	target_link_libraries(bmsx_cpu_cross_image_resume_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	if(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1356,9 +1335,6 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_cpu_table_index_work_tests ../../tests/cpp/cpu_table_index_work_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 	target_link_libraries(bmsx_cpu_table_index_work_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_cpu_table_index_work_tests COMMAND bmsx_cpu_table_index_work_tests)
-	add_executable(bmsx_cpu_table_length_work_tests ../../tests/cpp/cpu_table_length_work_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_table_length_work_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_table_length_work_tests COMMAND bmsx_cpu_table_length_work_tests)
 	add_executable(bmsx_cpu_compiled_control_tests ../../tests/cpp/cpu_compiled_control_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 	target_link_libraries(bmsx_cpu_compiled_control_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_cpu_compiled_control_tests COMMAND bmsx_cpu_compiled_control_tests)

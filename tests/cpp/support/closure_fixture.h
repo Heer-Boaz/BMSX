@@ -3,8 +3,8 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
 #include "gc_heap_reference.h"
-#include "machine/cpu/closure.h"
-#include "machine/cpu/upvalue.h"
+#include "stock_closure.h"
+#include "stock_upvalue.h"
 #include "machine/memory/bus_signals.h"
 
 #include <span>

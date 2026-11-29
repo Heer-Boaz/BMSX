@@ -11,7 +11,8 @@ import { ValueTag, valueBool, valueFloatBits, valueInteger, valueNil, valuePaylo
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_CODE_TRAP } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION, BIOS_FAULT_EXPLICIT_ERROR } from '../../helpers/bios_fault_reason';
 import { CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
@@ -27,7 +28,7 @@ for (const optLevel of [0, 3] as const) test(`BIOS catches ordinary protected tr
 local entries<const> = require('bmsx/startup')
 local pcall<const> = blua32.closure(entries.protected_call)
 local xpcall<const> = blua32.closure(entries.protected_xcall)
-local error<const> = __bmsx_error
+local error<const> = require([[kernel/raise]])
 local function handler(value) return value, 103 end
 local function broken(value) error(value) end
 halt_until_irq
@@ -82,13 +83,13 @@ return nil_ok, nil_value, invalid_ok, invalid_message, handled_ok, exact, unused
 
 	const bits = valueFloatBits(0xff812345);
 	const expectedEntries = [
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, valueNil()],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_CALL_NON_FUNCTION, 0, valueNil()],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, bits],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, valueInteger(97)],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, valueInteger(97)],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, valueInteger(75)],
-		[CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_EXPLICIT_ERROR, 1, valueInteger(51)],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, valueNil()],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_CALL_NON_FUNCTION, 0, valueNil()],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, bits],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, valueInteger(97)],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, valueInteger(97)],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, valueInteger(75)],
+		[CPU_CAUSE_CODE_TRAP, BIOS_FAULT_EXPLICIT_ERROR, 1, valueInteger(51)],
 	] as const;
 	let next = 0, bindings = 0, cut = 0, rowsAtCut = 0;
 	let outcome = RunResult.Yielded;

@@ -1,7 +1,8 @@
+#include "support/stock_thread.h"
 #include "support/firmware_heap_layout.h"
 #include "support/string_pool_reference.h"
 #include "support/heap_allocator_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "support/gc_heap_reference.h"
 #include "support/cpu_execution_parity.h"
 #include "machine/cpu/cpu.h"
@@ -48,7 +49,7 @@ struct Machine {
 		std::array<u32, 1> cells{};
 		frame.registers.set(1, valueClosure(test::seedTestCapturedClosure(cpu, rom.functionAddresses[1], cells)));
 		test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase(), 0u);
-		frame.writeControl(FrameField::OpenHead, cells[0]);
+		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 		frame.setTop(2);
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "fixture reaches HALT");
 	}
@@ -68,7 +69,7 @@ void checkReferences(CPU& cpu) {
 			case UPVALUE_RECORD_KIND:
 				require(heap.cellRecordAddress(address) == address, "an issued cell is decoded by its RAM header");
 				break;
-			case THREAD_RECORD_KIND:
+			case bmsx::test::THREAD_RECORD_KIND:
 				require(heap.threadRecordAddress(address) == address, "an issued Thread is decoded by its RAM header");
 				break;
 		}

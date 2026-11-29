@@ -1,3 +1,4 @@
+import { TableOperation } from './ir_opcode';
 import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
 import { MAX_WIDE_OPERAND, MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
@@ -16,17 +17,17 @@ export type TableStoreConstant = (value: number | string) => number;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
 	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number, sparseIntegerEntry?: number, fixedHashMisses?: Instruction[], probeKey?: number): Instruction | 'fallthrough' | undefined {
-	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
+	const dynamic = origin.op === TableOperation.Set && origin.b >= 0;
 	if (!dynamic && (arrayKey === undefined || arrayKey < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
 	if (payloadAddress > MAX_WIDE_OPERAND) return;
 	const slot = arrayKey === undefined ? 0 : arrayKey - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
-	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant);
+	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer, ValueTag.Thread].map(constant);
 	if (origin.literalArrayCapacity !== undefined) constants.push(constant(origin.literalArrayCapacity * 4));
 	if (origin.literalListPrefix !== undefined) constants.push(constant(origin.literalListPrefix));
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, edgeBuiltin, tagPlaneOffset, prefix] = constants.map(index => -1 - index);
+	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, tagPlaneOffset, prefix] = constants.map(index => -1 - index);
 	const miss: Instruction[] = fixedHashMisses ?? [];
 	let outside: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
@@ -78,7 +79,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	// Stock firmware's overwrite barrier has no work on a nonblack receiver.
 	// The emitted sequence has no safepoint before publishing the value.
 	if (!origin.scalarLiteralList && (rhs === undefined || typeof rhs === 'string')) {
-		emitOverwriteBarrier(instructions, origin, miss, record, kind, tags, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
+		emitOverwriteBarrier(instructions, origin, miss, record, kind, tags, rhs === undefined, float, blackMask, edgeThread);
 	}
 	if (origin.literalArrayCapacity === undefined) {
 		field(tags, record, StockTableField.ArrayCapacity);

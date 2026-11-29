@@ -16,7 +16,6 @@ inline constexpr unsigned nativeEdgeWordUses = (1u << 1) | (1u << 2);
 inline unsigned fixedWordUses(const NativeJump&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const NativeTruthBranch&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const auto&) { return 0xf; }
-inline unsigned fixedWordUses(const NativeArgumentCount&) { return 0; }
 inline unsigned fixedWordUses(const NativeLiteral& op) {
 	return valueTag(op.value) == ValueTag::Float ? 1 : 0;
 }
@@ -26,8 +25,7 @@ inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
 inline unsigned fixedWordUses(const NativeMove& op) {
 	if (op.conversion == ValueMoveKind::Tag) return op.sourceTag ? 0 : 1;
 	if (op.conversion == ValueMoveKind::Copy) return op.sourceTag || op.result == op.source ? 0 : 3;
-	if (op.conversion == ValueMoveKind::Payload) return 1;
-	return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
+	return 1;
 }
 // Helper argument/result registers are distinct from the call clobbers
 // handled by spillCall. The unused argument registers remain allocatable.
@@ -37,11 +35,7 @@ inline unsigned fixedWordUses(const NativeComparison& op) {
 		return nativeEdgeWordUses | unsigned(op.left < 0);
 	return 0x7;
 }
-inline unsigned fixedWordUses(const NativeVararg& op) { return op.requested < 0 ? 0xf : op.requested == 0 ? 0 : 0x7; }
 inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
-inline unsigned fixedWordUses(const NativeGlobalAccess& op) {
-	return op.access == NativeAccess::Read ? 0 : 0xf;
-}
 inline unsigned fixedWordUses(const NativeArithmetic& op) {
 	const auto& plan = std::get<NativeNumericPlan>(op.strategy);
 	if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
@@ -65,9 +59,6 @@ inline void planWordConstraints(std::span<const NativeInstruction> rows, std::sp
 	for (unsigned r = 0; r < distance.size(); ++r) distance[r] = !(nativeEdgeWordUses & (1u << r));
 	for (size_t i = rows.size(); i-- > 0;) {
 		unsigned fixed = std::visit([](const auto& op) { return fixedWordUses(op); }, rows[i].operation);
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		if (std::holds_alternative<NativeCallSite>(rows[i].operation)) fixed |= 1; // Counter increment uses R0.
-#endif
 		for (unsigned r = 0; r < distance.size(); ++r)
 			distance[r] = fixed & (1u << r) ? 0 : distance[r] + 1;
 		result[i] = {fixed, distance};

@@ -1,6 +1,3 @@
-DISPATCH_INTERNAL(InvalidImageOperand)
-	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-
 DISPATCH_LABEL(WIDE) {
 	PUBLISH_SCALAR_FRONTIER();
 	hardHalt();
@@ -14,12 +11,7 @@ DISPATCH_LABEL(MOV) {
 	if (kind == ValueMoveKind::Copy) { SET_REGISTER_FAST(a, REG(b)); }
 	else if (kind == ValueMoveKind::Tag) { SET_REGISTER_FAST(a, valueInteger(static_cast<u8>(FRAME.registers.tag(b)))); }
 	else if (kind == ValueMoveKind::Payload) { SET_REGISTER_FAST(a, valueFromTag(ValueTag::Integer, FRAME.registers.payload(b))); }
-	else if (kind == ValueMoveKind::FloatBits || kind == ValueMoveKind::FloatFromBits) {
-		const Value value = REG(b);
-		const ValueTag source = kind == ValueMoveKind::FloatBits ? ValueTag::Float : ValueTag::Integer;
-		if (valueTag(value) != source) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		SET_REGISTER_FAST(a, valueFromTag(kind == ValueMoveKind::FloatBits ? ValueTag::Integer : ValueTag::Float, valuePayload(value)));
-	} else {
+	else if (kind == ValueMoveKind::FloatFromBits) { SET_REGISTER_FAST(a, valueFloatBits(FRAME.registers.payload(b))); } else {
 		const auto& registers = FRAME.registers;
 		if (kind == ValueMoveKind::ReadTop && registers.containsRange(a, 1)) {
 			const int before = Instrumented ? FRAME.registerTop() : registerTop;
@@ -130,47 +122,25 @@ DISPATCH_LABEL(KSMI) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(GETSYS) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	SET_REGISTER_FAST(a, m_systemGlobalBank.values().get(bx));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(SETSYS) {
-	const uint32_t bx = decoded->bx();
-	const Value value = REG(decoded->a);
-	if (m_systemGlobalBank.tryWriteSlot(bx, value)) DISPATCH_NEXT();
-	PUBLISH_SCALAR_FRONTIER();
-	enterGlobalReferenceStore(FRAME, m_systemGlobalBank.values(), bx, value);
-	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(GETGL) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	SET_REGISTER_FAST(a, m_globalBank.values().get(bx));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(SETGL) {
-	const uint32_t bx = decoded->bx();
-	const Value value = REG(decoded->a);
-	if (m_globalBank.tryWriteSlot(bx, value)) DISPATCH_NEXT();
-	PUBLISH_SCALAR_FRONTIER();
-	enterGlobalReferenceStore(FRAME, m_globalBank.values(), bx, value);
-	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(GETI)
-DISPATCH_LABEL(GETFIELD)
-DISPATCH_LABEL(SELF)
-DISPATCH_LABEL(GETT)
-DISPATCH_LABEL(LEN)
-DISPATCH_LABEL(ITERN)
-DISPATCH_LABEL(SETI)
-DISPATCH_LABEL(SETT)
-DISPATCH_LABEL(SETFIELD) {
+DISPATCH_LABEL(RESERVED_36)
+DISPATCH_LABEL(RESERVED_38)
+DISPATCH_LABEL(RESERVED_37)
+DISPATCH_LABEL(RESERVED_39)
+DISPATCH_LABEL(RESERVED_3A)
+DISPATCH_LABEL(RESERVED_3C)
+DISPATCH_LABEL(RESERVED_3E)
+DISPATCH_LABEL(RESERVED_2F)
+DISPATCH_LABEL(RESERVED_30)
+DISPATCH_LABEL(RESERVED_2C)
+DISPATCH_LABEL(RESERVED_2D)
+DISPATCH_LABEL(RESERVED_2E)
+DISPATCH_LABEL(RESERVED_1D)
+DISPATCH_LABEL(RESERVED_0E)
+DISPATCH_LABEL(RESERVED_21)
+DISPATCH_LABEL(RESERVED_0A)
+DISPATCH_LABEL(RESERVED_3B)
+DISPATCH_LABEL(RESERVED_0F)
+DISPATCH_LABEL(RESERVED_3D) {
 	PUBLISH_SCALAR_FRONTIER();
 	enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 	DISPATCH_CONTINUE();
@@ -180,11 +150,6 @@ DISPATCH_LABEL(HALT) {
 	PUBLISH_SCALAR_FRONTIER();
 	haltUntilIrq();
 	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(ARGC) {
-	SET_REGISTER_FAST(decoded->a, valueInteger(static_cast<i32>(FRAME.readControl(FrameField::ArgumentCount))));
-	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SVC) {
@@ -317,14 +282,7 @@ DISPATCH_LABEL(BNOT) {
 #define DISPATCH_COMPARISON(name) \
 	DISPATCH_LABEL(name) { \
 		const Value operands[]{readRK(IMAGE, FRAME.registers, decoded->b), readRK(IMAGE, FRAME.registers, decoded->c)}; \
-		const auto predicate = testValueComparison<OpCode::name>(operands, m_stringPool, instructionBudgetRemaining); \
-		if constexpr (OpCode::name != OpCode::EQ) { \
-			if (predicate == LONG_STRING_COMPARISON) { \
-				PUBLISH_SCALAR_FRONTIER(); \
-				beginStringComparison(FRAME, asStringId(operands[0]), asStringId(operands[1]), OpCode::name == OpCode::LE, decoded->a != 0); \
-				DISPATCH_CONTINUE(); \
-			} \
-		} \
+		const auto predicate = testValueComparison<OpCode::name>(operands); \
 		if (predicate != (decoded->a != 0)) { \
 			DISPATCH_SKIP_NEXT(); \
 		} \
@@ -347,7 +305,11 @@ DISPATCH_LABEL(MFC0) {
 		DISPATCH_CONTINUE();
 	}
 	if (!cop0FieldImplemented(b)) { PUBLISH_SCALAR_FRONTIER(); hardHalt(); DISPATCH_CONTINUE(); }
-	if (static_cast<size_t>(a) >= FRAME.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (static_cast<size_t>(a) >= FRAME.registers.size()) {
+		PUBLISH_SCALAR_FRONTIER();
+		faultRegisterExtent(FRAME, a + 1);
+		DISPATCH_CONTINUE();
+	}
 	const u32 value = b == COP0_EVENT_CYCLES ? static_cast<u32>(remainingDeviceCycles())
 		: b == COP0_RAM_END ? m_memory.ramBusEnd()
 		: b == COP0_CURRENT ? FRAME.thread->address : cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
@@ -362,13 +324,7 @@ DISPATCH_LABEL(MTC0) {
 }
 
 DISPATCH_LABEL(JMP) {
-	const uint32_t bx = decoded->bx();
-	if (decoded->a != 0 && FRAME.readControl(FrameField::OpenHead) != 0u) {
-		PUBLISH_SCALAR_FRONTIER();
-		enterRegisterWindowException(FRAME, 0u, 0u, OpCode::JMP, decoded->a, bx);
-		DISPATCH_CONTINUE();
-	}
-	SET_NEXT_PC(bx);
+	SET_NEXT_PC(decoded->bx());
 	DISPATCH_NEXT();
 }
 
@@ -408,67 +364,10 @@ DISPATCH_LABEL(JAL) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(GETUP) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 address = FRAME.captureAddress(static_cast<u32>(b));
-	SET_REGISTER_FAST(a, Upvalue::load(m_memory, address));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(SETUP) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 cell = FRAME.captureAddress(static_cast<u32>(b)) & RAM_REFERENCE_MASK;
-	const Value value = REG(a);
-	if (Upvalue::tryStoreDirect(m_memory, cell, value)) DISPATCH_NEXT();
-	PUBLISH_SCALAR_FRONTIER();
-	enterReferenceStore(FRAME, RAM_BASE + cell, value);
-	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(VARARG) {
-	if (decoded->b == encodeFixedValueCount(0)) DISPATCH_NEXT();
-	PUBLISH_SCALAR_FRONTIER();
-	if (executeVararg(FRAME, decoded->a, decodeValueCount(decoded->b, -1))) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(CALL) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.call;
-#endif
-	PUBLISH_SCALAR_FRONTIER();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if constexpr (!Instrumented) {
-		if (decoded->b != 0 && decoded->nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN
-			&& decodedPage->mapping.cacheable && !decodedPage->mapping.writeWatch.groups
-			&& Blua32RomFunctionDirectory::ownsAddress(FRAME.executionImage->executionDomainId, pc))
-			observeNativeCallTarget(FRAME, *decodedPage, pc);
-	}
-#endif
-	if (executeCall(FRAME, decoded->a, decodeValueCount(decoded->b, -1), decodeValueCount(decoded->c, -1))) {
-		DISPATCH_REBIND_FRAME();
-	}
-	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(RET) {
-	PUBLISH_SCALAR_FRONTIER();
-	const bool fromArguments = decoded->c != static_cast<u8>(ReturnSource::Registers);
-	if (executeReturn(FRAME, decoded->a, decodeValueCount(decoded->b, -1), fromArguments)) {
-		DISPATCH_REBIND_FRAME();
-	}
-	DISPATCH_CONTINUE();
-}
-
 DISPATCH_LABEL(LOAD_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
 	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	const u32 address = FRAME.registers.payload(decoded->b) + (decoded->bx() << 2u);
 	executeMemoryLoad(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
 }
@@ -476,14 +375,14 @@ DISPATCH_LABEL(LOAD_MEM_D) {
 DISPATCH_LABEL(STORE_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
 	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	const u32 address = FRAME.registers.payload(decoded->b) + (decoded->bx() << 2u);
 	if (!executeMemoryStore(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM_WORDS_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	const u32 address = FRAME.registers.payload(decoded->b) + (decoded->bx() << 2u);
 	if (!executeWordStores(FRAME, address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
@@ -491,7 +390,7 @@ DISPATCH_LABEL(STORE_MEM_WORDS_D) {
 DISPATCH_LABEL(LOAD_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
 	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const u32 address = readRKPayload(IMAGE, FRAME.registers, decoded->b);
 	executeMemoryLoad(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
 }
@@ -499,14 +398,14 @@ DISPATCH_LABEL(LOAD_MEM) {
 DISPATCH_LABEL(STORE_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
 	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const u32 address = readRKPayload(IMAGE, FRAME.registers, decoded->b);
 	if (!executeMemoryStore(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM_WORDS) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const u32 address = readRKPayload(IMAGE, FRAME.registers, decoded->b);
 	if (!executeWordStores(FRAME, address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
@@ -520,9 +419,11 @@ DISPATCH_LABEL(RFE) {
 DISPATCH_LABEL(LOADKR) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	const u32 constantIndex = wordOperand(REG(b));
+	const u32 constantIndex = FRAME.registers.payload(b);
 	if (constantIndex >= IMAGE.constPool.size() || IMAGE.constPool.tag(constantIndex) == ValueTag::UnboundStringLiteral) {
-		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		PUBLISH_SCALAR_FRONTIER();
+		enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+		DISPATCH_CONTINUE();
 	}
 	SET_REGISTER_FAST(a, IMAGE.constPool.get(constantIndex));
 	DISPATCH_NEXT();

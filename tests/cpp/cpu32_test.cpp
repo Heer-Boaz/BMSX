@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
@@ -106,7 +107,7 @@ void scalarNumbers() {
 				Value expected;
 				try {
 					expected = calculate(op, a, b);
-				} catch (const LuaExecutionError&) {
+				} catch (const OperandTrap&) {
 					continue;
 				}
 				if (!first)
@@ -133,7 +134,7 @@ void scalarNumbers() {
 		registers.set(1, valueInteger(1));
 		registers.set(2, valueInteger(917));
 		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
-		require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
+		require(m.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT,
 			"non-Numbers take the guest operand fault");
 		require(m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed arithmetic leaves destination intact");
 	}
@@ -178,17 +179,17 @@ void unaryAndCompare() {
 	}
 }
 void wordMoves() {
-	for (auto kind : {ValueMoveKind::Copy, ValueMoveKind::FloatBits, ValueMoveKind::FloatFromBits}) {
+	for (auto kind : {ValueMoveKind::Copy, ValueMoveKind::Payload, ValueMoveKind::FloatFromBits}) {
 		for (u32 word : {0u, 0x80000000u, 0x7fa12345u, 0xffa12345u, 0xffffffffu}) {
 			for (int target : {0, 2}) {
 				auto image = operation(OpCode::MOV);
 				writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), target, 0, static_cast<u8>(kind));
 				Number32Machine m(image);
-				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
+				const Value source = kind == ValueMoveKind::Payload ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
 				m.cpu.runUntilDepth(0, 1);
 				const Value expected = kind == ValueMoveKind::FloatFromBits ? valueFloatBits(word)
-									   : kind == ValueMoveKind::FloatBits	? valueInteger(word)
+									   : kind == ValueMoveKind::Payload	? valueInteger(word)
 																			: source;
 				require(m.cpu.readFrameRegister(0, target) == expected,
 					"MOV changes only the selected tag, including aliased operands and signaling NaNs");
@@ -196,21 +197,19 @@ void wordMoves() {
 			}
 		}
 	}
-	for (auto kind : {ValueMoveKind::FloatBits, ValueMoveKind::FloatFromBits}) {
-		for (Value bad : {valueNil(), valueBool(true), valueString(0),
-				 kind == ValueMoveKind::FloatBits ? valueInteger(1) : valueFloat(1)}) {
+	for (auto kind : {ValueMoveKind::Payload, ValueMoveKind::FloatFromBits}) {
+		for (Value raw : {valueNil(), valueBool(true), valueString(0),
+				 kind == ValueMoveKind::Payload ? valueInteger(1) : valueFloat(1)}) {
 			auto image = operation(OpCode::MOV);
 			writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 2, 0, static_cast<u8>(kind));
 			Number32Machine m(image);
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
-			regs.set(0, bad);
+			regs.set(0, raw);
 			regs.set(2, valueInteger(917));
 			m.cpu.runUntilDepth(0, 1);
-			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-				"word reinterpretation requires its exact numeric subtype");
-			require(
-				m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed word move leaves the destination intact");
-			require(m.cpu.instructionBudgetRemaining == -1, "failed word move retains its started charge");
+			require(m.cpu.readFrameRegister(0, 2) == valueFromTag(
+				kind == ValueMoveKind::Payload ? ValueTag::Integer : ValueTag::Float, valuePayload(raw)),
+				"word moves preserve the payload regardless of its original tag");
 		}
 	}
 	for (const int target : {0, 2}) {
@@ -227,7 +226,7 @@ void wordMoves() {
 			if (target != 0) require(m.cpu.readFrameRegister(0, 0) == source, "MOV Tag leaves a separate source untouched");
 		}
 	}
-	for (u32 kind : {4, 255, 256, 257, 258, 511, 512, 16384, MAX_EXT_REGISTER_BC}) {
+	for (u32 kind : {1, 255, 256, 257, 258, 511, 512, 16384, MAX_EXT_REGISTER_BC}) {
 		auto image = operation(OpCode::MOV, kind);
 		Number32Machine m(image);
 		m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
@@ -258,7 +257,7 @@ void typedNativeOperands() {
 					expected = op == OpCode::UNM	? valueNegate(pair[0])
 							   : op == OpCode::BNOT ? valueInteger(~integerOperand(pair[0]))
 													: calculate(op, pair[0], pair[1]);
-				} catch (const LuaExecutionError&) {
+				} catch (const OperandTrap&) {
 					continue;
 				}
 				auto image = operation(op);
@@ -364,7 +363,7 @@ void nativeOperandFaultPrefix() {
 	Number32Machine m(image);
 	m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
 	m.cpu.runUntilDepth(0, 5);
-	require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
+	require(m.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT,
 		"native known-type contradiction takes the exact guest fault");
 	require(m.cpu.readFrameRegister(0, 0) == valueInteger(17) && m.cpu.readFrameRegister(0, 2) == valueInteger(917),
 		"native cold fault publishes only the completed prefix");
@@ -425,7 +424,7 @@ void memoryWords() {
 			regs.set(0, address);
 			regs.set(2, valueInteger(917));
 			m.cpu.runUntilDepth(0, 1);
-			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
+			require(m.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT,
 				"F64 address conversion reports the operand fault");
 			require(m.cpu.instructionBudgetRemaining == -4,
 				"F64 charges its second transfer before even address conversion can fail");
@@ -572,7 +571,7 @@ void polymorphicForwardJoin() {
 	constants.set(0, valueFloatBits(0xffa12345));
 	auto& pool = machine.cpu.stringPool();
 	auto blocks = NativeCompiler{}.compile(
-		sources, NativeCodeBindings(machine.memory, pool));
+		sources, NativeCodeBindings(machine.memory));
 	const std::array expected{valueInteger(1), constants.get(0), valueBool(true)};
 	for (size_t i = 0; i < blocks.size(); ++i) {
 		ValueSlots registers(2);

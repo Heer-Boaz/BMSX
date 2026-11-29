@@ -216,7 +216,14 @@ int main(int argc, char** argv) {
 				totalMs += elapsed;
 				maxFrameMs = std::max(maxFrameMs, elapsed);
 			}
-			if (runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE) != 0) throw std::runtime_error("guest supervisor fault");
+			auto& memory = runtime.machine.memory;
+			if (memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE) != 0) {
+				std::cerr << "frame=" << frame << std::hex << " cause=0x" << memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_CAUSE)
+					<< " epc=0x" << memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_EPC)
+					<< " badAddress=0x" << memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS)
+					<< std::dec << '\n';
+				throw std::runtime_error("guest supervisor fault");
+			}
 		}
 		// Do not request a renderer snapshot here. This state comparison covers
 		// CPU/heap/RAM/devices and cached VRAM bytes, NOT rendered VRAM contents.

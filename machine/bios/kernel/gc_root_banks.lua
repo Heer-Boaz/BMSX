@@ -49,10 +49,11 @@ local mark_root_bank<const> = function(control, arena, metadata, payloads, tags_
 	local work = 0 -- T:591,603 C:636; String work replaces the drained host latch
 	if kind < system_constants then -- U:5083 P:3153
 		local names<const>: *u32 = names_base -- U:5084,5087 P:3154,3157 G:31 B:34
-		local tags<const>: *u8 = tags_base -- U:5085,5087 P:3155,3158
+		local cells<const>: *value = payloads -- U:5085,5087 P:3155,3158
 		while first < stop do -- U:5086 P:3156
 			work = work + strings.mark(metadata, names[first]) -- U:5087 P:3157
-			local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, tags[first], words[first], trace_head, replace_color_byte) -- U:5087 P:3158
+			local item<const> = cells[first]
+			local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, blua32.tag(item), blua32.payload(item), trace_head, replace_color_byte) -- U:5087 P:3158
 			work = work + string_work -- T:603 C:636
 			first = first + 1 -- U:5086 P:3156
 		end
@@ -82,7 +83,6 @@ local trace_root_banks<const> = function(control, arena, metadata, descriptor, l
 			bank_end = namespace.count -- U:5074-5075 P:3144-3145
 			names = ram_base + ((values - name_index_slot_bytes * capacity) & ram_word_mask) -- U:5087 P:3157 G:31 B:34
 			payloads = ram_base + (values & ram_word_mask) -- U:5085,5087 P:3155,3158 G:21 B:23
-			tags = ram_base + ((values + 4 * capacity) & ram_byte_mask) -- U:5085,5087 P:3155,3158 G:22 B:24
 		elseif literal_bank then -- U:5078-5079,5103-5104 P:3148-3149,3173-3174
 			local state<const>, lane<const> = ram_base + control - layout.control_offset, kind - system_constants -- T:593 C:625 U:5078-5079 P:3148-3149
 			local maps<const>: *image_operand_map = state + layout.image_operand_maps_offset -- U:5078-5079,5103 P:3148-3149,3173

@@ -559,7 +559,7 @@ void adjacentLocalAndPublicEntryFrontiers() {
 	const std::array rows{NativeBlockInstruction{&literal, pc}, NativeBlockInstruction{&copy, pc + INSTRUCTION_BYTES},
 		NativeBlockInstruction{&again, pc + 2 * INSTRUCTION_BYTES}};
 	const std::array runs{NativeBlockSource{std::span(rows).first(1)}, NativeBlockSource{std::span(rows).subspan(1)}};
-	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, machine.cpu.stringPool()));
+	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory));
 	require(blocks.size() == 2, "both adjacent blocks publish public entries");
 	const std::array initial{valueNil(), valueInteger(4), valueInteger(5)};
 	auto regs = test::valueBank(initial);
@@ -611,7 +611,7 @@ void fullWordBankAcrossFallthrough() {
 		rows[i] = {&op, DYNAMIC_RAM_BASE + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	}
 	const std::array runs{NativeBlockSource{std::span(rows).first(8)}, NativeBlockSource{std::span(rows).last(8)}};
-	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, machine.cpu.stringPool()));
+	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory));
 	for (int grant : {prefix, prefix + 1, 128}) {
 		ValueSlots slots(16);
 		for (int i = 0; i < 16; ++i) slots.set(i, valueNil());
@@ -647,7 +647,7 @@ void mergedLocationsDoNotMergeValues() {
 	const std::array right{NativeBlockInstruction{&integer, otherPc}, NativeBlockInstruction{&jump, otherPc + INSTRUCTION_BYTES}};
 	const std::array join{NativeBlockInstruction{&copy, joinPc}};
 	const std::array runs{NativeBlockSource{left}, NativeBlockSource{right}, NativeBlockSource{join}};
-	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, machine.cpu.stringPool()));
+	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory));
 	const std::array initial{valueInteger(0x7fa12345), valueBool(true), valueNil()};
 	for (int entry = 0; entry < 3; ++entry) {
 		const Value expected = entry == 0 ? valueFloatBits(0x7fa12345) : entry == 1 ? valueInteger(-13) : initial[1];
@@ -676,7 +676,7 @@ void codeCapacityRetiresOldestCompleteRegion() {
 		const std::array runs{NativeBlockSource{std::span(source).first(1)},
 			NativeBlockSource{std::span(source).last(1)}};
 		return NativeCompiler{}.compile(std::span(runs).first(entries),
-			NativeCodeBindings(machine.memory, machine.cpu.stringPool()));
+			NativeCodeBindings(machine.memory));
 	};
 	auto first = compileJumps(firstPc, secondPc, 2);
 	auto second = compileJumps(secondPc, firstPc, 1);

@@ -1,3 +1,4 @@
+import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
 import { GC_THREAD_VISITS, GC_WEAK_VISITS, GcPhase } from '../helpers/native_heap/gc_heap';
 import { HEAP_GC_CONTROL_OFFSET } from '../helpers/firmware_heap_layout';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -8,7 +9,6 @@ import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_OBJECT_LINK_BEFORE, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
-import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread_record';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { linkTestSystemBlua32 } from '../helpers/blua32';

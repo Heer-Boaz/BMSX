@@ -1,4 +1,4 @@
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { CallOperation } from '../ir_opcode';
 import type { OuterBindingDebug, UpvalueDesc } from '../program';
 import type { Instruction } from './index';
 
@@ -20,7 +20,7 @@ export function compactUnusedUpvalues(
 	const childProtos = new Set<number>();
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];
-		if (instruction.op === OpCode.GETUP || instruction.op === OpCode.SETUP) {
+		if (instruction.op === CallOperation.ReadCapture || instruction.op === CallOperation.WriteCapture) {
 			remap[instruction.b] = 1;
 			continue;
 		}
@@ -71,8 +71,8 @@ export function compactUnusedUpvalues(
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];
 		switch (instruction.op) {
-			case OpCode.GETUP:
-			case OpCode.SETUP:
+			case CallOperation.ReadCapture:
+			case CallOperation.WriteCapture:
 				instruction.b = remap[instruction.b];
 				break;
 			default:

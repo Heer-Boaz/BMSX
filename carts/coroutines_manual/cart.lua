@@ -29,7 +29,7 @@ local broken<const>, message<const> = xpcall(function() error('body') end,
 	function() error('handler') end)
 result.protected_flags[5] = not broken and message == 'error in error handling' and 1 or 0
 print('Handler failure', broken, message)
-local index_ok<const>, index_error<const> = pcall(rawget, {}, nil)
+local index_ok<const>, index_error<const> = pcall(rawset, {}, nil, 1)
 result.protected_flags[6] = not index_ok and index_error == 'Table index is nil.' and 1 or 0
 print('Nil index', index_ok, index_error)
 result.protected_flags[7] = result.protected_values[2] == 77 and 1 or 0

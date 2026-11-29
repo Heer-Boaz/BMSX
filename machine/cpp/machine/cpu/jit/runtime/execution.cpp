@@ -16,14 +16,18 @@ void NativeBlockRunState::publishRegisterBase() const noexcept {
 	if (registerBase == frame->registerBase()) return;
 	frame->m_registerBase = registerBase;
 	frame->registers = frame->thread->stack.linearSubspan(stackOrigin + registerBase, windowWidth - static_cast<size_t>(registerBase));
-	if (!frame->pendingNativeCall) frame->writeAdmittedControl(FrameField::RegisterBase, registerBase);
+	frame->writeAdmittedControl(FrameField::RegisterBase, registerBase);
+}
+
+void NativeCpuRunState::publishActivation(u32 pc) noexcept {
+	state.publishRegisterBase();
+	state.frame->writeAdmittedControl(FrameField::Pc, pc);
+	state.frame->setAdmittedPhysicalTop(state.physicalTop);
 }
 
 NativeCpuRunState::NativeCpuRunState(CPU& owner, int depth)
 	: cpu(&owner), targetDepth(depth) {
 	state.memory = &owner.m_memory;
-	state.globalValues = &owner.m_globalBank.values();
-	state.systemGlobalValues = &owner.m_systemGlobalBank.values();
 	state.cop0Words = owner.m_cop0Words.data();
 	state.ram = owner.m_memory.ramData();
 }
@@ -42,14 +46,8 @@ NativeCpuRunState::~NativeCpuRunState() {
 // grant and transfers only the activation state affected by that edge.
 void NativeCpuRunState::enterFrame(CallFrame& frame, Blua32ExecutionImage& image, int budget) {
 	auto& thread = *frame.thread;
-	const auto domain = frame.executionImage->executionDomainId;
 	thread.recordNativeWrites(cpu->m_memory.ramWriteWatches());
-	frameBank = frameBankWord(domain);
 	ramAliases = thread.nativeRamAliases;
-	closureCallHeader = ClosureRecord::fixedCallHeader(domain);
-	nativeStackCapacity = thread.stackCapacity;
-	nativeFrameLimit = thread.retainedFrameLimit();
-	haltedCallDepth = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqFrameDepth : -1;
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	codeImage = &image;
 	codeRoot = image.nativeCodeLookup->root(cartridgeSlot);
@@ -60,7 +58,6 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, Blua32ExecutionImage& image
 	state.frame = &frame;
 	state.remainingCycles = budget;
 	state.readWindow(frame);
-	state.closure = frame.closureAddress();
 	state.frameDepth = thread.frameDepth();
 	state.exitCode = nativeBlockGate().dispatch;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

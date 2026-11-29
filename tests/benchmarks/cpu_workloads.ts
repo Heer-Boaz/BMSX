@@ -30,10 +30,10 @@ local x = values[i]
 local actual = &zero_pointer[x * 2]
 local reference = 0 + (x * 2) * 2
 if actual ~= reference and not (actual ~= actual and reference ~= reference) then
-__bmsx_error('scaled pointer mismatch')
+require([[kernel/raise]])('scaled pointer mismatch')
 end
 if actual == 0 and 1 / actual ~= 1 / reference then
-__bmsx_error('scaled pointer zero sign mismatch')
+require([[kernel/raise]])('scaled pointer zero sign mismatch')
 end
 end
 local total = 0
@@ -52,7 +52,7 @@ mem[base], mem[base + 4] = 0, 1
 for i = 1, ${iterations} do
 local a = update(base)
 local b = update(base + 0.0)
-if a ~= i + 1 or b ~= i then __bmsx_error('raw memory displacement changed address arithmetic') end
+if a ~= i + 1 or b ~= i then require([[kernel/raise]])('raw memory displacement changed address arithmetic') end
 end
 return mem[base], mem[base + 4]`,
 		arithmetic_identity: `local function operations(x)

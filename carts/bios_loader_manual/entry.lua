@@ -131,6 +131,12 @@ observations.syntax_ok, observations.syntax_error = pcall(
 	'manual.invalid_syntax')
 print('Load syntax error', observations.syntax_ok, observations.syntax_error)
 
+-- Return the original extras, not the named parameters.
+local extras<const> = load("return function(a, b, ...) return ... end", "manual.extras", "t")()
+assert(select("#", extras(1)) == 0 and select("#", extras(1, 2)) == 0)
+observations.first, observations.middle, observations.last = extras(1, 2, 17, nil, 25)
+assert(observations.first == 17 and observations.middle == nil and observations.last == 25)
+
 result.completed = 1
 while true do
 	halt_until_irq

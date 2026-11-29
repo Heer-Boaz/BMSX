@@ -23,42 +23,6 @@ local table_kind<const> = 6 -- V:10-11 W:21-22
 local closure_kind<const> = 7 -- V:10-11 W:21-22 E:173-175 F:253-256 L:174 N:186
 local trace_head<const> = control_layout.internal.trace_head_offset -- T:27 H:24
 
--- Detached frame basis: 3f062191f262da02ea9cf8746b36481aa7e0c2a6.
--- D/I/J = native CPU/implicit call/GC; X/Y = TS CPU/GC;
--- U/K = native canonical Frame control and former prepared argument source.
--- The root scope is published by BIOS from its tagged exception arguments.
-struct exception_argument_roots
-	closure: addr -- U:41-42,124 I:17-20
-	supplied: u32 -- K:84 I:16,20 X:606,612
-	values: value[9] -- I:15-20 X:604-606,610-612; the result vector borrows the same storage
-end
-local detached_scope_tag<const> = 1 -- I:15-20; not a Table tuple or absolute Closure
-local result_scope_tag<const> = 3 -- I:15-20; already produced results remain live throughout admission
-
--- Only synchronous Atomic marked the temporary method/argument scope;
--- ordinary Mark and major remark mark the explicit Closure alone.
-local mark_detached_frame_roots<const> = function(control, arena, metadata, scope, atomic) -- I:15-20 X:604-612 J:724-730
-	local source<const> = layout.ram_base + (scope & ~3) -- I:15-20 K:84
-	local roots<const>: *exception_argument_roots = source -- I:15-20 K:84
-	local work = 0 -- J:717,730
-	local results<const> = (scope & 3) == result_scope_tag -- I:15-20
-	if atomic or results then -- J:724-730 Y:675-679; detached operands enter only at synchronous final mark
-		mark.mark_record(control, arena, roots.closure, closure_kind, trace_head, 1) -- I:15 D:3259-3260 X:604,5395
-		local inputs<const>: *value = source + offsetof(exception_argument_roots.values) -- I:16 X:604-605
-		for slot = 0, roots.supplied - 1 do -- I:16 D:3259-3260 X:604-605,5395
-			local address<const> = &inputs[slot] -- I:16 X:604-605
-			local word<const>: *u32 = address -- I:16 X:604
-			local tag<const>: *u8 = address + layout.value_cell_tag_offset -- I:16 X:604-605
-			local _<const>, added<const> = mark.mark_value(control, arena, metadata, *tag, *word, trace_head, 1) -- J:727,730 I:16 D:3259-3260 X:604-605,5395
-			work = work + added -- J:730 Y:679
-		end
-	end
-	if not results then -- I:18-20 X:610-612
-		mark.mark_record(control, arena, roots.closure, closure_kind, trace_head, 1) -- I:18-20 X:610-612 J:678,729,1032 Y:630,678,964
-	end
-	return work -- J:730,1033 Y:679,965
-end
-
 -- Borrowed String basis: e3774a03a44e94be4d9d8be73c7ce2de80a336c2.
 -- InternSource: TS 365–368, C++ 355–359; LuaHeap passes that tagged root0.
 -- An operation borrowing one Value publishes its raw tag and payload,
@@ -91,10 +55,6 @@ local mark_operand_roots<const> = function(control, arena, metadata, scope, atom
 	if scope >= layout.ram_base then -- M:6 E:164-168,173-175 F:253-256 L:174 N:186
 		mark.mark_record(control, arena, scope, closure_kind, trace_head, 1) -- T:324-325,348,656,710,1060 C:81-82,100,677,734,1136
 		return 0 -- L:174 N:186; Closure root and two nil roots produce no String work
-	end
-	if (scope & detached_scope_tag) ~= 0 then -- I:15-20; traverse the firmware's explicit operand scope
-		local work<const> = mark_detached_frame_roots(control, arena, metadata, scope, atomic) -- J:724-730 I:15-20
-		return work -- J:730,1033
 	end
 	if (scope & single_value_scope_tag) ~= 0 then -- T:656,710,1060 C:677,734,1136
 		local root<const>: *single_value_roots = layout.ram_base + (scope & ~single_value_scope_tag) -- T:656,710,1060 C:677,734,1136
@@ -137,9 +97,6 @@ local global_write_scope<const> = function(management, key, tag, payload)
 end
 
 return {
-	internal = { mark_detached_frame_roots = mark_detached_frame_roots }, -- I:15-20
-	exception_argument_scope = detached_scope_tag, -- I:15-20
-	exception_result_scope = result_scope_tag, -- I:15-20
 	mark_operand_roots = mark_operand_roots, -- T:656-657 C:677-678
 	single_value_scope = single_value_scope, -- Z:368
 	global_write_scope = global_write_scope,

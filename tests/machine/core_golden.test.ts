@@ -156,7 +156,6 @@ test('core golden: the GPU VBlank edge presents and completes the active runtime
 	let raisedIrq = 0;
 	let gxPresentCount = 0;
 	const frameState = {
-		updateExecuted: false,
 		cycleBudgetRemaining: 20,
 		cycleBudgetGranted: 100,
 		cycleCarryGranted: 0,

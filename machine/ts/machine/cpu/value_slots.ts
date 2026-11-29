@@ -1,5 +1,4 @@
 import type { StringId } from './string_pool';
-import type { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { luaFloatResultBits } from '../../spec/blua32/numeric';
 import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from './value';
 import { ValueStorage } from './value_storage';
@@ -163,7 +162,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public getInteger(index: number): number { return this.getPayload(index) | 0; }
 	public getFloat(index: number): number { return this.mirrored ? f32BitsToNumber(this.getPayload(index)) : this.floats[this.wordBase + index]; }
 	public getStringId(index: number): StringId { return this.getPayload(index); }
-	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
 	public isTruthy(index: number): boolean { const tag = this.getTag(index); return tag !== ValueTag.Nil && tag !== ValueTag.False; }
 	public get(index: number): Value { return valueFromTag(this.getTag(index), this.getPayload(index)); }
 	public set(index: number, value: Value): void { this.setEncoded(index, valueTag(value), valuePayload(value)); }
@@ -187,5 +185,4 @@ export class ValueSlots implements ValueWriteTarget {
 	public setTable(index: number, reference: number): void { this.setEncoded(index, ValueTag.Table, reference); }
 	public setClosure(index: number, reference: number): void { this.setEncoded(index, ValueTag.Closure, reference); }
 	public setThread(index: number, reference: number): void { this.setEncoded(index, ValueTag.Thread, reference); }
-	public setBuiltinFunction(index: number, id: BuiltinFunctionId): void { this.setEncoded(index, ValueTag.BuiltinFunction, id); }
 }

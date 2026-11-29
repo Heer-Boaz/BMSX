@@ -1,13 +1,17 @@
-local entries<const> = require('bmsx/startup')
+local fault<const> = require('kernel/fault_control')
 local types<const> = require('kernel/value_type')
-
-return function(target, ...)
-	-- Keep the handler in the caller's incoming variadic area while the
-	-- protected body runs. No optimizer-owned local register is a root ABI.
-	local tag<const> = blua32.tag((...))
-	if tag ~= types.closure_tag and tag ~= types.builtin_tag and tag ~= types.code_tag then
-		__bmsx_error('xpcall error handler must be a function.')
+local entries<const> = require('bmsx/startup')
+return function(target, handler, ...)
+	local run<const> = blua32.code_function(entries.protected_body)
+	local handle<const> = function(run_body, handler, ok, ...)
+		if ok then return true, ... end
+		local handled<const>, result<const> = run_body(1, 0, 0, 0, 0, 0, handler, (...))
+		if not handled then return false, 'error in error handling' end
+		return false, result
 	end
-	local body<const> = blua32.code_function(entries.protected_body)
-	return body(target, ...)
+	local tag<const> = blua32.tag(handler)
+	if tag ~= types.closure_tag and tag ~= types.code_tag then
+		blua32.svc_value(fault.raise_value, 'xpcall error handler must be a function.')
+	end
+	return handle(run, handler, run(0, 0, 0, 0, 0, 0, target, ...))
 end

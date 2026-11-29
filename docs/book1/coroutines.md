@@ -68,10 +68,10 @@ itself and out-of-memory errors. Language errors give these messages:
 |---|---|
 | Calling a value that is not a function | `Attempted to call a non-function value.` |
 | `xpcall` handler not a function | `xpcall error handler must be a function.` |
-| nil used as a table key | `Table index is nil.` |
+| nil used as a table key for a write | `Table index is nil.` |
 | Out of memory | `Out of memory.` |
 
-For example, `pcall(rawget, {}, nil)` returns `false, 'Table index is nil.'`.
+For example, `pcall(rawset, {}, nil, 1)` returns `false, 'Table index is nil.'`.
 
 Bus errors, address errors and other CPU exceptions are not caught; they go
 to the exception handler. A protected call inside an interrupt handler catches
@@ -216,7 +216,7 @@ LuaReason register then holds:
 | LuaReason | Condition |
 |---|---|
 | 1 | Calling a value that is not a function |
-| 4 | nil used as a table key |
+| 4 | nil used as a table key for a write |
 | 7 | `xpcall` handler not a function |
 | 8 | Value raised with `error` |
 | 9 | Out of memory |
@@ -245,7 +245,7 @@ local caught_ok, object = pcall(function()
 end)
 -- false, failure; state.value is 77
 local nil_ok, nil_error = pcall(error, nil)          -- false, nil
-local index_ok, index_error = pcall(rawget, {}, nil)
+local index_ok, index_error = pcall(rawset, {}, nil, 1)
 -- false, 'Table index is nil.'
 ```
 

@@ -7,7 +7,6 @@
 namespace bmsx {
 
 class Memory;
-class StringPool;
 
 struct NativeCodeSourcePage;
 
@@ -16,7 +15,7 @@ struct NativeCodeSourcePage;
 // the generated code after it has been published on the CPU thread.
 struct NativeCodeBindings {
 	NativeCodeBindings() = default;
-	NativeCodeBindings(Memory& memory, StringPool& strings, CPU* cpu = nullptr,
+	NativeCodeBindings(Memory& memory, CPU* cpu = nullptr,
 		std::span<const NativeCodeSourcePage> sourcePages = {}, bool historyWriteWatches = true);
 	DecodedInstruction* decodedPageFor(u32 pc) const;
 	u32 ramBytes = 0;
@@ -27,7 +26,6 @@ struct NativeCodeBindings {
 	const Span<const u8>* systemRom = nullptr;
 	const Span<const u8>* cartridgeRom = nullptr;
 	std::array<const Span<const u8>*, CARTRIDGE_SLOT_COUNT> qualifiedCartridgeRoms{};
-	StringPool* strings = nullptr;
 	// Only CPU-owned emission may call completion owners. Standalone blocks
 	// retain the base run-state ABI and ordinary CALL exits.
 	CPU* cpu = nullptr;

@@ -1,14 +1,14 @@
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure, asThread } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { isOpen, load as readCapture } from '../../machine/ts/machine/cpu/upvalue';
+import { STOCK_FRAME_OPEN_HEAD, isOpen, load as readCapture } from '../../toolchain/ts/firmware/stock_upvalue';
 import { type Value, valueBool, valueClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { IO_IRQ_FLAGS, IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { CART_ROM_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -319,12 +319,12 @@ return ok, first, finished, last, read_back()
 	assert.equal(cpu.activeThread, cpu.rootThread);
 	const worker = asThread(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('worker')!), nativeHeapReference(cpu).gc);
 	assert.notEqual(worker, 0);
-	assert.equal(cpu.readThreadStatus(worker), ThreadStatus.Suspended);
+	assert.equal(cpu.memory.readRamRecordWord(worker + StockThreadField.Status), ThreadStatus.Suspended);
 	const bodyFrame = Array.from({ length: cpu.readThreadFrameDepth(worker) }, (_, index) => index)
-		.find(index => cpu.readThreadFrameWord(worker, index, FrameField.OpenHead) !== 0)!;
+		.find(index => cpu.memory.readRamRecordWord(cpu.readThreadFrameAddress(worker, index) + STOCK_FRAME_OPEN_HEAD) !== 0)!;
 	const readBack = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('read_back')!), nativeHeapReference(cpu).gc);
 	const cell = ClosureRecord.captureAddress(memory, readBack, 0);
-	assert.equal(cpu.readThreadFrameWord(worker, bodyFrame, FrameField.OpenHead), cell);
+	assert.equal(cpu.memory.readRamRecordWord(cpu.readThreadFrameAddress(worker, bodyFrame) + STOCK_FRAME_OPEN_HEAD), cell);
 	assert.equal(isOpen(memory, cell), true);
 	assert.equal(readCapture(memory, cell), valueInteger(42));
 
@@ -362,7 +362,7 @@ return ok, first, finished, last, read_back()
 	const result: Value[] = [];
 	cpu.readCompletionValues(result);
 	assert.deepEqual(result, [valueBool(true), valueInteger(42), valueBool(true), valueInteger(1911), valueInteger(1911)]);
-	assert.equal(cpu.readThreadStatus(worker), ThreadStatus.Dead);
+	assert.equal(cpu.memory.readRamRecordWord(worker + StockThreadField.Status), ThreadStatus.Dead);
 	assert.equal(isOpen(memory, cell), false);
 	assert.equal(readCapture(memory, cell), valueInteger(1911));
 });

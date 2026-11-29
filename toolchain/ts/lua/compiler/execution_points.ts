@@ -56,7 +56,7 @@ function collectResumeLiveRegisters(
 }
 
 export function buildProgramStatementPoints(
-	instructions: Instruction[],
+	instructions: readonly Instruction[],
 	instructionWordOffsets: number[],
 ): ProgramStatementPoint[] {
 	const emittedRanges = new Set<SourceRange>();
@@ -78,7 +78,7 @@ export function buildProgramStatementPoints(
 }
 
 export function buildProgramDebugPoints(
-	instructions: Instruction[],
+	instructions: Instruction[], opcodeAt: (index: number) => ProgramResumePoint['op'],
 	sourceRanges: ReadonlyArray<SourceRange | null>,
 	instructionWordOffsets: number[],
 	wordCount: number,
@@ -218,7 +218,7 @@ export function buildProgramDebugPoints(
 			resumeId: instruction.resumeId,
 			wordOffset: instructionWordOffsets[instructionIndex],
 			range,
-			op: instruction.op,
+			op: opcodeAt(instructionIndex),
 			liveRegisters,
 			uses,
 			defs,

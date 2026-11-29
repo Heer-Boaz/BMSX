@@ -1,3 +1,5 @@
+#include "stock_thread.h"
+#include "bios_fault_reason.h"
 #include "gc_heap_reference.h"
 #include "firmware_heap_layout.h"
 #include "global_bank_reference.h"
@@ -5,7 +7,7 @@
 #include "table_reference.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/errors.h"
-#include "machine/cpu/upvalue.h"
+#include "stock_upvalue.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/image_format.h"
 #include <algorithm>
@@ -26,7 +28,7 @@ void GcHeap::abortCompletionCall(CPU& cpu, int frameIndex) {
 		cpu.abortStalledMemoryWrite();
 		do {
 			auto& frame = *cpu.m_activeThread->currentFrame;
-			u32 address = frame.readControl(FrameField::OpenHead);
+			u32 address = frame.controlMemory->readRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD);
 			for (u32 closed = 0u; address != 0u && closed < UPVALUE_CHAIN_LIMIT; ++closed) {
 				const u32 cell = address & RAM_REFERENCE_MASK;
 				if (cpu.m_memory.readRamRecordByte(cell) != UPVALUE_RECORD_KIND || !Upvalue::isOpen(cpu.m_memory, cell)) break;
@@ -35,7 +37,7 @@ void GcHeap::abortCompletionCall(CPU& cpu, int frameIndex) {
 				const auto tag = static_cast<ValueTag>(cpu.m_memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG));
 				if (valueTagIsStorageReference(tag)) heap.writeBarrier(cell, UPVALUE_NEXT);
 			}
-			frame.writeControl(FrameField::OpenHead, 0u);
+			frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, 0u);
 			cpu.m_activeThread->leaveFrame();
 		} while (static_cast<int>(cpu.m_activeThread->frameDepth()) > frameIndex);
 		cpu.resumeFrameBank();
@@ -76,8 +78,6 @@ bool GcHeap::markValue(Value v, u32 queue) {
 			return markTable(valuePayload(v), queue);
 		case ValueTag::Closure:
 			return markClosure(valuePayload(v), queue);
-		case ValueTag::BuiltinFunction:
-			return false;
 		case ValueTag::String:
 			markString(asStringId(v));
 			return false;
@@ -182,7 +182,7 @@ size_t GcHeap::visitList(u32 list, Visitor&& visitor, size_t allowance, RemarkSt
 		if constexpr (Kind == tableRecordKind) {
 			if (tableRecordAddress(address) != address) { index = 0u; break; }
 		} else {
-			static_assert(Kind == THREAD_RECORD_KIND);
+			static_assert(Kind == bmsx::test::THREAD_RECORD_KIND);
 			if (threadRecordAddress(address) == 0u) { index = 0u; break; }
 		}
 		--remaining;
@@ -236,7 +236,7 @@ bool GcHeap::markRecord(u32 address, u8 kind, u32 queue) {
 }
 
 bool GcHeap::markThread(u32 address, u32 queue) {
-	return markRecord(address, THREAD_RECORD_KIND, queue);
+	return markRecord(address, bmsx::test::THREAD_RECORD_KIND, queue);
 }
 
 bool GcHeap::markClosure(u32 address, u32 queue) {
@@ -327,7 +327,7 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 	const bool table = kind == tableRecordKind;
 	const bool cell = kind == UPVALUE_RECORD_KIND && !Upvalue::isOpen(memory, address);
 	const bool closure = kind == static_cast<u8>(ValueTag::Closure);
-	const bool thread = kind == THREAD_RECORD_KIND;
+	const bool thread = kind == bmsx::test::THREAD_RECORD_KIND;
 	// A link is clocked only by a queued record. Consuming its color bounds
 	// malformed cycles as well as preventing a duplicate scan.
 	if ((!table && !cell && !closure && !thread) || markColor(address) != 2u) {
@@ -360,10 +360,11 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 	size_t work = 0;
 	if (!resumed) {
 		if (!atomic) appendVisit(GC_THREAD_VISITS, address);
-		markThread(ThreadRecord::read(memory, address, ThreadField::Resumer));
-		const u32 entry = ThreadRecord::read(memory, address, ThreadField::Entry);
+		markThread(memory.readRamRecordWord(address + bmsx::test::THREAD_RESUMER));
+		const u32 entry = memory.readRamRecordWord(address + bmsx::test::THREAD_ENTRY);
 		if ((entry & 1u) == 0u) markClosure(entry); // Only RAM Closure entries are heap references.
-		markValue(ThreadRecord::error(memory, address));
+		// Stock firmware stores the saved error cell at byte 40 of its coroutine record.
+		markValue(valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(address + THREAD_ERROR_KIND)), memory.readRamRecordWord(address + THREAD_ERROR_WORD)));
 		work = THREAD_HEAP_BYTES / sizeof(u32) + m_stringPool.takeMarkWork();
 	}
 	const auto layout = ThreadRecord::storageLayout(memory, address);
@@ -378,7 +379,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 			if (open == THREAD_TRACE_OPEN_HEAD) {
 				const u32 frame = layout.frameAddress(next);
 				markClosure(memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Closure)));
-				open = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::OpenHead));
+				open = memory.readRamRecordWord(frame + bmsx::STOCK_FRAME_OPEN_HEAD);
 				work += FRAME_CONTROL_BYTES / sizeof(u32);
 			}
 			while (open != 0u && work < limit) {
@@ -466,7 +467,7 @@ size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
 		return traceTableEntries(table, static_cast<u8>(cursor >> TRACE_CURSOR_BITS),
 			cursor & TRACE_CURSOR_MASK, 0u, limit);
 	}
-	case THREAD_RECORD_KIND:
+	case bmsx::test::THREAD_RECORD_KIND:
 		return traceThread(record, atomic, limit, cursor,
 			memory.readRamRecordWord(m_controlOffset + GC_THREAD_TRACE_OPEN),
 			memory.readRamRecordWord(m_controlOffset + GC_THREAD_TRACE_TOP), true);
@@ -577,7 +578,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 	auto stage = remarkStage();
 	size_t visits = 0;
 	if (stage == RemarkStage::Threads) {
-		visits = visitList<THREAD_RECORD_KIND, true>(GC_THREAD_VISITS, requeue, allowance, stage);
+		visits = visitList<bmsx::test::THREAD_RECORD_KIND, true>(GC_THREAD_VISITS, requeue, allowance, stage);
 		if (indexWord(GC_THREAD_VISITS) != 0u) return visits;
 		stage = RemarkStage::Weak;
 		memory.writeRamRecordPair(m_controlOffset + GC_REMARK_VISIT_INDEX, indexWord(GC_WEAK_VISITS),
@@ -635,7 +636,6 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 	// Before final tracing these values need neither marking nor a cursor:
 	// the collector cannot reclaim this epoch until the mutator stops.
 	if (scopedRoots && remarkStage() < RemarkStage::ClearWeak) {
-		markScopedRoots();
 		m_stringPool.markLocalRoots();
 		markValue(root0); markValue(root1); markValue(root2);
 		work += m_stringPool.takeMarkWork();
@@ -756,14 +756,14 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 	const u8 kind = static_cast<u8>(header);
 	if (!garbage) {
 		memory.writeRamRecordByte(address + GC_COLOR_OFFSET, currentWhite);
-		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return 1;
+		if (kind != bmsx::test::THREAD_RECORD_KIND || !compactThreads || address == growingThread) return 1;
 		return 1u + compactThreadStack(address);
 	}
 	if (kind == tableRecordKind) {
 		test::NativeTableReference(*this, address).freeRecord();
 		return 1;
 	}
-	if (kind != THREAD_RECORD_KIND) {
+	if (kind != bmsx::test::THREAD_RECORD_KIND) {
 		const u32 bytes = kind == UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 			: closureRecordBytes(ClosureRecord::captureCount(memory, address),
 				(header & (CLOSURE_LATCHED_PROTOTYPE << (8u * CLOSURE_BINDING_FLAGS))) != 0u);
@@ -990,7 +990,7 @@ u32 GcHeap::objectRecordAddress(u32 address, u8 kind) const {
 }
 
 u32 GcHeap::threadRecordAddress(u32 address) const {
-	return objectRecordAddress(address, THREAD_RECORD_KIND);
+	return objectRecordAddress(address, bmsx::test::THREAD_RECORD_KIND);
 }
 
 u32 GcHeap::closureRecordAddress(u32 address) const {
@@ -1018,20 +1018,10 @@ void GcHeap::markRootHead() {
 	markString(diagnosticWord(Field::Length));
 	markString(diagnosticWord(Field::Error));
 	const u32 faults = diagnosticWord(Field::FaultIds);
-	for (u32 reason = 0; reason <= LUA_FAULT_REASON_INDEX_NAN; ++reason)
-		if (reason != LUA_FAULT_REASON_EXPLICIT_ERROR) markString(memory.readRamRecordWord(faults + reason * sizeof(u32)));
+	for (u32 reason = 0; reason <= BIOS_FAULT_INDEX_NAN; ++reason)
+		if (reason != BIOS_FAULT_EXPLICIT_ERROR) markString(memory.readRamRecordWord(faults + reason * sizeof(u32)));
 	markValue(valueFromTag(static_cast<ValueTag>(diagnosticWord(Field::StringIndexTag)),
 		diagnosticWord(Field::StringIndexWord)));
-	if (m_cpu.m_stringComparison.remaining) { markString(m_cpu.m_stringComparison.left); markString(m_cpu.m_stringComparison.right); }
-}
-
-void GcHeap::markScopedRoots() {
-	for (size_t scratchIndex = 0; scratchIndex < m_cpu.m_builtinResultScratchIndex; ++scratchIndex) {
-		BuiltinResults& scratch = m_cpu.m_builtinResultScratch.get(scratchIndex);
-		for (size_t valueIndex = 0; valueIndex < scratch.size(); ++valueIndex) {
-			markValue(scratch[valueIndex]);
-		}
-	}
 }
 
 size_t GcHeap::rootBankEnd(GcRootBank bank) const {

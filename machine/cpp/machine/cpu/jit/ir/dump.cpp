@@ -25,8 +25,6 @@ struct OperationName {
 	const char* operator()(const NativeInvalidOperand&) const { return "invalid-operand"; }
 	const char* operator()(const NativeSupervisorCall&) const { return "supervisor-call"; }
 	const char* operator()(const NativeExceptionReturn&) const { return "exception-return"; }
-	const char* operator()(const NativeReturnSite&) const { return "return"; }
-	const char* operator()(const NativeArgumentCount&) const { return "argument-count"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }
 	const char* operator()(const NativeConstantLoad&) const { return "load-constant"; }
 	const char* operator()(const NativeMove&) const { return "move"; }
@@ -46,15 +44,11 @@ struct OperationName {
 	const char* operator()(const NativeNot&) const { return "not"; }
 	const char* operator()(const NativeClearSlots&) const { return "clear-slots"; }
 	const char* operator()(const NativePoolRead&) const { return "read-pool"; }
-	const char* operator()(const NativeGlobalAccess&) const { return "global"; }
-	const char* operator()(const NativeUpvalueAccess&) const { return "capture"; }
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
 	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
 	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
-	const char* operator()(const NativeCallSite&) const { return "call"; }
-	const char* operator()(const NativeVararg&) const { return "vararg"; }
 };
 
 void writeValue(std::ostream& out, NativeValueRef operand) {
@@ -89,9 +83,7 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	if (plan.sampleOperands) out << " sample-operands";
 }
 
-constexpr std::array tagChecks{"guard", "proved", "rejected"};
 constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
-constexpr std::array referenceStores{"dynamic", "none", "reference"};
 
 // Render the decisions in the finalized plan, without re-deriving them
 // from the opcode, speculation feedback or the emitted instructions.
@@ -107,17 +99,13 @@ struct OperationPlan {
 		out << " tag=" << unsigned(valueTag(op.value)) << " word=" << valuePayload(op.value);
 	}
 	void operator()(const NativeConstantLoad& op) const { out << " K" << op.index; }
-	void operator()(const NativeGlobalAccess& op) const {
-		out << (op.access == NativeAccess::Read ? " read" : " write")
-			<< (op.bank == NativeGlobalBank::System ? " system=" : " execution=") << op.index;
-	}
 	void operator()(const NativeMove& op) const {
 		if (op.conversion == ValueMoveKind::Copy) {
 			if (op.sourceTag) out << " copy-tag=" << unsigned(*op.sourceTag);
 		} else if (op.conversion == ValueMoveKind::Tag) {
 			out << " tag";
 			if (op.sourceTag) out << " constant=" << unsigned(*op.sourceTag);
-		} else out << " conversion=" << unsigned(op.conversion) << " source-tag=" << tagChecks[unsigned(op.conversionCheck)];
+		} else out << " conversion=" << unsigned(op.conversion);
 	}
 	void operator()(const NativeNot& op) const {
 		if (op.sourceTruthy) out << " constant=" << (*op.sourceTruthy ? "false" : "true");
@@ -136,28 +124,15 @@ struct OperationPlan {
 	void operator()(const NativeMemoryAccess& op) const {
 		constexpr std::array modes{"load", "store", "store-words"};
 		out << ' ' << modes[unsigned(op.mode)]
-			<< " address=" << tagChecks[unsigned(op.addressCheck)] << " displacement=" << op.displacement
+			<< " displacement=" << op.displacement
 			<< " format=" << unsigned(op.format);
 		if (op.mode == NativeMemoryMode::Store) out << " source-word=" << wordSources[unsigned(op.store)];
 		if (op.mode == NativeMemoryMode::StoreWords) out << " words=" << op.wordCount;
 	}
-	void operator()(const NativePoolRead& op) const { out << " index-word=" << wordSources[unsigned(op.indexPlan)]; }
 	void operator()(const NativeControlAccess& op) const {
 		constexpr std::array modes{"read-word", "read-zero", "write-word", "consume-word", "read-fault", "write-semantic"};
 		out << " field=" << op.field << " mode=" << modes[unsigned(op.mode)];
 		if (op.checkPrivilege) out << " guard-privilege";
-		if (op.mode == NativeControlMode::WriteWord || op.mode == NativeControlMode::ConsumeWord)
-			out << " source-word=" << wordSources[unsigned(op.operand)];
-	}
-	void operator()(const NativeUpvalueAccess& op) const {
-		out << (op.access == NativeAccess::Read ? " read" : " write") << " capture=" << op.capture;
-		if (op.access == NativeAccess::Write) out << " reference-store=" << referenceStores[unsigned(op.referenceStore)];
-	}
-	void operator()(const NativeCallSite& op) const {
-		out << " supplied=" << op.supplied << " results=" << op.requested;
-	}
-	void operator()(const NativeVararg& op) const {
-		if (op.requested == 0) out << " no-results";
 	}
 };
 
@@ -216,9 +191,7 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 				if (block.hasFusedJump)
 					out << " fused-jump-pc=" << block.terminal.currentPc << " jump-target=" << block.terminal.nextPc
 						<< " jump-cycles=" << unsigned(block.fusedJumpCycles) << " before-jump=e" << unsigned(*block.beforeFusedJump);
-				if (block.completedCall)
-					out << " builtin-tag=" << tagChecks[unsigned(std::get<NativeCallSite>(inst.operation).calleeCheck)]
-						<< " completed-call=e" << unsigned(*block.completedCall);
+
 			}
 			if (inst.slow) out << " miss=e" << unsigned(*inst.slow);
 			if (inst.replay) out << " replay=e" << unsigned(*inst.replay);

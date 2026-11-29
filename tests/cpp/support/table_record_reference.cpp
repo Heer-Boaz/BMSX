@@ -1,3 +1,4 @@
+#include "bios_fault_reason.h"
 #include "table_key_reference.h"
 #include "table_record_reference.h"
 
@@ -5,7 +6,7 @@
 #include <bit>
 
 #include "machine/common/numeric.h"
-#include "machine/cpu/errors.h"
+#include "spec/blua32/cop0.h"
 
 #include "table_hash_lookup.inl"
 
@@ -212,7 +213,7 @@ void TableRecord::resolveIndexChain(int slot, const StringId& methodKey, TableLo
 		} else parent = current.getStringKey(methodKey, linkCycles);
 		if (!valueIsTable(parent)) {
 			const auto kind = valueTag(parent);
-			if (kind == ValueTag::Closure || kind == ValueTag::BuiltinFunction || kind == ValueTag::CodeFunction)
+			if (kind == ValueTag::Closure || kind == ValueTag::CodeFunction)
 				result = {parent, -1, depth, TableLookupStatus::Invoke, receiver};
 			else if (!isNil(parent)) result = {parent, -1, depth, TableLookupStatus::Forward};
 			else if constexpr (Assignment) result = {valueNil(), slot, depth, TableLookupStatus::Store, receiver};
@@ -355,7 +356,7 @@ bool TableRecord::loadStoredEntry(size_t slot, Value& key, Value& value) const {
 }
 
 void TableRecord::nextEntry(const Value& rawAfter, Value& key, Value& value) const {
-	if (valueIsNaN(rawAfter)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_NEXT_KEY);
+	if (valueIsNaN(rawAfter)) throw BIOS_FAULT_INVALID_NEXT_KEY;
 	const Value after = canonicalTableKey(rawAfter);
 	const auto body = hashBody(hashSlots());
 	u32 position = 0;
@@ -366,7 +367,7 @@ void TableRecord::nextEntry(const Value& rawAfter, Value& key, Value& value) con
 		} else {
 			const int nodeIndex = body.count ? body.findNode(after, hashCanonicalTableKey(after) & (body.count - 1u), true) : -1;
 			if (nodeIndex < 0) {
-				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_NEXT_KEY);
+				throw BIOS_FAULT_INVALID_NEXT_KEY;
 			}
 			position = arrayCapacity() + static_cast<u32>(nodeIndex) + 1u;
 		}

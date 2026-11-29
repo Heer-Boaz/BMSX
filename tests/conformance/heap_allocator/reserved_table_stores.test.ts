@@ -31,9 +31,9 @@ const cases = [
 	{ label: 'GETT', op: OpCode.GETT, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'GETFIELD', op: OpCode.GETFIELD, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'GETI', op: OpCode.GETI, read: 'target[1]', forwarded: false, opt: 3 },
-	{ label: 'SELF', op: OpCode.SELF, read: 'target[1]', forwarded: false, opt: 3 },
-	{ label: 'LEN', op: OpCode.LEN, read: 'target[1]', forwarded: false, opt: 3 },
-	{ label: 'ITERN', op: OpCode.ITERN, read: 'target[1]', forwarded: false, opt: 3 },
+	{ label: 'RESERVED_3E', op: OpCode.RESERVED_3E, read: 'target[1]', forwarded: false, opt: 3 },
+	{ label: 'RESERVED_21', op: OpCode.RESERVED_21, read: 'target[1]', forwarded: false, opt: 3 },
+	{ label: 'RESERVED_0A', op: OpCode.RESERVED_0A, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'SETI', op: OpCode.SETI, read: 'target[1]', forwarded: false, opt: 3 },
 	{ label: 'SETT with an integral Float key', op: OpCode.SETT, read: 'target[key]', forwarded: false, opt: 0 },
 	{ label: 'WIDE SETFIELD on a receiver with __newindex', op: OpCode.SETFIELD, read: 'target.missing', forwarded: true, opt: 0 },
@@ -57,7 +57,7 @@ function installRawStore(image: ReturnType<typeof linkManagedTestSystem>, symbol
 		writeInstruction(layout.textBytes, word, OpCode.WIDE, 0, key >>> BASE_OPERAND_BC_BITS, 0, 17);
 		writeInstruction(layout.textBytes, word + 1, op, 0, key & MAX_LOW_OPERAND, value,
 			((key >>> MAX_OPERAND_BITS) & ((1 << EXT_B_BITS) - 1)) << EXT_C_BITS);
-	} else writeInstruction(layout.textBytes, word, op, 0, op === OpCode.SELF ? MAX_LOW_OPERAND : 1, value);
+	} else writeInstruction(layout.textBytes, word, op, 0, op === OpCode.RESERVED_3E ? MAX_LOW_OPERAND : 1, value);
 	return writeTestBlua32Rom(image);
 }
 
@@ -91,7 +91,7 @@ return ok, result, ${scenario.read}
 		assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 	const issuePc = caller.pc, issue = decode();
 	assert.equal(issue.op, scenario.op);
-	if (issue.op === OpCode.SELF) assert.ok(issue.b >= caller.registers.capacity());
+	if (issue.op === OpCode.RESERVED_3E) assert.ok(issue.b >= caller.registers.capacity());
 	const original = valuePayload(caller.registers.get(issue.a));
 	const key = issue.op === OpCode.SETFIELD ? valueString(nativeHeapReference(cpu).stringPool.find('missing')!)
 		: valueInteger(issue.op === OpCode.SETI ? 1 : 1025);

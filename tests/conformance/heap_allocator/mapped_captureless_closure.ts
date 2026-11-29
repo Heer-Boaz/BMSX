@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { CLOSURE_CANONICAL } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { MANAGED_CART_LAUNCH } from '../../helpers/managed_cart_launch';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_LATCHED_PROTOTYPE, closureRecordBytes } from '../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_LATCHED_PROTOTYPE, closureRecordBytes } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ValueTag, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -211,7 +212,7 @@ return sum + (fifth == sixth and 8 or 0) + (third(7, 0, 0, 0, 0, 0, 701) == 708 
 					const closure = valuePayload(frame.registers.get(0));
 					assert.equal(memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), (domain === 'cart' ? 1 : 0)
 						| CLOSURE_LATCHED_PROTOTYPE | (canonical ? CLOSURE_CANONICAL : 0));
-					assert.equal(cpu.captureClosureBinding(closure).codeAddress, code);
+					assert.equal(readStockClosureBinding(cpu.memory, closure).codeAddress, code);
 					seen.push(closure);
 				}
 				assert.equal(seen[0] === seen[1], canonical);

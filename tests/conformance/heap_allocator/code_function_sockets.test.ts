@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { test } from 'node:test';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind } from '../../../machine/ts/machine/cpu/cpu';
-import { ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueFromTag, valueInteger, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import {
@@ -60,7 +61,7 @@ test('ROM callable Values preserve physical socket through ordinary CALL', t => 
 	function store(address: number, value: number, kind = MemoryAccessKind.Word) {
 		load(0, value); load(1, address); code.push([OpCode.STORE_MEM, 0, 1, kind]);
 	}
-	store(context + ThreadField.Status, ThreadStatus.Running);
+	store(context + StockThreadField.Status, ThreadStatus.Running);
 	store(context + ThreadField.StackTop, window);
 	store(context + ThreadField.StackBlock, values);
 	store(context + ThreadField.StackCapacity, slots);

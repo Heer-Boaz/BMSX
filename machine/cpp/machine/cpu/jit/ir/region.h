@@ -59,9 +59,7 @@ struct NativeIrBlock {
 	NativeIrReplayId entryReplay{};
 	std::array<std::optional<NativeIrReplayId>, 2> edgeReplay{};
 	NativeIrSideExit beforeFusedJump{};
-	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
-	bool inlineBuiltin = false;
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
 	NativeIrExit terminal{};
@@ -71,7 +69,6 @@ struct NativeIrBlock {
 	int admissionCycles = 0;
 	u16 sourceWords = 0;
 	u16 firstSideExit = 0;
-	u16 requiredCaptures = 0;
 	u8 sideExitCount = 0;
 	u8 entryAlignment = 0;
 	bool hasFusedJump = false;
@@ -105,7 +102,7 @@ private:
 	std::vector<NativeIrBlock> m_blocks;
 	std::vector<NativeIrExit> m_sideExits;
 	std::vector<NativeIrExit> m_admissionReplays;
-	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
+	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations);
 	void finalizeBlockExits(NativeIrBlock& block);
 	void planAdmissionReplays();
 };

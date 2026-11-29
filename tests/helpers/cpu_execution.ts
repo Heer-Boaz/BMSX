@@ -3,7 +3,7 @@ import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { Memory } from '../../machine/ts/machine/memory/memory';
 import { GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { isOpen, UPVALUE_ADDRESS_MASK, UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_RECORD_KIND } from '../../machine/ts/machine/cpu/upvalue';
+import { isOpen, UPVALUE_ADDRESS_MASK, UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_RECORD_KIND } from '../../toolchain/ts/firmware/stock_upvalue';
 import { closeUpvalueReference } from './upvalue_store_reference';
 import { nativeHeapReference } from './native_heap/reference';
 

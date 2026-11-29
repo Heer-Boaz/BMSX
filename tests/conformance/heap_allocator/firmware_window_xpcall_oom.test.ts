@@ -10,10 +10,10 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 import {
 	FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField,
 } from '../../../machine/ts/machine/cpu/call_state';
-import { captureAddress, CLOSURE_PROTOTYPE_ADDRESS } from '../../../machine/ts/machine/cpu/closure';
+import { captureAddress, CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { isOpen, load, UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES } from '../../../machine/ts/machine/cpu/upvalue';
+import { isOpen, load, UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueBool, valueClosure, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';

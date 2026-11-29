@@ -59,7 +59,7 @@ module core_local_dma_irq (
     // Frame timing and other unit addresses remain on other_*.
     wire system_selected=(local_address==32'h08010228 || local_address==32'h08010230 || local_address==32'h08010234 ||
         local_address==32'h0801034c || local_address==32'h08010350 ||
-        (local_address>=32'h08010428 && local_address<=32'h0801043c));
+        (local_address>=32'h08010428 && local_address<=32'h08010434) || local_address==32'h0801043c);
     wire owned=irq_selected || dma_selected;
     wire [31:0] dma_offset = local_address - (dma1_selected ? 32'h080103e4 : 32'h0800000c);
     wire [2:0] dma_index=dma_offset[4:2];

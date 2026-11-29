@@ -1,5 +1,4 @@
 export const COP0_BAD_ADDRESS = 8;
-export const COP0_LUA_FAULT_REASON = 9;
 export const COP0_STATUS = 12;
 export const COP0_CAUSE = 13;
 export const COP0_EPC = 14;
@@ -12,12 +11,13 @@ export const COP0_EXCEPTION_TARGET = 20;
 export const COP0_IRQ_VECTOR = 21;
 export const COP0_CURRENT = 22;
 export const COP0_EVENT_CYCLES = 23;
+export const COP0_SVC_OPERANDS = 24;
+export const COP0_WINDOW_REQUEST = 25;
 export const COP0_STRING_INDEX_TABLE = 27;
 // Only the target control word carries a physical socket; execution PCs stay mapped addresses.
 export const CPU_EXCEPTION_TARGET_SOCKET_SHIFT = 31;
 export const CPU_EXCEPTION_TARGET_ADDRESS_MASK = 0x7fffffff;
 export const CPU_INTERRUPT_STATE_HALT = 0x80000000;
-export const CPU_INTERRUPT_STATE_WINDOW = 0x40000000;
 
 export function cop0ReadAsZero(field: number): boolean { return field === COP0_EXEC || field === COP0_EXCEPTION_TARGET || field === COP0_IRQ_VECTOR; }
 export function cop0UserReadable(field: number): boolean { return field === COP0_CURRENT || field === COP0_EVENT_CYCLES || field === COP0_RAM_END; }
@@ -28,8 +28,8 @@ export function cop0WriteRetiresControl(field: number): boolean {
 		|| field === COP0_STRING_INDEX_TABLE;
 }
 
-const cop0Fields = (1 << COP0_BAD_ADDRESS) | (1 << COP0_LUA_FAULT_REASON)
-	| (1 << COP0_STATUS) | (1 << COP0_CAUSE) | (1 << COP0_EPC) | (1 << COP0_EXEC) | (1 << COP0_CONTEXT) | (1 << COP0_RAM_END) | (1 << COP0_SYSTEM_VECTOR) | (1 << COP0_PREVIOUS_ACTIVE) | (1 << COP0_EXCEPTION_TARGET) | (1 << COP0_IRQ_VECTOR) | (1 << COP0_CURRENT) | (1 << COP0_EVENT_CYCLES)
+const cop0Fields = (1 << COP0_BAD_ADDRESS)
+	| (1 << COP0_STATUS) | (1 << COP0_CAUSE) | (1 << COP0_EPC) | (1 << COP0_EXEC) | (1 << COP0_CONTEXT) | (1 << COP0_RAM_END) | (1 << COP0_SYSTEM_VECTOR) | (1 << COP0_PREVIOUS_ACTIVE) | (1 << COP0_EXCEPTION_TARGET) | (1 << COP0_IRQ_VECTOR) | (1 << COP0_CURRENT) | (1 << COP0_EVENT_CYCLES) | (1 << COP0_SVC_OPERANDS) | (1 << COP0_WINDOW_REQUEST)
 	| (1 << COP0_STRING_INDEX_TABLE);
 
 export function cop0FieldImplemented(field: number): boolean {
@@ -57,19 +57,4 @@ export const CPU_CAUSE_CODE_RESERVED_INSTRUCTION = 10 << 2;
 export const CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE = 11 << 2;
 export const CPU_CAUSE_CODE_TRAP = 13 << 2;
 export const CPU_CAUSE_CODE_REGISTER_WINDOW = 14 << 2;
-export const CPU_CAUSE_CODE_REFERENCE_STORE = 15 << 2;
 export const CPU_CAUSE_CODE_STORAGE_WINDOW = 16 << 2;
-
-export const LUA_FAULT_REASON_UNKNOWN = 0;
-export const LUA_FAULT_REASON_CALL_NON_FUNCTION = 1;
-export const LUA_FAULT_REASON_INDEX_NON_TABLE = 2;
-export const LUA_FAULT_REASON_ASSIGN_NON_TABLE = 3;
-export const LUA_FAULT_REASON_INDEX_NIL = 4;
-export const LUA_FAULT_REASON_METATABLE_LOOP = 5;
-export const LUA_FAULT_REASON_ITERATE_NON_TABLE = 6;
-export const LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION = 7;
-export const LUA_FAULT_REASON_EXPLICIT_ERROR = 8;
-export const LUA_FAULT_REASON_OUT_OF_MEMORY = 9;
-export const LUA_FAULT_REASON_INVALID_ARGUMENT = 10;
-export const LUA_FAULT_REASON_INVALID_NEXT_KEY = 11;
-export const LUA_FAULT_REASON_INDEX_NAN = 12;

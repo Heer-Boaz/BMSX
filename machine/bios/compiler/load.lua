@@ -3,7 +3,7 @@ local linker<const> = require('compiler/linker')
 local parser<const> = require('compiler/parser')
 
 local load_compiler<const> = {}
-local byte<const> = __bmsx_string_byte
+local byte<const> = require('string/byte')
 local root_const_pool_register<const> = 1
 
 local mode_accepts_text<const> = function(mode)

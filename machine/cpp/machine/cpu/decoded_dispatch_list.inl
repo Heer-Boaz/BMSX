@@ -8,4 +8,3 @@ TIER(NativeWarm)
 TIER(NativeWarmBoundary)
 OP(NativeBlock)
 #endif
-OP(InvalidImageOperand)

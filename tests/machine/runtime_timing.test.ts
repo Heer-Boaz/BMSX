@@ -310,7 +310,6 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 		runtime.machine.cpu.reset();
 		cancelAudioServices(runtime);
 		const frame = {
-			updateExecuted: false,
 			cycleBudgetRemaining: 100,
 			cycleBudgetGranted: 100,
 			cycleCarryGranted: 0,
@@ -464,18 +463,35 @@ test('runtime restore preserves physical beam phase and a pending presentation t
 	assert.equal(runtime.machine.scheduler.nextDeadline(), pendingDeadline);
 });
 
+test('restoring guest state does not change host execution admission', () => {
+	const text = new Uint8Array(4);
+	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] });
+	const runtime = new Runtime({ systemRomBytes: image.romBytes, cartridgeSlots: cartridgeSlots(),
+		machineModel: PSX_MACHINE_SPEC }, new TimingInputSource());
+	runtime.boot();
+	const active = captureRuntimeSaveState(runtime);
+	runtime.suspendExecution();
+	applyRuntimeSaveState(runtime, active);
+	assert.equal(runtime.frameLoop.tickInstruction(), InstructionStepResult.Blocked);
+	const suspended = captureRuntimeSaveState(runtime);
+	runtime.boot();
+	applyRuntimeSaveState(runtime, suspended);
+	runtime.frameLoop.beginFrameState(20, 0);
+	assert.equal(runtime.frameLoop.tickInstruction(), InstructionStepResult.Executed);
+	assert.ok(runtime.machine.cpu.isHaltedUntilIrq());
+});
+
 test('runtime restore preserves an in-flight frame budget', () => {
 	const runtime = createTimingRuntime();
 	cancelAudioServices(runtime);
 	runtime.frameLoop.beginFrameState(23_456, 34_567);
 	const active = runtime.frameLoop.frameState;
-	active.updateExecuted = true;
 	active.cycleBudgetRemaining = 12_345;
 	active.activeCpuUsedCycles = 45_678;
 	const snapshot = captureRuntimeMachineState(runtime);
 
 	runtime.frameLoop.frameActive = false;
-	active.updateExecuted = false;
 	active.cycleBudgetRemaining = 99;
 	active.cycleBudgetGranted = 98;
 	active.cycleCarryGranted = 97;

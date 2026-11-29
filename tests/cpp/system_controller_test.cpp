@@ -1,3 +1,5 @@
+#include "support/stock_thread.h"
+#include "support/stock_closure.h"
 #include "spec/bmsx/io.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/instruction_format.h"
@@ -713,7 +715,7 @@ void testRuntimeSystemRebootBoundary() {
 		entry.writeWords([&](bmsx::FrameField field, bmsx::u32 word) {
 			memory.writeRamRecordWord(frame + static_cast<bmsx::u32>(field), word);
 		});
-		memory.writeRamRecordWord(context + static_cast<bmsx::u32>(ThreadField::Status), static_cast<bmsx::u32>(bmsx::ThreadStatus::Running));
+		memory.writeRamRecordWord(context + bmsx::test::THREAD_STATUS, static_cast<bmsx::u32>(bmsx::test::ThreadStatus::Running));
 		memory.writeRamRecordWord(context + static_cast<bmsx::u32>(ThreadField::StackTop), 1u);
 		memory.writeRamRecordWord(context + static_cast<bmsx::u32>(ThreadField::FrameDepth), 1u);
 	}
@@ -814,7 +816,7 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	require(cpu.activeCartridgeSlot() == 0, "CP0.EXEC latches physically selected cartridge slot 0");
 	const bmsx::Value slot0ClosureValue = NativeGlobalBankReference::getGlobalByKey(cpu, publishedClosureName);
 	bmsx::u32 slot0Closure = bmsx::test::asClosure(slot0ClosureValue, bmsx::test::GcHeap(cpu));
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "slot 0 closure binds its execution domain");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure).executionDomainId == 0, "slot 0 closure binds its execution domain");
 	require(NativeGlobalBankReference::getGlobalByKey(cpu, publishedValueName) == bmsx::valueInteger(111), "slot 0 startup executes its published closure");
 	const bmsx::StringId savedClosureName = bmsx::test::StringPoolReference(cpu).intern("saved_closure");
 	const bmsx::StringId closureTableName = bmsx::test::StringPoolReference(cpu).intern("closure_table");
@@ -824,10 +826,10 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	NativeGlobalBankReference::setGlobalByKey(cpu, closureTableName, bmsx::valueTable(closureTable.address()));
 
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "data selection does not change the closure domain");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure).executionDomainId == 0, "data selection does not change the closure domain");
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI enters the system execution selector");
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "entering a system exception does not change the closure domain");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure).executionDomainId == 0, "entering a system exception does not change the closure domain");
 	stopAtSocketStartup(fixture, 1);
 	cpu.activeThread()->currentFrame->registers.set(0, bmsx::valueClosure(slot1));
 	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler enters the selected cartridge through CP0.EXEC");
@@ -835,9 +837,9 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	const bmsx::Value slot1ClosureValue = NativeGlobalBankReference::getGlobalByKey(cpu, publishedClosureName);
 	bmsx::u32 slot1Closure = bmsx::test::asClosure(slot1ClosureValue, bmsx::test::GcHeap(cpu));
 	require(slot1Closure != slot0Closure, "different execution domains own distinct canonical closures");
-	require(cpu.readClosureBinding(slot1Closure) != cpu.readClosureBinding(slot0Closure)
-		&& cpu.readClosureBinding(slot1Closure).functionAddress == cpu.readClosureBinding(slot0Closure).functionAddress, "same mapped address in different cartridge domains retains separate prototypes");
-	require(cpu.readClosureBinding(slot1Closure).executionDomainId == 1, "slot 1 closure binds its execution domain");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot1Closure) != bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure)
+		&& bmsx::test::readStockClosureBinding(cpu.memory(), slot1Closure).functionAddress == bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure).functionAddress, "same mapped address in different cartridge domains retains separate prototypes");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot1Closure).executionDomainId == 1, "slot 1 closure binds its execution domain");
 	require(closureTable.get(slot0ClosureValue) == bmsx::valueInteger(77) && bmsx::isNil(closureTable.get(slot1ClosureValue)),
 		"closure table keys retain their own execution domain");
 	require(NativeGlobalBankReference::getGlobalByKey(cpu, publishedValueName) == bmsx::valueInteger(222), "slot 1 startup executes the canonical closure against slot 1 code");
@@ -848,7 +850,7 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 		cpu.activeCartridgeSlot() == 1,
 		"data-bus cartridge selection does not replace the post-unwind execution domain"
 	);
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "data and execution selection do not redirect the slot 0 closure");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), slot0Closure).executionDomainId == 0, "data and execution selection do not redirect the slot 0 closure");
 
 	const std::vector<bmsx::u8> saveBytes =
 		bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
@@ -873,9 +875,9 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	require(bmsx::test::asClosure(restoredClosureValue, bmsx::test::GcHeap(cpu)) == slot0Closure, "wire restore preserves canonical static closure identity");
 	require(restoredTable.get(restoredClosureValue) == bmsx::valueInteger(77), "wire restore preserves closure-keyed table entries");
 	bmsx::u32 restoredPublished = bmsx::test::asClosure(NativeGlobalBankReference::getGlobalByKey(cpu, publishedClosureName), bmsx::test::GcHeap(cpu));
-	require(restoredPublished != slot0Closure && cpu.readClosureBinding(restoredPublished).executionDomainId == 1, "wire restore preserves the distinct slot 1 closure");
+	require(restoredPublished != slot0Closure && bmsx::test::readStockClosureBinding(cpu.memory(), restoredPublished).executionDomainId == 1, "wire restore preserves the distinct slot 1 closure");
 	require(cpu.activeCartridgeSlot() == 1, "wire restore preserves slot 1 as the physical execution source");
-	require(cpu.readClosureBinding(bmsx::test::asClosure(restoredClosureValue, bmsx::test::GcHeap(cpu))).executionDomainId == 0, "wire restore retains the slot 0 closure's domain");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), bmsx::test::asClosure(restoredClosureValue, bmsx::test::GcHeap(cpu))).executionDomainId == 0, "wire restore retains the slot 0 closure's domain");
 	require(
 		NativeGlobalBankReference::getGlobalByKey(cpu, publishedValueName) == bmsx::valueInteger(222),
 		"wire restore preserves the slot 1 closure result"
@@ -915,7 +917,7 @@ void testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWire
 	const bmsx::Value secondClosureValue = NativeGlobalBankReference::getGlobalByKey(cpu, publishedClosureName);
 	bmsx::u32 secondClosure = bmsx::test::asClosure(secondClosureValue, bmsx::test::GcHeap(cpu));
 	require(firstClosure != secondClosure, "non-static closure creation retains object identity");
-	require(cpu.readClosureBinding(firstClosure) == cpu.readClosureBinding(secondClosure), "distinct non-static closures retain the same published function binding");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), firstClosure) == bmsx::test::readStockClosureBinding(cpu.memory(), secondClosure), "distinct non-static closures retain the same published function binding");
 
 	const bmsx::StringId firstName = bmsx::test::StringPoolReference(cpu).intern("first_closure");
 	const bmsx::StringId secondName = bmsx::test::StringPoolReference(cpu).intern("second_closure");
@@ -942,7 +944,7 @@ void testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWire
 	bmsx::u32 restoredSecond = bmsx::test::asClosure(restoredSecondValue, bmsx::test::GcHeap(cpu));
 	bmsx::TableRecord restoredTable = bmsx::TableRecord(cpu.memory(), bmsx::valuePayload(NativeGlobalBankReference::getGlobalByKey(cpu, tableName)));
 	require(restoredFirst != restoredSecond, "wire restore retains distinct non-static closure identities");
-	require(cpu.readClosureBinding(restoredFirst) == cpu.readClosureBinding(restoredSecond), "wire restore preserves the common published function binding");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), restoredFirst) == bmsx::test::readStockClosureBinding(cpu.memory(), restoredSecond), "wire restore preserves the common published function binding");
 	require(restoredTable.get(restoredFirstValue) == bmsx::valueInteger(11), "wire restore retains the first closure table key");
 	require(restoredTable.get(restoredSecondValue) == bmsx::valueInteger(22), "wire restore retains the second closure table key");
 }
@@ -975,7 +977,7 @@ void testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveSta
 	const bmsx::Value canonicalClosureValue = NativeGlobalBankReference::getGlobalByKey(cpu, publishedClosureName);
 	bmsx::u32 canonicalClosure = bmsx::test::asClosure(canonicalClosureValue, bmsx::test::GcHeap(cpu));
 	require(dynamicClosure != canonicalClosure, "mixed cartridge closure modes retain distinct object identities");
-	require(cpu.readClosureBinding(dynamicClosure).functionAddress == cpu.readClosureBinding(canonicalClosure).functionAddress, "mixed cartridge closure modes share one raw address");
+	require(bmsx::test::readStockClosureBinding(cpu.memory(), dynamicClosure).functionAddress == bmsx::test::readStockClosureBinding(cpu.memory(), canonicalClosure).functionAddress, "mixed cartridge closure modes share one raw address");
 
 	const bmsx::StringId dynamicName = bmsx::test::StringPoolReference(cpu).intern("dynamic_closure");
 	const bmsx::StringId canonicalName = bmsx::test::StringPoolReference(cpu).intern("canonical_closure");
@@ -1044,7 +1046,7 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 	NativeGlobalBankReference::setGlobalByKey(cpu, closureKey, bmsx::valueClosure(closure));
 
 	const bmsx::Value argument = bmsx::valueTable(bmsx::test::allocateTableReference(cpu).address());
-	cpu.beginCompletionCall(closure, bmsx::BuiltinArgsView(&argument, 1));
+	cpu.beginCompletionCall(closure, bmsx::ArgumentSpan(&argument, 1));
 	require(cpu.runUntilDepth(0, 1) == bmsx::RunResult::Yielded, "completion call remains in flight before RET");
 	const bmsx::CpuRuntimeState state = cpu.captureRuntimeState();
 	require(
@@ -1060,7 +1062,7 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 
 	bmsx::u32 restoredClosure = bmsx::test::asClosure(NativeGlobalBankReference::getGlobalByKey(cpu, closureKey), bmsx::test::GcHeap(cpu));
 	const bmsx::Value nextArgument = bmsx::valueTable(bmsx::test::allocateTableReference(cpu).address());
-	const bmsx::ConstValueSpan results = fixture.runtime.callClosure(restoredClosure, bmsx::BuiltinArgsView(&nextArgument, 1));
+	const bmsx::ConstValueSpan results = fixture.runtime.callClosure(restoredClosure, bmsx::ArgumentSpan(&nextArgument, 1));
 	const auto latch = cpu.readCompletionValues();
 	require(results.words() == latch.words() && results.tags() == latch.tags(), "Runtime borrows the CPU completion latch without copying");
 	bmsx::TableRecord borrowedTable = bmsx::TableRecord(cpu.memory(), bmsx::valuePayload(results.get(0)));
@@ -1214,7 +1216,6 @@ void testRuntimeRestorePreservesInFlightFrameBudget() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::FrameLoopState& frameLoop = runtime.frameLoop;
 	frameLoop.beginFrameState(runtime, 23'456, 34'567);
-	frameLoop.frameState.updateExecuted = true;
 	frameLoop.frameState.cycleBudgetRemaining = 12'345;
 	frameLoop.frameState.activeCpuUsedCycles = 45'678;
 	const bmsx::RuntimeMachineState snapshot = bmsx::captureRuntimeMachineState(runtime);
@@ -1225,7 +1226,6 @@ void testRuntimeRestorePreservesInFlightFrameBudget() {
 
 	const bmsx::FrameLoopStateSnapshot restored = frameLoop.captureState();
 	require(restored.frameActive == snapshot.frameLoop.frameActive, "runtime restore preserves in-flight frame activity");
-	require(restored.frameState.updateExecuted == snapshot.frameLoop.frameState.updateExecuted, "runtime restore preserves in-flight update completion");
 	require(restored.frameState.cycleBudgetRemaining == snapshot.frameLoop.frameState.cycleBudgetRemaining, "runtime restore preserves remaining in-flight cycles");
 	require(restored.frameState.cycleBudgetGranted == snapshot.frameLoop.frameState.cycleBudgetGranted, "runtime restore preserves granted in-flight cycles");
 	require(restored.frameState.cycleCarryGranted == snapshot.frameLoop.frameState.cycleCarryGranted, "runtime restore preserves carried in-flight cycles");

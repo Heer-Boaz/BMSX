@@ -1,3 +1,4 @@
+import { CallOperation } from './ir_opcode';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type { Instruction, InstructionSet } from './optimizer';
@@ -16,8 +17,7 @@ export const isJump = (instruction: Instruction): boolean =>
 export const isSkipInstruction = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.EQ
 	|| instruction.op === OpCode.LT
-	|| instruction.op === OpCode.LE
-	|| instruction.op === OpCode.ITERN;
+	|| instruction.op === OpCode.LE;
 
 export const getJumpTarget = (instruction: Instruction): number => {
 	if (instruction.target === null) {
@@ -121,7 +121,7 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 					leaders.add(next);
 				}
 				break;
-			case OpCode.RET:
+			case CallOperation.Return:
 			case OpCode.RFE:
 				if (next < count) {
 					leaders.add(next);
@@ -130,7 +130,6 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				if (next < count) {
 					leaders.add(next);
 				}
@@ -200,7 +199,7 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): {
 		const nextIndex = lastIndex + 1;
 		const nextNextIndex = lastIndex + 2;
 		switch (instruction.op) {
-			case OpCode.RET:
+			case CallOperation.Return:
 			case OpCode.RFE:
 				break;
 			case OpCode.JMP:
@@ -218,7 +217,6 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): {
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				addIndexSuccessor(blockIndex, nextIndex);
 				addIndexSuccessor(blockIndex, nextNextIndex);
 				break;

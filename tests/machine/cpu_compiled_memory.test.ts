@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
@@ -9,8 +10,8 @@ import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { COP0_CONTEXT, COP0_STATUS, CPU_CAUSE_CODE_DATA_BUS_ERROR,
-	CPU_STATUS_INTERRUPT_ENABLE_CURRENT, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_CONTEXT, COP0_STATUS, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_REGISTER_WINDOW,
+	CPU_STATUS_INTERRUPT_ENABLE_CURRENT, CPU_STATUS_USER_MODE_CURRENT, CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
 import { valueBool, valueNil, valueInteger, valueFloat, valueFloatBits, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -40,7 +41,7 @@ function memoryLoop(op: OpCode, kind: MemoryAccessKind, displacement = 0) {
 
 const widths = [4, 1, 2, 4, 4, 8];
 
-test('counted memory writes commit the available prefix before an absent source register', () => {
+test('counted memory writes raise a register-window exception before the first transfer', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.STORE_MEM_WORDS, 0, 63, 2, 56); // RK(B) = K0.
 	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
@@ -48,15 +49,16 @@ test('counted memory writes commit the available prefix before an absent source 
 	const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(address)], exceptionFunctionIndex: 1,
 		functions: [{ firstWord: 0, wordCount: 1, maxStack: 1 }, { firstWord: 1, wordCount: 1 }] }, RAM_CODE_FIXTURE_BYTES);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { cpu, memory } = createTestHeapServiceCpu(image, backend);
+		const { cpu, memory } = createTestSystemCpu(image, backend);
 		const pc = cpu.rootThread.currentFrame!.pc;
 		cpu.rootThread.currentFrame!.registers.setInteger(0, 123);
+		memory.writeMappedU32LE(address, 789);
 		memory.writeMappedU32LE(address + 4, 456);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_REGISTER_WINDOW);
 		assert.equal(cpu.readEpcWord(), pc);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.STORE_MEM_WORDS] - 2);
-		assert.equal(memory.readMappedU32LE(address), 123);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.STORE_MEM_WORDS]);
+		assert.equal(memory.readMappedU32LE(address), 789);
 		assert.equal(memory.readMappedU32LE(address + 4), 456);
 	}
 });
@@ -233,11 +235,10 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 }
 
 test('an invalid scalar store faults at WIDE without writing either half or executing the next MOV', () => {
-	for (const format of [MemoryAccessKind.Word, MemoryAccessKind.F32LE, MemoryAccessKind.F64LE]) {
+	for (const format of [MemoryAccessKind.F32LE, MemoryAccessKind.F64LE]) {
 		const image = memoryLoop(OpCode.STORE_MEM, format);
 		const pc = image.image.functions[0].codeAddress + INSTRUCTION_BYTES;
 		const invalid = [valueNil(), valueBool(true)];
-		if (format === MemoryAccessKind.Word) invalid.push(valueFloatBits(0xffa12345), valueFloat(Infinity));
 		for (const source of invalid) {
 			const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
 			const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter);
@@ -255,7 +256,7 @@ test('an invalid scalar store faults at WIDE without writing either half or exec
 			}
 			runCpuParity(js.cpu, ref.cpu, 1);
 			for (const { cpu, memory } of [js, ref]) {
-				assert.equal(cpu.readEpcWord(), pc); assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+				assert.equal(cpu.readEpcWord(), pc); assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.STORE_MEM] - (format === MemoryAccessKind.F64LE ? 2 : 0));
 				assert.equal(cpu.rootThread.frameAtDepth(0).registers.getInteger(6), 37);
 				assert.equal(memory.readMappedWord(DYNAMIC_RAM_BASE), 0x11223344);
@@ -477,14 +478,14 @@ test('warm ordinary Value accesses inline both lanes and retire watched, aliased
 	for (const rt of [js, reference]) {
 		assert.equal(rt.memory.readRamRecordWord(target), loop + INSTRUCTION_BYTES);
 		rt.cpu.activeThread.currentFrame!.registers.setInteger(1, source);
-		rt.cpu.activeThread.currentFrame!.registers.setInteger(2, context + ThreadField.ErrorWord - 4);
+		rt.cpu.activeThread.currentFrame!.registers.setInteger(2, context + StockThreadField.ErrorWord - 4);
 	}
 	const priorWrites = writes;
 	runCpuParity(js.cpu, reference.cpu, loopCycles);
 	assert.equal(writes, priorWrites + 1, 'a selected context record alias uses the retiring CPU path');
 	for (const rt of [js, reference]) {
-		assert.equal(rt.memory.readRamRecordWord(context + ThreadField.ErrorWord), 0x80000000);
-		assert.equal(rt.memory.readRamRecordWord(context + ThreadField.ErrorKind), ValueTag.Float);
+		assert.equal(rt.memory.readRamRecordWord(context + StockThreadField.ErrorWord), 0x80000000);
+		assert.equal(rt.memory.readRamRecordWord(context + StockThreadField.ErrorKind), ValueTag.Float);
 		rt.cpu.activeThread.currentFrame!.registers.setInteger(2, target - 4);
 	}
 	runCpuParity(js.cpu, reference.cpu, loopCycles);

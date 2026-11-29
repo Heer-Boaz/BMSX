@@ -27,27 +27,6 @@ Runtime::Runtime(
 
 Runtime::~Runtime() = default;
 
-auto Runtime::callClosure(u32 fn, BuiltinArgsView args) -> ConstValueSpan {
-	const auto& scheduler = machine.scheduler;
-	if (scheduler.acceptedCpuCycles() != 0 || scheduler.isCpuSliceActive() || machine.gxGpu.backendServiceBlocksMachine()
-		|| machine.cpu.fixedInterruptActive()) {
-		throw std::runtime_error("External Lua closure execution requires a settled CPU and device frontier.");
-	}
-	CPU& cpu = machine.cpu;
-	const int depth = cpu.getFrameDepth();
-	cpu.beginCompletionCall(fn, args);
-	history.stop();
-	cpuExecution.runSuspendedUntilDepth(*this, depth);
-	return readCompletionValues();
-}
-
-auto Runtime::readCompletionValues() const -> ConstValueSpan {
-	return machine.cpu.readCompletionValues();
-}
-
-bool Runtime::completionCallPending() const {
-	return machine.cpu.completionCallPending();
-}
 
 void Runtime::applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming) {
 	if (timing.pcrtcRevision == pcrtcTiming.revision
@@ -77,22 +56,18 @@ void Runtime::applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming
 
 void Runtime::boot() {
 	machine.cpu.reset();
-	finishSystemBoot();
-}
 
-void Runtime::finishSystemBoot() {
-	m_pendingCall = PendingCall::Entry;
+	m_executionEnabled = true;
 	if (onStateReset) onStateReset();
 }
 
 void Runtime::rebootSystem() {
 	resetForSystemBoot();
-	machine.cpu.reset();
-	finishSystemBoot();
+	boot();
 }
 
 void Runtime::suspendExecution() {
-	m_pendingCall = PendingCall::None;
+	m_executionEnabled = false;
 	frameLoop.abandonFrameState(*this);
 	frameScheduler.clearQueuedTime();
 }
@@ -100,7 +75,7 @@ void Runtime::suspendExecution() {
 void Runtime::resetForSystemBoot() {
 	if (machine.cpu.fixedInterruptDefersReset()) throw BMSX_RUNTIME_ERROR("System IRQ must retire before reset.");
 	frameLoop.resetFrameState(*this);
-	m_pendingCall = PendingCall::None;
+	m_executionEnabled = false;
 	machine.memory.clearIoSlots();
 	resetHardwareState();
 }

@@ -11,21 +11,6 @@
 
 namespace bmsx {
 
-RomCallBinding* Blua32ExecutionImage::loadRomFunction(const Memory& memory, u32 address, RomCallBinding& binding) {
-	FunctionEntry entry;
-	if (romFunctions.mappedCode) {
-		Span<const u8> view;
-		if (!memory.bindRomByteView(address, BLUA32_FUNCTION_RECORD_SIZE, executionDomainId == 1, view))
-			return nullptr;
-		entry = FunctionEntry::fromRom(view.data());
-	} else {
-		entry = romFunctions.find(address)->entry;
-	}
-	// Slot replacement also drops continuation cells belonging to the old prototype.
-	binding = {address, entry};
-	return &binding;
-}
-
 DecodedInstructionPage& DecodedPageDirectory::bind(const MappedPageBinding& binding) {
 	auto& group = m_groups[binding.key >> GROUP_SHIFT];
 	if (!group) group = std::make_unique<Group>();
@@ -73,16 +58,13 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	result.versions.reserve(count);
 	const u8* record = records.data();
 	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
-		const auto entry = FunctionEntry::fromRom(record);
-		const u32 start = entry.codeAddress;
+		const u32 start = readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 		const u32 size = readLE32(record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		const u32 offset = start - text;
 		if (start < text || offset >= textBytes || size == 0u || size > textBytes - offset
 			|| ((start | size) & (INSTRUCTION_BYTES - 1u)) != 0u)
 			throw BMSX_RUNTIME_ERROR("BLua32 published function has an invalid TEXT extent.");
-		result.versions.push_back({entry, start + size,
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET)});
+		result.versions.push_back({start, start + size, readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET)});
 	}
 	if (result.mappedCode) return result;
 
@@ -95,20 +77,20 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	std::ranges::sort(order, [&](u32 a, u32 b) {
 		const auto& x = versions[a];
 		const auto& y = versions[b];
-		return x.entry.codeAddress == y.entry.codeAddress ? x.endPc < y.endPc : x.entry.codeAddress < y.entry.codeAddress;
+		return x.codeAddress == y.codeAddress ? x.endPc < y.endPc : x.codeAddress < y.codeAddress;
 	});
 	order.erase(std::ranges::unique(order, [&](u32 a, u32 b) {
-		return versions[a].entry.codeAddress == versions[b].entry.codeAddress && versions[a].endPc == versions[b].endPc;
+		return versions[a].codeAddress == versions[b].codeAddress && versions[a].endPc == versions[b].endPc;
 	}).begin(), order.end());
 	result.instructionHeads.resize((textBytes / INSTRUCTION_BYTES + 31u) / 32u);
 	const auto read = [&](u32 pc) { return readLE32(code.data() + (pc - text)); };
 	u32 previousEnd = text;
 	for (u32 index : order) {
 		const auto& version = versions[index];
-		if (version.entry.codeAddress < previousEnd)
+		if (version.codeAddress < previousEnd)
 			throw BMSX_RUNTIME_ERROR("BLua32 function TEXT extents overlap.");
 		previousEnd = version.endPc;
-		for (u32 pc = version.entry.codeAddress; pc < version.endPc;) {
+		for (u32 pc = version.codeAddress; pc < version.endPc;) {
 			const u32 word = (pc - text) / INSTRUCTION_BYTES;
 			result.instructionHeads[word >> 5u] |= u32{1} << (word & 31u);
 			const bool wide = instructionOpcode(read(pc)) == static_cast<u8>(OpCode::WIDE);
@@ -120,10 +102,10 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			}
 		}
 	}
-	// An ordinary jump may transfer to another published entry without closing registers.
+	// Test each successor against the instruction heads of the image.
 	for (const u32 index : order) {
 		const auto& version = versions[index];
-		for (u32 pc = version.entry.codeAddress; pc < version.endPc;) {
+		for (u32 pc = version.codeAddress; pc < version.endPc;) {
 			const u32 source = read(pc);
 			const bool wide = instructionOpcode(source) == static_cast<u8>(OpCode::WIDE);
 			const int width = wide ? 2 : 1;
@@ -132,33 +114,16 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			const u32 next = pc + width * INSTRUCTION_BYTES;
 			if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT || op == OpCode::JAL) {
 				const u32 target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(source) : 0u, true));
-				if (op == OpCode::JAL) {
-					if (!result.instructionHead(target))
-						throw BMSX_RUNTIME_ERROR("BLua32 JAL target is not an instruction in its image.");
-				} else {
-					bool admitted = version.contains(target);
-					if (!admitted && op == OpCode::JMP
-						&& (((body | (wide ? source : 0u)) >> (2u * MAX_OPERAND_BITS)) & MAX_LOW_OPERAND) == 0u) {
-						const auto* peer = result.atPc(target);
-						admitted = peer && target == peer->entry.codeAddress;
-					}
-					if (!admitted || !result.instructionHead(target))
-						throw BMSX_RUNTIME_ERROR("BLua32 branch target is not an instruction in its function.");
-				}
+				if (!result.instructionHead(target))
+					throw BMSX_RUNTIME_ERROR("BLua32 branch target is not an instruction in its image.");
 			}
-			if (op == OpCode::JREG) {
-				const u32 mode = (body & MAX_LOW_OPERAND) | (((body >> 24u) & ((1u << EXT_C_BITS) - 1u)) << MAX_OPERAND_BITS)
-					| (wide ? (source & MAX_LOW_OPERAND) << BASE_OPERAND_BC_BITS : 0u);
-				if (mode > static_cast<u32>(RegisterJumpMode::Link))
-					throw BMSX_RUNTIME_ERROR("BLua32 register jump has an invalid mode.");
-			}
-			if (op != OpCode::JMP && op != OpCode::JAL && op != OpCode::JREG && op != OpCode::RET && op != OpCode::RFE && op <= OpCode::HALT) {
-				if (!version.contains(next))
-					throw BMSX_RUNTIME_ERROR("BLua32 function falls through the end of its TEXT extent.");
+			if (op != OpCode::JMP && op != OpCode::JAL && op != OpCode::JREG && op != OpCode::RFE && !isReservedOpcode(op)) {
+				if (!result.instructionHead(next))
+					throw BMSX_RUNTIME_ERROR("BLua32 fallthrough does not reach an instruction in its image.");
 				if (op == OpCode::EQ || op == OpCode::LT || op == OpCode::LE) {
 					const u32 skipped = instructionOpcode(read(next)) == static_cast<u8>(OpCode::WIDE) ? 2 : 1;
-					if (!version.contains(next + skipped * INSTRUCTION_BYTES))
-						throw BMSX_RUNTIME_ERROR("BLua32 comparison skips past the end of its function.");
+					if (!result.instructionHead(next + skipped * INSTRUCTION_BYTES))
+						throw BMSX_RUNTIME_ERROR("BLua32 comparison skip does not reach an instruction in its image.");
 				}
 			}
 			pc = next;
@@ -175,7 +140,7 @@ const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::find(u32 record) con
 }
 
 const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::atPc(u32 pc) const {
-	const auto it = std::ranges::upper_bound(codeOrder, pc, {}, [&](u32 index) { return versions[index].entry.codeAddress; });
+	const auto it = std::ranges::upper_bound(codeOrder, pc, {}, [&](u32 index) { return versions[index].codeAddress; });
 	if (it == codeOrder.begin()) return nullptr;
 	const auto& version = versions[*(it - 1)];
 	return version.contains(pc) ? &version : nullptr;

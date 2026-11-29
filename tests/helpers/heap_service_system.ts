@@ -1,3 +1,4 @@
+import { ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from './native_heap/reference';
 import { isRamStringId } from '../../machine/ts/machine/cpu/string_pool';
 import { bindReferenceDlmalloc } from './native_heap/dlmalloc_wasm';
@@ -11,8 +12,8 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import type { Blua32ExecutionBoot, ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { Thread } from '../../machine/ts/machine/cpu/thread';
-import { ThreadField, ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
-import { LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../machine/ts/spec/blua32/cop0';
+import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
+import { BIOS_FAULT_EXPLICIT_ERROR } from './bios_fault_reason';
 import { FIRMWARE_IMAGE_BACKING_BYTES_OFFSET, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, GC_DIAGNOSTIC_FAULTS_OFFSET, firmwareImageBackingOffset } from './firmware_heap_layout';
 import { registerReferenceGlobalName } from './global_bank_reference';
 import { EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, executionImageBindingOffset } from '../../machine/ts/spec/blua32/execution_domain';
@@ -51,7 +52,7 @@ let heapServiceTestModules: readonly FixtureModule[] | undefined;
 let biosUtilityTestModules: readonly FixtureModule[] | undefined;
 
 export function loadHeapServiceTestModules(): readonly FixtureModule[] {
-	return heapServiceTestModules ??= [...SYSTEM_KERNEL_MODULES, 'kernel/interrupts', 'string/from_bytes', 'bmsx/blua32'].map(path => {
+	return heapServiceTestModules ??= [...SYSTEM_KERNEL_MODULES, 'kernel/interrupts', 'number/tointeger', 'string/from_bytes', 'bmsx/blua32'].map(path => {
 		const source = path === 'bmsx/blua32' ? BLUA32_FIRMWARE_MODULE_SOURCE : readFileSync(`machine/bios/${path}.lua`, 'utf8');
 		return { path, source, chunk: parseLuaChunk(source, path).chunk };
 	});
@@ -136,7 +137,7 @@ export function admitTestHeapServiceCpu(cpu: CPU, executionAddressSpace: Executi
 	memory.writeRamRecordPair(remark + GcDiagnosticField.Length, length, error);
 	memory.writeRamRecordWord(remark + GcDiagnosticField.FaultIds, RAM_BASE + faults);
 	for (let reason = 0; reason < fixtureFaultTexts.length; ++reason) {
-		const id = reason === LUA_FAULT_REASON_EXPLICIT_ERROR ? 0 : stringPool.intern(fixtureFaultTexts[reason]);
+		const id = reason === BIOS_FAULT_EXPLICIT_ERROR ? 0 : stringPool.intern(fixtureFaultTexts[reason]);
 		memory.writeRamRecordWord(faults + 4 * reason, id);
 	}
 

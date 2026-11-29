@@ -6,6 +6,7 @@
 namespace bmsx {
 class Memory;
 
+inline constexpr u32 STOCK_FRAME_OPEN_HEAD = 8;
 inline constexpr u32 UPVALUE_HEAP_BYTES = 16;
 inline constexpr u8 UPVALUE_RECORD_KIND = 11;
 inline constexpr u32 UPVALUE_FLAGS = 2;

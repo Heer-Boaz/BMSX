@@ -16,7 +16,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { AcceptedInterruptKind, CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
@@ -28,20 +29,8 @@ import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
-import {
-	COP0_CAUSE,
-	COP0_EXEC,
-	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
-	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
-	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR,
-	CPU_CAUSE_CODE_DATA_BUS_ERROR,
-	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
-	CPU_CAUSE_CODE_TRAP,
-	CPU_CAUSE_NMI,
-	CPU_STATUS_CART_ENTRY,
-	CPU_STATUS_SYSTEM_ENTRY,
-	LUA_FAULT_REASON_CALL_NON_FUNCTION,
-} from '../../machine/ts/spec/blua32/cop0';
+import { COP0_CAUSE, COP0_EXEC, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_NMI, CPU_STATUS_CART_ENTRY, CPU_STATUS_SYSTEM_ENTRY } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION } from '../helpers/bios_fault_reason';
 import {
 	BUS_FAULT_ACCESS_READ,
 	BUS_FAULT_ACCESS_U32,
@@ -310,7 +299,6 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 
 function makeFrameState(): FrameState {
 	return {
-		updateExecuted: false,
 		cycleBudgetRemaining: 100,
 		cycleBudgetGranted: 100,
 		cycleCarryGranted: 0,
@@ -982,7 +970,7 @@ test('frame loop yields after HALT instead of continuing in the same host slice'
 	const progressed = runtime.frameLoop.tickUpdate();
 
 	assert.equal(progressed, false);
-	assert.equal(runtime.pendingCall, 'entry');
+	assert.equal(runtime.isDrawPending, true);
 	assert.equal(runtime.machine.cpu.isHaltedUntilIrq(), true);
 	assert.notEqual(runtime.frameLoop.currentFrameState, null);
 });
@@ -1477,7 +1465,7 @@ nothing()
 	}
 	assert.equal(exceptionFrameFound, true);
 	assert.equal(memory.readMappedU32LE(exceptionCauseAddress), CPU_CAUSE_CODE_TRAP);
-	assert.equal(memory.readMappedU32LE(exceptionReasonAddress), LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	assert.equal(memory.readMappedU32LE(exceptionReasonAddress), BIOS_FAULT_CALL_NON_FUNCTION);
 });
 
 test('RFE resumes the retained frame at any mapped instruction address', () => {

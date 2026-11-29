@@ -2,7 +2,7 @@ import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_b
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { setReferenceGlobal } from '../helpers/global_bank_reference';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
 import { applyHotResumeRelocation, buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';

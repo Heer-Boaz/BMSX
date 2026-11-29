@@ -68,7 +68,7 @@ struct growth_request
 	hash_bytes: u32 -- T:98,852 C:252,266
 end
 
--- GC root banks remain stationary until RET. Its old split-path String
+-- GC root banks remain stationary until the function returns. Its old split-path String
 -- transport is borrowed alongside their initial projection, and refilled
 -- from the canonical latch only if a later GC fork follows a reserve.
 local borrow_collection_roots<const> = function(management, projected) -- P:4043-4053 X:165-177

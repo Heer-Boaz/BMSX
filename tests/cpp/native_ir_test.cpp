@@ -23,7 +23,7 @@ void require(bool condition, const char* message) {
 
 void retiredTableEncodingsCannotEnterNativeCode() {
 	for (auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF, OpCode::SETI, OpCode::SETFIELD,
-			OpCode::SETT, OpCode::LEN, OpCode::ITERN})
+			OpCode::SETT, OpCode::LEN, OpCode::RESERVED_0A})
 		require(!nativeBlockSupports(static_cast<u8>(op)), "reserved table op admitted to the native compiler");
 }
 
@@ -488,14 +488,14 @@ void dataflowPlansMemoryInputs() {
 	region.build(runs, uses);
 	const auto blocks = region.blocks();
 	const auto& memory = std::get<NativeMemoryAccess>(blocks[1].instructions.front().operation);
-	require(memory.addressCheck == NativeTagCheck::Proved && memory.store == NativeWordSource::Dynamic,
-		"the memory plan receives the immediate address proof but no tag proof for the live constant value");
+	require(memory.store == NativeWordSource::Dynamic,
+		"the floating store has no tag proof for the live constant value");
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
-	require(text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
+	require(text.find("source-word=dynamic") != std::string::npos
 		&& text.find("terminal kind=") != std::string::npos,
-		"the dump exposes store, address, value and continuation choices directly");
+		"the dump exposes the store source and continuation");
 }
 
 void dumpDistinguishesFoldedEdgesFromPublicEntries() {
@@ -552,7 +552,7 @@ void dumpDistinguishesFoldedEdgesFromPublicEntries() {
 	}
 }
 
-void dumpReportsSelectedBuiltinAndVarargPaths() {
+void dumpReportsEmptyVarargPlacement() {
 	constexpr u32 pc = 0x5600;
 	std::array decoded{
 		DecodedInstruction{.a = 7, .b = 1, .op = static_cast<u8>(OpCode::VARARG)},
@@ -567,27 +567,12 @@ void dumpReportsSelectedBuiltinAndVarargPaths() {
 	NativeIrRegion eligible;
 	eligible.build(sources, uses, true);
 	const auto& block = eligible.blocks().front();
-	require(block.instructions.size() == 2 && !block.instructions.front().slow && block.completedCall,
-		"a no-result VARARG has no exit and an eligible CALL has a returning builtin arm");
-	std::ostringstream eligibleReport;
-	dumpNativeIr(eligibleReport, eligible);
-	const auto text = eligibleReport.str();
-	require(text.find("vararg no-results\n") != std::string::npos
-		&& text.find("builtin-tag=guard completed-call=e" + std::to_string(*block.completedCall)) != std::string::npos,
-		"the dump reports the empty placement and names the actual returning builtin arm");
-	decoded[0].op = static_cast<u8>(OpCode::K1);
-	decoded[0].a = decoded[1].a;
-	decoded[0].baseCycles = BASE_CYCLES[decoded[0].op];
-	NativeIrRegion rejected;
-	rejected.build(sources, uses, true);
-	const auto& fallback = rejected.blocks().front();
-	require(!fallback.completedCall && std::get<NativeCallSite>(fallback.instructions.back().operation).calleeCheck
-		== NativeTagCheck::Rejected, "the proved integer callee prevents emitting the builtin arm");
-	std::ostringstream rejectedReport;
-	dumpNativeIr(rejectedReport, rejected);
-	require(rejectedReport.str().find("builtin-tag=") == std::string::npos
-		&& rejectedReport.str().find("completed-call=") == std::string::npos,
-		"a rejected builtin candidate is not printed as an emitted fast path");
+	require(block.instructions.size() == 2 && !block.instructions.front().slow,
+		"a no-result VARARG needs no side exit");
+	std::ostringstream report;
+	dumpNativeIr(report, eligible);
+	require(report.str().find("vararg no-results\n") != std::string::npos,
+		"the IR reports empty vararg placement");
 }
 
 void callKeepsItsOperandWindowAndFrontier() {
@@ -791,7 +776,7 @@ void fixedWindowCountsOnlyAdmittedAccesses() {
 		Case{OpCode::VARARG, 31, 5, 0, true, 0},
 		Case{OpCode::RET, 31, 9, 0, true, 0},
 		Case{OpCode::CALL, 9, 7, 9, true, 10},
-		Case{OpCode::CALL, 9, 3, 2, true, 12},
+		Case{OpCode::CALL, 9, 3, 2, true, 10},
 		Case{OpCode::CALL, 9, 3, 2, false, 0},
 	};
 	for (const auto& [op, a, b, c, cpuOwned, slots] : cases) {
@@ -828,7 +813,7 @@ int main() {
 		forwardJoinMeetsTagsNotValues();
 		dataflowPlansMemoryInputs();
 		dumpDistinguishesFoldedEdgesFromPublicEntries();
-		dumpReportsSelectedBuiltinAndVarargPaths();
+		dumpReportsEmptyVarargPlacement();
 		callKeepsItsOperandWindowAndFrontier();
 		registerUses();
 		knownFaultEndsOnlyTheNativePath();

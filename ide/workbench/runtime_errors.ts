@@ -19,7 +19,6 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
-	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 } from '../../machine/ts/spec/bmsx/io';
 
 function formatInstructionOperandDebug(
@@ -106,8 +105,7 @@ export function handleSupervisorFault(
 		LogLevel.Error,
 		`\tcause=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_CAUSE), 8)}`
 		+ ` epc=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_EPC), 8)}`
-		+ ` bad=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS), 8)}`
-		+ ` lua=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_LUA_REASON), 8)}`,
+		+ ` bad=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS), 8)}`,
 	);
 	logFaultInstruction(logOutput, fault, runtime);
 }

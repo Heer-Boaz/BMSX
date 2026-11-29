@@ -188,7 +188,7 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 		record.vector(recipe.managedEntries ?? [], entry => {
 			text(entry.symbol);
 			text(entry.path);
-			words.push(+!!entry.callable);
+			words.push(entry.hardware ? 2 : +!!entry.callable);
 		});
 		record.vector(recipe.biosExports, entry => {
 			text(entry.path);
@@ -319,7 +319,8 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 			userIrqEntry, exceptionBridge,
 			managedEntries: record.vector(() => {
 				const symbol = text(), path = text();
-				return record.word() === 0 ? { symbol, path } : { symbol, path, callable: true as const };
+				const kind = record.word();
+				return kind === 2 ? { symbol, path, hardware: true as const } : kind === 1 ? { symbol, path, callable: true as const } : { symbol, path };
 			}),
 			biosExports: record.vector(() => {
 				const path = text(), exportPathKey = text(), results = record.word(), linkSymbol = record.word();

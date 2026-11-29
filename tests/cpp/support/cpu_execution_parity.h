@@ -1,6 +1,7 @@
 #pragma once
+#include "stock_thread.h"
 
-#include "machine/cpu/upvalue.h"
+#include "stock_upvalue.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -69,7 +70,7 @@ inline bool sameActiveLanguageRam(CPU& left, CPU& right) {
 	} inactive{left.memory(), {}};
 	GcHeap(left).visitObjectRecords(&inactive, [](void* context, u32 address) {
 		auto& [memory, spans] = *static_cast<InactiveFrames*>(context);
-		if (memory.readRamRecordByte(address) == THREAD_RECORD_KIND) {
+		if (memory.readRamRecordByte(address) == bmsx::test::THREAD_RECORD_KIND) {
 			const auto layout = ThreadRecord::storageLayout(memory, address);
 			const auto depth = ThreadRecord::count(memory, address, ThreadField::FrameDepth);
 			if (depth != layout.frameCapacity)
@@ -94,7 +95,7 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 		switch (records.memory.readRamRecordByte(address)) {
 			case static_cast<u8>(ValueTag::Table):
 			case static_cast<u8>(ValueTag::Closure):
-			case THREAD_RECORD_KIND:
+			case bmsx::test::THREAD_RECORD_KIND:
 			case UPVALUE_RECORD_KIND:
 				++records.count;
 				break;

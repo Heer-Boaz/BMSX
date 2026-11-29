@@ -5,8 +5,7 @@ import { TableRecords as PhysicalTableRecords } from '../../../toolchain/ts/firm
 import { RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../../../toolchain/ts/firmware/stock_object_layout';
 import { ceilLog2, nextPowerOfTwo } from '../../../machine/ts/machine/common/numeric';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../../machine/ts/spec/blua32/cop0';
-import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
+import { BIOS_FAULT_INDEX_NAN, BIOS_FAULT_INDEX_NIL } from '../bios_fault_reason';
 import { LuaAllocationRecovery } from './lua_heap';
 import { GcDiagnosticField, gcPacedPhase, type GcHeap } from './gc_heap';
 import type { StringId } from './string_pool';
@@ -116,7 +115,7 @@ export class TableRecords extends PhysicalTableRecords {
 			result.receiver = record;
 			result.value = next;
 			result.status = tag === ValueTag.Nil ? TableLookupStatus.Store
-				: tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction || tag === ValueTag.CodeFunction
+				: tag === ValueTag.Closure || tag === ValueTag.CodeFunction
 					? TableLookupStatus.Invoke
 				: TableLookupStatus.Forward;
 			result.slot = tag === ValueTag.Nil ? slot : -1;
@@ -254,8 +253,8 @@ export class TableRecords extends PhysicalTableRecords {
 		return this.setOwn(record, canonicalTableKey(key), value, TABLE_HASH_UNPROBED, false);
 	}
 	private setOwn(record: number, key: Value, value: Value, resolved: number, directOnly: boolean): number {
-		if (isNil(key)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
-		if (valueIsNaN(key)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
+		if (isNil(key)) throw BIOS_FAULT_INDEX_NIL;
+		if (valueIsNaN(key)) throw BIOS_FAULT_INDEX_NAN;
 		const tag = valueTag(value);
 		const slot = this.getArrayIndex(key), array = this.arrayCapacity(record);
 		if (slot >= 0 && slot < array) {

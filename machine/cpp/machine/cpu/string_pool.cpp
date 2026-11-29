@@ -68,20 +68,4 @@ std::string StringPool::toString(StringId id) const {
 	return text;
 }
 
-int StringPool::compareBytes(StringId left, StringId right, size_t offset, size_t count) const {
-	if (left == right) return 0;
-	auto a = readBytes(left, offset, count), b = readBytes(right, offset, count);
-	while (count != 0) {
-		const size_t n = std::min(a.first.size(), b.first.size());
-		const int order = std::memcmp(a.first.data(), b.first.data(), n);
-		if (order != 0) return order;
-		count -= n;
-		a.first.remove_prefix(n);
-		b.first.remove_prefix(n);
-		if (a.first.empty()) a.first = a.wrapped;
-		if (b.first.empty()) b.first = b.wrapped;
-	}
-	return 0;
-}
-
 } // namespace bmsx

@@ -1,4 +1,5 @@
 #pragma once
+#include "stock_thread.h"
 
 #include "machine/common/numeric.h"
 #include "machine/cpu/cpu.h"
@@ -16,25 +17,25 @@ inline void initializeReferenceThread(GcHeap& heap, u32 address, u32 valueBlock,
 	const u32 offset = address & RAM_RECORD_WORD_MASK;
 	auto* record = memory.ramData() + offset;
 	std::fill_n(record, THREAD_HEAP_BYTES, u8{0});
-	writeLE32(record, THREAD_RECORD_KIND | (static_cast<u32>(heap.white()) << 8u));
-	writeLE32(record + static_cast<u32>(ThreadField::Entry), entry);
+	writeLE32(record, bmsx::test::THREAD_RECORD_KIND | (static_cast<u32>(heap.white()) << 8u));
+	writeLE32(record + bmsx::test::THREAD_ENTRY, entry);
 	writeLE32(record + static_cast<u32>(ThreadField::StackBlock), valueBlock);
 	writeLE32(record + static_cast<u32>(ThreadField::FrameBlock), frameBlock);
-	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), THREAD_INITIAL_VALUES);
-	writeLE32(record + static_cast<u32>(ThreadField::FrameCapacity), THREAD_INITIAL_FRAMES);
-	const ThreadStorageLayout layout{valueBlock, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, frameBlock};
+	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), bmsx::test::THREAD_INITIAL_VALUES);
+	writeLE32(record + static_cast<u32>(ThreadField::FrameCapacity), bmsx::test::THREAD_INITIAL_FRAMES);
+	const ThreadStorageLayout layout{valueBlock, bmsx::test::THREAD_INITIAL_VALUES, bmsx::test::THREAD_INITIAL_FRAMES, frameBlock};
 	const u32 control = layout.frameAddress(0);
 	std::fill_n(memory.ramData() + control, layout.frameBytes(), u8{0});
 	memory.invalidateRamWrite(control, layout.frameBytes());
 	memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
-	layout.slots(memory).clear(0, THREAD_INITIAL_VALUES);
+	layout.slots(memory).clear(0, bmsx::test::THREAD_INITIAL_VALUES);
 }
 
 inline u32 allocateThreadRecordReference(CPU& cpu, u32 entry) {
 	GcHeap gc(cpu);
 	auto& budget = gc.budget;
-	constexpr u32 valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
-	constexpr u32 frameBytes = THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES;
+	constexpr u32 valueBytes = bmsx::test::THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
+	constexpr u32 frameBytes = bmsx::test::THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES;
 	const u32 charged = THREAD_HEAP_BYTES + valueBytes + frameBytes;
 	const Value root = entry != 0u ? valueClosure(entry) : valueNil();
 	auto recovery = budget.admit(charged, root);
@@ -125,11 +126,11 @@ inline void resizeReferenceThreadStack(GcHeap heap, Thread& thread, size_t capac
 inline void reserveReferenceThreadFrame(GcHeap heap, Thread& thread, size_t valueEnd) {
 	// The last control slot is reserved for an exception activation.
 	const u32 currentFrames = ThreadRecord::count(heap.memory, thread.address, ThreadField::FrameCapacity);
-	const size_t wanted = std::max<size_t>(THREAD_INITIAL_FRAMES, thread.frameDepth() + 2u);
+	const size_t wanted = std::max<size_t>(bmsx::test::THREAD_INITIAL_FRAMES, thread.frameDepth() + 2u);
 	if (valueEnd <= thread.stackCapacity && wanted <= currentFrames) return;
-	u32 frames = std::max(THREAD_INITIAL_FRAMES, currentFrames);
+	u32 frames = std::max(bmsx::test::THREAD_INITIAL_FRAMES, currentFrames);
 	while (frames < wanted) frames *= 2;
-	const u32 valueChange = valueEnd <= thread.stackCapacity ? 0u : static_cast<u32>(std::max<size_t>(THREAD_INITIAL_VALUES, nextPowerOfTwo(valueEnd)));
+	const u32 valueChange = valueEnd <= thread.stackCapacity ? 0u : static_cast<u32>(std::max<size_t>(bmsx::test::THREAD_INITIAL_VALUES, nextPowerOfTwo(valueEnd)));
 	const u32 frameChange = frames == currentFrames ? 0u : frames;
 	reserveReferenceThreadStorage(heap, thread.address, valueChange, frameChange, valueNil());
 	thread.bindStack();

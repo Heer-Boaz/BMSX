@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure, asThread } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -18,7 +19,6 @@ import { DebuggerSourceContext } from '../../ide/workbench/services/assistant/de
 import { decodeDebuggerToolRequest } from '../../ide/workbench/services/assistant/debugger_tool_protocol';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { RuntimeDebuggerStopReason } from '../../ide/runtime/source_debugger';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { abortFixtureCompletionCall, runCpuWithinBudget } from '../helpers/cpu_execution';
@@ -278,7 +278,7 @@ const THREAD_PRIMITIVES = [...COROUTINE_FIRMWARE_MODULES, { path: 'thread_primit
 local entries<const> = require('bmsx/startup')
 create_co = require('coroutine').create
 resume_co = blua32.closure(entries.coroutine_resume)
-raise_error = __bmsx_error
+raise_error = require([[kernel/raise]])
 return true` }];
 
 for (const optLevel of [3] as const) {
@@ -314,7 +314,7 @@ root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		assert.equal(f.owner.canResume(mode), true);
 		const operation = f.owner.resume(mode, 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'thread-completed');
-		assert.equal(f.cpu.readThreadStatus(child), failure ? ThreadStatus.Failed : ThreadStatus.Dead);
+		assert.equal(f.cpu.memory.readRamRecordWord(child + StockThreadField.Status), failure ? ThreadStatus.Failed : ThreadStatus.Dead);
 		assert.equal(f.cpu.activeThread.address, f.cpu.rootThread.address);
 		assert.equal(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('root_value')), valueNil(), 'the operation never runs its resumer');
 		assert.equal(runtimeDebuggerExecutionRequested(f.state), false);

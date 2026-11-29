@@ -1,4 +1,5 @@
-import { ReturnSource, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { TableOperation, ReturnSource, CallOperation, type InstructionOperation } from '../ir_opcode';
+import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { evaluateNumberBinary, numberConstantValue } from '../../number';
 import { LuaBinaryOperator } from '../../syntax/ast';
 // start repeated-sequence-acceptable -- SSA optimizer keeps instruction rewrites inline for compile-time throughput and readable opcode cases.
@@ -66,7 +67,7 @@ const SCCP_UNDEF = 0;
 const SCCP_CONST = 1;
 const SCCP_OVERDEFINED = 2;
 
-const supportsRkB = (op: OpCode): boolean => {
+const supportsRkB = (op: InstructionOperation): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
@@ -83,7 +84,7 @@ const supportsRkB = (op: OpCode): boolean => {
 		case OpCode.EQ:
 		case OpCode.LT:
 		case OpCode.LE:
-		case OpCode.SETT:
+		case TableOperation.Set:
 		case OpCode.STORE_MEM_WORDS:
 			return true;
 		default:
@@ -91,7 +92,7 @@ const supportsRkB = (op: OpCode): boolean => {
 	}
 };
 
-const supportsRkC = (op: OpCode): boolean => {
+const supportsRkC = (op: InstructionOperation): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
@@ -108,17 +109,17 @@ const supportsRkC = (op: OpCode): boolean => {
 		case OpCode.EQ:
 		case OpCode.LT:
 		case OpCode.LE:
-		case OpCode.GETT:
-		case OpCode.SETT:
-		case OpCode.SETI:
-		case OpCode.SETFIELD:
+		case TableOperation.Get:
+		case TableOperation.Set:
+		case TableOperation.SetInteger:
+		case TableOperation.SetField:
 			return true;
 		default:
 			return false;
 	}
 };
 
-const isCommutative = (op: OpCode): boolean =>
+const isCommutative = (op: InstructionOperation): boolean =>
 	op === OpCode.ADD
 		|| op === OpCode.MUL
 		|| op === OpCode.BAND
@@ -126,7 +127,7 @@ const isCommutative = (op: OpCode): boolean =>
 		|| op === OpCode.BXOR
 		|| op === OpCode.EQ;
 
-const isValueNumberable = (op: OpCode): boolean => {
+const isValueNumberable = (op: InstructionOperation): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
@@ -143,7 +144,7 @@ const isValueNumberable = (op: OpCode): boolean => {
 		case OpCode.UNM:
 		case OpCode.BNOT:
 		case OpCode.NOT:
-		case OpCode.LEN:
+
 			return true;
 		default:
 			return false;
@@ -405,8 +406,7 @@ const evaluateSccpDef = (
 		}
 		case OpCode.UNM:
 		case OpCode.BNOT:
-		case OpCode.NOT:
-		case OpCode.LEN: {
+		case OpCode.NOT: {
 			if (!uses || uses.length === 0) {
 				throw new Error('[ProgramOptimizer] Missing unary operand.');
 			}
@@ -499,9 +499,7 @@ const runSccp = (
 
 	for (let valueId = 0; valueId < valueDef.length; valueId += 1) {
 		const def = valueDef[valueId];
-		// The iterator's multi-slot results and cursor are opaque, including
-		// the old values on its nonwriting edge. Never leave them at bottom.
-		if (def.kind === 'instr' && (def.index < 0 || instructions[def.index].op === OpCode.ITERN)) {
+		if (def.kind === 'instr' && def.index < 0) {
 			valueKind[valueId] = SCCP_OVERDEFINED;
 		}
 	}
@@ -606,15 +604,11 @@ const runSccp = (
 			const lastUses = instrUses[lastIndex] ?? EMPTY_USE_SLOTS;
 
 			switch (last.op) {
-				case OpCode.RET:
+				case CallOperation.Return:
 				case OpCode.RFE:
 					break;
 				case OpCode.JMP:
 					markReachable(jumpBlock);
-					break;
-				case OpCode.ITERN:
-					markReachable(nextBlock);
-					markReachable(nextNextBlock);
 					break;
 				case OpCode.JMPIF:
 				case OpCode.JMPIFNOT: {
@@ -692,21 +686,20 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.MOV:
 			add('b', instruction.b, null, false);
 			break;
-		case OpCode.GETI:
-		case OpCode.GETFIELD:
-		case OpCode.SELF:
+		case TableOperation.GetInteger:
+		case TableOperation.GetField:
 			add('b', instruction.b, null, false);
 			break;
-		case OpCode.GETT:
+		case TableOperation.Get:
 			add('b', instruction.b, null, false);
 			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
-		case OpCode.SETI:
-		case OpCode.SETFIELD:
+		case TableOperation.SetInteger:
+		case TableOperation.SetField:
 			add('a', instruction.a, null, false);
 			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
-		case OpCode.SETT:
+		case TableOperation.Set:
 			add('a', instruction.a, null, false);
 			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
 			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
@@ -731,22 +724,20 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 			break;
 		case OpCode.UNM:
 		case OpCode.NOT:
-		case OpCode.LEN:
+
 		case OpCode.BNOT:
 			add('b', instruction.b, null, false);
 			break;
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
-		case OpCode.SETSYS:
-		case OpCode.SETGL:
-		case OpCode.SETUP:
+		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
 			add('a', instruction.a, null, false);
 			break;
 		case OpCode.SVC:
 			if (instruction.b === 0) add('a', instruction.a, null, false);
 			break;
-		case OpCode.RET:
+		case CallOperation.Return:
 			if (instruction.c === ReturnSource.ExtraArguments) add('a', instruction.a, null, false);
 			break;
 		case OpCode.LOAD_MEM:
@@ -888,8 +879,7 @@ const computeValueNumbers = (
 					}
 					case OpCode.UNM:
 					case OpCode.BNOT:
-					case OpCode.NOT:
-					case OpCode.LEN: {
+					case OpCode.NOT: {
 						const uses = usesForInstruction(def.index);
 						if (uses.length === 0) {
 							throw new Error('[ProgramOptimizer] Missing unary operand.');
@@ -1026,7 +1016,7 @@ const applyAvailableValueNumbering = (
 };
 
 const isControlFlowInstruction = (instruction: Instruction): boolean => {
-	return instruction.op === OpCode.RET || instruction.op === OpCode.RFE
+	return instruction.op === CallOperation.Return || instruction.op === OpCode.RFE
 		|| isJump(instruction) || isSkipInstruction(instruction);
 };
 
@@ -1175,7 +1165,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				if (hasNext) {
 					pinnedTargets.add(nextIndex);
 				}
@@ -2027,8 +2016,7 @@ export const applyGlobalOptimizations = (
 			};
 			if (instruction.op === OpCode.UNM
 				|| instruction.op === OpCode.BNOT
-				|| instruction.op === OpCode.NOT
-				|| instruction.op === OpCode.LEN) {
+				|| instruction.op === OpCode.NOT) {
 				if (uses.length === 0) {
 					throw new Error('[ProgramOptimizer] Missing unary operand.');
 				}

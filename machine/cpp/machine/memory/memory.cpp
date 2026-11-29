@@ -56,7 +56,6 @@ constexpr auto kReadOnlyIoSlots = [] {
 		IO_SYS_SUPERVISOR_FAULT_CAUSE,
 		IO_SYS_SUPERVISOR_FAULT_EPC,
 		IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
-		IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 		IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 	};
 	for (const u32 address : addresses) slots[(address - IO_BASE) / IO_WORD_SIZE] = true;

@@ -30,7 +30,7 @@ local intern = require('string/from_bytes')
 local entries<const> = require('bmsx/startup')
 pcall = blua32.code_function(entries.protected_call)
 next = require('kernel/table_next')
-coroutine = {running = __bmsx_coroutine_running}
+coroutine = {running = function() return require('kernel/current_thread').running() end}
 rodata preexisting_string: u8[9] = {114, 97, 109, 95, 112, 114, 111, 98, 101}
 string_home_seed = intern(preexisting_string, 9)
 ${TEST_CART_TRANSFER_SOURCE}

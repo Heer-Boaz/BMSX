@@ -46,7 +46,6 @@ FrameSchedulerStateSnapshot readFrameSchedulerStateSnapshot(BinaryReader& reader
 }
 
 template<class Writer> void writeFrameState(Writer& writer, const FrameState& state) {
-	writer.boolean(state.updateExecuted);
 	writer.i64(state.cycleBudgetRemaining);
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
@@ -55,7 +54,6 @@ template<class Writer> void writeFrameState(Writer& writer, const FrameState& st
 
 FrameState readFrameState(BinaryReader& reader) {
 	FrameState state;
-	state.updateExecuted = reader.boolean();
 	state.cycleBudgetRemaining = reader.i64();
 	state.cycleBudgetGranted = reader.i64();
 	state.cycleCarryGranted = reader.i64();
@@ -1063,7 +1061,6 @@ template<class Writer> void writeSystemControllerState(Writer& writer, const Sys
 	writer.u32(state.supervisorFaultCauseWord);
 	writer.u32(state.supervisorFaultEpcWord);
 	writer.u32(state.supervisorFaultBadAddressWord);
-	writer.u32(state.supervisorFaultLuaReasonWord);
 	writer.u32(state.supervisorFaultDomainWord);
 }
 
@@ -1078,7 +1075,6 @@ SystemControllerState readSystemControllerState(BinaryReader& reader) {
 	state.supervisorFaultCauseWord = reader.u32();
 	state.supervisorFaultEpcWord = reader.u32();
 	state.supervisorFaultBadAddressWord = reader.u32();
-	state.supervisorFaultLuaReasonWord = reader.u32();
 	state.supervisorFaultDomainWord = reader.u32();
 	return state;
 }
@@ -1150,9 +1146,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
-	writer.u32(state.completionThreadAddress);
-	writer.u32(static_cast<u32>(state.completionValues.size()));
-	writer.u64s(state.completionValues);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.boolean(state.hardHalted);
@@ -1169,9 +1162,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(static_cast<u32>(state.pendingMemory.accessKind));
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const auto& scan = state.stringComparison;
-	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
-	writer.i32(scan.order); writer.boolean(scan.skipLess); writer.boolean(scan.skipTie);
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
 	writer.u32(state.previousRootContextWord);
@@ -1179,13 +1169,13 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
-	writer.u32(state.luaFaultReasonWord);
+	writer.u32(state.svcOperandsWord);
+	writer.u32(state.windowRequestWord);
 	writer.u32(state.stringIndexTableWord);
 	writer.u32(state.exceptionDomainWord);
 	writer.u32(state.nmiReturnCauseWord);
 	writer.u32(state.nmiReturnEpcWord);
 	writer.u32(state.nmiReturnBadAddressWord);
-	writer.u32(state.nmiReturnLuaFaultReasonWord);
 	writer.u32(state.nmiReturnExceptionDomainWord);
 	writer.boolean(state.nonMaskableInterruptPending);
 	writer.boolean(state.yieldRequested);
@@ -1197,8 +1187,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.programExecutionDomainId = reader.i32();
 	state.rootThreadAddress = reader.u32();
 	state.activeThreadAddress = reader.u32();
-	state.completionThreadAddress = reader.u32();
-	state.completionValues = reader.u64s(reader.u32());
 	state.lastExecutionDomainId = reader.i32();
 	state.executionResidencyMask = reader.u32();
 	state.hardHalted = reader.boolean();
@@ -1215,7 +1203,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.accessKind = static_cast<MemoryAccessKind>(reader.u32());
 	state.pendingMemory.registerIndex = reader.i32();
 	state.pendingMemory.wordCount = reader.i32();
-	state.stringComparison = {reader.u32(), reader.u32(), reader.u32(), reader.u32(), reader.i32(), reader.boolean(), reader.boolean()};
 	state.statusWord = reader.u32();
 	state.systemVectorWord = reader.u32();
 	state.previousRootContextWord = reader.u32();
@@ -1223,13 +1210,13 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();
 	state.badAddressWord = reader.u32();
-	state.luaFaultReasonWord = reader.u32();
+	state.svcOperandsWord = reader.u32();
+	state.windowRequestWord = reader.u32();
 	state.stringIndexTableWord = reader.u32();
 	state.exceptionDomainWord = reader.u32();
 	state.nmiReturnCauseWord = reader.u32();
 	state.nmiReturnEpcWord = reader.u32();
 	state.nmiReturnBadAddressWord = reader.u32();
-	state.nmiReturnLuaFaultReasonWord = reader.u32();
 	state.nmiReturnExceptionDomainWord = reader.u32();
 	state.nonMaskableInterruptPending = reader.boolean();
 	state.yieldRequested = reader.boolean();
@@ -1240,7 +1227,6 @@ template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeS
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
-	writer.boolean(state.pendingEntryCall);
 }
 
 RuntimeSaveState readRuntimeSaveState(BinaryReader& reader, size_t ramByteCount, size_t gxGpuVramByteCount) {
@@ -1248,7 +1234,6 @@ RuntimeSaveState readRuntimeSaveState(BinaryReader& reader, size_t ramByteCount,
 	state.ram = reader.bytes(ramByteCount);
 	state.machineState = readRuntimeSaveMachineState(reader, gxGpuVramByteCount);
 	state.cpuState = readCpuRuntimeState(reader);
-	state.pendingEntryCall = reader.boolean();
 	return state;
 }
 

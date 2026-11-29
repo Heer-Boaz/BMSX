@@ -1,16 +1,18 @@
+import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../toolchain/ts/firmware/stock_closure';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
-import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
-import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
+import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 
@@ -124,7 +126,8 @@ test('loaded assignment samples the lvalue before the RHS and forwards the origi
 	]);
 });
 
-const vararg = rom.add(`
+test('ordinary table stores leave loaded lexical values and open vararg returns intact', () => {
+	const { cpu } = createCartlibProgramHarness(`
 local make<const> = assert(load([=[
   return function(t, ...)
     t[1] = (...)
@@ -132,14 +135,15 @@ local make<const> = assert(load([=[
     return t[1], t[2], ...
   end
 ]=]))
-return pcall(make(), { 7 }, nil, false, 9, nil)
+local values<const> = table.pack(pcall(make(), { 7 }, nil, false, 9, nil))
+assert(values.n == 7 and values[1] == true and values[2] == nil and values[3] == 8)
+assert(values[4] == nil and values[5] == false and values[6] == 9 and values[7] == nil)
+local first<const> = assert(load('return function(...) local v = ...; return v end'))()
+assert(first() == nil and first(false, 9) == false and first(37) == 37)
+vararg_verified = 1
 `);
-
-test('ordinary table stores leave loaded lexical values and open vararg returns intact', () => {
-	const cpu = rom.run(vararg);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [
-		valueBool(true), valueNil(), valueInteger(8), valueNil(), valueBool(false), valueInteger(9), valueNil(),
-	]);
+	runGuestToHalt(cpu, 20_000_000);
+	assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('vararg_verified')!), valueInteger(1));
 });
 
 const publication = rom.add(`

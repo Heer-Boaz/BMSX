@@ -2,7 +2,7 @@ import {
 	CLOSURE_BINDING_DOMAIN_MASK, CLOSURE_BINDING_FLAGS, CLOSURE_CAPTURE_WORDS,
 	CLOSURE_COUNT_LOW_BITS, CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD, CLOSURE_LATCHED_PROTOTYPE,
 	CLOSURE_PROTOTYPE_ADDRESS, captureCount, type FunctionPrototype,
-} from '../../../machine/ts/machine/cpu/closure';
+} from '../../../toolchain/ts/firmware/stock_closure';
 import { ValueTag } from '../../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import { CLOSURE_CANONICAL } from '../../../toolchain/ts/firmware/stock_object_layout';

@@ -50,7 +50,7 @@ local slice_head<const> = function(source, first, count) -- T:352-355 C:347-348,
 	if strings.internal.is_ram_string_id(source) then -- T:352,354 C:73
 		local offset<const> = start & byte_mask -- T:354 C:74-75
 		local until_wrap<const> = ram_size - offset -- T:355 C:76
-		return ram_base + offset, (count < until_wrap and count or until_wrap) -- T:354-355 C:76-77
+		return ram_base + offset, (blua32.numeric_lt(count, until_wrap) and count or until_wrap) -- T:354-355 C:76-77
 	end
 	return string_record.rom_read_address(start), count -- T:353-355 C:79-81
 end

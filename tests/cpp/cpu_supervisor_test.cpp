@@ -1,3 +1,4 @@
+#include "support/stock_closure.h"
 #include "spec/bmsx/io.h"
 #include "spec/blua32/cop0.h"
 #include "support/string_pool_reference.h"
@@ -18,7 +19,7 @@
 #include "support/gc_heap_reference.h"
 #include "support/blua32_test_rom.h"
 #include "support/closure_fixture.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "support/cartridge_fixture.h"
 #include "support/managed_fixture.h"
 #include "support/global_bank_reference.h"
@@ -845,8 +846,8 @@ void testBoundClosureRetainsCartridgeSocket() {
 	cpu.beginCompletionCallInExecutionDomain(1, address);
 	auto second = cpu.activeThread()->currentFrame->closureAddress();
 	require(cpu.runUntilDepth(1, 100) == bmsx::RunResult::Halted, "slot 1 closure returns");
-	require(first != second && cpu.readClosureBinding(first).functionAddress == cpu.readClosureBinding(second).functionAddress
-		&& cpu.readClosureBinding(first).executionDomainId == 0 && cpu.readClosureBinding(second).executionDomainId == 1,
+	require(first != second && bmsx::test::readStockClosureBinding(cpu.memory(), first).functionAddress == bmsx::test::readStockClosureBinding(cpu.memory(), second).functionAddress
+		&& bmsx::test::readStockClosureBinding(cpu.memory(), first).executionDomainId == 0 && bmsx::test::readStockClosureBinding(cpu.memory(), second).executionDomainId == 1,
 		"same cartridge address in different sockets has distinct closures");
 	for (int i = 0; i < 12; ++i) {
 		machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, i & 1);
@@ -1214,7 +1215,7 @@ void testBoundClosureArguments() {
 	std::array<bmsx::u32, 1> cells{};
 	const auto record = bmsx::test::seedTestCapturedClosure(cpu, machine.systemRom.functionAddresses[1], cells);
 	bmsx::test::bindOpenUpvalueFixture(cpu.memory(), cells[0], frame.thread->address, frame.stackBase(), 0u);
-	frame.writeControl(bmsx::FrameField::OpenHead, cells[0]);
+	frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[0]);
 	frame.registers.set(0, bmsx::valueInteger(7));
 	frame.registers.set(1, bmsx::valueClosure(record));
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "capture factory returns");

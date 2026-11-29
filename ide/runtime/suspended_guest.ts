@@ -1,7 +1,9 @@
+import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { load as loadUpvalue } from '../../toolchain/ts/firmware/stock_upvalue';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, captureAddress, executionDomain } from '../../toolchain/ts/firmware/stock_closure';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { StringId, StringPool } from '../../machine/ts/machine/cpu/string_pool';
@@ -135,7 +137,7 @@ export class SuspendedGuestSession {
 		switch (tag) {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
 			case ValueTag.Integer: return asInteger(value);
-			case ValueTag.Float: case ValueTag.BuiltinFunction: return valuePayload(value);
+			case ValueTag.Float: return valuePayload(value);
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
 			case ValueTag.Table: case ValueTag.Closure: case ValueTag.CodeFunction: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
@@ -181,7 +183,6 @@ export class SuspendedGuestSession {
 				return SuspendedGuestValueKind.Table;
 			case ValueTag.Closure:
 			case ValueTag.CodeFunction:
-			case ValueTag.BuiltinFunction:
 				return SuspendedGuestValueKind.Function;
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
@@ -204,6 +205,15 @@ export class SuspendedGuestSession {
 	/** Same guest predicate as ValueSlots.isTruthy: only nil and false are false. */
 	public isTruthy(value: SuspendedGuestValue): boolean {
 		return isTruthy(value);
+	}
+
+	public frameClosure(thread: number, frame: number): Value {
+		return this.cpu.readThreadRegister(thread, frame, GuestCallRegister.Closure);
+	}
+
+	public readCapture(closure: Value, index: number): Value {
+		const memory = this.cpu.memory;
+		return loadUpvalue(memory, captureAddress(memory, valuePayload(closure), index));
 	}
 
 	/** A closure carries the execution domain in which its function record was bound. */

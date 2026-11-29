@@ -1,9 +1,9 @@
 import { reserveThreadFrameReference } from '../helpers/thread_allocation_reference';
 import { bindOpen } from '../helpers/native_heap/upvalue_record';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isOpen } from '../../machine/ts/machine/cpu/upvalue';
+import { isOpen } from '../../toolchain/ts/firmware/stock_upvalue';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueBool, valueBuiltinFunction, valueClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';

@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -14,12 +15,12 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { ValueMoveKind } from '../../machine/ts/spec/blua32/instruction_format';
+import { ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode, BASE_CYCLES } from '../../machine/ts/spec/blua32/opcode';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EPC, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
 import { cartridgeSlots } from '../helpers/cartridge';
-import { seedTestRomClosure } from '../helpers/blua32';
+import { seedTestRomClosure, createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import * as v from '../../machine/ts/machine/cpu/value';
 import * as n from '../../machine/ts/machine/cpu/value_arithmetic';
 import { luaShiftLeft, luaShiftRight } from '../../machine/ts/spec/blua32/numeric';
@@ -42,6 +43,28 @@ const operations: [OpCode, (a: v.Value, b: v.Value) => v.Value][] = [
 	[OpCode.SHL,(a,b)=>v.valueInteger(luaShiftLeft(n.integerOperand(a),n.integerOperand(b)))],
 	[OpCode.SHR,(a,b)=>v.valueInteger(luaShiftRight(n.integerOperand(a),n.integerOperand(b)))],
 ];
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
+test(`${backend}: LOADKR uses the unsigned payload, including when its source aliases its destination`, () => {
+	const text = new Uint8Array(12);
+	writeInstruction(text, 0, OpCode.MOV, 1, 0, ValueMoveKind.Copy);
+	writeInstruction(text, 1, OpCode.LOADKR, 1, 1, 0);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	const image = linkRawTestSystemBlua32({ text, constants: [false, true],
+		functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] });
+	const { cpu } = createTestSystemCpu(image, backend);
+	const frame = cpu.activeThread.currentFrame!;
+	frame.registers.set(0, v.valueFloatBits(1));
+	cpu.runUntilDepth(0, 600);
+	assert.equal(frame.registers.get(1), v.valueBool(true));
+	if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.sourceUnits > 0);
+	frame.registers.set(0, v.valueFloat(-0));
+	frame.pc = image.image.functions[0].codeAddress;
+	cpu.runUntilDepth(0, 4);
+	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+	assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + 4);
+	assert.equal(frame.registers.get(1), v.valueFloat(-0));
+});
+
 for (const backend of [CpuExecutionBackend.Interpreter]) {
 const machine=(op: OpCode,kind?: MemoryAccessKind)=>createMachine(op,kind,backend);
 test(`${backend}: real scalar CPU opcodes transport Integer/Float words through calls and returns`, { skip: !runner }, () => {
@@ -57,34 +80,82 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 			const result: v.Value[]=[]; cpu.readCompletionValues(result);
 			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${v.valueTag(a)}:${v.valuePayload(a)} ${v.valueTag(b)}:${v.valuePayload(b)}`);
 		}
-		if(backend===CpuExecutionBackend.JavaScript) assert.ok(owner.compiledCodeLookup?.find(cpu.captureClosureBinding(closure).codeAddress,0), 'numeric cases must exercise installed generated regions');
+		if(backend===CpuExecutionBackend.JavaScript) assert.ok(owner.compiledCodeLookup?.find(readStockClosureBinding(cpu.memory, closure).codeAddress,0), 'numeric cases must exercise installed generated regions');
 	}
 });
-test(`${backend}: operand faults retain their charge and do not publish a destination`, { skip: !runner }, () => {
-	for (const bad of [v.valueNil(),v.valueBool(true),v.valueString(0)]) {
-		const cpu=machine(OpCode.ADD), regs=cpu.activeThread.currentFrame!.registers;
-		regs.set(0,bad); regs.setInteger(1,1); regs.setInteger(2,917);
-		cpu.runUntilDepth(0,BASE_CYCLES[OpCode.ADD]);
-		assert.equal(cpu.readLuaFaultReasonWord(),LUA_FAULT_REASON_INVALID_ARGUMENT);
-		assert.equal(cpu.readFrameRegister(0,2),v.valueInteger(917));
+test(`${backend}: invalid numeric operands trap at the instruction without a Lua reason or writeback`, () => {
+	for (const op of [OpCode.ADD, OpCode.STORE_MEM]) {
+		const text = new Uint8Array(8);
+		writeInstruction(text, 0, op, op === OpCode.ADD ? 2 : 0, op === OpCode.ADD ? 0 : 1,
+			op === OpCode.ADD ? 1 : MemoryAccessKind.F32LE);
+		writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
+		const image = linkRawTestSystemBlua32({ text, exceptionFunctionIndex: 1, functions: [
+			{firstWord: 0, wordCount: 1, maxStack: 3}, {firstWord: 1, wordCount: 1}
+		] });
+		const { cpu, memory } = createTestSystemCpu(image, backend);
+		const frame = cpu.activeThread.currentFrame!, pc = frame.pc;
+		frame.registers.set(0, v.valueBool(true));
+		frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
+		frame.registers.setInteger(2, 917);
+		memory.writeMappedWord(DYNAMIC_RAM_BASE, 35);
+		cpu.runUntilDepth(0, 1);
+		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
+		assert.equal(cpu.readEpcWord(), pc);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[op]);
+		assert.equal(frame.registers.get(2), v.valueInteger(917));
+		assert.equal(memory.readMappedWord(DYNAMIC_RAM_BASE), 35);
 	}
 });
 
+test(`${backend}: system entry does not place declared Lua parameters`, () => {
+	const text = new Uint8Array(4);
+	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text,
+		functions: [{ firstWord: 0, wordCount: 1, numParams: 3, maxStack: 4 }] }), backend);
+	const frame = cpu.activeThread.currentFrame!;
+	assert.equal(frame.stackCapacity, 4);
+	assert.equal(frame.top, 0);
+});
+
+test(`${backend}: MOV, control and bus transfers transport raw register words`, () => {
+	const text = new Uint8Array(32);
+	writeInstruction(text, 0, OpCode.MOV, 1, 0, ValueMoveKind.FloatFromBits);
+	writeInstruction(text, 1, OpCode.MTC0, 1, COP0_EPC, 0);
+	writeInstruction(text, 2, OpCode.MFC0, 2, COP0_EPC, 0);
+	writeInstruction(text, 3, OpCode.MOV, 3, 1, ValueMoveKind.Payload);
+	writeInstruction(text, 4, OpCode.STORE_MEM_WORDS, 0, 4, 2);
+	writeInstruction(text, 5, OpCode.STORE_MEM_D, 1, 4, MemoryAccessKind.U32LE, 2);
+	writeInstruction(text, 6, OpCode.LOAD_MEM_D, 5, 4, MemoryAccessKind.U32LE, 2);
+	writeInstruction(text, 7, OpCode.HALT, 0, 0, 0);
+	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({text, functions: [{ firstWord: 0, wordCount: 8, maxStack: 6 }]}), backend);
+	const raw = 0xffa12345;
+	const regs = cpu.activeThread.currentFrame!.registers;
+	regs.set(0, v.valueFromTag(v.ValueTag.True, raw));
+	regs.set(4, v.valueFloatBits(DYNAMIC_RAM_BASE));
+	cpu.runUntilDepth(0, 64);
+	for (const offset of [0, 4, 8]) assert.equal(memory.readRamRecordWord(DYNAMIC_RAM_BASE + offset), raw);
+	assert.equal(regs.get(5), v.valueInteger(raw));
+	assert.equal(regs.get(1), v.valueFloatBits(raw));
+	assert.equal(cpu.readEpcWord(), raw);
+	assert.equal(regs.get(2), v.valueInteger(raw));
+	assert.equal(regs.get(3), v.valueInteger(raw));
+});
+
 test(`${backend}: MOV preserves raw payloads and tags and rejects reserved selectors`, { skip: !runner }, () => {
-	for (const kind of [ValueMoveKind.FloatBits, ValueMoveKind.FloatFromBits, ValueMoveKind.Tag, 4,255,256,257,258,511,512,16384,32767]) {
+	for (const kind of [ValueMoveKind.Payload, ValueMoveKind.FloatFromBits, ValueMoveKind.Tag, 1,255,256,257,258,511,512,16384,32767]) {
 		const cpu = createMachine(OpCode.MOV, kind, backend);
 		const regs = cpu.activeThread.currentFrame!.registers;
-		regs.set(0, kind === ValueMoveKind.FloatBits ? v.valueFloatBits(0xffa12345)
+		regs.set(0, kind === ValueMoveKind.Payload ? v.valueFloatBits(0xffa12345)
 			: kind === ValueMoveKind.Tag ? v.valueBool(true) : v.valueInteger(0xffa12345));
 		regs.setInteger(2,917);
 		cpu.runUntilDepth(0,1);
 		assert.equal(cpu.instructionBudgetRemaining,-1);
-		if (kind > ValueMoveKind.Tag) {
+		if (kind === 1 || kind > ValueMoveKind.SetTopImmediate) {
 			assert.equal(cpu.readCauseWord(),CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			assert.equal(cpu.readFrameRegister(0,2),v.valueInteger(917));
 		} else {
 			const expected = kind === ValueMoveKind.Tag ? v.valueInteger(v.ValueTag.True)
-				: kind === ValueMoveKind.FloatBits ? v.valueInteger(0xffa12345) : v.valueFloatBits(0xffa12345);
+				: kind === ValueMoveKind.Payload ? v.valueInteger(0xffa12345) : v.valueFloatBits(0xffa12345);
 			assert.equal(cpu.readFrameRegister(0, 2), expected);
 		}
 	}
@@ -141,7 +212,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 			}
 			let generated = 0;
 			if (backend === CpuExecutionBackend.JavaScript) {
-				const page = owner.compiledCodeLookup!.find(cpu.captureClosureBinding(closure).codeAddress, 0)!;
+				const page = owner.compiledCodeLookup!.find(readStockClosureBinding(cpu.memory, closure).codeAddress, 0)!;
 				assert.ok(page.compiledBlocks);
 				for (const region of new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region))) {
 					const execute = region.execute;
@@ -153,7 +224,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 			r.set(0, bad); r.setInteger(2, 917);
 			const grant = 32;
 			cpu.runUntilDepth(0, grant);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 			assert.equal(cpu.instructionBudgetRemaining, grant - 5 - BASE_CYCLES[OpCode.HALT], 'started transfer plus the real exception handler HALT');
 			assert.equal(r.get(2), v.valueInteger(917));
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(generated > 0, 'the fault must occur in generated execution');

@@ -38,8 +38,7 @@ import {
 	decodeRuntimeSaveState,
 	encodeRuntimeSaveState,
 } from '../../machine/ts/machine/runtime/save_state/codec';
-import { valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
+import { valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { CPU_STATUS_CART_ENTRY } from '../../machine/ts/spec/blua32/cop0';
 import { DMA_STATUS_BUSY } from '../../machine/ts/spec/bmsx/io';
 
@@ -492,7 +491,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					supervisorFaultCauseWord: 0,
 					supervisorFaultEpcWord: 0,
 					supervisorFaultBadAddressWord: 0,
-					supervisorFaultLuaReasonWord: 0,
 					supervisorFaultDomainWord: 0,
 				},
 			},
@@ -515,7 +513,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			},
 			frameLoop: {
 				frameState: {
-					updateExecuted: true,
 					cycleBudgetRemaining: 12_345,
 					cycleBudgetGranted: 23_456,
 					cycleCarryGranted: 34_567,
@@ -535,8 +532,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 				programExecutionDomainId: 0,
 			rootThreadAddress: 0x08300000,
 			activeThreadAddress: 0x08300040,
-			completionThreadAddress: 0x08300080,
-			completionValues: [valueInteger(0x80000001), valueFloatBits(0xffc00000)],
 
 			lastExecutionDomainId: 0,
 			lastPc: 0,
@@ -545,7 +540,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			interruptEventPending: false,
 			memoryWriteBlocked: false,
 			memoryWriteBlockedAddress: 0,
-			stringComparison: { left: 0x80000100, right: 0x1000, offset: 129, remaining: 199, order: -1, skipLess: true, skipTie: false },
 			pendingMemory: { kind: PendingMemoryKind.WordStores, instructionPc: 0xfffffffc, nextPc: 0, address: 0x12345678, accessKind: MemoryAccessKind.Word, registerIndex: 7, wordCount: 9 },
 			statusWord: CPU_STATUS_CART_ENTRY,
 			previousRootContextWord: 0x083fcd28,
@@ -554,18 +548,17 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			causeWord: 0,
 			epcWord: 0,
 			badAddressWord: 0,
-			luaFaultReasonWord: 0,
+			svcOperandsWord: 0x00320201,
+			windowRequestWord: 0x80000000,
 			stringIndexTableWord: 0x083fc2c0,
 			exceptionDomainWord: 0,
 			nmiReturnCauseWord: 0,
 			nmiReturnEpcWord: 0,
 			nmiReturnBadAddressWord: 0,
-			nmiReturnLuaFaultReasonWord: 0,
 			nmiReturnExceptionDomainWord: 0,
 			nonMaskableInterruptPending: false,
 			yieldRequested: false,
 		},
-		pendingEntryCall: false,
 	};
 }
 
@@ -650,19 +643,6 @@ test('runtime save-state codec preserves GPUREAD bytes and raw phase bits', () =
 	assert.deepEqual(decodedSubmitted.machineState.machine.gxGpu.commandBuffer, submittedReadback);
 });
 
-test('runtime save-state codec preserves builtin VM primitive ids', () => {
-	const state = createRuntimeSaveState();
-	state.cpuState.completionValues = [valueBuiltinFunction(BuiltinFunctionId.Next), valueBuiltinFunction(BuiltinFunctionId.StringByte)];
-
-	const decoded = decodeRuntimeSaveState(
-		encodeRuntimeSaveState(state),
-		PSX_MACHINE_SPEC.ramBytes,
-		PSX_MACHINE_SPEC.gxGpuVramBytes,
-	);
-
-	assert.deepEqual(decoded.cpuState.completionValues, state.cpuState.completionValues);
-});
-
 test('runtime save-state codec retains the USER ingress bank', () => {
 	const state = createRuntimeSaveState();
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
@@ -679,13 +659,12 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 	assert.throws(() => decode(extra), /Trailing/);
 });
 
-test('CPU latches retain raw addresses and all float payload bits', () => {
+test('CPU latches retain raw addresses', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.activeThreadAddress = 0xfffffffc;
 	state.cpuState.previousRootContextWord = 0x80000000;
 	state.cpuState.previousActiveContextWord = 0xffffffff;
 	state.cpuState.systemVectorWord = 0x89abcdef;
-	state.cpuState.completionValues = [valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);
 });

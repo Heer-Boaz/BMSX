@@ -6,11 +6,10 @@
 namespace bmsx {
 
 enum class ValueMoveKind : uint32_t {
-	Copy = 0, FloatBits = 1, FloatFromBits = 2, Tag = 3,
+	Copy = 0, FloatFromBits = 2, Tag = 3,
 	ReadTop = 4, ReadIndexed = 5, WriteIndexed = 6, SetTop = 7,
 	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11, SetTopImmediate = 12,
 };
-enum class ReturnSource : uint32_t { Registers = 0, ExtraArguments = 1 };
 enum class RegisterJumpMode : uint32_t {
 	Jump = 0, Link = 1,
 };
@@ -55,10 +54,6 @@ constexpr int signExtend(uint32_t value, int bits) {
 
 constexpr uint8_t instructionOpcode(uint32_t word) {
 	return static_cast<uint8_t>((word >> (3 * MAX_OPERAND_BITS)) & ((1 << MAX_OP_BITS) - 1));
-}
-
-constexpr uint8_t instructionFieldExtraHashSlots(uint32_t head, uint8_t width) {
-	return width == 2u ? static_cast<uint8_t>(head >> 24u) : 0u;
 }
 
 constexpr uint32_t instructionLowB(uint32_t word) {

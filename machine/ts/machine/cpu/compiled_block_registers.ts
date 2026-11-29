@@ -88,7 +88,7 @@ export class JavaScriptRegisterCache {
 	}
 	public writeEncoded(register: number, tag: string, word: string): string {
 		const local = this.localCount++, t = `t${local}`, w = `w${local}`;
-		// Snapshot both sources before changing a resident: MOV/SELF and loads
+		// Snapshot both sources before changing a resident: MOV and loads
 		// can alias a source with the destination's tag or payload.
 		this.discard(register);
 		this.locals.set(register, { tag: t, word: w });
@@ -129,17 +129,6 @@ export class JavaScriptRegisterCache {
 	public discard(register: number): void { this.locals.delete(register); this.published.delete(register); }
 	public discardRange(first: number, end: number): void {
 		for (const register of this.locals.keys()) if (register >= first && register < end) this.discard(register);
-	}
-	public prepareDynamicOverwrite(first: number, count: string): string {
-		let source = '';
-		for (const [register, written] of this.residents) if (written && register >= first && !this.published.has(register))
-			source += `if(${count}<=${register - first}) r.s(${register},y${register},z${register});`;
-		for (const [register, local] of this.locals) {
-			if (register < first) continue;
-			if (!this.residents.has(register) && !this.published.has(register)) source += `if(${count}<=${register - first}) r.s(${register},${local.tag},${local.word});`;
-			this.discard(register);
-		}
-		return source;
 	}
 	public writeBack(includeResidents = false): string {
 		let source = '';

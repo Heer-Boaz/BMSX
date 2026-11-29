@@ -1,8 +1,8 @@
 local byte_strings<const> = require('kernel/byte_string_input').internal
 local layout<const> = require('kernel/gc_runtime_layout')
 local tags<const> = require('kernel/value_type')
-local raise_error<const> = __bmsx_error
-local tointeger<const> = __bmsx_tointeger
+local raise_error<const> = require('kernel/raise')
+local tointeger<const> = require('number/tointeger')
 local out_of_memory<const> = 9
 
 bss byte_string_result: value

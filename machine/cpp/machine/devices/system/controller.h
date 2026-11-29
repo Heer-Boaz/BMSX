@@ -37,7 +37,6 @@ struct SystemControllerState {
 	u32 supervisorFaultCauseWord = 0u;
 	u32 supervisorFaultEpcWord = 0u;
 	u32 supervisorFaultBadAddressWord = 0u;
-	u32 supervisorFaultLuaReasonWord = 0u;
 	u32 supervisorFaultDomainWord = 0u;
 };
 

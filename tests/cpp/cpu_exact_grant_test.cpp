@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "support/cpu_execution_parity.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/cpu.h"
@@ -198,7 +199,7 @@ void adaptiveArithmeticReplay() {
 	test::runCpuParity(native.cpu, scalar.cpu, prefixCycles + 1);
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
-		require(cpu.readEpcWord() == wide && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		require(cpu.readEpcWord() == wide && cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.memory().readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) == suspended,
 			"a failed arithmetic replay reports the fault in its suspended context");
 	}
@@ -363,7 +364,7 @@ void widenedArithmeticPairs() {
 		const auto suspendedRegisters = cpu.activeThread()->frameAtDepth(0)->registers;
 		require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readEpcWord() == wide
-			&& cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+			&& cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.memory().readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) == suspended
 			&& suspendedRegisters.get(0) == prior && suspendedRegisters.get(5) == i(73)
 			&& test::sameLanguageRam(cpu, scalar.cpu) && installed() == body,
@@ -447,7 +448,7 @@ void dynamicWordPairs() {
 		const auto suspendedRegisters = cpu.activeThread()->frameAtDepth(0)->registers;
 		require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readEpcWord() == wide
-			&& cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+			&& cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.memory().readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) == suspended
 			&& ThreadRecord::readFrameWord(cpu.memory(), suspended, 0, FrameField::Top) == 4
 			&& suspendedRegisters.get(0) == valueFloat(6.5f) && suspendedRegisters.get(1) == valueInteger(3)
@@ -777,17 +778,15 @@ void reservedRegisterJumpModes() {
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2},
 			{.firstWord = 2, .wordCount = 1}};
 		image.exceptionFunctionIndex = 1;
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeInstruction(image.text, 1, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+		writeInstruction(image.text, 2, static_cast<u8>(OpCode::RFE), 0, 0, 0);
 		if (wide) writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 1);
 		writeInstruction(image.text, wide ? 1u : 0u, jreg, 63, 1, wide ? 0 : static_cast<u8>(mode));
-		bool rejected = false;
-		try {
-			Machine immutable(image, true);
-		} catch (const std::runtime_error&) {
-			rejected = true;
-		}
-		require(rejected, "an immutable image cannot publish a reserved register-jump mode");
+		Machine immutable(image, true);
+		immutable.cpu.runUntilDepth(0, 1);
+		require(immutable.cpu.readEpcWord() == immutable.rom.textAddress
+			&& (immutable.cpu.readCauseWord() & CPU_CAUSE_CODE_MASK) == CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
+			"immutable JREG raises ReservedInstruction at its head on execution");
 
 		image.mappedCode = true;
 		Machine native(image, false), scalar(image, true);
@@ -1069,7 +1068,7 @@ void exactResidentRebasedEdges() {
 	}
 	require(test::runCpuParity(cpu, scalar.cpu, BASE_CYCLES[ksmi] + BASE_CYCLES[mov] + BASE_CYCLES[sum]) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readEpcWord() == at(10)
-		&& cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+		&& cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 		&& frame.registerBase() == 6 && test::sameLanguageRam(cpu, scalar.cpu),
 		"only the successor faults when a retired rebase leaves it insufficient physical slots");
 #endif

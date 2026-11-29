@@ -3,9 +3,9 @@ local layout<const> = require('tty/layout')
 local source_location<const> = require('shell/source_location')
 local frame_scopes<const> = require('debug/frame')
 
-local byte<const> = __bmsx_string_byte
-local running<const> = __bmsx_coroutine_running
-local frame_header<const> = __bmsx_frame_header
+local byte<const> = require('string/byte')
+local running<const> = require('kernel/current_thread').running
+local frame_header<const> = require('debug/frame_record').header
 
 local monitor_commands<const> = {}
 local system_control<const>: *word = 0x0801034c

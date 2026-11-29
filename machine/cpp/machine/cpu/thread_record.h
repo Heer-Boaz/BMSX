@@ -4,18 +4,12 @@
 
 namespace bmsx {
 
-class BuiltinArgsView;
-class BuiltinResults;
 
-enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
 constexpr size_t THREAD_HEAP_BYTES = 80;
-constexpr u32 THREAD_INITIAL_VALUES = 8;
-constexpr u32 THREAD_INITIAL_FRAMES = 2;
-constexpr u32 THREAD_RECORD_KIND = 4;
 
 enum class ThreadField : u32 {
-	Header = 0, Status = 8, Resumer = 12, Entry = 16, StackTop = 20, StackBlock = 24, StackCapacity = 28,
-	FrameCapacity = 32, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
+	StackTop = 20, StackBlock = 24, StackCapacity = 28,
+	FrameCapacity = 32,
 	FrameDepth = 56, FrameBlock = 64,
 };
 
@@ -58,11 +52,6 @@ inline ThreadStorageLayout storageLayout(const Memory& memory, u32 address) {
 		read(memory, address, ThreadField::FrameBlock),
 	};
 }
-inline Value error(const Memory& memory, u32 address) {
-	return valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(address + static_cast<u32>(ThreadField::ErrorKind))),
-		read(memory, address, ThreadField::ErrorWord));
-}
-void invokeDiagnostic(Memory&, BuiltinFunctionId, BuiltinArgsView, BuiltinResults&);
 }
 
 } // namespace bmsx

@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { createReferenceTable } from '../../helpers/cpu_heap_reference';
@@ -17,7 +18,7 @@ import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { COROUTINE_FIRMWARE_MODULES } from '../../helpers/firmware_modules';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { GC_OBJECT_PREFIX, CLOSURE_CANONICAL } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { captureCount, CLOSURE_BINDING_FLAGS } from '../../../machine/ts/machine/cpu/closure';
+import { captureCount, CLOSURE_BINDING_FLAGS } from '../../../toolchain/ts/firmware/stock_closure';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { TableRecords } from '../../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
@@ -108,7 +109,7 @@ try {
 		};
 		const deadThread = dropRoot('fixture_dead_thread', ValueTag.Thread);
 		const deadCanonical = dropRoot('fixture_dead_canonical', ValueTag.Closure);
-		const deadCaptured = memory.readRamRecordWord(deadThread + ThreadField.Entry);
+		const deadCaptured = memory.readRamRecordWord(deadThread + StockThreadField.Entry);
 		assert.ok(captureCount(memory, deadCaptured) > 0);
 		assert.ok(memory.readRamRecordByte(deadCanonical + CLOSURE_BINDING_FLAGS) & CLOSURE_CANONICAL);
 		const first = createReferenceTable(cpu, 3, 8);

@@ -5,14 +5,14 @@ import { gcPacedPhase } from './native_heap/gc_heap';
 import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { valueNil } from '../../machine/ts/machine/cpu/value';
 import type { CallFrame } from '../../machine/ts/machine/cpu/call_state';
-import * as Closure from '../../machine/ts/machine/cpu/closure';
+import * as Closure from '../../toolchain/ts/firmware/stock_closure';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { MappedBusSignals } from '../../machine/ts/machine/memory/bus_signals';
-import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError } from '../../machine/ts/machine/cpu/errors';
+import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import type { Blua32FunctionRecordLatch } from '../../machine/ts/machine/cpu/execution_image';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
-import { UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { BIOS_FAULT_INVALID_ARGUMENT } from './bios_fault_reason';
 import { BLUA32_UPVALUE_INDEX_MASK, BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_RECORD_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 
@@ -104,13 +104,13 @@ export function createReferenceCapturedClosure(cpu: CPU, frame: CallFrame, funct
 		upvalueWords[index] = word;
 		const upvalueIndex = word & BLUA32_UPVALUE_INDEX_MASK;
 		if ((word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0) {
-			if (upvalueIndex >= frame.registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (upvalueIndex >= frame.registers.capacity()) throw BIOS_FAULT_INVALID_ARGUMENT;
 			const cell = findOpenUpvalue(cpu, frame, upvalueIndex);
 			upvalues[index] = cell;
 			if (cell === 0) newUpvalueCount += 1;
 			continue;
 		}
-		if (upvalueIndex >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (upvalueIndex >= frame.captureCount) throw BIOS_FAULT_INVALID_ARGUMENT;
 		upvalues[index] = frame.captureAddress(upvalueIndex);
 	}
 	const cells = new Uint32Array(newUpvalueCount);

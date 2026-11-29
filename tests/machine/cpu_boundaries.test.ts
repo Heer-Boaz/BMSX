@@ -18,7 +18,8 @@ import { mappedBusSignalsForCartridgeSlot } from '../../machine/ts/machine/memor
 import { asStringId, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, valueThread, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
+import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_BX, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE } from '../../machine/ts/spec/blua32/image_format';
@@ -111,7 +112,7 @@ test('string.byte uses signed word positions in a builtin CALL', () => {
 			const callee = registers.get(0);
 			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 			if (expected === 'fault') {
-				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 				assert.equal(cpu.readEpcWord(), pc);
 				assert.equal(cpu.readFrameRegister(0, 0), callee);
 			} else {
@@ -171,7 +172,7 @@ test('LOADKR converts its Number index to U32 and faults outside the constant po
 		const pc = cpu.readFramePc(0);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 		assert.equal(cpu.readEpcWord(), pc);
 	}
 });
@@ -194,7 +195,7 @@ test('BOR accepts exact signed Integers and never truncates a Float as a word op
 			registers.setInteger(0, 91); registers.set(1, input); registers.setInteger(2, 0);
 			cpu.runUntilDepth(0, 1);
 			if (expected === null) {
-				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
 				assert.equal(cpu.readEpcWord(), pc);
 				assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 			} else {

@@ -1,6 +1,6 @@
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Blua32InstalledMedia } from './sources';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit, type ExecutionDomainId, type ExecutionDomainMask } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
@@ -61,11 +61,11 @@ export class SourceDebugger {
 	}
 	public get stepping(): boolean { return this.mode !== RuntimeDebuggerResumeMode.Continue; }
 	public get canStepOut(): boolean {
-		return this.stop !== undefined && (this.stop.inlineDepth > 0 || this.cpu.readThreadFrameDepth(this.stop.thread) > 1 || this.cpu.readThreadResumer(this.stop.thread) !== 0);
+		return this.stop !== undefined && (this.stop.inlineDepth > 0 || this.cpu.readThreadFrameDepth(this.stop.thread) > 1 || this.cpu.memory.readRamRecordWord(this.stop.thread + StockThreadField.Resumer) !== 0);
 	}
 	public get stepThreadFinished(): boolean {
 		if (this.stepThread === undefined || this.cpu.fixedInterruptActive()) return false;
-		const status = this.cpu.readThreadStatus(this.stepThread);
+		const status = this.cpu.memory.readRamRecordWord(this.stepThread + StockThreadField.Status);
 		return status === ThreadStatus.Dead || status === ThreadStatus.Failed;
 	}
 	public get domainMask(): ExecutionDomainMask {

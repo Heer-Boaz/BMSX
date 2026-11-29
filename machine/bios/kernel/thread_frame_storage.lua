@@ -202,7 +202,7 @@ local grow_thread_frame_storage<const> = function(management, address, values, f
 	while true do -- T:204,228 C:213,235
 		if reserve_frame_storage(management, address, values, frames) ~= 0 then -- T:205-206,229-235 C:214,238-243
 			if projected then collector.finish_operation(management, root) end -- X:4009-4013 S:180-184
-			return 0, 0, 0 -- T:206,234 C:214,242; original CALL owner receives no Lua Value from reservation
+			return 0, 0, 0
 		end
 		recovery = admission.begin_allocation_recovery(arena, recovery) -- T:207,238 C:215,246 L:1110-1117 N:1213-1220
 		if recovery < 0 then break end -- L:1111 N:1214
@@ -217,7 +217,7 @@ local grow_thread_frame_storage<const> = function(management, address, values, f
 end
 
 -- The CPU supplies architectural extents (including its exception spare).
--- Rounding the two reservations is part of backing policy, not CALL decode.
+-- Rounding the two reservations is BIOS backing policy.
 local prepare_frame_space<const> = function(management, address, value_end, frame_end, root, source_cycles) -- X:517-521 V:159-166 W:181-189
 	local thread<const>: *thread_storage_record = layout.ram_base + (address & word_mask) -- V:161-164 W:183-188 H:21-22
 	local frames = 0 -- X:4169-4176 Y:3207-3217; no change to frame backing for a Value-only request

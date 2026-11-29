@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { BLUA32_FUNCTION_MAX_STACK_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, registerWindowBucket } from '../../../machine/ts/machine/cpu/call_state';
+import { FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { ValueTag, valueBool, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
@@ -18,7 +18,8 @@ import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine
 import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
 import { CPU_CAUSE_CODE_REGISTER_WINDOW } from '../../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../../toolchain/ts/lua/compiler/ir_opcode';
 import { CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { decodeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/blua32_instruction_decode';
@@ -48,7 +49,7 @@ end
 ` : ''}
 local function caller(${weak ? 'owner' : ''})
 	${locals(weak || kind === 'fixed' ? 49 : 241)}
-	local thread = (__bmsx_coroutine_running())
+	local thread = (require('kernel/current_thread').running())
 	halt_until_irq
 	return ${weak ? '__bmsx_get_frame_register(thread, 0, 0)' : '__bmsx_frame_header(thread, 0)'}
 end
@@ -112,7 +113,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 	];
 	const selected = instruction.c === 0 ? output.length : instruction.c - 1;
 	const top = instruction.a + selected;
-	const required = caller.stackBase + registerWindowBucket(top);
+	const required = caller.stackBase + top;
 	assert.ok(caller.stackBase + top > initialCapacity, `base=${caller.stackBase} top=${top} actual=${initialTop} capacity=${initialCapacity} registerCapacity=${caller.registers.capacity()}`);
 	nativeHeapReference(cpu).luaHeap.setCollectionTarget(nativeHeapReference(cpu).luaHeap.capacity());
 	if (weak) {

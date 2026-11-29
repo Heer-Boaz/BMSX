@@ -1,3 +1,4 @@
+local transfer<const> = require('kernel/coroutine_control_ids')
 return function(fn, ...)
-	blua32.svc_results(fn(...))
+	transfer.finish_results(fn(...))
 end

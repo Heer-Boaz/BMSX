@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
@@ -641,7 +642,7 @@ end
 	const values: Value[] = []; cpu.readCompletionValues(values);
 	const driver = asClosure(values[0], nativeHeapReference(cpu).gc);
 	const guest = new SuspendedGuestSession(runtime);
-	const source = cpu.captureClosureBinding((asClosure(guest.global('ram_body'), nativeHeapReference(cpu).gc))).functionAddress;
+	const source = readStockClosureBinding(cpu.memory, (asClosure(guest.global('ram_body'), nativeHeapReference(cpu).gc))).functionAddress;
 	const record = new Uint8Array(BLUA32_FUNCTION_RECORD_SIZE);
 	memory.readBytesInto(source, record, record.length);
 	const code = new Uint8Array(memory.readMappedU32LE(source + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET));

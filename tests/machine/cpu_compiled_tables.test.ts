@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INDEX_NIL, BIOS_FAULT_METATABLE_LOOP } from '../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -47,7 +47,7 @@ return sum, captures[1]() + captures[2]() + captures[3](), seeded, custom, calls
 		const { images } = compileCartlibProgram(source, { optLevel: level });
 		const code = images.cartImage.textBytes;
 		for (let offset = 0; offset < code.length; offset += INSTRUCTION_BYTES)
-			assert.notEqual(instructionOpcode(readLE32(code, offset)), OpCode.ITERN);
+			assert.notEqual(instructionOpcode(readLE32(code, offset)), OpCode.RESERVED_0A);
 		const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes),
 			machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 		runtime.boot();
@@ -270,7 +270,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	}
 	runCpuParity(js, ref, 4);
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
-	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
+	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 	assert.equal(frame.top, 8); assert.equal(frame.registers.get(7), frame.registers.get(9));
 	assert.ok(frame.registers.get(6) === frame.registers.get(9), 'failed lookup does not replace the method destination with a transient missing value');
@@ -305,7 +305,7 @@ for (const [op, key] of [
 		nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(table)); nativeHeapReference(cpu).gc.tables.setMetatableAddress(table, meta);
 		r.setInteger(3, 91); r.setInteger(4, 57); frame.top = 0;
 		cpu.runUntilDepth(0, 4);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(r.getInteger(3), 91, 'an exhausted lookup has no result to publish');
 		assert.equal(r.getInteger(4), 57, 'the following instruction did not execute');
@@ -331,7 +331,7 @@ test('compiled nil-key traps precede any invalid table mutation or destination w
 	}
 	runCpuParity(js, ref, 5);
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
-	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NIL);
+	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INDEX_NIL);
 	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 	assert.equal(js.rootThread.frameAtDepth(0).registers.getInteger(3), 19);
 });

@@ -1,7 +1,7 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
 import type { Blua32PreparedEntry, Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
-import { STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
+import { STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_ORDER, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
@@ -18,6 +18,10 @@ export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
 	{ path: 'kernel/gc_collect_step', exportPathKey: 'collect_step', softwareResults: 1 },
 	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE, STOCK_TABLE_INDEX,
 	{ path: 'kernel/vblank_irq', exportPathKey: 'dispatch' },
+	{ path: 'kernel/named_global', exportPathKey: 'read', softwareResults: 1, softwareLinkSymbol: 'read_named_global' },
+	{ path: 'kernel/named_global', exportPathKey: 'write', softwareResults: 0, softwareLinkSymbol: 'write_named_global' },
+	STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY,
+	STOCK_ORDER,
 ];
 
 // The firmware creates this initial frame before its regular startup.
@@ -34,27 +38,26 @@ export const BIOS_EXCEPTION_BRIDGE: Blua32StaticExport = {
 };
 
 export const BIOS_MANAGED_ENTRIES: readonly ManagedEntry[] = [
+	{ symbol: 'managed_exception', path: 'kernel/managed_exception', hardware: true },
 	{ symbol: 'bind_image', path: 'kernel/bind_image_entry', callable: true },
 	{ symbol: 'frame_unwind', path: 'kernel/frame_unwind', callable: true },
 	{ symbol: 'protected_call', path: 'kernel/protected_call', callable: true },
-	{ symbol: 'protected_xcall', path: 'kernel/protected_xcall', callable: true },
 	{ symbol: 'protected_body', path: 'kernel/protected_body', callable: true },
-	{ symbol: 'protected_failure', path: 'kernel/protected_failure' },
-	{ symbol: 'protected_handler', path: 'kernel/protected_handler' },
+	{ symbol: 'protected_xcall', path: 'kernel/protected_xcall', callable: true },
 	{ symbol: 'coroutine_resume', path: 'kernel/coroutine_resume', callable: true },
 	{ symbol: 'coroutine_yield', path: 'kernel/coroutine_yield', callable: true },
 	{ symbol: 'coroutine_entry', path: 'kernel/coroutine_entry' },
 ];
 
 export const SYSTEM_KERNEL_MODULES = [
-	'kernel/heap_control_ids', 'kernel/fault_control', 'kernel/image_control_call', 'kernel/gc_collect_step', 'kernel/gc_full',
+	'kernel/capture_access', 'kernel/heap_control_ids', 'kernel/fault_control', 'kernel/current_thread', 'kernel/raise', 'kernel/image_control_call', 'kernel/gc_collect_step', 'kernel/gc_full',
 	'kernel/heap_floor', 'kernel/system_image_bind', 'kernel/live_image_bind', 'kernel/thread_frame_storage',
 	'kernel/bios_create_table', 'kernel/bios_concat', 'kernel/function_binding', 'kernel/allocate_record',
-	'kernel/table_next', 'kernel/table_read', 'kernel/value_length', 'kernel/bios_copy_table', 'kernel/bios_table_store', 'kernel/gc_barrier',
-	'kernel/table_grow', 'kernel/set_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable', 'kernel/get_metatable', 'kernel/rawget',
+	'kernel/table_next', 'kernel/table_read', 'kernel/value_length', 'kernel/value_order', 'kernel/bios_copy_table', 'kernel/bios_table_store', 'kernel/gc_barrier',
+	'kernel/table_grow', 'kernel/set_global', 'kernel/named_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable', 'kernel/get_metatable', 'kernel/rawget',
 	'kernel/byte_string_input',
-	'kernel/coroutine_control_ids', 'kernel/coroutine_control', 'kernel/coroutine_close', 'kernel/coroutine_yieldable',
-	'kernel/thread_create', 'kernel/frame_upvalue',
+	'kernel/coroutine_control_ids', 'kernel/coroutine_close', 'kernel/coroutine_yieldable',
+	'kernel/thread_create',
 	'kernel/dlmalloc', 'kernel/dlmalloc_record', 'kernel/gc_strings',
 	'kernel/gc_control', 'kernel/gc_thread_compact', 'kernel/thread_retire', 'kernel/gc_objects', 'kernel/table_create',
 	'kernel/gc_mark', 'kernel/gc_operand_roots', 'kernel/gc_capture_trace', 'kernel/gc_thread_trace', 'kernel/gc_table_head', 'kernel/gc_table_trace',

@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { bindOpen, initialize as initializeCell } from '../helpers/native_heap/upvalue_record';
 import { initializeRecord as initializeClosure, setCaptureAddress } from '../helpers/native_heap/closure_record';
 import { GC_TRACE_CURSOR, GC_TRACE_HEAD, GC_TRACE_RECORD, GcPhase } from '../helpers/native_heap/gc_heap';
@@ -11,7 +12,7 @@ import { test } from 'node:test';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -92,7 +93,7 @@ function fixture(optLevel: 0 | 3) {
 	function closure(captures: number[]) {
 		return add(target => {
 			const address = allocateClosureRecordReference(target, captures.length);
-			const prototype = target.captureClosureBinding(target.rootThread.currentFrame!.closure);
+			const prototype = readStockClosureBinding(target.memory, target.rootThread.currentFrame!.closure);
 			initializeClosure(target.memory, address, prototype, false, nativeHeapReference(target).gc.white(), captures.length);
 			for (const [index, cell] of captures.entries()) setCaptureAddress(target.memory, address, index, cell);
 			nativeHeapReference(target).gc.publishObject(address);

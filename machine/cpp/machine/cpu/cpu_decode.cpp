@@ -18,7 +18,7 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		// These owners admit operands after a mode check or as part of a
 		// dynamic placement, and are also reached from native exits.
 		case OpCode::MFC0: case OpCode::MTC0:
-		case OpCode::CALL: case OpCode::SVC:
+		case OpCode::SVC:
 			return 0;
 		case OpCode::JREG:
 			return static_cast<u16>(row.c == static_cast<int>(RegisterJumpMode::Link) ? std::max<int>(row.a, row.b) + 1 : row.a + 1);
@@ -117,12 +117,6 @@ void CPU::decodeInstructionWords(
 				&& decoded.c < 0 && (static_cast<size_t>(-1 - decoded.c) >= constantCount
 					|| image.constPool.tag(-1 - decoded.c) == ValueTag::UnboundStringLiteral));
 		switch (static_cast<OpCode>(op)) {
-			case OpCode::GETSYS: case OpCode::SETSYS:
-				invalidImageOperand = resetBankSelected() || decodedBx >= image.systemNameCount;
-				break;
-			case OpCode::GETGL: case OpCode::SETGL:
-				invalidImageOperand = resetBankSelected() || decodedBx >= image.globalNameCount;
-				break;
 			case OpCode::LOADK:
 				invalidImageOperand = decodedBx >= constantCount || image.constPool.tag(decodedBx) == ValueTag::UnboundStringLiteral;
 				decoded.setBx(decodedBx);
@@ -130,7 +124,7 @@ void CPU::decodeInstructionWords(
 			case OpCode::ADD:
 			case OpCode::SUB:
 			case OpCode::MUL:
-			case OpCode::CALL:
+
 				break;
 			case OpCode::KSMI:
 				decoded.setSbx(instructionSignedBx(decodedBx, width));
@@ -145,8 +139,8 @@ void CPU::decodeInstructionWords(
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if (op == static_cast<u8>(OpCode::GETT) || op == static_cast<u8>(OpCode::GETI) || op == static_cast<u8>(OpCode::GETFIELD) || op == static_cast<u8>(OpCode::SELF)
-			|| op == static_cast<u8>(OpCode::LEN) || op == static_cast<u8>(OpCode::ITERN) || op == static_cast<u8>(OpCode::SETT) || op == static_cast<u8>(OpCode::SETI) || op == static_cast<u8>(OpCode::SETFIELD)
+		if (isReservedOpcode(static_cast<OpCode>(op))
+			|| (op == static_cast<u8>(OpCode::MOV) && (rawC == 1 || rawC > static_cast<u32>(ValueMoveKind::SetTopImmediate)))
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
 				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM
@@ -156,7 +150,7 @@ void CPU::decodeInstructionWords(
 			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
 		} else if (invalidImageOperand) {
 			// Fault only on dispatch, retaining the original width and charge.
-			decoded.op = static_cast<u8>(DecodedDispatchOp::InvalidImageOperand);
+			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
 		}
 		if (decoded.op == op) decoded.requiredSlots = fixedRegisterExtent(decoded);
 		destination = decoded;
@@ -164,13 +158,6 @@ void CPU::decodeInstructionWords(
 		page.bodyWords[pageOffset] = bodyWord;
 	}
 	DecodedInstruction& decoded = destination;
-	if (decoded.op >= static_cast<u8>(OpCode::GETSYS) && decoded.op <= static_cast<u8>(OpCode::SETGL)) {
-		const bool system = op <= static_cast<u8>(OpCode::SETSYS);
-		const u32 index = instructionBx(bodyWord, wideB, true);
-		const u32 binding = executionImageBindingOffset(image.executionDomainId);
-		const u32 base = m_memory.readRamRecordWord(binding + (system ? EXECUTION_IMAGE_BINDING_SYSTEM_OFFSET : EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET));
-		decoded.setBx(m_memory.readRamRecordWord(base + 4u * index));
-	}
 	decoded.dispatchOp = decoded.op;
 	page.refreshState[pageOffset] = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
 	if (instructionCacheable && page.mapping.writeWatch.groups) {

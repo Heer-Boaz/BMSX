@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { setReferenceGlobal } from '../helpers/global_bank_reference';
@@ -25,7 +26,7 @@ return factory
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
 	assert.equal(values.length, 1);
-	const factory = valuePayload(values[0]), start = cpu.captureClosureBinding(factory).codeAddress;
+	const factory = valuePayload(values[0]), start = readStockClosureBinding(cpu.memory, factory).codeAddress;
 	// Keep the already issued factory bound while repeatedly warming its
 	// ordinary SVC exit and retiring the verified firmware.
 	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.intern('factory'), values[0]);

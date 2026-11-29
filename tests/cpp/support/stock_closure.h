@@ -1,25 +1,19 @@
 #pragma once
 
-#include <algorithm>
-#include <cstddef>
-
 #include "common/endian.h"
 #include "common/primitives.h"
 #include "machine/cpu/value.h"
+#include "machine/memory/memory.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/blua32/image_format.h"
 #include "spec/bmsx/memory_map.h"
 
 namespace bmsx {
 
-class Memory;
-struct Blua32RomFunctionDirectory;
 // The entry portion of a function record. Activation does not consume the
 // upvalue descriptors used to construct and identify the closure.
 struct FunctionEntry {
 	u32 codeAddress, numParams, maxStack, flags;
-
-	constexpr u32 registerCapacity() const { return std::max({1u, numParams, maxStack}); }
 
 	static FunctionEntry fromRom(const u8* bytes) {
 		return {
@@ -30,11 +24,6 @@ struct FunctionEntry {
 		};
 	}
 	bool operator==(const FunctionEntry&) const = default;
-};
-
-struct FunctionCallEntry {
-	u32 functionAddress;
-	FunctionEntry entry;
 };
 
 // A complete function-record sample at the closure's binding.
@@ -66,12 +55,6 @@ constexpr u32 domainBits(ExecutionDomainId domain) {
 	return static_cast<u32>(domain + 1);
 }
 
-constexpr u32 fixedCallHeaderMask = 0xffu
-	| ((CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE) << (8u * CLOSURE_BINDING_FLAGS));
-constexpr u32 fixedCallHeader(ExecutionDomainId domain) {
-	return static_cast<u32>(ValueTag::Closure) | (domainBits(domain) << (8u * CLOSURE_BINDING_FLAGS));
-}
-
 struct BindingFlags {
 	u8 bits;
 	constexpr ExecutionDomainId domain() const {
@@ -80,13 +63,43 @@ struct BindingFlags {
 	}
 	constexpr bool latched() const { return (bits & CLOSURE_LATCHED_PROTOTYPE) != 0u; }
 };
-u32 recordAddress(const Memory&, u32 payload);
-FunctionPrototype readBinding(const Memory&, u32 address, BindingFlags, const Blua32RomFunctionDirectory&);
-FunctionEntry readLatchedEntry(const Memory&, u32 address);
-u32 captureCount(const Memory&, u32 address);
 constexpr u32 captureWordAddress(u32 address, u32 index) {
 	return address + CLOSURE_CAPTURE_WORDS + index * sizeof(u32);
 }
-u32 captureAddress(const Memory&, u32 address, u32 index);
+inline u32 captureCount(const Memory& memory, u32 address) {
+	const u32 low = memory.readRamRecordWord(address + CLOSURE_COUNT_WORD) >> CLOSURE_COUNT_SHIFT;
+	const u32 high = memory.readRamRecordByte(address + CLOSURE_COUNT_HIGH_BYTE) & 0x7fu;
+	return low | (high << CLOSURE_COUNT_LOW_BITS);
+}
+
+inline u32 captureAddress(const Memory& memory, u32 address, u32 index) {
+	return memory.readRamRecordWord(captureWordAddress(address, index));
+}
+
+}
+namespace test {
+inline FunctionPrototype readStockClosureBinding(const Memory& memory, u32 address) {
+	const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
+	FunctionPrototype record{};
+	record.functionAddress = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+	record.executionDomainId = binding.domain();
+	if (binding.latched()) {
+		const u32 tail = ClosureRecord::captureWordAddress(address, ClosureRecord::captureCount(memory, address));
+		record.entry = {memory.readRamRecordWord(tail), memory.readRamRecordWord(tail + 4),
+			memory.readRamRecordWord(tail + 8), memory.readRamRecordWord(tail + 12)};
+		record.upvalueTableAddress = memory.readRamRecordWord(tail + 16u);
+		record.recordUpvalueCount = memory.readRamRecordWord(tail + 20u);
+	} else {
+		Span<const u8> view;
+		// The ROM port does not clock the bus. An undriven binding has zero data lanes.
+		if (memory.bindRomByteView(record.functionAddress, BLUA32_FUNCTION_RECORD_SIZE, binding.domain() == 1, view)) {
+			const auto* bytes = view.data();
+			record.entry = FunctionEntry::fromRom(bytes);
+			record.upvalueTableAddress = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+			record.recordUpvalueCount = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		}
+	}
+	return record;
+}
 }
 } // namespace bmsx

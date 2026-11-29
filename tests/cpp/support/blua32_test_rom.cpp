@@ -232,9 +232,6 @@ auto encodeImage(
 		} else if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) {
 			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::Float));
 			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, number->bits);
-		} else if (const auto* builtin = std::get_if<Blua32BuiltinConstant>(&constant)) {
-			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::Builtin));
-			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, builtin->id);
 		} else if (const auto* code = std::get_if<Blua32CodeFunctionConstant>(&constant)) {
 			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::CodeFunction));
 			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, code->address);

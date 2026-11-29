@@ -5,10 +5,9 @@ import type { ProgramWordRange } from './word_range';
 import type { SourceRange } from '../source_range';
 import type { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { TraceStatementSelection } from './trace_statement';
-import type { BuiltinFunctionId } from '../../../../machine/ts/spec/blua32/builtin';
 import type { ProgramStaticScopes } from './static_debug';
 
-export type ProgramConstant = null | boolean | NumberConstant | string | { readonly kind: 'builtin'; readonly word: BuiltinFunctionId };
+export type ProgramConstant = null | boolean | NumberConstant | string;
 /** An immutable physical Function reference is introduced by the executable linker. */
 export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number };
 
@@ -170,6 +169,24 @@ export const STOCK_TABLE_INDEX: ProgramFunctionSymbol = {
 	path: 'kernel/table_read', exportPathKey: 'index', softwareResults: 2, softwareLinkSymbol: 'index_table',
 };
 
+export const STOCK_GLOBAL_READ: ProgramFunctionSymbol = {
+	path: 'kernel/global_bank', exportPathKey: 'read_global', softwareResults: 1,
+};
+export const STOCK_SYSTEM_GLOBAL_READ: ProgramFunctionSymbol = {
+	path: 'kernel/global_bank', exportPathKey: 'read_system_global', softwareResults: 1,
+};
+
+export const STOCK_GLOBAL_WRITE: ProgramFunctionSymbol = {
+	path: 'kernel/global_bank', exportPathKey: 'write_global', softwareResults: 0,
+};
+export const STOCK_SYSTEM_GLOBAL_WRITE: ProgramFunctionSymbol = {
+	path: 'kernel/global_bank', exportPathKey: 'write_system_global', softwareResults: 0,
+};
+
+export const STOCK_ORDER: ProgramFunctionSymbol = {
+	path: 'kernel/value_order', exportPathKey: 'ordered', softwareResults: 1, softwareLinkSymbol: 'order_values',
+};
+
 export const STOCK_LENGTH: ProgramFunctionSymbol = {
 	path: 'kernel/value_length', exportPathKey: 'measure', softwareResults: 2, softwareLinkSymbol: 'measure_length',
 };
@@ -186,8 +203,20 @@ export const STOCK_TABLE_ASSIGNMENT: ProgramFunctionSymbol = {
 	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareResults: 2, softwareLinkSymbol: 'assign_table',
 };
 
+export const STOCK_CAPTURE_READ: ProgramFunctionSymbol = {
+	path: 'kernel/capture_access', exportPathKey: 'read', softwareResults: 1, softwareLinkSymbol: 'read_capture',
+};
+
+export const STOCK_CAPTURE_WRITE: ProgramFunctionSymbol = {
+	path: 'kernel/capture_access', exportPathKey: 'write', softwareResults: 0, softwareLinkSymbol: 'write_capture',
+};
+
+export const STOCK_INDIRECT_ENTRY: ProgramFunctionSymbol = {
+	path: 'kernel/function_binding', exportPathKey: 'entry_pc', softwareResults: 1, softwareLinkSymbol: 'indirect_entry',
+};
+
 export const STOCK_SCOPE_CLOSE: ProgramFunctionSymbol = {
-	path: 'kernel/thread_retire', exportPathKey: 'close_scope', softwareResults: 0,
+	path: 'kernel/thread_retire', exportPathKey: 'close_scope', softwareResults: 0, softwareLinkSymbol: 'close_scope',
 };
 
 export function programModuleExportKey(path: string, exportPathKey: string): string {

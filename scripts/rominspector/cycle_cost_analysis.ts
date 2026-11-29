@@ -284,28 +284,15 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 		'Branches', 'BranchCyc', '%Branch',
 	);
 
-	// ── Section 6: Table access heavy functions ────────────────────
-	printOpcodeGroupTable(
-		'TOP 20 FUNCTIONS WITH MOST TABLE ACCESS CYCLES (generic + specialized table ops)',
-		op => op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI || op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF, 20,
-		'TableOps', 'TblCycles', '%Table',
-	);
-
-	// ── Section 7: CALL-heavy functions ────────────────────────────
-	printOpcodeGroupTable(
-		'TOP 20 FUNCTIONS WITH MOST CALL+RET CYCLES',
-		op => op === OpCode.CALL || op === OpCode.RET, 20,
-		'Call/Ret', 'CallCycles', '%Call',
-	);
-
-	// ── Section 8: Memory I/O heavy functions ──────────────────────
+	// ── Section 6: Memory I/O heavy functions ──────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST MEMORY I/O',
-		op => op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_WORDS, 20,
+		op => op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_WORDS
+			|| op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D, 20,
 		'MemOps', 'MemCycles', '%Mem',
 	);
 
-	// ── Section 9: Summary ────────────────────────────────────────
+	// ── Section 7: Summary ────────────────────────────────────────
 	w('');
 	w(BANNER);
 	w('SUMMARY: FANTASY CPU BOTTLENECK ANALYSIS');
@@ -326,10 +313,7 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	}
 	w('');
 
-	w('NOTE: These are STATIC costs from the current flat-cost ISA.');
-	w('Only a small number of dynamic add-ons remain visible in runtime execution:');
-	w('  - Native CALL: +native tier cost (0, 1, 2, or 4)');
-	w('  - STORE_MEM_WORDS: +ceil(wordCount/4)');
+	w('Static instruction base costs exclude execution frequency, dynamic work and bus waits.');
 	w('');
 	w('Runtime hotspots depend on call frequency. Functions inside tight update loops');
 	w('(e.g. per-frame tick, physics step, render prep) multiply their static cost');

@@ -63,7 +63,7 @@ local index<const> = function(target, key)
 		local parent<const> = read_own(header.metatable, types.string_tag, head.index)
 		if parent == nil then return nil, nil end
 		local tag<const> = blua32.tag(parent)
-		if tag == types.closure_tag or tag == types.code_tag or tag == types.builtin_tag then
+		if tag == types.closure_tag or tag == types.code_tag then
 			return parent, receiver
 		end
 		if tag ~= types.table_tag and (tag ~= types.string_tag or head.string_index_word == 0) then

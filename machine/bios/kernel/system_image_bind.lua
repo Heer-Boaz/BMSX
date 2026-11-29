@@ -25,7 +25,6 @@ local invalid_header<const> = 2 -- S:145-146 R:160-161; same leaf result as the 
 local invalid_payload<const> = 3 -- S:153-154 R:169-171
 local missing_string<const> = 4 -- S:252-253 R:253; missing is not Nil or OUT_OF_MEMORY
 local no_storage<const> = 10 -- L:86,152-155 N:98,151-154; allocation recovery exhausted
-local static_function<const> = 2
 local function_align_mask<const> = 15
 
 struct launch_function_record
@@ -232,12 +231,9 @@ local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, 
 	if startup < cart_base or startup - cart_base > cart_bytes - sizeof(launch_function_record)
 		or (startup & function_align_mask) ~= 0 then return 0 end
 	local entry<const>: *launch_function_record = string_record.rom_read_address(startup | (slot << 31))
-	if (entry.flags & static_function) == 0 then return 0 end
-	local formals<const>, maximum<const> = entry.formals, entry.maximum
-	if formals < 0 or maximum < 0 then return 0 end
-	local slots = formals > maximum and formals or maximum
+	local slots = entry.maximum
 	if slots == 0 then slots = 1 end
-	if slots > ram_bytes // 5 then return 0 end
+	if slots < 0 or slots > ram_bytes // 5 then return 0 end
 
 	local owner<const> = cop0.current
 	local thread<const>: *stopped_thread = owner

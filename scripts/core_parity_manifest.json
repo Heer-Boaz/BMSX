@@ -287,13 +287,6 @@
 			"reason": "imgdec_stream_token_and_history_contract"
 		},
 		{
-			"ts": "machine/ts/spec/blua32/builtin.ts",
-			"cpp": [
-				"machine/cpp/spec/blua32/builtin.h"
-			],
-			"reason": "blua32_builtin_id_and_firmware_global_abi_contract"
-		},
-		{
 			"ts": "machine/ts/spec/blua32/execution_domain.ts",
 			"cpp": [
 				"machine/cpp/spec/blua32/execution_domain.h"

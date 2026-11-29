@@ -18,19 +18,15 @@ struct NativeGateExitProfile {
 struct NativeGateProfile {
 	std::array<NativeGateExitProfile, static_cast<size_t>(NativeBlockExit::Count)> exits{};
 	u64 directRegisterJumpResumes = 0;
-	u64 builtinAttempts = 0;
-	u64 builtinDeclines = 0;
-	u64 builtinResumes = 0;
-	u64 builtinStops = 0;
 };
 
 inline constexpr auto NATIVE_GATE_EXIT_NAMES = std::to_array<const char*>({
-	"Continue", "ScalarBoundary", "Halt", "Call", "CompletedCall", "Return",
+	"Continue", "ScalarBoundary", "Halt",
 	"ReadMemory", "WriteMemory", "SkipInstruction",
-	"WriteUpvalue", "Vararg", "InvalidConstant", "InvalidOperand",
+	"InvalidConstant", "InvalidOperand",
 	"ControlFault",
 	"ExceptionReturn",
-	"WriteWords", "WriteControl", "WriteGlobal", "WriteSystemGlobal", "ReadUpvalue",
+	"WriteWords", "WriteControl",
 	"SupervisorCall", "RegisterJump", "ReservedInstruction",
 });
 static_assert(NATIVE_GATE_EXIT_NAMES.size() == static_cast<size_t>(NativeBlockExit::Count));

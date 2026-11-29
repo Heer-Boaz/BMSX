@@ -8,12 +8,13 @@ import { reserveThreadStorageReference } from '../helpers/thread_allocation_refe
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FRAME_CONTROL_BYTES } from '../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../toolchain/ts/firmware/stock_closure';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { valueClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { CPU_STATUS_INTERRUPT_ENABLE_CURRENT, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { CPU_STATUS_INTERRUPT_ENABLE_CURRENT, CPU_STATUS_USER_MODE_CURRENT } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_OUT_OF_MEMORY } from '../helpers/bios_fault_reason';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IRQ_DMA0_DONE } from '../../machine/ts/spec/bmsx/io';
 import { CPU_RESET_BANK_ADDRESS, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END } from '../helpers/firmware_heap_layout';
@@ -284,7 +285,7 @@ for (const level of [0, 3] as const) {
 		assert.throws(() => reserveThreadStorageReference(oracle, address, 0x100000, 0, valueClosure(f.closure)));
 		f.start(0x100000, 0);
 		f.finish();
-		assert.equal(f.result(), LUA_FAULT_REASON_OUT_OF_MEMORY + 1);
+		assert.equal(f.result(), BIOS_FAULT_OUT_OF_MEMORY + 1);
 		f.compare();
 	});
 

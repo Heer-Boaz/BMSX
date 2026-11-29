@@ -1,10 +1,10 @@
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain as closureExecutionDomain, type FunctionPrototype } from '../../machine/ts/machine/cpu/closure';
-import { FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameCaptureCount, frameExecutionBank, registerWindowBucket } from '../../machine/ts/machine/cpu/call_state';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain as closureExecutionDomain, captureCount } from '../../toolchain/ts/firmware/stock_closure';
+import { FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank } from '../../machine/ts/machine/cpu/call_state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { CPU_FIXED_STACK_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_COLOR_MASK, GC_GRAY_INDEX_MASK, GC_OBJECT_PREFIX, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import {
-	blua32FunctionIndexAtAddress, blua32FunctionIndexAtPc,
+	blua32FunctionIndexAtAddress,
 	type Blua32ImageLayout,
 } from '../../toolchain/ts/rompack/blua32_image';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -28,7 +28,7 @@ export type HotResumeRevisions = readonly [
 	HotResumeRevision | null,
 ];
 
-type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number; rawPc: boolean };
+type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number; capacity: number };
 
 export type HotResumeRelocation = {
 	readonly frames: ReadonlyArray<FrameExecutionTarget | null>;
@@ -88,23 +88,22 @@ export function buildHotResumeRelocation(
 				unmappedWords.push(`canonical function 0x${record.toString(16)} must retain its record address`);
 		}
 	}
-	let binding: FunctionPrototype | undefined;
 	visitRuntimeExecutionRecords(cpu, closure => {
-		binding = cpu.captureClosureBinding(closure, binding);
-		const target = revisions[binding.executionDomainId + 1];
+		const functionAddress = memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
+		const target = revisions[closureExecutionDomain(memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)) + 1];
 		if (target === null) return;
-		const index = blua32FunctionIndexAtAddress(target.previousImage, binding.functionAddress);
+		const index = blua32FunctionIndexAtAddress(target.previousImage, functionAddress);
 		if (index === -1) return;
 		const address = target.revision.functionAddresses[index];
 		if (address === 0) {
-			unmappedWords.push(`closure 0x${binding.functionAddress.toString(16)}`);
+			unmappedWords.push(`closure 0x${functionAddress.toString(16)}`);
 			return;
 		}
 		const newIndex = blua32FunctionIndexAtAddress(target.nextImage, address);
-		if (target.nextImage.functions[newIndex].upvalues.length !== binding.recordUpvalueCount) {
-			unmappedWords.push(`closure 0x${binding.functionAddress.toString(16)} captures`);
+		if (target.nextImage.functions[newIndex].upvalues.length !== captureCount(memory, closure)) {
+			unmappedWords.push(`closure 0x${functionAddress.toString(16)} captures`);
 		}
-		if (address !== binding.functionAddress) closures.set(closure, address);
+		if (address !== functionAddress) closures.set(closure, address);
 	}, (thread, depth) => {
 		if (thread === cpu.activeThread.address) return;
 		let caller: HotResumeRevision | null = null;
@@ -113,7 +112,7 @@ export function buildHotResumeRelocation(
 			const frame = cpu.readThreadFrameAddress(thread, index);
 			const flags = memory.readRamRecordWord(frame + FrameField.Flags);
 			const address = memory.readRamRecordWord(frame + FrameField.Function);
-			if (caller !== null && (flags & FRAME_COMPLETION) === 0) {
+			if (caller !== null) {
 				const callSite = memory.readRamRecordWord(frame + FrameField.CallSite);
 				const nextCallSite = relocatedCallSitePc(caller.revision, caller.previousImage, callSite);
 				if ((flags & FRAME_EXCEPTION) !== 0 || nextCallSite < 0) {
@@ -142,12 +141,8 @@ export function buildHotResumeRelocation(
 			const previous = target.previousImage.functions[oldIndex];
 			const next = target.nextImage.functions[blua32FunctionIndexAtAddress(target.nextImage, nextAddress)];
 			const width = memory.readRamRecordWord(frame + FrameField.StackCapacity) & FRAME_WINDOW_MASK;
-			const closure = memory.readRamRecordWord(frame + FrameField.Closure);
-			const captures = frameCaptureCount(memory, closure);
 			if (next.numParams !== previous.numParams || next.isVararg !== previous.isVararg
-				|| next.upvalues.length !== captures || Math.max(next.numParams, next.maxStack) > width
-				|| (captures !== 0 && (closureExecutionDomain(memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)) !== domain
-					|| memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) !== address))) {
+				|| next.upvalues.length !== previous.upvalues.length || next.maxStack > width) {
 				unmappedWords.push(`inactive thread 0x${thread.toString(16)} frame ${index} argument, capture or register layout`);
 				continue;
 			}
@@ -158,15 +153,14 @@ export function buildHotResumeRelocation(
 	});
 
 	const thread = cpu.activeThread;
-	// Per live frame: earliest argument slot, existing end, admitted end.
+	// Per live frame: physical base, existing end, admitted end.
 	const windows = new Uint32Array(3 * frameCount);
 	let valueEnd = 0;
 	for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
 		const base = cpu.readThreadFrameWord(thread.address, frameIndex, FrameField.StackBase) & FRAME_WINDOW_MASK;
-		const firstArg = cpu.readThreadFrameWord(thread.address, frameIndex, FrameField.VarargBase) & FRAME_WINDOW_MASK;
 		const capacity = cpu.readThreadFrameWord(thread.address, frameIndex, FrameField.StackCapacity) & FRAME_WINDOW_MASK;
 		const index = frameIndex * 3;
-		windows[index] = Math.min(base, firstArg);
+		windows[index] = base;
 		windows[index + 1] = windows[index + 2] = base + capacity;
 		valueEnd = Math.max(valueEnd, base + capacity);
 		const executionDomain = cpu.readFrameExecutionDomain(frameIndex);
@@ -197,28 +191,18 @@ export function buildHotResumeRelocation(
 		}
 		const previous = target.previousImage.functions[functionIndex];
 		const next = target.nextImage.functions[blua32FunctionIndexAtAddress(target.nextImage, functionAddress)];
-		const captures = cpu.getFrameUpvalueCount(frameIndex);
-		if (next.numParams !== previous.numParams || next.isVararg !== previous.isVararg || next.upvalues.length !== captures) {
+		if (next.numParams !== previous.numParams || next.isVararg !== previous.isVararg || next.upvalues.length !== previous.upvalues.length) {
 			unmappedWords.push(`frame ${frameIndex} argument or capture layout`);
 			continue;
 		}
-		if (captures !== 0) {
-			const closure = cpu.readThreadFrameWord(thread.address, frameIndex, FrameField.Closure);
-			const bindingFlags = cpu.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-			const prototype = closures.get(closure) ?? cpu.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-			if (closureExecutionDomain(bindingFlags) !== executionDomain || prototype !== functionAddress) {
-				unmappedWords.push(`frame ${frameIndex} capture binding`);
-				continue;
-			}
-		}
-		const needed = Math.max(next.numParams, next.maxStack);
+		const needed = next.maxStack;
 		if (needed > capacity) {
-			const end = base + registerWindowBucket(needed);
+			const end = base + needed;
 			windows[index + 2] = end;
 			valueEnd = Math.max(valueEnd, end);
 		}
 		frames[frameIndex] = { domain: executionDomain, functionAddress, pc,
-			rawPc: blua32FunctionIndexAtPc(target.previousImage, oldPc) !== functionIndex };
+			capacity: windows[index + 2] - base };
 	}
 	for (let index = 0; index < windows.length; index += 3) {
 		const oldEnd = windows[index + 1], newEnd = windows[index + 2];
@@ -233,7 +217,6 @@ export function buildHotResumeRelocation(
 
 	for (let childFrameIndex = 1; childFrameIndex < frameCount; childFrameIndex += 1) {
 		// External completion roots have no guest CALL in the frame below them.
-		if (cpu.readFrameReturnsToCompletionLatch(childFrameIndex)) continue;
 		const parent = frames[childFrameIndex - 1];
 		if (parent === null) continue;
 		const target = revisions[parent.domain + 1]!;
@@ -311,7 +294,6 @@ export function applyHotResumeObservations(cpu: CPU, relocation: HotResumeReloca
 	const latchBase = frameCount * FRAME_CALL_SITE_WORDS;
 	for (let childFrameIndex = 1; childFrameIndex < frameCount; childFrameIndex += 1) {
 		// External completion roots have no guest CALL in the frame below them.
-		if (cpu.readFrameReturnsToCompletionLatch(childFrameIndex)) continue;
 		const readOffset = childFrameIndex * FRAME_CALL_SITE_WORDS;
 		if (observations[readOffset + FRAME_CALL_SITE_WRITE] !== 0) {
 			cpu.writeFrameCallSitePc(
@@ -336,16 +318,13 @@ export function applyHotResumeRelocation(cpu: CPU, relocation: HotResumeRelocati
 	for (let i = 0; i < relocation.frames.length; ++i) {
 		const frame = relocation.frames[i];
 		if (frame === null) continue;
-		if (!frame.rawPc) cpu.writeFrameExecution(i, frame.domain, frame.functionAddress, frame.pc);
-		else {
-			// Installation already rebound the executable image views. A
-			// software callee can execute outside the retained frame's Function.
-			if (i + 1 === cpu.getFrameDepth()) cpu.abortStalledMemoryWrite();
-			const address = cpu.readThreadFrameAddress(cpu.activeThread.address, i);
-			if (frame.functionAddress !== 0)
-				cpu.memory.writeRamRecordWord(address + FrameField.Function, frame.functionAddress);
-			cpu.memory.writeRamRecordWord(address + FrameField.Pc, frame.pc);
-		}
+		const bank = cpu.activeThread.frameAtDepth(i);
+		if (bank === cpu.activeThread.currentFrame) cpu.abortStalledMemoryWrite();
+		if (frame.capacity !== bank.stackCapacity) bank.growRegisterWindow(frame.capacity);
+		bank.functionAddress = frame.functionAddress;
+		bank.pc = frame.pc;
+		bank.decodedPage = null;
+		bank.compilationEntry = true;
 	}
 	applyHotResumeObservations(cpu, relocation);
 }

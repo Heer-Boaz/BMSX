@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -47,7 +48,7 @@ test('Thread backing firmware preserves the source and shared raw descriptors', 
 	for (const [field, offset] of [
 		['stack_block', ThreadField.StackBlock], ['stack_capacity', ThreadField.StackCapacity], ['frame_block', ThreadField.FrameBlock],
 		['frame_capacity', ThreadField.FrameCapacity], ['frame_depth', ThreadField.FrameDepth],
-		['stack_top', ThreadField.StackTop], ['error_word', ThreadField.ErrorWord], ['error_tag', ThreadField.ErrorKind],
+		['stack_top', ThreadField.StackTop], ['error_word', StockThreadField.ErrorWord], ['error_tag', StockThreadField.ErrorKind],
 	] as const) {
 		const member = layout.struct!.fields.get(field);
 		assert.ok(member, field);

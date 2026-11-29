@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,14 +7,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
-import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
-import { captureAddress } from '../../../machine/ts/machine/cpu/closure';
+import { FRAME_CONTROL_BYTES } from '../../../machine/ts/machine/cpu/call_state';
+import { captureAddress } from '../../../toolchain/ts/firmware/stock_closure';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET } from '../../../toolchain/ts/firmware/stock_object_layout';
 import {
 	THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadStatus,
 } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_VALUE_WORD, isOpen, load } from '../../../machine/ts/machine/cpu/upvalue';
+import { STOCK_FRAME_OPEN_HEAD, UPVALUE_HEAP_BYTES, UPVALUE_VALUE_WORD, isOpen, load } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -84,11 +85,11 @@ for (const optLevel of [0, 3] as const) {
 		runtime.boot();
 		const { cpu, memory, scheduler } = runtime.machine;
 		runGuestToHalt(cpu, 1_000_000);
-		const root = cpu.rootThread.address, active = cpu.activeThread.address, relay = cpu.activeThread.resumer;
+		const root = cpu.rootThread.address, active = cpu.activeThread.address, relay = cpu.memory.readRamRecordWord(cpu.activeThread.address + StockThreadField.Resumer);
 		assert.notEqual(root, active);
 		assert.ok(cpu.activeThread.frameDepth >= 2);
 		assert.notEqual(relay, root);
-		assert.equal(memory.readRamRecordWord(relay + ThreadField.Resumer), root);
+		assert.equal(memory.readRamRecordWord(relay + StockThreadField.Resumer), root);
 		const management = nativeHeapReference(cpu).heapAllocator.managementOffset();
 		const control = management + HEAP_GC_CONTROL_OFFSET;
 		const ram = memory.ramData(), physical = nativeHeapReference(cpu).heapAllocator.occupiedBytes(), logical = nativeHeapReference(cpu).luaHeap.usedBytes();
@@ -113,7 +114,7 @@ for (const optLevel of [0, 3] as const) {
 			return cell;
 		});
 		const interruptedFrame = cpu.activeThread.currentFrame!.controlOffset;
-		const firstClose = memory.readRamRecordWord(interruptedFrame + FrameField.OpenHead);
+		const firstClose = memory.readRamRecordWord(interruptedFrame + STOCK_FRAME_OPEN_HEAD);
 		assert.ok(cells.includes(firstClose));
 		const initialSlot = memory.readRamRecordWord(firstClose + UPVALUE_VALUE_WORD);
 		const captured = cells.map(cell => load(memory, cell));
@@ -125,10 +126,10 @@ for (const optLevel of [0, 3] as const) {
 
 		cpu.clearExecutionEnvironment();
 		const expectedRam = tracked.map(([base, length]) => ram.slice(base, base + length));
-		assert.equal(memory.readRamRecordWord(root + ThreadField.Status), ThreadStatus.Running);
+		assert.equal(memory.readRamRecordWord(root + StockThreadField.Status), ThreadStatus.Running);
 		for (const address of [active, relay]) {
-			assert.equal(memory.readRamRecordWord(address + ThreadField.Status), ThreadStatus.Dead);
-			assert.equal(memory.readRamRecordWord(address + ThreadField.Resumer), 0);
+			assert.equal(memory.readRamRecordWord(address + StockThreadField.Status), ThreadStatus.Dead);
+			assert.equal(memory.readRamRecordWord(address + StockThreadField.Resumer), 0);
 		}
 		assert.notEqual(memory.readRamRecordWord(control + GC_CHANGED_HEAD), 0, 'closed black cells queue their captured edges');
 		assert.deepEqual(cells.map(cell => load(memory, cell)), captured);
@@ -157,7 +158,7 @@ for (const optLevel of [0, 3] as const) {
 		for (let i = 0; i < 4000 && isOpen(memory, firstClose); ++i) grant(1);
 		assert.equal(isOpen(memory, firstClose), false);
 		assert.equal(memory.readRamRecordWord(firstClose + UPVALUE_VALUE_WORD), initialSlot, 'interrupt before the payload has moved');
-		assert.equal(memory.readRamRecordWord(interruptedFrame + FrameField.OpenHead), firstClose, 'the frame has not retired');
+		assert.equal(memory.readRamRecordWord(interruptedFrame + STOCK_FRAME_OPEN_HEAD), firstClose, 'the frame has not retired');
 		assert.ok(cpu.heapServiceActive());
 		const checkpoint = captureRuntimeSaveState(runtime);
 		const earlier = commands.splice(0), prior = results.splice(0);

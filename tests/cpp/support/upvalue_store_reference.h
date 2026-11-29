@@ -2,7 +2,7 @@
 
 #include "machine/cpu/cpu.h"
 #include "gc_heap_reference.h"
-#include "machine/cpu/upvalue.h"
+#include "stock_upvalue.h"
 
 namespace bmsx::test {
 

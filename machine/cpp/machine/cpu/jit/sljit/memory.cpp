@@ -55,26 +55,6 @@ void NativeLowering::emitRamPairWriteWatch(NativeBlockExitSite& slow) {
 	sljit_set_label(sameGroup, sljit_emit_label(m_compiler));
 }
 
-void NativeLowering::emitReferenceStoreGate(NativeReferenceStore plan, sljit_s32 tag, sljit_s32 scratch,
-	NativeBlockExitSite& exit) {
-	if (plan == NativeReferenceStore::None) return;
-	auto* c = m_compiler;
-	if (plan == NativeReferenceStore::Reference) {
-		fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
-		return;
-	}
-	constexpr auto first = static_cast<u8>(ValueTag::String);
-	sljit_emit_op2(c, SLJIT_SUB32, scratch, 0, tag, 0, SLJIT_IMM, first);
-	auto* outside = sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, scratch, 0, SLJIT_IMM,
-		static_cast<u8>(ValueTag::Thread) - first);
-	auto* builtin = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, scratch, 0, SLJIT_IMM,
-		static_cast<u8>(ValueTag::BuiltinFunction) - first);
-	fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
-	auto* direct = sljit_emit_label(c);
-	sljit_set_label(outside, direct);
-	sljit_set_label(builtin, direct);
-}
-
 void NativeLowering::emitBackingLoad(MemoryAccessKind kind, bool unaligned) {
 	const auto move = kind == MemoryAccessKind::U8 ? SLJIT_MOV32_U8 : kind == MemoryAccessKind::U16LE ? SLJIT_MOV32_U16 : SLJIT_MOV32;
 	if (kind != MemoryAccessKind::F64LE) {
@@ -113,7 +93,6 @@ void NativeLowering::emitLocalIoWrites() {
 	for (const auto& store : m_workspace.localIoWrites) {
 		sljit_set_label(store.io, sljit_emit_label(c));
 		m_cache.setState(store.registers);
-		if (store.checkTag) fault(guardTag(store.slot, ValueTag::Integer, SLJIT_R2), *store.bus, store.registers);
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_R0, 0);
 		emitPayload(store.slot, SLJIT_R2);
 		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
@@ -215,13 +194,10 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		: kind == MemoryAccessKind::U8 ? 1u : kind == MemoryAccessKind::U16LE ? 2u
 		: kind == MemoryAccessKind::F64LE ? 8u : tagged ? VALUE_MEMORY_SIZE : 4u;
 	const bool floatStore = kind == MemoryAccessKind::F32LE || kind == MemoryAccessKind::F64LE;
-	if (access.addressCheck == NativeTagCheck::Rejected || (!load && !words
-		&& (access.store == NativeWordSource::Invalid || (access.store == NativeWordSource::Float && !floatStore)))) {
+	if (!load && floatStore && access.store == NativeWordSource::Invalid) {
 		emitLeave(slow, Charge::Pending);
 		return;
 	}
-	if (access.addressCheck == NativeTagCheck::Dynamic)
-		fault(guardTag(access.address, ValueTag::Integer, SLJIT_R1), slow, m_cache.state());
 	emitPayload(access.address, SLJIT_R0);
 	if (access.displacement != 0u)
 		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM,
@@ -283,17 +259,7 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), slow, m_cache.state());
 		sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 4);
 		sljit_set_label(sljit_emit_cmp(m_compiler, SLJIT_LESS_EQUAL, SLJIT_R2, 0, SLJIT_R0, 0), page);
-		// Admit the Integer span before copying any payload. The bus owner
-		// converts mixed spans in order, including partial writes on a fault.
 		m_cache.publishRange(access.slot, access.slot + access.wordCount);
-		if (access.store != NativeWordSource::Integer) {
-			sljit_emit_op1(m_compiler, SLJIT_MOV, SLJIT_R0, 0, SLJIT_IMM, access.slot);
-			auto* tag = sljit_emit_label(m_compiler);
-			sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM2(NativeBlockAbi::tags, SLJIT_R0), 0);
-			fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer)), slow, m_cache.state());
-			sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-			sljit_set_label(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_R0, 0, SLJIT_IMM, access.slot + access.wordCount), tag);
-		}
 		NativeBlockAbi::emitRamAddress(m_compiler, SLJIT_R2, SLJIT_R1);
 		sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::words, 0, SLJIT_IMM, access.slot * sizeof(u32));
 		sljit_emit_op1(m_compiler, SLJIT_MOV, SLJIT_R0, 0, SLJIT_IMM, 0);
@@ -374,8 +340,6 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), 4, SLJIT_R1, 0);
 		}
 	} else {
-		if (access.store == NativeWordSource::Dynamic)
-			fault(guardTag(access.slot, ValueTag::Integer, SLJIT_R1), slow, m_cache.state());
 		emitPayload(access.slot, SLJIT_R0);
 		if constexpr (std::endian::native == std::endian::big)
 			if (width != 1)
@@ -383,6 +347,6 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		sljit_emit_op1(m_compiler, move, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
 	}
 	if (localIo) m_workspace.localIoWrites.push_back({io, sljit_emit_label(m_compiler), &slow, m_cache.state(),
-		access.slot, access.store == NativeWordSource::Dynamic});
+		access.slot});
 }
 } // namespace bmsx

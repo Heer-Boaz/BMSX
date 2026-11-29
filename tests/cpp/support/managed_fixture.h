@@ -1,5 +1,7 @@
 #pragma once
+#include "stock_thread.h"
 
+#include "bios_fault_reason.h"
 #include "common/dlmalloc/dlmalloc.h"
 #include "machine/cpu/cpu.h"
 #include "spec/blua32/image_format.h"
@@ -45,19 +47,19 @@ inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd) {
 	const StringId length = strings.intern("__len");
 	const StringId mode = strings.intern("__mode");
 	const StringId errorInHandler = strings.intern("error in error handling");
-	std::array<StringId, LUA_FAULT_REASON_INDEX_NAN + 1u> faultIds{};
-	faultIds[LUA_FAULT_REASON_UNKNOWN] = strings.intern("Attempted to get length of an unsupported value.");
-	faultIds[LUA_FAULT_REASON_CALL_NON_FUNCTION] = strings.intern("Attempted to call a non-function value.");
-	faultIds[LUA_FAULT_REASON_INDEX_NON_TABLE] = strings.intern("Attempted to index field on a non-table value.");
-	faultIds[LUA_FAULT_REASON_ASSIGN_NON_TABLE] = strings.intern("Attempted to assign to a non-table value.");
-	faultIds[LUA_FAULT_REASON_INDEX_NIL] = strings.intern("Table index is nil.");
-	faultIds[LUA_FAULT_REASON_METATABLE_LOOP] = strings.intern("Metatable index chain too long.");
-	faultIds[LUA_FAULT_REASON_ITERATE_NON_TABLE] = strings.intern("Attempted to iterate a non-table value.");
-	faultIds[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = strings.intern("xpcall error handler must be a function.");
-	faultIds[LUA_FAULT_REASON_OUT_OF_MEMORY] = strings.intern("Out of memory.");
-	faultIds[LUA_FAULT_REASON_INVALID_ARGUMENT] = strings.intern("Invalid argument.");
-	faultIds[LUA_FAULT_REASON_INVALID_NEXT_KEY] = strings.intern("invalid key to 'next'");
-	faultIds[LUA_FAULT_REASON_INDEX_NAN] = strings.intern("Table index is NaN.");
+	std::array<StringId, BIOS_FAULT_INDEX_NAN + 1u> faultIds{};
+	faultIds[BIOS_FAULT_UNKNOWN] = strings.intern("Attempted to get length of an unsupported value.");
+	faultIds[BIOS_FAULT_CALL_NON_FUNCTION] = strings.intern("Attempted to call a non-function value.");
+	faultIds[BIOS_FAULT_INDEX_NON_TABLE] = strings.intern("Attempted to index field on a non-table value.");
+	faultIds[BIOS_FAULT_ASSIGN_NON_TABLE] = strings.intern("Attempted to assign to a non-table value.");
+	faultIds[BIOS_FAULT_INDEX_NIL] = strings.intern("Table index is nil.");
+	faultIds[BIOS_FAULT_METATABLE_LOOP] = strings.intern("Metatable index chain too long.");
+	faultIds[BIOS_FAULT_ITERATE_NON_TABLE] = strings.intern("Attempted to iterate a non-table value.");
+	faultIds[BIOS_FAULT_XPCALL_HANDLER_NOT_FUNCTION] = strings.intern("xpcall error handler must be a function.");
+	faultIds[BIOS_FAULT_OUT_OF_MEMORY] = strings.intern("Out of memory.");
+	faultIds[BIOS_FAULT_INVALID_ARGUMENT] = strings.intern("Invalid argument.");
+	faultIds[BIOS_FAULT_INVALID_NEXT_KEY] = strings.intern("invalid key to 'next'");
+	faultIds[BIOS_FAULT_INDEX_NAN] = strings.intern("Table index is NaN.");
 	using Remark = GcDiagnosticField;
 	const u32 remark = management + GC_DIAGNOSTIC_OFFSET;
 	const u32 faults = management + GC_DIAGNOSTIC_FAULTS_OFFSET;
@@ -68,7 +70,7 @@ inline u32 provisionManagedFixture(CPU& cpu, u32 staticEnd) {
 	for (u32 reason = 0; reason < faultIds.size(); ++reason)
 		memory.writeRamRecordWord(faults + reason * sizeof(u32), faultIds[reason]);
 	const u32 root = bmsx::test::allocateThreadRecordReference(cpu, 0u);
-	memory.writeRamRecordWord(root + static_cast<u32>(ThreadField::Status), static_cast<u32>(ThreadStatus::Running));
+	memory.writeRamRecordWord(root + bmsx::test::THREAD_STATUS, static_cast<u32>(bmsx::test::ThreadStatus::Running));
 	return root;
 }
 

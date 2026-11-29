@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
 import type { Value } from '../../machine/ts/machine/cpu/value';
@@ -101,7 +102,7 @@ class RuntimeGuestTargetPlan extends RuntimeGuestCallPlan {
 	public constructor(runtime: Runtime, depth: number, honorUserStops: boolean, finish: (completed: boolean) => void,
 		entry: NonNullable<RuntimeGuestCall['observeEntry']>) {
 		super(runtime, depth, 'completion', honorUserStops, finish);
-		const binding = this.cpu.captureClosureBinding(entry.closure);
+		const binding = readStockClosureBinding(this.cpu.memory, entry.closure);
 		this.domain = binding.executionDomainId;
 		this.pc = binding.codeAddress;
 		this.closure = entry.closure;
@@ -186,7 +187,7 @@ export function scheduleRuntimeGuestCall(
 		const call = boundary === undefined ? request.prepare() : boundary.request;
 		if (call === undefined) { finished(false); return false; }
 		const thread = cpu.activeThread;
-		const { maxStack, numParams, flags } = cpu.captureClosureBinding(call.closure);
+		const { maxStack, numParams, flags } = readStockClosureBinding(cpu.memory, call.closure);
 		// An external call owns only the tail above every retained window.
 		let base = thread.stackTop;
 		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
@@ -218,7 +219,7 @@ export function scheduleRuntimeGuestCall(
 			});
 			guest.invalidate();
 			runtime.history.stop();
-			cpu.requestRegisterWindow(valueEnd, depth + 2, runtime.machine.scheduler.cyclesUntilDeadline());
+			cpu.requestRegisterWindow(valueEnd, depth + 2);
 			retained = pushRuntimeDebuggerControlPlan(debuggerState, plan, 'workbench', 'retain');
 			return true;
 		}

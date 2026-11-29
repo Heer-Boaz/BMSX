@@ -1,3 +1,4 @@
+#include "support/stock_thread.h"
 #include "support/table_key_reference.h"
 #include "support/firmware_heap_layout.h"
 #include "common/endian.h"
@@ -7,7 +8,7 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/thread_record.h"
-#include "machine/cpu/upvalue.h"
+#include "support/stock_upvalue.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
 #include "support/gc_heap_reference.h"
@@ -440,7 +441,7 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 		const auto retained = bmsx::test::allocateTableReference(cpu).address();
 		auto& thread = *cpu.rootThread();
 		const u32 doomed = bmsx::test::allocateThreadRecordReference(cpu, 0u);
-		if (reservedFrames != THREAD_INITIAL_FRAMES) {
+		if (reservedFrames != bmsx::test::THREAD_INITIAL_FRAMES) {
 			test::reserveReferenceThreadStorage(bmsx::test::GcHeap(cpu), thread.address, 0u, reservedFrames, valueNil());
 			thread.bindStack();
 			test::reserveReferenceThreadStorage(bmsx::test::GcHeap(cpu), doomed, 0u, reservedFrames, valueThread(doomed));
@@ -462,7 +463,7 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 			"automatic collection must not shrink the live reservation");
 		return steps;
 	};
-	require(collect(THREAD_INITIAL_FRAMES) == collect(1024u),
+	require(collect(bmsx::test::THREAD_INITIAL_FRAMES) == collect(1024u),
 		"inactive frame storage must not consume marking, atomic or sweep work");
 }
 
@@ -808,7 +809,7 @@ void resumesCompletionRootBank() {
 	const auto target = bmsx::test::allocateTableReference(cpu).address();
 	std::vector<Value> args(bmsx::test::GC_STEP_WORDS + 64, valueInteger(7));
 	args.back() = valueTable(target);
-	cpu.beginCompletionCall(callee, BuiltinArgsView(args.data(), args.size()));
+	cpu.beginCompletionCall(callee, ArgumentSpan(args.data(), args.size()));
 	require(cpu.runUntilDepth(0, static_cast<int>(4 * args.size() + 1000)) == RunResult::Halted
 		&& cpu.getFrameDepth() == 0 && cpu.readCompletionValues().size() == args.size()
 		&& cpu.readCompletionValues().get(args.size() - 1) == valueTable(target),
@@ -928,7 +929,7 @@ void resumesLargeClosureCaptures() {
 	frame.registers.set(3, valueClosure(test::seedTestCapturedClosure(cpu, machine.rom.functionAddresses[2], {}, references)));
 	test::bindOpenUpvalueFixture(memory, cells[0], frame.thread->address, frame.stackBase(), 0u);
 	test::bindOpenUpvalueFixture(memory, cells[1], frame.thread->address, frame.stackBase() + 1, cells[0]);
-	frame.writeControl(FrameField::OpenHead, cells[1]);
+	frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, cells[1]);
 	frame.setTop(4);
 	require(cpu.runUntilDepth(0, 20000) == RunResult::Halted, "guest closes both capture cells");
 	frame.registers.clear(0, 3);
@@ -1010,7 +1011,7 @@ void resumesOpenThreadAfterClosingInstruction() {
 			test::bindOpenUpvalueFixture(machine->memory, cells[index], frame.thread->address, frame.stackBase() + 1, head);
 			head = cells[index];
 		}
-		frame.writeControl(FrameField::OpenHead, head);
+		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, head);
 		frame.registers.set(3, valueClosure(record));
 		frame.setTop(4);
 	}
@@ -1587,12 +1588,12 @@ void collectUnattachedThreadRecord() {
 	constexpr u32 capacity = 64u;
 	test::reserveReferenceThreadStorage(bmsx::test::GcHeap(cpu), address, capacity, 0, valueNil());
 	const u32 block = ThreadRecord::read(memory, address, ThreadField::StackBlock);
-	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::Status), static_cast<u32>(ThreadStatus::Suspended));
+	memory.writeRamRecordWord(address + bmsx::test::THREAD_STATUS, static_cast<u32>(bmsx::test::ThreadStatus::Suspended));
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::FrameDepth), 1u);
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::StackTop), 1u);
 	const auto layout = ThreadRecord::storageLayout(memory, address);
 	const u32 frame = layout.frameAddress(0);
-	memory.writeRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity), THREAD_INITIAL_VALUES);
+	memory.writeRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity), bmsx::test::THREAD_INITIAL_VALUES);
 	memory.writeRamRecordWord(frame + static_cast<u32>(FrameField::Top), 1u);
 	const u32 child = bmsx::test::allocateTableReference(cpu).address();
 	memory.writeRamRecordWord(block, child);
@@ -1654,7 +1655,7 @@ void sweepCoroutineRecord() {
 	frame.registers.set(0, valueThread(address));
 	require(gc.threadRecordAddress(address) == address, "fixture published a physical Thread reference");
 	const auto bytes = gc.allocationBytes(address);
-	frame.registers.set(1, valueClosure(ThreadRecord::read(cpu.memory(), address, ThreadField::Entry)));
+	frame.registers.set(1, valueClosure(cpu.memory().readRamRecordWord(address + bmsx::test::THREAD_ENTRY)));
 	frame.writeControl(FrameField::Top, 2);
 	const auto sweep = [&] {
 		while (gc.phase() != bmsx::test::GcPhase::Sweep) gc.step(valueNil(), valueNil(), valueNil());
@@ -1715,7 +1716,7 @@ void sweepUnselectsSuspendedTransferFrames() {
 		}
 		memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::FrameDepth), count);
 		memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::StackTop), count * width);
-		memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::Status), static_cast<u32>(ThreadStatus::Suspended));
+		memory.writeRamRecordWord(address + bmsx::test::THREAD_STATUS, static_cast<u32>(bmsx::test::ThreadStatus::Suspended));
 		backing.slots(memory).set((count - 1u) * width, valueInteger(cpu.rootThread()->address));
 		auto& root = *cpu.rootThread()->currentFrame;
 		root.registers.set(0, valueThread(address));

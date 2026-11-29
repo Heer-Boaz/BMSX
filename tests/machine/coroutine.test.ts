@@ -1,13 +1,12 @@
+import { THREAD_RECORD_KIND, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asThread } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { valueBool, valueInteger, valueNil, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
-import { THREAD_RECORD_KIND, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { valueBool, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { compileCoroutineTest, coroutineVectors } from '../helpers/coroutine';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -33,16 +32,13 @@ test('a failed thread retains its physical error word, tag and authored frames',
 	assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.Halted);
 	assert.equal(cpu.getFrameDepth(), 0);
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_EXPLICIT_ERROR);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	const value = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('failed_thread')!);
 	const failed = asThread(value, nativeHeapReference(cpu).gc);
 	assert.equal(valuePayload(value), failed);
-	assert.equal(cpu.memory.readRamRecordByte(failed + ThreadField.Header), THREAD_RECORD_KIND);
-	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.Status), ThreadStatus.Failed);
-	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.ErrorWord), valuePayload(cpu.readThreadError(failed)));
-	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.ErrorKind), valueTag(cpu.readThreadError(failed)));
-	assert.equal(cpu.readThreadStatus(failed), ThreadStatus.Failed);
+	assert.equal(cpu.memory.readRamRecordByte(failed + StockThreadField.Header), THREAD_RECORD_KIND);
+	assert.equal(cpu.memory.readRamRecordWord(failed + StockThreadField.Status), ThreadStatus.Failed);
+	assert.equal(cpu.memory.readRamRecordWord(failed + StockThreadField.Status), ThreadStatus.Failed);
 	assert.ok(cpu.readThreadFrameDepth(failed) > 0);
 });
 

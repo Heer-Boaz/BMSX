@@ -1,3 +1,4 @@
+import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,8 @@ import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
-import { COP0_CONTEXT, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_EXPLICIT_ERROR } from '../../../machine/ts/spec/blua32/cop0';
+import { COP0_CONTEXT, CPU_CAUSE_CODE_TRAP } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_CALL_NON_FUNCTION, BIOS_FAULT_EXPLICIT_ERROR } from '../../helpers/bios_fault_reason';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
@@ -31,7 +33,7 @@ for (const explicit of [true, false]) test(explicit
 	const capacity = 8, tags = backing + capacity * 4;
 	const previousError = valueInteger(-769), thrown = valueFloatBits(0xff812345);
 	const callee = explicit ? valueBuiltinFunction(BuiltinFunctionId.Error) : valueInteger(123);
-	const reason = explicit ? LUA_FAULT_REASON_EXPLICIT_ERROR : LUA_FAULT_REASON_CALL_NON_FUNCTION;
+	const reason = explicit ? BIOS_FAULT_EXPLICIT_ERROR : BIOS_FAULT_CALL_NON_FUNCTION;
 	const argument = explicit ? thrown : valueNil();
 	const instructions: [OpCode, number, number, number][] = [];
 	const constants: number[] = [];
@@ -49,7 +51,7 @@ for (const explicit of [true, false]) test(explicit
 	for (const [field, data] of [
 		[ThreadField.StackTop, capacity], [ThreadField.StackBlock, backing], [ThreadField.StackCapacity, capacity],
 		[ThreadField.FrameDepth, 1], [ThreadField.FrameCapacity, 2], [ThreadField.FrameBlock, frame],
-		[ThreadField.ErrorWord, valuePayload(previousError)], [ThreadField.ErrorKind, valueTag(previousError)],
+		[StockThreadField.ErrorWord, valuePayload(previousError)], [StockThreadField.ErrorKind, valueTag(previousError)],
 	] as const) store(context + field, data);
 	store(frame + FrameField.StackCapacity, capacity);
 	store(frame + FrameField.Top, 2);
@@ -98,9 +100,9 @@ for (const explicit of [true, false]) test(explicit
 		observe(`H ${first} ${first + length}`, hashBytes(memory.ramData(), first, length));
 	}
 	function checkInterruptedError() {
-		assert.equal(memory.readRamRecordWord(context + ThreadField.ErrorWord), valuePayload(previousError));
-		assert.equal(memory.readRamRecordWord(context + ThreadField.ErrorKind), valueTag(previousError));
-		hash(context - RAM_BASE + ThreadField.ErrorWord, 8);
+		assert.equal(memory.readRamRecordWord(context + StockThreadField.ErrorWord), valuePayload(previousError));
+		assert.equal(memory.readRamRecordWord(context + StockThreadField.ErrorKind), valueTag(previousError));
+		hash(context - RAM_BASE + StockThreadField.ErrorWord, 8);
 	}
 	for (let i = 0; i < callWord && cpu.activeThread.address !== context; ++i) step();
 	assert.equal(cpu.activeThread.address, context);

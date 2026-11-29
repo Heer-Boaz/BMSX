@@ -1,3 +1,4 @@
+#include "bios_fault_reason.h"
 #include "table_key_reference.h"
 #include "table_reference.h"
 
@@ -8,7 +9,7 @@
 
 #include "common/count_nonzero.h"
 #include "machine/common/numeric.h"
-#include "machine/cpu/errors.h"
+#include "spec/blua32/cop0.h"
 #include "table_hash_lookup.inl"
 
 namespace bmsx::test {
@@ -514,8 +515,8 @@ void NativeTableReference::fillStringRecord(const TableConstructorLayout& layout
 }
 
 int NativeTableReference::set(const Value& rawKey, const Value& value) {
-	if (isNil(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
-	if (valueIsNaN(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
+	if (isNil(rawKey)) throw BIOS_FAULT_INDEX_NIL;
+	if (valueIsNaN(rawKey)) throw BIOS_FAULT_INDEX_NAN;
 	const Value key = canonicalTableKey(rawKey);
 	const u32 index = arraySlot(key);
 	if (index < arrayCapacity()) {

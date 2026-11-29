@@ -12,23 +12,15 @@ enum class NativeBlockExit : u8 {
 	Continue,
 	ScalarBoundary,
 	Halt,
-	Call,
-	CompletedCall,
-	Return,
 	ReadMemory,
 	WriteMemory,
 	SkipInstruction,
-	WriteUpvalue,
-	Vararg,
 	InvalidConstant,
 	InvalidOperand,
 	ControlFault,
 	ExceptionReturn,
 	WriteWords,
 	WriteControl,
-	WriteGlobal,
-	WriteSystemGlobal,
-	ReadUpvalue,
 	SupervisorCall,
 	RegisterJump,
 	ReservedInstruction,
@@ -41,17 +33,11 @@ struct NativeArithmeticFeedback {
 	bool operator==(const NativeArithmeticFeedback&) const = default;
 };
 
-// Runtime operands accompany the exit kind. Counts for activation transfers
-// are actual counts; -1 selects the open window. Guest frame words retain
-// the instruction encoding at the frame-control boundary.
 union NativeExitOperands {
 	struct Replay {
 		bool hasCompletedInstruction;
 		std::optional<NativeArithmeticFeedback> arithmetic{};
 	} replay;
-	struct Call { u16 callee; i16 supplied, requested; } call;
-	struct Return { u16 first; i16 produced; bool fromArguments = false; } returned;
-	struct Vararg { u16 first; i16 requested; } vararg;
 	struct Memory {
 		u32 displacement;
 		u16 slot;
@@ -62,8 +48,6 @@ union NativeExitOperands {
 	struct Control { u16 slot, field; } control;
 	struct SupervisorCall { u16 source, width; } supervisorCall;
 	struct RegisterJump { u16 target; i16 link; } registerJump;
-	struct Upvalue { u16 slot, capture; } upvalue;
-	struct Global { u32 index; u16 slot; } global;
 };
 
 } // namespace bmsx

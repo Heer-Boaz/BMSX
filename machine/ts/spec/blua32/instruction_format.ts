@@ -1,10 +1,9 @@
 export const enum ValueMoveKind {
-	Copy = 0, FloatBits = 1, FloatFromBits = 2, Tag = 3,
+	Copy = 0, FloatFromBits = 2, Tag = 3,
 	ReadTop = 4, ReadIndexed = 5, WriteIndexed = 6, SetTop = 7,
 	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
 	SetTopImmediate = 12,
 }
-export const enum ReturnSource { Registers = 0, ExtraArguments = 1 }
 export const enum RegisterJumpMode { Jump = 0, Link = 1 }
 
 export const INSTRUCTION_BYTES = 4;
@@ -55,10 +54,6 @@ export function instructionOpcode(word: number): number {
 
 export function instructionLowB(word: number): number {
 	return (word >>> MAX_OPERAND_BITS) & MAX_LOW_OPERAND;
-}
-
-export function instructionFieldExtraHashSlots(head: number, width: number): number {
-	return width === 2 ? head >>> 24 : 0;
 }
 
 export function instructionBx(body: number, wideB: number): number {

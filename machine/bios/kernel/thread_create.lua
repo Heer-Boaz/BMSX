@@ -42,12 +42,14 @@ struct new_thread_record
 	_before_error: u32 -- I:23,103 J:76 H:22
 	error_word: u32 -- I:23,103 J:76 H:22
 	error_kind: u32 -- I:23,103 J:76 H:22
-	call_base: u32 -- I:23,103 J:76 H:22
+	protected_scope: u32 -- I:23,103 J:76 H:22
 	return_count: u32 -- I:23,103 J:76 H:22
 	frame_depth: u32 -- I:24,103 J:76 H:23
 	_before_frames: u32 -- I:24,103 J:76 H:23
 	frame_block: addr -- I:24,107 J:80 H:23
-	reserved: u32[3] -- I:24,28,103 J:76 H:13,23
+	self_word: addr
+	self_tag: u32
+	reserved: u32 -- I:24,28,103 J:76 H:13,23
 end
 
 local record_bytes<const> = sizeof(new_thread_record) -- T:173,179 C:185,191 I:28 H:13
@@ -69,6 +71,8 @@ local create_thread<const> = function(management, entry) -- T:170,178 C:182,190;
 				local control<const> = management + layout.control_offset -- T:186 C:195-196 U:102 N:94
 				local white<const>: *u8 = layout.ram_base + control + collector.internal.white_offset -- T:186 U:102 C:196 J:77 N:94
 				record.header = thread_kind | ((*white & 1) << 8) -- I:104 J:77 U:102 N:94
+				record.self_word = address
+				record.self_tag = types.thread_tag
 				record.entry = entry -- I:105 J:78
 				record.stack_block = layout.ram_base + values -- I:106 A:59 J:79 B:56
 				record.frame_block = layout.ram_base + frames -- I:107 A:59 J:80 B:56
@@ -148,7 +152,6 @@ local allocate_coroutine<const> = function(management, entry, source_cycles) -- 
 	return 0 -- U:1111 V:1214 D:43
 end
 
--- CALL ingress basis: f48d8f3c8917ccae4ffded4d790acb9ebd194cfc. K/L: TS/C++ CPU gate; O/R: exact tagged Closure decode.
 local create_from_value<const> = function(entry, tag, source_cycles) -- K:4559-4570 L:1301-1309
 	local management<const> = layout.management_offset -- K:4564 L:1306
 	if tag == closure_tag then -- K:4560-4561 L:1302-1303

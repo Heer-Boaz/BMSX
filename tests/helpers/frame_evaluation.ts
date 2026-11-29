@@ -6,16 +6,27 @@ import { systemCaseSource } from './system_case_rom';
 /** Actual firmware compiler/REPL and the production packed diagnostic directory. */
 function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, includeDiagnostics = true) {
 	const modules = [
-		...['base', 'number/parse', 'number/decimal', 'table', 'coroutine', 'string/base', 'string/char', 'string/pattern', 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
+		...['base', 'number/parse', 'number/decimal', 'table', 'coroutine', 'string/base', 'string/char', 'string/pattern', 'debug/frame_record', 'string/byte', 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
 		...readdirSync('machine/bios/compiler').filter(name => name.endsWith('.lua')).sort().map(name => `compiler/${name.slice(0, -4)}`),
 	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 	modules.push({ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
-running_thread = __bmsx_coroutine_running
-frame_header = __bmsx_frame_header
-get_frame_register = __bmsx_get_frame_register
-set_frame_register = __bmsx_set_frame_register
-get_frame_upvalue = __bmsx_get_frame_upvalue
+		{ path: 'frame_test/primitives', source: `local records<const> = require('debug/frame_record')
+function frame_count(thread)
+ if blua32.tag(thread) ~= 9 then error('Invalid argument.') end
+ local address<const> = blua32.payload(thread)
+ local context<const>: *stopped_thread = address
+ return (context.frame_depth & 0x3ffff) - (address == cop0.current and 1 or 0)
+end
+function running_thread() return require('kernel/current_thread').running() end
+function frame_header(thread, index)
+ return records.header(thread, index)
+end
+function get_frame_register(thread, index, ordinal) return records.get_register(thread, index, ordinal) end
+function set_frame_register(thread, index, ordinal, ...)
+ if blua32.argument_count() < 4 then error('Invalid argument.') end
+ records.set_register(thread, index, ordinal, (...))
+end
+function get_frame_upvalue(thread, index, ordinal) return records.get_upvalue(thread, index, ordinal) end
 local thread_calls<const> = require('kernel/coroutine_control_ids')
 function set_frame_upvalue(thread, index, ordinal, value)
  blua32.svc_value(thread_calls.set_frame_upvalue, thread, index, ordinal, value)
@@ -130,6 +141,33 @@ for _, operation in ipairs({ frame_header, get_frame_register, set_frame_registe
 end
 ok, value = coroutine.resume(b)
 assert(ok and value == 80 and frame_count(b) == 0)
+return true`,
+	explicit_error_values: `
+local marker<const> = {}
+local function verify(value)
+ local ok<const>, caught<const> = pcall(error, value)
+ assert(not ok and blua32.tag(caught) == blua32.tag(value) and blua32.payload(caught) == blua32.payload(value))
+end
+verify(nil)
+verify(marker)
+verify(blua32.float_from_bits(0xff812345))
+return true`,
+	loaded_argument_count: `
+local count<const> = assert(load('return blua32.argument_count()'))
+assert(count() == 0 and count(nil) == 1 and count(false, 3, nil) == 3)
+return true`,
+	loaded_global_assignment: `
+local isa<const> = require('bmsx/blua32')
+local update<const> = assert(load('loaded_counter = loaded_counter + 7; return loaded_counter'))
+local closure<const>: *closure_record = blua32.payload(update)
+local descriptor<const>: *word = closure.prototype
+local code<const>: *word = descriptor[isa.function_code_address_word_index]
+for index = 0, descriptor[isa.function_code_byte_count_word_index] // isa.instruction_bytes - 1 do
+ local op<const> = (code[index] >> (3 * isa.max_operand_bits)) & ((1 << isa.max_op_bits) - 1)
+ assert(op ~= isa.op_call, 'named global access must not emit a language CALL')
+end
+setglobal('loaded_counter', 35)
+assert(update() == 42 and getglobal('loaded_counter') == 42)
 return true`,
 	grouped_results: `
 local function pair() return 17, 23, nil end

@@ -1,3 +1,4 @@
+#include "support/stock_thread.h"
 #include "common/endian.h"
 #include "support/heap_allocator_reference.h"
 #include "machine/cpu/jit/runtime/block.h"
@@ -131,7 +132,7 @@ void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {
 		});
 		machine.memory.writeRamRecordWord(thread + static_cast<u32>(ThreadField::FrameDepth), 1u);
 		machine.memory.writeRamRecordWord(thread + static_cast<u32>(ThreadField::StackTop), 2u);
-		machine.memory.writeRamRecordWord(thread + static_cast<u32>(ThreadField::Status), static_cast<u32>(ThreadStatus::Suspended));
+		machine.memory.writeRamRecordWord(thread + bmsx::test::THREAD_STATUS, static_cast<u32>(bmsx::test::ThreadStatus::Suspended));
 		backing.slots(machine.memory).set(0, valueInteger(cpu.rootThread()->address));
 		auto& registers = cpu.rootThread()->currentFrame->registers;
 		registers.set(0, valueThread(thread));
@@ -142,7 +143,7 @@ void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {
 		for (u32 step = 0; step < 4 && cpu.activeThread() != cpu.rootThread(); ++step) cpu.runUntilDepth(0, 1);
 		const u32 frame = ThreadRecord::storageLayout(machine.memory, thread).frameAddress(0);
 		require(cpu.activeThread() == cpu.rootThread()
-			&& ThreadRecord::read(machine.memory, thread, ThreadField::Status) == static_cast<u32>(ThreadStatus::Suspended)
+			&& machine.memory.readRamRecordWord(thread + bmsx::test::THREAD_STATUS) == static_cast<u32>(bmsx::test::ThreadStatus::Suspended)
 			&& machine.memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc)) == rom.textAddress + 6u * INSTRUCTION_BYTES,
 			"the coroutine retains a private continuation while the root runs");
 		if (unviewed) {
@@ -176,7 +177,7 @@ void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {
 	const u32 thread = bmsx::test::allocateThreadRecordReference(cpu, entry);
 	cpu.rootThread()->currentFrame->registers.set(0, valueThread(thread));
 	cpu.rootThread()->currentFrame->extendTop(1);
-	require(ThreadRecord::read(machine.memory, thread, ThreadField::Status) == static_cast<u32>(ThreadStatus::New)
+	require(machine.memory.readRamRecordWord(thread + bmsx::test::THREAD_STATUS) == static_cast<u32>(bmsx::test::ThreadStatus::New)
 		&& ThreadRecord::count(machine.memory, thread, ThreadField::FrameDepth) == 0u,
 		"an unstarted coroutine retains the ROM closure without an activation");
 	auto replacement = rom.bytes;
@@ -184,7 +185,7 @@ void replacementLeavesRetainedCoroutinesAndClosuresToThePublisher() {
 	machine.memory.installSystemRom(replacement);
 	cpu.replaceExecutionImage(machine.executionAddressSpace.resolveSystemDomain());
 	require(!cpu.rootThread()->currentFrame->executionImage->romFunctions.find(rom.functionAddresses[1])
-		&& ThreadRecord::read(machine.memory, thread, ThreadField::Entry) == entry
+		&& machine.memory.readRamRecordWord(thread + bmsx::test::THREAD_ENTRY) == entry
 		&& machine.memory.readRamRecordWord(entry + CLOSURE_PROTOTYPE_ADDRESS) == rom.functionAddresses[1],
 		"raw ROM publication does not walk or overwrite the saved guest closure");
 }
@@ -267,23 +268,16 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 	};
 	auto invalid = image;
 	writeInstruction(invalid.text, word, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-	rejects(std::move(invalid), "BLua32 branch target is not an instruction in its function.");
+	rejects(std::move(invalid), "BLua32 branch target is not an instruction in its image.");
 	invalid = image;
-	writeInstruction(invalid.text, word, static_cast<u8>(OpCode::JMP), 1, 0, 3);
-	rejects(std::move(invalid), "BLua32 branch target is not an instruction in its function.");
-	invalid = image;
-	writeInstruction(invalid.text, word, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(invalid.text, word + 1u, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-	rejects(std::move(invalid), "BLua32 branch target is not an instruction in its function.");
-	invalid = image;
-	writeInstruction(invalid.text, word + 2u, static_cast<u8>(OpCode::EQ), 0, 0, 0);
-	rejects(std::move(invalid), "BLua32 comparison skips past the end of its function.");
+	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::EQ), 0, 0, 0);
+	rejects(std::move(invalid), "BLua32 comparison skip does not reach an instruction in its image.");
 	invalid = image;
 	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	rejects(std::move(invalid), "BLua32 function has an incomplete WIDE instruction.");
 	invalid = image;
-	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	rejects(std::move(invalid), "BLua32 function falls through the end of its TEXT extent.");
+	writeInstruction(invalid.text, word + 4u, static_cast<u8>(OpCode::K1), 0, 0, 0);
+	rejects(std::move(invalid), "BLua32 fallthrough does not reach an instruction in its image.");
 	invalid = image;
 	invalid.functions[1].firstWord = word + 3u;
 	rejects(std::move(invalid), "BLua32 function TEXT extents overlap.");

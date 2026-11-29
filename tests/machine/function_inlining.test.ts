@@ -21,7 +21,7 @@ import {
 	writeTestBlua32Rom,
 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../helpers/cpu_test_harness';
-import { linkManagedTestSystem } from '../helpers/managed_system';
+import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
 
 const INLINE_TEST_PATH = 'function_inlining.lua';
 const INLINE_TEST_RANGE: SourceRange = {
@@ -323,6 +323,7 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 
 test('inlined calls evaluate extra arguments once and fill missing parameters with nil', () => {
 	const source = `
+bss placement_result: word
 local sequence = 0
 local next_value<const> = function()
 	sequence = sequence + 1
@@ -335,14 +336,15 @@ local pair<const> = function(first, second)
 end
 local first, second = pair(next_value(), next_value(), next_value())
 local only, missing = pair(7)
-return first, second, sequence, only, missing
+if first == 1 and second == 2 and sequence == 3 and only == 7 and missing == nil then
+	*placement_result = 1
+end
 `;
-	for (const optLevel of [3] as const) {
-		assert.deepEqual(
-			runCompiledLua(source, INLINE_TEST_PATH, optLevel),
-			[valueInteger(1), valueInteger(2), valueInteger(3), valueInteger(7), valueNil()],
-		);
-	}
+	const linked = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	const { cpu, memory } = bootManagedTestSystem(linked, INLINE_TEST_PATH);
+	runGuestToHalt(cpu, 100_000);
+	const result = linked.object.sections.bss.symbols.find(symbol => symbol.name === `module:${INLINE_TEST_PATH}/bss:placement_result`)!;
+	assert.equal(memory.readMappedWord(linked.layout.header.bssAddress + result.offset), 1);
 });
 
 test('inlined const calls preserve reads and writes through lexical upvalues', () => {

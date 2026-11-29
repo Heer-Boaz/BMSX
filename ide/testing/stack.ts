@@ -1,5 +1,5 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
+import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
@@ -21,7 +21,7 @@ export class TestStack {
 			const hasChild = index + 1 < depth;
 			physical.push({ executionDomainId: domain, toolingImage: image, functionAddress,
 				functionIndex: blua32FunctionIndexAtAddress(image.layout, functionAddress),
-				tracePc: hasChild && (cpu.readThreadFrameWord(thread, index + 1, FrameField.Flags) & FRAME_COMPLETION) === 0
+				tracePc: hasChild
 					? cpu.readThreadFrameWord(thread, index + 1, FrameField.CallSite)
 					: cpu.readThreadFrameWord(thread, index, FrameField.Pc) - (origin === 'failed-thread' && !hasChild ? INSTRUCTION_BYTES : 0) });
 		}

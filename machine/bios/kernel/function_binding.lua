@@ -4,6 +4,7 @@ local layout<const> = require('kernel/gc_runtime_layout')
 local records<const> = require('kernel/allocate_record')
 local captured<const> = require('kernel/allocate_captured_closure')
 local closure_index<const> = require('kernel/canonical_closure_index')
+local capture_count<const> = require('kernel/gc_capture_trace').internal.capture_count
 local _capture_layout<const> = require('kernel/closure_capture_create')
 local _image_layout<const> = require('kernel/system_image_bind')
 local cartridge_rom<const> = require('kernel/string_record').rom_read_address
@@ -37,7 +38,7 @@ bss binding_result: value
 
 -- Sample the Function once before reserving storage. RAM builds retain the
 -- sampled entry; an admitted ROM prototype keeps its ordinary image binding.
-local bind<const> = function(owner, frame_address, prototype, kind, deadline)
+local bind<const> = function(owner, frame_address, prototype, kind, deadline, local_base, parent)
 	local frame<const>: *stopped_frame = frame_address
 	if kind ~= tags.integer_tag or (prototype & function_alignment_mask) ~= 0 then
 		return 0, invalid_argument
@@ -119,7 +120,7 @@ local bind<const> = function(owner, frame_address, prototype, kind, deadline)
 			if issuer >= 0 and descriptors >= cart_rom_start and descriptors < cart_ram_end then
 				capture_bus = cartridge_rom(descriptors | (issuer << 31))
 			end
-			offset = captured.allocate_captured_closure(management, frame, owner, binding_address, capture_bus, deadline)
+			offset = captured.allocate_captured_closure(management, frame, owner, binding_address, capture_bus, deadline, local_base, parent)
 		end
 	end
 	if offset <= 0 then
@@ -128,7 +129,7 @@ local bind<const> = function(owner, frame_address, prototype, kind, deadline)
 	return layout.ram_base + offset, closure_tag
 end
 
-local construct<const> = function(prototype)
+local construct<const> = function(prototype, local_base, parent)
 	local deadline<const> = cop0.event_cycles
 	-- The raw call changes the working register basis, not the lexical frame
 	-- from which the new Closure selects its cells.
@@ -136,7 +137,7 @@ local construct<const> = function(prototype)
 	local thread<const>: *stopped_thread = owner
 	local depth<const> = thread.frame_depth & control_count_mask
 	local frame<const> = layout.ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	local payload<const>, tag<const> = bind(owner, frame, blua32.payload(prototype), blua32.tag(prototype), deadline)
+	local payload<const>, tag<const> = bind(owner, frame, blua32.payload(prototype), blua32.tag(prototype), deadline, local_base, blua32.payload(parent))
 	local result
 	if payload ~= 0 then
 		local word<const>: *u32 = binding_result
@@ -149,4 +150,27 @@ local construct<const> = function(prototype)
 	return result
 end
 
-return { construct = construct, internal = { bind = bind } }
+-- Indirect entries carry either a socket-qualified ROM Function or a Closure.
+-- For a RAM Function use the entry sampled when the Closure was constructed.
+local entry_pc<const> = function(callable)
+	local kind<const>, payload<const> = blua32.tag(callable), blua32.payload(callable)
+	local address = payload
+	if kind == tags.closure_tag then
+		local closure<const>: *closure_record = payload
+		local header<const> = closure.kind
+		local flags<const> = (header >> 16) & 0xff
+		if (flags & latched_prototype) ~= 0 then
+			local captures<const> = capture_count(payload)
+			local tail<const>: *closure_tail = payload + sizeof(closure_record) + 4 * captures
+			return tail.code
+		end
+		local socket<const> = (flags & 3) == 2 and 0x80000000 or 0
+		address = closure.prototype | socket
+	elseif kind ~= tags.code_tag then
+		blua32.fault(fault.raised, fault.call_non_function, cop0.event_cycles)
+	end
+	local record<const>: *launch_function_record = cartridge_rom(address)
+	return record.code
+end
+
+return { construct = construct, entry_pc = entry_pc, internal = { bind = bind } }

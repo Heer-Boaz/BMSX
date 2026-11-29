@@ -1,4 +1,4 @@
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../toolchain/ts/firmware/stock_closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import { numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';

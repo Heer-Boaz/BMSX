@@ -1,7 +1,7 @@
+#include "support/bios_fault_reason.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
-#include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/native_region_fixture.h"
 #include "machine/cpu/thread_record.h"
@@ -81,7 +81,7 @@ void countedStoresPreserveTheirPrefixOnWindowFault() {
 		machine.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(123));
 		machine.memory.writeMappedU32LE(address + 4u, 456);
 		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Yielded
-			&& machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+			&& machine.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& machine.cpu.readEpcWord() == machine.rom.textAddress
 			&& machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_WORDS)] - 2,
 			"counted store reaches its missing source after charging the full attempted sequence");
@@ -155,7 +155,7 @@ void alignmentOnIndependentLoadEntry() {
 	second.setBx(1);
 	const std::array rows{NativeBlockInstruction{&first, 0x1000}, NativeBlockInstruction{&second, 0x1004}};
 	const std::array runs{NativeBlockSource{rows}};
-	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory));
 	require(blocks.size() == 2, "each load is independently enterable");
 	ValueSlots slots(3);
 	constexpr u32 offset = DYNAMIC_RAM_BASE - RAM_BASE;
@@ -174,7 +174,7 @@ void alignmentOnIndependentLoadEntry() {
 		"unaligned public entry replays the exact load without altering its destination or charging it twice");
 	second.op = static_cast<u8>(OpCode::STORE_MEM_D);
 	second.baseCycles = BASE_CYCLES[second.op];
-	blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+	blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory));
 	slots.set(1, valueInteger(73));
 	slots.set(2, valueInteger(DYNAMIC_RAM_BASE));
 	state.remainingCycles = 64;
@@ -1005,7 +1005,7 @@ void externalTakeoverFlushesOnlyTheUnacceptedStore() {
 		auto& thread = *cpu.activeThread();
 		// Injection uses the already admitted window on top of the paused caller.
 		test::reserveReferenceThreadFrame(test::GcHeap(cpu), thread,
-			thread.stackTop() + registerWindowBucket(image.functions.back().maxStack));
+			thread.stackTop() + image.functions.back().maxStack);
 		auto& frame = *thread.frameAtDepth(0);
 		const u32 port = IO_BASE + 0x5000u;
 		frame.registers.set(0, valueInteger(0x12345678u));
@@ -1373,7 +1373,7 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 			require(cpu.fixedInterruptActive()
 				&& machine->memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) == interrupted.address
 				&& cpu.readEpcWord() == machine->rom.textAddress + 8 * INSTRUCTION_BYTES
-				&& cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+				&& cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 				&& r.get(2) == valueFloat(-1.75f) && r.get(6) == valueInteger(99),
 				"a faulting word operation keeps its old destination after the preceding MOV commits");
 		}

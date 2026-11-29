@@ -1,3 +1,4 @@
+import { StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { writeLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { THREAD_HEAP_BYTES, ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
+import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -97,11 +98,12 @@ try {
 		assert.equal(target.numParams, 5);
 		assert.ok(target.maxStack > target.numParams && target.maxStack < window);
 		const expectedFrame = new Uint8Array(FRAME_CONTROL_BYTES);
-		writeLE32(expectedFrame, 12, 0x5a5a5a5a); // The frame publisher leaves the prefilled padding alone.
+		expectedFrame.fill(0x5a, 44, 48);
+		expectedFrame.fill(0x5a, 24, 40); // Reserved words are not published.
 		for (const [field, value] of [
 			[FrameField.Function, target.address], [FrameField.CallSite, target.codeAddress],
 			[FrameField.Pc, target.codeAddress],
-			[FrameField.VarargBase, target.numParams], [FrameField.Top, target.numParams],
+			[FrameField.Top, target.numParams],
 			[FrameField.StackCapacity, target.maxStack],
 		]) {
 			writeLE32(expectedFrame, field, value);
@@ -172,7 +174,7 @@ try {
 				assert.equal(grant(1), RunResult.Yielded);
 			}
 			assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-			assert.equal(memory.readRamRecordWord(address + ThreadField.Status), ThreadStatus.Running);
+			assert.equal(memory.readRamRecordWord(address + StockThreadField.Status), ThreadStatus.Running);
 			assert.equal(memory.readRamRecordWord(address + ThreadField.FrameDepth), 1);
 			assert.equal(memory.readRamRecordWord(address + ThreadField.StackTop), target.maxStack);
 			assert.equal(arena.occupiedBytes(), physical);

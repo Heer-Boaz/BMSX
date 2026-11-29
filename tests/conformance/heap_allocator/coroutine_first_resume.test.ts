@@ -1,3 +1,4 @@
+import { THREAD_INITIAL_VALUES, StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { createReferenceTable } from '../../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
+import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueBool, valueClosure, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, valueThread } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -66,7 +67,7 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		const parent = allocateThreadRecordReference(cpu, outer), child = allocateThreadRecordReference(cpu, body), box = createReferenceTable(cpu, 0, 1);
 		gc.tables.setStringKey(box, nativeHeapReference(cpu).stringPool.intern('marker'), valueInteger(67));
 		cpu.beginCompletionCall(start, [valueThread(parent), valueThread(child), valueTable(box)]);
-		const read = (field: ThreadField) => memory.readRamRecordWord(child + field);
+		const read = (field: ThreadField | StockThreadField) => memory.readRamRecordWord(child + field);
 		const atChildSVC = () => {
 			const frame = cpu.activeThread.currentFrame;
 			return cpu.activeThread.address === parent && frame?.functionAddress === resume
@@ -75,7 +76,7 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		for (let step = 0; step < 8192 && !atChildSVC(); ++step)
 			assert.equal(scheduler.runCpuSlice(0, 1, undefined, CpuRunKind.Scheduled), RunResult.Yielded);
 		assert.ok(atChildSVC(), 'the non-root resumer reached the actual transfer instruction');
-		assert.equal(read(ThreadField.Status), ThreadStatus.New);
+		assert.equal(read(StockThreadField.Status), ThreadStatus.New);
 		assert.equal(read(ThreadField.FrameDepth), 0);
 		assert.equal(read(ThreadField.StackCapacity), THREAD_INITIAL_VALUES);
 
@@ -109,7 +110,7 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		assert.equal(cpu.fixedInterruptActive(), true);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
 		assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), parent);
-		assert.equal(read(ThreadField.Status), ThreadStatus.New, 'hardware entry does not publish the guest coroutine transition');
+		assert.equal(read(StockThreadField.Status), ThreadStatus.New, 'hardware entry does not publish the guest coroutine transition');
 		// Stop at RFE itself: a wider grant can start the real coroutine
 		// body before the fixture observes the freshly published frame.
 		for (let step = 0; step < 65_536 && cpu.fixedInterruptActive(); ++step)
@@ -117,14 +118,14 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		assert.equal(cpu.fixedInterruptActive(), false, 'the firmware either admitted or refused the first frame');
 		if (refuse) {
 			assert.equal(cpu.activeThread.address, parent);
-			assert.equal(read(ThreadField.Status), ThreadStatus.Failed);
-			assert.equal(read(ThreadField.Resumer), 0);
-			assert.equal(read(ThreadField.Entry), body);
+			assert.equal(read(StockThreadField.Status), ThreadStatus.Failed);
+			assert.equal(read(StockThreadField.Resumer), 0);
+			assert.equal(read(StockThreadField.Entry), body);
 			assert.equal(read(ThreadField.FrameDepth), 0);
 			assert.equal(read(ThreadField.StackBlock), stack);
 		} else {
 			assert.equal(cpu.activeThread.address, child);
-			assert.equal(read(ThreadField.Entry), 0);
+			assert.equal(read(StockThreadField.Entry), 0);
 			assert.equal(read(ThreadField.FrameDepth), 1);
 			assert.ok(read(ThreadField.StackCapacity) > THREAD_INITIAL_VALUES);
 			const frame = cpu.activeThread.currentFrame!;
@@ -147,7 +148,7 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		assert.equal(cpu.getFrameDepth(), 0);
 		const result = runtime.readCompletionValues();
 		if (refuse) {
-			assert.deepEqual(result, [valueBool(true), valueBool(false), valueString(read(ThreadField.ErrorWord)), valueNil(), valueNil()]);
+			assert.deepEqual(result, [valueBool(true), valueBool(false), valueString(read(StockThreadField.ErrorWord)), valueNil(), valueNil()]);
 			assert.equal(cpu.stringPool.toString(valuePayload(result[2])), 'Out of memory.');
 		} else assert.deepEqual(result, [valueBool(true), valueBool(true), valueInteger(165), valueInteger(17), valueInteger(23)]);
 		commands.push('c');

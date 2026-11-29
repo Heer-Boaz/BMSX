@@ -6,7 +6,6 @@ import { applyRuntimeSaveMachineState, captureRuntimeSaveMachineState } from './
 export type RuntimeCheckpointState = {
 	machineState: RuntimeSaveMachineState;
 	cpuState: CpuRuntimeState;
-	pendingEntryCall: boolean;
 };
 
 export type RuntimeSaveState = RuntimeCheckpointState & { ram: Uint8Array };
@@ -24,8 +23,7 @@ export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveS
 export function captureRuntimeCheckpointState(runtime: Runtime, storage?: RuntimeCheckpointState): RuntimeCheckpointState {
 	return {
 		machineState: captureRuntimeSaveMachineState(runtime, storage?.machineState),
-		cpuState: runtime.machine.cpu.captureRuntimeState(storage?.cpuState.completionValues),
-		pendingEntryCall: runtime.pendingCall === 'entry',
+		cpuState: runtime.machine.cpu.captureRuntimeState(),
 	};
 }
 
@@ -41,7 +39,5 @@ export function applyRuntimeCheckpointState(runtime: Runtime, state: RuntimeChec
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.
 	runtime.machine.gxGpu.dependencyStateChanged();
-	runtime.readCompletionValues();
-	runtime.pendingCall = state.pendingEntryCall ? 'entry' : null;
 	runtime.onStateRestored?.(origin);
 }

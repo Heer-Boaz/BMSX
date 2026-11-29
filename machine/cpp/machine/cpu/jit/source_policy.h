@@ -11,7 +11,6 @@ namespace bmsx {
 // Guest control-flow and opcode admission for instruction-source discovery.
 inline constexpr bool nativeBlockSupports(u8 op) {
 	switch (static_cast<OpCode>(op)) {
-		case OpCode::ARGC:
 		case OpCode::MOV:
 		case OpCode::MFC0:
 		case OpCode::MTC0:
@@ -20,13 +19,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::LOADK:
 		case OpCode::LOADKR:
 		case OpCode::LOADNIL:
-		case OpCode::GETGL:
-		case OpCode::SETGL:
-		case OpCode::GETSYS:
-		case OpCode::SETSYS:
-		case OpCode::GETUP:
-		case OpCode::SETUP:
-		case OpCode::VARARG:
 		case OpCode::KNIL:
 		case OpCode::KFALSE:
 		case OpCode::KTRUE:
@@ -57,8 +49,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::LT:
 		case OpCode::LE:
 		case OpCode::HALT:
-		case OpCode::CALL:
-		case OpCode::RET:
 		case OpCode::LOAD_MEM:
 		case OpCode::LOAD_MEM_D:
 		case OpCode::STORE_MEM:
@@ -76,7 +66,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field, int format) {
 	switch (static_cast<OpCode>(op)) {
 		case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
-		case OpCode::CALL: case OpCode::SVC:
+		case OpCode::SVC:
 			return true;
 		case OpCode::MOV: return format == static_cast<int>(ValueMoveKind::SetBase) || format == static_cast<int>(ValueMoveKind::AddBase);
 		case OpCode::MTC0: return field == COP0_STATUS || field == COP0_RAM_END || field == COP0_CURRENT
@@ -86,7 +76,7 @@ inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field, int f
 }
 
 inline constexpr bool nativeComparisonPairsJump(const DecodedInstruction& skipped) {
-	return skipped.op == static_cast<u8>(OpCode::JMP) && skipped.a == 0
+	return skipped.op == static_cast<u8>(OpCode::JMP)
 		&& skipped.dispatchOp != static_cast<u8>(DecodedDispatchOp::Observe);
 }
 
@@ -99,7 +89,7 @@ inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
 	std::array<bool, 256> boundaries{};
 	for (const auto op : {OpCode::JMP, OpCode::JAL, OpCode::JREG, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::HALT,
-		OpCode::CALL, OpCode::RET, OpCode::SVC,
+		OpCode::SVC,
 		OpCode::STORE_MEM_WORDS, OpCode::STORE_MEM_WORDS_D, OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
@@ -129,7 +119,6 @@ inline bool nativeSourceCanEmit(const DecodedInstruction& instruction) {
 	switch (static_cast<OpCode>(instruction.op)) {
 		case OpCode::MFC0: return instruction.b != COP0_EVENT_CYCLES;
 		case OpCode::MOV: return instruction.c <= static_cast<int>(ValueMoveKind::SetTopImmediate);
-		case OpCode::RET: return instruction.c == static_cast<int>(ReturnSource::Registers) || instruction.c == static_cast<int>(ReturnSource::ExtraArguments);
 		default: return nativeBlockSupports(instruction.op);
 	}
 }

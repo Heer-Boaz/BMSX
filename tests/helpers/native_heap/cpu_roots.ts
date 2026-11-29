@@ -2,7 +2,7 @@ import { type CPU, CpuRunKind } from '../../../machine/ts/machine/cpu/cpu';
 import { isRamStringId } from '../../../machine/ts/machine/cpu/string_pool';
 import { FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, firmwareImageBackingOffset } from '../firmware_heap_layout';
 import { valueFromTag, type Value } from '../../../machine/ts/machine/cpu/value';
-import { LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_INDEX_NAN } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_EXPLICIT_ERROR, BIOS_FAULT_INDEX_NAN } from '../bios_fault_reason';
 import { executionImageBindingOffset, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, type ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
 import { GcHeap, GcDiagnosticField, GcRootBank, GC_WORK_WORD_CYCLES } from './gc_heap';
 import { nativeHeapReference } from './reference';
@@ -31,10 +31,9 @@ export function markRootHead(cpu: CPU, heap: GcHeap): void {
 	heap.markString(heap.diagnosticWord(GcDiagnosticField.Length));
 	heap.markString(heap.diagnosticWord(GcDiagnosticField.Error));
 	const faults = heap.diagnosticWord(GcDiagnosticField.FaultIds);
-	for (let reason = 0; reason <= LUA_FAULT_REASON_INDEX_NAN; ++reason)
-		if (reason !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(cpu.memory.readRamRecordWord(faults + reason * 4));
+	for (let reason = 0; reason <= BIOS_FAULT_INDEX_NAN; ++reason)
+		if (reason !== BIOS_FAULT_EXPLICIT_ERROR) heap.markString(cpu.memory.readRamRecordWord(faults + reason * 4));
 	heap.markValue(valueFromTag(heap.diagnosticWord(GcDiagnosticField.StringIndexTag), heap.diagnosticWord(GcDiagnosticField.StringIndexWord)));
-	if (cpu['stringComparison'].remaining !== 0) { heap.markString(cpu['stringComparison'].left); heap.markString(cpu['stringComparison'].right); }
 
 }
 

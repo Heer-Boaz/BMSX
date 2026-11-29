@@ -60,12 +60,9 @@ struct frame_record
 	function_call_site: u32[2] -- F:19 G:33
 	open_head: addr -- F:19 G:33
 	before_vararg: u32[3] -- F:19 G:33
-	vararg_base: u32 -- F:19 G:33
-	argument_count: u32 -- F:19 G:33
-	return_base: u32 -- F:19 G:33
-	return_count: u32 -- F:19 G:33
+	_reserved: u32[4]
 	top: u32 -- F:19 G:33
-	closure: addr -- F:19 G:33
+	_reserved_after_top: u32
 	stack_base: u32 -- F:19 G:33
 	stack_capacity: u32 -- F:19 G:33
 end
@@ -133,7 +130,6 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		while next_index < depth and work < limit do -- T:428 C:427
 			if open == open_head then -- T:429 C:428
 				local frame<const>: *frame_record = ram_base + ((frames + next_index * frame_bytes) & word_mask) -- T:430 I:133-134 C:429 J:41
-				mark.mark_record(control, arena, frame.closure, closure_kind, trace_head, replace_color_byte) -- T:431 C:430
 				open = frame.open_head -- T:432 C:431
 				work = work + (frame_bytes >> 2) -- T:433 C:432
 			end

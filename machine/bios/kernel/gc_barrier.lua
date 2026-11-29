@@ -36,12 +36,11 @@ local remark_roots<const> = 3 -- T:62 H:144
 local nil_tag<const> = 0 -- V:9 W:21
 local table_tag<const> = 6 -- V:9-11 W:21-22
 local string_tag<const> = 5 -- V:9-11 W:21-22
-local builtin_tag<const> = 8 -- V:9-11 W:21-22
 local thread_tag<const> = 9 -- V:9-11 W:21-22
 local thread_kind<const> = 4 -- I:33 K:18 T:213
 
 local has_edge<const> = function(tag) -- V:20 W:48
-	return tag >= string_tag and tag <= thread_tag and tag ~= builtin_tag -- V:21 W:49
+	return tag >= string_tag and tag <= thread_tag -- V:21 W:49
 end
 
 local mark_color<const> = function(address) -- T:172 H:145

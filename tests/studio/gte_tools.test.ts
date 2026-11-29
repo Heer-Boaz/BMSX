@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -156,7 +157,7 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	const chunk = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('ram_issue')!), nativeHeapReference(cpu).gc);
 	// Firmware load accepts Lua syntax. Its genuine writable RAM closure can also
 	// execute raw memory instructions supplied through the central instruction ABI.
-	const codeAddress = cpu.memory.readMappedU32LE(cpu.captureClosureBinding(chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const codeAddress = cpu.memory.readMappedU32LE(readStockClosureBinding(cpu.memory, chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
 	writeInstruction(code, 1, OpCode.RET, 0, 0, 0);
@@ -165,8 +166,8 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
 	assert.equal(gteHistory.count, 1);
 	const record = gteHistory.at(gteHistory.firstSequence);
-	assert.equal(cpu.captureClosureBinding(chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
-	assert.equal(record.domain, cpu.captureClosureBinding(chunk).executionDomainId);
+	assert.equal(readStockClosureBinding(cpu.memory, chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
+	assert.equal(record.domain, readStockClosureBinding(cpu.memory, chunk).executionDomainId);
 	assert.equal(record.pc, codeAddress);
 	assert.ok(record.pc! >= DYNAMIC_RAM_BASE && record.pc! < CART_ROM_BASE);
 	assert.equal(record.image, null, 'RAM execution does not borrow the installed cartridge image');

@@ -1,3 +1,4 @@
+#include "support/stock_closure.h"
 #include "support/string_pool_reference.h"
 #include "support/gc_heap_reference.h"
 #include "machine/cpu/decoded_instruction.h"
@@ -89,8 +90,8 @@ int main(int argc, char** argv) {
 				const auto count = phase >= 5 ? 2 : 1;
 				for (int evaluator = 0; evaluator < count; ++evaluator) {
 					const auto closure = bmsx::test::asClosure(NativeGlobalBankReference::getGlobalByKey(cpu, *bmsx::test::StringPoolReference(cpu).find(evaluator == 0 ? "fsm_evaluator" : "fsm_other")), bmsx::test::GcHeap(cpu));
-					require(cpu.readClosureBinding(closure).executionDomainId == image->executionDomainId, "inspect the evaluator in its cartridge execution image");
-					const u32 address = cpu.readClosureBinding(closure).functionAddress;
+					require(bmsx::test::readStockClosureBinding(cpu.memory(), closure).executionDomainId == image->executionDomainId, "inspect the evaluator in its cartridge execution image");
+					const u32 address = bmsx::test::readStockClosureBinding(cpu.memory(), closure).functionAddress;
 					const u32 code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 					const u32 bytes = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 					require(address >= CART_ROM_BASE && address + BLUA32_FUNCTION_RECORD_SIZE <= cartEnd
@@ -129,7 +130,7 @@ int main(int argc, char** argv) {
 				if (phase >= 4) {
 					const auto& bindings = TableRecord(cpu.memory(), valuePayload(NativeGlobalBankReference::getGlobalByKey(cpu, *bmsx::test::StringPoolReference(cpu).find("fsm_bindings"))));
 					for (int index = 1; index <= 3; ++index)
-						require(cpu.readClosureBinding(bmsx::test::asClosure(bindings.getInteger(index), bmsx::test::GcHeap(cpu))).functionAddress == primaryFunction,
+						require(bmsx::test::readStockClosureBinding(cpu.memory(), bmsx::test::asClosure(bindings.getInteger(index), bmsx::test::GcHeap(cpu))).functionAddress == primaryFunction,
 							"binding did not retain its ROM evaluator");
 				}
 			}

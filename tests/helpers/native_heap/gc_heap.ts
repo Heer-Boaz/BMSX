@@ -1,3 +1,4 @@
+import { THREAD_RECORD_KIND, StockThreadField, readStockThreadError } from '../../../toolchain/ts/firmware/stock_thread';
 import { assistAllocation, chargeCollectionWork, markRootHead, rootBankSlots, markLiteralRootBatch, markRootBank, markRootThreads } from './cpu_roots';
 import { nativeHeapReference } from './reference';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -6,11 +7,11 @@ import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import type { HeapAllocator } from './heap_allocator';
 import { HEAP_GC_CONTROL_OFFSET } from '../firmware_heap_layout';
 import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import * as Closure from '../../../machine/ts/machine/cpu/closure';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
-import * as Upvalue from '../../../machine/ts/machine/cpu/upvalue';
+import * as Closure from '../../../toolchain/ts/firmware/stock_closure';
+import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';
 import { TableRecords, type TableStringProbe } from './table';
-import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
+import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { ValueTag, valueTag, valueTagIsStorageReference, valuePayload, valueNil, valueFromTag, type Value } from '../../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../../machine/ts/machine/cpu/value_slots';
@@ -393,10 +394,10 @@ export class GcHeap {
 		let work = 0;
 		if (!resumed) {
 			if (!atomic) this.appendVisit(GC_THREAD_VISITS, address);
-			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
-			const entry = memory.readRamRecordWord(address + ThreadField.Entry);
+			this.markThread(memory.readRamRecordWord(address + StockThreadField.Resumer));
+			const entry = memory.readRamRecordWord(address + StockThreadField.Entry);
 			if ((entry & 1) === 0) this.markClosure(entry); // Only RAM Closure entries are heap references.
-			this.markValue(valueFromTag(memory.readRamRecordByte(address + ThreadField.ErrorKind), memory.readRamRecordWord(address + ThreadField.ErrorWord)));
+			this.markValue(readStockThreadError(memory, address));
 			work = (THREAD_HEAP_BYTES >>> 2) + strings.takeMarkWork();
 		}
 		this.threads.readLayout(address, layout);
@@ -409,7 +410,7 @@ export class GcHeap {
 				if (open === THREAD_TRACE_OPEN_HEAD) {
 					const frame = this.threads.frameAddress(layout, next);
 					this.markClosure(memory.readRamRecordWord(frame + FrameField.Closure));
-					open = memory.readRamRecordWord(frame + FrameField.OpenHead);
+					open = memory.readRamRecordWord(frame + Upvalue.STOCK_FRAME_OPEN_HEAD);
 					work += FRAME_CONTROL_BYTES >>> 2;
 				}
 				while (open !== 0 && work < limit) {

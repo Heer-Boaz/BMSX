@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { setReferenceGlobal } from '../../helpers/global_bank_reference';
 import assert from 'node:assert/strict';
@@ -79,7 +80,7 @@ test('replacement ROM execution reads the same firmware-installed operands witho
 	const stringId = nativeHeapReference(cpu).stringPool.find(label)!;
 	assert.equal(cpu.stringPool.toString(stringId), label);
 	const probeClosure = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('publication_probe')!), nativeHeapReference(cpu).gc);
-	assert.equal(cpu.captureClosureBinding(probeClosure).functionAddress, probe);
+	assert.equal(readStockClosureBinding(cpu.memory, probeClosure).functionAddress, probe);
 	// Exercise the real published Global slot, not a constant-folded initializer.
 	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('publication_amount')!, valueInteger(59));
 	const seed = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));

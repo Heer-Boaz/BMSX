@@ -1,9 +1,8 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
-import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
+import { luaFloatResultBits, luaFloatToInteger, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import { ValueSlots } from './value_slots';
 import type { CallFrame } from './call_state';
 import { Memory } from '../memory/memory';
-import type { StringPool } from './string_pool';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
@@ -35,14 +34,13 @@ aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamR
 export class CompiledRegion {
 	public readonly entries: CompiledBlock[] = [];
 	public constructor(public readonly execute: RegionBody, public readonly exits: readonly CompiledBlockExitSite[],
-		public readonly sourceUnits: number, public readonly requiredSlots: number, public readonly requiredCaptures: number) {}
+		public readonly sourceUnits: number, public readonly requiredSlots: number) {}
 }
 
 export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
-	image: Blua32ExecutionImage, memory: Memory, strings: StringPool, globalSlots: ValueSlots,
-	systemGlobalSlots: ValueSlots, cop0Words: Uint32Array): CompiledRegion {
+	image: Blua32ExecutionImage, memory: Memory, cop0Words: Uint32Array): CompiledRegion {
 	const exits: CompiledBlockExitSite[] = [];
-	const { requiredSlots, requiredCaptures, blocks: registers } = planRegionRegisters(plans), residents = registers.map(plan => plan.entry);
+	const { requiredSlots, blocks: registers } = planRegionRegisters(plans), residents = registers.map(plan => plan.entry);
 	const blocks: ReturnType<typeof emitJavaScriptBlock>[] = [];
 	const writeBacks = new CompiledExitWriteBacks();
 	for (let index = 0; index < plans.length; ++index) {
@@ -57,11 +55,9 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 		}
 	}
 	const admissionCycles = blocks.map(block => block.admissionCycles);
-	const admissionVarargs = blocks.map(block => block.admissionVarargs);
 	for (let index = blocks.length - 1; index >= 0; --index) {
 		if (plans[index].fallthrough) {
 			admissionCycles[index] = blocks[index].terminal.cycles + blocks[index].formatCycles + admissionCycles[index + 1];
-			admissionVarargs[index] = blocks[index].openVarargs + admissionVarargs[index + 1];
 		}
 	}
 	const entries = new Map(plans.map((plan, index) => [plan.pc, index]));
@@ -103,8 +99,7 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 			if (target !== undefined) {
 				const top = exit.resetsRegisterTop ? (exit.registerTop === 0 ? 'T=F.top;' : `T=Math.max(F.top,${exit.registerTop});`)
 					: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
-				const required = admissionVarargs[target] === 0 ? `${admissionCycles[target]}`
-					: `${admissionCycles[target]}+${admissionVarargs[target]}*F.varargCount`;
+				const required = admissionCycles[target];
 				return `if(B-${exit.cycles}>${required}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
 			}
 		}
@@ -117,8 +112,7 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 			const top = exit.resetsRegisterTop ? (exit.registerTop === 0 ? 'T=F.top;' : `T=Math.max(F.top,${exit.registerTop});`)
 				: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
 			// Settle memory-format charges before the next fixed prefix.
-			const required = admissionVarargs[index + 1] === 0 ? `${admissionCycles[index + 1]}`
-				: `${admissionCycles[index + 1]}+${admissionVarargs[index + 1]}*F.varargCount`;
+			const required = admissionCycles[index + 1];
 			const frontier = block.formatCycles !== 0
 				? `if(B-${exit.cycles}<=${required}){${block.registers.leaveResidents(block.terminalIndex)}}` : '';
 			source.push(`case ${index}:{${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
@@ -134,19 +128,19 @@ hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.m
 	// indentation carries no meaning.
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
-	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'kt', 'gl', 'sy',
-		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', functionSource)(
+	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'kt',
+		'bf', 'fb', 'fr', 'fi', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
-		cartridges.romStorage(0), cartridges.romStorage(1), strings, image.constTags, globalSlots, systemGlobalSlots,
-		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
+		cartridges.romStorage(0), cartridges.romStorage(1), image.constTags,
+		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
 		luaShiftLeft, luaShiftRight, luaPow, cop0Words, memory, exits) as RegionBody;
-	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots, requiredCaptures);
+	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots);
 	for (let entry = 0; entry < blocks.length; ++entry) {
 		const block = blocks[entry];
 		region.entries.push({ region, entry, page: plans[entry].page, firstWord: block.firstWord,
 			terminal: block.terminal, exits: block.exits, admissionCycles: admissionCycles[entry],
-			admissionVarargs: admissionVarargs[entry], sourceWords: block.sourceWords, incoming: null });
+			sourceWords: block.sourceWords, incoming: null });
 	}
 	return region;
 }

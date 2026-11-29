@@ -148,6 +148,68 @@ function bytecode.patch_branch(instruction_words, instruction_index, sbx)
 	)
 end
 
+-- Return a borrowed tuple. The caller consumes it before reusing the outgoing
+-- window; no stack copy, host result latch or activation pop is involved.
+function bytecode.emit_return_link(code, exits)
+	if exits then
+		exits[#exits + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	else
+		bytecode.emit_abc(code, isa.op_jreg, isa.call_link, 0, 0)
+	end
+end
+
+function bytecode.emit_return(code, first, count, exits)
+	if count == 0 then
+		bytecode.emit_integer(code, isa.call_count, 0)
+		bytecode.emit_integer(code, isa.call_first, 0)
+	else
+		if count == nil then bytecode.emit_abc(code, isa.op_mov, isa.call_count, 0, isa.move_read_top) end
+		bytecode.emit_integer(code, isa.call_first, first)
+		if count == nil then
+			bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_first)
+		else bytecode.emit_integer(code, isa.call_count, count) end
+		bytecode.emit_abc(code, isa.op_mov, isa.call_closure, 0, isa.move_read_base)
+		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_closure)
+	end
+	bytecode.emit_return_link(code, exits)
+end
+
+-- Forward the suffix of the original arguments directly, even if the body has
+-- overwritten its formal parameters. A negative skip is an unsigned overshoot.
+function bytecode.emit_argument_return(code, parameters, skip, exits)
+	if skip == nil then
+		if parameters == 0 then
+			bytecode.emit_return_link(code, exits)
+			return
+		end
+		bytecode.emit_integer(code, isa.call_closure, parameters)
+		bytecode.emit_abc(code, isa.op_le, 1, isa.call_count, isa.call_closure)
+		local empty<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_closure)
+		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_closure)
+		bytecode.emit_return_link(code, exits)
+		bytecode.patch_branch(code, empty, #code - empty)
+		bytecode.emit_return(code, 0, 0, exits)
+		return
+	end
+	if parameters ~= 0 then
+		bytecode.emit_integer(code, isa.call_closure, parameters)
+		bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_closure)
+		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_closure)
+	end
+	bytecode.emit_integer(code, isa.call_closure, 0)
+	bytecode.emit_abc(code, isa.op_lt, 1, skip, isa.call_closure)
+	local negative<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	bytecode.emit_abc(code, isa.op_le, 1, isa.call_count, skip)
+	local empty<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, skip)
+	bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, skip)
+	bytecode.emit_return_link(code, exits)
+	bytecode.patch_branch(code, negative, #code - negative)
+	bytecode.patch_branch(code, empty, #code - empty)
+	bytecode.emit_return(code, 0, 0, exits)
+end
+
 function bytecode.write_instruction_words(instruction_words, address)
 	local target: *u32 = address
 	for index = 1, #instruction_words do

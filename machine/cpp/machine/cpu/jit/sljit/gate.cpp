@@ -129,44 +129,13 @@ NativeBlockGate::NativeBlockGate() {
 	auto* returned = sljit_emit_label(compiler);
 	sljit_emit_return(compiler, SLJIT_MOV_P, SLJIT_R0, 0);
 	auto* dispatched = sljit_emit_label(compiler);
-	sljit_emit_op1(compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, exit));
-	auto* call = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Call));
-	auto* ret = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Return));
-	auto* cold = sljit_emit_label(compiler);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_R0, 0);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, NativeBlockAbi::state, 0);
 	sljit_emit_icall(compiler, SLJIT_CALL, SLJIT_ARGS2(P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&CPU::dispatchNativeExit));
 	sljit_set_label(sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0), returned);
-	auto* resume = sljit_emit_label(compiler);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, frame));
 	sljit_emit_op2(compiler, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, offsetof(CallFrame, registers));
 	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), bindWindow);
-	// Restore the original CALL/RET descriptor before semantic dispatch.
-	// Declined transitions still own the original, unplaced grant.
-	auto* declined = sljit_emit_label(compiler);
-	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, NativeBlockAbi::transitionExit, 0);
-	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), cold);
-	// Both helpers run outside the region that just published its cache.
-	// Success selects either a live continuation (which binds the receiving
-	// frame) or the gate's return label. A null result still owns the
-	// original semantic exit.
-	const auto emitTransfer = [&](auto helper) {
-		auto* label = sljit_emit_label(compiler);
-		sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::transitionExit, 0, SLJIT_R0, 0);
-		sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_R0, 0);
-		sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, NativeBlockAbi::state, 0);
-		sljit_emit_icall(compiler, SLJIT_CALL, SLJIT_ARGS2(P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(helper));
-		sljit_set_label(sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0), declined);
-		sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), resume);
-		return label;
-	};
-	auto* callEntry = emitTransfer(&CPU::tryCallNativeFrame);
-
-	auto* retEntry = emitTransfer(&CPU::tryReturnNativeFrame);
-	auto* nativeReturn = emitNativeReturn(compiler, bindWindow, retEntry);
-	sljit_set_label(ret, nativeReturn);
-	auto* fixedResidentCall = emitFixedResidentCall(compiler, bindWindow, callEntry);
-	sljit_set_label(call, fixedResidentCall);
 	// Ordinary exits carry the exact outstanding charge and top floor in
 	// their descriptor. Linked edges and scalar boundaries already applied them.
 	auto* publish = sljit_emit_label(compiler);
@@ -205,15 +174,11 @@ NativeBlockGate::NativeBlockGate() {
 #endif
 	const std::array boundaries{
 		start, sljit_get_label_abs_addr(returned), sljit_get_label_abs_addr(dispatched),
-		sljit_get_label_abs_addr(cold), sljit_get_label_abs_addr(declined), sljit_get_label_abs_addr(callEntry),
-		sljit_get_label_abs_addr(retEntry), sljit_get_label_abs_addr(nativeReturn), sljit_get_label_abs_addr(fixedResidentCall),
 		sljit_get_label_abs_addr(publish), sljit_get_label_abs_addr(leave), sljit_get_label_abs_addr(registerJumpEntry),
 		start + sljit_get_generated_code_size(compiler)
 	};
 	constexpr std::array names{
 		"bmsx_native_gate_entry", "bmsx_native_gate_return_to_cpp", "bmsx_native_gate_dispatch",
-		"bmsx_native_gate_cold_dispatch", "bmsx_native_gate_declined", "bmsx_native_gate_call",
-		"bmsx_native_gate_ret", "bmsx_native_gate_native_return", "bmsx_native_gate_fixed_resident_call",
 		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_gate_register_jump",
 	};
 	static_assert(boundaries.size() == names.size() + 1);

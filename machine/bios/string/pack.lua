@@ -8,7 +8,7 @@ local unpack<const> = table.unpack
 local decode_float<const> = require('string/float/decode')
 local encode_float<const> = require('string/float/encode')
 
-local tointeger<const> = __bmsx_tointeger
+local tointeger<const> = require('number/tointeger')
 local max_size<const> = 0x7fffffff
 local default_int_size<const> = 4
 local default_long_size<const> = 4

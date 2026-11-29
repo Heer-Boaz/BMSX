@@ -6,7 +6,6 @@
 #include "common/compiler.h"
 #include "common/float32.h"
 #include "machine/cpu/string_pool.h"
-#include "spec/blua32/builtin.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/numeric.h"
 
@@ -17,7 +16,7 @@ struct Thread;
 // ValueStorage's separate 32-bit payload and byte-tag planes, never Value[].
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
-	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
+	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
 	DeadKey, // Table retirement metadata; never a language-level value.
 	CodeFunction = 12, // Immutable ROM Function with no environment.
 	UnboundStringLiteral = 0xff, // Only in a decoded operand bank, never a guest Value.
@@ -42,11 +41,8 @@ inline constexpr Value valueString(StringId id) { return valueFromTag(ValueTag::
 inline constexpr Value valueTable(uint32_t address) { return valueFromTag(ValueTag::Table, address); }
 inline constexpr Value valueClosure(uint32_t reference) { return valueFromTag(ValueTag::Closure, reference); }
 inline constexpr Value valueThread(uint32_t reference) { return valueFromTag(ValueTag::Thread, reference); }
-inline constexpr Value valueBuiltinFunction(BuiltinFunctionId id) {
-	return valueFromTag(ValueTag::BuiltinFunction, static_cast<uint32_t>(id));
-}
 inline constexpr bool valueTagIsStorageReference(ValueTag tag) {
-	return tag >= ValueTag::String && tag <= ValueTag::Thread && tag != ValueTag::BuiltinFunction;
+	return tag >= ValueTag::String && tag <= ValueTag::Thread;
 }
 inline constexpr bool valueIsInteger(Value value) { return valueTag(value) == ValueTag::Integer; }
 inline constexpr bool valueIsFloat(Value value) { return valueTag(value) == ValueTag::Float; }
@@ -60,13 +56,11 @@ inline constexpr bool valueIsString(Value value) { return valueTag(value) == Val
 inline constexpr bool valueIsTable(Value value) { return valueTag(value) == ValueTag::Table; }
 inline constexpr bool valueIsClosure(Value value) { return valueTag(value) == ValueTag::Closure; }
 inline constexpr bool valueIsThread(Value value) { return valueTag(value) == ValueTag::Thread; }
-inline constexpr bool valueIsBuiltinFunction(Value value) { return valueTag(value) == ValueTag::BuiltinFunction; }
 inline constexpr bool valueIsBool(Value value) { return valueTag(value) == ValueTag::False || valueTag(value) == ValueTag::True; }
 inline constexpr bool valueToBool(Value value) { return valueTag(value) == ValueTag::True; }
 inline constexpr int32_t asInteger(Value value) { return static_cast<int32_t>(valuePayload(value)); }
 inline float asFloat(Value value) { return f32BitsToNumber(valuePayload(value)); }
 inline constexpr StringId asStringId(Value value) { return valuePayload(value); }
-inline constexpr BuiltinFunctionId asBuiltinFunctionId(Value value) { return static_cast<BuiltinFunctionId>(valuePayload(value)); }
 // Number admission belongs to the instruction; mixed arithmetic converts its
 // Integer operand before computing, not after a wider intermediate result.
 inline float numberAsFloat(Value value) { return valueIsInteger(value) ? static_cast<float>(asInteger(value)) : asFloat(value); }

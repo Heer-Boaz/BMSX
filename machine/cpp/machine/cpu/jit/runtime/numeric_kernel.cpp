@@ -40,7 +40,7 @@ template <OpCode op> NativeNumericCompletion numericKernel(const Value* args, Va
 				*out = valueInteger(luaShiftRight(left, right));
 		}
 		return NativeNumericCompletion::Completed;
-	} catch (const LuaExecutionError&) {
+	} catch (const OperandTrap&) {
 		return NativeNumericCompletion::InvalidOperand;
 	}
 }
@@ -53,7 +53,6 @@ NativeNumericCompletion sample(const Value* args, Value* out, DecodedInstruction
 }
 } // namespace
 
-u32 nativeWordOperandKernel(const Value* value, u32* out) noexcept { return valueToWord(*value, *out); }
 
 NativeNumericKernel nativeNumericKernel(OpCode op) {
 	switch (op) {

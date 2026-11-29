@@ -93,9 +93,7 @@ void NativeTypePropagation::require(Type type) {
 struct NativeTypePropagation::Transfer {
 	NativeTypePropagation& facts;
 	NativeRowValues values;
-	const NativeSlotValues& slots;
 	bool observesArithmetic;
-	bool inlineBuiltin;
 	std::optional<Value> rightConstant;
 	bool invalidOperand = false;
 
@@ -178,20 +176,12 @@ struct NativeTypePropagation::Transfer {
 		facts.require(right);
 	}
 
-	void operator()(const NativeArgumentCount&) const { result(ValueTag::Integer); }
 	void operator()(const NativeLiteral& op) const { result(valueTag(op.value)); }
 	void operator()(const NativeWindowMove& op) const {
 		if (op.kind == ValueMoveKind::ReadTop || op.kind == ValueMoveKind::ReadBase) result(ValueTag::Integer);
 	}
 	void operator()(const NativeJump& op) const {
 		if (op.link >= 0) result(ValueTag::Integer);
-	}
-
-	NativeTagCheck check(size_t operand, ValueTag expected) const {
-		const auto type = input(operand);
-		if (!type) return NativeTagCheck::Dynamic;
-		facts.require(type);
-		return type->tag == expected ? NativeTagCheck::Proved : NativeTagCheck::Rejected;
 	}
 
 	NativeWordSource wordSource(size_t operand) const {
@@ -203,18 +193,12 @@ struct NativeTypePropagation::Transfer {
 		return NativeWordSource::Invalid;
 	}
 
-	void operator()(NativePoolRead& op) const {
-		op.indexPlan = wordSource(0);
-	}
-
 	void operator()(NativeControlAccess& op) const {
 		switch (op.mode) {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero:
 			result(ValueTag::Integer);
 			break;
 		case NativeControlMode::WriteWord: case NativeControlMode::ConsumeWord:
-			op.operand = wordSource(0);
-			break;
 		case NativeControlMode::ReadFault: case NativeControlMode::WriteSemantic:
 			break;
 		}
@@ -229,14 +213,7 @@ struct NativeTypePropagation::Transfer {
 			if (type && type->assumption == 0) op.sourceTag = type->tag;
 			if (op.conversion == ValueMoveKind::Tag) result(ValueTag::Integer);
 		} else {
-			const auto expected = op.conversion == ValueMoveKind::FloatBits ? ValueTag::Float : ValueTag::Integer;
-			op.conversionCheck = check(0, expected);
-			if (op.conversionCheck == NativeTagCheck::Rejected) {
-				invalidOperand = true;
-				return;
-			}
-			if (op.conversionCheck == NativeTagCheck::Dynamic) facts.define(values.inputs[0], expected);
-			result(expected == ValueTag::Float ? ValueTag::Integer : ValueTag::Float);
+			result(ValueTag::Float);
 		}
 	}
 
@@ -255,44 +232,17 @@ struct NativeTypePropagation::Transfer {
 
 	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
 
-	void operator()(NativeGlobalAccess& op) const {
-		if (op.access != NativeAccess::Write) return;
-		// An incoming tag proof would buy two cheap tests at the cost of
-		// a new entry admission guard. Only local definitions remove the tests.
-		if (const auto type = input(0); type && type->assumption == 0)
-			op.referenceStore = valueTagIsStorageReference(type->tag) ? NativeReferenceStore::Reference : NativeReferenceStore::None;
-	}
-
-	void operator()(NativeUpvalueAccess& op) const {
-		if (const auto type = input(0)) {
-			facts.require(type);
-			op.referenceStore = valueTagIsStorageReference(type->tag) ? NativeReferenceStore::Reference : NativeReferenceStore::None;
-		}
-	}
-
-
 	void operator()(NativeMemoryAccess& op) const {
-		op.addressCheck = check(0, ValueTag::Integer);
-		if (op.addressCheck == NativeTagCheck::Dynamic)
-			facts.define(values.inputs[0], ValueTag::Integer);
 		if (op.format == MemoryAccessKind::Value) return; // The transfer can load or store any tag.
 		if (op.mode == NativeMemoryMode::Load) {
 			result(op.format == MemoryAccessKind::F32LE || op.format == MemoryAccessKind::F64LE
 				? ValueTag::Float : ValueTag::Integer);
-		} else if (op.mode == NativeMemoryMode::Store && op.addressCheck != NativeTagCheck::Rejected) {
+		} else if (op.mode == NativeMemoryMode::Store
+			&& (op.format == MemoryAccessKind::F32LE || op.format == MemoryAccessKind::F64LE)) {
 			op.store = wordSource(1);
-		} else if (op.mode == NativeMemoryMode::StoreWords) {
-			for (int slot = op.slot; slot < op.slot + op.wordCount; ++slot) {
-				const auto type = facts.type(slots.current(slot));
-				if (!type || type->assumption != 0 || type->tag != ValueTag::Integer) return;
-			}
-			op.store = NativeWordSource::Integer;
 		}
 	}
 
-	void operator()(NativeCallSite& op) const {
-		if (inlineBuiltin) op.calleeCheck = check(0, ValueTag::BuiltinFunction);
-	}
 
 	void operator()(const NativeClearSlots&) const {
 		if (values.result != NativeValueId::None) result(ValueTag::Nil);
@@ -321,7 +271,7 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 				}
 			}
 		}
-		Transfer transfer{*this, rowValues, values, observesArithmetic, block.inlineBuiltin, rightConstant};
+		Transfer transfer{*this, rowValues, observesArithmetic, rightConstant};
 		std::visit(transfer, instruction.operation);
 		if (!transfer.invalidOperand) continue;
 		// A proven guest fault pays for the attempted instruction, but no
@@ -332,7 +282,6 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 		block.terminal = {.exit = NativeInvalidOperand::terminalExit,
 			.nextPc = instruction.pc + u32{instruction.width} * INSTRUCTION_BYTES};
 		block.nativeSuccessor = false;
-		block.inlineBuiltin = false;
 		block.hasFusedJump = false;
 		block.skippedWidth = block.fusedJumpCycles = 0;
 		block.successors = {noSuccessor, noSuccessor};

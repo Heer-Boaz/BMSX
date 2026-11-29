@@ -236,9 +236,9 @@ int main(int argc, char** argv) {
 					break;
 				}
 				case '?': {
-					u32 valueEnd, frameEnd, deadline;
-					trace >> valueEnd >> frameEnd >> deadline;
-					cpu.requestRegisterWindow(valueEnd, frameEnd, deadline);
+					u32 valueEnd, frameEnd;
+					trace >> valueEnd >> frameEnd;
+					cpu.requestRegisterWindow(valueEnd, frameEnd);
 					break;
 				}
 #if defined(BMSX_CONFORMANCE_HEAP_ORACLE)
@@ -250,9 +250,9 @@ int main(int argc, char** argv) {
 					const auto cycle = scheduler.nowCycles();
 					bool admitted = true;
 					try {
-						if (source == 'N') cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, target, BuiltinArgsView{cpu.readCompletionValues()});
+						if (source == 'N') cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, target, ArgumentSpan{cpu.readCompletionValues()});
 						else if (source == 'n') cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, target);
-						else if (source == 'b') cpu.beginCompletionCall(target, BuiltinArgsView{cpu.readCompletionValues()});
+						else if (source == 'b') cpu.beginCompletionCall(target, ArgumentSpan{cpu.readCompletionValues()});
 						else if (source == 'c') cpu.beginCompletionCall(target);
 						else if (source == 'i') {
 							ExecutionDomainId domain;
@@ -264,7 +264,7 @@ int main(int argc, char** argv) {
 								trace >> word;
 								arg = valueInteger(word);
 							}
-							cpu.beginCompletionCallInExecutionDomain(domain, target, BuiltinArgsView{args});
+							cpu.beginCompletionCallInExecutionDomain(domain, target, ArgumentSpan{args});
 						} else throw std::runtime_error("Expected a Function or Closure completion call.");
 					} catch (const std::runtime_error& error) {
 						if (std::string_view(error.what()) != "External call exceeds the admitted register window.") throw;
@@ -305,49 +305,6 @@ int main(int argc, char** argv) {
 					break;
 				}
 #endif
-				case 'K': {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
-					char opcode;
-					trace >> opcode;
-					if (opcode != 'V') throw std::runtime_error("Expected generated VARARG");
-					auto& frame = *cpu.activeThread()->currentFrame;
-					const u32 closure = frame.readControl(FrameField::Closure);
-					const std::array warm{frame.thread->stack.get(frame.readWindow(FrameField::VarargBase))};
-					for (int visit = 0; visit < 128; ++visit) {
-						if (visit != 0) cpu.beginCompletionCall(closure, {warm.data(), warm.size()});
-						const auto outcome = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
-						if (outcome != RunResult::Halted)
-							throw std::runtime_error("A fitting VARARG suspend would invalidate the native gate warm-up");
-					}
-					std::array<Value, 33> args;
-					for (int i = 0; i < static_cast<int>(args.size()); ++i) args[i] = valueInteger(74 + i);
-					cpu.beginCompletionCall(closure, {args.data(), args.size()});
-					cpu.prepareSystemNativeCode();
-					const u32 owner = cpu.activeThread()->address;
-					const auto& allocation = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Vararg)];
-					const auto before = allocation;
-					auto result = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
-					// Startup and the entry wrapper can each reserve ROM closures
-					// before this guest instruction, on separate firmware grants.
-					for (int grant = 0; grant < 512 && allocation.entries == before.entries && result == RunResult::Yielded; ++grant)
-						result = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
-					if (allocation.entries != before.entries + 1 || allocation.returns != before.returns + 1
-						|| allocation.resumes != before.resumes || allocation.exceptions != before.exceptions)
-						throw std::runtime_error("The generated allocation exit did not hand off exactly once: "
-							+ std::to_string(allocation.entries - before.entries) + " entries, "
-							+ std::to_string(allocation.returns - before.returns) + " returns at PC "
-							+ std::to_string(cpu.readCurrentInstructionPc()) + ", run result " + std::to_string(static_cast<int>(result)));
-					if (result != RunResult::Halted || cpu.fixedInterruptActive()
-						|| cpu.readCauseWord() != CPU_CAUSE_CODE_REGISTER_WINDOW || cpu.activeThread()->address != owner
-						|| memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) != 0u)
-						throw std::runtime_error("Generated instruction did not retire through its ordinary window exception: cause "
-							+ std::to_string(cpu.readCauseWord()) + ", run " + std::to_string(static_cast<int>(result)));
-					std::cout << allocation.entries - before.entries << ' ' << cpu.readCauseWord() << ' ' << cpu.readEpcWord() << '\n';
-#else
-					throw std::runtime_error("Generated allocation proof requires BMSX_NATIVE_GATE_PROFILE and native blocks");
-#endif
-					break;
-				}
 #if defined(BMSX_CONFORMANCE_HEAP_ORACLE)
 				case 'a':
 				case 'd': {

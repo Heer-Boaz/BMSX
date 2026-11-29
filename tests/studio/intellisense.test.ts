@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { writeBinding } from '../helpers/native_heap/closure_record';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -679,15 +680,15 @@ halt_until_irq`;
 		assert.strictEqual(correspondence.update(callback), cached);
 		assert.deepEqual(runtimeLuaFunctionSource(bridge.sources, guest, callback), location);
 		// Hot Resume changes physical call targets without replacing the allocation identity.
-		const closure = asClosure(callback, nativeHeapReference(cpu).gc), oldAddress = cpu.captureClosureBinding(closure).functionAddress;
-		writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: guest.cpu.captureClosureBinding(asClosure(guest.global('other_callback'), nativeHeapReference(guest.cpu).gc)).functionAddress });
+		const closure = asClosure(callback, nativeHeapReference(cpu).gc), oldAddress = readStockClosureBinding(cpu.memory, closure).functionAddress;
+		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: readStockClosureBinding(guest.cpu.memory, asClosure(guest.global('other_callback'), nativeHeapReference(guest.cpu).gc)).functionAddress });
 		assert.notStrictEqual(correspondence.update(callback), cached);
 		assert.deepEqual(correspondence.update(callback), runtimeLuaFunctionSource(bridge.sources, guest, callback));
 		// A mapped cartridge address does not imply a cartridge is installed on that bus.
-		writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: CART_ROM_BASE });
+		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: CART_ROM_BASE });
 		assert.equal(correspondence.update(callback), undefined);
 		assert.equal(runtimeLuaFunctionSource(bridge.sources, guest, callback), undefined);
-		writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: oldAddress });
+		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: oldAddress });
 		const restored = correspondence.update(callback);
 		bridge.sources.currentBlua32Media = { ...bridge.sources.currentBlua32Media };
 		assert.notStrictEqual(correspondence.update(callback), restored);

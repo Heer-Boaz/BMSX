@@ -42,10 +42,6 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 			|| !nativeSourceCanEmit(instruction)) continue;
 		const u32 finalWordPc = pc + (static_cast<u32>(instruction.width) - 1u) * INSTRUCTION_BYTES;
 		if (finalWordPc > source.lastPc) continue;
-		if (instruction.op >= static_cast<u8>(OpCode::GETSYS) && instruction.op <= static_cast<u8>(OpCode::SETGL)) {
-			const auto& bank = instruction.op <= static_cast<u8>(OpCode::SETSYS) ? m_systemGlobalBank : m_globalBank;
-			if (instruction.bx() >= bank.capacity()) continue; // The general mirror port is scalar.
-		}
 		available.set(cursor);
 		const auto op = static_cast<OpCode>(instruction.op);
 		const u32 successor = cursor + instruction.width;

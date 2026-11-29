@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { reserveThreadFrameReference } from '../helpers/thread_allocation_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,6 +14,7 @@ import {
 	BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG,
 } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MAX_BX_BITS, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { createTestSystemCpu, linkRawTestSystemBlua32, seedTestRomClosure } from '../helpers/blua32';
@@ -80,7 +82,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.setClosure(0, closure);
 		frame.top = Math.max(1, frame.top);
 		memory.installSystemRom(replacement);
-		assert.equal(cpu.captureClosureBinding(closure).codeAddress, textAddress);
+		assert.equal(readStockClosureBinding(cpu.memory, closure).codeAddress, textAddress);
 		assert.throws(() => cpu.beginCompletionCall(closure), /ROM must be published/);
 		const boots = [executionAddressSpace.resolveSystemDomain()];
 		cpu.replaceExecutionImages(boots);
@@ -136,25 +138,15 @@ test('published functions reject cross-boundary flow and incomplete width before
 	const pc = textAddress / INSTRUCTION_BYTES;
 	const record = image.symbols.functionAddresses[0], sibling = image.symbols.functionAddresses[1];
 	const cases: [string, (rom: Uint8Array) => void, RegExp][] = [
-		['capture-closing branch to sibling entry', rom => {
-			writeInstruction(rom, pc + prefix + 2, OpCode.JMP, 1, 0, 1);
-		}, /branch target is not an instruction/],
-		['WIDE capture-closing branch to sibling entry', rom => {
-			writeInstruction(rom, pc + prefix, OpCode.WIDE, 1, 0, 0);
-			writeInstruction(rom, pc + prefix + 1, OpCode.JMP, 0, 0, 2);
-		}, /branch target is not an instruction/],
-		['conditional branch to sibling entry', rom => {
-			writeInstruction(rom, pc + prefix + 2, OpCode.JMPIF, 0, 0, 1);
-		}, /branch target is not an instruction/],
 		['branch to WIDE suffix', rom => {
 			writeInstruction(rom, pc + prefix - 1, OpCode.JMP, 0, 0, 1);
 		}, /branch target is not an instruction/],
 		['skip past the function', rom => {
 			writeLE32(rom, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, (prefix + 2) * INSTRUCTION_BYTES);
-		}, /comparison skips past the end/],
+		}, /comparison skip does not reach/],
 		['visible fallthrough after HALT', rom => {
 			writeInstruction(rom, pc + prefix + 2, OpCode.HALT, 0, 0, 0);
-		}, /falls through the end/],
+		}, /fallthrough does not reach/],
 		['WIDE without a body', rom => {
 			writeLE32(rom, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, (prefix + 1) * INSTRUCTION_BYTES);
 		}, /incomplete WIDE instruction/],
@@ -221,22 +213,61 @@ test('the same executable extent may be named by multiple record addresses', () 
 	assert.equal(dir.versions.length, 2 * RomFunctionLane.Count);
 });
 
-test('a plain jump may cross a verified extent only at another declared entry', () => {
-	const { image, prefix, textAddress } = validImage();
-	const romBytes = image.romBytes.slice(), jumpWord = textAddress / INSTRUCTION_BYTES + prefix + 2;
-	writeInstruction(romBytes, jumpWord, OpCode.JMP, 0, 0, 1);
-	const fixed = createTestSystemCpu({ romBytes });
-	assert.equal(fixed.cpu.runUntilDepth(0, 4000), RunResult.Halted);
-	const fixedResult: Value[] = [];
-	fixed.cpu.readCompletionValues(fixedResult);
-	assert.deepEqual(fixedResult, [valueInteger(1)]);
-	writeInstruction(romBytes, jumpWord, OpCode.JMP, 0, 0, 2);
-	assert.throws(() => createTestSystemCpu({ romBytes }), /branch target is not an instruction/);
-	writeLE32(romBytes, image.image.address + BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG);
-	const { cpu } = createTestSystemCpu({ romBytes });
-	assert.equal(cpu.rootThread.currentFrame!.executionImage.romFunctions.mappedCode, true);
-	assert.equal(cpu.runUntilDepth(0, 4000), RunResult.Halted);
-	const result: Value[] = [];
-	cpu.readCompletionValues(result);
-	assert.deepEqual(result, [valueInteger(0)]);
+test('a relative branch can reach an instruction inside another ROM function', () => {
+	for (const op of [OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.JAL]) {
+		const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+		writeInstruction(text, 0, op === OpCode.JMPIFNOT ? OpCode.KFALSE : OpCode.KTRUE, 1, 0, 0);
+		writeInstruction(text, 1, OpCode.WIDE, op === OpCode.JMP ? 1 : 0, 0, 0);
+		writeInstruction(text, 2, op, 1, 0, 2);
+		writeInstruction(text, 3, OpCode.JMP, 0, 63, 63, 255);
+		writeInstruction(text, 4, OpCode.K0, 0, 0, 0);
+		writeInstruction(text, 5, OpCode.K1, 0, 0, 0);
+		writeInstruction(text, 6, OpCode.JMP, 0, 63, 63, 255);
+		const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
+			functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }, { firstWord: 4, wordCount: 3 }] });
+		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+		cpu.runUntilDepth(0, 16);
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1));
+		assert.equal(cpu.readFramePc(0), image.image.header.textAddress + 6 * INSTRUCTION_BYTES);
+	}
+});
+
+
+test('a comparison can fall through or skip a WIDE across adjacent ROM function extents', () => {
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.EQ, 1, 0, 1);
+	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 2, OpCode.K1, 2, 0, 0);
+	writeInstruction(text, 3, OpCode.K1, 3, 0, 0);
+	writeInstruction(text, 4, OpCode.JMP, 0, 63, 63, 255);
+	const rom = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
+		functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }, { firstWord: 1, wordCount: 2 }, { firstWord: 3, wordCount: 2 }] });
+	for (const equal of [true, false]) {
+		const { cpu } = createTestSystemCpu(rom, CpuExecutionBackend.Interpreter);
+		const regs = cpu.rootThread.currentFrame!.registers;
+		regs.setInteger(0, 0); regs.setInteger(1, equal ? 0 : 1); regs.setInteger(2, 17);
+		cpu.runUntilDepth(0, 14);
+		assert.equal(regs.get(2), valueInteger(equal ? 1 : 17));
+		assert.equal(regs.get(3), valueInteger(1));
+	}
+});
+
+test('a reserved encoding in immutable TEXT faults on execution at its WIDE head', () => {
+	const retired = [OpCode.RESERVED_0A, OpCode.RESERVED_0E, OpCode.RESERVED_0F, OpCode.RESERVED_1D, OpCode.RESERVED_21,
+		OpCode.RESERVED_2C, OpCode.RESERVED_2D, OpCode.RESERVED_2E, OpCode.RESERVED_2F, OpCode.RESERVED_30,
+		OpCode.RESERVED_3A, OpCode.RESERVED_3B, OpCode.RESERVED_3C, OpCode.RESERVED_3D, OpCode.RESERVED_3E];
+	for (const [op, prefix, low, ext] of [[OpCode.JREG, 0, 2, 0], [OpCode.JREG, 0, 1, 1], [OpCode.JREG, 1, 0, 0],
+		...retired.map(op => [op, 63, 63, 255])]) {
+		const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+		writeInstruction(text, 1, OpCode.WIDE, 63, 63, prefix);
+		writeInstruction(text, 2, op, 63, 63, low, ext);
+		writeInstruction(text, 0, OpCode.RFE, 0, 0, 0);
+		const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true, exceptionFunctionIndex: 1,
+			functions: [{ firstWord: 1, wordCount: 2 }, { firstWord: 0, wordCount: 1 }] });
+		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+		cpu.runUntilDepth(0, 1);
+		assert.equal(cpu.instructionBudgetRemaining, -1);
+		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
+	}
 });

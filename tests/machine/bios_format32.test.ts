@@ -11,7 +11,7 @@ import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_t
 
 const sources = [...FORMAT32_MODULES, 'string/char'].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 sources.push({ path: 'tty/console', source: 'return {write=function() end, end_line=function() end}' },
-	{ path: 'test/boot', source: `require('base'); local startup<const> = require('bmsx/startup'); return {pcall=blua32.closure(startup.protected_call),error=__bmsx_error}` });
+	{ path: 'test/boot', source: `require('base'); local startup<const> = require('bmsx/startup'); return {pcall=blua32.closure(startup.protected_call),error=require([[kernel/raise]])}` });
 
 test('rational formatter reference includes exact halves, signed zero and decimal carry', () => {
 	assert.equal(formatFloat32(0x3fa00000, 'f', 1), '1.3');

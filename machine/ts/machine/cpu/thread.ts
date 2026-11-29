@@ -1,8 +1,7 @@
-import { ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
-export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
+import { ThreadField, THREAD_CONTROL_COUNT_MASK } from './thread_record';
+export { THREAD_HEAP_BYTES } from './thread_record';
 import { CallFrame, FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField } from './call_state';
 import type { Memory } from '../memory/memory';
-import { valueFromTag, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueSlots } from './value_slots';
@@ -41,16 +40,6 @@ export class Thread {
 	private read(field: ThreadField): number { return this.memory.ramWords[this.recordWordOffset + (field >>> 2)]; }
 	private write(field: ThreadField, word: number): void { this.memory.writeRamRecordWord(this.address + field, word); }
 
-	public get status(): ThreadStatus { return this.read(ThreadField.Status); }
-	public set status(status: ThreadStatus) { this.write(ThreadField.Status, status); }
-	public get resumer(): number { return this.read(ThreadField.Resumer); }
-	public set resumer(address: number) { this.write(ThreadField.Resumer, address); }
-	public get entry(): number { return this.read(ThreadField.Entry); }
-	public set entry(closure: number) { this.write(ThreadField.Entry, closure); }
-	public get error(): Value { return valueFromTag(this.memory.readRamRecordByte(this.address + ThreadField.ErrorKind), this.read(ThreadField.ErrorWord)); }
-	public set error(value: Value) {
-		this.memory.writeRamRecordPair(this.address + ThreadField.ErrorWord, valuePayload(value), valueTag(value));
-	}
 
 	public stackOffset(): number { return this.stackRegisters.ramOffset(); }
 	public get frameBackingOffset(): number { return this.boundFrameOffset; }

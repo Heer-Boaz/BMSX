@@ -83,7 +83,7 @@ export type Blua32SoftwareCallDebug = {
 	readonly baseDelta: number;
 	readonly targetFunctions: readonly number[];
 	readonly biosTarget?: { readonly path: string; readonly exportPathKey: string; readonly width: number };
-	/** Physical slots live at the original CALL successor. */
+	/** Physical slots live after the source call returns. */
 	readonly liveAfter: readonly number[];
 	/** Encoded word ranges where this indirect call's target register holds its destination. */
 	readonly targetLiveWordRanges: Blua32WordRanges;

@@ -29,7 +29,8 @@ import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32, seedTestMappedStaticClosure, seedTestRomClosure } from '../helpers/blua32';
 import { admitTestHeapServiceCpu } from '../helpers/heap_service_system';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';

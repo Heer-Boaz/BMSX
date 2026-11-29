@@ -14,7 +14,8 @@ import { hashCanonicalTableKey } from '../../toolchain/ts/firmware/stock_table_k
 import { ValueTag, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE, MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { COP0_STRING_INDEX_TABLE, LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_STRING_INDEX_TABLE } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_METATABLE_LOOP } from '../helpers/bios_fault_reason';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
@@ -178,7 +179,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				nativeHeapReference(cpu).gc.tables.set(meta, method, valueTable(root));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 				cpu.runUntilDepth(0, 3);
-				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
+				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 				assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + 32 * 32 + 31 * 8);
 			}
 		}
@@ -258,7 +259,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			nativeHeapReference(cpu).gc.tables.setMetatableAddress(root, meta);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			cpu.runUntilDepth(0, 3);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 			assert.equal(3 - cpu.instructionBudgetRemaining, total + 31 * (8 + 7));
 		}
 	});
@@ -340,7 +341,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			frame.registers.setInteger(8, 57);
 			cpu.runUntilDepth(0, 3);
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 248);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
 			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'WIDE fault belongs to prefix start');
 			assert.equal(frame.registers.get(6), valueTable(root), 'failed inherited read retains original aliased destination');
 			assert.equal(frame.registers.getInteger(8), 57);

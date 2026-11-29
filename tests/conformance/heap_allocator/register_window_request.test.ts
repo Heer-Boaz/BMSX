@@ -77,10 +77,9 @@ return park(blua32.float_from_bits(0x80000000), nil, blua32.float_from_bits(0xff
 		const oldValues = root.stackRegisters.capacity(), oldFrames = frameCapacity();
 		const valueEnd = grow ? oldValues + 17 : MAX_THREAD_VALUE_SLOTS;
 		const frameEnd = grow ? oldFrames + 1 : oldFrames;
-		const deadline = scheduler.cyclesUntilDeadline();
 		const now = scheduler.nowCycles, budget = cpu.instructionBudgetRemaining;
-		cpu.requestRegisterWindow(valueEnd, frameEnd, deadline);
-		commands.push(`? ${valueEnd} ${frameEnd} ${deadline}`);
+		cpu.requestRegisterWindow(valueEnd, frameEnd);
+		commands.push(`? ${valueEnd} ${frameEnd}`);
 		assert.equal(scheduler.nowCycles, now);
 		assert.equal(cpu.instructionBudgetRemaining, budget);
 		assert.ok(cpu.fixedInterruptActive());
@@ -88,11 +87,9 @@ return park(blua32.float_from_bits(0x80000000), nil, blua32.float_from_bits(0xff
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_REGISTER_WINDOW);
 		assert.equal(cpu.readEpcWord(), pc);
 		observe('Z', `${CPU_CAUSE_CODE_REGISTER_WINDOW} ${cpu.readLuaFaultReasonWord()} ${pc}`);
-		const vector = cpu.activeThread.currentFrame!.registers;
-		assert.deepEqual(Array.from({ length: 4 }, (_, index) => vector.get(index)),
-			[valueInteger(valueEnd), valueInteger(frameEnd), valueNil(), valueInteger(deadline)]);
-		hash(vector.ramOffset(), 16);
-		hash(vector.tagRamOffset(), 4);
+		const state = cpu.captureRuntimeState();
+		assert.equal(state.badAddressWord, valueEnd);
+		assert.equal(state.windowRequestWord, frameEnd);
 
 		const budgetPerGrant = 109;
 		let result = CpuSuspendedRunResult.Yielded, grants = 0;

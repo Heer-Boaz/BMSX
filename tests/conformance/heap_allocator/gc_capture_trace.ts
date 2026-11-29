@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { initialize as initializeCell } from '../../helpers/native_heap/upvalue_record';
 import { initializeRecord, setCaptureAddress } from '../../helpers/native_heap/closure_record';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
@@ -11,7 +12,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { UPVALUE_HEAP_BYTES, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../machine/ts/machine/cpu/upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -80,7 +81,7 @@ try {
 		initializeCell(memory, cell, nativeHeapReference(cpu).gc.white());
 		nativeHeapReference(cpu).gc.publishObject(cell);
 		const closure = allocateClosureRecordReference(cpu, 1);
-		initializeRecord(memory, closure, cpu.captureClosureBinding(cpu.rootThread.currentFrame!.closure), false, nativeHeapReference(cpu).gc.white(), 1);
+		initializeRecord(memory, closure, readStockClosureBinding(cpu.memory, cpu.rootThread.currentFrame!.closure), false, nativeHeapReference(cpu).gc.white(), 1);
 		setCaptureAddress(memory, closure, 0, cell);
 		nativeHeapReference(cpu).gc.publishObject(closure);
 		const id = nativeHeapReference(cpu).stringPool.intern('native captured string');

@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "support/lua_heap_reference.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/runtime/block.h"
@@ -258,7 +259,7 @@ void invalidWordAfterCommittedPrefix() {
 		}
 		test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 		for (auto* m : {&native, &scalar}) {
-			require(m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && m->cpu.readEpcWord() == pc
+			require(m->cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT && m->cpu.readEpcWord() == pc
 				&& m->cpu.instructionBudgetRemaining == 1 - 3 - 3, "invalid second word pays for the admitted span and faults at WIDE");
 			require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE) == 0xffffffffu
 				&& m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4) == 0x87654321u

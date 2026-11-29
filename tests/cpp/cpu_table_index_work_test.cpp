@@ -1,3 +1,4 @@
+#include "support/bios_fault_reason.h"
 #include "support/table_key_reference.h"
 #include "support/string_pool_reference.h"
 #include "support/lua_heap_reference.h"
@@ -213,7 +214,7 @@ void exhaustedStringChainCharges() {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
-		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
+		require(generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_METATABLE_LOOP
 			&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + 32 * (capacity - 1) + 31 * TABLE_INDEX_VISIT_CYCLES,
 			"fault replay pays all 32 searches and 31 inherited visits exactly once");
 	}
@@ -322,7 +323,7 @@ void directIndexMemberWork() {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			}
 			test::runCpuParity(generated.cpu, scalar.cpu, 3);
-			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
+			require(generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_METATABLE_LOOP
 				&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + 32 * 32 + 31 * TABLE_INDEX_VISIT_CYCLES,
 				"a fault retains every direct method search without repaying speculative native probes");
 		}
@@ -366,7 +367,7 @@ void periodicIndexChainKeepsThePartialTail() {
 	test::runCpuParity(generated.cpu, scalar.cpu, 3);
 	// Two prefix visits (1+2), then ten periods of 3+4+5.
 	require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + 123 + 31 * TABLE_INDEX_VISIT_CYCLES
-		&& generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP,
+		&& generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_METATABLE_LOOP,
 		"the generated read publishes the same complete periodic fault as the scalar path");
 }
 
@@ -381,7 +382,7 @@ void faultsOnce() {
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
 		require(3 - generated.cpu.instructionBudgetRemaining == 2 + (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + 248,
 			"attempted32 visits cost31 extras once, not once in native leaf and again in scalar fault replay");
-		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
+		require(generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_METATABLE_LOOP
 			&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES,
 			"chain error belongs to actual instruction/prefix start");
 		auto r = generated.cpu.activeThread()->frameAtDepth(0)->registers;
@@ -560,7 +561,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			&& frame->readControl(FrameField::Top) == 0x4900000bu,
 			"method lookup preserves SELF's receiver and the original caller top even when invocation faults");
 		if (fault) {
-			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_EXPLICIT_ERROR
+			require(generated.cpu.readLuaFaultReasonWord() == BIOS_FAULT_EXPLICIT_ERROR
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES
 				&& frame->registers.get(6) == frame->registers.get(0),
 				"faulting builtin indexer blames the original narrow/WIDE SELF and leaves its result untouched");

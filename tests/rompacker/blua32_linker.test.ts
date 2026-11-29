@@ -687,8 +687,9 @@ test('system init vector pin follows public BIOS export pins without shifting th
 	assert.equal(linked.symbols.metadata.functionIds[1], 'system/init');
 });
 
-test('cartridge global operands keep cartridge-owned and baseline-stable slot tables', () => {
-	const system = makeSystemObject([{ op: OpCode.RET, a: 0, b: 1, c: 0 }]);
+test('cartridge global slot constants keep cartridge-owned and baseline-stable slot tables', () => {
+	const code = [{ op: OpCode.JMP, a: 0, b: 0, c: 0 }];
+	const system = makeSystemObject(code);
 	system.object.link.symbols = runtimeSymbols(['system'], ['system_private'], ['system_boot']);
 	system.metadata = makeMetadata(['system'], 1, ['system_private'], ['system_boot']);
 	const linkedSystem = linkSystemBlua32Image(
@@ -699,18 +700,12 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 		[],
 	);
 
-	const cart = makeCartObject([
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.GETGL, a: 0, b: 0, c: 0 },
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.GETGL, a: 1, b: 0, c: 1 },
-		{ op: OpCode.RET, a: 0, b: 1, c: 0 },
-	], [], [
-		{ wordIndex: 1, kind: 'gl', objectSlot: 0 },
-		{ wordIndex: 3, kind: 'gl', objectSlot: 1 },
+	const cart = makeCartObject(code, [0, 0].map(integerConstant), [], [
+		{ constIndex: 0, kind: 'global_slot', system: false, objectSlot: 0 },
+		{ constIndex: 1, kind: 'global_slot', system: false, objectSlot: 1 },
 	]);
 	cart.object.link.symbols = runtimeSymbols(['cart'], ['cart_only', 'shared'], ['cart_boot']);
-	cart.metadata = makeMetadata(['cart'], 5, ['cart_only', 'shared'], ['cart_boot']);
+	cart.metadata = makeMetadata(['cart'], 1, ['cart_only', 'shared'], ['cart_boot']);
 	const linkedCart = linkCartBlua32Image(
 		linkedSystem.biosImports,
 		cart.object,
@@ -721,24 +716,13 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 
 	assert.deepEqual(linkedCart.layout.globalNames, ['cart_only', 'shared']);
 	assert.deepEqual(linkedCart.layout.systemGlobalNames, ['cart_boot']);
-	assert.equal(decodeBx(linkedCart.layout.textBytes, 1), 0);
-	assert.equal(decodeBx(linkedCart.layout.textBytes, 3), 1);
+	assert.deepEqual(linkedCart.layout.constants, [-1, -2].map(integerConstant));
 
-	const revisedCart = makeCartObject([
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.GETGL, a: 0, b: 0, c: 0 },
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.SETGL, a: 1, b: 0, c: 1 },
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.GETSYS, a: 2, b: 0, c: 0 },
-		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.SETSYS, a: 3, b: 0, c: 1 },
-		{ op: OpCode.RET, a: 0, b: 1, c: 0 },
-	], [], [
-		{ wordIndex: 1, kind: 'gl', objectSlot: 0 },
-		{ wordIndex: 3, kind: 'gl', objectSlot: 1 },
-		{ wordIndex: 5, kind: 'sys', objectSlot: 0 },
-		{ wordIndex: 7, kind: 'sys', objectSlot: 1 },
+	const revisedCart = makeCartObject(code, [0, 0, 0, 0].map(integerConstant), [], [
+		{ constIndex: 0, kind: 'global_slot', system: false, objectSlot: 0 },
+		{ constIndex: 1, kind: 'global_slot', system: false, objectSlot: 1 },
+		{ constIndex: 2, kind: 'global_slot', system: true, objectSlot: 0 },
+		{ constIndex: 3, kind: 'global_slot', system: true, objectSlot: 1 },
 	]);
 	revisedCart.object.link.symbols = runtimeSymbols(
 		['cart'],
@@ -747,7 +731,7 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 	);
 	revisedCart.metadata = makeMetadata(
 		['cart'],
-		9,
+		1,
 		['inserted', 'shared'],
 		['new_cart_boot', 'cart_boot'],
 	);
@@ -764,12 +748,7 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 	assert.deepEqual(linkedRevision.layout.systemGlobalNames, ['cart_boot', 'new_cart_boot']);
 	assert.deepEqual(linkedRevision.symbols.metadata.globalNames, linkedRevision.layout.globalNames);
 	assert.deepEqual(linkedRevision.symbols.metadata.systemGlobalNames, linkedRevision.layout.systemGlobalNames);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 1), 2);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 3), 1);
-	assert.equal((readInstructionWord(linkedRevision.layout.textBytes, 3) >>> 18) & 0x3f, OpCode.SETGL);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 5), 1);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 7), 0);
-	assert.equal((readInstructionWord(linkedRevision.layout.textBytes, 7) >>> 18) & 0x3f, OpCode.SETSYS);
+	assert.deepEqual(linkedRevision.layout.constants, [-3, -2, -2, -1].map(integerConstant));
 });
 
 test('system and cartridge storage relocations resolve against physical ROM and RAM sections', () => {

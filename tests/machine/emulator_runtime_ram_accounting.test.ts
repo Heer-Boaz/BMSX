@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { closureRecordBytes } from '../../machine/ts/machine/cpu/closure';
+import { closureRecordBytes } from '../../toolchain/ts/firmware/stock_closure';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';

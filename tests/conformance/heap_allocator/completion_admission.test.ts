@@ -14,7 +14,8 @@ import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/sav
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../../toolchain/ts/lua/compiler/ir_opcode';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32, seedTestCapturedClosure } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';

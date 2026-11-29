@@ -5,21 +5,13 @@
 #include "spec/blua32/pow.h"
 
 namespace bmsx {
-// Language operand admission is distinct from raw-word conversion. Bitwise
-// instructions require an exact signed Integer; memory operands accept finite
-// Float truncation modulo 2^32. A failed admission is a guest fault, never 0.
 inline i32 integerOperand(Value value) {
 	i32 integer;
-	if (!valueToInteger(value, integer)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (!valueToInteger(value, integer)) throw OperandTrap{};
 	return integer;
 }
-inline u32 wordOperand(Value value) {
-	u32 word;
-	if (!valueToWord(value, word)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	return word;
-}
 inline float floatOperand(Value value) {
-	if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (!valueIsNumber(value)) throw OperandTrap{};
 	return numberAsFloat(value);
 }
 inline Value valueAdd(Value a, Value b) {
@@ -37,7 +29,7 @@ inline Value valueMultiply(Value a, Value b) {
 inline Value valueDivide(Value a, Value b) { return valueFloat(floatOperand(a) / floatOperand(b)); }
 inline Value valueFloorDivide(Value a, Value b) {
 	if (valueIsInteger(a) && valueIsInteger(b)) {
-		if (asInteger(b) == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (asInteger(b) == 0) throw OperandTrap{};
 		return valueInteger(luaIntegerFloorDivide(asInteger(a), asInteger(b)));
 	}
 	const float left = floatOperand(a), right = floatOperand(b);
@@ -45,7 +37,7 @@ inline Value valueFloorDivide(Value a, Value b) {
 }
 inline Value valueModulo(Value a, Value b) {
 	if (valueIsInteger(a) && valueIsInteger(b)) {
-		if (asInteger(b) == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (asInteger(b) == 0) throw OperandTrap{};
 		return valueInteger(luaIntegerModulo(asInteger(a), asInteger(b)));
 	}
 	const float left = floatOperand(a), right = floatOperand(b);
@@ -55,6 +47,6 @@ inline Value valuePower(Value a, Value b) { return valueFloat(static_cast<float>
 inline Value valueNegate(Value value) {
 	if (valueIsInteger(value)) return valueInteger(static_cast<i32>(0u - valuePayload(value)));
 	if (valueIsFloat(value)) return valueFloatBits(luaFloatNegateBits(valuePayload(value)));
-	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	throw OperandTrap{};
 }
 } // namespace bmsx

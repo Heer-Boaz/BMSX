@@ -10,8 +10,8 @@ import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueTag, valueBool, valueClosure, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { COP0_STRING_INDEX_TABLE, LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
-	LUA_FAULT_REASON_INDEX_NON_TABLE } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_STRING_INDEX_TABLE } from '../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_ASSIGN_NON_TABLE, BIOS_FAULT_INDEX_NAN, BIOS_FAULT_INDEX_NIL, BIOS_FAULT_INDEX_NON_TABLE } from '../helpers/bios_fault_reason';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../machine/ts/spec/blua32/opcode';
@@ -152,7 +152,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.setInteger(3, 17);
 		cpu.runUntilDepth(0, 1);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NON_TABLE);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INDEX_NON_TABLE);
 		assert.equal(cpu.readEpcWord(), pc);
 		assert.equal(frame.registers.getInteger(3), 17);
 	});
@@ -206,7 +206,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setStringKey(meta, newIndex, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 1);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_ASSIGN_NON_TABLE);
 		assert.equal(tables.getInteger(source, 1), valueNil());
 
 		restoreCpuCheckpoint(cpu, checkpoint);

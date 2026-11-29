@@ -25,11 +25,7 @@ struct OperationFlow {
 		return move.kind == ValueMoveKind::SetBase ? Flow::LeavesNative : Flow::Linear;
 	}
 
-	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeMemoryAccess&) const { return Flow::Checkpoint; }
-	Flow operator()(const NativeUpvalueAccess& op) const {
-		return op.access == NativeAccess::Write ? Flow::Checkpoint : Flow::Linear;
-	}
 	Flow operator()(const NativeControlAccess& op) const {
 		switch (op.mode) {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero: return Flow::Linear;
@@ -47,15 +43,8 @@ struct NativeWindowExtent {
 
 	u32 operator()(const auto&) const { return slots.fixedExtent(); }
 	u32 operator()(const auto& op) const requires requires { op.terminalExit; } { return cpuOwned ? slots.fixedExtent() : 0; }
-	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
-	u32 operator()(const NativeVararg&) const { return 0; } // Placement admits its own range.
 	u32 operator()(const NativeControlAccess& op) const {
 		return op.mode == NativeControlMode::WriteSemantic ? 0 : slots.fixedExtent();
-	}
-	u32 operator()(const NativeCallSite& op) const {
-		// The shared gate reads the callee. The return owner admits the
-		// destination; only an in-region leaf also needs its arguments here.
-		return cpuOwned ? u32{op.callee} + 1u : 0u;
 	}
 };
 
@@ -104,7 +93,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			const size_t length = index - segment + 1;
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
 				last ? source.skippedInstruction : nullptr};
-			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
+			buildBlock(slice, operations.subspan(segment, length));
 			m_blocks.back().sourcePc = source.instructions.front().pc;
 			segment = index + 1;
 		}
@@ -137,10 +126,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				alternate = entryForPc(final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {
-			block.nativeSuccessor || block.inlineBuiltin ? entryForPc(block.terminal.nextPc) : m_blocks.size(),
+			block.nativeSuccessor ? entryForPc(block.terminal.nextPc) : m_blocks.size(),
 			alternate,
 		};
-		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
@@ -164,11 +152,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		for (const auto& instruction : block.instructions) {
 			block.requiredSlots = std::max(block.requiredSlots,
 				std::visit(NativeWindowExtent{instruction.slots, cpuOwned}, instruction.operation));
-			if (const auto* access = std::get_if<NativeUpvalueAccess>(&instruction.operation))
-				block.requiredCaptures = std::max(block.requiredCaptures, static_cast<u16>(access->capture + 1u));
 		}
-		if (block.completedCall)
-			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());
+
 	}
 	// Hoist a repeated alignment check to the public entry. Only the
 	// successful load edge may bypass it; any other local predecessor
@@ -193,16 +178,14 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_flow.solve([&](size_t index) {
 		auto& block = m_blocks[index];
 		const auto slots = block.requiredSlots;
-		const auto captures = block.requiredCaptures;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
 			if (edge != 0 || block.basisDelta == 0)
 				block.requiredSlots = std::max(block.requiredSlots, successor.requiredSlots);
-			block.requiredCaptures = std::max(block.requiredCaptures, successor.requiredCaptures);
 		}
-		return slots != block.requiredSlots || captures != block.requiredCaptures;
+		return slots != block.requiredSlots;
 	});
 	planAdmissionReplays();
 }

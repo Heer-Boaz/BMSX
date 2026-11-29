@@ -68,7 +68,7 @@ void copiedSourceAndDeferredPublication() {
 			NativeBlockSource{std::span(instructions.data() + 1, 2)},
 		};
 		captureRuns(worker, sources);
-		worker.submit(NativeCodeBindings(memory, cpu.stringPool()));
+		worker.submit(NativeCodeBindings(memory));
 		decoded.fill({}); // No live decoded-page references may escape capture.
 		instructions.fill({});
 		worker.wait();
@@ -112,7 +112,7 @@ void comparisonCapturesSkippedWideBody() {
 	captureRuns(worker, sources);
 	// Mutate before emission even starts, not after a timing-dependent sleep.
 	skipped.width = 1;
-	worker.submit(NativeCodeBindings(memory, cpu.stringPool()));
+	worker.submit(NativeCodeBindings(memory));
 	worker.wait();
 	const auto blocks = worker.take();
 	require(blocks.size() == 1 && blocks.front()->sourceWords == 3,
@@ -133,7 +133,7 @@ void unpublishedCodeCanBeDiscarded() {
 	for (int iteration = 0; iteration < 32; ++iteration) {
 		NativeCompilerWorker worker;
 		captureRuns(worker, sources);
-		worker.submit(NativeCodeBindings(memory, cpu.stringPool()));
+		worker.submit(NativeCodeBindings(memory));
 		if ((iteration & 1) == 0) {
 			worker.wait();
 			worker.take().clear();
@@ -160,7 +160,7 @@ void callUsesTheCapturedTerminal() {
 	const std::array sources{NativeBlockSource{head}, NativeBlockSource{next}};
 	NativeCompilerWorker worker;
 	captureRuns(worker, sources);
-	worker.submit(NativeCodeBindings(memory, cpu.stringPool(), &cpu), {.immutableSource = true});
+	worker.submit(NativeCodeBindings(memory, &cpu), {.immutableSource = true});
 	decoded.fill({});
 	worker.wait();
 	auto blocks = worker.take();

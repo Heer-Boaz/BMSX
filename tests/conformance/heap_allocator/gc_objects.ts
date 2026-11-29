@@ -52,7 +52,7 @@ try {
 		// Reserve the ordinary register window before taking the common seed,
 		// so the guest and oracle see the same arena for the sweep quantum.
 		const stack = cpu.rootThread;
-		cpu.requestRegisterWindow(512, 64, scheduler.cyclesUntilDeadline());
+		cpu.requestRegisterWindow(512, 64);
 		runGuestToHalt(cpu, 65_536, stack.frameDepth - 1);
 		assert.ok(cpu.isHaltedUntilIrq());
 		assert.ok(stack.stackRegisters.capacity() >= 512);

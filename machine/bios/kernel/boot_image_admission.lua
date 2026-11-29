@@ -19,7 +19,7 @@ local string_tag<const> = 5 -- B:111,116 D:99,104; key is the original first tem
 -- Names already committed by this operation are read at their owning
 -- namespace descriptors by gc_root_banks; no stopped namespace copy.
 local publish_roots<const> = function(management, root, key, pending_tag, pending_word) -- T:5383-5396 C:3274-3293 B:111,116 D:99,104
-	if root == 0 then -- T:5312 C:2737-2744; the ordinary System CALL has a suspended mutator
+	if root == 0 then
 		root_inputs.publish(management) -- T:4148-4159,5383-5396 C:3217-3234,3274-3293 F:327-337
 	else -- T:5383-5396 C:3274-3293; reset owns the stopped context without a suspended caller
 		stopped.publish(management, root) -- T:4148-4159,5383-5396 C:3217-3234,3274-3293 F:327-337

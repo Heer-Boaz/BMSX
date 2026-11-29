@@ -1,3 +1,4 @@
+import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { hasOpenFrameScopes, resolveFrameScopeRetirement } from './frame_scopes';
 import { readRuntimeLuaModuleExport } from './lua_inspection';
 import type { SuspendedGuestSession } from './suspended_guest';
@@ -476,7 +477,7 @@ export function admitHotResume(
 				valueEnd = Math.max(valueEnd, tail + Math.max(1, fn.numParams, fn.maxStack));
 			}
 			if (scopeRetirement !== undefined) {
-				const fn = cpu.captureClosureBinding(scopeRetirement.closure);
+				const fn = readStockClosureBinding(cpu.memory, scopeRetirement.closure);
 				valueEnd = Math.max(valueEnd, tail + Math.max(1, fn.numParams, fn.maxStack));
 			}
 		} catch (error) {
@@ -503,7 +504,7 @@ export function admitHotResume(
 			});
 			runtime.history.stop();
 			guest.invalidate();
-			cpu.requestRegisterWindow(valueEnd, frameEnd, runtime.machine.scheduler.cyclesUntilDeadline());
+			cpu.requestRegisterWindow(valueEnd, frameEnd);
 			pushRuntimeDebuggerControlPlan(debuggerState, plan, context);
 			return 'deferred';
 		}

@@ -578,14 +578,14 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 			require(heap.finalMarkPending(), "a final pass is pending when the host can enter an explicit call");
 		}
 		bmsx::LuaHeap(cpu).setCollectionTarget(0);
-		cpu.beginCompletionCall(closure, BuiltinArgsView(args.data(), args.size()));
+		cpu.beginCompletionCall(closure, ArgumentSpan(args.data(), args.size()));
 		require((!finalPending || !bmsx::test::GcHeap(cpu).finalMarkPending()) && bmsx::test::StringPoolReference(cpu).find(text) == id,
 			"call entry roots its incoming argument before final marking and stack growth");
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the admitted callee returns normally");
 		const auto result = cpu.readCompletionValues();
 		require(result.size() == 1 && valueIsString(result.get(0)) && asStringId(result.get(0)) == id, "the real call preserves the original string ID");
 		require(cpu.stringPool().toString(id) == text, "the result owns its original payload");
-		const BuiltinArgsView forwarded(result);
+		const ArgumentSpan forwarded(result);
 		cpu.beginCompletionCall(closure, forwarded);
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "completion-latch arguments can be admitted as the next call's input");
 		const auto forwardedResult = cpu.readCompletionValues();

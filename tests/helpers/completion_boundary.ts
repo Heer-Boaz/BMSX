@@ -1,9 +1,9 @@
+import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from './native_heap/reference';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import assert from 'node:assert/strict';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { valueBool } from '../../machine/ts/machine/cpu/value';
 import { CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
 import { CPU_INTERRUPTED_CONTEXT_ADDRESS } from '../../machine/ts/spec/bmsx/memory_map';
@@ -56,7 +56,7 @@ export function exerciseCompletionBoundary(cpu: CPU, name: string): void {
 		cpu.runUntilDepth(depth, 1, thread);
 		if (fault && cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_TRAP) break;
 	}
-	assert.equal(cpu.readThreadStatus(thread), ThreadStatus.Running);
+	assert.equal(cpu.memory.readRamRecordWord(thread + StockThreadField.Status), ThreadStatus.Running);
 	assert.equal(cpu.readThreadFrameWord(thread, depth - 1, FrameField.Pc), pc, 'completion does not advance the interrupted activation');
 	if (fault) {
 		assert.ok(cpu.fixedInterruptActive(), 'unhandled completion error enters the fixed System vector');

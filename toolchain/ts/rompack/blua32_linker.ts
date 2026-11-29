@@ -344,7 +344,7 @@ function buildStaticLayoutToken(
 }
 
 function resolveConstValueRelocation(
-	reloc: Exclude<ProgramConstValueReloc, { kind: 'code_function' }>,
+	reloc: Exclude<ProgramConstValueReloc, { kind: 'code_function' | 'global_slot' }>,
 	functionAddresses: ReadonlyArray<number>,
 	textAddress: number,
 	protos: ReadonlyArray<Proto>,
@@ -509,27 +509,19 @@ function localFunctionSlotsBySymbol(
 	return slots;
 }
 
-function rewriteImageRelocations(
+function relocateJumps(
 	code: Uint8Array,
 	relocs: ReadonlyArray<ProgramImageConstReloc>,
 	protos: ReadonlyArray<Proto>,
-	globalSlotByObjectSlot: Uint32Array,
-	systemGlobalSlotByObjectSlot: Uint32Array,
 ): void {
 	for (const reloc of relocs) {
-		if (reloc.kind === 'jump') {
-			const target = protos[reloc.protoIndex].entryPC / INSTRUCTION_BYTES;
-			const displacement = target - (reloc.wordIndex + 1);
-			if (displacement < MIN_SIGNED_BX || displacement > MAX_SIGNED_BX)
-				throw new Error(`Relocated BLua32 jump displacement exceeds the instruction word: ${displacement}.`);
-			const op = instructionOpcode(readInstructionWord(code, reloc.wordIndex));
-			rewriteResolvedABx(code, reloc.wordIndex, op, displacement & MAX_EXT_BX);
-			continue;
-		}
-		if (reloc.kind !== 'gl' && reloc.kind !== 'sys') continue;
-		const word = readInstructionWord(code, reloc.wordIndex);
-		rewriteResolvedABx(code, reloc.wordIndex, ((word >>> 18) & 0x3f) as OpCode,
-			reloc.kind === 'gl' ? globalSlotByObjectSlot[reloc.objectSlot] : systemGlobalSlotByObjectSlot[reloc.objectSlot]);
+		if (reloc.kind !== 'jump') continue;
+		const target = protos[reloc.protoIndex].entryPC / INSTRUCTION_BYTES;
+		const displacement = target - (reloc.wordIndex + 1);
+		if (displacement < MIN_SIGNED_BX || displacement > MAX_SIGNED_BX)
+			throw new Error(`Relocated BLua32 jump displacement exceeds the instruction word: ${displacement}.`);
+		const op = instructionOpcode(readInstructionWord(code, reloc.wordIndex));
+		rewriteResolvedABx(code, reloc.wordIndex, op, displacement & MAX_EXT_BX);
 	}
 }
 
@@ -703,7 +695,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		writeInstruction(code, word + 1, OpCode.JMP, 0,
 			(back & MAX_LOW_BX) >>> MAX_OPERAND_BITS, back & MAX_LOW_OPERAND, back >>> MAX_BX_BITS);
 	}
-	rewriteImageRelocations(code, object.link.constRelocs, text.protos, globalNameLayout.slotByObjectSlot, systemGlobalNameLayout.slotByObjectSlot);
+	relocateJumps(code, object.link.constRelocs, text.protos);
 
 	const rodataAddress = input.loadAddress + rodataOffset;
 	const dataLoadAddress = input.loadAddress + dataLoadOffset;
@@ -711,6 +703,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const codeTargets = new Set<number>();
 	const moduleSlots = new Map(rodata.moduleProtos.map(module => [module.path, functionSlotByProtoIndex[module.protoIndex]]));
 	for (const reloc of object.link.constValueRelocs) {
+		if (reloc.kind === 'global_slot') {
+			const index = (reloc.system ? systemGlobalNameLayout : globalNameLayout).slotByObjectSlot[reloc.objectSlot];
+			constants[reloc.constIndex] = integerConstant(input.domain === 'cart' ? ~index : index);
+			continue;
+		}
 		if (reloc.kind !== 'code_function') {
 			constants[reloc.constIndex] = resolveConstValueRelocation(reloc, functionAddressByProtoIndex, input.loadAddress + textOffset, text.protos,
 				data.symbols, input.dataAddress, dataLoadAddress, bss.symbols,
@@ -825,8 +822,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			writeLE32(bytes, recordOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, strings.addressOf(value));
 		} else {
 			writeLE32(bytes, recordOffset + BLUA32_CONSTANT_TAG_OFFSET,
-				value.kind === 'builtin' ? Blua32ConstantTag.Builtin
-					: value.kind === 'code_function' ? Blua32ConstantTag.CodeFunction
+				value.kind === 'code_function' ? Blua32ConstantTag.CodeFunction
 					: value.kind === 'integer' ? Blua32ConstantTag.Integer : Blua32ConstantTag.Float);
 			writeLE32(bytes, recordOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
 		}

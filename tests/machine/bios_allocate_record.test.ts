@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CLOSURE_PROTOTYPE_ADDRESS, closureRecordBytes } from '../../machine/ts/machine/cpu/closure';
+import { CLOSURE_PROTOTYPE_ADDRESS, closureRecordBytes } from '../../toolchain/ts/firmware/stock_closure';
 import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
 import { LuaAllocationMode } from '../helpers/native_heap/lua_heap';
 import { TableHeader, TableRecords } from '../../toolchain/ts/firmware/stock_tables';

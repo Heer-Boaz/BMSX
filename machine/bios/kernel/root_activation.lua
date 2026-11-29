@@ -23,12 +23,9 @@ struct initial_frame
 	register_base: u32 -- S:121
 	flags: u32 -- S:122
 	pc: addr -- S:123
-	vararg_base: u32 -- S:124
-	argument_count: u32 -- S:125
-	return_base: u32 -- S:126
-	return_count: u32 -- S:127
+	_reserved: u32[4]
 	top: u32 -- S:128
-	closure: addr -- S:129
+	_reserved_after_top: u32
 	stack_base: u32 -- S:130
 	stack_capacity: u32 -- S:131
 end
@@ -46,14 +43,13 @@ struct activation_thread
 	frame_block: addr -- I:24
 end
 
-local sign_bit<const> = 0x80000000 -- E:24 P:41; compare raw unsigned Function words
 local running<const> = 1 -- I:27 C:137 T:484
 
 local publish_system_root<const> = function(address, fn) -- C:1893-1912 T:2224-2241; backing was admitted by the caller
 	local body<const>: *system_entry_record = fn -- C:1893 F:29-38
-	local code<const>, formals<const>, maximum<const> = body.code, body.formals, body.maximum -- C:1894 T:2225
-	local capacity = (formals ~ sign_bit) > (maximum ~ sign_bit) and formals or maximum -- T:2227 E:24 P:41
-	if capacity == 0 then capacity = 1 end -- T:2227 E:24 P:41
+	local code<const> = body.code
+	local capacity = body.maximum
+	if capacity == 0 then capacity = 1 end
 	local thread<const>: *activation_thread = address -- I:21-24 C:1903-1910
 	thread.status = running -- I:27 C:137 T:484
 	local frame<const>: *initial_frame = thread.frame_block -- S:117 C:1904
@@ -63,18 +59,9 @@ local publish_system_root<const> = function(address, fn) -- C:1893-1912 T:2224-2
 	frame.register_base = 0
 	frame.flags = 0 -- S:122 Q:57-58,68-70 C:1905 T:2234; System bank, no result placement or exception
 	frame.pc = code -- S:123 Q:71 C:1905 T:2234
-	frame.vararg_base = formals -- S:124 Q:72 C:1906 T:2235; empty argument sequence at base zero
-	frame.argument_count = 0 -- S:125 Q:73 C:1906 T:2235
-	frame.return_base = 0 -- S:126 Q:74 C:1906 T:2235
-	frame.return_count = 0 -- S:127 Q:75 C:1906 T:2235
-	frame.top = formals -- S:128 Q:76 C:1906 T:2235
-	frame.closure = 0 -- S:129 Q:77 C:1906 T:2235
+	frame.top = 0
 	frame.stack_base = 0 -- S:130 Q:78 C:1906 T:2235
 	frame.stack_capacity = capacity -- S:131 Q:79 C:1906 T:2235
-	local words<const>: *u32 = thread.stack_block -- C:1908 T:2236 V:75,83
-	for i = 0, formals - 1 do words[i] = 0 end -- C:1908 T:2236 V:79,83
-	local tags<const>: *u8 = thread.stack_block + 4 * thread.stack_capacity -- C:1908 T:2236 V:75,83 I:29
-	for i = 0, formals - 1 do tags[i] = 0 end -- C:1908 T:2236 V:80,83
 	thread.stack_top = capacity -- C:1909 T:2238 N:29 P:52
 	thread.frame_depth = 1 -- C:1910 T:2239 J:227-235 N:15-21
 end

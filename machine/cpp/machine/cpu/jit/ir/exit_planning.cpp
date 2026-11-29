@@ -18,11 +18,6 @@ struct NativeExitPlan {
 struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
-	NativeExitPlan operator()(const NativeMove& move) const {
-		return (move.conversion == ValueMoveKind::FloatBits || move.conversion == ValueMoveKind::FloatFromBits)
-			&& move.conversionCheck == NativeTagCheck::Dynamic
-			? NativeExitPlan{NativeBlockExit::InvalidOperand} : NativeExitPlan{};
-	}
 	NativeExitPlan operator()(const NativeWindowMove& move) const {
 		return move.kind == ValueMoveKind::ReadTop || move.kind == ValueMoveKind::ReadBase
 			? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::ReservedInstruction};
@@ -43,9 +38,6 @@ struct NativeCheckedExit {
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
 
-	NativeExitPlan operator()(const NativeVararg& placement) const {
-		return placement.requested == 0 ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::Vararg, {.vararg = placement}};
-	}
 
 	NativeExitPlan operator()(const NativeControlAccess& access) const {
 		switch (access.mode) {
@@ -54,23 +46,12 @@ struct NativeCheckedExit {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero:
 			return access.checkPrivilege ? NativeExitPlan{NativeBlockExit::ControlFault} : NativeExitPlan{};
 		case NativeControlMode::WriteWord: case NativeControlMode::ConsumeWord:
-			if (!access.checkPrivilege && access.operand == NativeWordSource::Integer) return {};
+			if (!access.checkPrivilege) return {};
 			[[fallthrough]];
 		case NativeControlMode::WriteSemantic:
 			return {NativeBlockExit::WriteControl, {.control = {access.slot, access.field}}};
 		}
 		BMSX_UNREACHABLE();
-	}
-
-	NativeExitPlan operator()(const NativeUpvalueAccess& access) const {
-		return {access.access == NativeAccess::Read ? NativeBlockExit::ReadUpvalue : NativeBlockExit::WriteUpvalue,
-			{.upvalue = {access.slot, access.capture}}};
-	}
-
-	NativeExitPlan operator()(const NativeGlobalAccess& access) const {
-		if (access.access == NativeAccess::Read) return {};
-		return {access.bank == NativeGlobalBank::System ? NativeBlockExit::WriteSystemGlobal : NativeBlockExit::WriteGlobal,
-			{.global = {access.index, access.slot}}};
 	}
 
 
@@ -93,12 +74,6 @@ struct NativeTerminalExit {
 		return {call.terminalExit, {.supervisorCall = call}};
 	}
 	NativeExitPlan operator()(const NativeExceptionReturn&) const { return {NativeExceptionReturn::terminalExit}; }
-	NativeExitPlan operator()(const NativeCallSite& call) const {
-		return {call.terminalExit, {.call = call}};
-	}
-	NativeExitPlan operator()(const NativeReturnSite& ret) const {
-		return {ret.terminalExit, {.returned = ret}};
-	}
 
 	NativeExitPlan operator()(const NativeControlAccess& access) const {
 		if (access.mode == NativeControlMode::WriteSemantic && cop0WriteRetiresControl(access.field))
@@ -133,8 +108,7 @@ NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeA
 
 } // namespace
 
-void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations,
-		bool cpuOwned) {
+void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations) {
 	const auto instructions = source.instructions;
 	const auto* skipped = source.skippedInstruction;
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
@@ -157,9 +131,6 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	const bool reachesEnd = nativeOperationFlow(final) != NativeOperationFlow::LeavesNative;
 	if (const auto* move = std::get_if<NativeWindowMove>(&final); move && move->kind == ValueMoveKind::AddBase)
 		block.basisDelta = static_cast<i16>(move->b);
-	const auto* call = std::get_if<NativeCallSite>(&final);
-	block.inlineBuiltin = reachesEnd && cpuOwned && call
-		&& static_cast<unsigned>(call->supplied) <= 2u && call->requested <= 1;
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;
 		block.sourceWords += skipped->width;
@@ -214,11 +185,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
-		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
-				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
-			appendExit(scalarReplay(before), instruction.replay);
-		} else if (const auto* jump = std::get_if<NativeJump>(&instruction.operation); jump && jump->checksOpenCaptures) {
-			appendExit(scalarReplay(before), instruction.replay);
 		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
@@ -227,12 +193,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		if (memory) state.cycles += memory->wordCount;
 		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
 			state.cycles += nils->count;
-		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation)) {
-			if (vararg->requested < 0)
-				state.registerTop = 0; // The datapath supplies the exact dynamic top.
-			else
-				state.cycles += vararg->requested;
-		}
 		if (windowMove != nullptr && (windowMove->kind == ValueMoveKind::SetTop || windowMove->kind == ValueMoveKind::SetTopImmediate
 			|| windowMove->kind == ValueMoveKind::SetBase || windowMove->kind == ValueMoveKind::AddBase)) state.registerTop = 0;
 		const auto& writes = instruction.slots.writes;
@@ -243,18 +203,9 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	}
 
 	const auto& final = block.instructions.back().operation;
-	if (block.inlineBuiltin) {
-		if (std::get<NativeCallSite>(final).calleeCheck != NativeTagCheck::Rejected) {
-			auto& completed = appendExit(state, block.completedCall);
-			completed.exit = NativeBlockExit::CompletedCall;
-			completed.cycles = completed.registerTop = 0;
-		} else {
-			block.successors[0] = m_blocks.size();
-		}
-	}
 	if (std::holds_alternative<NativeComparison>(final)) {
 		if (block.hasFusedJump) {
-			// A compare can exhaust its grant, including a string surcharge.
+			// A compare can exhaust its grant, before the following jump.
 			appendExit(state, block.beforeFusedJump);
 		}
 		auto& taken = appendExit(state, block.taken);
@@ -285,7 +236,7 @@ void NativeIrRegion::planAdmissionReplays() {
 	for (auto& block : m_blocks) {
 		block.entryReplay = appendReplay({block.firstPc, 0, 0});
 		const auto exits = sideExits(block);
-		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
+		const auto& primary = block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;

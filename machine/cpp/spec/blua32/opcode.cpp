@@ -14,12 +14,12 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // KTRUE
 	2u, // K0
 	2u, // K1
-	8u, // ITERN
+	2u, // RESERVED_0A
 	2u, // KSMI
 	3u, // STORE_MEM_D
 	3u, // STORE_MEM_WORDS_D
-	16u, // GETT
-	16u, // SETT
+	2u, // RESERVED_0E
+	2u, // RESERVED_0F
 	2u, // JREG
 	2u, // ADD
 	2u, // SUB
@@ -33,11 +33,11 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // BXOR
 	2u, // SHL
 	2u, // SHR
-	2u, // ARGC
+	2u, // RESERVED_1D
 	2u, // SVC
 	2u, // UNM
 	2u, // NOT
-	3u, // LEN
+	2u, // RESERVED_21
 	2u, // BNOT
 	2u, // EQ
 	2u, // LT
@@ -48,25 +48,25 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // JMPIF
 	2u, // JMPIFNOT
 	2u, // JAL
-	3u, // GETUP
-	4u, // SETUP
-	3u, // VARARG
-	32u, // CALL
-	16u, // RET
+	2u, // RESERVED_2C
+	2u, // RESERVED_2D
+	2u, // RESERVED_2E
+	2u, // RESERVED_2F
+	2u, // RESERVED_30
 	3u, // LOAD_MEM
 	3u, // STORE_MEM
 	3u, // STORE_MEM_WORDS
 	2u, // RFE
 	2u, // LOADKR
-	3u, // GETSYS
-	4u, // SETSYS
-	3u, // GETGL
-	4u, // SETGL
-	8u, // GETI
-	8u, // SETI
-	16u, // GETFIELD
-	16u, // SETFIELD
-	17u, // SELF
+	2u, // RESERVED_36
+	2u, // RESERVED_37
+	2u, // RESERVED_38
+	2u, // RESERVED_39
+	2u, // RESERVED_3A
+	2u, // RESERVED_3B
+	2u, // RESERVED_3C
+	2u, // RESERVED_3D
+	2u, // RESERVED_3E
 	2u, // HALT
 };
 
@@ -81,12 +81,12 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // KTRUE
 	0u, // K0
 	0u, // K1
-	0u, // ITERN
+	0u, // RESERVED_0A
 	1u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	0u, // GETT
-	0u, // SETT
+	0u, // RESERVED_0E
+	0u, // RESERVED_0F
 	0u, // JREG
 	0u, // ADD
 	0u, // SUB
@@ -100,11 +100,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // BXOR
 	0u, // SHL
 	0u, // SHR
-	0u, // ARGC
+	0u, // RESERVED_1D
 	0u, // SVC
 	0u, // UNM
 	0u, // NOT
-	0u, // LEN
+	0u, // RESERVED_21
 	0u, // BNOT
 	0u, // EQ
 	0u, // LT
@@ -115,25 +115,25 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	1u, // JMPIF
 	1u, // JMPIFNOT
 	1u, // JAL
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
+	0u, // RESERVED_2C
+	0u, // RESERVED_2D
+	0u, // RESERVED_2E
+	0u, // RESERVED_2F
+	0u, // RESERVED_30
 	0u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	1u, // GETSYS
-	1u, // SETSYS
-	1u, // GETGL
-	1u, // SETGL
-	0u, // GETI
-	0u, // SETI
-	0u, // GETFIELD
-	0u, // SETFIELD
-	0u, // SELF
+	0u, // RESERVED_36
+	0u, // RESERVED_37
+	0u, // RESERVED_38
+	0u, // RESERVED_39
+	0u, // RESERVED_3A
+	0u, // RESERVED_3B
+	0u, // RESERVED_3C
+	0u, // RESERVED_3D
+	0u, // RESERVED_3E
 	0u, // HALT
 };
 
@@ -148,12 +148,12 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // KTRUE
 	0u, // K0
 	0u, // K1
-	0u, // ITERN
+	0u, // RESERVED_0A
 	0u, // KSMI
 	1u, // STORE_MEM_D
 	1u, // STORE_MEM_WORDS_D
-	0u, // GETT
-	0u, // SETT
+	0u, // RESERVED_0E
+	0u, // RESERVED_0F
 	0u, // JREG
 	0u, // ADD
 	0u, // SUB
@@ -167,11 +167,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // BXOR
 	0u, // SHL
 	0u, // SHR
-	0u, // ARGC
+	0u, // RESERVED_1D
 	0u, // SVC
 	0u, // UNM
 	0u, // NOT
-	0u, // LEN
+	0u, // RESERVED_21
 	0u, // BNOT
 	0u, // EQ
 	0u, // LT
@@ -182,25 +182,25 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // JMPIF
 	0u, // JMPIFNOT
 	0u, // JAL
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
+	0u, // RESERVED_2C
+	0u, // RESERVED_2D
+	0u, // RESERVED_2E
+	0u, // RESERVED_2F
+	0u, // RESERVED_30
 	0u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // GETSYS
-	0u, // SETSYS
-	0u, // GETGL
-	0u, // SETGL
-	0u, // GETI
-	0u, // SETI
-	0u, // GETFIELD
-	0u, // SETFIELD
-	0u, // SELF
+	0u, // RESERVED_36
+	0u, // RESERVED_37
+	0u, // RESERVED_38
+	0u, // RESERVED_39
+	0u, // RESERVED_3A
+	0u, // RESERVED_3B
+	0u, // RESERVED_3C
+	0u, // RESERVED_3D
+	0u, // RESERVED_3E
 	0u, // HALT
 };
 
@@ -215,12 +215,12 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	0u, // KTRUE
 	0u, // K0
 	0u, // K1
-	0u, // ITERN
+	0u, // RESERVED_0A
 	0u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	2u, // GETT
-	3u, // SETT
+	0u, // RESERVED_0E
+	0u, // RESERVED_0F
 	0u, // JREG
 	3u, // ADD
 	3u, // SUB
@@ -234,11 +234,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	3u, // BXOR
 	3u, // SHL
 	3u, // SHR
-	0u, // ARGC
+	0u, // RESERVED_1D
 	0u, // SVC
 	0u, // UNM
 	0u, // NOT
-	0u, // LEN
+	0u, // RESERVED_21
 	0u, // BNOT
 	3u, // EQ
 	3u, // LT
@@ -249,25 +249,25 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	0u, // JMPIF
 	0u, // JMPIFNOT
 	0u, // JAL
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
+	0u, // RESERVED_2C
+	0u, // RESERVED_2D
+	0u, // RESERVED_2E
+	0u, // RESERVED_2F
+	0u, // RESERVED_30
 	1u, // LOAD_MEM
 	1u, // STORE_MEM
 	1u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // GETSYS
-	0u, // SETSYS
-	0u, // GETGL
-	0u, // SETGL
-	0u, // GETI
-	2u, // SETI
-	0u, // GETFIELD
-	2u, // SETFIELD
-	0u, // SELF
+	0u, // RESERVED_36
+	0u, // RESERVED_37
+	0u, // RESERVED_38
+	0u, // RESERVED_39
+	0u, // RESERVED_3A
+	0u, // RESERVED_3B
+	0u, // RESERVED_3C
+	0u, // RESERVED_3D
+	0u, // RESERVED_3E
 	0u, // HALT
 };
 
@@ -282,12 +282,12 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	0u, // KTRUE
 	0u, // K0
 	0u, // K1
-	1u, // ITERN
+	0u, // RESERVED_0A
 	0u, // KSMI
 	3u, // STORE_MEM_D
 	2u, // STORE_MEM_WORDS_D
-	6u, // GETT
-	7u, // SETT
+	0u, // RESERVED_0E
+	0u, // RESERVED_0F
 	1u, // JREG
 	6u, // ADD
 	6u, // SUB
@@ -301,11 +301,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	6u, // BXOR
 	6u, // SHL
 	6u, // SHR
-	0u, // ARGC
+	0u, // RESERVED_1D
 	1u, // SVC
 	2u, // UNM
 	2u, // NOT
-	2u, // LEN
+	0u, // RESERVED_21
 	2u, // BNOT
 	6u, // EQ
 	6u, // LT
@@ -316,25 +316,25 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	1u, // JMPIF
 	1u, // JMPIFNOT
 	0u, // JAL
-	0u, // GETUP
-	1u, // SETUP
-	0u, // VARARG
-	1u, // CALL
-	0u, // RET
+	0u, // RESERVED_2C
+	0u, // RESERVED_2D
+	0u, // RESERVED_2E
+	0u, // RESERVED_2F
+	0u, // RESERVED_30
 	2u, // LOAD_MEM
 	3u, // STORE_MEM
 	2u, // STORE_MEM_WORDS
 	0u, // RFE
 	2u, // LOADKR
-	0u, // GETSYS
-	1u, // SETSYS
-	0u, // GETGL
-	1u, // SETGL
-	2u, // GETI
-	5u, // SETI
-	2u, // GETFIELD
-	5u, // SETFIELD
-	2u, // SELF
+	0u, // RESERVED_36
+	0u, // RESERVED_37
+	0u, // RESERVED_38
+	0u, // RESERVED_39
+	0u, // RESERVED_3A
+	0u, // RESERVED_3B
+	0u, // RESERVED_3C
+	0u, // RESERVED_3D
+	0u, // RESERVED_3E
 	0u, // HALT
 };
 
@@ -349,12 +349,12 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // KTRUE
 	1u, // K0
 	1u, // K1
-	0u, // ITERN
+	0u, // RESERVED_0A
 	1u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	1u, // GETT
-	0u, // SETT
+	0u, // RESERVED_0E
+	0u, // RESERVED_0F
 	0u, // JREG
 	1u, // ADD
 	1u, // SUB
@@ -368,11 +368,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // BXOR
 	1u, // SHL
 	1u, // SHR
-	1u, // ARGC
+	0u, // RESERVED_1D
 	0u, // SVC
 	1u, // UNM
 	1u, // NOT
-	1u, // LEN
+	0u, // RESERVED_21
 	1u, // BNOT
 	0u, // EQ
 	0u, // LT
@@ -383,25 +383,25 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // JMPIF
 	0u, // JMPIFNOT
 	1u, // JAL
-	1u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
+	0u, // RESERVED_2C
+	0u, // RESERVED_2D
+	0u, // RESERVED_2E
+	0u, // RESERVED_2F
+	0u, // RESERVED_30
 	1u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	1u, // LOADKR
-	1u, // GETSYS
-	0u, // SETSYS
-	1u, // GETGL
-	0u, // SETGL
-	1u, // GETI
-	0u, // SETI
-	1u, // GETFIELD
-	0u, // SETFIELD
-	1u, // SELF
+	0u, // RESERVED_36
+	0u, // RESERVED_37
+	0u, // RESERVED_38
+	0u, // RESERVED_39
+	0u, // RESERVED_3A
+	0u, // RESERVED_3B
+	0u, // RESERVED_3C
+	0u, // RESERVED_3D
+	0u, // RESERVED_3E
 	0u, // HALT
 };
 

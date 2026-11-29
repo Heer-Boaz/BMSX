@@ -1,10 +1,11 @@
+import { TableOperation } from './ir_opcode';
 import { type Value, ValueTag, valueBool, valueFloatBits, valueInteger, valueIsNaN, valueTag, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../../machine/ts/spec/blua32/image_format';
 import { MAX_WIDE_OPERAND, MAX_WIDE_RK_CONST, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { GC_BLACK_HEADER_MASK, STOCK_HASH_BYTE_LINK_CAPACITY, STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES, StockTableField } from '../../firmware/stock_object_layout';
-import { canonicalTableKey, hashCanonicalTableKey, STOCK_BUILTIN_HASH_MULTIPLIER, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_MULTIPLIER, STOCK_KEY_HASH_RIGHT } from '../../firmware/stock_table_key';
+import { canonicalTableKey, hashCanonicalTableKey, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_MULTIPLIER, STOCK_KEY_HASH_RIGHT } from '../../firmware/stock_table_key';
 import type { ProgramConstant } from './program';
 import type { Instruction } from './optimizer';
 import type { TableStoreConstant } from './table_array_store';
@@ -12,7 +13,7 @@ import { emitOverwriteBarrier } from './table_store_barrier';
 import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 
 export function hashOverwriteWords(origin: Instruction): number {
-	return origin.op === OpCode.SETT && origin.b >= 0 && origin.literalKeyLane === undefined ? 11 : 9;
+	return origin.op === TableOperation.Set && origin.b >= 0 && origin.literalKeyLane === undefined ? 11 : 9;
 }
 
 // The home hit falls straight through. Follow collision links in guest code
@@ -23,12 +24,12 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	let fixedWord: Value | undefined;
 	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
 	else if (fixedKey !== undefined && typeof fixedKey !== 'string') {
-		if (fixedKey === null || fixedKey.kind === 'builtin') return;
+		if (fixedKey === null) return;
 		fixedWord = fixedKey.kind === 'integer' ? valueInteger(fixedKey.word) : canonicalTableKey(valueFloatBits(fixedKey.word));
 		if (valueIsNaN(fixedWord)) return;
 	}
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, fixedWord === undefined ? ValueTag.String : valueTag(fixedWord), 1, 2,
-		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, ValueTag.Thread, ValueTag.BuiltinFunction, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
+		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, ValueTag.Thread, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
 	const mayErase = rhs === null || rhs === undefined;
 	if (mayErase) constants.push(...[STOCK_HASH_CENSUS_LIMIT, STOCK_HASH_SLOT_BYTES + 1, STOCK_HASH_SLOT_BYTES + 4, StockTableField.NewIndexAbsent].map(constant));
 	const homeHash = fixedWord === undefined ? undefined : constant(hashCanonicalTableKey(fixedWord) | 0);
@@ -39,11 +40,11 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	if (predecessor !== undefined && predecessor > MAX_WIDE_RK_CONST) return;
 	const polymorphic = hashOverwriteWords(origin) === 11;
 	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
-		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.CodeFunction, ValueTag.BuiltinFunction, STOCK_BUILTIN_HASH_MULTIPLIER, -2147483648].map(constant) : [];
+		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.CodeFunction, -2147483648].map(constant) : [];
 	if (hashConstants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, code, builtin, builtinMultiplier, intMin] = hashConstants.map(index => -1 - index);
+	const [falseHash, trueHash, integer, leftShift, rightShift, foldShift, multiplier, thread, code, intMin] = hashConstants.map(index => -1 - index);
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, edgeThread, edgeBuiltin, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
+	const [table, zero, float, keyTag, one, shift2, shift3, dead, blackMask, edgeThread, nodeBytes, byteLimit, censusLimit, byteNodeBytes, wideNodeBytes, absentOffset] = constants.map(index => -1 - index);
 	let otherKind: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -66,7 +67,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const word = base, kind = base + 1, words = base + 2, capacity = base + 3;
 	const key = base + 4, home = base + 5, work = base + 6, tagAddress = base + 7, remaining = base + 8;
 	const dynamic = fixedKey === undefined;
-	const keyOperand = origin.op === OpCode.SETT ? origin.b : -1 - origin.b;
+	const keyOperand = origin.op === TableOperation.Set ? origin.b : -1 - origin.b;
 	const keyValue = keyOperand < 0 ? key : keyOperand;
 	if (dynamic) {
 		if (keyOperand < 0) emitPhysicalOperand(instructions, origin, key, keyOperand);
@@ -95,7 +96,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		}
 		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 		if (rhs === undefined || typeof rhs === 'string') {
-			emitOverwriteBarrier(instructions, origin, miss, words, kind, work, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
+			emitOverwriteBarrier(instructions, origin, miss, words, kind, work, rhs === undefined, float, blackMask, edgeThread);
 		}
 	}
 	field(capacity, words, StockTableField.HashCapacity);
@@ -285,8 +286,6 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		// Builtins and ROM functions retain their identity in the key lanes.
 		emit(OpCode.LT, 1, thread, expectedTag);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseValue! });
-		emit(OpCode.EQ, 1, expectedTag, builtin);
-		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseValue! });
 		emit(OpCode.SHL, work, home, shift2);
 		emit(OpCode.ADD, work, words, work);
 		emit(OpCode.STORE_MEM, expectedTag, work, MemoryAccessKind.Word);
@@ -362,12 +361,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.EQ, 1, word, code);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		reject(OpCode.LT, 1, thread, word);
-		emit(OpCode.EQ, 0, word, builtin);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
-		emit(OpCode.MOV, key, keyValue, ValueMoveKind.Payload);
-		emit(OpCode.ADD, home, key, one);
-		emit(OpCode.MUL, home, home, builtinMultiplier);
-		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
 		// Enter only from a proved integer array-capacity miss. The array
 		// path leaves the receiver payload in base+2 and clobbers word.
 		sparseIntegerEntry = instructions.length;

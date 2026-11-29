@@ -10,9 +10,9 @@ import { createRuntimeDebuggerState, didExecuteRuntimeDebuggerPlan, willExecuteR
 import { createRuntimeFaultState } from '../../ide/runtime/fault_state';
 import { admitHotResume, type HotResumeEvent } from '../../ide/runtime/hot_resume';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { isOpen, load as readCapture } from '../../machine/ts/machine/cpu/upvalue';
+import { isOpen, load as readCapture } from '../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger, valueNil, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { advanceRuntimeTime } from '../../machine/ts/machine/runtime/cpu_executor';
@@ -42,7 +42,7 @@ local ready<const>: *word = bridge.monitor_ready
 function exception()
  local entry<const>: *monitor_entry_state = bridge.monitor_entry
  local pc<const>, status<const> = entry.epc, entry.status
- local thread<const> = __bmsx_coroutine_running()
+ local thread<const> = require('kernel/current_thread').running()
  local completion = __bmsx_frame_count(thread) - 1
  while true do
   local _<const>, _<const>, _<const>, injected<const> = __bmsx_frame_header(thread, completion)

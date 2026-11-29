@@ -187,14 +187,12 @@ a new report is available.
 | `0801042CH` | `SUPERVISOR_FAULT_CAUSE` | CPU Cause register |
 | `08010430H` | `SUPERVISOR_FAULT_EPC` | CPU EPC register |
 | `08010434H` | `SUPERVISOR_FAULT_BAD_ADDRESS` | CPU BadAddress register |
-| `08010438H` | `SUPERVISOR_FAULT_LUA_REASON` | CPU LuaReason register |
 | `0801043CH` | `SUPERVISOR_FAULT_DOMAIN` | Program that was running: cartridge 0 or 1, or `FFFFFFFFH` for the system ROM |
 
 The registers are read-only and 0 after reset.
 
 EPC holds the address of the faulting instruction, or of the interrupted
-instruction for an NMI. BadAddress is valid only for an address error, and
-LuaReason only for a trap; otherwise they hold older values.
+instruction for an NMI. BadAddress is valid only for an address error; otherwise it holds the previous value.
 
 | Cause | Exception |
 |---|---|
@@ -208,22 +206,6 @@ LuaReason only for a trap; otherwise they hold older values.
 | `0000002CH` | Coprocessor unusable |
 | `00000034H` | Trap |
 
-| LuaReason | Meaning |
-|---|---|
-| 0 | UNKNOWN |
-| 1 | CALL_NON_FUNCTION |
-| 2 | INDEX_NON_TABLE |
-| 3 | ASSIGN_NON_TABLE |
-| 4 | INDEX_NIL |
-| 5 | METATABLE_LOOP |
-| 6 | ITERATE_NON_TABLE |
-| 7 | XPCALL_HANDLER_NOT_FUNCTION |
-| 8 | EXPLICIT_ERROR |
-| 9 | OUT_OF_MEMORY |
-| 10 | INVALID_ARGUMENT |
-| 11 | INVALID_NEXT_KEY |
-| 12 | INDEX_NAN |
-
 How the BIOS reports faults is described in
 [[Book II, BIOS diagnostics — Memory faults and the monitor](bios-monitor.md#sec-memory-installed-response-to-a-memory-exception)]{.content-visible when-format="html"}[Book II, §10.2]{.content-visible when-format="pdf"}.
 
@@ -233,7 +215,7 @@ The NMI cannot be masked: it is accepted whatever the state of `STATUS.IEc`
 and the interrupt mask, and it takes priority over the maskable interrupt.
 
 A Lua error that is caught by `pcall` or by a coroutine does not reach the
-monitor. An uncaught Lua error causes a trap exception with its LuaReason.
+monitor. For an uncaught Lua error the BIOS records the diagnostic in guest memory.
 Address errors, bus errors and privilege errors cannot be caught by `pcall`.
 
 The registers in this chapter follow the [register access rules](memory.md#sec-memory-io-widths-and-read-side-effects).

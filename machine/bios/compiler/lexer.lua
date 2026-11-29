@@ -1,6 +1,6 @@
 local numeric_parse<const> = require('number/parse')
 local huge<const> = 1.0 / 0.0
-local byte<const> = __bmsx_string_byte
+local byte<const> = require('string/byte')
 local char<const> = require('string/char')
 local concat<const> = require('table').concat
 local sub<const> = require('string/base').sub

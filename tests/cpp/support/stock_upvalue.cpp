@@ -1,4 +1,4 @@
-#include "machine/cpu/upvalue.h"
+#include "stock_upvalue.h"
 
 #include "common/endian.h"
 #include "machine/cpu/thread.h"

@@ -1,4 +1,5 @@
-import { ThreadField, ThreadStatus, ThreadLayout } from '../../../machine/ts/machine/cpu/thread_record';
+import { ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
+import { ThreadField, ThreadLayout } from '../../../machine/ts/machine/cpu/thread_record';
 export { ThreadField, ThreadStatus, ThreadLayout };
 import { ThreadRecords as PhysicalThreadRecords } from '../../../machine/ts/machine/cpu/thread_record';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
@@ -6,13 +7,10 @@ import type { HeapAllocator } from './heap_allocator';
 import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { ValueSlots } from '../../../machine/ts/machine/cpu/value_slots';
-import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
-import type { BuiltinArgsView, BuiltinResults } from '../../../machine/ts/machine/cpu/builtin_values';
+import { BIOS_FAULT_INVALID_ARGUMENT } from '../bios_fault_reason';
 import type { LuaHeap } from './lua_heap';
-import * as Closure from '../../../machine/ts/machine/cpu/closure';
-import * as Upvalue from '../../../machine/ts/machine/cpu/upvalue';
-import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
+import * as Closure from '../../../toolchain/ts/firmware/stock_closure';
+import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueBool, valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { integerOperand } from '../../../machine/ts/machine/cpu/value_arithmetic';
 
@@ -20,57 +18,7 @@ import { GC_OBJECT_PREFIX } from '../../../toolchain/ts/firmware/stock_object_la
 export const THREAD_HEAP_BYTES = 80;
 export const THREAD_STACK_SLOT_BYTES = 5;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
-export const THREAD_INITIAL_VALUES = 8;
-export const THREAD_INITIAL_FRAMES = 2;
-export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
-export function invokeThreadDiagnostic(memory: Memory, values: ValueSlots, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
-	const { registers, base, length } = args;
-	if (length === 0 || registers.getTag(base) !== ValueTag.Thread)
-		throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const thread = registers.getPayload(base);
-	const depth = memory.readRamRecordWord(thread + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK;
-	if (id === BuiltinFunctionId.FrameCount) {
-		out.push(valueInteger(depth));
-		return;
-	}
-
-	if (length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const index = integerOperand(registers.get(base + 1)) >>> 0;
-	if (index >= depth) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const frameBlock = memory.readRamRecordWord(thread + ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
-	const frame = frameBlock + index * FRAME_CONTROL_BYTES;
-	if (id === BuiltinFunctionId.FrameHeader) {
-		const flags = memory.readRamRecordWord(frame + FrameField.Flags);
-		out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Function)));
-		out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Pc)));
-		out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.CallSite)));
-		out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-		out.push(valueInteger(frameExecutionBank(flags) >>> 0));
-		out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
-		return;
-	}
-
-	const writing = id === BuiltinFunctionId.SetFrameRegister;
-	if (length < (writing ? 4 : 3)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const operand = integerOperand(registers.get(base + 2)) >>> 0;
-	if (id === BuiltinFunctionId.GetFrameRegister || id === BuiltinFunctionId.SetFrameRegister) {
-		const capacity = memory.readRamRecordWord(frame + FrameField.StackCapacity) & FRAME_WINDOW_MASK;
-		if (operand >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const slot = (memory.readRamRecordWord(frame + FrameField.StackBase) & FRAME_WINDOW_MASK) + operand;
-		const block = memory.readRamRecordWord(thread + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const slots = memory.readRamRecordWord(thread + ThreadField.StackCapacity);
-		values.bindRam(memory, block, slots);
-		if (writing) values.set(slot, registers.get(base + 3));
-		else out.push(values.get(slot));
-	} else {
-		const closure = memory.readRamRecordWord(frame + FrameField.Closure);
-		if (operand >= frameCaptureCount(memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const cell = Closure.captureAddress(memory, closure, operand);
-		out.push(Upvalue.load(memory, cell));
-	}
-}
-
 /** Physical Thread stack/control datapaths. Host execution views do not own these words. */
 export class ThreadRecords extends PhysicalThreadRecords {
 	private readonly layout = new ThreadLayout();

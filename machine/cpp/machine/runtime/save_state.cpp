@@ -16,8 +16,7 @@ RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState stor
 
 void captureRuntimeCheckpointState(Runtime& runtime, RuntimeCheckpointState& storage) {
 	storage.machineState = captureRuntimeSaveMachineState(runtime, std::move(storage.machineState));
-	storage.cpuState = runtime.machine.cpu.captureRuntimeState(std::move(storage.cpuState.completionValues));
-	storage.pendingEntryCall = runtime.m_pendingCall == Runtime::PendingCall::Entry;
+	storage.cpuState = runtime.machine.cpu.captureRuntimeState();
 }
 
 void applyRuntimeSaveState(Runtime& runtime, const RuntimeSaveState& state) {
@@ -31,7 +30,6 @@ void applyRuntimeCheckpointState(Runtime& runtime, const RuntimeCheckpointState&
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.
 	runtime.machine.gxGpu.dependencyStateChanged();
-	runtime.m_pendingCall = state.pendingEntryCall ? Runtime::PendingCall::Entry : Runtime::PendingCall::None;
 	if (runtime.onStateRestored) runtime.onStateRestored(origin);
 }
 

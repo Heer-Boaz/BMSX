@@ -2,7 +2,7 @@ local strings<const> = require('kernel/allocate_string_slice')
 local slices<const> = require('kernel/string_slice')
 local layout<const> = require('kernel/gc_runtime_layout')
 local tags<const> = require('kernel/value_type')
-local raise_error<const> = __bmsx_error
+local raise_error<const> = require('kernel/raise')
 
 local control_count_mask<const> = (1 << 18) - 1
 local window_mask<const> = (1 << 20) - 1
@@ -12,15 +12,17 @@ bss character_result: value
 
 return function(...)
 
-	-- The arguments already occupy the current function's variadic window.
+	-- The caller places its contiguous arguments immediately below the incoming
+	-- software basis. The enclosing hardware activation may serve many calls.
+	local count<const> = select('#', ...)
 	local owner<const> = cop0.current
 	local context<const>: *stopped_thread = owner
 	local depth<const> = context.frame_depth & control_count_mask
 	local frame<const>: *stopped_frame = layout.ram_base
 		+ ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	local first<const> = frame.vararg_base & window_mask
+	local first<const> = (frame.stack_base & window_mask) + (frame.register_base & window_mask) - count
 	local id<const>, fault<const> = strings.intern_value_window(layout.management_offset, owner,
-		first, blua32.argument_count(), slices.chars_source, cop0.event_cycles)
+		first, count, slices.chars_source, cop0.event_cycles)
 	if fault ~= 0 or id == 0 then
 		raise_error(fault ~= 0 and 'Invalid argument.' or 'Out of memory.')
 	end

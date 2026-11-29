@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { CPU_CAUSE_CODE_REGISTER_WINDOW } from '../../machine/ts/spec/blua32/cop0';

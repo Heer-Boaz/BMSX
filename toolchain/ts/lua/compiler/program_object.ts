@@ -56,11 +56,9 @@ export type ProgramObjectSections = {
 	bss: ProgramObjectBssSection;
 };
 
-export type ProgramConstantIndexRelocKind = 'bx' | 'rk_b' | 'rk_c' | 'const_b' | 'const_c';
-export type ProgramGlobalSlotRelocKind = 'gl' | 'sys';
+export type ProgramConstantIndexRelocKind = 'bx' | 'rk_b' | 'rk_c';
 export type ProgramImageConstReloc =
 	| { wordIndex: number; kind: ProgramConstantIndexRelocKind; constIndex: number }
-	| { wordIndex: number; kind: ProgramGlobalSlotRelocKind; objectSlot: number }
 	| { wordIndex: number; kind: 'jump'; protoIndex: number };
 
 export type ProgramCodeFunctionTarget =
@@ -110,6 +108,7 @@ export type ProgramLinkValueExpression =
 	};
 
 export type ProgramConstValueReloc =
+	| { constIndex: number; kind: 'global_slot'; system: boolean; objectSlot: number }
 	| { constIndex: number; kind: 'function_addr'; protoIndex: number }
 	| { constIndex: number; kind: 'text_addr'; protoIndex: number }
 	| { constIndex: number; kind: 'code_function'; target: ProgramCodeFunctionTarget }

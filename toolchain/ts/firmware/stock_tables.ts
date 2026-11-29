@@ -1,7 +1,5 @@
 import { stockHeapManagementOffset } from './stock_heap_layout';
 import { nextPowerOfTwo } from '../../../machine/ts/machine/common/numeric';
-import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../../machine/ts/spec/blua32/cop0';
-import { LuaExecutionError } from '../../../machine/ts/machine/cpu/errors';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import type { StringId } from '../../../machine/ts/machine/cpu/string_pool';
 import { canonicalTableKey, hashCanonicalTableKey } from './stock_table_key';
@@ -289,7 +287,7 @@ export class TableRecords {
 			const tag = valueTag(next);
 			if (tag !== ValueTag.Table) {
 				result.extraVisits = depth;
-				if (tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction || tag === ValueTag.CodeFunction) {
+				if (tag === ValueTag.Closure || tag === ValueTag.CodeFunction) {
 					result.receiver = current; result.status = TableLookupStatus.Invoke;
 				} else result.status = tag === ValueTag.Nil ? TableLookupStatus.Resolved : TableLookupStatus.Forward;
 				return links;
@@ -364,7 +362,7 @@ export class TableRecords {
 			if (array >= 0 && array < arraySize) position = array + 1;
 			else {
 				const index = this.findNodeIndex(record, after, true);
-				if (index < 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_NEXT_KEY);
+				if (index < 0) throw new RangeError('Table iteration key is not present.');
 				position = arraySize + index + 1;
 			}
 		}

@@ -9,7 +9,6 @@ return {
 	string_tag = 5,
 	table_tag = 6,
 	closure_tag = 7,
-	builtin_tag = 8,
 	thread_tag = 9,
 	dead_key_tag = 10,
 	code_tag = 12,

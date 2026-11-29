@@ -1,3 +1,4 @@
+import { THREAD_RECORD_KIND, StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { hashBytes, hashText } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { TableHeader } from '../../../toolchain/ts/firmware/stock_tables';
-import { THREAD_RECORD_KIND, ThreadField, ThreadStatus } from '../../../machine/ts/machine/cpu/thread_record';
+import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
 import { ValueTag, valueBool, valueInteger, valuePayload, valueString, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -158,7 +159,7 @@ cells[0], cells[1], cells[2], cells[3] = reused, ${ValueTag.Table}, ${stringKey}
 local fn<const>: *u32 = startup.table_exercise
 local pc<const>, window<const> = fn[${BLUA32_FUNCTION_CODE_ADDRESS_OFFSET / 4}], fn[${BLUA32_FUNCTION_MAX_STACK_OFFSET / 4}]
 local thread<const>: *u32 = ${context}
-thread[0], thread[${ThreadField.Status / 4}] = ${THREAD_RECORD_KIND}, ${ThreadStatus.Running}
+thread[0], thread[${StockThreadField.Status / 4}] = ${THREAD_RECORD_KIND}, ${ThreadStatus.Running}
 thread[${ThreadField.StackTop / 4}], thread[${ThreadField.StackBlock / 4}], thread[${ThreadField.StackCapacity / 4}] = window, ${values}, ${valueCount}
 thread[${ThreadField.FrameCapacity / 4}], thread[${ThreadField.FrameDepth / 4}], thread[${ThreadField.FrameBlock / 4}] = 2, 1, ${frames}
 local frame<const>: *u32 = ${frames}

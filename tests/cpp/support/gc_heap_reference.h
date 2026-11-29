@@ -8,7 +8,7 @@
 #include "firmware_heap_layout.h"
 #include "heap_allocator_reference.h"
 #include "machine/cpu/thread.h"
-#include "machine/cpu/closure.h"
+#include "stock_closure.h"
 #include "lua_heap_reference.h"
 #include "string_pool_reference.h"
 #include "machine/memory/memory.h"
@@ -182,7 +182,6 @@ private:
 	size_t trace(bool atomic, size_t limit);
 	size_t traceRootBanks(size_t limit, size_t work, GcRootBank stop);
 	void markRootHead();
-	void markScopedRoots();
 	void markRootThreads();
 	size_t rootBankEnd(GcRootBank bank) const;
 	size_t markRootBank(GcRootBank bank, size_t& next, size_t end, size_t allowance);

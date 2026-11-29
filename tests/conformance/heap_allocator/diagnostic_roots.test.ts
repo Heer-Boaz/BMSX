@@ -14,7 +14,7 @@ import { valueBool, valueInteger, valueNil, valuePayload, valueString, valueTag 
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NON_TABLE } from '../../../machine/ts/spec/blua32/cop0';
+import { BIOS_FAULT_INDEX_NAN, BIOS_FAULT_INDEX_NON_TABLE } from '../../helpers/bios_fault_reason';
 import { GC_DIAGNOSTIC_FAULTS_OFFSET } from '../../helpers/firmware_heap_layout';
 import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -79,7 +79,7 @@ for (const optLevel of [0, 3] as const) {
 		const management = nativeHeapReference(cpu).heapAllocator.managementOffset();
 		const head = management + GC_DIAGNOSTIC_OFFSET, faults = management + GC_DIAGNOSTIC_FAULTS_OFFSET;
 		const originalError = memory.readRamRecordWord(head + GcDiagnosticField.Error);
-		const originalFault = memory.readRamRecordWord(faults + LUA_FAULT_REASON_INDEX_NON_TABLE * 4);
+		const originalFault = memory.readRamRecordWord(faults + BIOS_FAULT_INDEX_NON_TABLE * 4);
 		assert.equal(memory.readRamRecordWord(head + GcDiagnosticField.FaultIds), RAM_BASE + faults);
 
 		// Check the loaded stock selectors with the original fault plane.
@@ -95,7 +95,7 @@ for (const optLevel of [0, 3] as const) {
 			return id;
 		};
 		const error = intern('replacement protected handler failure'), fault = intern('replacement protected fault');
-		const faultBytes = 4 * (LUA_FAULT_REASON_INDEX_NAN + 1);
+		const faultBytes = 4 * (BIOS_FAULT_INDEX_NAN + 1);
 		const alternateFaults = nativeHeapReference(cpu).heapAllocator.allocate(faultBytes, false);
 		assert.notEqual(alternateFaults, 0);
 		for (let i = 0; i < faultBytes; i += 4) {
@@ -103,7 +103,7 @@ for (const optLevel of [0, 3] as const) {
 		}
 		// Keep the original plane and its original error intact: offset-only
 		// consumers (as well as constructor-cached Ids) must give the old answer.
-		memory.writeRamRecordWord(alternateFaults + LUA_FAULT_REASON_INDEX_NON_TABLE * 4, fault);
+		memory.writeRamRecordWord(alternateFaults + BIOS_FAULT_INDEX_NON_TABLE * 4, fault);
 		const patches = [[head + GcDiagnosticField.FaultIds, alternateFaults],
 			[head + GcDiagnosticField.Error, error]];
 
@@ -134,7 +134,7 @@ for (const optLevel of [0, 3] as const) {
 			let result = RunResult.Yielded;
 			for (let i = 0; i < 4096 && result === RunResult.Yielded; ++i) result = grant([2, 7, 3, 13][i & 3]);
 			assert.equal(result, RunResult.Halted);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NON_TABLE, 'the last caught Trap remains architecturally visible');
+			assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INDEX_NON_TABLE, 'the last caught Trap remains architecturally visible');
 			assert.equal(cpu.getFrameDepth(), 0);
 			const values = runtime.readCompletionValues();
 			assert.deepEqual(values, [...methods,

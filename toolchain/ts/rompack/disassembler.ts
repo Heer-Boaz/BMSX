@@ -1,7 +1,7 @@
 import { decodeBlua32InstructionAtPc, type DecodedInstruction } from './blua32_instruction_decode';
 import { extractSourceRangeText } from './source_text';
-import { INSTRUCTION_BYTES, RegisterJumpMode, ReturnSource, ValueMoveKind, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
 import { numberConstantText } from '../lua/number';
@@ -69,7 +69,6 @@ const SOURCE_COMMENT_MAX_CHARS = 120;
 
 const formatBool = (value: number): string => (value !== 0 ? 'true' : 'false');
 
-const formatValueCount = (value: number): string => (value === 0 ? '*' : decodeValueCount(value, 0).toString());
 
 const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 	switch (constant) {
@@ -81,7 +80,6 @@ const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 			return 'true';
 	}
 	return typeof constant === 'string' ? JSON.stringify(constant)
-		: constant.kind === 'builtin' ? `builtin(${constant.word})`
 		: constant.kind === 'code_function' ? `code(0x${constant.word.toString(16)})` : numberConstantText(constant);
 };
 
@@ -183,16 +181,6 @@ const sourceRkOperand = (
 	};
 };
 
-const formatSourceGlobalSlotOperand = (
-	source: Blua32DisassemblySource,
-	slot: number,
-	system: boolean,
-): string => {
-	const prefix = system ? 'sys' : 'gl';
-	const names = system ? source.image.systemGlobalNames : source.image.globalNames;
-	return `${prefix}${slot} (${names[slot]})`;
-};
-
 const sourceRangeAtPc = (source: Blua32DisassemblySource, pc: number): SourceRange | null => {
 	return source.symbols === null
 		? null
@@ -228,8 +216,6 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a)];
 		case OpCode.K1:
 			return [registerOperand('a', 'dst', a)];
-		case OpCode.ITERN:
-			return [registerOperand('a', 'iterator base', a), registerOperand('b', 'result base', b), plainOperand('c', 'count', c.toString())];
 		case OpCode.KSMI:
 			return [registerOperand('a', 'dst', a), plainOperand('bx', 'imm', formatInteger(sbx))];
 		case OpCode.LOADK:
@@ -238,32 +224,6 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'const_index', b)];
 		case OpCode.LOADNIL:
 			return [registerOperand('a', 'base', a), plainOperand('b', 'count', b.toString())];
-		case OpCode.GETSYS:
-			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
-		case OpCode.SETSYS:
-			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
-		case OpCode.GETGL:
-			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
-		case OpCode.SETGL:
-			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
-		case OpCode.GETI:
-			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), plainOperand('c', 'index', c.toString())];
-		case OpCode.SETI:
-			return [registerOperand('a', 'table', a), plainOperand('b', 'index', b.toString()), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
-		case OpCode.GETFIELD:
-			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), plainOperand('c', 'field', formatSourceConst(source, c, options))];
-		case OpCode.SETFIELD: {
-			const operands = [registerOperand('a', 'table', a), plainOperand('b', 'field', formatSourceConst(source, b, options)), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
-			if (decoded.extraHashSlots !== 0) operands.push(plainOperand('hash', 'extra hash slots', decoded.extraHashSlots.toString()));
-			return operands;
-		}
-		case OpCode.SELF:
-			return [registerOperand('a', 'fn_dst', a), plainOperand('a', 'self_dst', `r${a + 1}`), registerOperand('b', 'table', b), plainOperand('c', 'field', formatSourceConst(source, c, options))];
-		case OpCode.GETT:
-			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), sourceRkOperand('c', 'key', source, c, decoded.rkBitsC, options)];
-		case OpCode.SETT:
-			return [registerOperand('a', 'table', a), sourceRkOperand('b', 'key', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
-			return [registerOperand('a', 'result', a), plainOperand('b', 'selector', b.toString()), plainOperand('c', 'nargs', c.toString())];
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
@@ -279,7 +239,7 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'left', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'right', source, c, decoded.rkBitsC, options)];
 		case OpCode.UNM:
 		case OpCode.NOT:
-		case OpCode.LEN:
+
 		case OpCode.BNOT:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'value', b)];
 		case OpCode.EQ:
@@ -292,10 +252,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'src', a), plainOperand('b', 'cp0', `c${b}`)];
 		case OpCode.RFE:
 			return [];
-		case OpCode.JMP: {
-			const jump = plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options));
-			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
-		}
+		case OpCode.JMP:
+			return [plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
 			return [registerOperand('a', 'cond', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
@@ -307,24 +265,9 @@ const buildInstructionOperands = (
 			}
 		case OpCode.JAL:
 			return [registerOperand('a', 'link', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
-		case OpCode.GETUP:
-			return [registerOperand('a', 'dst', a), plainOperand('b', 'upvalue', `u${b}`)];
-		case OpCode.SETUP:
-			return [registerOperand('a', 'src', a), plainOperand('b', 'upvalue', `u${b}`)];
-		case OpCode.ARGC:
-			return [registerOperand('a', 'dst', a)];
 		case OpCode.SVC:
 			return b === 0 ? [registerOperand('a', 'src', a)]
-				: [registerOperand('a', 'base', a), plainOperand('b', 'args', formatValueCount(b))];
-		case OpCode.VARARG:
-			return [registerOperand('a', 'dst', a), plainOperand('b', 'count', formatValueCount(b))];
-		case OpCode.CALL:
-			return [registerOperand('a', 'callee', a), plainOperand('b', 'args', formatValueCount(b)), plainOperand('c', 'returns', formatValueCount(c))];
-		case OpCode.RET:
-			if (c === ReturnSource.ExtraArguments) {
-				return [registerOperand('a', 'argument index', a), plainOperand('b', 'count', formatValueCount(b)), plainOperand('c', 'source', 'extra arguments')];
-			}
-			return [registerOperand('a', 'base', a), plainOperand('b', 'count', formatValueCount(b))];
+				: [registerOperand('a', 'base', a), plainOperand('b', 'args', (b - 1).toString())];
 		case OpCode.LOAD_MEM_D:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
 		case OpCode.STORE_MEM_D:
@@ -444,8 +387,6 @@ const formatInstruction = (
 			return `K0 r${a}`;
 		case OpCode.K1:
 			return `K1 r${a}`;
-		case OpCode.ITERN:
-			return `ITERN r${a}, r${b}, ${c}`;
 		case OpCode.KSMI:
 			return `KSMI r${a}, ${formatInteger(sbx)}`;
 		case OpCode.LOADK:
@@ -454,29 +395,6 @@ const formatInstruction = (
 			return `LOADKR r${a}, r${b}`;
 		case OpCode.LOADNIL:
 			return `LOADNIL r${a}, ${b}`;
-		case OpCode.GETSYS:
-			return `GETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
-		case OpCode.SETSYS:
-			return `SETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
-		case OpCode.GETGL:
-			return `GETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
-		case OpCode.SETGL:
-			return `SETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
-		case OpCode.GETI:
-			return `GETI r${a}, r${b}, ${c}`;
-		case OpCode.SETI:
-			return `SETI r${a}, ${b}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.GETFIELD:
-			return `GETFIELD r${a}, r${b}, ${formatSourceConst(source, c, options)}`;
-		case OpCode.SETFIELD:
-			return `SETFIELD r${a}, ${formatSourceConst(source, b, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`
-				+ (decoded.extraHashSlots === 0 ? '' : ` ; +${decoded.extraHashSlots} hash slots`);
-		case OpCode.SELF:
-			return `SELF r${a}, r${a + 1}, r${b}, ${formatSourceConst(source, c, options)}`;
-		case OpCode.GETT:
-			return `GETT r${a}, r${b}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.SETT:
-			return `SETT r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.ADD:
 			return `ADD r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.SUB:
@@ -505,8 +423,6 @@ const formatInstruction = (
 			return `UNM r${a}, r${b}`;
 		case OpCode.NOT:
 			return `NOT r${a}, r${b}`;
-		case OpCode.LEN:
-			return `LEN r${a}, r${b}`;
 		case OpCode.BNOT:
 			return `BNOT r${a}, r${b}`;
 		case OpCode.EQ:
@@ -516,7 +432,7 @@ const formatInstruction = (
 		case OpCode.LE:
 			return `LE ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.JMP:
-			return `JMP ${a === 0 ? '' : `close r${a - 1}, `}${formatJump(pc, sbx, pcWidth, options)}`;
+			return `JMP ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JMPIF:
 			return `JMPIF r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JMPIFNOT:
@@ -529,20 +445,8 @@ const formatInstruction = (
 			}
 		case OpCode.JAL:
 			return `JAL r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
-		case OpCode.GETUP:
-			return `GETUP r${a}, u${b}`;
-		case OpCode.SETUP:
-			return `SETUP r${a}, u${b}`;
-		case OpCode.ARGC:
-			return `ARGC r${a}`;
 		case OpCode.SVC:
-			return b === 0 ? `SVC r${a}` : `SVC r${a}, ${formatValueCount(b)}`;
-		case OpCode.VARARG:
-			return `VARARG r${a}, ${formatValueCount(b)}`;
-		case OpCode.CALL:
-			return `CALL r${a}, ${formatValueCount(b)}, ${formatValueCount(c)}`;
-		case OpCode.RET:
-			return `RET r${a}, ${formatValueCount(b)}${c === ReturnSource.ExtraArguments ? ', extra arguments' : ''}`;
+			return b === 0 ? `SVC r${a}` : `SVC r${a}, ${(b - 1).toString()}`;
 		case OpCode.MFC0:
 			return `MFC0 r${a}, c${b}`;
 		case OpCode.MTC0:

@@ -15,7 +15,7 @@ import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } 
 const modules = ['math', 'math/trig', 'math/trig/reduce'].map(path =>
 	({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 const bootSource = `local startup<const> = require('bmsx/startup')
-return { pcall = blua32.closure(startup.protected_call), error = __bmsx_error }`;
+return { pcall = blua32.closure(startup.protected_call), error = require([[kernel/raise]]) }`;
 modules.push({ path: 'test/boot', source: bootSource });
 
 for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {

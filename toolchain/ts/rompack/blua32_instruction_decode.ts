@@ -1,4 +1,4 @@
-import { EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_OPERAND_BITS, instructionFieldExtraHashSlots, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
+import { EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_OPERAND_BITS, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode, OPCODE_USES_BX, OPCODE_USES_DISP } from '../../../machine/ts/spec/blua32/opcode';
 
 export type DecodedInstruction = {
@@ -12,7 +12,6 @@ export type DecodedInstruction = {
 	rkBitsB: number;
 	rkBitsC: number;
 	disp: number;
-	extraHashSlots: number;
 };
 
 const decodeInstruction = (code: Uint8Array, codeAddress: number, pc: number): DecodedInstruction => {
@@ -61,7 +60,6 @@ const decodeInstruction = (code: Uint8Array, codeAddress: number, pc: number): D
 			rkBitsB,
 			rkBitsC,
 			disp: nextExt,
-			extraHashSlots: nextOp === OpCode.SETFIELD ? instructionFieldExtraHashSlots(word, 2) : 0,
 		};
 	}
 	const usesDisp = OPCODE_USES_DISP[op] !== 0;
@@ -89,7 +87,6 @@ const decodeInstruction = (code: Uint8Array, codeAddress: number, pc: number): D
 		rkBitsB,
 		rkBitsC,
 		disp: ext,
-		extraHashSlots: 0,
 	};
 };
 

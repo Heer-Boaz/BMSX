@@ -90,9 +90,9 @@ test('WIDE JAL reaches a sibling ROM body and writes the complete successor into
 
 	const invalid = linked.romBytes.slice();
 	writeInstruction(invalid, caller.codeAddress / INSTRUCTION_BYTES + 1, OpCode.JAL, 0, 0, 2); // WIDE body.
-	assert.throws(() => boot(CpuExecutionBackend.Interpreter, invalid), /JAL target is not an instruction in its image/);
+	assert.throws(() => boot(CpuExecutionBackend.Interpreter, invalid), /branch target is not an instruction in its image/);
 	writeFileSync(program, invalid);
-	assert.throws(replay, /JAL target is not an instruction in its image/);
+	assert.throws(replay, /branch target is not an instruction in its image/);
 });
 
 for (const unaligned of [false, true]) test(unaligned
@@ -201,19 +201,6 @@ for (const unaligned of [false, true]) test(unaligned
 	replay(['X', ...commands.slice(2)], expected.slice(2));
 
 	if (unaligned) return;
-	// The full decoded C field is the mode, not just the instruction body's low bits.
-	for (const [wideC, c, extension] of [[0, 2, 0], [0, 3, 0], [0, 4, 0], [0, 5, 0], [0, 1, 1], [1, 1, 0]]) {
-		const invalid = rom.slice(), index = issue / INSTRUCTION_BYTES;
-		writeInstruction(invalid, index, OpCode.WIDE, 0, 0, wideC);
-		writeInstruction(invalid, index + 1, OpCode.JREG, 0, 0, c, extension);
-		assert.throws(() => new Runtime({
-			systemRomBytes: invalid, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
-		}, input).boot(), /register jump has an invalid mode/);
-		writeFileSync(program, invalid);
-		assert.throws(() => execFileSync(native, [program, trace, state], { stdio: 'pipe', encoding: 'utf8' }),
-			/register jump has an invalid mode/);
-	}
-
 	// Code without a verified TEXT directory still receives the architectural
 	// reserved-instruction exception at the prefix and does not write its link.
 	const raw = new Uint8Array(5 * INSTRUCTION_BYTES);
