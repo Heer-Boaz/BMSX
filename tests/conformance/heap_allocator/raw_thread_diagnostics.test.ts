@@ -18,7 +18,7 @@ import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
 import { COP0_CONTEXT, COP0_EPC, CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, MAX_LOW_OPERAND, MAX_OPERAND_BITS, ValueMoveKind, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { CPU_FIXED_STACK_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -82,8 +82,10 @@ test('Thread diagnostics use independent firmware RAM, not allocator ownership',
 		return issue;
 	}
 	invoke(0, BuiltinFunctionId.CoroutineRunning, 0, 2);
-	emit(OpCode.MOV, 3, 0);
-	invoke(2, BuiltinFunctionId.CoroutineStatus, 1, 1);
+	emit(OpCode.MOV, 2, 0, ValueMoveKind.Payload);
+	int(3, ThreadField.Status);
+	emit(OpCode.ADD, 2, 2, 3);
+	emit(OpCode.LOAD_MEM, 2, 2, MemoryAccessKind.Word);
 	emit(OpCode.MOV, 4, 0);
 	invoke(3, BuiltinFunctionId.FrameCount, 1, 1);
 	emit(OpCode.MOV, 5, 0);

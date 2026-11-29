@@ -5,7 +5,7 @@ export const enum BuiltinFunctionId {
 	Next = 3,
 	Reserved4 = 4,
 	Error = 5,
-	CoroutineStatus = 6,
+	Reserved6 = 6,
 	CoroutineRunning = 7,
 	FrameCount = 8,
 	GetFrameRegister = 9,

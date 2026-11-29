@@ -3569,6 +3569,7 @@ export class CPU implements MappedPageInvalidator {
 		switch (id) {
 			case BuiltinFunctionId.Reserved0:
 			case BuiltinFunctionId.Reserved4:
+			case BuiltinFunctionId.Reserved6:
 			case BuiltinFunctionId.Next:
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			case BuiltinFunctionId.ToInteger: {
@@ -3590,12 +3591,6 @@ export class CPU implements MappedPageInvalidator {
 				out.push(valueThread(this.activeThread.address));
 				out.push(valueBool(this.activeThread === this.rootThread));
 				break;
-			case BuiltinFunctionId.CoroutineStatus: {
-				if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Thread)
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				out.push(valueInteger(this.readThreadStatus(args.registers.getPayload(args.base))));
-				break;
-			}
 			case BuiltinFunctionId.Error:
 				this.runBuiltinError(args);
 				break;

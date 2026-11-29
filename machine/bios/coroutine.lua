@@ -1,4 +1,3 @@
-local status<const> = __bmsx_coroutine_status
 local running<const> = __bmsx_coroutine_running
 local raise<const> = __bmsx_error
 local frame_scopes<const> = require('debug/frame_scopes')
@@ -26,7 +25,15 @@ local create<const> = function(entry)
 	return thread
 end
 
--- The status primitive preserves the CPU ThreadStatus ordinal, including Failed.
+local status<const> = function(thread)
+	if blua32.tag(thread) ~= tags.thread_tag then
+		blua32.svc_value(fault.raised, fault.invalid_argument)
+		return
+	end
+	local record<const>: *stopped_thread = blua32.payload(thread)
+	return record.status
+end
+
 local status_names<const> = { [0] = 'suspended', 'running', 'normal', 'suspended', 'dead', 'dead' }
 local failed_status<const> = 5
 local main_thread<const> = running()

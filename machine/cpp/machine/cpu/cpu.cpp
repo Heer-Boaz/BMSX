@@ -1082,6 +1082,7 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 	switch (fn.id) {
 		case BuiltinFunctionId::Reserved0:
 		case BuiltinFunctionId::Reserved4:
+		case BuiltinFunctionId::Reserved6:
 		case BuiltinFunctionId::Next:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		case BuiltinFunctionId::ToInteger:
@@ -1102,12 +1103,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			out.push_back(valueThread(m_activeThread->address));
 			out.push_back(valueBool(m_activeThread == &m_rootView));
 			break;
-		case BuiltinFunctionId::CoroutineStatus: {
-			const Value thread = args[0];
-			if (!valueIsThread(thread)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueInteger(static_cast<i32>(ThreadRecord::read(m_memory, valuePayload(thread), ThreadField::Status))));
-			break;
-		}
 		case BuiltinFunctionId::Error:
 			runBuiltinError(args);
 			break;

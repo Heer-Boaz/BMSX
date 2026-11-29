@@ -35,9 +35,10 @@ void invokeDiagnostic(Memory& memory, BuiltinFunctionId id, BuiltinArgsView args
 		case BuiltinFunctionId::GetFrameRegister:
 		case BuiltinFunctionId::SetFrameRegister: {
 			const u32 reg = static_cast<u32>(integerOperand(args[2]));
-			if (reg >= (field(FrameField::StackCapacity) & FRAME_WINDOW_MASK))
+			const auto base = field(FrameField::RegisterBase) & FRAME_WINDOW_MASK;
+			if (static_cast<u64>(base) + reg >= (field(FrameField::StackCapacity) & FRAME_WINDOW_MASK))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const u32 slot = (field(FrameField::StackBase) & FRAME_WINDOW_MASK) + reg;
+			const u32 slot = (field(FrameField::StackBase) & FRAME_WINDOW_MASK) + base + reg;
 			auto registers = layout.slots(memory);
 			if (id == BuiltinFunctionId::GetFrameRegister) out.push_back(registers.get(slot));
 			else {

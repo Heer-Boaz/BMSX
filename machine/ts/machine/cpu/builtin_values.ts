@@ -23,7 +23,7 @@ export const BUILTIN_FUNCTIONS: readonly BuiltinFunction[] = [
 	{ id: BuiltinFunctionId.Next, cost: BUILTIN_COST_TIER1 },
 	{ id: BuiltinFunctionId.Reserved4, cost: BUILTIN_COST_TIER1 },
 	{ id: BuiltinFunctionId.Error, cost: BUILTIN_COST_TIER2 },
-	{ id: BuiltinFunctionId.CoroutineStatus, cost: BUILTIN_COST_TIER4 },
+	{ id: BuiltinFunctionId.Reserved6, cost: BUILTIN_COST_TIER4 },
 	{ id: BuiltinFunctionId.CoroutineRunning, cost: BUILTIN_COST_TIER4 },
 	{ id: BuiltinFunctionId.FrameCount, cost: BUILTIN_COST_TIER1 },
 	{ id: BuiltinFunctionId.GetFrameRegister, cost: BUILTIN_COST_TIER1 },

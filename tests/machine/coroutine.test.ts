@@ -13,6 +13,21 @@ import { compileCoroutineTest, coroutineVectors } from '../helpers/coroutine';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { runCpuWithinBudget } from '../helpers/cpu_execution';
 
+test('firmware reads coroutine status from the Thread, not from an untyped address', () => {
+	const { cpu } = createTestSystemCpu(compileCoroutineTest(`
+local worker = coroutine.create(function() coroutine.yield(); return true end)
+local ok = pcall(coroutine.status, blua32.payload(worker))
+local before = coroutine.status(worker)
+coroutine.resume(worker)
+local suspended = coroutine.status(worker)
+coroutine.resume(worker)
+return not ok and before == 'suspended' and suspended == 'suspended'
+  and coroutine.status(worker) == 'dead' and coroutine.status((coroutine.running())) == 'running'
+`, 3));
+	runGuestToHalt(cpu, 1_000_000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
+});
+
 test('a failed thread retains its physical error word, tag and authored frames', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest(coroutineVectors.protected_and_failed, 3));
 	assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.Halted);
