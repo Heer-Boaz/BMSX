@@ -101,14 +101,15 @@ end
 
 -- A home hit falls through; only a key mismatch visits the collision links.
 -- A retained key is not sufficient: the value tag must be live.
-local field<const> = function(code, misses, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, sampled_hash)
+local field<const> = function(code, misses, proved_absent, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, sampled_hash)
 	local words<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
 	local may_erase<const> = scalar_tag == nil or scalar_tag == types.nil_tag
 	local absent<const> = may_erase and {} or misses
+	local exhausted<const> = proved_absent or absent
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
 	bytecode.emit_integer(code, tmp, 0)
-	branch_if(code, absent, isa.op_eq, 1, capacity, tmp)
+	branch_if(code, exhausted, isa.op_eq, 1, capacity, tmp)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, words, words, offsetof(table_creation_header.hash_storage))
 	bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_payload)
 	if hash_register == nil and not sampled_hash then
@@ -234,7 +235,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	bytecode.patch_branch(code, payload_mismatch, #code - payload_mismatch)
 	bytecode.patch_branch(code, tag_mismatch, #code - tag_mismatch)
 	bytecode.emit_integer(code, tmp, 0)
-	branch_if(code, absent, isa.op_eq, 1, remaining, tmp)
+	branch_if(code, exhausted, isa.op_eq, 1, remaining, tmp)
 	bytecode.emit_integer(code, tmp, 1)
 	bytecode.emit_abc(code, isa.op_sub, remaining, remaining, tmp)
 	bytecode.emit_integer(code, tmp, 10)
@@ -245,7 +246,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	local wide<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bytecode.emit_abc(code, isa.op_add, tags, tags, home)
 	bytecode.emit_abc(code, isa.op_load_mem, home, tags, isa.memory_u8)
-	branch_if(code, absent, isa.op_le, 1, tmp, home)
+	branch_if(code, exhausted, isa.op_le, 1, tmp, home)
 	local next_slot<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bytecode.patch_branch(code, wide, #code - wide)
 	bytecode.emit_integer(code, tmp, 4)
@@ -253,7 +254,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	bytecode.emit_abc(code, isa.op_add, tags, tags, home)
 	bytecode.emit_abc(code, isa.op_load_mem, home, tags, isa.memory_word)
 	bytecode.emit_integer(code, tmp, 0)
-	branch_if(code, absent, isa.op_lt, 1, home, tmp)
+	branch_if(code, exhausted, isa.op_lt, 1, home, tmp)
 	bytecode.patch_branch(code, next_slot, #code - next_slot)
 	bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_payload)
 	local again<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
@@ -291,6 +292,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
 	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_tag)
+	local proved_absent
 	local array_hit, field_hit, non_integer, hash_integer, outside, integer_ready
 	if dynamic_key and field_path then
 		bytecode.emit_abc(code, isa.op_mov, scratch + 8, key, 0)
@@ -390,7 +392,8 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
 		if outside ~= nil and not dynamic_key then bytecode.patch_branch(code, outside, #code - outside) end
-		field_hit = field(code, misses, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
+		if not dynamic_key and scalar_tag ~= nil and scalar_tag ~= types.nil_tag then proved_absent = {} end
+		field_hit = field(code, misses, proved_absent, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 		if outside ~= nil then
 			-- Only positive integer keys participate in length accounting.
 			bytecode.patch_branch(code, field_hit, #code - field_hit)
@@ -414,5 +417,5 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 	end
 	if outside ~= nil and not field_path then bytecode.patch_branch(code, outside, #code - outside) end
 	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
-	return array_hit, field_hit
+	return array_hit, field_hit, proved_absent
 end

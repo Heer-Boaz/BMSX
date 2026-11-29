@@ -14,7 +14,7 @@ local absent<const> = 0x00010000
 local new_index_address<const> = layout.ram_base + layout.management_offset + layout.remark_head_offset + layout.remark_new_index_offset
 bss result_cell: value
 
-local assign<const> = function(receiver, key, value, extra)
+local assign<const> = function(receiver, key, value, extra, key_absent)
 	if blua32.tag(receiver) ~= types.table_tag then
 		blua32.fault(fault.raised, assignment_to_non_table)
 		return nil, nil
@@ -27,7 +27,7 @@ local assign<const> = function(receiver, key, value, extra)
 	local vt<const>, vw<const> = blua32.tag(value), blua32.payload(value)
 	local record = blua32.payload(receiver)
 
-	local selected = tables.unprobed
+	local selected = key_absent and -1 or tables.unprobed
 	if extra < 0 then
 		extra = ~extra
 	else
@@ -39,7 +39,7 @@ local assign<const> = function(receiver, key, value, extra)
 			local meta<const>: *table_creation_header = metatable
 			if (meta.kind & absent_mask) == absent then break end
 			-- An inadmissible key is still a miss if a method handles it.
-			if key_fault == nil then
+			if key_fault == nil and selected == tables.unprobed then
 				local own
 				selected, own = tables.probe_own(record, kt, kw)
 				if own then break end

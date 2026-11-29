@@ -5,14 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueBool, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { CPU_CAUSE_CODE_STORAGE_WINDOW, CPU_CAUSE_CODE_SYSCALL } from '../../../machine/ts/spec/blua32/cop0';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { writeTestBlua32Rom } from '../../helpers/blua32';
+import { createTestSystemCpu, writeTestBlua32Rom } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
+import { materializeCpuCompletionValues } from '../../helpers/cpu_test_harness';
 import { runGuestToHalt } from '../../helpers/cpu_execution';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
@@ -191,4 +193,34 @@ return not ok and message == 'Out of memory.', next_key > 1,
 	expected.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
 	assert.deepEqual(execFileSync(nativeConformanceRunner('bmsx_heap_service_conformance_runner'), [image, trace, join(dir, 'checkpoint')],
 		{ encoding: 'utf8' }).trimEnd().split('\n'), expected);
+});
+
+test('fixed hash insertion does not search a completed collision chain again', () => {
+	const linked = linkManagedTestSystem(`
+local t = require('kernel/bios_create_table').construct(0, 8)
+t[-1] = 1; t[-56] = 2; t[-104] = 3; t[-152] = 4
+halt_until_irq
+t[-255] = 5
+halt_until_irq
+return t[-255], t[-152]`, 3);
+	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
+	runGuestToHalt(cpu, 2_000_000);
+	assert.ok(cpu.isHaltedUntilIrq());
+	const entry = (name: string) => linked.layout.functions[linked.symbols.metadata.functionIds.findIndex(id => id.endsWith(name))].codeAddress;
+	const probe = entry('__find_hash_node'), insert = entry('__insert_hash_without_growth');
+	let probes = 0, insertions = 0;
+	cpu.setExecutionHook((_domain, pc) => {
+		if (pc === probe) ++probes;
+		if (pc === insert) ++insertions;
+		return false;
+	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 2_000_000);
+	assert.ok(cpu.isHaltedUntilIrq());
+	assert.equal(insertions, 1);
+	assert.equal(probes, 0);
+	cpu.setExecutionHook(null, 0, 0);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 2_000_000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5), valueInteger(4)]);
 });

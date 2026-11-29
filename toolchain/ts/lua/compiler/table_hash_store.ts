@@ -18,7 +18,7 @@ export function hashOverwriteWords(origin: Instruction): number {
 // The home hit falls straight through. Follow collision links in guest code
 // out of line. Deletion retains the scalar or String key and links but retires a live entry.
 export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): { hit: Instruction; sparseIntegerEntry?: number; integerKey?: number } | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): { hit: Instruction; absentKeys?: Instruction[]; sparseIntegerEntry?: number; integerKey?: number } | undefined {
 	if (origin.freshReceiver || base + hashOverwriteWords(origin) - 1 > MAX_EXT_REGISTER_A) return;
 	let fixedWord: Value | undefined;
 	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
@@ -49,6 +49,10 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		instructions.push(controlInstruction(origin, op, a, b, c));
 	};
 	const absent: Instruction[] = mayErase ? [] : miss;
+	// Exhausting a canonical fixed-key chain proves absence. Finding a
+	// retained key with a dead value does not: insertion reuses that node.
+	const absentKeys: Instruction[] | undefined = fixedKey !== undefined && !mayErase ? [] : undefined;
+	const exhausted = absentKeys ?? absent;
 	const reject = (op: OpCode, test: 0 | 1, left: number, right: number, exits = miss) => {
 		emit(op, test, left, right);
 		const branch = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -95,7 +99,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		}
 	}
 	field(capacity, words, StockTableField.HashCapacity);
-	reject(OpCode.EQ, 1, capacity, zero, absent);
+	reject(OpCode.EQ, 1, capacity, zero, exhausted);
 	field(words, words, StockTableField.HashStorage);
 
 	// The home mask is also the maximum number of successors. Keep it
@@ -240,7 +244,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	// A numeric key can have the requested String's payload. Both mismatches
 	// start from the same node; compare both lanes at every successor.
 	payloadMismatch.target = tagMismatch.target = instructions.length;
-	reject(OpCode.EQ, 1, remaining, zero, absent);
+	reject(OpCode.EQ, 1, remaining, zero, exhausted);
 	emit(OpCode.SUB, remaining, remaining, one);
 	emit(OpCode.MUL, work, capacity, nodeBytes);
 	emit(OpCode.ADD, work, words, work);
@@ -249,13 +253,13 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	instructions.push(wide);
 	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.U8);
-	reject(OpCode.LE, 1, byteLimit, home, absent); // Signed byte sentinel.
+	reject(OpCode.LE, 1, byteLimit, home, exhausted); // Signed byte sentinel.
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	wide.target = instructions.length;
 	emit(OpCode.SHL, home, home, shift2);
 	emit(OpCode.ADD, work, work, home);
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
-	reject(OpCode.LT, 1, home, zero, absent);
+	reject(OpCode.LT, 1, home, zero, exhausted);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
 	if (mayErase) {
 		for (const branch of absent) branch.target = instructions.length;
@@ -367,5 +371,5 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: hashIntegerKey });
 		array.target = instructions.length;
 	} else if (otherKind) otherKind.target = instructions.length;
-	return { hit, sparseIntegerEntry, integerKey: polymorphic ? integerKey : undefined };
+	return { hit, absentKeys, sparseIntegerEntry, integerKey: polymorphic ? integerKey : undefined };
 }

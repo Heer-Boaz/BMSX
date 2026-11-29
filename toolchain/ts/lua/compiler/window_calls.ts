@@ -455,6 +455,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			const hit = hashProbe ? hash?.hit : emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey, undefined, sparseFixed ? hashMisses : undefined);
 			const sparseHash = sparseFixed && hit !== undefined
 				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, integerConstant(arrayKey)) : undefined;
+			const absentKeys = (sparseHash ?? hash)?.absentKeys;
 			if (sparseHash) maxStack = Math.max(maxStack, storeBase + hashOverwriteWords(instruction));
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (hashProbe ? hashOverwriteWords(instruction) : 6));
@@ -467,13 +468,21 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				const start = instructions.length;
 				// Define the link lane first so the outgoing formal prefix cannot
 				// expose an unwritten slot to an IRQ or collector.
-				instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase, 0),
-					controlInstruction(instruction, OpCode.MOV, storeBase + 1, instruction.a));
+				instructions.push(controlInstruction(instruction, OpCode.KNIL, storeBase, 0));
+				if (absentKeys) {
+					const join = controlInstruction(instruction, OpCode.JMP, 0, 0);
+					instructions.push(join);
+					for (const absent of absentKeys) absent.target = instructions.length;
+					instructions.push(controlInstruction(instruction, OpCode.KTRUE, storeBase, 0));
+					join.target = instructions.length;
+				}
+				instructions.push(controlInstruction(instruction, OpCode.MOV, storeBase + 1, instruction.a));
 				emitStoreKey(instructions, instruction, storeBase + 2);
 				emitPhysicalOperand(instructions, instruction, storeBase + 3, instruction.c);
 				const growth = instruction.fieldGrowthSlots ?? 0;
 				const extra = instruction.freshReceiver ? ~growth : growth;
 				instructions.push(controlInstruction(instruction, extra === 0 ? OpCode.K0 : OpCode.KSMI, storeBase + 4, extra));
+				instructions.push(controlInstruction(instruction, absentKeys ? OpCode.MOV : OpCode.KNIL, storeBase + 5, absentKeys ? storeBase : 0));
 				const jump = prepareWindowCall(instructions, instruction, storeBase, call);
 				const placement = call.callee.placement;
 				const displacement = storeBase - placement;
@@ -505,7 +514,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				if (hit !== undefined) hit.target = instructions.length;
 				if (sparseHash) sparseHash.hit.target = instructions.length;
 				if (integerHit) integerHit.target = instructions.length;
-				maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 5);
+				maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 6);
 			}
 		} else if (entry !== undefined && tailTargetLoads?.has(i)) {
 			// Argument evaluation can raise Top through this outgoing lane.
@@ -1101,7 +1110,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			targets: [target], targetLive: [], directTarget: target };
 	}
 	const indexTable = firmwareWindow(indexTarget, 2);
-	const assignment = firmwareWindow(assignmentTarget, 4);
+	const assignment = firmwareWindow(assignmentTarget, 5);
 	const closeScope = firmwareWindow(closeTarget, 1);
 	const rewrites = new Map<number, WindowBodyLowering>();
 	for (let protoIndex = 0; protoIndex < bodies.length; ++protoIndex) {

@@ -158,6 +158,19 @@ test('a captured destination still names its old table throughout loaded constru
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true), valueBool(false)]);
 });
 
+const redirected = rom.add(`
+local write = assert(load('return function(t) t[-255] = 17 end'))()
+local calls = 0
+local target = setmetatable({[-255]=9}, {__newindex=function() calls=calls+1 end})
+local source = setmetatable({}, {__newindex=target})
+write(source)
+return calls, rawget(source,-255), rawget(target,-255)
+`);
+
+test('loaded insertion discards the first receiver’s absence proof at __newindex redirection', () => {
+	assert.deepEqual(materializeCpuCompletionValues(rom.run(redirected)), [valueInteger(0), valueNil(), valueInteger(17)]);
+});
+
 const retained = rom.add(`
 local write = assert(load('return function(t,v) t.name=v end'))()
 local t = {name=12}

@@ -868,9 +868,11 @@ local emit_comparison_expression<const> = function(
 	return target
 end
 
-local emit_table_store<const> = function(state, instructions, call, original_key, original_value)
+local emit_table_store<const> = function(state, instructions, call, original_key, original_value, proved_absent)
 	-- Constructor fields have no original-key lane: the receiver is still private.
 	bytecode.emit_integer(instructions, call + 4, original_key == nil and -1 or 0)
+	if proved_absent then bytecode.emit_abc(instructions, isa.op_mov, call + 5, call, 0)
+	else bytecode.emit_abc(instructions, isa.op_knil, call + 5, 0, 0) end
 	emit_software_call(state, instructions, call, startup.assign_table_pc, startup.assign_table_width, original_key == nil and 1 or 2)
 	if original_key ~= nil then
 		-- The firmware returns only the method and its resolved receiver. The
@@ -1343,7 +1345,7 @@ local emit_assignment<const> = function(
 	-- The receiver and key are evaluated before the RHS. Keep the sampled
 	-- operands below the firmware link so its scratch cannot overwrite them.
 	local call<const> = state.free_register
-	local array_hit, field_hit
+	local array_hit, field_hit, proved_absent
 	local rhs<const> = statement.value
 	local scalar<const> = scalar_literal_tag(rhs)
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
@@ -1358,7 +1360,7 @@ local emit_assignment<const> = function(
 		local newindex_register
 		if field_path and dynamic and may_erase then newindex_register = constant_register(state, state.newindex_constant) end
 		local probe_key<const> = target.integer_key and constant_register(state, target.integer_key) or key
-		array_hit, field_hit = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
+		array_hit, field_hit, proved_absent = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
 			dynamic, scalar, false, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt,
 			dynamic and constant_register(state, state.false_hash), dynamic and constant_register(state, state.true_hash), dynamic and constant_register(state, state.hash_multiplier),
 			dynamic and constant_register(state, state.builtin_hash_multiplier))
@@ -1366,10 +1368,16 @@ local emit_assignment<const> = function(
 	-- The outgoing prefix becomes live as operands are written. Its link
 	-- lane must not expose a discarded reference before the jump.
 	bytecode.emit_abc(instruction_words, isa.op_knil, call, 0, 0)
+	if proved_absent then
+		local join<const> = bytecode.emit_signed_abx(instruction_words, isa.op_jmp, 0, 0)
+		for i = 1, #proved_absent do bytecode.patch_branch(instruction_words, proved_absent[i], #instruction_words - proved_absent[i]) end
+		bytecode.emit_abc(instruction_words, isa.op_ktrue, call, 0, 0)
+		bytecode.patch_branch(instruction_words, join, #instruction_words - join)
+	end
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 1, receiver, 0)
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 2, key, 0)
 	bytecode.emit_abc(instruction_words, isa.op_mov, call + 3, value, 0)
-	emit_table_store(state, instruction_words, call, key, value)
+	emit_table_store(state, instruction_words, call, key, value, proved_absent)
 	if array_hit ~= nil then bytecode.patch_branch(instruction_words, array_hit, #instruction_words - array_hit) end
 	if field_hit ~= nil then bytecode.patch_branch(instruction_words, field_hit, #instruction_words - field_hit) end
 	bytecode.emit_abc(instruction_words, isa.op_mov, temporary_base, 0, isa.move_set_top_immediate)
