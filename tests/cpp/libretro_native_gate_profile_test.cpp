@@ -3,10 +3,8 @@
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
-#include "support/boot_rom_fixture.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
-#include "support/managed_fixture.h"
 
 #include <array>
 #include <cstdarg>
@@ -65,11 +63,10 @@ void interval(const Logged& log, u64 before, u64 after, u64 index, bool cpu) {
 	require(values.at("retro_run_index") == index && values.at("cpu_present") == cpu, "the logger preserves zero-born invocation index and actual CPU presence");
 	require(before <= values.at("begin_monotonic_ns") && values.at("begin_monotonic_ns") <= values.at("end_monotonic_ns")
 		&& values.at("end_monotonic_ns") <= log.at && log.at <= after, "real monotonic bookends enclose work and exclude the logging callback");
-	require(values.at("dispatch_entries") == values.at("native_resumes") + values.at("null_returns")
-		&& values.at("dispatch_exceptions") <= values.at("null_returns"), "logged dispatch deltas preserve all outcome identities");
-	require(values.at("builtin_attempts") == values.at("builtin_declines") + values.at("builtin_resumes") + values.at("builtin_stops"), "logged builtin attempts preserve outcome identity");
-	require(values.at("unique_handling") == values.at("dispatch_entries") + values.at("builtin_resumes") + values.at("builtin_stops")
-		&& values.at("raw_cpp_entries") == values.at("dispatch_entries") + values.at("builtin_attempts"), "declined builtin followed by dispatch is not double-counted as unique handling");
+	require(values.at("dispatch_entries") + values.at("direct_register_jumps") == values.at("native_resumes") + values.at("null_returns")
+		&& values.at("dispatch_exceptions") <= values.at("null_returns"), "logged gate deltas preserve all outcome identities");
+	require(values.at("unique_handling") == values.at("dispatch_entries") + values.at("direct_register_jumps")
+		&& values.at("raw_cpp_entries") == values.at("dispatch_entries"), "direct register jumps do not enter the C++ dispatcher");
 }
 bool environment(unsigned command, void* data) {
 	if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE) { static_cast<retro_log_callback*>(data)->log = logMessage; return true; }
@@ -86,10 +83,22 @@ void video(const void*, unsigned, unsigned, size_t) {}
 void poll() { ++inputPolls; }
 int16_t input(unsigned, unsigned, unsigned, unsigned) { return 0; }
 
+test::Blua32TestRom haltRom() {
+	test::Blua32TestImage source;
+	source.text.resize(2 * INSTRUCTION_BYTES);
+	writeInstruction(source.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeInstruction(source.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	source.functions = {{.firstWord=0, .wordCount=2}};
+	source.mappedCode = false;
+	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
+	rom.bytes.resize((rom.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~size_t{MAPPED_PAGE_BYTE_MASK});
+	return rom;
+}
+
 void realInvocations() {
 	const auto path = std::filesystem::temp_directory_path() / "bmsx_native_gate_profile_test";
 	std::filesystem::create_directories(path); directory = path.string();
-	const auto bios = test::makeMinimalBootRom(RomImageDomain::System);
+	const auto bios = haltRom().bytes;
 	std::ofstream file(path / "bmsx-bios.rom", std::ios::binary);
 	file.write(reinterpret_cast<const char*>(bios.data()), static_cast<std::streamsize>(bios.size())); file.close();
 	retro_set_environment(environment); retro_set_video_refresh(video); retro_set_input_poll(poll); retro_set_input_state(input);
@@ -119,17 +128,14 @@ void realInvocations() {
 }
 
 void cumulativeGateCounters() {
-	test::Blua32TestImage source; source.text.resize(MAPPED_PAGE_BYTE_SIZE); // Cold native preparation consumes a real backed instruction page.
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	source.functions = {{.firstWord=0, .wordCount=1, .maxStack=4}};
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
+	const auto rom = haltRom();
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
-	test::seedManagedFixture(cpu, addresses);
+	cpu.reset();
 	cpu.prepareSystemNativeCode();
 	resetLibretroNativeGateProfile(); logs.clear();
 	const auto start = now();
-	{ NativeGateProfileFrame frame(&cpu, logMessage); cpu.runUntilDepth(0, 2); }
+	{ NativeGateProfileFrame frame(&cpu, logMessage); cpu.run(2); }
 	const auto end = now(); interval(summary(0), start, end, 0, true);
 	const auto first = fields(summary(0).line);
 	require(first.at("dispatch_entries") == 1 && first.at("null_returns") == 1,

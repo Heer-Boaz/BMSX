@@ -757,6 +757,17 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_cpu_backing_tests ../../tests/cpp/cpu_backing_test.cpp ../../tests/cpp/support/blua32_test_rom.cpp)
 	target_link_libraries(bmsx_cpu_backing_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_cpu_backing_tests COMMAND bmsx_cpu_backing_tests)
+	if(BMSX_NATIVE_GATE_PROFILE)
+		add_executable(bmsx_libretro_native_gate_profile_tests
+			../../tests/cpp/libretro_native_gate_profile_test.cpp
+			../../tests/cpp/support/blua32_test_rom.cpp
+			${BMSX_LIBRETRO_DIR}/entry.cpp
+			${BMSX_LIBRETRO_CORE_SOURCES})
+		target_link_libraries(bmsx_libretro_native_gate_profile_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
+		target_include_directories(bmsx_libretro_native_gate_profile_tests PRIVATE ${BMSX_LIBRETRO_DIR})
+		target_link_options(bmsx_libretro_native_gate_profile_tests PRIVATE LINKER:--wrap=clock_gettime)
+		add_test(NAME bmsx_libretro_native_gate_profile_tests COMMAND bmsx_libretro_native_gate_profile_tests)
+	endif()
 	link_libraries(bmsx_native_heap_reference)
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		add_executable(bmsx_snesmini_input_merge_tests
@@ -1543,18 +1554,6 @@ if(BMSX_BUILD_TESTS)
 		${BMSX_LIBRETRO_DIR}
 	)
 	add_test(NAME bmsx_libretro_environment_tests COMMAND bmsx_libretro_environment_tests)
-	if(BMSX_NATIVE_GATE_PROFILE)
-		add_executable(bmsx_libretro_native_gate_profile_tests
-			../../tests/cpp/libretro_native_gate_profile_test.cpp
-			../../tests/cpp/support/boot_rom_fixture.cpp
-			${BMSX_TEST_ROM_OBJECTS}
-			${BMSX_LIBRETRO_DIR}/entry.cpp
-			${BMSX_LIBRETRO_CORE_SOURCES})
-		target_link_libraries(bmsx_libretro_native_gate_profile_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-		target_include_directories(bmsx_libretro_native_gate_profile_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_options(bmsx_libretro_native_gate_profile_tests PRIVATE LINKER:--wrap=clock_gettime)
-		add_test(NAME bmsx_libretro_native_gate_profile_tests COMMAND bmsx_libretro_native_gate_profile_tests)
-	endif()
 
 	add_executable(bmsx_cartridge_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_conformance_runner.cpp
