@@ -215,7 +215,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		case NativeBlockExit::Return: {
 			const auto& returned = exit->operands.returned;
-			transition = cpu.executeReturn(*frame, returned.first, returned.produced)
+			transition = cpu.executeReturn(*frame, returned.first, returned.produced, returned.fromArguments)
 				? NativeBlockTransition::RebindFrame : NativeBlockTransition::Redispatch;
 			break;
 		}

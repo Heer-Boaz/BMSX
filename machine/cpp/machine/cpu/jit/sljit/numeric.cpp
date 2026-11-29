@@ -1,3 +1,5 @@
+#include "spec/blua32/pow.h"
+
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/value_transport.h"
 #include "machine/cpu/jit/runtime/numeric_kernel.h"
@@ -152,30 +154,33 @@ void NativeLowering::emitFloatCanonicalization(sljit_s32 reg) {
 	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, reg, SLJIT_R0);
 	sljit_set_label(ordinary, sljit_emit_label(m_compiler));
 }
+void NativeLowering::emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger,
+	NativeBlockExitSite& invalid, const State& prefix) {
+	auto* c = m_compiler;
+	constexpr auto integerTag = static_cast<u8>(ValueTag::Integer), floatTag = static_cast<u8>(ValueTag::Float);
+	auto* integer = allowInteger ? sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, tag, 0, SLJIT_IMM, integerTag) : nullptr;
+	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, tag, 0, SLJIT_IMM, floatTag), invalid, prefix);
+	sljit_emit_fcopy(c, SLJIT_COPY32_TO_F32, dest, word);
+	if (integer) {
+		auto* done = sljit_emit_jump(c, SLJIT_JUMP);
+		sljit_set_label(integer, sljit_emit_label(c));
+		sljit_emit_fop1(c, SLJIT_CONV_F32_FROM_S32, dest, 0, word, 0);
+		sljit_set_label(done, sljit_emit_label(c));
+	}
+}
 void NativeLowering::emitDynamicNumeric(const NativeArithmetic& arithmetic,
 	const NativeInstruction& instruction, const NativeNumericPlan& plan) {
 	auto* c = m_compiler;
 	const auto prefix = m_cache.state();
 	auto& invalid = *sideExit(instruction.slow);
 	constexpr auto integerTag = static_cast<u8>(ValueTag::Integer), floatTag = static_cast<u8>(ValueTag::Float);
-	const auto convert = [&](sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger) {
-		auto* integer = allowInteger ? sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, tag, 0, SLJIT_IMM, integerTag) : nullptr;
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, tag, 0, SLJIT_IMM, floatTag), invalid, prefix);
-		sljit_emit_fcopy(c, SLJIT_COPY32_TO_F32, dest, word);
-		if (integer) {
-			auto* done = sljit_emit_jump(c, SLJIT_JUMP);
-			sljit_set_label(integer, sljit_emit_label(c));
-			sljit_emit_fop1(c, SLJIT_CONV_F32_FROM_S32, dest, 0, word, 0);
-			sljit_set_label(done, sljit_emit_label(c));
-		}
-	};
 
 	// A proven Float always selects the float route. Keep that operand and
 	// the success result in the typed cache rather than joining a word arm.
 	if (plan.result == ValueTag::Float) {
 		const bool leftFloat = plan.left == ValueTag::Float;
 		emitRawLoad(leftFloat ? arithmetic.right : arithmetic.left, SLJIT_R0, SLJIT_R1);
-		convert(SLJIT_R0, SLJIT_R1, leftFloat ? SLJIT_FR1 : SLJIT_FR0, true);
+		emitCheckedFloat(SLJIT_R0, SLJIT_R1, leftFloat ? SLJIT_FR1 : SLJIT_FR0, true, invalid, prefix);
 		const auto known = readFloatOperand(leftFloat ? arithmetic.left : arithmetic.right, ValueTag::Float, leftFloat ? SLJIT_FR0 : SLJIT_FR1);
 		const auto target = m_cache.write(arithmetic.result, ValueTag::Float);
 		sljit_emit_fop2(c, binaryFloatOpcode(arithmetic.operation), target.reg, 0,
@@ -202,10 +207,10 @@ void NativeLowering::emitDynamicNumeric(const NativeArithmetic& arithmetic,
 	// If only one tag is dynamic, reaching this arm already rules out
 	// Integer for that tag. Invalid operands leave both guest lanes intact.
 	const bool twoDynamic = leftDynamic && rightDynamic;
-	if (leftDynamic) convert(SLJIT_R0, SLJIT_R2, SLJIT_FR0, twoDynamic);
+	if (leftDynamic) emitCheckedFloat(SLJIT_R0, SLJIT_R2, SLJIT_FR0, twoDynamic, invalid, prefix);
 	else sljit_emit_fop1(c, SLJIT_CONV_F32_FROM_S32, SLJIT_FR0, 0, SLJIT_R0, 0);
 	if (!same) {
-		if (rightDynamic) convert(SLJIT_R1, SLJIT_R3, SLJIT_FR1, twoDynamic);
+		if (rightDynamic) emitCheckedFloat(SLJIT_R1, SLJIT_R3, SLJIT_FR1, twoDynamic, invalid, prefix);
 		else sljit_emit_fop1(c, SLJIT_CONV_F32_FROM_S32, SLJIT_FR1, 0, SLJIT_R1, 0);
 	}
 	sljit_emit_fop2(c, binaryFloatOpcode(arithmetic.operation), SLJIT_FR0, 0, SLJIT_FR0, 0, same ? SLJIT_FR0 : SLJIT_FR1, 0);
@@ -228,6 +233,29 @@ void NativeLowering::lowerOperation(const NativeArithmetic& arithmetic, const Na
 	switch (plan.action) {
 	case NativeNumericAction::Fault:
 		BMSX_UNREACHABLE();
+	case NativeNumericAction::Power: {
+		auto* c = m_compiler;
+		const auto operand = [&](int selector, std::optional<ValueTag> tag, sljit_s32 dest) {
+			auto src = dest;
+			if (tag) src = readFloatOperand(selector, *tag, dest);
+			else {
+				emitRawLoad(selector, SLJIT_R0, SLJIT_R1);
+				emitCheckedFloat(SLJIT_R0, SLJIT_R1, dest, true, *sideExit(instruction.slow), m_cache.state());
+			}
+			sljit_emit_fop1(c, SLJIT_CONV_F64_FROM_F32, dest, 0, src, 0);
+		};
+		operand(arithmetic.left, plan.left, SLJIT_FR0);
+		if (arithmetic.left == arithmetic.right)
+			sljit_emit_fop1(c, SLJIT_MOV_F64, SLJIT_FR1, 0, SLJIT_FR0, 0);
+		else operand(arithmetic.right, plan.right, SLJIT_FR1);
+		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
+		sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS2(F64, F64, F64), SLJIT_IMM, SLJIT_FUNC_ADDR(luaPow));
+		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
+		const auto target = m_cache.write(arithmetic.result, ValueTag::Float);
+		sljit_emit_fop1(c, SLJIT_CONV_F32_FROM_F64, target.reg, 0, SLJIT_RETURN_FREG, 0);
+		emitFloatCanonicalization(target.reg);
+		return;
+	}
 	case NativeNumericAction::Kernel:
 		emitNumericKernel(arithmetic, instruction, plan);
 		return;

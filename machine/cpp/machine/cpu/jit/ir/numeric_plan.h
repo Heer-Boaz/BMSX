@@ -8,7 +8,7 @@
 
 namespace bmsx {
 
-enum class NativeNumericAction : u8 { Fault, Kernel, Word, IntegerDivMod, Float, DynamicNumber, DynamicWord };
+enum class NativeNumericAction : u8 { Fault, Kernel, Word, IntegerDivMod, Float, Power, DynamicNumber, DynamicWord };
 enum class NativeNumericFeedbackMode : u8 { None, Sampling, Polymorphic };
 
 struct NativeNumericPlan {

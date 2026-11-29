@@ -73,6 +73,7 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	const auto& plan = std::get<NativeNumericPlan>(arithmetic.strategy);
 	switch (plan.action) {
 	case NativeNumericAction::Fault: out << " invalid"; break;
+	case NativeNumericAction::Power: out << " power"; break;
 	case NativeNumericAction::Kernel: out << " kernel"; break;
 	case NativeNumericAction::IntegerDivMod: out << " integer-divmod"; break;
 	case NativeNumericAction::Word: out << " word"; break;

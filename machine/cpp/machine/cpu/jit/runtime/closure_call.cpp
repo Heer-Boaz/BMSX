@@ -304,8 +304,7 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	const int varargBase = pending ? frame.pendingNativeVarargBase : frame.readAdmittedWindow(FrameField::VarargBase);
 	const int origin = state->stackOrigin;
 	const int available = std::max(origin - varargBase, 0);
-	const bool open = requested < 0;
-	const auto placement = ValuePlacement::fit(available, open ? available : requested);
+	const auto placement = ValuePlacement::fit(available, requested);
 	const int count = placement.count();
 	const int top = state->registerBase + first + count;
 	if (count != 0 && static_cast<size_t>(top) > state->windowWidth) return -1;
@@ -316,7 +315,6 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	if (placement.copied != 0 && source + placement.copied > origin)
 		return -1;
 	frame.registers.placeAdmitted(first, frame.thread->stack, source, placement.copied, placement.padded);
-	if (open) state->physicalTop = top;
 	return count;
 }
 

@@ -96,6 +96,17 @@ void argumentReadsAndClosingJumpsUseTheActiveFrame() {
 			&& stack.get(5) == (pending ? valueNil() : raw),
 			"ARGC and fixed VARARG select pending or physical frame fields and charge one placement");
 	}
+	decoded[1].b = 0;
+	auto open = test::compileNative(source, memory, cpu.stringPool());
+	stack.set(3, valueNil());
+	for (const bool pending : {false, true}) {
+		frame.pendingNativeCall = pending ? &open->terminal : nullptr;
+		NativeBlockRunState state{.frame = &frame, .remainingCycles = open->terminal.cycles + 2};
+		const auto* exit = open->run(thread.stack.subspan(4, 4), state);
+		require(exit == &open->terminal && state.physicalTop == (pending ? 1 : 3)
+			&& state.remainingCycles == (pending ? 2 : 0) && stack.get(5) == raw && stack.get(6) == valueNil(),
+			"open VARARG copies both planes and charges only the actual physical or pending argument count");
+	}
 	decoded[1].op = static_cast<u8>(OpCode::JMP);
 	decoded[1].baseCycles = BASE_CYCLES[decoded[1].op];
 	decoded[1].setBx(0x2000);

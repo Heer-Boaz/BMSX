@@ -137,6 +137,9 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	// The existing gate owns an already published register cache. Until
 	// every guard succeeds R0 is the original RET and the grant is unchanged.
 	auto* label = sljit_emit_label(c);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0),
+		offsetof(NativeBlockExitSite, operands) + offsetof(NativeExitOperands::Return, fromArguments));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, registerBase), SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);

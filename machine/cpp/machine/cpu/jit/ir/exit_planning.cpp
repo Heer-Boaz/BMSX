@@ -31,6 +31,10 @@ struct NativeCheckedExit {
 	NativeExitPlan operator()(const NativeArithmetic& op) const {
 		switch (std::get<NativeNumericPlan>(op.strategy).action) {
 		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
+		case NativeNumericAction::Power: {
+			const auto& plan = std::get<NativeNumericPlan>(op.strategy);
+			return plan.left && plan.right ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::InvalidOperand};
+		}
 		case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
 		case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
 		case NativeNumericAction::Word: case NativeNumericAction::Float: return {};

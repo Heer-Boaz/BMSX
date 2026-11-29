@@ -44,7 +44,8 @@ NativeNumericPlan planNativeNumeric(OpCode op, std::optional<ValueTag> left,
 		action = NativeNumericAction::DynamicWord;
 	else if (bothIntegers && (op == OpCode::FLOORDIV || op == OpCode::MOD))
 		action = NativeNumericAction::IntegerDivMod;
-	else if (!left || !right || op == OpCode::MOD || op == OpCode::FLOORDIV || op == OpCode::POW || (bitwise && !bothIntegers))
+	else if (op == OpCode::POW) action = NativeNumericAction::Power;
+	else if (!left || !right || op == OpCode::MOD || op == OpCode::FLOORDIV || (bitwise && !bothIntegers))
 		action = NativeNumericAction::Kernel;
 	NativeNumericPlan plan{action, left, right, result, guardLeft, guardRight, result.has_value() && !bitwise && !forcedFloat};
 	if (action == NativeNumericAction::IntegerDivMod && rightConstant && asInteger(*rightConstant) > 0

@@ -91,6 +91,7 @@ private:
 	void emitNumericWordMisses();
 	void emitDynamicNumeric(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	sljit_s32 readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch);
+	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
 	void emitReferenceStoreGate(NativeReferenceStore, sljit_s32 tag, sljit_s32 scratch, NativeBlockExitSite&);

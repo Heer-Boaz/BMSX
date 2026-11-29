@@ -33,8 +33,19 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		return nullptr;
 
 	const auto& returned = exit->operands.returned;
-	const int source = returned.first;
-	const int produced = returned.produced < 0 ? std::max(state.physicalTop - state.registerBase - source, 0) : returned.produced;
+	int source = returned.first;
+	int produced = returned.produced;
+	const auto& values = returned.fromArguments ? thread.stack : leaving.registers;
+	if (returned.fromArguments) {
+		if (!leaving.registers.containsRange(source, 1)) return nullptr;
+		const auto start = leaving.registers.get(source);
+		if (!valueIsInteger(start)) return nullptr;
+		const int base = pending ? leaving.pendingNativeVarargBase : leaving.readAdmittedWindow(FrameField::VarargBase);
+		const int available = std::max(state.stackOrigin + state.registerBase - base, 0);
+		const int skip = static_cast<int>(std::min(static_cast<u32>(available), valuePayload(start)));
+		source = base + skip;
+		produced = produced < 0 ? available - skip : std::min(produced, available - skip);
+	} else if (produced < 0) produced = std::max(state.physicalTop - state.registerBase - source, 0);
 	const auto result = pending
 		? CallResultPlacement::call(pending->operands.call.callee, pending->operands.call.requested)
 		: CallResultPlacement::frame(leaving.readAdmittedWindow(FrameField::ReturnBase),
@@ -44,7 +55,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const int extent = result.base + count;
 	if (state.remainingCycles <= count
 		|| (count != 0 && static_cast<size_t>(extent) > caller->registers.size())
-		|| !leaving.registers.containsRange(source, placement.copied))
+		|| !values.containsRange(source, placement.copied))
 		return nullptr;
 
 	const u32 pc = pending ? pending->nextPc : caller->readAdmittedControl(FrameField::Pc);
@@ -55,7 +66,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 
 	// Place the return once even if the caller's next instruction needs
 	// scalar dispatch. The admitted stack needs no growth or bus access.
-	caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
+	caller->registers.placeAdmitted(result.base, values, source, placement.copied, placement.padded);
 	const int resultTop = caller->registerBase() + extent;
 	const int nextTop = result.extendsTop()
 		? std::max(caller->readAdmittedWindow(FrameField::Top), resultTop) : resultTop;

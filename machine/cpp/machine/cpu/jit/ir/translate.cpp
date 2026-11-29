@@ -78,7 +78,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		return NativeComparison{b, c, op, a == 0};
 	case OpCode::CALL: return NativeCallSite{{a, static_cast<i16>(decodeValueCount(b, -1)), static_cast<i16>(decodeValueCount(c, -1))}};
 	case OpCode::VARARG: return NativeVararg{{a, static_cast<i16>(decodeValueCount(b, -1))}};
-	case OpCode::RET: return NativeReturnSite{{a, static_cast<i16>(decodeValueCount(b, -1))}};
+	case OpCode::RET: return NativeReturnSite{{a, static_cast<i16>(decodeValueCount(b, -1)), c == static_cast<int>(ReturnSource::ExtraArguments)}};
 	case OpCode::HALT: return NativeHalt{};
 	case OpCode::SVC: return NativeSupervisorCall{{a, static_cast<u16>(b)}};
 	case OpCode::RFE: return NativeExceptionReturn{};

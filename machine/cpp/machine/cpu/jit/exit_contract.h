@@ -50,7 +50,7 @@ union NativeExitOperands {
 		std::optional<NativeArithmeticFeedback> arithmetic{};
 	} replay;
 	struct Call { u16 callee; i16 supplied, requested; } call;
-	struct Return { u16 first; i16 produced; } returned;
+	struct Return { u16 first; i16 produced; bool fromArguments = false; } returned;
 	struct Vararg { u16 first; i16 requested; } vararg;
 	struct Memory {
 		u32 displacement;

@@ -37,7 +37,7 @@ inline unsigned fixedWordUses(const NativeComparison& op) {
 		return nativeEdgeWordUses | unsigned(op.left < 0);
 	return 0x7;
 }
-inline unsigned fixedWordUses(const NativeVararg& op) { return op.requested == 0 ? 0 : 0x7; }
+inline unsigned fixedWordUses(const NativeVararg& op) { return op.requested < 0 ? 0xf : op.requested == 0 ? 0 : 0x7; }
 inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
 inline unsigned fixedWordUses(const NativeGlobalAccess& op) {
 	return op.access == NativeAccess::Read ? 0 : 0xf;
@@ -46,6 +46,7 @@ inline unsigned fixedWordUses(const NativeArithmetic& op) {
 	const auto& plan = std::get<NativeNumericPlan>(op.strategy);
 	if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
 	if (plan.action == NativeNumericAction::Kernel) return plan.sampleOperands ? 0x7 : 0x3;
+	if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
 	if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
 	if (plan.action == NativeNumericAction::Float) return 1;
 	if (plan.action == NativeNumericAction::DynamicNumber) {

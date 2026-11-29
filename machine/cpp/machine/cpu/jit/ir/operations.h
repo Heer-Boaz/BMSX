@@ -98,6 +98,7 @@ struct NativeExceptionReturn {
 struct NativeReturnSite : NativeExitOperands::Return {
 	static constexpr auto terminalExit = NativeBlockExit::Return;
 	constexpr NativeSlotAccess slots() const {
+		if (fromArguments) return {.readsRange = {first, 1}};
 		return {.readsRange = {first, static_cast<u16>(std::max<int>(produced, 0)), produced < 0}};
 	}
 };

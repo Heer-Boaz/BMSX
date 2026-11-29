@@ -210,11 +210,44 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 		emitRawStore(first, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, first));
 		return;
 	}
-	const bool open = requested < 0;
-	const int end = open ? std::numeric_limits<int>::max() : first + requested;
-	// On a miss these values still belong to the executed prefix. On a
-	// successful open copy the runtime may write none or only some of them.
-	if (open) m_cache.publishRange(first, end);
+	if (requested < 0) {
+		auto* c = m_compiler;
+		constexpr auto state = NativeBlockAbi::state;
+		constexpr auto end = std::numeric_limits<int>::max();
+		m_cache.publishRange(first, end);
+		m_cache.discardRange(first, end);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frame));
+		emitActivationWord(c, SLJIT_R3, SLJIT_R1, FrameField::VarargBase, offsetof(CallFrame, pendingNativeVarargBase));
+		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackOrigin), SLJIT_R1, 0);
+		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerBase), SLJIT_IMM, first);
+		auto* empty = sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
+		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R2, 0);
+		fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, windowWidth)),
+			growth, m_cache.state());
+		sljit_emit_op2(c, SLJIT_SUB32, NativeBlockAbi::budget, 0, NativeBlockAbi::budget, 0, SLJIT_R2, 0);
+		// Index both planes by destination slot, with the source bases
+		// biased by (argumentBase - first). Copy raw words and raw tags.
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, physicalTop), SLJIT_R0, 0);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, thread));
+		const auto stack = SLJIT_OFFSETOF(Thread, stack);
+		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, first);
+		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R3), stack + ValueSpan::tagsOffset(), SLJIT_R1, 0);
+		sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
+		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), stack + ValueSpan::wordsOffset(), SLJIT_R1, 0);
+		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, first);
+		auto* copy = sljit_emit_label(c);
+		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R1, SLJIT_R2), 2);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(NativeBlockAbi::words, SLJIT_R2), 2, SLJIT_R3, 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R2), 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(NativeBlockAbi::tags, SLJIT_R2), 0, SLJIT_R3, 0);
+		sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, first), copy);
+		auto* done = sljit_emit_jump(c, SLJIT_JUMP);
+		sljit_set_label(empty, sljit_emit_label(c));
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, physicalTop), SLJIT_R0, 0);
+		sljit_set_label(done, sljit_emit_label(c));
+		return;
+	}
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::MayChange);
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, NativeBlockAbi::state, 0);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, first);
@@ -223,11 +256,7 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 		SLJIT_IMM, SLJIT_FUNC_ADDR(&CPU::placeNativeVarargs));
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
 	fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), growth, m_cache.state());
-	m_cache.discardRange(first, end);
-	// The IR already accounts for fixed placement. Only an open transfer
-	// introduces a dynamic charge into the running native grant.
-	if (open)
-		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::budget, 0, NativeBlockAbi::budget, 0, SLJIT_R0, 0);
+	m_cache.discardRange(first, first + requested);
 }
 
 void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeInstruction&) {
