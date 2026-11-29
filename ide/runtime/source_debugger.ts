@@ -1,9 +1,11 @@
-import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
+import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { walkSoftwareStack } from './stack_trace';
+import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { STOCK_CURRENT_THREAD_ADDRESS, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Blua32InstalledMedia } from './sources';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit, type ExecutionDomainId, type ExecutionDomainMask } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
 import type { SourceLocationPcs } from './source_breakpoints';
 
 export const enum RuntimeDebuggerResumeMode { Continue, StepInto, StepOver, StepOut }
@@ -22,7 +24,7 @@ export type RuntimeDebuggerSourceStop = {
 	readonly inlineDepth: number;
 	readonly reason: RuntimeDebuggerStopReason;
 };
-type Suppression = { thread: number; depth: number };
+type Suppression = { thread: number; depth: number; basis: number; pc: number; domain: ExecutionDomainId; exception: boolean };
 
 /** Physical source stops. Composition owns hook installation, scheduling and suspension lifetime. */
 export class SourceDebugger {
@@ -32,7 +34,9 @@ export class SourceDebugger {
 	private retiredStopId = 0;
 	private mode = RuntimeDebuggerResumeMode.Continue;
 	public stepThread: number | undefined;
+	private readonly visitedFrames = new Set<number>();
 	private stepDepth = 0;
+	private stepException = false;
 	private stepInlineDepth = 0;
 	private stepMedia: Blua32InstalledMedia | undefined;
 	private readonly stepPcs = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()];
@@ -61,7 +65,7 @@ export class SourceDebugger {
 	}
 	public get stepping(): boolean { return this.mode !== RuntimeDebuggerResumeMode.Continue; }
 	public get canStepOut(): boolean {
-		return this.stop !== undefined && (this.stop.inlineDepth > 0 || this.cpu.readThreadFrameDepth(this.stop.thread) > 1 || this.cpu.memory.readRamRecordWord(this.stop.thread + StockThreadField.Resumer) !== 0);
+		return this.stop !== undefined && (this.stop.inlineDepth > 0 || this.stop.depth > 1 || this.cpu.memory.readRamRecordWord(this.stop.thread + StockThreadField.Resumer) !== 0);
 	}
 	public get stepThreadFinished(): boolean {
 		if (this.stepThread === undefined || this.cpu.fixedInterruptActive()) return false;
@@ -75,35 +79,38 @@ export class SourceDebugger {
 		for (let index = 0; index < 3; index++) if (this.breakpoints[index].size !== 0) {
 			mask |= executionDomainBit((index - 1) as ExecutionDomainId);
 		}
-		for (const entry of this.suppression) mask |= executionDomainBit(this.cpu.readThreadFrameExecutionDomain(entry.thread, entry.depth - 1));
+		for (const entry of this.suppression) mask |= executionDomainBit(entry.domain);
 		return mask;
 	}
 
 	/** Instrumented path only. Misses allocate nothing; a real hit owns one stop record. */
 	public shouldStop(domain: ExecutionDomainId, pc: number, honorStops = true): boolean {
 		if (this.stop !== undefined) return true;
-		const thread = this.cpu.activeThread, depth = thread.frameDepth;
+		const index = domain + 1;
+		const breakpoint = honorStops ? this.breakpoints[index].get(pc) : undefined;
+		const point = honorStops && this.stepping && this.stepException === this.cpu.fixedInterruptActive() ? this.stepPcs[index].get(pc) : undefined;
+		if (!this.suppression.length && breakpoint === undefined && point === undefined) return false;
+		const thread = this.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
 		for (let index = this.suppression.length - 1; index >= 0; index--) {
 			const entry = this.suppression[index];
-			if (entry.thread !== thread.address || entry.depth !== depth) continue;
+			if (entry.thread !== thread || entry.domain !== domain || entry.basis !== this.cpu.registerBase || entry.pc !== pc || entry.exception !== this.cpu.fixedInterruptActive()) continue;
 			this.suppression.copyWithin(index, index + 1); this.suppression.length--;
 			this.changed(); return false;
 		}
-		if (!honorStops) return false;
-		const index = domain + 1;
+		if (breakpoint === undefined && (point === undefined || this.stepThread !== thread)) return false;
+		const depth = this.softwareDepth();
 		let inlineDepth: number | undefined;
 		let reason = RuntimeDebuggerStopReason.Breakpoint;
-		if (this.stepping && this.stepThread === thread.address) {
-			const point = this.stepPcs[index].get(pc);
+		if (this.stepping && this.stepThread === thread) {
 			if (point !== undefined && (this.mode === RuntimeDebuggerResumeMode.StepInto || depth < this.stepDepth
 				|| depth === this.stepDepth && (this.mode === RuntimeDebuggerResumeMode.StepOver ? point <= this.stepInlineDepth : point < this.stepInlineDepth))) {
 				inlineDepth = point; reason = RuntimeDebuggerStopReason.Step;
 			}
 		}
 		// A selected-thread step never suppresses a breakpoint in another thread or domain.
-		if (inlineDepth === undefined) inlineDepth = this.breakpoints[index].get(pc);
+		if (inlineDepth === undefined) inlineDepth = breakpoint;
 		if (inlineDepth === undefined) return false;
-		this.stop = { id: ++this.stopSerial, thread: thread.address, depth, media: this.media, domain, pc, inlineDepth, reason };
+		this.stop = { id: ++this.stopSerial, thread, depth, media: this.media, domain, pc, inlineDepth, reason };
 		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
 		this.changed();
 		return true;
@@ -111,13 +118,14 @@ export class SourceDebugger {
 
 	public resume(mode: RuntimeDebuggerResumeMode): void {
 		this.mode = mode;
-		this.stepThread = this.stepping ? this.cpu.activeThread.address : undefined;
+		this.stepThread = this.stepping ? this.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) : undefined;
 		if (this.stepping) {
-			this.stepDepth = this.cpu.getFrameDepth(); this.stepInlineDepth = this.stop === undefined ? 0 : this.stop.inlineDepth;
+			this.stepException = this.cpu.fixedInterruptActive();
+			this.stepDepth = this.stop === undefined ? this.softwareDepth() : this.stop.depth; this.stepInlineDepth = this.stop === undefined ? 0 : this.stop.inlineDepth;
 			this.prepareSteps();
 		}
 		if (this.stop !== undefined && (this.stepping || this.breakpoints[this.stop.domain + 1].has(this.stop.pc))) {
-			this.suppression.push({ thread: this.stop.thread, depth: this.stop.depth });
+			this.suppression.push({ thread: this.stop.thread, depth: this.stop.depth, basis: this.cpu.registerBase, pc: this.stop.pc, domain: this.stop.domain, exception: this.cpu.fixedInterruptActive() });
 		}
 		this.stop = undefined;
 		this.changed();
@@ -155,9 +163,10 @@ export class SourceDebugger {
 		this.stop = undefined;
 		// Relocation preserves actual activations. Pending parent suppressions survive nested init calls.
 		this.didExecute();
-		const depth = this.cpu.getFrameDepth();
-		if (wasStopped && this.breakpoints[this.cpu.readFrameExecutionDomain(depth - 1) + 1].has(this.cpu.readFramePc(depth - 1))) {
-			this.suppression.push({ thread: this.cpu.activeThread.address, depth });
+		const pc = this.cpu.pc, domain = pc < SYSTEM_ROM_SIZE ? -1 : this.cpu.activeCartridgeSlot();
+		if (wasStopped && this.breakpoints[domain + 1].has(pc)) {
+			this.suppression.push({ thread: this.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), depth: this.softwareDepth(),
+				basis: this.cpu.registerBase, pc, domain, exception: this.cpu.fixedInterruptActive() });
 		}
 		this.changed();
 	}
@@ -175,21 +184,28 @@ export class SourceDebugger {
 		let changed = false;
 		for (let index = this.suppression.length - 1; index >= 0; index--) {
 			const entry = this.suppression[index];
-			if (this.cpu.readThreadFrameDepth(entry.thread) >= entry.depth) continue;
+			const status = this.cpu.memory.readRamRecordWord(entry.thread + StockThreadField.Status);
+			if (status !== ThreadStatus.Dead && status !== ThreadStatus.Failed) continue;
 			this.suppression.copyWithin(index, index + 1); this.suppression.length--; changed = true;
 		}
 		if (changed) this.changed();
+	}
+	private softwareDepth(): number {
+		return walkSoftwareStack(this.cpu.memory, this.media, this.cpu.activeCartridgeSlot(), this.cpu.pc, this.cpu.backingAddress,
+			this.cpu.registerBase + this.cpu.registers.capacity(), this.cpu.registerBase, this.visitedFrames);
 	}
 	private prepareSteps(): void {
 		if (this.stepMedia === this.media) return;
 		this.stepMedia = this.media;
 		for (let index = 0; index < 3; index++) {
 			const target = this.stepPcs[index]; target.clear();
-			const image = blua32ToolingImageForDomain(this.media, (index - 1) as ExecutionDomainId);
+			const image = index === 0 ? this.media.system : this.media.cartridgeSlots[index - 1];
 			if (image === null || image.symbols === null) continue;
 			for (let fn = 0; fn < image.layout.functions.length; fn++) {
 				const address = image.layout.functions[fn].codeAddress;
-				for (const point of image.symbols.metadata.statementPointsByFunction[fn]) target.set(address + point.wordOffset * INSTRUCTION_BYTES, point.inlineCallSites.length);
+				for (const point of image.symbols.metadata.statementPointsByFunction[fn]) {
+					if (image.sources.has(toLuaModulePath(point.range.path))) target.set(address + point.wordOffset * INSTRUCTION_BYTES, point.inlineCallSites.length);
+				}
 			}
 		}
 	}

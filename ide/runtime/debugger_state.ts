@@ -1,3 +1,4 @@
+import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 import { HostExecutionIntent } from '../../hosts/common/execution_control';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -143,7 +144,7 @@ export function didFaultRuntimeDebuggerPlan(state: SourceExecutionState): void {
 }
 
 export function discardRuntimeDebuggerFramesFrom(state: SourceExecutionState, frameIndex: number): void {
-	state.source.discardFrames(state.runtime.machine.cpu.activeThread.address, frameIndex);
+	state.source.discardFrames(state.runtime.machine.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), frameIndex);
 }
 
 export function applyRuntimeDebuggerHotResume(state: RuntimeDebuggerState, breakpoints: RuntimeBreakpointBindings): void {

@@ -60,7 +60,14 @@ export function readRuntimeStackFrames(cpu: CPU, sources: RuntimeSourceState): R
 export function readSoftwareStack(memory: Memory, media: Blua32InstalledMedia, bank: ExecutionDomainId,
 	pc: number, backing: number, capacity: number, basis: number): RuntimeStackFrame[] {
 	const frames: RuntimeStackFrame[] = [];
-	const visited = new Set<number>();
+	walkSoftwareStack(memory, media, bank, pc, backing, capacity, basis, new Set<number>(), frames);
+	return frames.reverse();
+}
+
+export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, bank: ExecutionDomainId,
+	pc: number, backing: number, capacity: number, basis: number, visited: Set<number>, frames?: RuntimeStackFrame[]): number {
+	visited.clear();
+	let depth = 0;
 	let top = true;
 	const tags = backing + capacity * 4;
 	while (basis >= 0 && basis < capacity) {
@@ -73,7 +80,8 @@ export function readSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 		const identity = basis * 0x100000000 + pc;
 		if (visited.has(identity)) break;
 		visited.add(identity);
-		frames.push({ executionDomainId: domain, toolingImage: image, functionAddress: fn.address, functionIndex: index, tracePc: pc });
+		depth++;
+		frames?.push({ executionDomainId: domain, toolingImage: image, functionAddress: fn.address, functionIndex: index, tracePc: pc });
 		const info = image.symbols?.metadata.softwareFramesByFunction[index];
 		const word = (pc - fn.codeAddress) / INSTRUCTION_BYTES;
 		if (top) {
@@ -108,7 +116,7 @@ export function readSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 			basis = parentBasis;
 		}
 	}
-	return frames.reverse();
+	return depth;
 }
 
 export type CapturedLuaStack = {

@@ -1,3 +1,4 @@
+import { runCpuWithinBudget } from '../helpers/cpu_execution';
 import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -36,9 +37,9 @@ import type { HostAudioOutput } from '../../hosts/common/audio_output';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { CpuSuspendedRunResult } from '../../machine/ts/machine/runtime/cpu_executor';
-import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { linkTestSystemBlua32, writeTestBlua32Rom, type TestBlua32Image } from '../helpers/blua32';
+import { writeTestBlua32Rom, type TestBlua32Image } from '../helpers/blua32';
 import { linkManagedTestSystem } from '../helpers/managed_system';
 import {
 	createTestRuntime,
@@ -56,8 +57,14 @@ type DebuggerHarness = {
 };
 
 function createDebuggerHarness(source: string, optLevel: 0 | 3,
-	image: DebuggerHarness['image'] = linkTestSystemBlua32(compileLuaSource(source, DEBUG_MODULE_PATH, optLevel))): DebuggerHarness {
+	image?: DebuggerHarness['image']): DebuggerHarness {
+	if (!image) {
+		source = 'module<entry> ' + source;
+		const linked = linkManagedTestSystem(source, optLevel, [], [], DEBUG_MODULE_PATH);
+		image = { image: linked.layout, symbols: linked.symbols, biosImports: linked.biosImports, romBytes: writeTestBlua32Rom(linked) };
+	}
 	const runtime = createTestRuntime(image.romBytes);
+	runtime.boot();
 	const registry: LuaSourceRegistry = {
 		records: [],
 		path2lua: {},
@@ -97,7 +104,7 @@ test('physical source-stop transitions notify presentation without coupling gues
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [2]);
 	const stops: (typeof state.source.stop)[] = [], unbind = state.source.onDidChangeStop(stop => stops.push(stop));
 	runtime.machine.cpu.reset();
-	assert.equal(runtime.machine.cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runCpuWithinBudget(runtime.machine.cpu, 1_000_000), RunResult.ExecutionStopped);
 	const retained = state.source.stop!;
 	assert.deepEqual(stops, [retained]);
 	state.source.install(state.sources.currentBlua32Media, state.breakpoints.bindings.pcs);
@@ -675,7 +682,7 @@ end
 });
 
 function stoppedSourceLine(harness: DebuggerHarness): number {
-	const result = harness.runtime.machine.cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	const result = runCpuWithinBudget(harness.runtime.machine.cpu, 1_000_000);
 	assert.equal(result, RunResult.ExecutionStopped);
 	assert.equal(harness.state.source.stop !== undefined, true);
 	return blua32SourceRangeAtPc(
@@ -743,7 +750,7 @@ test('runtime breakpoint state is owned by each IDE session', () => {
 
 test('statement stepping follows physical Lua call frames', () => {
 	const source = [
-		'local output = {}',
+		'bss output: word[5]',
 		'local function child(value)',
 		'\toutput[1] = value',
 		'\toutput[2] = value + 1',
@@ -777,7 +784,7 @@ test('statement stepping follows physical Lua call frames', () => {
 
 test('statement stepping follows optimized inline call frames', () => {
 	const source = [
-		'local output = {}',
+		'bss output: word[5]',
 		'local child<const> = function(value)',
 		'\toutput[1] = value',
 		'\toutput[2] = value + 1',
@@ -790,18 +797,19 @@ test('statement stepping follows optimized inline call frames', () => {
 		'\treturn result',
 		'end',
 		'local answer = parent(41)',
-		'return answer, output',
+		'return answer',
 	].join('\n');
 	const stepOverHarness = createDebuggerHarness(source, 3);
 	startAtBreakpoint(stepOverHarness, 8);
 
 	assert.equal(stoppedSourceLine(stepOverHarness), 8);
-	assert.equal(stepOverHarness.state.source.stop!.inlineDepth, 1);
+	const parentDepth = stepOverHarness.state.source.stop!.inlineDepth;
+	assert.ok(parentDepth > 0);
 	assert.equal(
 		resumeAndStop(stepOverHarness, RuntimeDebuggerResumeMode.StepOver),
 		10,
 	);
-	assert.equal(stepOverHarness.state.source.stop!.inlineDepth, 1);
+	assert.equal(stepOverHarness.state.source.stop!.inlineDepth, parentDepth);
 
 	const stepIntoHarness = createDebuggerHarness(source, 3);
 	startAtBreakpoint(stepIntoHarness, 8);
@@ -810,12 +818,12 @@ test('statement stepping follows optimized inline call frames', () => {
 		resumeAndStop(stepIntoHarness, RuntimeDebuggerResumeMode.StepInto),
 		3,
 	);
-	assert.equal(stepIntoHarness.state.source.stop!.inlineDepth, 2);
+	assert.equal(stepIntoHarness.state.source.stop!.inlineDepth, parentDepth + 1);
 	assert.equal(
 		resumeAndStop(stepIntoHarness, RuntimeDebuggerResumeMode.StepOut),
 		10,
 	);
-	assert.equal(stepIntoHarness.state.source.stop!.inlineDepth, 1);
+	assert.equal(stepIntoHarness.state.source.stop!.inlineDepth, parentDepth);
 });
 
 for (const optLevel of [3] as const) test(`completion-root identity survives a parked caller accepting IRQ (O${optLevel})`, () => {
