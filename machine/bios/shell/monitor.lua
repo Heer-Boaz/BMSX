@@ -1,4 +1,4 @@
-local abi<const> = require('bmsx/blua32')
+local stack<const> = require('debug/software_stack')
 local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local layout<const> = require('tty/layout')
@@ -402,6 +402,7 @@ local scan_keyboard<const> = function()
 end
 
 local leave_monitor<const> = function(saved_cart_select, owns_supervisor_context)
+	stack.release()
 	*cart_select = saved_cart_select
 	if owns_supervisor_context then
 		*system_control = system_supervisor_leave
@@ -422,14 +423,6 @@ function monitor.enter()
 	local saved_cart_select<const> = entry.cart_select
 	local owns_supervisor_context<const> = entry.owns_supervisor_context ~= 0
 	local error_value<const> = exception_bridge.take_trap_value()
-	local context<const>: *new_thread_record = entry.interrupted_thread
-	local retained_frames = 0
-	local basis = context.saved_basis
-	local words<const>: *u32 = context.stack_block
-	while basis ~= 0 do
-		retained_frames = retained_frames + 1
-		basis = words[basis + abi.call_parent]
-	end
 	-- NMI completes an already quiesced request. Synchronous faults have
 	-- already selected the supervisor device context at the fixed vector.
 	if (saved_cause & cause_nmi) ~= 0 then
@@ -441,6 +434,7 @@ function monitor.enter()
 		end
 		source_location.resolve(fault_domain, saved_epc)
 	end
+	stack.park(entry.interrupted_thread)
 	vblank.clear()
 	*irq_mask = irq_dma_done | irq_vblank
 	cop0.status = cop0.status | 1
@@ -464,8 +458,7 @@ function monitor.enter()
 		saved_lua_fault_reason,
 		saved_irq_mask,
 		error_value,
-		terminal.columns,
-		retained_frames)
+		terminal.columns)
 	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
 	console.write_line('BMSX BIOS MONITOR', palette_prompt)
 	console.flush()

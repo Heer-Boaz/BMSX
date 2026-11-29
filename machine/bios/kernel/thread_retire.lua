@@ -23,18 +23,6 @@ local dead<const> = 4 -- R:27 S:12 T:872 C:3207
 local running<const> = 1 -- R:27 S:12 T:880 C:3215
 local sign_bit<const> = 0x80000000 -- C:2984; raw unsigned slot comparison
 
-struct stopped_frame
-	fn: addr -- F:19 G:41
-	call_site: addr -- F:19 G:41
-	head: addr -- F:19 G:41
-	register_base: u32 -- F:19 G:41
-	flags: u32 -- F:19 G:41
-	pc: u32 -- F:19 G:41
-	_reserved: u32[6]
-	stack_base: u32 -- F:19,97 G:41,147
-	stack_capacity: u32 -- F:19,98 G:41,147
-end
-
 struct closing_cell
 	kind: u8 -- U:11 W:13
 	color: u8 -- P:3

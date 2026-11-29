@@ -77,6 +77,23 @@ for (const optLevel of [3] as const) test(`O${optLevel}: packed firmware scopes 
 		const record = functions + functionIndex * D.BLUA32_DIAGNOSTIC_FUNCTION_RECORD_SIZE;
 		assert.equal(field(record, D.BLUA32_DIAGNOSTIC_FUNCTION_ADDRESS_OFFSET), fn.address);
 		assert.equal(field(record, D.BLUA32_DIAGNOSTIC_FUNCTION_CODE_ADDRESS_OFFSET), fn.codeAddress);
+		const recipe = field(record, D.BLUA32_DIAGNOSTIC_FUNCTION_UNWIND_OFFSET);
+		const info = linked.symbols.metadata.softwareFramesByFunction[functionIndex];
+		if (info && (info.entry || info.calls.length || info.linkSlots.length)) {
+			assert.notEqual(recipe, 0);
+			assert.deepEqual([field(recipe, 0), field(recipe, 4), field(recipe, 8)],
+				[+info.entry, info.linkSlots.length, info.calls.length]);
+			let cursor = recipe + 12;
+			for (const move of info.linkSlots) {
+				assert.deepEqual([field(cursor, 0), field(cursor, 4)], [move.wordOffset, move.slot]);
+				cursor += 8;
+			}
+			for (const call of info.calls) {
+				assert.deepEqual([field(cursor, 0), field(cursor, 4), field(cursor, 8), field(cursor, 12)],
+					[call.wordOffset, call.endWordOffset, call.continuationWordOffset, call.baseDelta]);
+				cursor += 16;
+			}
+		} else assert.equal(recipe, 0);
 		if (!linked.symbols.metadata.functionIds[functionIndex].startsWith('module:scope_probe/')) continue;
 		const frameStart = field(record, D.BLUA32_DIAGNOSTIC_FUNCTION_FRAME_START_OFFSET);
 		const frameCount = field(record, D.BLUA32_DIAGNOSTIC_FUNCTION_FRAME_COUNT_OFFSET);
