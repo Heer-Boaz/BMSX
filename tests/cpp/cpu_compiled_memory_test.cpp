@@ -172,6 +172,20 @@ void alignmentOnIndependentLoadEntry() {
 	const auto* exit = blocks[1]->run(slots.view(), state);
 	require(exit->nextPc == 0x1004 && isNil(slots.get(1)) && state.remainingCycles == 64,
 		"unaligned public entry replays the exact load without altering its destination or charging it twice");
+	second.op = static_cast<u8>(OpCode::STORE_MEM_D);
+	second.baseCycles = BASE_CYCLES[second.op];
+	blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+	slots.set(1, valueInteger(73));
+	slots.set(2, valueInteger(DYNAMIC_RAM_BASE));
+	state.remainingCycles = 64;
+	blocks[0]->run(slots.view(), state);
+	require(memory.readRamRecordWord(offset + 4) == 73, "linked store uses the base admitted by the load");
+	slots.set(1, valueInteger(99));
+	slots.set(2, valueInteger(DYNAMIC_RAM_BASE + 2));
+	state.remainingCycles = 64;
+	exit = blocks[1]->run(slots.view(), state);
+	require(exit->nextPc == 0x1004 && state.remainingCycles == 64 && memory.readRamRecordWord(offset + 4) == 73,
+		"independent entry to the store retains alignment admission before any write");
 }
 
 void ramScalarDatapathsAndGuards() {

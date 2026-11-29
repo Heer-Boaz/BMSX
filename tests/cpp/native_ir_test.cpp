@@ -224,7 +224,7 @@ void loadAlignmentFollowsTheAddressValue() {
 		load.a = i == 3 ? 9 : 10;
 		load.b = 9;
 		load.c = static_cast<i16>(i == 0 ? MemoryAccessKind::U16LE : MemoryAccessKind::Word);
-		load.op = static_cast<u8>(OpCode::LOAD_MEM_D);
+		load.op = static_cast<u8>(i == 5 ? OpCode::STORE_MEM_D : OpCode::LOAD_MEM_D);
 		load.setBx(i);
 		load.width = 1;
 		rows[i] = {&load, 0x5400u + i * INSTRUCTION_BYTES};

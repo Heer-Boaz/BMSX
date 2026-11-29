@@ -179,7 +179,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const auto* from = std::get_if<NativeMemoryAccess>(&previous.instructions.back().operation);
 		auto& next = m_blocks[target];
 		const auto* to = std::get_if<NativeMemoryAccess>(&next.instructions.front().operation);
-		if (!from || !to || from->mode != NativeMemoryMode::Load || to->mode != NativeMemoryMode::Load
+		if (!from || !to || from->mode != NativeMemoryMode::Load
 			|| from->address != to->address || to->address < 0 || from->slot == to->address) continue;
 		const auto mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(to->format)];
 		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)])
