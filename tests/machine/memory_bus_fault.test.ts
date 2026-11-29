@@ -26,7 +26,7 @@ import {
 	IO_SYS_BUS_FAULT_CODE,
 	IO_SLOT_COUNT,
 } from '../../machine/ts/spec/bmsx/io';
-import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, DYNAMIC_RAM_BASE, IO_BASE, IO_WORD_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, CPU_CONTROL_RAM_END, CPU_FIXED_FRAME_ADDRESS, DYNAMIC_RAM_BASE, IO_BASE, IO_WORD_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { Memory, NO_BLOCKED_MAPPED_WRITE, type MemoryByteView } from '../../machine/ts/machine/memory/memory';
 import { MAPPED_PAGE_BYTE_SIZE, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
 import { MAPPED_BUS_INSTRUCTION_FETCH, MAPPED_BUS_MASTER_CPU, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_DMA_MEMORY, mappedBusSignalsForCartridgeSlot, type MappedBusSignals } from '../../machine/ts/machine/memory/bus_signals';
@@ -138,7 +138,7 @@ function assertBusFault(memory: Memory, access: number, address = UNMAPPED_ADDRE
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), access);
 }
 
-test('the live public RAM aperture excludes private records from CPU, fetch and direct views', () => {
+test('CPU data reaches heap RAM beyond the fetch boundary but cannot access CPU control storage', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const end = DYNAMIC_RAM_BASE + 2 * MAPPED_PAGE_BYTE_SIZE;
 	memory.setRamBusEnd(end);
@@ -161,7 +161,7 @@ test('the live public RAM aperture excludes private records from CPU, fetch and 
 		assert.equal(binding.readBytes, null);
 		assert.equal(memory.bindMappedReadView(end, 4, signals, view), false);
 	}
-	for (const address of [end, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 0x4000, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4]) {
+	for (const address of [CPU_FIXED_FRAME_ADDRESS, CPU_CONTROL_RAM_END - 4]) {
 		memory.writeRamRecordWord(address, 0x89abcdef);
 		for (const [width, read, write] of [
 			[BUS_FAULT_ACCESS_U8, () => memory.readMappedU8(address), () => memory.writeMappedU8(address, 0)],
@@ -182,18 +182,25 @@ test('the live public RAM aperture excludes private records from CPU, fetch and 
 		assertBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, address);
 	}
 	memory.clearBusFault();
-	memory.writeMappedU32LE(end - 3, 0); assertBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, end - 3);
-	assert.equal(memory.readRamRecordWord(end - 4), 0x87655678, 'a crossing U32 commits no partial bytes');
+	const boundary = CPU_FIXED_FRAME_ADDRESS;
+	memory.writeRamRecordWord(boundary - 4, 0x87655678);
+	memory.writeMappedU32LE(boundary - 3, 0); assertBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, boundary - 3);
+	assert.equal(memory.readRamRecordWord(boundary - 4), 0x87655678, 'a crossing U32 commits no partial bytes');
 	memory.clearBusFault();
-	memory.writeMappedF64LE(end - 4, 1); assertBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64, end);
-	assert.equal(memory.readRamRecordWord(end - 4), 0, 'the admitted first F64 cycle remains committed');
-	assert.equal(memory.readRamRecordWord(end), 0x89abcdef, 'the second F64 cycle cannot enter the private range');
-	memory.setRamBusEnd(end + MAPPED_PAGE_BYTE_SIZE); memory.clearBusFault();
-	assert.equal(memory.readMappedU32LE(end), 0x89abcdef, 'moving the live end exposes newly assigned static RAM');
-	memory.setRamBusEnd(end); memory.clearBusFault();
-	assert.equal(memory.readMappedU32LE(end), 0); assertBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, end);
-	memory.writeRamRecordWord(end, 0x76543210);
-	assert.equal(memory.readRamRecordWord(end), 0x76543210, 'the physical record port is independent of the public bus end');
+	memory.writeMappedF64LE(boundary - 4, 1); assertBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64, boundary);
+	assert.equal(memory.readRamRecordWord(boundary - 4), 0, 'the admitted first F64 cycle remains committed');
+	assert.equal(memory.readRamRecordWord(boundary), 0x89abcdef, 'the second F64 cycle cannot enter control RAM');
+	memory.clearBusFault();
+	for (const address of [end, CPU_CONTROL_RAM_END, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4]) {
+		memory.writeMappedWord(address, 0x76543210);
+		assert.equal(memory.readMappedU32LE(address), 0x76543210);
+		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_NONE);
+	}
+	memory.setRamBusEnd(end + MAPPED_PAGE_BYTE_SIZE);
+	assert.equal(memory.readMappedBusU32LE(end, MAPPED_BUS_INSTRUCTION_FETCH), 0x76543210);
+	memory.setRamBusEnd(end);
+	assert.equal(memory.readMappedBusU32LE(end, MAPPED_BUS_INSTRUCTION_FETCH), 0);
+	assertBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, end);
 });
 
 test('fitted scalar storage rejects incomplete read and write widths without exposing partial bytes', () => {

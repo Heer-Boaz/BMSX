@@ -2,7 +2,10 @@
 // dispatcher: a device access can fault, block or retire its executing source.
 
 inline RamAperture CPU::dataAperture(u32 address, u32 bytes) const {
-	if (address < CPU_CONTROL_RAM_END && static_cast<u64>(address) + bytes > CPU_FIXED_FRAME_ADDRESS
+	// Even the widest encoded STORE_MEM_WORDS cannot wrap an end address
+	// below this aperture. Keep the overlap test in a single machine word.
+	static_assert(CPU_CONTROL_RAM_END <= UINT32_MAX - MAX_EXT_REGISTER_BC * sizeof(u32));
+	if (address < CPU_CONTROL_RAM_END && address + bytes > CPU_FIXED_FRAME_ADDRESS
 		&& supervisorSystemInstruction())
 		return RamAperture::SystemData;
 	return RamAperture::CpuData;
