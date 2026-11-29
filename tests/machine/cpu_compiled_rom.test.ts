@@ -1,10 +1,8 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { ValueTag, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuParity } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -123,9 +121,9 @@ test('the sparse code index preserves page identity, socket banks and unsigned a
 	}
 });
 
-test('one ROM function translates through a physical page boundary with its WIDE body and field feedback', () => {
+test('one ROM function translates through a physical page boundary with its WIDE body', () => {
 	const text = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE);
-	const source = { text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 3 }], constants: ['field'] };
+	const source = { text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 3 }], constants: [] };
 	const layout = linkRawTestSystemBlua32(source, RAM_CODE_FIXTURE_BYTES);
 	const textAddress = layout.image.header.textAddress;
 	const boundary = (textAddress + MAPPED_PAGE_BYTE_SIZE) & -MAPPED_PAGE_BYTE_SIZE;
@@ -133,10 +131,10 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	source.functions[0].firstWord = start;
 	writeInstruction(text, start, OpCode.K1, 1, 0, 0);
 	writeInstruction(text, start + 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, start + 2, OpCode.GETFIELD, 2, 0, 0);
+	writeInstruction(text, start + 2, OpCode.MOV, 2, 0, 0);
 	writeInstruction(text, start + 3, OpCode.ADD, 2, 2, 1);
 	writeInstruction(text, start + 4, OpCode.MOV, 2, 2, 0);
-	writeInstruction(text, start + 5, OpCode.SETFIELD, 0, 0, 2);
+	writeInstruction(text, start + 5, OpCode.MOV, 0, 2, 0);
 	writeInstruction(text, start + 6, OpCode.JMP, 0, 63, 57, 255);
 	const image = linkRawTestSystemBlua32(source, RAM_CODE_FIXTURE_BYTES);
 	const pc = image.image.functions[0].codeAddress;
@@ -144,11 +142,7 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	const compiled = machine(image.romBytes, [null, null], CpuExecutionBackend.JavaScript);
 	const scalar = machine(image.romBytes, [null, null], CpuExecutionBackend.Interpreter);
 	const js = compiled.cpu, ref = scalar.cpu;
-	for (const cpu of [js, ref]) {
-		const table = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.storeStringKey(table, nativeHeapReference(cpu).stringPool.intern('field'), ValueTag.Integer, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table);
-	}
+	for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
 	const frame = js.rootThread.frameAtDepth(0);
 	runCpuParity(js, ref, 1000);
 	const lookup = frame.executionImage.compiledCodeLookup!;
@@ -158,21 +152,15 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	assert.equal(head.region, tail.region, 'both external entries belong to one generated function');
 	assert.equal(first.compiledBlocks!.sourceUnits, head.region.sourceUnits);
 	assert.equal(second.compiledBlocks!.sourceUnits, 0, 'its second entry group is not a second source charge');
-	assert.ok(first.tableCacheSlots[rootWord + 1] >= 0 && second.tableCacheSlots[3] >= 0,
-		'both physical field sites trained their own prediction');
-	const cycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.ADD]
-		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
+	const cycles = BASE_CYCLES[OpCode.K1] + 3 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	const probe = new ValueSlots(frame.stackCapacity);
-	probe.setTable(0, frame.registers.getPayload(0));
-	const table = probe.getPayload(0), key = nativeHeapReference(js).stringPool.intern('field');
+	probe.setInteger(0, 0);
 	const run = { remainingCycles: cycles, registerTop: frame.top, memoryAddress: 0 };
 	const exit = head.region.exits[head.region.execute(probe, frame.executionImage.constWords, first, frame, head.entry, run)];
 	assert.equal(exit.exit, CompiledBlockExit.Continue);
 	assert.equal(exit.nextPc, pc, 'one generated entry executes the complete loop without a CPU/page handoff');
 	assert.equal(run.remainingCycles, 0);
-	// Direct generated calls leave frame publication to the caller. Restore the
-	// table mutation before comparing the two ordinary CPU paths.
-	nativeHeapReference(js).gc.tables.storeStringKey(table, key, ValueTag.Integer, probe.getPayload(2) - 1);
+	assert.equal(probe.getPayload(0), 1);
 	for (const grant of [1, 2, 3, 4, 7, 19, 57, 120]) {
 		runCpuParity(js, ref, grant);
 		assert.deepEqual(compiled.memory.captureSaveState(), scalar.memory.captureSaveState());

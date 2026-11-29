@@ -367,10 +367,9 @@ export type DecodedInstructionPage = MappedPageBinding & {
 	c: Int16Array;
 	bx: Uint32Array;
 	sbx: Int32Array;
-	operandByte: Uint8Array; // Word displacement or SETFIELD's additional hash slots.
+	operandByte: Uint8Array;
 	sourceWords: Uint32Array;
 	bodyWords: Uint32Array;
-	tableCacheSlots: Int32Array;
 	refreshState: Uint8Array;
 	compiledBlocks: CompiledBlockPage | null;
 };
@@ -408,8 +407,6 @@ export type Blua32FunctionRecordLatch = FunctionPrototype & {
 export function createDecodedInstructionPage(
 	binding: MappedPageBinding,
 ): DecodedInstructionPage {
-	// Bx, KSMI's signed immediate and a field instruction's mutable cache slot
-	// are alternative payloads; no opcode consumes more than one.
 	const bx = new Uint32Array(DECODED_PAGE_WORDS);
 	const signedPayload = new Int32Array(bx.buffer);
 	const page: DecodedInstructionPage = {
@@ -426,7 +423,6 @@ export function createDecodedInstructionPage(
 		operandByte: new Uint8Array(DECODED_PAGE_WORDS),
 		sourceWords: new Uint32Array(DECODED_PAGE_WORDS),
 		bodyWords: new Uint32Array(DECODED_PAGE_WORDS),
-		tableCacheSlots: signedPayload,
 		refreshState: new Uint8Array(DECODED_PAGE_WORDS),
 		...binding,
 		compiledBlocks: null,
