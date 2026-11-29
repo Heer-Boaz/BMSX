@@ -1,7 +1,6 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import { ValueSlots } from './value_slots';
-import type { CallFrame } from './call_state';
 import { Memory } from '../memory/memory';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
 import { planRegionRegisters } from './compiled_register_plan';
@@ -14,7 +13,7 @@ import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 
 export type CompiledRegionRunState = { remainingCycles: number; effectiveAddress: number };
 type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedInstructionPage,
-	frame: CallFrame, entry: number, state: CompiledRegionRunState) => number;
+	basis: number, entry: number, state: CompiledRegionRunState) => number;
 
 // Generated regions call host methods through one- and two-letter aliases of
 // the same function objects. The shorter source parses faster and lets more
@@ -68,12 +67,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	const source = ['"use strict";return function(r,k,p,F,N,S){',
 		'let B=S.remainingCycles,X;'];
 	if (blocks.some(block => block.memoryAccesses)) {
-		// Cached register Values and the current control frontier are not
-		// visible to direct RAM accesses until this region writes them back.
-		source.push(`const A=F.thread;let lo=${MAIN_RAM_SIZE},hi=0,vs,vl,fs,fl,cs;
-if(A.address!==${CPU_RESET_BANK_ADDRESS}){const V=A.stackRegisters;vs=V.ramOffset();vl=V.capacity()*${THREAD_STACK_SLOT_BYTES};
-fs=A.frameBackingOffset;fl=A.frameBackingBytes;cs=(A.address-${RAM_BASE})&${MAIN_RAM_SIZE - 1};
-hi=Math.max(cs+${THREAD_HEAP_BYTES},vs+vl,fs+fl);lo=hi>${MAIN_RAM_SIZE}?0:Math.min(cs,vs,fs);}`);
+		source.push('const lo=r.ramOffset(),hi=r.tagRamOffset()+r.capacity();');
 	}
 	source.push(
 		...[...bindings].map(register => `let y${register},z${register};`),

@@ -12,9 +12,9 @@ import { THREAD_HEAP_BYTES } from './thread_record';
 const viewMethods = ['Uint32', 'Uint8', 'Uint16', 'Uint32', 'Uint32', 'Float64'] as const;
 // A native register/control alias must publish the region before using RAM.
 function ramAliasGuard(width: number, touched: number): string {
-	const mask = MAIN_RAM_SIZE - 1, tail = touched - 1;
+	const tail = touched - 1;
 	return `(o<${CPU_CONTROL_RAM_END - RAM_BASE}&&o+${width}>${CPU_FIXED_FRAME_ADDRESS - RAM_BASE})
-|| (o+${tail}>=lo&&o<hi&&(((o+${tail}-vs)&${mask})<vl+${tail}||((o+${tail}-fs)&${mask})<fl+${tail}||((o+${tail}-cs)&${mask})<${THREAD_HEAP_BYTES + tail}))`;
+|| (o+${tail}>=lo&&o<hi)`;
 }
 
 /** The entire counted span must be unwatched CPU data RAM. */

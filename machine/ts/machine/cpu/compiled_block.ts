@@ -12,7 +12,7 @@ import type { CompiledRegion } from './compiled_region';
 import { compiledContextSupports, emitContext, emitWindowMove } from './compiled_block_context';
 import { COP0_STATUS, COP0_RAM_END, COP0_EVENT_CYCLES, cop0FieldImplemented, cop0UserReadable, cop0WriteRetiresControl } from '../../spec/blua32/cop0';
 import { compiledControlSupports, emitControl } from './compiled_block_control';
-import type { CallFrame } from './call_state';
+import type { ValueSlots } from './value_slots';
 
 export const enum CpuExecutionBackend {
 	Interpreter,
@@ -87,9 +87,9 @@ export type CompiledBlock = {
 };
 
 /** External entries admit the whole region before any register can become resident. */
-export function compiledBlockAdmits(block: CompiledBlock, frame: CallFrame, remaining: number): boolean {
+export function compiledBlockAdmits(block: CompiledBlock, registers: ValueSlots, remaining: number): boolean {
 	return remaining > block.admissionCycles
-		&& block.region.requiredSlots <= frame.registers.capacity();
+		&& block.region.requiredSlots <= registers.capacity();
 }
 
 type StatementEmitter = (page: DecodedInstructionPage, word: number,
@@ -100,7 +100,7 @@ emitters[OpCode.MOV] = (p, w, r) => {
 		case ValueMoveKind.Tag: return r.writeInteger(p.a[w], r.tagOperand(p.b[w]));
 		case ValueMoveKind.FloatFromBits: return r.writeEncoded(p.a[w], `${ValueTag.Float}`, r.wordOperand(p.b[w]));
 		case ValueMoveKind.Payload: return r.writeInteger(p.a[w], r.wordOperand(p.b[w]));
-		case ValueMoveKind.ReadBase: return r.writeInteger(p.a[w], 'F.registerBase');
+		case ValueMoveKind.ReadBase: return r.writeInteger(p.a[w], 'F');
 		default: return r.copy(p.a[w], p.b[w]);
 	}
 };

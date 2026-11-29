@@ -1111,8 +1111,10 @@ function readRuntimeSaveMachineState(reader: BinaryReader, gxGpuVramByteCount: n
 
 function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void {
 	writer.i32(state.executionCartridgeSlot);
-	writer.u32(state.rootThreadAddress);
-	writer.u32(state.activeThreadAddress);
+	writer.u32(state.registerBacking);
+	writer.u32(state.registerCapacity);
+	writer.u32(state.registerBase);
+	writer.bool(state.nmiActive);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.bool(state.hardHalted);
@@ -1157,8 +1159,10 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
 		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
-		rootThreadAddress: reader.u32(),
-		activeThreadAddress: reader.u32(),
+		registerBacking: reader.u32(),
+		registerCapacity: reader.u32(),
+		registerBase: reader.u32(),
+		nmiActive: reader.bool(),
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
 		hardHalted: reader.bool(),

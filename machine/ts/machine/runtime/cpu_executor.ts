@@ -184,7 +184,7 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget;
 				}
 			}
-			const result = scheduler.runCpuSlice(targetDepth, sliceBudget, targetThread);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
 				advanceRuntimeTime(runtime, consumed);
@@ -286,7 +286,7 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget;
 				}
 			}
-			const result = scheduler.runCpuSlice(0, sliceBudget, undefined, CpuRunKind.Scheduled);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
 				// Device timers publish this frame's remainder at the VBlank edge.

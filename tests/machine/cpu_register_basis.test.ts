@@ -236,19 +236,31 @@ test('RFE selects the bank written to EDOMAIN before restoring the NMI latches',
 	}
 });
 
-test('reset-bank NMI stays pending until RFE, including after save/restore', () => {
-	const { runtime, cpu, initial, step } = baseProgram(CpuExecutionBackend.Interpreter);
+test('reset and NMI switch physical register backings without writing RAM', () => {
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.RFE, 0, 0, 0);
+	const { romBytes, image } = linkRawTestSystemBlua32({ text, exceptionFunctionIndex: 1,
+		functions: [{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 1 }] });
+	const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		cpuExecutionBackend: CpuExecutionBackend.Interpreter }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
+	const { cpu, memory } = runtime.machine;
+	const ram = memory.ramData();
+	ram.fill(0x75, 0x3fc880, 0x3fd900);
+	const before = ram.slice();
+	runtime.boot();
+	assert.equal(cpu.registers.ramOffset(), 0x3fd000);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.registers.ramOffset(), 0x3fc880);
 	cpu.requestNonMaskableInterrupt();
-	const saved = captureRuntimeSaveState(runtime);
-	applyRuntimeSaveState(runtime, saved);
 	assert.equal(cpu.enterPendingInterrupt(), false);
-	assert.equal(cpu.readEpcWord(), initial);
-	step(OpCode.RFE);
-	assert.equal(cpu.pc, initial);
+	assert.equal(cpu.readEpcWord(), image.functions[0].codeAddress);
+	assert.equal(cpu.run(1), RunResult.Yielded);
+	assert.equal(cpu.pc, image.functions[0].codeAddress);
+	assert.equal(cpu.registers.ramOffset(), 0x3fd000);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.readEpcWord(), initial);
+	assert.deepEqual(ram, before);
 });
 
 test('System ROM programs the return and vector descriptors as raw words', () => {
@@ -269,10 +281,10 @@ test('System ROM programs the return and vector descriptors as raw words', () =>
 			cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 		rt.boot();
 		const { cpu } = rt.machine;
-		assert.equal(cpu.runUntilDepth(0, 1024), RunResult.Halted);
+		assert.equal(cpu.run(1024), RunResult.Halted);
 		for (const [i, reset] of [0, 0, 0, 0x083fc880, 384].entries()) {
-			assert.equal(cpu.readFrameRegister(0, i + 1), valueInteger(reset));
-			assert.equal(cpu.readFrameRegister(0, i + 6), valueInteger(29));
+			assert.equal(cpu.registers.get(i + 1), valueInteger(reset));
+			assert.equal(cpu.registers.get(i + 6), valueInteger(29));
 		}
 	}
 });
