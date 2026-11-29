@@ -28,15 +28,15 @@ from memory as a number, a store writes a number to memory.
 | Operation | Operands | Result |
 |---|---|---|
 | Arithmetic, comparison | Registers or constants | A value, or a skip of the next instruction |
-| Call | A closure and arguments | A new function frame; results are returned to the caller |
+| Jump and link | Target address and link register | Save the continuation and branch to the target |
 | Load, store | Byte address and format | A number read from, or written to, memory |
 | Device access | Register address and value | A device command or result |
 | Exception | Interrupt or fault | CP0 registers saved; the exception function entered |
 
-R0 of a function is its own register; R0 of a called function is a different
-one. A call saves the caller's continuation and starts the called function at
-the code address of its closure. A return places the results in the caller's
-registers.
+R0 names the slot at the current register basis. A jump does not create a
+register window. Software can change the basis to give the called routine its
+own slots, then restore the caller’s basis and jump to the saved continuation.
+Argument and result placement are software conventions.
 
 To use a device, prepare its data, write its command register, and wait for
 its status or interrupt before reusing the data; see
@@ -45,7 +45,7 @@ its status or interrupt before reusing the data; see
 ### Values {#sec-cpu-values-are-not-register-words}
 
 A register holds a value of one of these kinds: nil, false, true, Number,
-String, Table, Closure, BuiltinFunction and Thread. Copying a register copies
+String, Table, Closure, CodeFunction and Thread. Copying a register copies
 the value with its kind: false stays false, and a table reference still refers
 to the same table.
 
@@ -422,7 +422,7 @@ complete. Values are converted to text as follows:
 | String | Its contents |
 | Table | `table` |
 | Thread | `thread` |
-| Closure, BuiltinFunction | `function` |
+| Closure, CodeFunction | `function` |
 | NaN, +infinity, −infinity | `nan`, `inf`, `-inf` |
 | Other Number | See [number to text](#sec-cpu-default-number-to-text-conversion) |
 
@@ -869,7 +869,7 @@ interrupt enable. System programs start with Status = 1, cartridge programs with
 Status = 3.
 
 `RFE` works only in supervisor mode. In user mode, `MFC0` can read
-`CURRENT`, `EVENT_CYCLES` and `RAM_END`. All other user-mode CP0 accesses, including every `MTC0`, raise
+`EVENT_CYCLES` and `RAM_END`. All other user-mode CP0 accesses, including every `MTC0`, raise
 Coprocessor Unusable. Calling code in System ROM does not change mode
 or grant access to Status.
 
@@ -887,10 +887,9 @@ For `MFC0` and `MTC0`, A is the register and B the CP0 register number.
 | 16 | `CONTEXT` | Previous root context address | Select a prepared context; see below |
 | 17 | `RAM_END` | Current boundary | Set the RAM boundary; see below |
 | 18 | `SYSTEM_VECTOR` | System exception function address | Set the System exception function; see below |
-| 19 | `PREVIOUS_ACTIVE` | Previous active context address | Ignored |
-| 22 | `CURRENT` | Active context address | Select an execution context; supervisor only |
 | 23 | `EVENT_CYCLES` | Cycles until the next device deadline | Ignored |
 | 24 | `SVC_OPERANDS` | Last accepted supervisor-call instruction: register index A in bits 15:0, width B in bits 31:16 | Ignored |
+| 26 | `EDOMAIN` | Interrupted execution bank | Write the return bank |
 | 25 | `WINDOW_REQUEST` | Register-window exception: required control-frame extent in bits 17:0; bit 31 requests instruction retry after backing growth. `BadAddress` holds the required exclusive value-slot extent. | Ignored |
 
 An unimplemented CP0 selector stops the CPU (hard halt).
@@ -921,11 +920,9 @@ the map unchanged. A successful write changes the bus map immediately; it
 does not alter the contents of RAM. See
 [[Memory — Main RAM on the system bus](memory.md#sec-memory-language-heap)]{.content-visible when-format="html"}[Book I, §2.3.1]{.content-visible when-format="pdf"}.
 
-#### CONTEXT and PREVIOUS_ACTIVE {#sec-cpu-context}
+#### CONTEXT {#sec-cpu-context}
 
-On reset these fields report the physical addresses of the previous root and
-active contexts. Both are 0 at power-on. A further reset in the reset bank
-does not replace them.
+On reset this field reports the previous root context address. It is 0 at power-on. A further reset in the reset bank does not replace it.
 
 A write to `CONTEXT` supplies the address of a prepared context. It is
 valid in supervisor mode with one active frame in the reset bank.
@@ -936,8 +933,7 @@ The prepared PC must be an instruction start in a System ROM function.
 A rejected supervisor write hard-halts.
 
 A successful write starts at the prepared PC without allocating backing
-or returning to its writer. Status is unchanged. Both saved addresses
-clear to 0.
+or returning to its writer. Status is unchanged. The saved address clears to 0.
 
 To prepare a new 80-byte context, zero it and write these words:
 
@@ -992,7 +988,10 @@ interrupted instruction. Bits 5–0 of Status are shifted left by 2:
 Status = (Status AND NOT 3FH) | ((Status << 2) AND 3FH)
 ```
 
-so that interrupts are off and the mode is supervisor. The CPU enters the
+so that interrupts are off and the mode is supervisor. Entry copies the
+interrupted bank to EDOMAIN. A fetch from System ROM by cartridge code
+does not by itself change the bank. On return, bit 31 of EDOMAIN selects
+System when set; otherwise bit 0 selects cartridge socket 0 or 1. The CPU enters the
 IRQ function for the interrupted mode, with no arguments. Synchronous
 exceptions and NMI use [`SYSTEM_VECTOR`](#sec-cpu-system-vector). For an arithmetic Trap, Cause and EPC identify the fault; the CPU does not supply a Lua error value.
 

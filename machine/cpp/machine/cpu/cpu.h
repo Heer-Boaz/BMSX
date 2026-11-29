@@ -92,7 +92,6 @@ struct ExecutionHookBinding {
 // Main RAM owns language heap and stack records. Only CPU latches live here.
 struct CpuRuntimeState {
 	ExecutionDomainId executionCartridgeSlot = SYSTEM_EXECUTION_DOMAIN_ID;
-	ExecutionDomainId programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainMask executionResidencyMask = 0;
 	bool hardHalted = false;
 	u32 rootThreadAddress = 0;
@@ -107,7 +106,7 @@ struct CpuRuntimeState {
 	PendingMemoryOperation pendingMemory;
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 systemVectorWord = 0u;
-	u32 previousRootContextWord = 0u, previousActiveContextWord = 0u;
+	u32 previousRootContextWord = 0u;
 	u32 causeWord = 0;
 	u32 epcWord = 0;
 	u32 badAddressWord = 0;
@@ -254,7 +253,6 @@ private:
 	Blua32ExecutionImage* instructionImageForFrame(const CallFrame& frame, u32 pc) const;
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
-	void resumeFrameBank();
 	void invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord);
 	DecodedInstructionPage& decodedPageForFrame(CallFrame& frame, Blua32ExecutionImage& image, u32 pc);
 	void refreshDecodedFusion(CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc);
@@ -357,7 +355,6 @@ private:
 	}
 	void selectRamEnd(CallFrame& frame, u32 address);
 	void activateRootContext(u32 address);
-	void selectExecutionContext(CallFrame&, u32 address);
 	void installSystemVector(CallFrame& frame, u32 address, int field);
 	void transferExceptionVector(CallFrame& frame, u32 target);
 	void resumeInterruptedContext();
@@ -379,7 +376,6 @@ private:
 	Blua32ExecutionImage* m_systemImage = nullptr;
 	Blua32ExecutionImage* m_activeExecutionImage = nullptr;
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
 	int m_haltedUntilIrqFrameDepth = -1;
 	u32 m_haltedUntilIrqThreadAddress = 0u;
@@ -399,7 +395,6 @@ private:
 	u32 m_currentInstructionPc = 0;
 	ExecutionDomainId m_lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	std::array<u32, COP0_STRING_INDEX_TABLE + 1u> m_cop0Words{};
-	u32 m_exceptionDomainWord = 0;
 	u32 m_nmiReturnCauseWord = 0;
 	u32 m_nmiReturnEpcWord = 0;
 	u32 m_nmiReturnBadAddressWord = 0;

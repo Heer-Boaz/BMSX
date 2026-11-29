@@ -36,7 +36,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		const auto mode = op == OpCode::MFC0
 			? !implemented ? NativeControlMode::ReadFault : cop0ReadAsZero(b) ? NativeControlMode::ReadZero : NativeControlMode::ReadWord
 			: !implemented || cop0WriteRetiresControl(b) ? NativeControlMode::WriteSemantic
-			: b == COP0_EPC ? NativeControlMode::WriteWord : NativeControlMode::ConsumeWord;
+			: (b == COP0_EPC || b == COP0_EDOMAIN) ? NativeControlMode::WriteWord : NativeControlMode::ConsumeWord;
 		const bool privileged = (op == OpCode::MTC0 || !cop0UserReadable(b));
 		return NativeControlAccess{a, static_cast<u16>(b), mode, privileged};
 	}

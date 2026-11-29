@@ -15,7 +15,8 @@ function frame_count(thread)
  if blua32.tag(thread) ~= 9 then error('Invalid argument.') end
  local address<const> = blua32.payload(thread)
  local context<const>: *stopped_thread = address
- return (context.frame_depth & 0x3ffff) - (address == cop0.current and 1 or 0)
+ local current_thread<const>: *addr = require('kernel/gc_runtime_layout').current_thread_address
+ return (context.frame_depth & 0x3ffff) - (address == *current_thread and 1 or 0)
 end
 function running_thread() return require('kernel/current_thread').running() end
 function frame_header(thread, index)

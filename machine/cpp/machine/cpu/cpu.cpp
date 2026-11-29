@@ -101,8 +101,6 @@ void CPU::reset() {
 	const u32 previousRoot = m_rootView.address;
 	if (previousRoot != 0u && previousRoot != CPU_RESET_BANK_ADDRESS) {
 		m_cop0Words[COP0_CONTEXT] = previousRoot;
-		m_cop0Words[COP0_PREVIOUS_ACTIVE] = fixedInterruptActive()
-			? m_memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) : m_activeThread->address;
 	}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	discardNativeCompilation();
@@ -118,7 +116,6 @@ void CPU::reset() {
 	m_runSignals = 0u;
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
 	m_cop0Words[COP0_CAUSE] = 0u;
 	m_cop0Words[COP0_EPC] = 0u;
@@ -126,7 +123,7 @@ void CPU::reset() {
 	m_cop0Words[COP0_SVC_OPERANDS] = 0u;
 	m_cop0Words[COP0_WINDOW_REQUEST] = 0u;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = 0u;
-	m_exceptionDomainWord = 0u;
+	m_cop0Words[COP0_EDOMAIN] = 0u;
 	m_nmiReturnCauseWord = 0u;
 	m_nmiReturnEpcWord = 0u;
 	m_nmiReturnBadAddressWord = 0u;
@@ -307,19 +304,7 @@ void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionIma
 	m_executionBusSignals = executionBusSignalsForDomain(domain);
 }
 
-void CPU::resumeFrameBank() {
-	if (auto* frame = m_activeThread->currentFrame) {
-		const auto domain = frame->savedExecutionBank();
-		if (domain == m_activeExecutionDomainId && frame->executionImage == m_activeExecutionImage) return;
-		auto* image = executionImageForDomain(domain);
-		if (image != frame->executionImage) {
-			frame->executionImage = image;
-			frame->decodedPage = nullptr;
-			frame->compilationEntry = true;
-		}
-		latchActiveExecutionImage(domain, image);
-	}
-}
+
 
 void CPU::replaceExecutionImage(Blua32ExecutionBoot executionBoot) {
 	if (fixedInterruptActive()) throw BMSX_RUNTIME_ERROR("Fixed execution must retire before replacing code execution.");
@@ -664,23 +649,9 @@ void CPU::activateRootContext(u32 address) {
 	m_rootView.select(address);
 	bindPhysicalFrames(m_rootView);
 	m_cop0Words[COP0_CONTEXT] = 0u;
-	m_cop0Words[COP0_PREVIOUS_ACTIVE] = 0u;
 	requestYield();
 }
 
-void CPU::selectExecutionContext(CallFrame& frame, u32 address) {
-	if (!supervisorSystemInstruction() || resetBankSelected()) {
-		enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
-		return;
-	}
-	if ((address & 3u) != 0u || address < m_memory.ramBusEnd() || !m_memory.isRamRange(address, THREAD_HEAP_BYTES, true)) {
-		enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
-		return;
-	}
-	m_activeThread = &bindThread(address, true);
-	resumeFrameBank();
-	m_runSignals |= RunThreadSwitch | RunYield;
-}
 
 void CPU::installSystemVector(CallFrame& frame, u32 address, int field) {
 	// A cartridge exception frame executes in supervisor mode but cannot
@@ -753,7 +724,6 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	}
 	m_activeThread->discardFrames();
 	latchActiveExecutionImage(m_functionRecordLatch.image->executionDomainId, m_functionRecordLatch.image);
-	m_programExecutionDomainId = m_functionRecordLatch.image->executionDomainId;
 	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
 		? CPU_STATUS_CART_ENTRY
 		: CPU_STATUS_SYSTEM_ENTRY;
@@ -779,7 +749,6 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.activeThreadAddress = m_activeThread->address;
 	state.haltedUntilIrqThreadAddress = m_haltedUntilIrqThreadAddress;
 	state.executionCartridgeSlot = m_activeExecutionDomainId;
-	state.programExecutionDomainId = m_programExecutionDomainId;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if (m_executionImagesByDomain[index]) {
 			state.executionResidencyMask |= 1u << index;
@@ -796,14 +765,13 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.systemVectorWord = m_cop0Words[COP0_SYSTEM_VECTOR];
 	state.previousRootContextWord = m_cop0Words[COP0_CONTEXT];
-	state.previousActiveContextWord = m_cop0Words[COP0_PREVIOUS_ACTIVE];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
 	state.epcWord = m_cop0Words[COP0_EPC];
 	state.badAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 	state.svcOperandsWord = m_cop0Words[COP0_SVC_OPERANDS];
 	state.windowRequestWord = m_cop0Words[COP0_WINDOW_REQUEST];
 	state.stringIndexTableWord = m_cop0Words[COP0_STRING_INDEX_TABLE];
-	state.exceptionDomainWord = m_exceptionDomainWord;
+	state.exceptionDomainWord = m_cop0Words[COP0_EDOMAIN];
 	state.nmiReturnCauseWord = m_nmiReturnCauseWord;
 	state.nmiReturnEpcWord = m_nmiReturnEpcWord;
 	state.nmiReturnBadAddressWord = m_nmiReturnBadAddressWord;
@@ -842,7 +810,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	} else m_irqView.select(0u);
 	if (auto* current = m_activeThread->currentFrame) current->executionImage = m_activeExecutionImage;
 
-	m_programExecutionDomainId = state.programExecutionDomainId;
 	m_lastExecutionDomainId = state.lastExecutionDomainId;
 	lastPc = state.lastPc;
 	m_haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
@@ -853,14 +820,13 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
 	m_cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
-	m_cop0Words[COP0_PREVIOUS_ACTIVE] = state.previousActiveContextWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
 	m_cop0Words[COP0_EPC] = state.epcWord;
 	m_cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 	m_cop0Words[COP0_SVC_OPERANDS] = state.svcOperandsWord;
 	m_cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
-	m_exceptionDomainWord = state.exceptionDomainWord;
+	m_cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
 	m_nmiReturnCauseWord = state.nmiReturnCauseWord;
 	m_nmiReturnEpcWord = state.nmiReturnEpcWord;
 	m_nmiReturnBadAddressWord = state.nmiReturnBadAddressWord;
@@ -934,7 +900,7 @@ bool CPU::enterPendingInterrupt() {
 		const u32 returnCauseWord = m_cop0Words[COP0_CAUSE];
 		const u32 returnEpcWord = m_cop0Words[COP0_EPC];
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
-		const u32 returnExceptionDomainWord = m_exceptionDomainWord;
+		const u32 returnExceptionDomainWord = m_cop0Words[COP0_EDOMAIN];
 		clearHaltAfterAcceptedInterrupt();
 		enterException(
 			*m_systemImage,
@@ -955,7 +921,7 @@ bool CPU::enterPendingInterrupt() {
 		const bool user = isUserMode();
 		const bool canDetach = !resetBankSelected();
 		const u32 irqVector = user && canDetach ? m_memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS) : 0u;
-		const auto domain = user && irqVector == 0u ? m_programExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
+		const auto domain = user && irqVector == 0u ? m_activeExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
 		auto& image = *executionImageForDomain(domain);
 		const u32 vector = irqVector != 0u ? irqVector : image.irqFunctionAddress;
 		const u32 epc = m_activeThread->currentFrame->readControl(FrameField::Pc);
@@ -1006,11 +972,16 @@ void CPU::returnFromException(CallFrame& frame) {
 	const u32 returnPc = m_cop0Words[COP0_EPC];
 	m_activeThread->leaveFrame();
 	if (fixedInterruptActive() && m_irqView.frameDepth() == 0u) resumeInterruptedContext();
-	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 		| ((m_cop0Words[COP0_STATUS] >> 2u) & CPU_STATUS_RFE_RESTORE_MASK);
 	if (m_activeThread->frameDepth() != 0) {
 		auto& caller = *m_activeThread->currentFrame;
+		const u32 bank = m_cop0Words[COP0_EDOMAIN];
+		const auto domain = bank >> 31u ? SYSTEM_EXECUTION_DOMAIN_ID : static_cast<ExecutionDomainId>(bank & 1u);
+		auto* image = executionImageForDomain(domain);
+		latchActiveExecutionImage(domain, image);
+		if (caller.executionImage != image) caller.decodedPage = nullptr;
+		caller.executionImage = image;
 		caller.writeControl(FrameField::Pc, returnPc);
 		caller.compilationEntry = true;
 	}
@@ -1018,7 +989,7 @@ void CPU::returnFromException(CallFrame& frame) {
 		m_cop0Words[COP0_CAUSE] = m_nmiReturnCauseWord;
 		m_cop0Words[COP0_EPC] = m_nmiReturnEpcWord;
 		m_cop0Words[COP0_BAD_ADDRESS] = m_nmiReturnBadAddressWord;
-		m_exceptionDomainWord = m_nmiReturnExceptionDomainWord;
+		m_cop0Words[COP0_EDOMAIN] = m_nmiReturnExceptionDomainWord;
 	}
 }
 
@@ -1065,7 +1036,7 @@ void CPU::detachExceptionContext(u32 state) {
 }
 
 void CPU::latchExceptionEntry(u32 causeWord, u32 epcWord) {
-	m_exceptionDomainWord = static_cast<u32>(m_activeExecutionDomainId);
+	m_cop0Words[COP0_EDOMAIN] = static_cast<u32>(m_activeExecutionDomainId);
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
@@ -1895,7 +1866,7 @@ u32 CPU::readBadAddressWord() const {
 
 
 u32 CPU::readExceptionDomainWord() const {
-	return m_exceptionDomainWord;
+	return m_cop0Words[COP0_EDOMAIN];
 }
 
 void CPU::writeEpcWord(u32 value) {

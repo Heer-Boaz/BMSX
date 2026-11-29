@@ -11,7 +11,8 @@ local admission<const> = require('kernel/heap_admission') -- P:1312 Q:4474; budg
 local cycles_per_word<const> = 3 -- X:2645-2647 Y:2602-2605; allowance only, never a CPU charge
 
 local collect_full<const> = function() -- C:1230-1243 T:1134-1144
-	local executing_thread<const> = cop0.current
+	local current_thread<const>: *addr = layout.current_thread_address
+	local executing_thread<const> = *current_thread
 	local management<const> = layout.management_offset -- P:1307 Q:4468; the BIOS owns this RAM
 	local control<const> = management + layout.control_offset -- C:1234,1241 T:1136,1142
 	local epochs<const>: *u8 = layout.ram_base + control + control_layout.internal.full_epochs_offset -- C:1234,1241 T:1136,1142

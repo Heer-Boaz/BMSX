@@ -1143,7 +1143,6 @@ RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader, size_t
 
 template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntimeState& state) {
 	writer.i32(state.executionCartridgeSlot);
-	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
 	writer.i32(state.lastExecutionDomainId);
@@ -1165,7 +1164,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
 	writer.u32(state.previousRootContextWord);
-	writer.u32(state.previousActiveContextWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
@@ -1184,7 +1182,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	CpuRuntimeState state;
 	state.executionCartridgeSlot = reader.i32();
-	state.programExecutionDomainId = reader.i32();
 	state.rootThreadAddress = reader.u32();
 	state.activeThreadAddress = reader.u32();
 	state.lastExecutionDomainId = reader.i32();
@@ -1206,7 +1203,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.statusWord = reader.u32();
 	state.systemVectorWord = reader.u32();
 	state.previousRootContextWord = reader.u32();
-	state.previousActiveContextWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();
 	state.badAddressWord = reader.u32();

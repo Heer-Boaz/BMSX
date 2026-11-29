@@ -251,7 +251,7 @@ struct Machine {
 void parity(Machine& generated, Machine& scalar) {
 	const auto a = generated.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 	require((a == b && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu))
-		&& a.programExecutionDomainId == b.programExecutionDomainId && a.executionCartridgeSlot == b.executionCartridgeSlot
+		&& a.executionCartridgeSlot == b.executionCartridgeSlot
 		&& a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord
 		&& a.lastExecutionDomainId == b.lastExecutionDomainId && a.lastPc == b.lastPc
 		&& a.haltedUntilIrqFrameDepth == b.haltedUntilIrqFrameDepth && a.hardHalted == b.hardHalted,

@@ -1,4 +1,5 @@
 local entries<const> = require('bmsx/startup')
+local layout<const> = require('kernel/gc_runtime_layout')
 local load_chunk<const> = require('compiler/api').load
 local protect<const> = blua32.code_function(entries.protected_call)
 local frame_bindings<const> = require('debug/frame')
@@ -45,7 +46,8 @@ local evaluate<const> = function(source, chunk_name, bindings, external_scope)
 end
 
 local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
-	local context<const>: *stopped_thread = cop0.current
+	local current_thread<const>: *addr = layout.current_thread_address
+	local context<const>: *stopped_thread = *current_thread
 	local owner_frame<const> = (context.frame_depth & 0x3ffff) - 1
 	local scope<const> = frame_bindings.open(frame_index, names, owner_frame)
 	-- Forward the exact protected tuple without packing or copying values.

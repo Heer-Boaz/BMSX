@@ -94,9 +94,10 @@ local retire_open_cells<const> = function(control, arena, frame_address, first_s
 end
 
 local close_scope<const> = function(first)
+	local current_thread<const>: *addr = layout.current_thread_address
 	-- An ordinary register link changes the working basis, not the lexical
 	-- frame whose absolute capture slots are being retired.
-	local thread<const>: *stopped_thread = cop0.current
+	local thread<const>: *stopped_thread = *current_thread
 	local depth<const> = thread.frame_depth & frame_count_mask
 	local address<const> = ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
 	local frame<const>: *stopped_frame = address

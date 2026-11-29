@@ -13,6 +13,7 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 		if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) != 0u && m_systemResetInput) requestYield();
 		break;
 	}
+	case COP0_EDOMAIN:
 	case COP0_EPC:
 	case COP0_STRING_INDEX_TABLE:
 		m_cop0Words[field] = value;
@@ -22,9 +23,6 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 		return;
 	case COP0_CONTEXT:
 		activateRootContext(value);
-		return;
-	case COP0_CURRENT:
-		selectExecutionContext(frame, value);
 		return;
 	case COP0_RAM_END:
 		selectRamEnd(frame, value);
@@ -36,7 +34,6 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 	case COP0_EXCEPTION_TARGET:
 		transferExceptionVector(frame, value);
 		return;
-	case COP0_PREVIOUS_ACTIVE:
 	case COP0_WINDOW_REQUEST:
 	case COP0_SVC_OPERANDS:
 	case COP0_EVENT_CYCLES:

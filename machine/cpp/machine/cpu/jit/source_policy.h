@@ -69,7 +69,7 @@ inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field, int f
 		case OpCode::SVC:
 			return true;
 		case OpCode::MOV: return format == static_cast<int>(ValueMoveKind::SetBase) || format == static_cast<int>(ValueMoveKind::AddBase);
-		case OpCode::MTC0: return field == COP0_STATUS || field == COP0_RAM_END || field == COP0_CURRENT
+		case OpCode::MTC0: return field == COP0_STATUS || field == COP0_RAM_END
 			|| field == COP0_STRING_INDEX_TABLE;
 		default: return false;
 	}

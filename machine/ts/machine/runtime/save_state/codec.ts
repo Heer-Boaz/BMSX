@@ -1111,7 +1111,6 @@ function readRuntimeSaveMachineState(reader: BinaryReader, gxGpuVramByteCount: n
 
 function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void {
 	writer.i32(state.executionCartridgeSlot);
-	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
 	writer.i32(state.lastExecutionDomainId);
@@ -1133,7 +1132,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
 	writer.u32(state.previousRootContextWord);
-	writer.u32(state.previousActiveContextWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
@@ -1152,7 +1150,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
 		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
-		programExecutionDomainId: reader.i32() as ExecutionDomainId,
 		rootThreadAddress: reader.u32(),
 		activeThreadAddress: reader.u32(),
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
@@ -1173,7 +1170,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		statusWord: reader.u32(),
 		systemVectorWord: reader.u32(),
 		previousRootContextWord: reader.u32(),
-		previousActiveContextWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),
 		badAddressWord: reader.u32(),

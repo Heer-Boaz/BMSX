@@ -15,7 +15,8 @@ return function(...)
 	-- The caller places its contiguous arguments immediately below the incoming
 	-- software basis. The enclosing hardware activation may serve many calls.
 	local count<const> = select('#', ...)
-	local owner<const> = cop0.current
+	local current_thread<const>: *addr = layout.current_thread_address
+	local owner<const> = *current_thread
 	local context<const>: *stopped_thread = owner
 	local depth<const> = context.frame_depth & control_count_mask
 	local frame<const>: *stopped_frame = layout.ram_base

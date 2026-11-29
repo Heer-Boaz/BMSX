@@ -96,6 +96,7 @@ local clear_stack_range<const> = function(offset, capacity, first, stop) -- I:14
 end
 
 local trace_thread<const> = function(control, arena, metadata, address, atomic, limit, resumed, pending_string_work, replace_color_byte) -- T:410-411 C:410
+	local current_thread<const>: *addr = layout.current_thread_address
 	local thread<const>: *thread_record = ram_base + (address & word_mask) -- T:412,417-422 C:414-419 I:118-120 J:51-52
 	local work = 0 -- T:414 C:411
 	if resumed == 0 then -- T:415 C:412
@@ -185,7 +186,7 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 			else complete = true end -- T:481 C:490
 		end
 	end
-	if stage == stage_clear and address == cop0.current then
+	if stage == stage_clear and address == *current_thread then
 		-- The trace's own calls use this backing. Their register window can
 		-- move past the already-scanned top while the clear loop would run.
 		-- Only the compiler may release or initialise those live slots.

@@ -6,7 +6,7 @@ import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -210,4 +210,29 @@ test('generated branches do not extend a live prefix below the selected register
 	const pages = cpu.activeThread.currentFrame!.executionImage.decodedPages;
 	const entries = [...pages.values()].flatMap(page => page.compiledBlocks?.entries ?? []);
 	assert.ok(entries.some(entry => entry?.terminal.currentPc === initial + 2 * INSTRUCTION_BYTES && entry.terminal.exit === CompiledBlockExit.Continue));
+});
+
+test('RFE selects the bank written to EDOMAIN before restoring the NMI latches', () => {
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.MFC0, 0, COP0_EDOMAIN, 0);
+	writeInstruction(text, 2, OpCode.K1, 0, 0, 0);
+	writeInstruction(text, 3, OpCode.MTC0, 0, COP0_EDOMAIN, 0);
+	writeInstruction(text, 4, OpCode.RFE, 0, 0, 0);
+	const { romBytes, image } = linkRawTestSystemBlua32({ text, exceptionFunctionIndex: 1,
+		functions: [{ firstWord: 0, wordCount: 1, maxStack: 1 }, { firstWord: 1, wordCount: 4, maxStack: 1 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+			cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
+		runtime.boot();
+		const { cpu, scheduler } = runtime.machine;
+		cpu.requestNonMaskableInterrupt();
+		assert.ok(cpu.enterPendingInterrupt());
+		scheduler.runCpuSlice(0, 1);
+		assert.equal(cpu.activeThread.currentFrame!.registers.get(0), valueInteger(-1));
+		for (let i = 0; i < 3; ++i) scheduler.runCpuSlice(0, 1);
+		assert.equal(cpu.activeCartridgeSlot(), 1);
+		assert.equal(cpu.readFramePc(0), image.functions[0].codeAddress);
+		assert.equal(cpu.readExceptionDomainWord(), 0);
+	}
 });

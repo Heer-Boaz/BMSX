@@ -147,10 +147,11 @@ end
 -- A nonnegative operand indexes the system image's name map. A
 -- complemented operand indexes the executing cartridge socket's map.
 local resolve_slot<const> = function(operand, system)
+	local current_thread<const>: *addr = layout.current_thread_address
 	local maps<const>: *image_operand_map = layout.ram_base + layout.management_offset + layout.image_operand_maps_offset
 	local lane = 0
 	if operand < 0 then
-		local thread<const>: *stopped_thread = cop0.current
+		local thread<const>: *stopped_thread = *current_thread
 		local frames<const>: *stopped_frame = thread.frame_block
 		lane = 1 + ((frames[(thread.frame_depth & 0x3ffff) - 1].flags >> 4) & 1)
 		operand = ~operand

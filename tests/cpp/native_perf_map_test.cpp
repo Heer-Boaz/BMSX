@@ -123,7 +123,7 @@ void publishedAllocationsAndGuestParity(const Images& images, u32 slot) {
 		test::runCpuParity(cpu, scalar.cpu, grant);
 		const auto a = cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 		require(a == b && test::sameLanguageRam(cpu, scalar.cpu)
-			&& a.programExecutionDomainId == b.programExecutionDomainId && a.lastPc == b.lastPc,
+			&& a.lastPc == b.lastPc,
 			"map publication retains interpreter guest graphs and exact instruction boundaries");
 		std::cout << "grant " << grant << ' ' << cpu.instructionBudgetRemaining << ' ' << cpu.readCurrentInstructionPc() << '\n';
 	}

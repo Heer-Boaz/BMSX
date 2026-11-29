@@ -21,17 +21,10 @@ local release_string_work<const> = function(management) -- T:4159-4162 C:340-343
 	if work ~= 0 or *canonical ~= 0 then *canonical = work end -- S:458 R:448
 end
 
--- A normal allocator call traces the executing Thread. The fixed board
--- context is not a heap Thread; an exception there traces its parked owner.
+-- The dispatcher owns roots.active, including while its thread is interrupted.
 local publish<const> = function(management)
 	local state<const> = layout.ram_base + management
-	local active = cop0.current
-	if active == layout.reset_context_address then
-		local interrupted<const>: *addr = layout.interrupted_context_address
-		active = *interrupted
-	end
 	local roots<const>: *root_descriptors = state + layout.root_banks_offset
-	roots.active = active
 	roots.completion_thread = 0
 	roots.halted = 0
 	roots.banks[0].count = 0 -- no completed host observations

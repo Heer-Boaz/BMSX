@@ -70,9 +70,10 @@ local prepare<const> = function(width, argument)
 end
 
 local take_trap_value<const> = function()
+	local current_thread<const>: *addr = layout.current_thread_address
 	local entry<const>: *monitor_entry_state = monitor_entry
 	if entry.cause ~= trap then return nil end
-	local error<const>: *value = cop0.current + offsetof(thread_storage_record.error_word)
+	local error<const>: *value = *current_thread + offsetof(thread_storage_record.error_word)
 	local raised<const> = *error
 	*error = nil
 	return raised
@@ -113,6 +114,7 @@ local transfer_context<const> = function(address, operand, slot, count)
 end
 
 local enter<const> = function()
+	local current_thread<const>: *addr = layout.current_thread_address
 	local values, depth, instruction
 	local cause = cop0.cause
 	local interrupted<const>: *addr = layout.interrupted_context_address
@@ -187,6 +189,7 @@ local enter<const> = function()
 			if handled then
 				*interrupted = thread
 				if pc then
+					*current_thread = thread
 					cop0.epc = pc
 					blua32.rfe()
 				end
@@ -223,7 +226,10 @@ local enter<const> = function()
 		local deadline<const> = fault_deadline or 0
 		local caught<const>, resume_pc<const>, resume_context<const> = protected.catch_fault(*interrupted, payload, tag, deadline)
 		if caught then
-			if resume_context then *interrupted = resume_context end
+			if resume_context then
+				*interrupted = resume_context
+				*current_thread = resume_context
+			end
 			if resume_pc then cop0.epc = resume_pc end
 			blua32.rfe()
 		end

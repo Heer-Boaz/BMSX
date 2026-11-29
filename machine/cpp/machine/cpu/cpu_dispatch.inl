@@ -291,7 +291,7 @@ DISPATCH_LABEL(MFC0) {
 	}
 	const u32 value = b == COP0_EVENT_CYCLES ? static_cast<u32>(remainingDeviceCycles())
 		: b == COP0_RAM_END ? m_memory.ramBusEnd()
-		: b == COP0_CURRENT ? FRAME.thread->address : cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
+		: cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
 	SET_REGISTER_FAST(a, valueInteger(static_cast<i32>(value)));
 	DISPATCH_NEXT();
 }

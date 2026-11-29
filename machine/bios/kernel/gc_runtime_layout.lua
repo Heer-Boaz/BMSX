@@ -21,6 +21,7 @@ return {
 	string_mark_work_offset = 0x3f4,
 	arena_offset = 0x400,
 	root_banks_offset = 0x600,
+	current_thread_address = 0x083fc604, -- root_descriptors.active
 	remark_head_offset = 0x680,
 	remark_new_index_offset = 12,
 	remark_parked_assignment_offset = 48,

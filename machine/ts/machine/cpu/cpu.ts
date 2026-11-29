@@ -26,8 +26,8 @@ import {
 	cop0FieldImplemented, cop0ReadAsZero, cop0UserReadable,
 	COP0_BAD_ADDRESS,
 	COP0_CAUSE,
-	COP0_EPC,
-	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_PREVIOUS_ACTIVE, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_CURRENT, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
+	COP0_EPC, COP0_EDOMAIN,
+	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
 	COP0_STRING_INDEX_TABLE,
 	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT,
 	COP0_STATUS,
@@ -146,7 +146,6 @@ import { compileJavaScriptRegion, type CompiledRegion, type CompiledRegionRunSta
 // Main RAM owns language heap and stack records; this state is CPU latches only.
 export type CpuRuntimeState = {
 	executionCartridgeSlot: ExecutionDomainId;
-	programExecutionDomainId: ExecutionDomainId;
 	executionResidencyMask: ExecutionDomainMask;
 	hardHalted: boolean;
 	rootThreadAddress: number;
@@ -162,7 +161,6 @@ export type CpuRuntimeState = {
 	statusWord: number;
 	systemVectorWord: number;
 	previousRootContextWord: number;
-	previousActiveContextWord: number;
 	causeWord: number;
 	epcWord: number;
 	badAddressWord: number;
@@ -232,7 +230,7 @@ export class CPU implements MappedPageInvalidator {
 	private lastExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	private hardHalted = false;
 	private readonly cop0Words = new Uint32Array(COP0_STRING_INDEX_TABLE + 1);
-	private exceptionDomainWord = 0;
+
 	private nmiReturnCauseWord = 0;
 	private nmiReturnEpcWord = 0;
 	private nmiReturnBadAddressWord = 0;
@@ -256,7 +254,6 @@ export class CPU implements MappedPageInvalidator {
 	private systemImage!: Blua32ExecutionImage;
 	private activeExecutionImage!: Blua32ExecutionImage;
 	private activeExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	private programExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	private executionBusSignals: MappedBusSignals = MAPPED_BUS_MASTER_CPU;
 	private readonly mappedPageBinding: MappedPageBinding = {
 		key: 0,
@@ -345,8 +342,6 @@ export class CPU implements MappedPageInvalidator {
 		const previousRoot = this.rootThread.address;
 		if (previousRoot !== 0 && previousRoot !== CPU_RESET_BANK_ADDRESS) {
 			this.cop0Words[COP0_CONTEXT] = previousRoot;
-			this.cop0Words[COP0_PREVIOUS_ACTIVE] = this.fixedInterruptActive()
-				? this.memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) : this.activeThread.address;
 		}
 		this.compiledCodeCache.retireAll();
 		const systemBoot = this.executionAddressSpace.resolveSystemDomain();
@@ -359,7 +354,6 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlockedAddress = 0;
 		this.pendingMemory.kind = PendingMemoryKind.None;
 		this.hardHalted = false;
-		this.programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
 		this.cop0Words[COP0_CAUSE] = 0;
 		this.cop0Words[COP0_EPC] = 0;
@@ -367,7 +361,7 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_SVC_OPERANDS] = 0;
 		this.cop0Words[COP0_WINDOW_REQUEST] = 0;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = 0;
-		this.exceptionDomainWord = 0;
+		this.cop0Words[COP0_EDOMAIN] = 0;
 		this.nmiReturnCauseWord = 0;
 		this.nmiReturnEpcWord = 0;
 		this.nmiReturnBadAddressWord = 0;
@@ -559,20 +553,6 @@ export class CPU implements MappedPageInvalidator {
 		this.activeExecutionDomainId = domain;
 		this.activeExecutionImage = image!;
 		this.executionBusSignals = CPU.executionBusSignalsForDomain(domain);
-	}
-
-	private resumeFrameBank(): void {
-		const frame = this.activeThread.currentFrame;
-		if (frame === null) return;
-		const domain = frame.savedExecutionBank;
-		if (domain === this.activeExecutionDomainId && frame.executionImage === this.activeExecutionImage) return;
-		const image = this.executionImageForDomain(domain);
-		if (image !== frame.executionImage) {
-			frame.executionImage = image!;
-			frame.decodedPage = null;
-			frame.compilationEntry = true;
-		}
-		this.latchActiveExecutionImage(domain, image);
 	}
 
 	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[]): void {
@@ -1084,16 +1064,15 @@ export class CPU implements MappedPageInvalidator {
 				if ((previous & ~value & CPU_STATUS_INHIBIT_RESET) !== 0 && this.systemResetInputHigh) this.requestYield();
 				return;
 			}
+			case COP0_EDOMAIN:
 			case COP0_EPC:
 			case COP0_STRING_INDEX_TABLE: this.cop0Words[field] = value; return;
 			case COP0_EXEC: this.executeFunctionAddress(value); return;
 			case COP0_CONTEXT: this.activateRootContext(value); return;
-			case COP0_CURRENT: this.selectExecutionContext(frame, value); return;
 			case COP0_RAM_END: this.selectRamEnd(frame, value); return;
 			case COP0_SYSTEM_VECTOR:
 			case COP0_IRQ_VECTOR: this.installSystemVector(frame, value, field); return;
 			case COP0_EXCEPTION_TARGET: this.transferExceptionVector(frame, value); return;
-			case COP0_PREVIOUS_ACTIVE:
 			case COP0_BAD_ADDRESS:
 			case COP0_WINDOW_REQUEST:
 			case COP0_SVC_OPERANDS:
@@ -1117,20 +1096,6 @@ export class CPU implements MappedPageInvalidator {
 		this.requestYield();
 	}
 
-	private selectExecutionContext(frame: CallFrame, address: number): void {
-		if (!this.executingSystemRom() || this.resetBankSelected()) {
-			this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
-			return;
-		}
-		if ((address & 3) !== 0 || address < this.memory.ramBusEnd()
-			|| !this.memory.isRamRange(address, THREAD_HEAP_BYTES, true)) {
-			this.enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
-			return;
-		}
-		this.activeThread = this.bindThread(address, true);
-		this.resumeFrameBank();
-		this.threadSwitchRequested = this.yieldRequested = true;
-	}
 
 	private activateRootContext(address: number): void {
 		const memory = this.memory;
@@ -1177,7 +1142,6 @@ export class CPU implements MappedPageInvalidator {
 		this.rootThread.bindAddress(address);
 		this.bindPhysicalFrames(this.rootThread);
 		this.cop0Words[COP0_CONTEXT] = 0;
-		this.cop0Words[COP0_PREVIOUS_ACTIVE] = 0;
 		this.requestYield();
 	}
 
@@ -1252,7 +1216,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		this.activeThread.discardFrames();
 		this.latchActiveExecutionImage(image.executionDomainId, image);
-		this.programExecutionDomainId = image.executionDomainId;
 		const cartridgeEntry = image.executionDomainId >= 0;
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
 		this.haltedUntilIrqFrameDepth = -1;
@@ -1407,7 +1370,7 @@ export class CPU implements MappedPageInvalidator {
 			const returnCauseWord = this.cop0Words[COP0_CAUSE];
 			const returnEpcWord = this.cop0Words[COP0_EPC];
 			const returnBadAddressWord = this.cop0Words[COP0_BAD_ADDRESS];
-			const returnExceptionDomainWord = this.exceptionDomainWord;
+			const returnExceptionDomainWord = this.cop0Words[COP0_EDOMAIN];
 			this.clearHaltAfterAcceptedInterrupt();
 			this.enterException(
 				this.systemImage,
@@ -1427,7 +1390,7 @@ export class CPU implements MappedPageInvalidator {
 		if (enabledFlags !== 0) {
 			const user = this.isUserMode(), canDetach = !this.resetBankSelected();
 			const irqVector = user && canDetach ? this.memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS) : 0;
-			const domain = user && irqVector === 0 ? this.programExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
+			const domain = user && irqVector === 0 ? this.activeExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
 			const image = this.executionImageForDomain(domain)!;
 			const vector = irqVector !== 0 ? irqVector : image.irqFunctionAddress;
 			const epc = this.activeThread.currentFrame!.pc;
@@ -1486,10 +1449,15 @@ export class CPU implements MappedPageInvalidator {
 		frame.thread.leaveFrame();
 		if (this.fixedInterruptActive() && this.irqThread.frameDepth === 0) this.resumeInterruptedContext();
 		const caller = this.activeThread.currentFrame;
-		this.resumeFrameBank();
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 			| ((this.cop0Words[COP0_STATUS] >> 2) & CPU_STATUS_RFE_RESTORE_MASK)) >>> 0;
 		if (caller) {
+			const bank = this.cop0Words[COP0_EDOMAIN];
+			const domain = (bank >>> 31 ? SYSTEM_EXECUTION_DOMAIN_ID : bank & 1) as ExecutionDomainId;
+			const image = this.executionImageForDomain(domain);
+			this.latchActiveExecutionImage(domain, image);
+			if (caller.executionImage !== image) caller.decodedPage = null;
+			caller.executionImage = image!;
 			caller.pc = returnPc;
 			caller.compilationEntry = true;
 		}
@@ -1497,7 +1465,7 @@ export class CPU implements MappedPageInvalidator {
 			this.cop0Words[COP0_CAUSE] = this.nmiReturnCauseWord;
 			this.cop0Words[COP0_EPC] = this.nmiReturnEpcWord;
 			this.cop0Words[COP0_BAD_ADDRESS] = this.nmiReturnBadAddressWord;
-			this.exceptionDomainWord = this.nmiReturnExceptionDomainWord;
+			this.cop0Words[COP0_EDOMAIN] = this.nmiReturnExceptionDomainWord;
 		}
 	}
 
@@ -1524,7 +1492,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private latchExceptionEntry(causeWord: number, epcWord: number): void {
-		this.exceptionDomainWord = this.activeExecutionDomainId >>> 0;
+		this.cop0Words[COP0_EDOMAIN] = this.activeExecutionDomainId >>> 0;
 		this.cop0Words[COP0_EPC] = epcWord >>> 0;
 		this.cop0Words[COP0_CAUSE] = causeWord >>> 0;
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
@@ -1913,7 +1881,7 @@ export class CPU implements MappedPageInvalidator {
 
 
 	public readExceptionDomainWord(): number {
-		return this.exceptionDomainWord;
+		return this.cop0Words[COP0_EDOMAIN];
 	}
 
 	public writeEpcWord(value: number): void {
@@ -2551,7 +2519,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 					if (!cop0FieldImplemented(field)) { this.hardHalt(); return; }
 					if (a >= registers.capacity()) { this.faultRegisterExtent(frame, a + 1); return; }
-					const value = field === COP0_CURRENT ? frame.thread.address : field === COP0_EVENT_CYCLES ? this.remainingDeviceCycles()
+					const value = field === COP0_EVENT_CYCLES ? this.remainingDeviceCycles()
 						: field === COP0_RAM_END ? this.memory.ramBusEnd()
 						: cop0ReadAsZero(field) ? 0 : this.cop0Words[field];
 					registers.setInteger(a, value);
@@ -2640,7 +2608,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		return {
 			executionCartridgeSlot: this.activeExecutionDomainId,
-			programExecutionDomainId: this.programExecutionDomainId,
 			executionResidencyMask,
 			hardHalted: this.hardHalted,
 			rootThreadAddress: this.rootThread.address,
@@ -2656,14 +2623,13 @@ export class CPU implements MappedPageInvalidator {
 			statusWord: this.cop0Words[COP0_STATUS],
 			systemVectorWord: this.cop0Words[COP0_SYSTEM_VECTOR],
 			previousRootContextWord: this.cop0Words[COP0_CONTEXT],
-			previousActiveContextWord: this.cop0Words[COP0_PREVIOUS_ACTIVE],
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
 			badAddressWord: this.cop0Words[COP0_BAD_ADDRESS],
 			svcOperandsWord: this.cop0Words[COP0_SVC_OPERANDS],
 			windowRequestWord: this.cop0Words[COP0_WINDOW_REQUEST],
 			stringIndexTableWord: this.cop0Words[COP0_STRING_INDEX_TABLE],
-			exceptionDomainWord: this.exceptionDomainWord,
+			exceptionDomainWord: this.cop0Words[COP0_EDOMAIN],
 			nmiReturnCauseWord: this.nmiReturnCauseWord,
 			nmiReturnEpcWord: this.nmiReturnEpcWord,
 			nmiReturnBadAddressWord: this.nmiReturnBadAddressWord,
@@ -2714,7 +2680,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (this.activeThread.currentFrame !== null) this.activeThread.currentFrame.executionImage = this.activeExecutionImage;
 		this.threadSwitchRequested = false;
-		this.programExecutionDomainId = state.programExecutionDomainId;
 		this.lastExecutionDomainId = state.lastExecutionDomainId;
 		this.lastPc = state.lastPc;
 		this.haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
@@ -2726,14 +2691,13 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
 		this.cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
-		this.cop0Words[COP0_PREVIOUS_ACTIVE] = state.previousActiveContextWord;
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;
 		this.cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 		this.cop0Words[COP0_SVC_OPERANDS] = state.svcOperandsWord;
 		this.cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
-		this.exceptionDomainWord = state.exceptionDomainWord;
+		this.cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
 		this.nmiReturnCauseWord = state.nmiReturnCauseWord;
 		this.nmiReturnEpcWord = state.nmiReturnEpcWord;
 		this.nmiReturnBadAddressWord = state.nmiReturnBadAddressWord;

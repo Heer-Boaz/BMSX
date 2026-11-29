@@ -218,6 +218,7 @@ local bind_initial_image<const> = function(management, header, ordinary_bank, sy
 end
 
 local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, cart1_bytes, startup)
+	local current_thread<const>: *addr = layout.current_thread_address
 	local management<const> = layout.management_offset
 	local state<const> = layout.ram_base + management
 	local system_bank<const> = state + layout.system_global_bank_offset
@@ -235,7 +236,7 @@ local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, 
 	if slots == 0 then slots = 1 end
 	if slots < 0 or slots > ram_bytes // 5 then return 0 end
 
-	local owner<const> = cop0.current
+	local owner<const> = *current_thread
 	local thread<const>: *stopped_thread = owner
 	-- A running Thread cannot move the register planes it is using. The
 	-- launcher's Control bank already has the spare required by EXEC.

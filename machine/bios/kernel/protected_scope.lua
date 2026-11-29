@@ -1,4 +1,5 @@
 module<const>
+local layout<const> = require('kernel/gc_runtime_layout')
 
 local frames<const> = require('kernel/thread_frame_storage')
 local slot_mask<const> = (1 << 20) - 1
@@ -15,7 +16,8 @@ struct protected_scope_record
 end
 
 local success<const> = function(...)
-	local owner<const> = cop0.current
+	local current_thread<const>: *addr = layout.current_thread_address
+	local owner<const> = *current_thread
 	local thread<const>: *stopped_thread = owner
 	local address<const> = frames.internal.value_planes(owner, thread.protected_scope & slot_mask)
 	local record<const>: *protected_scope_record = address

@@ -15,10 +15,11 @@ local out_of_memory<const> = 9
 bss result_cell: value
 
 local concat<const> = function(count)
+	local current_thread<const>: *addr = layout.current_thread_address
 
 	-- The caller's original Values are immediately below the borrowed basis.
 	-- They stay in the physical stack and remain roots throughout recovery.
-	local owner<const> = cop0.current
+	local owner<const> = *current_thread
 	local context<const>: *stopped_thread = owner
 	local depth<const> = context.frame_depth & control_count_mask
 	local frame<const>: *stopped_frame = layout.ram_base

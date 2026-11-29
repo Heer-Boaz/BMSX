@@ -529,7 +529,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 				hardHalted: true,
 
 				executionCartridgeSlot: 0,
-				programExecutionDomainId: 0,
 			rootThreadAddress: 0x08300000,
 			activeThreadAddress: 0x08300040,
 
@@ -543,7 +542,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			pendingMemory: { kind: PendingMemoryKind.WordStores, instructionPc: 0xfffffffc, nextPc: 0, address: 0x12345678, accessKind: MemoryAccessKind.Word, registerIndex: 7, wordCount: 9 },
 			statusWord: CPU_STATUS_CART_ENTRY,
 			previousRootContextWord: 0x083fcd28,
-			previousActiveContextWord: 0x083fcb88,
 			systemVectorWord: 0x00028140,
 			causeWord: 0,
 			epcWord: 0,
@@ -562,12 +560,12 @@ function createRuntimeSaveState(): RuntimeSaveState {
 	};
 }
 
-for (const domain of [-1, 0, 1] as const) test(`runtime save-state codec preserves independent program domain ${domain}`, () => {
+for (const domain of [-1, 0, 1] as const) test(`runtime save-state codec preserves interrupted domain ${domain}`, () => {
 	const state = createRuntimeSaveState();
-	state.cpuState.programExecutionDomainId = domain;
+	state.cpuState.exceptionDomainWord = domain >>> 0;
 	state.cpuState.executionCartridgeSlot = domain === -1 ? 1 : -1;
 	const restored = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	assert.equal(restored.cpuState.programExecutionDomainId, domain);
+	assert.equal(restored.cpuState.exceptionDomainWord, domain >>> 0);
 	assert.equal(restored.cpuState.executionCartridgeSlot, state.cpuState.executionCartridgeSlot);
 });
 
@@ -663,7 +661,6 @@ test('CPU latches retain raw addresses', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.activeThreadAddress = 0xfffffffc;
 	state.cpuState.previousRootContextWord = 0x80000000;
-	state.cpuState.previousActiveContextWord = 0xffffffff;
 	state.cpuState.systemVectorWord = 0x89abcdef;
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);

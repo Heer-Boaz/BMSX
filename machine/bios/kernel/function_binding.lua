@@ -130,10 +130,11 @@ local bind<const> = function(owner, frame_address, prototype, kind, deadline, lo
 end
 
 local construct<const> = function(prototype, local_base, parent)
+	local current_thread<const>: *addr = layout.current_thread_address
 	local deadline<const> = cop0.event_cycles
 	-- The raw call changes the working register basis, not the lexical frame
 	-- from which the new Closure selects its cells.
-	local owner<const> = cop0.current
+	local owner<const> = *current_thread
 	local thread<const>: *stopped_thread = owner
 	local depth<const> = thread.frame_depth & control_count_mask
 	local frame<const> = layout.ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)

@@ -41,6 +41,8 @@ local stop_reset<const> = function()
 end
 
 local head<const>: *root_head_input = ram_base + management + layout.remark_head_offset
+local current_thread<const>: *addr = layout.current_thread_address
+*current_thread = 0
 head.string_index_tag = 0 -- T:5325 C:3220; retire the old binding before stopped collection
 head.string_index_word = 0 -- T:5326 C:3221
 local header<const> = *boot_image_address
@@ -73,4 +75,5 @@ root.publish_system_root(address, start.prepared_entry)
 local monitor_ready<const>: *word = bridge.monitor_ready
 *monitor_ready = 0
 cop0.system_vector = start.exception_bridge
+roots.active = address
 cop0.context = address
