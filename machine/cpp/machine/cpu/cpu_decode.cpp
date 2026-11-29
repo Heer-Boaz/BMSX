@@ -181,7 +181,7 @@ void CPU::decodeInstructionWords(
 		bodyPage->mapping.writeWatch.armWord(0u);
 	}
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
-	if (observed.contains(pc)) {
+	if (!observed.empty() && observed.contains(pc)) {
 		decoded.dispatchOp = static_cast<u8>(DecodedDispatchOp::Observe);
 		return;
 	}
@@ -246,7 +246,8 @@ void CPU::refreshDecodedFusion(CallFrame& frame, Blua32ExecutionImage& image, De
 #endif
 	head.dispatchOp = head.op;
 	const u32 nextPc = pc + head.width * INSTRUCTION_BYTES;
-	if (m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)].contains(nextPc)) return;
+	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
+	if (!observed.empty() && observed.contains(nextPc)) return;
 	const u32 nextOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	if (nextOffset <= pageOffset && instructionImageForFrame(frame, nextPc) != &image) return;
 	auto& nextPage = nextOffset > pageOffset ? page : decodedPageForFrame(frame, image, nextPc);
