@@ -38,7 +38,11 @@ end
 
 local index<const> = function(target, key)
 	local head<const>: *root_head_input = layout.ram_base + layout.management_offset + layout.remark_head_offset
-	local kw<const>, kt<const>, invalid<const> = tables.canonical_key(blua32.payload(key), blua32.tag(key))
+	local kw, kt = blua32.payload(key), blua32.tag(key)
+	local invalid
+	if kt <= types.true_tag or kt == types.float_tag then
+		kw, kt, invalid = tables.canonical_key(kw, kt)
+	end
 	local receiver = target
 	for visit = 1, 32 do
 		local kind<const> = blua32.tag(receiver)
