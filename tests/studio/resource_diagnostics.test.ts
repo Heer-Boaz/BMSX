@@ -14,7 +14,6 @@ import { clearBackgroundTasks, runBackgroundTasks } from '../../ide/common/backg
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { createTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext) {
@@ -31,29 +30,18 @@ function fixture(t: TestContext) {
 	return { service, clock, retain, registries };
 }
 
-test('boot primitive globals are known only in BIOS diagnostics, not either cartridge domain', t => {
+test('former boot names require an authored declaration in each project', t => {
 	const { service, retain } = fixture(t);
-	const source = LUA_BOOT_PRIMITIVES.map(primitive => `local capture_${primitive.id} = ${primitive.name}`).join('\n');
-	const bios = retain(TEST_SYSTEM_CONTEXT_ID, 'capture.lua', source);
-	const carts = [retain(TEST_CARTRIDGE_CONTEXT_IDS[0], 'capture.lua', source), retain(TEST_CARTRIDGE_CONTEXT_IDS[1], 'capture.lua', source)];
+	const models = [TEST_SYSTEM_CONTEXT_ID, ...TEST_CARTRIDGE_CONTEXT_IDS].map(context =>
+		retain(context, 'capture.lua', 'return __bmsx_next'));
 	service.computePending();
-	assert.equal(service.get(bios)!.status, 'ready');
-	assert.deepEqual(service.diagnostics.filter(diagnostic => diagnostic.model === bios), []);
-	for (const cart of carts) {
-		const diagnostics = service.diagnostics.filter(diagnostic => diagnostic.model === cart);
-		assert.equal(diagnostics.length, LUA_BOOT_PRIMITIVES.length);
-		assert.deepEqual(diagnostics.map(diagnostic => diagnostic.row), LUA_BOOT_PRIMITIVES.map((_, row) => row));
-	}
-
-	// An ordinary authored declaration remains legal; only ambient boot names
-	// are domain-specific. It must not change the other cartridge's diagnostics.
-	carts[0].pushEditOperations([{ offset: 0, deleteLength: 0, text: '__bmsx_next = 42\n' }]);
+	for (const model of models) assert.ok(service.diagnostics.some(d => d.model === model));
+	models[1].pushEditOperations([{ offset: 0, deleteLength: 0, text: '__bmsx_next = 42\n' }]);
 	service.computePending();
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[0]).length, LUA_BOOT_PRIMITIVES.length - 1);
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[1]).length, LUA_BOOT_PRIMITIVES.length);
-	carts[0].undo();
+	assert.deepEqual(models.map(model => service.diagnostics.some(d => d.model === model)), [true, false, true]);
+	models[1].undo();
 	service.computePending();
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[0]).length, LUA_BOOT_PRIMITIVES.length);
+	assert.ok(service.diagnostics.some(d => d.model === models[1]));
 });
 
 test('diagnostics cover retained resources without code inputs; unknown and unsupported coverage is not a clean result', t => {
