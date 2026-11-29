@@ -27,6 +27,12 @@ local measure<const> = function(target)
 		if method ~= nil then return method, true end
 	end
 	local low = header.length
+	-- At the end of an array-only table there is no successor to probe.
+	if low == header.array_capacity and header.hash_capacity == 0 then
+		if low == 0 then return 0, false end
+		local tags<const>: *u8 = header.array_storage + 4 * low
+		if low > 0 and tags[low - 1] ~= types.nil_tag then return low, false end
+	end
 	local high
 	if low ~= 0 and not present(record, low) then
 		high, low = low, 0

@@ -244,6 +244,12 @@ assert(sized[9] == 83 and observed == 1)
 local dynamic_length = assert(load('return function(x) return #x end'))()
 assert(dynamic_length(sized) == 8 and observed == 2)
 assert(dynamic_length('abc') == 3 and dynamic_length({11, 12}) == 2)
+local dense = {11, false}
+assert(#dense == 2 and dynamic_length(dense) == 2 and dynamic_length({}) == 0)
+dense[2] = nil
+assert(dynamic_length(dense) == 1)
+dense[2] = false
+assert(dynamic_length(dense) == 2)
 local sparse = {}
 for bit = 30, 0, -1 do sparse[1 << bit] = false end
 assert(#sparse == 1 << 30)
