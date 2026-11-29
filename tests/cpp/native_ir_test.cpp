@@ -59,8 +59,8 @@ void numericPlans() {
 		"integer operands to DIV produce a Float");
 
 	const auto modulo = planNativeNumeric(OpCode::MOD, integer, integer, std::nullopt, false);
-	require(modulo.action == NativeNumericAction::Kernel && modulo.result == integer,
-		"integer modulo keeps the result proof without bypassing the semantic kernel");
+	require(modulo.action == NativeNumericAction::IntegerDivMod && modulo.result == integer,
+		"integer modulo uses signed word division with the guest floor correction");
 
 	const auto bitwise = planNativeNumeric(OpCode::BNOT, floating, std::nullopt, std::nullopt, false);
 	require(bitwise.action == NativeNumericAction::Kernel && bitwise.result == integer,

@@ -192,6 +192,7 @@ struct CallFrame {
 	i32 pendingNativeStackBase;
 	// Excess arguments, if any, occupy [varargBase, stackBase).
 	i32 pendingNativeVarargBase;
+	i32 pendingNativeArgumentCount;
 	i32 pendingNativeCallerPhysicalTop;
 	// Host translation binding for the suspended caller. Not guest/saved state.
 	std::array<void* const*, 2> nativeContinuationCells{};

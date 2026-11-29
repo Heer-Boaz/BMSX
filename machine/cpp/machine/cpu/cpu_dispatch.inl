@@ -352,8 +352,7 @@ DISPATCH_LABEL(MFC0) {
 		: b == COP0_RAM_END ? m_memory.ramBusEnd()
 		: b == COP0_CURRENT ? FRAME.thread->address : cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
 	SET_REGISTER_FAST(a, valueInteger(static_cast<i32>(value)));
-	PUBLISH_SCALAR_FRONTIER();
-	DISPATCH_CONTINUE();
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(MTC0) {
@@ -431,6 +430,7 @@ DISPATCH_LABEL(SETUP) {
 }
 
 DISPATCH_LABEL(VARARG) {
+	if (decoded->b == encodeFixedValueCount(0)) DISPATCH_NEXT();
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeVararg(FRAME, decoded->a, decodeValueCount(decoded->b, -1))) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();

@@ -65,6 +65,54 @@ void multipleRegisterDefinitionsSurviveCallAndExit() {
 	}
 }
 
+void argumentReadsAndClosingJumpsUseTheActiveFrame() {
+	std::array decoded{DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::ARGC)},
+		DecodedInstruction{.a = 1, .b = encodeFixedValueCount(1), .op = static_cast<u8>(OpCode::VARARG)}};
+	std::array<NativeBlockInstruction, 2> source{};
+	for (size_t i = 0; i < source.size(); ++i) {
+		decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
+		source[i] = {&decoded[i], 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
+	}
+	auto block = test::compileNative(source, memory, cpu.stringPool());
+	ValueSlots stack(8);
+	Thread thread(memory);
+	thread.stack = stack.view();
+	CallFrame frame;
+	frame.thread = &thread;
+	frame.bindControl(memory, 0x18000);
+	frame.writeControl(FrameField::StackBase, 4);
+	frame.writeControl(FrameField::ArgumentCount, 0xffff1234);
+	frame.writeControl(FrameField::VarargBase, 0xb0000002);
+	const auto raw = valueFloatBits(0xffa12345);
+	stack.set(2, raw);
+	for (const bool pending : {false, true}) {
+		frame.pendingNativeCall = pending ? &block->terminal : nullptr;
+		frame.pendingNativeArgumentCount = 3;
+		frame.pendingNativeVarargBase = 4;
+		NativeBlockRunState state{.frame = &frame, .remainingCycles = block->terminal.cycles};
+		require(block->run(thread.stack.subspan(4, 4), state) == &block->terminal
+			&& state.remainingCycles == 0 && state.physicalTop == 2
+			&& stack.get(4) == valueInteger(pending ? 3 : toSignedWord(0xffff1234u))
+			&& stack.get(5) == (pending ? valueNil() : raw),
+			"ARGC and fixed VARARG select pending or physical frame fields and charge one placement");
+	}
+	decoded[1].op = static_cast<u8>(OpCode::JMP);
+	decoded[1].baseCycles = BASE_CYCLES[decoded[1].op];
+	decoded[1].setBx(0x2000);
+	auto closing = test::compileNative(source, memory, cpu.stringPool());
+	for (const bool pending : {false, true}) for (const u32 open : {0u, 0x1234u}) {
+		frame.pendingNativeCall = pending ? &closing->terminal : nullptr;
+		frame.writeControl(FrameField::OpenHead, open);
+		NativeBlockRunState state{.frame = &frame, .remainingCycles = closing->terminal.cycles};
+		const auto* exit = closing->run(thread.stack.subspan(4, 4), state);
+		if (!pending && open != 0)
+			require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == source[1].pc
+				&& state.remainingCycles == decoded[1].baseCycles, "closing JMP replays only the unpaid jump with live captures");
+		else require(exit == &closing->terminal && exit->nextPc == 0x2000 && state.remainingCycles == 0,
+			"closing JMP without live captures follows the compiled target");
+	}
+}
+
 void independentEntriesBindTheirOwnValueBanks() {
 	std::array<DecodedInstruction, 4> decoded{};
 	const std::array ops{OpCode::LOADK, OpCode::SHL, OpCode::ADD, OpCode::JMP};
@@ -874,9 +922,9 @@ void arithmeticAndWordDatapaths() {
 void immutableIntegerOperandsKeepWordSemantics() {
 	constexpr i32 initial = -0x123456;
 	const std::array wordOps{OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::BAND, OpCode::BOR, OpCode::BXOR,
-		OpCode::SHL, OpCode::SHR};
+		OpCode::SHL, OpCode::SHR, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW};
 	for (const auto op : wordOps) {
-		for (const auto immediate : {INT32_MIN, -32, -31, -1, 0, 1, 31, 32, INT32_MAX}) {
+		for (const auto immediate : {INT32_MIN, -32, -31, -1, 0, 1, 2, 31, 32, INT32_MAX}) {
 			const std::array constants{NativeImageConstant{0, valueInteger(immediate)},
 				NativeImageConstant{1, valueInteger(initial)}};
 			const auto pool = test::valueBank(std::array{constants[0].value, constants[1].value});
@@ -899,6 +947,11 @@ void immutableIntegerOperandsKeepWordSemantics() {
 				auto registers = test::valueBank(std::array{valueNil()});
 				NativeBlockRunState state{.constants = pool.view(), .remainingCycles = block.terminal.cycles};
 				const auto* exit = block.run(registers.view(), state);
+				if ((op == OpCode::MOD || op == OpCode::FLOORDIV) && right == -1 && immediate == 0) {
+					require(exit->exit == NativeBlockExit::InvalidOperand && state.remainingCycles == 0
+						&& registers.get(0) == valueInteger(initial), "integer divide by zero preserves the completed prefix");
+					continue;
+				}
 				require(exit == &block.terminal && state.remainingCycles == 0
 					&& registers.get(0) == evaluate(op, valueInteger(left == -1 ? immediate : initial),
 						valueInteger(right == -1 ? immediate : initial)),
@@ -1270,7 +1323,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 		for (const auto op : {OpCode::HALT, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT}) {
 			auto& terminal = decoded.back();
 			terminal.op = static_cast<u8>(op); terminal.width = 2; terminal.baseCycles = BASE_CYCLES[terminal.op];
-			terminal.a = previous; terminal.setBx(0x2000u);
+			terminal.a = op == OpCode::JMP ? 0 : previous; terminal.setBx(0x2000u);
 			source.back() = {&terminal, source[31].pc + decoded[31].width * INSTRUCTION_BYTES};
 			auto block = test::compileNative(source, memory, cpu.stringPool());
 			auto registers = test::valueBank(initial);
@@ -1371,7 +1424,7 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 				op.a = index; op.setBx(index); expected[index] = constants[index];
 			}
 			auto& last = decoded[count++]; last.op = static_cast<u8>(terminal);
-			last.a = 8; last.b = 12;
+			last.a = terminal == OpCode::JMP ? 0 : 8; last.b = 12;
 			last.c = static_cast<i16>(MemoryAccessKind::U32LE);
 			last.setBx(0x8000);
 			for (size_t index = 0; index < count; ++index) {
@@ -1401,6 +1454,7 @@ int main() {
 		require(bmsx::HeapAllocator(cpu.memory()).setFloor(DYNAMIC_RAM_BASE + 0x85000u), "native datapath buffers occupy public static RAM");
 		multipleRegisterDefinitionsSurviveCallAndExit();
 		sharedExitMapsPublishRawValuesFromEitherRegisterBank();
+		argumentReadsAndClosingJumpsUseTheActiveFrame();
 		independentEntriesBindTheirOwnValueBanks();
 		retiredTableOpcodesHaveNoNativeEntry();
 		entryAdmitsOnlyReachableSlots();

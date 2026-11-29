@@ -158,6 +158,7 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction& row) {
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {
+		if (instruction.result == instruction.source) return;
 		if (!instruction.sourceTag) {
 			emitRawLoad(instruction.source, SLJIT_R0, SLJIT_R1);
 			emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
@@ -293,13 +294,11 @@ void NativeLowering::lowerOperation(const NativeNot& instruction, const NativeIn
 		emitConstant(instruction.result, valueBool(!*instruction.sourceTruthy));
 	else {
 		emitTag(instruction.source, SLJIT_R1);
-		auto* falsey = sljit_emit_cmp(
-			m_compiler, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::False));
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::False));
-		auto* done = sljit_emit_jump(m_compiler, SLJIT_JUMP);
-		sljit_set_label(falsey, sljit_emit_label(m_compiler));
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::True));
-		sljit_set_label(done, sljit_emit_label(m_compiler));
+		constexpr auto falseTag = static_cast<u8>(ValueTag::False), trueTag = static_cast<u8>(ValueTag::True);
+		static_assert(trueTag == falseTag + 1);
+		sljit_emit_op2u(m_compiler, SLJIT_SUB32 | SLJIT_SET_LESS, SLJIT_R1, 0, SLJIT_IMM, trueTag);
+		sljit_emit_op_flags(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_LESS);
+		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, falseTag);
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, 0);
 		emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
 	}
@@ -311,6 +310,16 @@ void NativeLowering::lowerOperation(const NativeReplay&, const NativeInstruction
 }
 
 void NativeLowering::lowerOperation(const NativeJump& jump, const NativeInstruction& row) {
+	if (jump.checksOpenCaptures) {
+		// Deferred CALL frames enter with no open captures. Opening one
+		// publishes the frame before the semantic operation.
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, frame));
+		auto* pending = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, pendingNativeCall), SLJIT_IMM, 0);
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, nativeControl));
+		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
+			static_cast<int>(FrameField::OpenHead), SLJIT_IMM, 0), *sideExit(row.replay), m_cache.state());
+		sljit_set_label(pending, sljit_emit_label(m_compiler));
+	}
 	if (jump.link >= 0)
 		emitConstant(static_cast<NativeSlot>(jump.link), valueInteger(toSignedWord(row.pc + u32{row.width} * INSTRUCTION_BYTES)));
 	emitExit(m_blocks[m_current]->terminal);

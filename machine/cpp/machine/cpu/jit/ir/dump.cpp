@@ -26,6 +26,7 @@ struct OperationName {
 	const char* operator()(const NativeSupervisorCall&) const { return "supervisor-call"; }
 	const char* operator()(const NativeExceptionReturn&) const { return "exception-return"; }
 	const char* operator()(const NativeReturnSite&) const { return "return"; }
+	const char* operator()(const NativeArgumentCount&) const { return "argument-count"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }
 	const char* operator()(const NativeConstantLoad&) const { return "load-constant"; }
 	const char* operator()(const NativeMove&) const { return "move"; }
@@ -73,6 +74,7 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	switch (plan.action) {
 	case NativeNumericAction::Fault: out << " invalid"; break;
 	case NativeNumericAction::Kernel: out << " kernel"; break;
+	case NativeNumericAction::IntegerDivMod: out << " integer-divmod"; break;
 	case NativeNumericAction::Word: out << " word"; break;
 	case NativeNumericAction::Float: out << " float"; break;
 	case NativeNumericAction::DynamicNumber: out << " dynamic-number"; break;

@@ -42,6 +42,7 @@ private:
 	{
 		emitExit(m_blocks[m_current]->terminal);
 	}
+	void lowerOperation(const NativeArgumentCount&, const NativeInstruction&);
 	void lowerOperation(const NativeLiteral&, const NativeInstruction&);
 	void lowerOperation(const NativeConstantLoad&, const NativeInstruction&);
 	void lowerOperation(const NativeMove&, const NativeInstruction&);
@@ -89,7 +90,7 @@ private:
 	void emitDynamicWord(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	void emitNumericWordMisses();
 	void emitDynamicNumeric(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
-	void emitFloatInput(int selector, ValueTag tag, sljit_s32 destination);
+	sljit_s32 readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
 	void emitReferenceStoreGate(NativeReferenceStore, sljit_s32 tag, sljit_s32 scratch, NativeBlockExitSite&);

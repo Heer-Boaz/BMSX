@@ -9,6 +9,29 @@
 #include "machine/cpu/thread.h"
 
 namespace bmsx {
+namespace {
+// Deferred frames own their entry fields until publication. A physical
+// window field is masked on read; its pending counterpart is already decoded.
+void emitActivationWord(sljit_compiler* c, sljit_s32 frame, sljit_s32 dest, FrameField field, sljit_sw pendingOffset) {
+	auto* physical = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(frame), offsetof(CallFrame, pendingNativeCall), SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, dest, 0, SLJIT_MEM1(frame), pendingOffset);
+	auto* done = sljit_emit_jump(c, SLJIT_JUMP);
+	sljit_set_label(physical, sljit_emit_label(c));
+	sljit_emit_op1(c, SLJIT_MOV_P, dest, 0, SLJIT_MEM1(frame), offsetof(CallFrame, nativeControl));
+	constexpr auto word = std::endian::native == std::endian::big ? SLJIT_REV32 : SLJIT_MOV32;
+	sljit_emit_op1(c, word, dest, 0, SLJIT_MEM1(dest), static_cast<int>(field));
+	if (field == FrameField::VarargBase)
+		sljit_emit_op2(c, SLJIT_AND32, dest, 0, dest, 0, SLJIT_IMM, FRAME_WINDOW_MASK);
+	sljit_set_label(done, sljit_emit_label(c));
+}
+}
+
+void NativeLowering::lowerOperation(const NativeArgumentCount& count, const NativeInstruction&) {
+	const auto dest = m_cache.write(count.result, ValueTag::Integer).reg;
+	sljit_emit_op1(m_compiler, SLJIT_MOV_P, dest, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, frame));
+	emitActivationWord(m_compiler, dest, dest, FrameField::ArgumentCount, offsetof(CallFrame, pendingNativeArgumentCount));
+}
+
 void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const NativeInstruction& instruction) {
 	auto* watched = sideExit(instruction.slow);
 	auto* c = m_compiler;
@@ -160,6 +183,33 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	const auto [first, requested] = placement;
 	if (requested == 0) return;
 	auto& growth = *sideExit(instruction.slow);
+	if (requested == 1) {
+		auto* c = m_compiler;
+		constexpr auto state = NativeBlockAbi::state;
+		if (first >= m_admittedSlots) {
+			sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, windowWidth),
+				SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerBase));
+			fault(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, first), growth, m_cache.state());
+		}
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frame));
+		emitActivationWord(c, SLJIT_R2, SLJIT_R1, FrameField::VarargBase, offsetof(CallFrame, pendingNativeVarargBase));
+		auto* empty = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
+			SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackOrigin));
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, thread));
+		const auto stack = SLJIT_OFFSETOF(Thread, stack);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), stack + ValueSpan::wordsOffset());
+		constexpr auto word = std::endian::native == std::endian::big ? SLJIT_REV32 : SLJIT_MOV32;
+		sljit_emit_op1(c, word, SLJIT_R0, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R1), 2);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), stack + ValueSpan::tagsOffset());
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM2(SLJIT_R2, SLJIT_R1), 0);
+		auto* copied = sljit_emit_jump(c, SLJIT_JUMP);
+		sljit_set_label(empty, sljit_emit_label(c));
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
+		sljit_set_label(copied, sljit_emit_label(c));
+		emitRawStore(first, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, first));
+		return;
+	}
 	const bool open = requested < 0;
 	const int end = open ? std::numeric_limits<int>::max() : first + requested;
 	// On a miss these values still belong to the executed prefix. On a

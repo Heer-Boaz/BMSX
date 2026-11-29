@@ -1,10 +1,12 @@
 #include "machine/cpu/jit/ir/numeric_plan.h"
 
+#include <bit>
+
 namespace bmsx {
 
 NativeNumericPlan planNativeNumeric(OpCode op, std::optional<ValueTag> left,
 	std::optional<ValueTag> right, std::optional<NativeArithmeticFeedback> stableFeedback,
-	bool sameOperand, NativeNumericFeedbackMode mode) {
+	bool sameOperand, NativeNumericFeedbackMode mode, std::optional<Value> rightConstant) {
 	constexpr auto integer = ValueTag::Integer, floating = ValueTag::Float;
 	if (op == OpCode::UNM || op == OpCode::BNOT)
 		right = left;
@@ -40,9 +42,19 @@ NativeNumericPlan planNativeNumeric(OpCode op, std::optional<ValueTag> left,
 		action = NativeNumericAction::DynamicNumber;
 	else if (logical && !bothIntegers && left != floating && right != floating)
 		action = NativeNumericAction::DynamicWord;
+	else if (bothIntegers && (op == OpCode::FLOORDIV || op == OpCode::MOD))
+		action = NativeNumericAction::IntegerDivMod;
 	else if (!left || !right || op == OpCode::MOD || op == OpCode::FLOORDIV || op == OpCode::POW || (bitwise && !bothIntegers))
 		action = NativeNumericAction::Kernel;
-	return {action, left, right, result, guardLeft, guardRight, result.has_value() && !bitwise && !forcedFloat};
+	NativeNumericPlan plan{action, left, right, result, guardLeft, guardRight, result.has_value() && !bitwise && !forcedFloat};
+	if (action == NativeNumericAction::IntegerDivMod && rightConstant && asInteger(*rightConstant) > 0
+		&& std::has_single_bit(valuePayload(*rightConstant))) {
+		plan.action = NativeNumericAction::Word;
+		plan.divisorShift = static_cast<u8>(std::countr_zero(valuePayload(*rightConstant)));
+	} else if (op == OpCode::POW && left && rightConstant && numberAsFloat(*rightConstant) == 2.0f) {
+		plan.action = NativeNumericAction::Float;
+	}
+	return plan;
 }
 
 } // namespace bmsx

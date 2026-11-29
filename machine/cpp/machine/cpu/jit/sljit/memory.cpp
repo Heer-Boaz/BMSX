@@ -269,7 +269,9 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 	if (!load) fault(ramMiss, slow, m_cache.state());
 	emitRamGuard(slow, m_cache.state(), width, width);
 	sljit_emit_op1(m_compiler, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_R1, 0);
-	if (words) {
+	// A one-word RAM transfer uses the ordinary word store below. Keep its
+	// WriteWords exit and count charge; only the inline transfer is shared.
+	if (words && access.wordCount > 1) {
 		// A watch anywhere in the sequence hands the untouched instruction to the bus.
 		sljit_emit_op2(m_compiler, SLJIT_LSHR, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, MAPPED_PAGE_BYTE_SHIFT - 2u);
 		sljit_emit_op2(m_compiler, SLJIT_AND, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, -4);

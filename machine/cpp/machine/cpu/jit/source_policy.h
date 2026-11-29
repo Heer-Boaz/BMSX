@@ -11,6 +11,7 @@ namespace bmsx {
 // Guest control-flow and opcode admission for instruction-source discovery.
 inline constexpr bool nativeBlockSupports(u8 op) {
 	switch (static_cast<OpCode>(op)) {
+		case OpCode::ARGC:
 		case OpCode::MOV:
 		case OpCode::MFC0:
 		case OpCode::MTC0:
@@ -127,7 +128,6 @@ inline bool nativeSourceCanEmit(const DecodedInstruction& instruction) {
 
 	switch (static_cast<OpCode>(instruction.op)) {
 		case OpCode::MFC0: return instruction.b != COP0_EVENT_CYCLES;
-		case OpCode::JMP: return instruction.a == 0;
 		case OpCode::MOV: return instruction.c <= static_cast<int>(ValueMoveKind::SetTopImmediate);
 		case OpCode::RET: return instruction.c == static_cast<int>(ReturnSource::Registers);
 		default: return nativeBlockSupports(instruction.op);

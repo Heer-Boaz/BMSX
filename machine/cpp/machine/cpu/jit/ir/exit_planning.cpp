@@ -32,7 +32,7 @@ struct NativeCheckedExit {
 		switch (std::get<NativeNumericPlan>(op.strategy).action) {
 		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
 		case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
-		case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
+		case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
 		case NativeNumericAction::Word: case NativeNumericAction::Float: return {};
 		}
 		BMSX_UNREACHABLE();
@@ -212,6 +212,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
 				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
+			appendExit(scalarReplay(before), instruction.replay);
+		} else if (const auto* jump = std::get_if<NativeJump>(&instruction.operation); jump && jump->checksOpenCaptures) {
 			appendExit(scalarReplay(before), instruction.replay);
 		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);

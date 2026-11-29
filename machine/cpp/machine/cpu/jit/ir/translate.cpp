@@ -21,6 +21,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		}
 		return NativeReplay{};
 
+	case OpCode::ARGC: return NativeArgumentCount{a};
 	case OpCode::NOT: return NativeNot{a, b};
 	case OpCode::LOADNIL: return NativeClearSlots{a, static_cast<u16>(b)};
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.bx()};
@@ -67,7 +68,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::BAND: case OpCode::BOR: case OpCode::BXOR: case OpCode::SHL: case OpCode::SHR:
 	case OpCode::UNM: case OpCode::BNOT:
 		return NativeArithmetic{a, b, c, op, NativeArithmeticHint{}};
-	case OpCode::JMP: return NativeJump{instruction.bx()};
+	case OpCode::JMP: return NativeJump{instruction.bx(), NATIVE_NO_OPERAND, a != 0};
 	case OpCode::JAL: return NativeJump{instruction.bx(), static_cast<NativeValueRef>(a)};
 	case OpCode::JREG:
 		return NativeRegisterJump{{a, c == static_cast<int>(RegisterJumpMode::Link) ? b : NATIVE_NO_OPERAND}};

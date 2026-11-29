@@ -140,12 +140,11 @@ void NativeLowering::emitNumericWordMisses() {
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), miss.result);
 	}
 }
-void NativeLowering::emitFloatInput(int selector, ValueTag tag, sljit_s32 destination) {
-	const auto source = readTyped(selector, tag, SLJIT_R0, destination);
-	if (tag == ValueTag::Integer)
-		sljit_emit_fop1(m_compiler, SLJIT_CONV_F32_FROM_S32, destination, 0, source.reg, 0);
-	else if (source.reg != destination)
-		sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, destination, 0, source.reg, 0);
+sljit_s32 NativeLowering::readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch) {
+	const auto source = readTyped(selector, tag, SLJIT_R0, scratch);
+	if (tag == ValueTag::Float) return source.reg;
+	sljit_emit_fop1(m_compiler, SLJIT_CONV_F32_FROM_S32, scratch, 0, source.reg, 0);
+	return scratch;
 }
 void NativeLowering::emitFloatCanonicalization(sljit_s32 reg) {
 	auto* ordinary = sljit_emit_fcmp(m_compiler, SLJIT_ORDERED | SLJIT_32, reg, 0, reg, 0);
@@ -177,9 +176,10 @@ void NativeLowering::emitDynamicNumeric(const NativeArithmetic& arithmetic,
 		const bool leftFloat = plan.left == ValueTag::Float;
 		emitRawLoad(leftFloat ? arithmetic.right : arithmetic.left, SLJIT_R0, SLJIT_R1);
 		convert(SLJIT_R0, SLJIT_R1, leftFloat ? SLJIT_FR1 : SLJIT_FR0, true);
-		emitFloatInput(leftFloat ? arithmetic.left : arithmetic.right, ValueTag::Float, leftFloat ? SLJIT_FR0 : SLJIT_FR1);
+		const auto known = readFloatOperand(leftFloat ? arithmetic.left : arithmetic.right, ValueTag::Float, leftFloat ? SLJIT_FR0 : SLJIT_FR1);
 		const auto target = m_cache.write(arithmetic.result, ValueTag::Float);
-		sljit_emit_fop2(c, binaryFloatOpcode(arithmetic.operation), target.reg, 0, SLJIT_FR0, 0, SLJIT_FR1, 0);
+		sljit_emit_fop2(c, binaryFloatOpcode(arithmetic.operation), target.reg, 0,
+			leftFloat ? known : SLJIT_FR0, 0, leftFloat ? SLJIT_FR1 : known, 0);
 		emitFloatCanonicalization(target.reg);
 		return;
 	}
@@ -231,6 +231,37 @@ void NativeLowering::lowerOperation(const NativeArithmetic& arithmetic, const Na
 	case NativeNumericAction::Kernel:
 		emitNumericKernel(arithmetic, instruction, plan);
 		return;
+	case NativeNumericAction::IntegerDivMod: {
+		// DIVMOD truncates toward zero. BLua rounds toward minus infinity
+		// and gives a nonzero remainder the sign of the divisor.
+		const bool mod = op == OpCode::MOD;
+		const auto result = mod ? SLJIT_R1 : SLJIT_R0;
+		emitPayload(arithmetic.left, SLJIT_R0);
+		emitPayload(arithmetic.right, SLJIT_R1);
+		fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0),
+			*sideExit(instruction.slow), m_cache.state());
+		auto* ordinary = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, -1);
+		// INT_MIN / -1 must wrap rather than trap on hosts with signed DIV.
+		if (mod) sljit_emit_op1(m_compiler, SLJIT_MOV32, result, 0, SLJIT_IMM, 0);
+		else sljit_emit_op2(m_compiler, SLJIT_SUB32, result, 0, SLJIT_IMM, 0, SLJIT_R0, 0);
+		auto* negated = sljit_emit_jump(m_compiler, SLJIT_JUMP);
+		sljit_set_label(ordinary, sljit_emit_label(m_compiler));
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_R1, 0);
+		sljit_emit_op0(m_compiler, SLJIT_DIVMOD_S32);
+		auto* exact = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+		const auto signs = mod ? SLJIT_R0 : SLJIT_R2;
+		sljit_emit_op2(m_compiler, SLJIT_XOR32, signs, 0, SLJIT_R1, 0, SLJIT_R2, 0);
+		auto* sameSign = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, signs, 0, SLJIT_IMM, 0);
+		sljit_emit_op2(m_compiler, mod ? SLJIT_ADD32 : SLJIT_SUB32, result, 0, result, 0,
+			mod ? SLJIT_R2 : SLJIT_IMM, mod ? 0 : 1);
+		auto* done = sljit_emit_label(m_compiler);
+		sljit_set_label(negated, done);
+		sljit_set_label(exact, done);
+		sljit_set_label(sameSign, done);
+		const auto target = m_cache.write(arithmetic.result, ValueTag::Integer);
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, result, 0);
+		return;
+	}
 	case NativeNumericAction::DynamicNumber:
 		emitDynamicNumeric(arithmetic, instruction, plan);
 		return;
@@ -246,11 +277,21 @@ void NativeLowering::lowerOperation(const NativeArithmetic& arithmetic, const Na
 			sljit_emit_fop1(m_compiler, SLJIT_NEG_F32, target.reg, 0, source.reg, 0);
 			return;
 		}
-		emitFloatInput(arithmetic.left, *plan.left, SLJIT_FR0);
-		emitFloatInput(arithmetic.right, *plan.right, SLJIT_FR1);
+		const auto left = readFloatOperand(arithmetic.left, *plan.left, SLJIT_FR0);
+		// POW enters this path only for an immutable exponent of two.
+		const auto right = op == OpCode::POW || arithmetic.left == arithmetic.right ? left
+			: readFloatOperand(arithmetic.right, *plan.right, SLJIT_FR1);
 		const auto target = m_cache.write(arithmetic.result, ValueTag::Float);
-		sljit_emit_fop2(m_compiler, binaryFloatOpcode(op), target.reg, 0, SLJIT_FR0, 0, SLJIT_FR1, 0);
+		sljit_emit_fop2(m_compiler, op == OpCode::POW ? SLJIT_MUL_F32 : binaryFloatOpcode(op), target.reg, 0, left, 0, right, 0);
 		emitFloatCanonicalization(target.reg);
+		return;
+	}
+	if (op == OpCode::MOD || op == OpCode::FLOORDIV) {
+		const auto [source, arg] = readIntegerOperand(arithmetic.left, SLJIT_R0);
+		const auto target = m_cache.write(arithmetic.result, ValueTag::Integer);
+		const bool mod = op == OpCode::MOD;
+		sljit_emit_op2(m_compiler, mod ? SLJIT_AND32 : SLJIT_ASHR32, target.reg, 0, source, arg,
+			SLJIT_IMM, mod ? (1u << plan.divisorShift) - 1u : plan.divisorShift);
 		return;
 	}
 	const bool shift = op == OpCode::SHL || op == OpCode::SHR;

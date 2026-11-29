@@ -65,6 +65,7 @@ struct NativeReplay {
 struct NativeJump {
 	u32 target;
 	NativeValueRef link = NATIVE_NO_OPERAND;
+	bool checksOpenCaptures = false;
 	constexpr NativeSlotAccess slots() const {
 		return {.writes = link < 0 ? NativeSlotRange{} : NativeSlotRange{static_cast<u16>(link), 1}};
 	}
@@ -99,6 +100,10 @@ struct NativeReturnSite : NativeExitOperands::Return {
 	constexpr NativeSlotAccess slots() const {
 		return {.readsRange = {first, static_cast<u16>(std::max<int>(produced, 0)), produced < 0}};
 	}
+};
+struct NativeArgumentCount {
+	NativeSlot result;
+	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
 };
 struct NativeLiteral {
 	NativeSlot result;
@@ -268,7 +273,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn, NativeReturnSite,
-	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
+	NativeArgumentCount, NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
 

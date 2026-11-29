@@ -186,7 +186,7 @@ void CPU::decodeInstructionWords(
 		return;
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (instructionCacheable && nativeBlockSupports(decoded.op) && (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)) {
+	if (instructionCacheable && nativeSourceCanEmit(decoded)) {
 		decoded.dispatchOp = nativeWarmDispatch(decoded);
 		page.nativeVisits[pageOffset] = 0;
 	}

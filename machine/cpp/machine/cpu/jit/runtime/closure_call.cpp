@@ -11,7 +11,7 @@ namespace bmsx {
 namespace {
 
 inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitSite& exit, CallFrame& callee,
-	u32 prototype, u32 closure, int stackBase, int varargBase, size_t capacity, int top, int cycles) noexcept {
+	u32 prototype, u32 closure, int stackBase, int varargBase, int supplied, size_t capacity, int top, int cycles) noexcept {
 	auto& state = run.state;
 	callee.executionImage = state.frame->executionImage;
 	callee.m_registerBase = 0;
@@ -20,6 +20,7 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	callee.pendingNativeClosure = closure;
 	callee.pendingNativeStackBase = stackBase;
 	callee.pendingNativeVarargBase = varargBase;
+	callee.pendingNativeArgumentCount = supplied;
 	callee.pendingNativeCallerPhysicalTop = state.physicalTop;
 	callee.pendingNativeCall = &exit;
 	if (!run.firstPendingFrame) run.firstPendingFrame = &callee;
@@ -38,14 +39,13 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept {
 	const auto& site = *frame.pendingNativeCall;
 	const auto& call = site.operands.call;
-	const int supplied = call.supplied < 0 ? std::max(frame.pendingNativeCallerPhysicalTop - frame.previous->registerBase() - call.callee - 1, 0) : call.supplied;
 	const auto base = frame.pendingNativeStackBase;
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
 	const auto prototype = frame.pendingNativeFunction;
 	const auto registerBase = frame.registerBase();
 	const FrameEntryControl entry{prototype, pc, site.lastPc, frameBank,
-		varargBase, supplied, CallResultPlacement::call(call.callee, call.requested),
+		varargBase, frame.pendingNativeArgumentCount, CallResultPlacement::call(call.callee, call.requested),
 		top, closure, base, static_cast<i32>(frame.registers.size()) + registerBase, registerBase};
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
@@ -242,7 +242,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	} else {
 		thread.stack.clearAdmitted(placement.stackBase + copied, padded);
 	}
-	enterNativeActivation(*run, *exit, *callee, functionAddress, closure, placement.stackBase, placement.varargBase,
+	enterNativeActivation(*run, *exit, *callee, functionAddress, closure, placement.stackBase, placement.varargBase, supplied,
 		placement.capacity, placement.top(), cycles);
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
@@ -293,7 +293,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
-	enterNativeActivation(*run, *exit, *callee, plan.prototype, closure, stackBase, stackBase + top, plan.capacity, top, plan.padded);
+	enterNativeActivation(*run, *exit, *callee, plan.prototype, closure, stackBase, stackBase + top, call.supplied, plan.capacity, top, plan.padded);
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
 
