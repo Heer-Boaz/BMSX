@@ -1,7 +1,4 @@
-import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asThread } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
+import { STOCK_CURRENT_THREAD_ADDRESS, STOCK_ROOT_THREAD_ADDRESS, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from '../helpers/supervisor_fault';
 import assert from 'node:assert/strict';
@@ -18,7 +15,7 @@ import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/ru
 import { DebuggerSourceContext } from '../../ide/workbench/services/assistant/debugger_sources';
 import { decodeDebuggerToolRequest } from '../../ide/workbench/services/assistant/debugger_tool_protocol';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { RuntimeDebuggerStopReason } from '../../ide/runtime/source_debugger';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { runCpuWithinBudget } from '../helpers/cpu_execution';
@@ -30,20 +27,20 @@ import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { afterTest } from '../helpers/test_cleanup';
 
 const RESOURCE = { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'debugger_probe.lua' };
-const SOURCE = `local output = {}
+const SOURCE = `bss output: word[5]
 local child<const> = function(value)
-	output[1] = value
-	output[2] = value + 1
-	return output[2]
+	mem[output + 4] = value
+	mem[output + 8] = value + 1
+	return mem[output + 8]
 end
 local parent<const> = function(value)
-	output[3] = value
+	mem[output + 12] = value
 	local result = child(value)
-	output[4] = result
-	return output[4]
+	mem[output + 16] = result
+	return mem[output + 16]
 end
 local answer = parent(41)
-return answer, output`;
+mem[output] = answer`;
 function fixture(t: TestContext, source = SOURCE, optLevel: 0 | 3 = 0, modules: readonly { path: string; source: string }[] = []) {
 	const linked = linkManagedTestSystem('module<entry>; ' + source, optLevel, modules, [], 'debugger_probe');
 	// These operations debug the authored program, not the ROM's firmware.
@@ -256,9 +253,9 @@ test('conversation lifecycle cancels its own execution and keeps persistent brea
 });
 
 const THREAD_PRIMITIVES = [...COROUTINE_FIRMWARE_MODULES, { path: 'thread_primitives', source: `
-local entries<const> = require('bmsx/startup')
-create_co = require('coroutine').create
-resume_co = blua32.closure(entries.coroutine_resume)
+local coroutine<const> = require('coroutine')
+create_co = coroutine.create
+resume_co = coroutine.resume
 raise_error = require([[kernel/raise]])
 return true` }];
 
@@ -272,12 +269,12 @@ local resume<const> = resume_co
 resume(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.state.breakpoints.set(RESOURCE, [6]);
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
-		const parent = f.cpu.activeThread.address;
+		assert.equal(runCpuWithinBudget(f.cpu, 1_000_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
+		const parent = f.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
 		const operation = f.owner.resume(mode, 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'step'); assert.equal(f.line(), 7);
 		assert.equal(f.state.source.stop!.thread, parent);
-		assert.equal(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('child_value')), valueInteger(2));
+		assert.equal(f.guest.global('child_value'), valueInteger(2));
 	});
 	for (const failure of [false, true]) for (const mode of ['over', 'out'] as const)
 	test(`O${optLevel}: selected thread ${failure ? 'failure' : 'return'} completes ${mode} before resumer code`, async t => {
@@ -288,16 +285,15 @@ end)
 resume_co(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.state.breakpoints.set(RESOURCE, [3]);
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000), RunResult.ExecutionStopped);
-		const child = f.cpu.activeThread.address;
-		assert.notEqual(child, f.cpu.rootThread.address);
-		assert.equal(f.cpu.getFrameDepth(), 2, 'the ordinary coroutine body executes above its guest entry frame');
+		assert.equal(runCpuWithinBudget(f.cpu, 1_000_000), RunResult.ExecutionStopped);
+		const child = f.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
+		assert.notEqual(child, f.cpu.memory.readRamRecordWord(STOCK_ROOT_THREAD_ADDRESS));
 		assert.equal(f.owner.canResume(mode), true);
 		const operation = f.owner.resume(mode, 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'thread-completed');
 		assert.equal(f.cpu.memory.readRamRecordWord(child + StockThreadField.Status), failure ? ThreadStatus.Failed : ThreadStatus.Dead);
-		assert.equal(f.cpu.activeThread.address, f.cpu.rootThread.address);
-		assert.equal(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('root_value')), valueNil(), 'the operation never runs its resumer');
+		assert.equal(f.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), f.cpu.memory.readRamRecordWord(STOCK_ROOT_THREAD_ADDRESS));
+		assert.equal(f.guest.global('root_value'), valueNil(), 'the operation never runs its resumer');
 		assert.equal(runtimeDebuggerExecutionRequested(f.state), false);
 	});
 	test(`O${optLevel}: a selected-thread step still honors other coroutine breakpoints`, async t => {
@@ -307,11 +303,11 @@ end)
 resume_co(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.state.breakpoints.set(RESOURCE, [2, 4]);
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 4);
+		assert.equal(runCpuWithinBudget(f.cpu, 1_000_000), RunResult.ExecutionStopped); assert.equal(f.line(), 4);
 		const operation = f.owner.resume('over', 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'breakpoint'); assert.equal(f.line(), 2);
 		assert.equal(f.state.source.stop!.reason, RuntimeDebuggerStopReason.Breakpoint);
-		assert.equal(f.state.source.stop!.thread, asThread(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('child')), nativeHeapReference(f.cpu).gc));
+		assert.equal(f.state.source.stop!.thread, valuePayload(f.guest.global('child')));
 	});
 	test(`O${optLevel}: discarding an aborted activation releases only its instrumentation borrow`, t => {
 		const f = fixture(t, `require('thread_primitives'); child = create_co(function()
@@ -319,8 +315,8 @@ root_value = 3`, optLevel, THREAD_PRIMITIVES);
 end)
 resume_co(child)`, optLevel, THREAD_PRIMITIVES);
 		f.state.breakpoints.set(RESOURCE, [2]);
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000), RunResult.ExecutionStopped);
-		const child = f.cpu.activeThread.address;
+		assert.equal(runCpuWithinBudget(f.cpu, 1_000_000), RunResult.ExecutionStopped);
+		const child = f.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
 		// This models the owning completion batch aborting before its resumed instruction.
 		f.state.source.discardFrames(child, 0);

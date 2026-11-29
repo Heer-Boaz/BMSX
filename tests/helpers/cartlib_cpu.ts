@@ -17,10 +17,10 @@ import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuWithinBudget } from '
 import { WORLD_CPU_MODULES } from './world_cpu';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from './native_heap/reference';
+import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
 
 /** Real cartlib/compiler/CPU and BIOS math; no host, ICU or world scheduler. */
 type CartlibProgramOptions = {
@@ -147,7 +147,7 @@ let defaultCartSources: ReadonlyMap<string, string> | undefined;
 // Author and link the real cold reset once per optimization level; each
 // independent cart links against that mounted System ROM.
 const systemImages = new Map<0 | 3, {
-	linked: ReturnType<typeof linkManagedTestSystem>; romBytes: Uint8Array; managedStartup: number;
+	linked: ReturnType<typeof linkManagedTestSystem>; romBytes: Uint8Array; managedStartupPc: number;
 }>();
 function linkCartlibSystem(optLevel: 0 | 3) {
 	const cached = systemImages.get(optLevel);
@@ -177,7 +177,7 @@ ${TEST_CART_TRANSFER_SOURCE}
 		Array.from(systemSources, ([path, source]) => ({ path, source })), BIOS_FUNCTION_EXPORTS);
 	const startup = linked.symbols.metadata.functionIds.indexOf('module:main/startup');
 	assert.notEqual(startup, -1, 'the authored BIOS links the ordinary System startup');
-	const system = { linked, romBytes: writeTestBlua32Rom(linked), managedStartup: linked.layout.functions[startup].address };
+	const system = { linked, romBytes: writeTestBlua32Rom(linked), managedStartupPc: linked.layout.functions[startup].codeAddress };
 	systemImages.set(optLevel, system);
 	return system;
 }
@@ -227,23 +227,19 @@ export function compileCartlibProgram(
 		systemRomBytes: system.romBytes,
 		...linkTestCartBlua32(system.linked.biosImports, cartCompiled),
 	};
-	return { images, cart: cartCompiled, cartSources, managedStartup: system.managedStartup };
+	return { images, cart: cartCompiled, cartSources, managedStartupPc: system.managedStartupPc };
 }
 
 export function createCartlibProgramHarness(cartEntrySource: string, options: CartlibProgramOptions = {}) {
-	const { images, cart, managedStartup } = compileCartlibProgram(cartEntrySource, options);
+	const { images, cart, managedStartupPc } = compileCartlibProgram(cartEntrySource, options);
 	const { cpu, memory, irqController } = createTestBlua32PairCpu(images);
 	const scheduler = new DeviceScheduler(cpu);
 	memory.cartridgeController.connect(memory, irqController, new DmaController(memory, cpu, irqController, scheduler));
-	// Stop on the BIOS's final EXEC from cold preparation. The caller can now
-	// supply managed test data and observe the original System/cart startup;
-	// initial collection has already finished and cannot discard those inputs.
-	let remaining = 1_000_000;
-	for (let grant = 0; grant < 32 && cpu.readFrameFunctionAddress(0) !== managedStartup && remaining > 0; ++grant) {
-		assert.equal(cpu.runUntilDepth(0, remaining), RunResult.Yielded, 'the BIOS reset must reach ordinary startup');
-		remaining = cpu.instructionBudgetRemaining;
-	}
-	assert.equal(cpu.readFrameFunctionAddress(0), managedStartup, 'the BIOS admitted the ordinary System startup');
+	// Observe the first managed instruction after firmware's RFE, before the
+	// program initializes its modules or transfers to the mounted cartridge.
+	cpu.setExecutionHook((_domain, pc) => pc === managedStartupPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.ExecutionStopped);
+	cpu.setExecutionHook(null, 0, 0);
 	return { cpu, images, cart };
 }
 
@@ -298,7 +294,7 @@ halt_until_irq
 
 /** Read the tuple the test cartridge published, including its trailing nils. */
 export function readCartlibCaseResults(cpu: CPU) {
-	const pool = nativeHeapReference(cpu).stringPool;
+	const pool = new StockStringIndex(cpu.memory);
 	const table = valuePayload(readStockGlobalValue(cpu.memory, pool.find('test_case_results')!));
 	const tables = stockTables(cpu.memory);
 	const count = valuePayload(tables.getStringKey(table, pool.find('n')!));
