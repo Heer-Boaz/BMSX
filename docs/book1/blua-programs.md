@@ -541,16 +541,19 @@ indivisible operation.
 
 | Field | Register | Access |
 |---|---:|---|
+| `cop0.backing`, `cop0.capacity` | 1, 2 | Read running backing address and capacity in slots |
+| `cop0.ebasis`, `cop0.ebacking`, `cop0.ecapacity` | 3–5 | Read interrupted window; write return window |
+| `cop0.xbacking`, `cop0.xcapacity` | 6, 7 | Read exception backing and capacity; System ROM supervisor may write |
 | `cop0.bad_address` | 8 | Read |
 | `cop0.status` | 12 | Read, write |
 | `cop0.cause` | 13 | Read |
 | `cop0.epc` | 14 | Read, write |
 | `cop0.edomain` | 26 | Read, write |
-| `cop0.ram_end` | 17 | Write |
+| `cop0.ram_end` | 17 | Read, write |
 
-Only in supervisor mode; in user mode, access raises an exception. Status
+Except for reads of `ram_end` and `event_cycles`, access requires supervisor mode. Status
 bits 0 and 1 select interrupt enable and user mode. Its bit 8 inhibits system
-reset and can be changed only by System ROM. The supervisor selects the return bank with `cop0.edomain`. A System ROM write to
+reset until cleared. The supervisor selects the return bank with `cop0.edomain`. A System ROM write to
 `cop0.ram_end` changes the main RAM boundary
 ([`RAM_END`](cpu.md#sec-cpu-ram-end)). User code can read `ram_end` but cannot change it.
 
@@ -565,8 +568,8 @@ cop0.epc = resume_address
 cop0.status = status | 1
 ```
 
-The BIOS starts the cartridge with `cop0.exec = startup`, the startup-function
-address from the [ROM header](program-images.md#sec-memory-rom-header-fields).
+The BIOS [starts a program](program-images.md#sec-memory-cartridge-entry) by preparing
+the return window and returning from a supervisor call with RFE.
 
 The standard interrupt routine reads FLAGS, calls `irq(flags)` if it is not 0
 and returns with RFE. The standard exception routine calls
@@ -703,7 +706,7 @@ A global name used in the program must be known when the program is built:
 from the BIOS or from an assignment or function declaration in the program.
 For names formed while the program runs, use
 [`getglobal` and `setglobal`](bios-base.md#sec-bios-base-getglobalname-and-setglobalname-value).
-Globals are kept when another program is started with EXEC; see
+Globals are kept when another program is started by the BIOS; see
 [globals](program-images.md#sec-blua-programs-fresh-system-boot-and-execution-transfer).
 The BIOS globals are listed in the
 [BIOS base library](bios-base.md#sec-bios-base-installed-program-environment).

@@ -35,11 +35,10 @@ with SELECT = 1, of socket 1.
 | Instruction fetch | The socket of the running program |
 | DMA | READ_SLOT and WRITE_SLOT of the channel |
 
-EXEC of a cartridge function takes the socket from SELECT. A closure runs in
-the socket from which its function record was read; a function record in main
-RAM takes the socket of the code that creates the closure. Because both
-sockets have the same addresses, a program runs in either socket without
-change. See [[EXEC](../book1/program-images.md#sec-memory-exec-and-cartridge-entry)]{.content-visible when-format="html"}[Book II, §11.3.3]{.content-visible when-format="pdf"}
+At program entry the BIOS places the selected socket in EDOMAIN; RFE selects
+that execution bank. Both sockets use the same mapped code addresses, so
+the cartridge needs no address changes when moved to the other socket.
+See [[Starting a program](../book1/program-images.md#sec-memory-cartridge-entry)]{.content-visible when-format="html"}[Book II, §11.3.3]{.content-visible when-format="pdf"}
 and [[CP0](../book1/cpu.md#sec-cpu-cp0-and-execution-control)]{.content-visible when-format="html"}[Book II, §12.13]{.content-visible when-format="pdf"}.
 
 ## Cartridge controller {#sec-cartridge-cartridge-controller}

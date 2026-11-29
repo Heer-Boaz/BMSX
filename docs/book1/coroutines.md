@@ -17,7 +17,9 @@ table; they are available when the program starts.
 | `coroutine.yield` | Suspends the running coroutine | The coroutine is resumed again |
 | `halt_until_irq` | Stops the CPU until an interrupt | An interrupt is accepted; see [HALT](cpu.md#sec-cpu-halt) |
 
-Only one coroutine runs at a time; the devices keep running meanwhile. Use
+The BIOS preserves each suspended thread’s continuation and register backing.
+A yield does not copy its locals onto the resumer’s stack: the BIOS selects
+the resumer’s window on exception return. Only one coroutine runs at a time; the devices keep running meanwhile. Use
 the device's status or interrupt to know when a device operation is complete.
 
 ## Protected calls {#sec-coroutines-protected-calls}

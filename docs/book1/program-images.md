@@ -26,10 +26,9 @@ instruction. Example:
 | Word at record + `00H` | `10002000H` | First instruction of the function |
 | Word at program header + `14H` | `10000300H` | Constant table |
 
-EXEC is given `10001230H`; it reads the record and starts the code at
-`10002000H`. All these addresses are absolute. CLOSURE also takes a
-function-record address; see the
-[CPU linkage examples](cpu.md#sec-cpu-linkage-operands-and-encoding-examples).
+The BIOS reads the record at `10001230H` and places `10002000H` in EPC.
+Execution begins at that instruction, not at the record. Both addresses are
+in the selected cartridge’s ROM window.
 
 ## Sections {#sec-memory-rom-contents-ram-sections-and-startup}
 
@@ -70,8 +69,8 @@ The startup routine of a BLua program:
 | 4 | Call the entry function, without arguments |
 
 DATA and BSS are copied and cleared in words, over their full padded size.
-These are instructions of the program: EXEC of the startup function performs
-them; EXEC of another function does not. Calling startup again restores the
+These operations are instructions of the startup routine, not effects of
+selecting a program. Calling startup again restores the
 initial values of DATA and BSS.
 
 ## Reset and startup {#sec-memory-reset-and-cartridge-startup}
@@ -121,21 +120,26 @@ initializes a new heap, globals, image bindings and initial thread. It does
 not traverse the abandoned heap: RESET can interrupt even an allocation or
 a table resize. Retention of physical RAM is not retention of Lua objects.
 
-### EXEC {#sec-memory-exec-and-cartridge-entry}
+### Starting a program {#sec-memory-cartridge-entry}
 
-EXEC reads the code address and register count from the startup record. It
-discards the previous register windows, selects the cartridge program and
-starts the function without arguments, in user mode with interrupts enabled
-(Status bits 0 and 1).
+The System ROM launcher issues a supervisor call with three consecutive
+registers: the BIOS start token (`0001000CH`), the startup function-record
+address, and the execution bank (0 or 1 for a cartridge, −1 for System ROM).
+This is a BIOS request, not a cartridge entry point. The BIOS accepts it
+from System ROM in supervisor mode.
 
-The cartridge's startup routine then copies DATA, clears BSS, initializes the
-modules and calls the entry function.
+On the exception backing the BIOS reads the function record, reserves its
+register requirement, and sets EBACKING and ECAPACITY to the initial
+thread’s backing and capacity. It sets EBASIS to zero, EDOMAIN to the
+requested bank and EPC to the record’s code address. RFE installs these
+values together. Cartridge startup begins without arguments, in user mode
+with interrupts enabled; its instructions initialize the program sections.
 
 ### Globals {#sec-blua-programs-fresh-system-boot-and-execution-transfer}
 
 During startup the BIOS clears the global-name banks and installs its globals.
-EXEC keeps the globals: a program started with EXEC finds the globals of the
-previous program and should set its own.
+Changing the register backing does not clear the global-name banks. A
+cartridge should initialize its own globals.
 
 ### State at cartridge start {#sec-memory-taking-ownership-after-the-bios}
 
@@ -164,8 +168,8 @@ After the normal boot:
 | IMGDEC | Idle |
 | APU | No BIOS sound playing; the APU clock runs |
 
-Wait for the GPU to finish before changing what the BIOS screen uses. EXEC
-does not change device registers.
+Wait for the GPU to finish before changing what the BIOS screen uses. Returning to the cartridge
+with RFE does not reinitialize devices.
 
 ## ROM header {#sec-memory-rom-header-fields}
 
@@ -305,7 +309,7 @@ String by the BIOS. The whole record must lie in ROM.
 | Flag | Meaning |
 |---|---|
 | VARARG | Extra arguments are kept |
-| STATIC | Static function binding; not a condition for EXEC |
+| STATIC | Static function binding; not required for program startup |
 | RESIDENT | System function on the system stack; STATIC, no varargs, no captures |
 | CODE | STATIC System ROM function-table entry without captures; the BIOS can bind a code reference without allocating a closure |
 

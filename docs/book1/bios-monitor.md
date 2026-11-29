@@ -152,7 +152,9 @@ The first read faults because `source` holds `01000000H`. Set `source` to the
 address of `safe_words` and continue; EPC stays the same, so the read is
 repeated.
 
-`FRAMES` lists the active functions: for each one its index, function-record
+The monitor runs on its own BIOS thread. `FRAMES` follows the interrupted
+thread’s saved return links and register windows, not the monitor’s calls.
+It lists the active functions: for each one its index, function-record
 address and PC, followed by its source scopes (`DEPTH`), inlined functions
 included. Here the function that faulted is index `00000001`, depth
 `00000000`. Selectors are given in hexadecimal with `0x`:
