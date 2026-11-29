@@ -136,14 +136,13 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	local tag_mismatch<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bytecode.emit_abc(code, isa.op_add, tags, tags, capacity)
 	bytecode.emit_abc(code, isa.op_load_mem, tmp, tags, isa.memory_u8)
-	bytecode.emit_integer(code, key_word, types.nil_tag)
-	branch_if(code, absent, isa.op_eq, 1, tmp, key_word)
 	bytecode.emit_integer(code, key_word, types.dead_key_tag)
+	branch_if(code, absent, isa.op_eq, 1, tmp, key_word)
+	bytecode.emit_integer(code, key_word, types.nil_tag)
 	branch_if(code, absent, isa.op_eq, 1, tmp, key_word)
 	local erase, hit
 	local erase_only<const> = may_erase and scalar_value
 	if may_erase and not erase_only then
-		bytecode.emit_integer(code, key_word, types.nil_tag)
 		bytecode.emit_abc(code, isa.op_eq, 1, kind, key_word)
 		erase = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	end
