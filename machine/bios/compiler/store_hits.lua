@@ -167,6 +167,14 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		bytecode.emit_abc(code, isa.op_sub, key_word, key_word, remaining)
 		bytecode.emit_abc(code, isa.op_store_mem, key_word, tmp, isa.memory_word)
 		bytecode.patch_branch(code, small, #code - small)
+		local retire
+		if sampled_hash then
+			bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_tag)
+			bytecode.emit_integer(code, tmp, types.table_tag)
+			bytecode.emit_abc(code, isa.op_le, 1, tmp, key_word)
+			retire = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+		end
+		local clear<const> = #code
 		bytecode.emit_abc(code, isa.op_add, home, home, capacity)
 		bytecode.emit_integer(code, tmp, 4)
 		bytecode.emit_abc(code, isa.op_mul, home, home, tmp)
@@ -188,6 +196,32 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		end
 		local done<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 		if erase_only then hit = done else bytecode.patch_branch(code, done, hit - 1 - done) end
+		if retire ~= nil then
+			bytecode.patch_branch(code, retire, #code - retire)
+			for n = 1, 2 do
+				local immutable<const> = n == 1 and types.builtin_tag or types.code_tag
+				bytecode.emit_integer(code, tmp, immutable)
+				bytecode.emit_abc(code, isa.op_eq, 1, key_word, tmp)
+				local ordinary<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+				bytecode.patch_branch(code, ordinary, clear - ordinary)
+			end
+			-- Retain identity for next(t, deletedKey), not a live reference.
+			bytecode.emit_integer(code, tmp, 4)
+			bytecode.emit_abc(code, isa.op_mul, remaining, home, tmp)
+			bytecode.emit_abc(code, isa.op_add, remaining, words, remaining)
+			bytecode.emit_abc(code, isa.op_store_mem, key_word, remaining, isa.memory_word)
+			bytecode.emit_abc(code, isa.op_sub, remaining, tags, capacity)
+			bytecode.emit_abc(code, isa.op_store_mem, kind, remaining, isa.memory_u8)
+			bytecode.emit_abc(code, isa.op_add, home, home, capacity)
+			bytecode.emit_abc(code, isa.op_mul, home, home, tmp)
+			bytecode.emit_abc(code, isa.op_add, words, words, home)
+			bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_payload)
+			bytecode.emit_abc(code, isa.op_store_mem, key_word, words, isa.memory_word)
+			bytecode.emit_integer(code, tmp, types.dead_key_tag)
+			bytecode.emit_abc(code, isa.op_store_mem, tmp, tags, isa.memory_u8)
+			local retired<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, retired, hit - 1 - retired)
+		end
 	end
 	bytecode.patch_branch(code, payload_mismatch, #code - payload_mismatch)
 	bytecode.patch_branch(code, tag_mismatch, #code - tag_mismatch)
@@ -298,12 +332,16 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			local boolean_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, not_boolean, #code - not_boolean)
 			bytecode.emit_integer(code, tmp, types.builtin_tag)
-			branch_if(code, misses, isa.op_eq, 0, tag, tmp)
+			bytecode.emit_abc(code, isa.op_eq, 0, tag, tmp)
+			local object<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.emit_abc(code, isa.op_mov, home, key, isa.move_payload)
 			bytecode.emit_integer(code, tmp, 1)
 			bytecode.emit_abc(code, isa.op_add, home, home, tmp)
 			bytecode.emit_abc(code, isa.op_mul, home, home, builtin_multiplier)
 			local builtin_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, object, #code - object)
+			bytecode.emit_integer(code, tmp, types.thread_tag)
+			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
 			bytecode.patch_branch(code, hash_float, #code - hash_float)
 			bytecode.patch_branch(code, hash_code, #code - hash_code)

@@ -81,7 +81,17 @@ local wide = make_wide()
 -- there, including the conditionally skipped length update.
 local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
 local flags = {[false]=1,[true]=2,[0]=3,[-1234567]=4,[1.5]=5,[pcall]=6,[error]=7}
+local identities = {{},change,coroutine.create(change)}
+local registries = {}
+for i=1,3 do registries[i] = {[identities[i]]=1} end
 *store_phase = 1
+for i=1,3 do
+	local t,k = registries[i],identities[i]
+	change(t,k,23)
+	assert(t[k] == 23)
+	change(t,k,nil)
+	assert(t[k] == nil and next(t,k) == nil)
+end
 change(flags,1.5,77)
 change(flags,error,79)
 assert(flags[error] == 79)
