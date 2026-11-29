@@ -1,10 +1,10 @@
+local launch<const> = require('kernel/heap_control_ids')
 local start<const> = require('bmsx/startup')
 local heap<const> = require('kernel/heap_bootstrap')
 local diagnostics<const> = require('kernel/boot_diagnostics')
 local image_bind<const> = require('kernel/system_image_bind')
 local thread<const> = require('kernel/thread_create')
 local frames<const> = require('kernel/thread_frame_storage')
-local root<const> = require('kernel/root_activation')
 local layout<const> = require('kernel/gc_runtime_layout')
 local bridge<const> = require('kernel/exception_bridge')
 
@@ -66,14 +66,20 @@ heap.publish_system_directory(management, image.buckets, image.bucket_count)
 if image_bind.bind_initial_image(management, header, ordinary_bank, system_bank, *system_fit, *cart0_fit, address) ~= 0 then stop_reset() end
 local roots<const>: *root_descriptors = ram_base + management + layout.root_banks_offset
 roots.root = address
+roots.monitor = 0
+local monitor_offset<const> = thread.create_thread(management, 0)
+if monitor_offset == 0 then stop_reset() end
+roots.monitor = ram_base + monitor_offset
 -- The reset bank does not use the managed Thread's register backing.
 -- Prepare the startup window before either managed entry can execute.
-if frames.prepare_frame_space(management, address, start.managed_entry_slots, 2, 0, cop0.event_cycles) ~= 0 then stop_reset() end
-root.publish_system_root(address, start.prepared_entry)
+if frames.prepare_frame_space(management, address, start.managed_entry_slots, 0, 0, cop0.event_cycles) ~= 0 then stop_reset() end
+local boot_thread<const>: *stopped_thread = address
+boot_thread.status = 1
 -- The first managed register window can require new backing, before the monitor
 -- or the rest of the System libraries have started.
 local monitor_ready<const>: *word = bridge.monitor_ready
 *monitor_ready = 0
 cop0.system_vector = start.exception_bridge
 roots.active = address
-cop0.context = address
+blua32.svc(launch.start_program, start.prepared_entry, -1)
+stop_reset()

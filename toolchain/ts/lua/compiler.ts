@@ -156,8 +156,8 @@ import {
 import { IO_IRQ_FLAGS } from '../../../machine/ts/spec/bmsx/io';
 import {
 	COP0_BACKING, COP0_CAPACITY, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY,
-	COP0_BAD_ADDRESS, COP0_RAM_END, COP0_CAUSE, COP0_CONTEXT, COP0_EPC, COP0_EDOMAIN, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
-	COP0_EXCEPTION_TARGET, COP0_EXEC, COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
+	COP0_BAD_ADDRESS, COP0_RAM_END, COP0_CAUSE, COP0_EPC, COP0_EDOMAIN, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS,
+	COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
 	COP0_STRING_INDEX_TABLE,
 } from '../../../machine/ts/spec/blua32/cop0';
 import {
@@ -4289,9 +4289,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (expr.kind === LuaSyntaxKind.MemberExpression) {
 				const cop0Register = this.resolveCop0Register(expr as LuaMemberExpression);
 				if (cop0Register) {
-					if (cop0Register !== COP0_STATUS && cop0Register !== COP0_EPC && cop0Register !== COP0_EXEC
-						&& cop0Register !== COP0_CONTEXT && cop0Register !== COP0_RAM_END && cop0Register !== COP0_SYSTEM_VECTOR
-						&& cop0Register !== COP0_EXCEPTION_TARGET && cop0Register !== COP0_IRQ_VECTOR && cop0Register !== COP0_EDOMAIN
+					if (cop0Register !== COP0_STATUS && cop0Register !== COP0_EPC
+						&& cop0Register !== COP0_RAM_END && cop0Register !== COP0_SYSTEM_VECTOR
+						&& cop0Register !== COP0_IRQ_VECTOR && cop0Register !== COP0_EDOMAIN
 						&& (cop0Register < COP0_EBASIS || cop0Register > COP0_XCAPACITY)
 						&& cop0Register !== COP0_STRING_INDEX_TABLE) {
 						throw new Error(`cop0.${(expr as LuaMemberExpression).member.name} is read-only.`);
@@ -4518,8 +4518,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			}
 			case 'cop0':
-				if (target.register === COP0_EXEC || target.register === COP0_CONTEXT || target.register === COP0_RAM_END) {
-					throw new Error(`cop0.${target.register === COP0_EXEC ? 'exec' : target.register === COP0_CONTEXT ? 'context' : 'ram_end'} does not support compound assignment.`);
+				if (target.register === COP0_RAM_END) {
+					throw new Error('cop0.ram_end does not support compound assignment.');
 				}
 				this.emitABC(OpCode.MFC0, temp, target.register, 0);
 				this.emitABC(op, temp, temp, valueReg, RK_B | RK_C);
@@ -4576,11 +4576,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		if (operation === 'svc' || operation === 'svc_resumable') {
 			const resumable = operation === 'svc_resumable';
-			if (expression.arguments.length !== 1 || (resumable && this.program.programDomain !== 'system'))
-				throw new Error(`blua32.${operation} expects one ${resumable ? 'System ' : ''}argument.`);
-			const source = this.allocTemp();
-			this.compileExpressionInto(expression.arguments[0], source, 1);
-			this.emitABC(OpCode.SVC, source, 0, 0);
+			if (resumable && (expression.arguments.length !== 1 || this.program.programDomain !== 'system'))
+				throw new Error('blua32.svc_resumable expects one System argument.');
+			if (expression.arguments.length === 1) {
+				const source = this.allocTemp();
+				this.compileExpressionInto(expression.arguments[0], source, 1);
+				this.emitABC(OpCode.SVC, source, 0, 0);
+			} else {
+				this.emitSupervisorWindow(expression.arguments, this.tempTop);
+			}
 			if (resumable) this.code[this.code.length - 1].inlineSupervisorWindow = true;
 			return true;
 		}
@@ -5123,7 +5127,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileMemberExpression(expression: LuaMemberExpression, target: number): void {
 		const cop0Register = this.resolveCop0Register(expression as LuaMemberExpression);
 		if (cop0Register) {
-			if (cop0Register === COP0_EXEC) throw new Error('cop0.exec is write-only.');
 			this.emitABC(OpCode.MFC0, target, cop0Register, 0);
 			return;
 		}
@@ -5170,15 +5173,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case 'status': return COP0_STATUS;
 			case 'cause': return COP0_CAUSE;
 			case 'epc': return COP0_EPC;
-			case 'exec': return COP0_EXEC;
-			case 'context': return COP0_CONTEXT;
-			case 'window_request': return COP0_WINDOW_REQUEST;
 			case 'svc_operands': return COP0_SVC_OPERANDS;
 			case 'edomain': return COP0_EDOMAIN;
 			case 'event_cycles': return COP0_EVENT_CYCLES;
 			case 'ram_end': return COP0_RAM_END;
 			case 'system_vector': return COP0_SYSTEM_VECTOR;
-			case 'exception_target': return COP0_EXCEPTION_TARGET;
 			case 'irq_vector': return COP0_IRQ_VECTOR;
 			case 'string_index_table': return COP0_STRING_INDEX_TABLE;
 			default: throw new Error(`Unknown cop0 register '${expression.member.name}'.`);

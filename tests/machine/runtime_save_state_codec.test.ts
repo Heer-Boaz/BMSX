@@ -544,14 +544,12 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			memoryWriteBlockedAddress: 0,
 			pendingMemory: { kind: PendingMemoryKind.WordStores, instructionPc: 0xfffffffc, nextPc: 0, address: 0x12345678, accessKind: MemoryAccessKind.Word, registerIndex: 7, wordCount: 9 },
 			statusWord: CPU_STATUS_CART_ENTRY,
-			previousRootContextWord: 0x083fcd28,
 			systemVectorWord: 0x00028140,
 			irqVectorWord: 0x00028240,
 			causeWord: 0,
 			epcWord: 0,
 			badAddressWord: 0,
 			svcOperandsWord: 0x00320201,
-			windowRequestWord: 0x80000000,
 			stringIndexTableWord: 0x083fc2c0,
 			exceptionDomainWord: 0,
 			exceptionBasis: 0,
@@ -679,7 +677,6 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 test('CPU latches retain raw addresses', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.registerBase = 0xfffffffc;
-	state.cpuState.previousRootContextWord = 0x80000000;
 	state.cpuState.systemVectorWord = 0x89abcdef;
 	state.cpuState.irqVectorWord = 0x98765432;
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);

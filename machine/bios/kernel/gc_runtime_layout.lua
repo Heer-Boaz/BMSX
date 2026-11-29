@@ -7,8 +7,6 @@ return {
 	canonical_closure_heads_offset = 0x3d00,
 	ram_base = 0x08000000,
 	management_offset = 0x003fc000,
-	reset_context_address = 0x083fd880,
-	interrupted_context_address = 0x083fd8d0,
 	table_rebuild_offset = 0x000, -- 64-byte staged job, before String metadata
 	table_plan_offset = 0x100, -- 144-byte census, then admitted reservation request
 	image_operand_maps_offset = 0x200,

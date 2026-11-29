@@ -1,6 +1,7 @@
 module<entry>
 -- BMSX system boot firmware
 
+local launch<const> = require('kernel/heap_control_ids')
 local collector<const> = require('kernel/gc_full')
 collector.collect_full()
 
@@ -147,7 +148,7 @@ local update_boot_screen<const> = function()
 			*sys_control = 8
 			while true do halt_until_irq end
 		end
-		cop0.exec = startup
+		blua32.svc(launch.start_program, startup, slot)
 		return
 	end
 	if cart_state == cart_state_ready then

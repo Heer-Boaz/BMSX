@@ -1,5 +1,5 @@
 import {
-	COP0_RAM_END, COP0_CONTEXT, COP0_EPC, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
+	COP0_EBASIS, COP0_XCAPACITY, COP0_EDOMAIN, COP0_RAM_END, COP0_EPC, COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
 	COP0_STRING_INDEX_TABLE, cop0FieldImplemented,
 } from '../../../machine/ts/spec/blua32/cop0';
 import { readLE32 } from '../../../machine/ts/common/endian';
@@ -226,7 +226,12 @@ export function deriveBlua32FixedStack(
 					}
 					break;
 				case OpCode.HALT:
-					if (boundary?.interruptible !== true) reject('HALT requires an ordinary interruptible frame');
+					if (boundary?.interruptible !== true && !boundary?.exceptionVectors.has(index)) reject('HALT requires an authored hardware entry');
+					break;
+				case OpCode.SVC:
+					if (boundary?.exceptionVectors.has(index) || a + Math.max(1, b) > width)
+						reject('supervisor call requires an ordinary register window');
+					for (let slot = a; slot < a + b; ++slot) branches?.delete(basis + slot);
 					break;
 				case OpCode.RFE:
 					if (entryLink !== undefined || basis !== 0 || !boundary?.exceptionVectors.has(index)) reject('not an authored exception vector');
@@ -239,17 +244,8 @@ export function deriveBlua32FixedStack(
 				case OpCode.MTC0:
 					if (!cop0FieldImplemented(b) || a >= width)
 						reject('not an ordinary CPU control write');
-					if (b === COP0_EXCEPTION_TARGET) {
-						if (entryLink !== undefined || basis !== 0 || !boundary?.exceptionVectors.has(index))
-							reject('not an authored exception vector');
-						continue;
-					}
-					if (b === COP0_CONTEXT) {
-						if (entryLink !== undefined || basis !== 0 || index !== boundary?.reset) reject('context selection belongs to the reset root');
-						continue;
-					}
 					if (b !== COP0_STATUS && b !== COP0_EPC && b !== COP0_IRQ_VECTOR && b !== COP0_SYSTEM_VECTOR && b !== COP0_RAM_END
-						&& b !== COP0_STRING_INDEX_TABLE) {
+						&& b !== COP0_STRING_INDEX_TABLE && b !== COP0_EDOMAIN && (b < COP0_EBASIS || b > COP0_XCAPACITY)) {
 						reject('not a bounded direct-vector control write');
 					}
 					break;

@@ -40,7 +40,7 @@ struct root_descriptors
 	root: addr -- U:5107-5108 P:3177-3178
 	active: addr -- U:5108 P:3179
 	completion_thread: addr -- U:5108 P:3180
-	halted: addr -- U:5109 P:3181
+	monitor: addr
 	banks: root_bank[1] -- T:69 H:20
 end
 
@@ -130,7 +130,7 @@ local trace_root_banks<const> = function(control, arena, metadata, descriptor, l
 		mark.mark_record(control, arena, active, thread_kind, trace_head, replace_color_byte) -- T:608,307-309 C:641,272-274 U:5108 P:3179
 	end
 	mark.mark_record(control, arena, roots.completion_thread, thread_kind, trace_head, replace_color_byte) -- T:608,307-309 C:641,272-274 U:5108 P:3180
-	mark.mark_record(control, arena, roots.halted, thread_kind, trace_head, replace_color_byte) -- T:608,307-309 C:641,272-274 U:5109 P:3181
+	mark.mark_record(control, arena, roots.monitor, thread_kind, trace_head, replace_color_byte) -- T:608,307-309 C:641,272-274 U:5109 P:3181
 	return work -- T:609 C:642
 end
 

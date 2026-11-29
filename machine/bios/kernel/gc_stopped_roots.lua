@@ -20,7 +20,6 @@ local publish<const> = function(management, previous_root) -- T:858-880,893-929,
 	roots.root = previous_root -- T:5472 C:3368
 	roots.active = previous_root -- T:876,5472 C:3187,3369 F:337; stack cleanup has already returned the active root
 	roots.completion_thread = previous_root -- T:879,5472 C:3190,3370
-	roots.halted = 0 -- T:897-899,5473 C:191-193,3371
 	-- Both namespace records are already retired by warm_bindings.
 	-- Literal roots are still visible in the installed operand records.
 

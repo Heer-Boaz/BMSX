@@ -1,5 +1,7 @@
 module<const>
 
+local abi<const> = require('bmsx/blua32')
+local activation<const> = require('kernel/root_activation')
 local frames<const> = require('kernel/thread_frame_storage')
 local vectors<const> = require('bmsx/startup')
 local layout<const> = require('kernel/gc_runtime_layout')
@@ -38,99 +40,54 @@ struct monitor_entry_state
 	irq_mask: u32
 	cart_select: u32
 	owns_supervisor_context: u32
+	interrupted_thread: addr
 end
 
 bss monitor_entry: monitor_entry_state
 bss monitor_nmi_epc: addr
 
-local frame_width<const> = function(address)
-	local entry<const>: *launch_function_record = address
-	local width = entry.maximum
-	if width == 0 then width = 1 end
-	return width
-end
-
--- The fixed vector has no Closure. Root its tagged trap argument if this
--- transfer needs to collect in order to prepare the interrupted stack.
-local prepare<const> = function(width, argument)
-	local interrupted_port<const>: *addr = layout.interrupted_context_address
-	local interrupted<const> = *interrupted_port
-	local thread<const>: *thread_storage_record = interrupted
-	local values<const> = (thread.stack_top & frame_window_mask) + width
-	local depth<const> = (thread.frame_depth & control_count_mask) + 1
-	if values <= thread.stack_capacity and depth <= (thread.frame_capacity & control_count_mask) then return true end
-	local management<const> = layout.management_offset
-	local root = 0
-	if argument then
-		root = operand_roots.single_value_scope(management, thread.error_tag & 0xff, thread.error_word)
-	end
-	-- There is no issuing allocation allowance in the fixed vector. If
-	-- backing remains unavailable the direct target cannot be entered.
-	return frames.prepare_frame_space(management, interrupted, values, depth, root, 0) == 0
-end
-
 local take_trap_value<const> = function()
 	local current_thread<const>: *addr = layout.current_thread_address
 	local entry<const>: *monitor_entry_state = monitor_entry
 	if entry.cause ~= trap then return nil end
-	local error<const>: *value = *current_thread + offsetof(thread_storage_record.error_word)
+	local error<const>: *value = entry.interrupted_thread + offsetof(thread_storage_record.error_word)
 	local raised<const> = *error
 	*error = nil
 	return raised
-end
-
--- These are System program entry points, not CPU service ordinals.
-local transfer_context<const> = function(address, operand, slot, count)
-	local context<const>: *stopped_thread = address
-	local depth<const> = context.frame_depth & control_count_mask
-	local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	if operand == thread_ids.resume then
-		local pc<const>, thread<const>, reason<const> = coroutine_transfer.resume(address, frame)
-		return true, pc, thread, reason
-	elseif operand == thread_ids.yield then
-		local pc<const>, thread<const>, reason<const> = coroutine_transfer.yield(address, frame)
-		return true, pc, thread, reason
-	elseif operand == thread_ids.finish then
-		local pc<const>, thread<const>, reason<const> = coroutine_transfer.finish(address, frame)
-		return true, pc, thread, reason
-	end
-	if operand == thread_ids.unwind then
-		if count ~= 1 then return true, nil, address, invalid_argument end
-		local words<const>, tags<const> = frames.internal.value_planes(address, (frame.stack_base & frame_window_mask) + slot + 1)
-		local word<const>: *u32 = words
-		local tag<const>: *u8 = tags
-		local retained<const> = *word
-		if *tag ~= value_tags.integer_tag or retained < 1 or retained >= depth then return true, nil, address, invalid_argument end
-		local block<const>: *stopped_frame = layout.ram_base + (context.frame_block & ram_word_mask)
-		for index = retained - 1, depth - 1 do
-			if (block[index].flags & exception_frame) ~= 0 then return true, nil, address, invalid_argument end
-		end
-		local pc<const> = block[retained - 1].pc
-		local management<const> = layout.management_offset
-		retire.retire_thread_frames(management + layout.control_offset, management + layout.arena_offset, address, retained)
-		return true, pc, address, nil
-	end
-	return false, nil, nil, nil
 end
 
 local enter<const> = function()
 	local current_thread<const>: *addr = layout.current_thread_address
 	local values, depth, instruction
 	local cause = cop0.cause
-	local interrupted<const>: *addr = layout.interrupted_context_address
-	if cause == syscall and *interrupted ~= 0 then
-		local owner<const> = *interrupted
-		local context<const>: *stopped_thread = owner
-		local index<const> = (context.frame_depth & control_count_mask) - 1
-		local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + index * sizeof(stopped_frame)) & ram_word_mask)
+	local owner_address<const> = *current_thread
+	if cause == syscall then
 		local operands<const> = cop0.svc_operands
-		local slot<const> = (frame.register_base & frame_window_mask) + (operands & 0xffff)
-		local words<const>, tags<const> = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + slot)
-		local kind<const>: *u8 = tags
-		local word<const>: *u32 = words
-		if *kind == value_tags.integer_tag then values = *word end
+		local slot<const> = cop0.ebasis + (operands & 0xffff)
+		local words<const>: *u32 = cop0.ebacking + 4 * slot
+		local tags<const>: *u8 = cop0.ebacking + 4 * cop0.ecapacity + slot
+		if tags[0] == value_tags.integer_tag then values = words[0] end
 		local width<const> = operands >> 16
 		if width ~= 0 then depth, instruction = slot, width - 1 end
+		if values == firmware_ids.leave_monitor and width == 0 then
+			local roots<const>: *root_descriptors = layout.ram_base + layout.management_offset + layout.root_banks_offset
+			if owner_address == roots.monitor then
+				local monitor<const>: *new_thread_record = owner_address
+				local target<const>: *new_thread_record = monitor.resumer
+				*current_thread = monitor.resumer
+				monitor.resumer = 0
+				cop0.ebacking = target.stack_block
+				cop0.ecapacity = target.stack_capacity
+				cop0.ebasis = target.saved_basis
+				cop0.edomain = target.saved_domain
+				cop0.epc = target.saved_pc
+				cop0.status = target.saved_status
+				blua32.rfe()
+			end
+		end
+		if values == firmware_ids.start_program and width == 3 and cop0.edomain == -1 and (cop0.status & 8) == 0 then
+			if activation.start(owner_address, words[1], words[2]) then blua32.rfe() end
+		end
 	end
 	local pending<const>: *word = events.monitor_pending
 	if (cause & nmi) ~= 0 then
@@ -151,16 +108,12 @@ local enter<const> = function()
 	local payload, tag = 0, 0
 	local fault_site
 	local fault_deadline
-	if cause == syscall and *interrupted ~= 0 then
+	if cause == syscall and owner_address ~= 0 then
 		local handled, fault = false, nil
 		if blua32.tag(values) == value_tags.integer_tag then
 			if (values == fault_control.raised or values == fault_control.raise_value) and depth ~= nil then
-				local owner<const> = *interrupted
-				local context<const>: *stopped_thread = owner
-				local frame_depth<const> = context.frame_depth & control_count_mask
-				local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (frame_depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-				local word_address<const>, tag_address<const> = frames.internal.value_planes(owner, (frame.stack_base & frame_window_mask) + depth + 1)
-				local words<const>: *u32 = word_address
+				local words<const>: *u32 = cop0.ebacking + (depth + 1) * 4
+				local tag_address<const> = cop0.ebacking + cop0.ecapacity * 4 + depth + 1
 				handled = true
 				if values == fault_control.raise_value then
 					local kinds<const>: *u8 = tag_address
@@ -175,41 +128,52 @@ local enter<const> = function()
 				end
 			elseif values == fault_control.protect then
 				handled = true
-				protected.install(*interrupted, depth, cop0.epc)
+				protected.install(owner_address, depth, cop0.epc)
 			elseif values == firmware_ids.prepare_cartridge_entry or values == firmware_ids.bind_live_image then
 				handled = true
-				fault = image_control.receive(*interrupted, values, depth, instruction)
+				fault = image_control.receive(owner_address, values, depth, instruction)
 			end
 		end
 		if handled then
 			if fault == nil then blua32.rfe() end
 			transfer_fault = fault
 		else
-			local handled<const>, pc<const>, thread<const>, reason<const> = transfer_context(*interrupted, values, depth, instruction)
-			if handled then
-				*interrupted = thread
-				if pc then
-					*current_thread = thread
-					cop0.epc = pc
-					blua32.rfe()
-				end
-				transfer_fault = reason
+			local source<const>: *new_thread_record = owner_address
+			source.saved_basis = cop0.ebasis
+			source.saved_status = cop0.status
+			source.saved_pc = cop0.epc
+			source.saved_domain = cop0.edomain
+			local header<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
+			local pc, target, reason
+			if values == thread_ids.resume then
+				pc, target, reason = coroutine_transfer.resume(owner_address, header[abi.call_first], header[abi.call_count])
+			elseif values == thread_ids.yield then
+				pc, target, reason = coroutine_transfer.yield(owner_address, header[abi.call_first], header[abi.call_count])
+			elseif values == thread_ids.finish then
+				pc, target, reason = coroutine_transfer.finish(owner_address, header[abi.call_first], header[abi.call_count])
+			elseif values == thread_ids.unwind then
+				pc, target, reason = coroutine_transfer.unwind(owner_address, depth, instruction)
 			end
+			if pc then
+				local destination<const>: *new_thread_record = target
+				*current_thread = target
+				cop0.ebacking = destination.stack_block
+				cop0.ecapacity = destination.stack_capacity
+				cop0.ebasis = destination.saved_basis
+				cop0.edomain = destination.saved_domain
+				cop0.status = destination.saved_status
+				cop0.epc = pc
+				blua32.rfe()
+			end
+			transfer_fault = reason
 		end
 	end
 	if denied_window then
-		local request<const> = cop0.window_request
-		local reservation<const> = frames.prepare_frame_space(layout.management_offset, *interrupted, cop0.bad_address, request & control_count_mask, 0, cop0.event_cycles)
-		if (request & 0x80000000) == 0 then blua32.rfe() end
+		local reservation<const> = frames.prepare_frame_space(layout.management_offset, owner_address, cop0.bad_address, 0, 0, cop0.event_cycles)
 		if reservation == 0 then
-			local context<const>: *stopped_thread = *interrupted
-			local index<const> = (context.frame_depth & control_count_mask) - 1
-			local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + index * sizeof(stopped_frame)) & ram_word_mask)
-			-- Only the top frame grows. Admit the backing already reserved for it,
-			-- rather than trapping again on each successive register operand.
-			local end_slot<const> = context.stack_capacity
-			frame.stack_capacity = (frame.stack_capacity & ~frame_window_mask) | (end_slot - (frame.stack_base & frame_window_mask))
-			context.stack_top = end_slot
+			local context<const>: *stopped_thread = owner_address
+			cop0.ebacking = context.stack_block
+			cop0.ecapacity = context.stack_capacity
 			blua32.rfe()
 		end
 		transfer_fault = reservation - 1
@@ -224,10 +188,15 @@ local enter<const> = function()
 			payload, tag = fault_ids[reason], string_tag
 		end
 		local deadline<const> = fault_deadline or 0
-		local caught<const>, resume_pc<const>, resume_context<const> = protected.catch_fault(*interrupted, payload, tag, deadline)
+		local caught<const>, resume_pc<const>, resume_context<const> = protected.catch_fault(owner_address, payload, tag, deadline)
 		if caught then
 			if resume_context then
-				*interrupted = resume_context
+				local resumed<const>: *new_thread_record = resume_context
+				cop0.ebacking = resumed.stack_block
+				cop0.ecapacity = resumed.stack_capacity
+				cop0.ebasis = resumed.saved_basis
+				cop0.edomain = resumed.saved_domain
+				cop0.status = resumed.saved_status
 				*current_thread = resume_context
 			end
 			if resume_pc then cop0.epc = resume_pc end
@@ -237,12 +206,13 @@ local enter<const> = function()
 	local ready<const>: *word = monitor_ready
 	if *ready ~= 0 then
 		if raised then
-			local thread<const>: *thread_storage_record = *interrupted
-			local error_tag<const>: *u8 = *interrupted + offsetof(thread_storage_record.error_tag)
+			local thread<const>: *thread_storage_record = owner_address
+			local error_tag<const>: *u8 = owner_address + offsetof(thread_storage_record.error_tag)
 			thread.error_word = payload
 			*error_tag = tag
 		end
-		if prepare(frame_width(vectors.managed_exception), raised) then
+		local roots<const>: *root_descriptors = layout.ram_base + layout.management_offset + layout.root_banks_offset
+		if owner_address ~= roots.monitor then
 			-- A register window can exhaust its backing before the monitor reads
 			-- CP0. Preserve the outer event while still on the fixed bank.
 			local irq_mask<const>: *word = 0x08000008
@@ -263,10 +233,18 @@ local enter<const> = function()
 			-- Let SYSTEM sample the same original cause, including its
 			-- execution domain. Publishing waits for the monitor display.
 			if (cause & nmi) == 0 then *system_control = system_supervisor_fault end
-			local owner<const>: *thread_storage_record = *interrupted
-			local records<const>: *stopped_frame = owner.frame_block
-			records[owner.frame_depth & control_count_mask].head = 0
-			cop0.exception_target = vectors.managed_exception
+			entry.interrupted_thread = owner_address
+			local owner<const>: *new_thread_record = owner_address
+			owner.saved_pc = cop0.epc
+			owner.saved_basis = cop0.ebasis
+			owner.saved_domain = cop0.edomain
+			owner.saved_status = cop0.status
+			local monitor<const>: *new_thread_record = roots.monitor
+			monitor.resumer = owner_address
+			if activation.start(roots.monitor, vectors.managed_exception, -1) then
+				*current_thread = roots.monitor
+				blua32.rfe()
+			end
 		end
 	end
 	if exception_report.report(cause) then blua32.rfe() end
@@ -274,7 +252,6 @@ local enter<const> = function()
 end
 
 return {
-	enter = enter, prepare = prepare, frame_width = frame_width,
+	enter = enter,
 	monitor_ready = monitor_ready, monitor_entry = monitor_entry, monitor_nmi_epc = monitor_nmi_epc, take_trap_value = take_trap_value,
-	internal = { transfer_context = transfer_context },
 }

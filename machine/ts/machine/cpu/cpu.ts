@@ -27,9 +27,9 @@ import {
 	COP0_BAD_ADDRESS,
 	COP0_CAUSE,
 	COP0_BACKING, COP0_CAPACITY, COP0_EPC, COP0_EDOMAIN, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY,
-	COP0_EXEC, COP0_CONTEXT, COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_EXCEPTION_TARGET, COP0_IRQ_VECTOR, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
+	COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_IRQ_VECTOR, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS,
 	COP0_STRING_INDEX_TABLE,
-	CPU_EXCEPTION_TARGET_ADDRESS_MASK, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT,
+	CPU_INTERRUPT_STATE_HALT,
 	COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
@@ -160,12 +160,10 @@ export type CpuRuntimeState = {
 	statusWord: number;
 	systemVectorWord: number;
 	irqVectorWord: number;
-	previousRootContextWord: number;
 	causeWord: number;
 	epcWord: number;
 	badAddressWord: number;
 	svcOperandsWord: number;
-	windowRequestWord: number;
 	stringIndexTableWord: number;
 	exceptionDomainWord: number;
 	exceptionBasis: number;
@@ -338,7 +336,6 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_EPC] = 0;
 		this.cop0Words[COP0_BAD_ADDRESS] = 0;
 		this.cop0Words[COP0_SVC_OPERANDS] = 0;
-		this.cop0Words[COP0_WINDOW_REQUEST] = 0;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = 0;
 		this.cop0Words[COP0_EDOMAIN] = 0;
 		this.cop0Words[COP0_EBASIS] = 0;
@@ -1005,7 +1002,6 @@ export class CPU implements MappedPageInvalidator {
 			case COP0_SYSTEM_VECTOR:
 			case COP0_IRQ_VECTOR: this.installSystemVector(value, field); return;
 			case COP0_BAD_ADDRESS:
-			case COP0_WINDOW_REQUEST:
 			case COP0_SVC_OPERANDS:
 			case COP0_EVENT_CYCLES:
 			case COP0_CAUSE: return;
@@ -2114,12 +2110,10 @@ export class CPU implements MappedPageInvalidator {
 			statusWord: this.cop0Words[COP0_STATUS],
 			systemVectorWord: this.cop0Words[COP0_SYSTEM_VECTOR],
 			irqVectorWord: this.cop0Words[COP0_IRQ_VECTOR],
-			previousRootContextWord: this.cop0Words[COP0_CONTEXT],
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
 			badAddressWord: this.cop0Words[COP0_BAD_ADDRESS],
 			svcOperandsWord: this.cop0Words[COP0_SVC_OPERANDS],
-			windowRequestWord: this.cop0Words[COP0_WINDOW_REQUEST],
 			stringIndexTableWord: this.cop0Words[COP0_STRING_INDEX_TABLE],
 			exceptionDomainWord: this.cop0Words[COP0_EDOMAIN],
 			exceptionBasis: this.cop0Words[COP0_EBASIS],
@@ -2173,12 +2167,10 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
 		this.cop0Words[COP0_IRQ_VECTOR] = state.irqVectorWord;
-		this.cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;
 		this.cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 		this.cop0Words[COP0_SVC_OPERANDS] = state.svcOperandsWord;
-		this.cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 		this.cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 		this.cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
 		this.cop0Words[COP0_EBASIS] = state.exceptionBasis;

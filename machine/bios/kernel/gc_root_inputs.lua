@@ -26,7 +26,6 @@ local publish<const> = function(management)
 	local state<const> = layout.ram_base + management
 	local roots<const>: *root_descriptors = state + layout.root_banks_offset
 	roots.completion_thread = 0
-	roots.halted = 0
 	roots.banks[0].count = 0 -- no completed host observations
 	local head<const>: *root_head_input = state + layout.remark_head_offset
 	head.comparison_remaining = 0

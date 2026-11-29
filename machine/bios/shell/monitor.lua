@@ -1,5 +1,4 @@
-local frame_header<const> = require('debug/frame_record').header
-local running<const> = require('kernel/current_thread').running
+local abi<const> = require('bmsx/blua32')
 local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local layout<const> = require('tty/layout')
@@ -402,10 +401,8 @@ local scan_keyboard<const> = function()
 	return continue_requested
 end
 
-local leave_monitor<const> = function(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
+local leave_monitor<const> = function(saved_cart_select, owns_supervisor_context)
 	*cart_select = saved_cart_select
-	cop0.epc = saved_epc
-	cop0.status = saved_status
 	if owns_supervisor_context then
 		*system_control = system_supervisor_leave
 	end
@@ -425,13 +422,13 @@ function monitor.enter()
 	local saved_cart_select<const> = entry.cart_select
 	local owns_supervisor_context<const> = entry.owns_supervisor_context ~= 0
 	local error_value<const> = exception_bridge.take_trap_value()
-	local thread<const> = running()
-	local context<const>: *stopped_thread = blua32.payload(thread)
-	local retained_frames = (context.frame_depth & 0x3ffff) - 1
-	while true do
-		local _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
-		if exception then break end
-		retained_frames = retained_frames - 1
+	local context<const>: *new_thread_record = entry.interrupted_thread
+	local retained_frames = 0
+	local basis = context.saved_basis
+	local words<const>: *u32 = context.stack_block
+	while basis ~= 0 do
+		retained_frames = retained_frames + 1
+		basis = words[basis + abi.call_parent]
 	end
 	-- NMI completes an already quiesced request. Synchronous faults have
 	-- already selected the supervisor device context at the fixed vector.
@@ -446,7 +443,7 @@ function monitor.enter()
 	end
 	vblank.clear()
 	*irq_mask = irq_dma_done | irq_vblank
-	cop0.status = saved_status | 1
+	cop0.status = cop0.status | 1
 	-- Seed monitor edge state from one monitor-owned ICU sample. Keys held while
 	-- the exception was raised must be released before they become editor input.
 	*input_control = input_arm
@@ -495,13 +492,13 @@ function monitor.enter()
 		*input_control = input_arm
 		vblank.wait()
 		if (*system_status & system_supervisor_exit_requested) ~= 0 then
-			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_cart_select, owns_supervisor_context)
 			return
 		end
 		local continue_requested<const> = scan_keyboard()
 		terminal.flush()
 		if continue_requested then
-			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_cart_select, owns_supervisor_context)
 			return
 		end
 	end

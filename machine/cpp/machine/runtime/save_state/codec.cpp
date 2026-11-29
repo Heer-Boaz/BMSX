@@ -1167,12 +1167,10 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
 	writer.u32(state.irqVectorWord);
-	writer.u32(state.previousRootContextWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
 	writer.u32(state.svcOperandsWord);
-	writer.u32(state.windowRequestWord);
 	writer.u32(state.stringIndexTableWord);
 	writer.u32(state.exceptionDomainWord);
 	writer.u32(state.exceptionBasis);
@@ -1215,12 +1213,10 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.statusWord = reader.u32();
 	state.systemVectorWord = reader.u32();
 	state.irqVectorWord = reader.u32();
-	state.previousRootContextWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();
 	state.badAddressWord = reader.u32();
 	state.svcOperandsWord = reader.u32();
-	state.windowRequestWord = reader.u32();
 	state.stringIndexTableWord = reader.u32();
 	state.exceptionDomainWord = reader.u32();
 	state.exceptionBasis = reader.u32();

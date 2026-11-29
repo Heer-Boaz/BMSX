@@ -99,7 +99,6 @@ void CPU::reset() {
 	m_cop0Words[COP0_EPC] = 0u;
 	m_cop0Words[COP0_BAD_ADDRESS] = 0u;
 	m_cop0Words[COP0_SVC_OPERANDS] = 0u;
-	m_cop0Words[COP0_WINDOW_REQUEST] = 0u;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = 0u;
 	m_cop0Words[COP0_EDOMAIN] = 0u;
 	m_cop0Words[COP0_EBASIS] = 0u;
@@ -589,12 +588,10 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.systemVectorWord = m_cop0Words[COP0_SYSTEM_VECTOR];
 	state.irqVectorWord = m_cop0Words[COP0_IRQ_VECTOR];
-	state.previousRootContextWord = m_cop0Words[COP0_CONTEXT];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
 	state.epcWord = m_cop0Words[COP0_EPC];
 	state.badAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 	state.svcOperandsWord = m_cop0Words[COP0_SVC_OPERANDS];
-	state.windowRequestWord = m_cop0Words[COP0_WINDOW_REQUEST];
 	state.stringIndexTableWord = m_cop0Words[COP0_STRING_INDEX_TABLE];
 	state.exceptionDomainWord = m_cop0Words[COP0_EDOMAIN];
 	state.exceptionBasis = m_cop0Words[COP0_EBASIS];
@@ -641,12 +638,10 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
 	m_cop0Words[COP0_IRQ_VECTOR] = state.irqVectorWord;
-	m_cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
 	m_cop0Words[COP0_EPC] = state.epcWord;
 	m_cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 	m_cop0Words[COP0_SVC_OPERANDS] = state.svcOperandsWord;
-	m_cop0Words[COP0_WINDOW_REQUEST] = state.windowRequestWord;
 	m_cop0Words[COP0_STRING_INDEX_TABLE] = state.stringIndexTableWord;
 	m_cop0Words[COP0_EDOMAIN] = state.exceptionDomainWord;
 	m_cop0Words[COP0_EBASIS] = state.exceptionBasis;

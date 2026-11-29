@@ -49,7 +49,11 @@ struct new_thread_record
 	frame_block: addr -- I:24,107 J:80 H:23
 	self_word: addr
 	self_tag: u32
-	reserved: u32 -- I:24,28,103 J:76 H:13,23
+	saved_basis: u32
+	saved_status: u32
+	saved_domain: u32
+	saved_pc: addr
+	open_head: addr
 end
 
 local record_bytes<const> = sizeof(new_thread_record) -- T:173,179 C:185,191 I:28 H:13

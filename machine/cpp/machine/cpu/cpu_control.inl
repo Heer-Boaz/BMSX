@@ -36,7 +36,6 @@ inline void CPU::executeControlWrite(int source, int field) {
 	case COP0_IRQ_VECTOR:
 		installSystemVector(value, field);
 		return;
-	case COP0_WINDOW_REQUEST:
 	case COP0_SVC_OPERANDS:
 	case COP0_EVENT_CYCLES:
 	case COP0_BAD_ADDRESS:

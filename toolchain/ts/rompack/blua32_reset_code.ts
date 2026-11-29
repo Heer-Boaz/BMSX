@@ -1,6 +1,6 @@
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { BLUA32_FUNCTION_CODE, BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG } from '../../../machine/ts/spec/blua32/image_format';
-import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CPU_EXCEPTION_VALUE_COUNT, CPU_FIXED_VALUE_COUNT } from '../../../machine/ts/spec/bmsx/memory_map';
 import { deriveBlua32FixedStack } from './blua32_fixed_stack';
 import type { Blua32ImageLayout } from './blua32_image';
 
@@ -19,32 +19,19 @@ export function bindBlua32CodeFunctions(image: Blua32ImageLayout, targets: Itera
 // not from firmware module names.
 export function linkBlua32ResetCode(
 	image: Blua32ImageLayout, reset: number, irq: number, exception: number, detached: readonly (number | undefined)[],
-): { valueSlots: number; frames: number } {
+): void {
 	if ((image.header.flags & BLUA32_IMAGE_MAPPED_CODE_FLAG) !== 0)
 		throw new Error('A direct System vector must execute immutable System ROM.');
-	const vectors = [reset, irq, exception];
-	const boundary = { reset, exceptionVectors: new Set([irq, exception]), interruptible: true };
-	let valueSlots = 0, frames = 0;
-	// Ordinary execution can be interrupted by IRQ and then NMI. Reserve
-	// complete disjoint contexts, even at the deepest ordinary boot call.
-	for (const vector of vectors) {
-		const size = deriveBlua32FixedStack(image, [vector], boundary);
-		valueSlots += size.valueSlots;
-		frames += size.frames;
-	}
-	if (frames > CPU_FIXED_FRAME_COUNT || valueSlots > CPU_FIXED_VALUE_COUNT)
-		throw new Error(`Direct System vectors require ${frames} frames and ${valueSlots} Values, beyond the fixed CPU bank.`);
-	// The authored supervisor IRQ is also a standalone entry after reset.
-	for (const vector of detached) {
+	const resetSize = deriveBlua32FixedStack(image, [reset], { reset, exceptionVectors: new Set(), interruptible: true });
+	if (resetSize.valueSlots > CPU_FIXED_VALUE_COUNT)
+		throw new Error(`System reset requires ${resetSize.valueSlots} register slots, beyond the reset backing.`);
+	for (const vector of new Set([irq, exception, ...detached])) {
 		if (vector === undefined) continue;
 		const size = deriveBlua32FixedStack(image, [vector], {
 			exceptionVectors: new Set([vector]), interruptible: false,
 		});
-		if (size.frames > CPU_FIXED_FRAME_COUNT || size.valueSlots > CPU_FIXED_VALUE_COUNT)
-			throw new Error(`Detached vector 0x${image.functions[vector].address.toString(16)} requires ${size.frames} frames and ${size.valueSlots} Values, beyond the fixed CPU bank.`);
-		valueSlots = Math.max(valueSlots, size.valueSlots);
-		frames = Math.max(frames, size.frames);
+		if (size.valueSlots > CPU_EXCEPTION_VALUE_COUNT)
+			throw new Error(`System vector 0x${image.functions[vector].address.toString(16)} requires ${size.valueSlots} register slots, beyond the initial exception backing.`);
 	}
 	bindBlua32CodeFunctions(image, [irq]);
-	return { frames, valueSlots };
 }
