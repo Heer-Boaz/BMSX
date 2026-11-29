@@ -49,7 +49,7 @@ local close_thread<const> = function(thread)
 		message = *value
 	end
 	if reason ~= nil then blua32.svc_value(fault.raised, reason) end
-	frame_scopes.retire(thread, 0)
+	frame_scopes.retire(thread)
 	if ok then return true end
 	return false, message
 end

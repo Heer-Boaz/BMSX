@@ -27,7 +27,7 @@ end
 function frame.open(frame_index, names)
 	local selected<const>, owner<const> = stack.frame(frame_index)
 	local basis<const> = selected.basis
-	local scope<const> = lifetimes.open(owner, frame_index)
+	local scope<const> = lifetimes.open(owner)
 	-- The compiler's name index is not part of an escaped accessor's lifetime.
 	return {
 		names = names,
