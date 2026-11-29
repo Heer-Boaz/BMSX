@@ -15,8 +15,6 @@ enum class NativeBlockExit : u8 {
 	Call,
 	CompletedCall,
 	Return,
-	ReadField,
-	WriteField,
 	ReadMemory,
 	WriteMemory,
 	SkipInstruction,
@@ -24,10 +22,6 @@ enum class NativeBlockExit : u8 {
 	Vararg,
 	InvalidConstant,
 	InvalidOperand,
-	ReadIndex,
-	WriteIndex,
-	ReadInteger,
-	WriteInteger,
 	ControlFault,
 	ExceptionReturn,
 	WriteWords,
@@ -58,12 +52,6 @@ union NativeExitOperands {
 	struct Call { u16 callee; i16 supplied, requested; } call;
 	struct Return { u16 first; i16 produced; } returned;
 	struct Vararg { u16 first; i16 requested; } vararg;
-	struct Table {
-		i16 value, receiver, key;
-		std::optional<ValueTag> resultProof{};
-		std::optional<u16> reusePeerWord{};
-		u32 sourcePc = 0;
-	} table;
 	struct Memory {
 		u32 displacement;
 		u16 slot;

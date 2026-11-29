@@ -309,28 +309,22 @@ int main(int argc, char** argv) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
 					char opcode;
 					trace >> opcode;
-					if (opcode != 'F' && opcode != 'V')
-						throw std::runtime_error("Expected generated SETFIELD or VARARG");
-					const bool growField = opcode == 'F';
-					const bool vararg = opcode == 'V';
-					const auto gate = vararg ? NativeBlockExit::Vararg : NativeBlockExit::WriteField;
-					if (vararg) {
-						auto& frame = *cpu.activeThread()->currentFrame;
-						const u32 closure = frame.readControl(FrameField::Closure);
-						const std::array warm{frame.thread->stack.get(frame.readWindow(FrameField::VarargBase))};
-						for (int visit = 0; visit < 128; ++visit) {
-							if (visit != 0) cpu.beginCompletionCall(closure, {warm.data(), warm.size()});
-							const auto outcome = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
-							if (outcome != RunResult::Halted)
-								throw std::runtime_error("A fitting VARARG suspend would invalidate the native gate warm-up");
-						}
-						std::array<Value, 33> args;
-						for (int i = 0; i < static_cast<int>(args.size()); ++i) args[i] = valueInteger(74 + i);
-						cpu.beginCompletionCall(closure, {args.data(), args.size()});
+					if (opcode != 'V') throw std::runtime_error("Expected generated VARARG");
+					auto& frame = *cpu.activeThread()->currentFrame;
+					const u32 closure = frame.readControl(FrameField::Closure);
+					const std::array warm{frame.thread->stack.get(frame.readWindow(FrameField::VarargBase))};
+					for (int visit = 0; visit < 128; ++visit) {
+						if (visit != 0) cpu.beginCompletionCall(closure, {warm.data(), warm.size()});
+						const auto outcome = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
+						if (outcome != RunResult::Halted)
+							throw std::runtime_error("A fitting VARARG suspend would invalidate the native gate warm-up");
 					}
+					std::array<Value, 33> args;
+					for (int i = 0; i < static_cast<int>(args.size()); ++i) args[i] = valueInteger(74 + i);
+					cpu.beginCompletionCall(closure, {args.data(), args.size()});
 					cpu.prepareSystemNativeCode();
 					const u32 owner = cpu.activeThread()->address;
-					const auto& allocation = cpu.nativeGateProfile().exits[static_cast<size_t>(gate)];
+					const auto& allocation = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Vararg)];
 					const auto before = allocation;
 					auto result = scheduler.runCpuSlice(0, 65536, 0u, CpuRunKind::Scheduled);
 					// Startup and the entry wrapper can each reserve ROM closures
@@ -343,9 +337,8 @@ int main(int argc, char** argv) {
 							+ std::to_string(allocation.entries - before.entries) + " entries, "
 							+ std::to_string(allocation.returns - before.returns) + " returns at PC "
 							+ std::to_string(cpu.readCurrentInstructionPc()) + ", run result " + std::to_string(static_cast<int>(result)));
-					const u32 cause = vararg ? CPU_CAUSE_CODE_REGISTER_WINDOW : CPU_CAUSE_CODE_STORAGE_WINDOW;
 					if (result != RunResult::Halted || cpu.fixedInterruptActive()
-						|| cpu.readCauseWord() != cause || cpu.activeThread()->address != (growField ? cpu.rootThread()->address : owner)
+						|| cpu.readCauseWord() != CPU_CAUSE_CODE_REGISTER_WINDOW || cpu.activeThread()->address != owner
 						|| memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS) != 0u)
 						throw std::runtime_error("Generated instruction did not retire through its ordinary window exception: cause "
 							+ std::to_string(cpu.readCauseWord()) + ", run " + std::to_string(static_cast<int>(result)));

@@ -26,9 +26,9 @@ struct NativeGateProfile {
 
 inline constexpr auto NATIVE_GATE_EXIT_NAMES = std::to_array<const char*>({
 	"Continue", "ScalarBoundary", "Halt", "Call", "CompletedCall", "Return",
-	"ReadField", "WriteField", "ReadMemory", "WriteMemory", "SkipInstruction",
-	"WriteUpvalue", "Vararg", "InvalidConstant", "InvalidOperand", "ReadIndex", "WriteIndex",
-	"ReadInteger", "WriteInteger", "ControlFault",
+	"ReadMemory", "WriteMemory", "SkipInstruction",
+	"WriteUpvalue", "Vararg", "InvalidConstant", "InvalidOperand",
+	"ControlFault",
 	"ExceptionReturn",
 	"WriteWords", "WriteControl", "WriteGlobal", "WriteSystemGlobal", "ReadUpvalue",
 	"SupervisorCall", "RegisterJump", "ReservedInstruction",
