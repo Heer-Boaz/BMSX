@@ -19,7 +19,11 @@ local assign<const> = function(receiver, key, value, extra)
 		blua32.fault(fault.raised, assignment_to_non_table)
 		return nil, nil
 	end
-	local kw<const>, kt<const>, key_fault<const> = tables.canonical_key(blua32.payload(key), blua32.tag(key))
+	local kw, kt = blua32.payload(key), blua32.tag(key)
+	local key_fault
+	if kt <= types.true_tag or kt == types.float_tag then
+		kw, kt, key_fault = tables.canonical_key(kw, kt)
+	end
 	local vt<const>, vw<const> = blua32.tag(value), blua32.payload(value)
 	local record = blua32.payload(receiver)
 
