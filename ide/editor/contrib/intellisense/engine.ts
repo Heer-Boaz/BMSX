@@ -1,3 +1,4 @@
+import { SYSTEM_ROM_SIZE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { CodeEditorContext } from '../../ui/code_editor_state';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
 import { resetBlinkState } from '../../ui/view/caret/blink';
@@ -56,10 +57,10 @@ export function buildMemberCompletionItems(
 	line: number,
 	column: number,
 ): LuaCompletionItem[] {
-	const frameDepth = runtime.machine.cpu.getFrameDepth();
-	if (frameDepth === 0 && fault.faultSnapshot === null) return [];
+	const cpu = runtime.machine.cpu;
+	if (sources.currentBlua32Media.system === null && fault.faultSnapshot === null) return [];
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
-		? fault.lastCpuFaultExecutionDomainId : runtime.machine.cpu.readFrameExecutionDomain(frameDepth - 1), chain, line, column);
+		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
 	let response: LuaMemberCompletion[];
 	if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
 		const registry = new Map<string, LuaMemberCompletion>();
@@ -466,10 +467,10 @@ export function inspectLuaRuntimeExpression(
 ): LuaRuntimeInspection | null {
 	const chain = parseLuaIdentifierChain(expression);
 	if (chain === null) return null;
-	const frameDepth = runtime.machine.cpu.getFrameDepth();
-	if (frameDepth === 0 && fault.faultSnapshot === null) return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS.not_loaded], valueType: 'unknown', state: 'unavailable' };
+	const cpu = runtime.machine.cpu;
+	if (sources.currentBlua32Media.system === null && fault.faultSnapshot === null) return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS.not_loaded], valueType: 'unknown', state: 'unavailable' };
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
-		? fault.lastCpuFaultExecutionDomainId : runtime.machine.cpu.readFrameExecutionDomain(frameDepth - 1), chain, line, column);
+		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
 	if (resolved.kind === 'unavailable') {
 		return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS[resolved.reason]], valueType: 'unknown', state: 'unavailable' };
 	}

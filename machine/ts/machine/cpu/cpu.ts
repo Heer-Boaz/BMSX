@@ -956,6 +956,10 @@ export class CPU implements MappedPageInvalidator {
 		return this.executionBusSignals;
 	}
 
+	/** Physical latches exposed to stopped-machine inspection. */
+	public get stopped(): boolean { return this.hardHalted; }
+	public get controlWords(): ArrayLike<number> { return this.cop0Words; }
+
 	public fixedInterruptActive(): boolean {
 		return this.exceptionActive;
 	}

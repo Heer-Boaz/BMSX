@@ -1,8 +1,8 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import { blua32FunctionIndexAtAddress, blua32FunctionIndexAtPc, type Blua32UpvalueRecord } from '../../toolchain/ts/rompack/blua32_image';
-import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
+import { blua32FunctionIndexAtAddress, type Blua32UpvalueRecord } from '../../toolchain/ts/rompack/blua32_image';
+import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { resolveInlineLocalContextRange } from '../../toolchain/ts/lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
@@ -18,7 +18,7 @@ import type { RuntimeCpuFaultFrame, RuntimeFaultState } from './fault_state';
 import { Blua32GlobalRegisterFile, type Blua32SourceImage, type RuntimeSourceState, type RuntimeInstalledSourceState } from './sources';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import type { SuspendedGuestRead, SuspendedGuestSession, SuspendedGuestValue, RuntimeFunctionLocationBuffer } from './suspended_guest';
-import type { RuntimeStackFrame } from './stack_trace';
+import { readRuntimeStackFrames, type RuntimeStackLocation } from './stack_trace';
 
 export type RuntimeLuaFrameBinding = {
 	readonly name: string;
@@ -37,7 +37,7 @@ export type RuntimeLuaFrameScope = {
 );
 
 /** Installed locations for one logical frame, not a name lookup across recursive invocations. */
-export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: number): RuntimeLuaFrameScope[] {
+export function runtimeLuaFrameScopes(frame: RuntimeStackLocation, inlineDepth: number): RuntimeLuaFrameScope[] {
 	const image = frame.toolingImage, symbols = image.symbols, functionIndex = frame.functionIndex;
 	if (symbols === null || functionIndex < 0) {
 		const status = symbols === null ? 'symbols-unavailable' : 'function-unmapped';
@@ -288,21 +288,14 @@ export function readRuntimeLuaValue(
 	// The binder owns opaque file addresses; installed symbols own canonical module paths.
 	const definition = { ...declaration, path: record.module_path };
 	const cpu = runtime.machine.cpu;
-	const faultFrames = fault.faultSnapshot === null ? undefined : fault.lastCpuFaultSnapshot;
-	const depth = faultFrames === undefined ? cpu.getFrameDepth() : faultFrames.length;
-	for (let frameIndex = depth - 1; frameIndex >= 0; frameIndex -= 1) {
-		const captured = faultFrames?.[frameIndex];
-		const frameDomain = captured === undefined ? cpu.readFrameExecutionDomain(frameIndex) : captured.executionDomainId;
-		if (frameDomain !== domain) continue;
-		const image = captured === undefined ? blua32ToolingImageForDomain(sources.currentBlua32Media, frameDomain) : captured.toolingImage;
-		if (image === null || image.symbols === null) continue;
-		const pc = captured !== undefined ? captured.tracePc
-			: frameIndex + 1 < depth
-				? cpu.readFrameCallSitePc(frameIndex + 1) : cpu.readFramePc(frameIndex);
-		const address = captured === undefined ? cpu.readFrameFunctionAddress(frameIndex) : captured.functionAddress;
-		const functionIndex = captured !== undefined ? captured.functionIndex : address === 0
-			? blua32FunctionIndexAtPc(image.layout, pc) : blua32FunctionIndexAtAddress(image.layout, address);
-		if (functionIndex < 0) continue;
+	const live = fault.faultSnapshot === null ? readRuntimeStackFrames(cpu, sources) : undefined;
+	const frames = live ?? fault.lastCpuFaultSnapshot;
+	for (let frameIndex = frames.length - 1; frameIndex >= 0; frameIndex--) {
+		const frame = frames[frameIndex];
+		if (frame.executionDomainId !== domain) continue;
+		const captured = live === undefined ? fault.lastCpuFaultSnapshot[frameIndex] : undefined;
+		const { toolingImage: image, tracePc: pc, functionIndex } = frame;
+		if (image.symbols === null || functionIndex < 0) continue;
 		const symbols = image.symbols;
 		const range = blua32SourceRangeAtPc(symbols, image.layout.header.textAddress, pc);
 		const inlineSites = blua32InlineCallSitesAtPc(symbols, image.layout.header.textAddress, pc);
@@ -316,7 +309,7 @@ export function readRuntimeLuaValue(
 				|| !sourcePositionInRange(context.start.line, context.start.column, slot.scope)
 				|| !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
 			if (captured !== undefined) return readCapturedPath(captured, captured.registers[slot.registerIndex], parts);
-			return guest.readStringPath(cpu.readFrameRegister(frameIndex, slot.registerIndex), parts, 1);
+			return guest.readStringPath(guest.frameRegister(live![frameIndex], slot.registerIndex), parts, 1);
 		}
 		for (const slot of symbols.metadata.outerBindingsByFunction[functionIndex]) {
 			const local = symbols.metadata.lexicalDeclarations[slot.declarationIndex];
@@ -326,7 +319,7 @@ export function readRuntimeLuaValue(
 			if (location === null || !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
 			if (captured !== undefined) return readCapturedPath(captured,
 				location.inStack ? captured.registers[location.index] : captured.upvalues[location.index], parts);
-			const value = location.inStack ? cpu.readFrameRegister(frameIndex, location.index) : guest.readCapture(guest.frameClosure(cpu.activeThread.address, frameIndex), location.index);
+			const value = location.inStack ? guest.frameRegister(live![frameIndex], location.index) : guest.readCapture(guest.frameRegister(live![frameIndex], GuestCallRegister.Closure), location.index);
 			return guest.readStringPath(value, parts, 1);
 		}
 	}

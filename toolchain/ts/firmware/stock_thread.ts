@@ -3,6 +3,7 @@ import { valueFromTag, type Value } from '../../../machine/ts/machine/cpu/value'
 
 export const THREAD_INITIAL_VALUES = 8;
 export const STOCK_CURRENT_THREAD_ADDRESS = 0x083fc604;
+export const STOCK_MONITOR_THREAD_ADDRESS = 0x083fc60c;
 export const THREAD_RECORD_KIND = 4;
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }

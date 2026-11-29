@@ -21,8 +21,7 @@ export function runToSupervisorFault(runtime: Runtime): void {
 	const cpu = runtime.machine.cpu;
 	const sequence = runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE);
 	for (let grant = 0; grant < 100 && runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE) === sequence; grant++) {
-		cpu.runUntilDepth(0, 10_000);
+		cpu.run(10_000);
 	}
 	assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), sequence + 1);
-	assert.ok(cpu.readExceptionReturnFrameDepth() >= 0);
 }

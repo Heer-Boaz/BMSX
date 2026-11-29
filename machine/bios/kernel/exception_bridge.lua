@@ -46,14 +46,11 @@ end
 bss monitor_entry: monitor_entry_state
 bss monitor_nmi_epc: addr
 
-local take_trap_value<const> = function()
-	local current_thread<const>: *addr = layout.current_thread_address
+local trap_value<const> = function()
 	local entry<const>: *monitor_entry_state = monitor_entry
 	if entry.cause ~= trap then return nil end
 	local error<const>: *value = entry.interrupted_thread + offsetof(new_thread_record.error_word)
-	local raised<const> = *error
-	*error = nil
-	return raised
+	return *error
 end
 
 local enter<const> = function()
@@ -76,6 +73,8 @@ local enter<const> = function()
 				local target<const>: *new_thread_record = monitor.resumer
 				*current_thread = monitor.resumer
 				monitor.resumer = 0
+				local entry<const>: *monitor_entry_state = monitor_entry
+				if entry.cause == trap then target.error_word, target.error_kind = 0, 0 end
 				cop0.ebacking = target.stack_block
 				cop0.ecapacity = target.stack_capacity
 				cop0.ebasis = target.saved_basis
@@ -205,14 +204,12 @@ local enter<const> = function()
 			blua32.rfe()
 		end
 	end
+	if raised then
+		local thread<const>: *new_thread_record = owner_address
+		thread.error_word, thread.error_kind = payload, tag
+	end
 	local ready<const>: *word = monitor_ready
 	if *ready ~= 0 then
-		if raised then
-			local thread<const>: *new_thread_record = owner_address
-			local error_tag<const>: *u8 = owner_address + offsetof(new_thread_record.error_kind)
-			thread.error_word = payload
-			*error_tag = tag
-		end
 		local roots<const>: *root_descriptors = layout.ram_base + layout.management_offset + layout.root_banks_offset
 		if owner_address ~= roots.monitor then
 			-- A register window can exhaust its backing before the monitor reads
@@ -255,5 +252,5 @@ end
 
 return {
 	enter = enter,
-	monitor_ready = monitor_ready, monitor_entry = monitor_entry, monitor_nmi_epc = monitor_nmi_epc, take_trap_value = take_trap_value,
+	monitor_ready = monitor_ready, monitor_entry = monitor_entry, monitor_nmi_epc = monitor_nmi_epc, trap_value = trap_value,
 }

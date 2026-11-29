@@ -1,4 +1,4 @@
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import type { RuntimeStackFrame } from './stack_trace';
 import { load as loadUpvalue } from '../../toolchain/ts/firmware/stock_upvalue';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
@@ -13,7 +13,7 @@ import {
 	type TableLookupResult,
 } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, isTruthy, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, isTruthy, valueFromTag, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
@@ -207,8 +207,9 @@ export class SuspendedGuestSession {
 		return isTruthy(value);
 	}
 
-	public frameClosure(thread: number, frame: number): Value {
-		return this.cpu.readThreadRegister(thread, frame, GuestCallRegister.Closure);
+	public frameRegister(frame: RuntimeStackFrame, index: number): Value {
+		const memory = this.cpu.memory;
+		return valueFromTag(memory.readRamRecordByte(frame.tags + index), memory.readRamRecordWord(frame.words + index * 4));
 	}
 
 	public readCapture(closure: Value, index: number): Value {

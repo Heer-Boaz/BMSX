@@ -140,7 +140,7 @@ export class RuntimeDebuggerExecution<TState extends SourceExecutionState = Runt
 				this.suspend(operation); this.stopped(operation, 'stopped', 'control-boundary');
 			} else if (this.state.source.stepThreadFinished) {
 				this.suspend(operation); this.stopped(operation, 'stopped', 'thread-completed');
-			} else if (this.state.plans.controlSuspended || this.runtime.machine.cpu.getFrameDepth() === 0) {
+			} else if (this.state.plans.controlSuspended || this.runtime.machine.cpu.stopped) {
 				this.suspend(operation); this.stopped(operation, 'stopped', 'execution-paused');
 			} else if (operation.context === 'game' && this.execution.executionBlocked(HostExecutionIntent.Game)) {
 				this.stopped(operation, 'stopped', 'host-paused');

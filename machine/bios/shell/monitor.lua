@@ -422,7 +422,7 @@ function monitor.enter()
 	local saved_irq_mask<const> = entry.irq_mask
 	local saved_cart_select<const> = entry.cart_select
 	local owns_supervisor_context<const> = entry.owns_supervisor_context ~= 0
-	local error_value<const> = exception_bridge.take_trap_value()
+	local error_value<const> = exception_bridge.trap_value()
 	-- NMI completes an already quiesced request. Synchronous faults have
 	-- already selected the supervisor device context at the fixed vector.
 	if (saved_cause & cause_nmi) ~= 0 then

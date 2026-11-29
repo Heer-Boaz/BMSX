@@ -4,7 +4,7 @@ import {
 	blua32SourceRangeAtPc,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import type { Blua32InstalledMedia, Blua32SourceImage, RuntimeSourceState } from './sources';
+import type { Blua32InstalledMedia, Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -36,7 +36,7 @@ export type InstructionStackTraceFrame = {
 
 export type StackTraceFrame = SourceStackTraceFrame | InstructionStackTraceFrame;
 
-export type RuntimeStackFrame = {
+export type RuntimeStackLocation = {
 	readonly executionDomainId: ExecutionDomainId;
 	readonly toolingImage: Blua32SourceImage;
 	readonly functionAddress: number;
@@ -44,13 +44,16 @@ export type RuntimeStackFrame = {
 	readonly tracePc: number;
 };
 
+/** Physical register planes for this software activation, after undoing any outgoing basis shift. */
+export type RuntimeStackFrame = RuntimeStackLocation & { readonly words: number; readonly tags: number };
+
 /** Physical identity is meaningful only within the suspension that supplied these frames. */
 export type RuntimeStackTraceFrame = StackTraceFrame & {
 	readonly physicalFrameIndex: number;
 	readonly inlineDepth: number;
 };
 
-export function readRuntimeStackFrames(cpu: CPU, sources: RuntimeSourceState): RuntimeStackFrame[] {
+export function readRuntimeStackFrames(cpu: CPU, sources: RuntimeInstalledSourceState): RuntimeStackFrame[] {
 	return readSoftwareStack(cpu.memory, sources.currentBlua32Media, cpu.activeCartridgeSlot(), cpu.pc,
 		cpu.backingAddress, cpu.registerBase + cpu.registers.capacity(), cpu.registerBase);
 }
@@ -81,7 +84,6 @@ export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 		if (visited.has(identity)) break;
 		visited.add(identity);
 		depth++;
-		frames?.push({ executionDomainId: domain, toolingImage: image, functionAddress: fn.address, functionIndex: index, tracePc: pc });
 		const info = image.symbols?.metadata.softwareFramesByFunction[index];
 		const word = (pc - fn.codeAddress) / INSTRUCTION_BYTES;
 		if (top) {
@@ -89,6 +91,8 @@ export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 			if (outgoing) basis -= outgoing.baseDelta;
 			top = false;
 		}
+		frames?.push({ executionDomainId: domain, toolingImage: image, functionAddress: fn.address, functionIndex: index, tracePc: pc,
+			words: backing + basis * 4, tags: tags + basis });
 		let link = GuestCallRegister.Link;
 		if (info?.entry) for (const move of info.linkSlots) {
 			if (move.wordOffset > word) break;
@@ -125,7 +129,7 @@ export type CapturedLuaStack = {
 };
 
 /** Plain frame descriptors and their exact installed source proof share one capture owner. */
-export function buildLuaStackFrames(faultFrames: readonly RuntimeStackFrame[]): CapturedLuaStack {
+export function buildLuaStackFrames(faultFrames: readonly RuntimeStackLocation[]): CapturedLuaStack {
 	const frames: RuntimeStackTraceFrame[] = [];
 	const sources = new Map<SourceStackTraceFrame, Blua32CompiledSource>();
 	const appendSourceFrame = (image: Blua32SourceImage, range: SourceRange,

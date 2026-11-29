@@ -119,7 +119,7 @@ export class RuntimeInspection {
 	/** Domain readers share this lifetime/alias registry and requireSuspended() before borrowing. */
 	public readonly lifetime = new DisposableStore();
 	public readonly values: InspectionValues;
-	private readonly frames = new Map<string, { physical: RuntimeStackFrame; thread: number; frameIndex: number; trace: InspectedFrame; scopes?: readonly InspectedFrameScope[] }>();
+	private readonly frames = new Map<string, { physical: RuntimeStackFrame; trace: InspectedFrame; scopes?: readonly InspectedFrameScope[] }>();
 	private stack: InspectedFrame[] | undefined;
 	private readonly unbind: () => void;
 
@@ -142,7 +142,7 @@ export class RuntimeInspection {
 					const location = physical[frame.physicalFrameIndex];
 					const reference = `${this.id}/frame/${index}`;
 					const trace = { ...frame, reference, domain: location.executionDomainId, pc: location.tracePc, functionAddress: location.functionAddress };
-					this.frames.set(reference, { physical: location, thread: this.runtime.machine.cpu.activeThread.address, frameIndex: frame.physicalFrameIndex, trace });
+					this.frames.set(reference, { physical: location, trace });
 					return trace;
 				});
 		}
@@ -165,7 +165,7 @@ export class RuntimeInspection {
 			frame.scopes = runtimeLuaFrameScopes(frame.physical, frame.trace.inlineDepth).map(scope => {
 				if (scope.status !== 'available') return { kind: scope.kind, status: scope.status };
 				return { kind: scope.kind, status: scope.status, count: scope.bindings.length,
-					reference: this.values.frame(scope.kind, frame.thread, frame.frameIndex, scope.bindings) };
+					reference: this.values.frame(scope.kind, frame.physical, scope.bindings) };
 			});
 		}
 		return { inspection: this.id, frame: reference, scopes: frame.scopes };
