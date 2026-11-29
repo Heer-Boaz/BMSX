@@ -5,10 +5,10 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY, COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EPC, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY, COP0_EDOMAIN, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_REGISTER_WINDOW, CPU_CAUSE_NMI } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_VALUE_ADDRESS, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
@@ -202,28 +202,34 @@ test('a generated branch loop preserves the selected register basis and target P
 	assert.equal(cpu.pc, initial + 2 * INSTRUCTION_BYTES);
 });
 
-test('RFE selects the bank written to EDOMAIN before restoring the NMI latches', () => {
-	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.MFC0, 0, COP0_EDOMAIN, 0);
-	writeInstruction(text, 2, OpCode.K1, 0, 0, 0);
-	writeInstruction(text, 3, OpCode.MTC0, 0, COP0_EDOMAIN, 0);
-	writeInstruction(text, 4, OpCode.RFE, 0, 0, 0);
+test('RFE resumes at a replacement EPC, bank and relocated register window', () => {
+	const fields = [COP0_EBACKING, COP0_ECAPACITY, COP0_EBASIS, COP0_EDOMAIN, COP0_EPC];
+	const text = new Uint8Array((4 + fields.length) * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.K1, 7, 0, 0);
+	writeInstruction(text, 1, OpCode.K1, 8, 0, 0);
+	writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
+	for (const [i, field] of fields.entries()) writeInstruction(text, 3 + i, OpCode.MTC0, i, field, 0);
+	writeInstruction(text, 3 + fields.length, OpCode.RFE, 0, 0, 0);
 	const { romBytes, image } = linkRawTestSystemBlua32({ text, exceptionFunctionIndex: 1,
-		functions: [{ firstWord: 0, wordCount: 1, maxStack: 1 }, { firstWord: 1, wordCount: 4, maxStack: 1 }] });
+		functions: [{ firstWord: 0, wordCount: 3, maxStack: 9 }, { firstWord: 3, wordCount: fields.length + 1, maxStack: 5 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
 			cpuExecutionBackend: backend }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 		runtime.boot();
-		const { cpu } = runtime.machine;
+		const { cpu, memory } = runtime.machine;
 		cpu.requestNonMaskableInterrupt();
 		assert.ok(cpu.enterPendingInterrupt());
-		cpu.run(1);
-		assert.equal(cpu.registers.get(0), valueInteger(-1));
-		for (let i = 0; i < 3; ++i) cpu.run(1);
+		const backing = CPU_FIXED_VALUE_ADDRESS - 0x2000, capacity = 31, basis = 5;
+		for (const [i, word] of [backing, capacity, basis, 1, image.functions[0].codeAddress + INSTRUCTION_BYTES].entries())
+			cpu.registers.set(i, valueInteger(word));
+		assert.equal(cpu.run(128), RunResult.Halted);
 		assert.equal(cpu.activeCartridgeSlot(), 1);
-		assert.equal(cpu.pc, image.functions[0].codeAddress);
 		assert.equal(cpu.readExceptionDomainWord(), 0);
+		assert.equal(cpu.backingAddress, backing);
+		assert.equal(cpu.registerBase, basis);
+		assert.equal(cpu.registers.capacity(), capacity - basis);
+		assert.equal(memory.readRamRecordWord(backing + 4 * (basis + 7)), 0);
+		assert.equal(cpu.registers.get(8), valueInteger(1));
 	}
 });
 
