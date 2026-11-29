@@ -74,6 +74,12 @@ local is_number_literal<const> = function(expression)
 		)
 end
 
+local scalar_literal_tag<const> = function(expression)
+	if is_number_literal(expression) then return blua32.tag(expression.constant_value) end
+	if expression.kind == syntax.boolean_literal_expression then return blua32.tag(expression.value) end
+	if expression.kind == syntax.nil_literal_expression then return types.nil_tag end
+end
+
 local add_constant<const> = function(state, value)
 	local indices = state.program.constant_index_by_value
 	local key = value
@@ -1085,9 +1091,8 @@ local emit_table_constructor<const> = function(state, instruction_words, express
 			(dynamic or (blua32.tag(fixed) == types.integer_tag and fixed > 0 and fixed <= expression.array_size)))
 		if array_key and scratch + 5 <= isa.max_wide_operand then
 			if scratch + 6 > state.max_stack then state.max_stack = scratch + 6 end
-			local scalar<const> = is_number_literal(field.value) or field.value.kind == syntax.boolean_literal_expression
-				or field.value.kind == syntax.nil_literal_expression
-			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true, field.value.kind == syntax.nil_literal_expression or not scalar)
+			local scalar<const> = scalar_literal_tag(field.value)
+			hit = store_hits(instruction_words, receiver, key_register, value_register, scratch, true, false, dynamic, scalar, true)
 		end
 		emit_table_store(state, instruction_words, call, nil, nil)
 		if hit ~= nil then
@@ -1340,7 +1345,7 @@ local emit_assignment<const> = function(
 	local call<const> = state.free_register
 	local array_hit, field_hit
 	local rhs<const> = statement.value
-	local scalar<const> = is_number_literal(rhs) or rhs.kind == syntax.boolean_literal_expression or rhs.kind == syntax.nil_literal_expression
+	local scalar<const> = scalar_literal_tag(rhs)
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
 	local kt<const> = target.integer_key and types.integer_tag or blua32.tag(target.key_value)
 	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or (kt == types.integer_tag and target.key_value > 0))
@@ -1354,7 +1359,7 @@ local emit_assignment<const> = function(
 		if field_path and dynamic and may_erase then newindex_register = constant_register(state, state.newindex_constant) end
 		local probe_key<const> = target.integer_key and constant_register(state, target.integer_key) or key
 		array_hit, field_hit = store_hits(instruction_words, receiver, probe_key, value, call, array_path, field_path,
-			dynamic, scalar, false, may_erase, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt,
+			dynamic, scalar, false, target.key_value == '__newindex', newindex_register, target.hash_constant and constant_register(state, target.hash_constant), target.hash_constant and kt,
 			dynamic and constant_register(state, state.false_hash), dynamic and constant_register(state, state.true_hash), dynamic and constant_register(state, state.hash_multiplier),
 			dynamic and constant_register(state, state.builtin_hash_multiplier))
 	end

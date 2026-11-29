@@ -10,11 +10,11 @@ local branch_if<const> = function(code, misses, op, expected, a, b)
 	misses[#misses + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
-local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value, erase_only)
-	if erase_only then bytecode.emit_integer(code, kind, types.nil_tag)
+local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_tag)
+	if scalar_tag ~= nil then bytecode.emit_integer(code, kind, scalar_tag)
 	else bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag) end
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
-	if not scalar_value then
+	if scalar_tag == nil then
 		bytecode.emit_integer(code, tmp, types.float_tag)
 		bytecode.emit_abc(code, isa.op_lt, 0, tmp, kind)
 		local scalar<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
@@ -37,21 +37,21 @@ local emit_receiver<const> = function(code, misses, receiver, value, record, kin
 
 end
 
-local update_length<const> = function(code, record, key, index, kind, tmp, words, scalar_value, may_erase)
+local update_length<const> = function(code, record, key, index, kind, tmp, words, scalar_tag)
 	-- Insertion at the frontier advances the hint; deleting the frontier
 	-- retracts it. Other overwrites leave it unchanged.
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.length))
 	local erase, finish
-	if may_erase and not scalar_value then
+	if scalar_tag == nil then
 		bytecode.emit_integer(code, words, 0)
 		bytecode.emit_abc(code, isa.op_eq, 1, kind, words)
 		erase = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	end
-	if not (scalar_value and may_erase) then
+	if scalar_tag ~= types.nil_tag then
 		bytecode.emit_abc(code, isa.op_eq, 1, tmp, index)
 		bytecode.emit_displaced_word(code, isa.op_store_mem_d, key, record, offsetof(table_creation_header.length))
 	end
-	if may_erase then
+	if scalar_tag == nil or scalar_tag == types.nil_tag then
 		if erase ~= nil then
 			finish = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, erase, #code - erase)
@@ -62,7 +62,7 @@ local update_length<const> = function(code, record, key, index, kind, tmp, words
 	end
 end
 
-local array<const> = function(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
+local array<const> = function(code, misses, key, value, scratch, fresh, scalar_tag)
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, record, offsetof(table_creation_header.array_capacity))
@@ -89,21 +89,22 @@ local array<const> = function(code, misses, key, value, scratch, fresh, scalar_v
 	end
 	-- On a live slot tmp still holds its old tag; on an admitted hole
 	-- the null metatable in tmp is also the original nil tag.
-	local erase_only<const> = scalar_value and may_erase
-	local payload<const> = erase_only and kind or (fresh and tmp or scratch + 6)
-	if not erase_only then bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload) end
+	local erase_only<const> = scalar_tag == types.nil_tag
+	local payload<const> = erase_only and kind or scalar_tag == types.integer_tag and value or (fresh and tmp or scratch + 6)
+	if not erase_only and scalar_tag ~= types.integer_tag then bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload) end
 	bytecode.emit_abc(code, isa.op_store_mem, payload, words, isa.memory_word)
 	if not fresh then bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind) end
 	bytecode.emit_abc(code, isa.op_store_mem, kind, capacity, isa.memory_u8)
-	update_length(code, record, key, index, kind, tmp, words, scalar_value, may_erase)
+	update_length(code, record, key, index, kind, tmp, words, scalar_tag)
 	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0), outside
 end
 
 -- A home hit falls through; only a key mismatch visits the collision links.
 -- A retained key is not sufficient: the value tag must be live.
-local field<const> = function(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, sampled_hash)
+local field<const> = function(code, misses, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, sampled_hash)
 	local words<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, home<const>, tags<const>, key_word<const> = scratch + 3, scratch + 4, scratch + 5, scratch + 6
+	local may_erase<const> = scalar_tag == nil or scalar_tag == types.nil_tag
 	local absent<const> = may_erase and {} or misses
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, words, offsetof(table_creation_header.hash_capacity))
 	bytecode.emit_integer(code, tmp, 0)
@@ -141,7 +142,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	bytecode.emit_integer(code, key_word, types.nil_tag)
 	branch_if(code, absent, isa.op_eq, 1, tmp, key_word)
 	local erase, hit
-	local erase_only<const> = may_erase and scalar_value
+	local erase_only<const> = scalar_tag == types.nil_tag
 	if may_erase and not erase_only then
 		bytecode.emit_abc(code, isa.op_eq, 1, kind, key_word)
 		erase = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
@@ -151,8 +152,9 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		bytecode.emit_integer(code, key_word, 4)
 		bytecode.emit_abc(code, isa.op_mul, home, home, key_word)
 		bytecode.emit_abc(code, isa.op_add, words, words, home)
-		bytecode.emit_abc(code, isa.op_mov, key_word, value, isa.move_payload)
-		bytecode.emit_abc(code, isa.op_store_mem, key_word, words, isa.memory_word)
+		local payload<const> = scalar_tag == types.integer_tag and value or key_word
+		if scalar_tag ~= types.integer_tag then bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload) end
+		bytecode.emit_abc(code, isa.op_store_mem, payload, words, isa.memory_word)
 		bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind)
 		bytecode.emit_abc(code, isa.op_store_mem, kind, tags, isa.memory_u8)
 		hit = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
@@ -280,7 +282,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 	end
 	return hit
 end
-return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_value, fresh, may_erase, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash, multiplier, builtin_multiplier)
+return function(code, receiver, key, value, scratch, array_path, field_path, dynamic_key, scalar_tag, fresh, newindex, newindex_register, hash_register, key_tag, false_hash, true_hash, multiplier, builtin_multiplier)
 	local misses<const> = {}
 	local record<const>, tmp<const>, kind<const>, zero<const> = scratch, scratch + 1, scratch + 2, scratch + 4
 	if not fresh then
@@ -288,7 +290,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		bytecode.emit_integer(code, tmp, types.table_tag)
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
-	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, scalar_value and may_erase)
+	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_tag)
 	local array_hit, field_hit, non_integer, hash_integer, outside, integer_ready
 	if dynamic_key and field_path then
 		bytecode.emit_abc(code, isa.op_mov, scratch + 8, key, 0)
@@ -312,7 +314,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 				hash_integer = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			else branch_if(code, misses, isa.op_le, 1, key, zero) end
 		end
-		array_hit, outside = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
+		array_hit, outside = array(code, misses, key, value, scratch, fresh, scalar_tag)
 	end
 	if field_path then
 		if non_integer ~= nil then
@@ -388,7 +390,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, ready, #code - ready)
 		end
 		if outside ~= nil and not dynamic_key then bytecode.patch_branch(code, outside, #code - outside) end
-		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
+		field_hit = field(code, misses, receiver, key, value, scratch, scalar_tag, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 		if outside ~= nil then
 			-- Only positive integer keys participate in length accounting.
 			bytecode.patch_branch(code, field_hit, #code - field_hit)
@@ -406,7 +408,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
 			bytecode.emit_integer(code, zero, 1)
 			bytecode.emit_abc(code, isa.op_sub, zero, key, zero)
-			update_length(code, record, key, zero, kind, tmp, scratch + 5, scalar_value, may_erase)
+			update_length(code, record, key, zero, kind, tmp, scratch + 5, scalar_tag)
 			field_hit = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 		end
 	end

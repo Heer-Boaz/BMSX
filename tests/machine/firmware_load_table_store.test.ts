@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
@@ -48,12 +48,34 @@ test('load emits ordinary firmware table stores for constructor fields and assig
 		&& instructions[i + 1]?.op === OpCode.EQ && instructions[i + 2]?.op === OpCode.STORE_MEM
 		&& instructions[i + 2].c === MemoryAccessKind.U8 && instructions[i + 2].a === row.a),
 		'a literal nil publishes both array lanes from the same zero register');
+	const literal = instructions.findIndex(row => row.op === OpCode.KSMI && row.sbx === 9);
+	const fieldHit = instructions.slice(literal + 1).find(row => row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word);
+	assert.ok(literal >= 0 && fieldHit);
+	assert.equal(fieldHit.a, instructions[literal].a, 'the integer field hit stores the original RHS register directly');
 	assert.ok(!instructions.some(({ op, disp }) => op === OpCode.LOAD_MEM_D && disp === 0),
 		'a literal numeric RHS cannot create a GC edge; no receiver-color load in this chunk');
 	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 2,
 		'only the two non-prefix constructor fields supply the no-metatable assignment hint');
 	assert.equal(instructions.filter(({ op, b, c }) => op === OpCode.CALL && b === encodeFixedValueCount(3) && c === encodeFixedValueCount(0)).length, 3, 'only assignments can invoke __newindex');
 	assert.ok(!instructions.some(({ op }) => op === OpCode.SETT || op === OpCode.SETI || op === OpCode.SETFIELD || op === OpCode.SVC));
+});
+
+const scalarTags = rom.add(`
+local chunk = assert(load([=[
+  local t = {7, name = 1}
+  t.name = false
+  t[1] = true
+  local a = t.name
+  local b = t[1]
+  t[1] = -1.5
+  t.name = 1.5
+  return a, b, t[1], t.name
+]=]))
+return chunk()
+`);
+
+test('loaded array and hash hits preserve literal Boolean tags and Float payloads', () => {
+	assert.deepEqual(materializeCpuCompletionValues(rom.run(scalarTags)), [valueBool(false), valueBool(true), valueFloat(-1.5), valueFloat(1.5)]);
 });
 
 const forwarded = rom.add(`
