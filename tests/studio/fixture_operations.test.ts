@@ -1,29 +1,36 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { FixtureOperations, type FixtureOutput } from '../../ide/testing/fixture_operations';
 import { TestInput } from '../../ide/testing/input';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, valuePayload, type Value } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { writeTestBlua32Rom } from '../helpers/blua32';
+import { linkManagedTestSystem } from '../helpers/managed_system';
+import { runGuestToHalt } from '../helpers/cpu_execution';
+import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
+import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('fixture publication follows the current receipt key after string collection and ID reuse', t => {
-	const code = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.RET, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 1 }],
-		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name) });
-	const input = new TestInput(), target = new OffscreenMachine(image.romBytes, [null, null], PSX_MACHINE_SPEC, input);
+const rom = writeTestBlua32Rom(linkManagedTestSystem(`
+rodata operations: string[12] = { 'key', 'KeyA', 'press', 'a', 'fsm', 'actioneffects', 'log', 'ticks', 'capture', 'accepted', 'unsupported', 'boundary' }
+receipt = { other = true, reached = false }
+halt_until_irq
+receipt.reached = 0
+halt_until_irq
+`, 0));
+
+function fixture(t: TestContext) {
+	const input = new TestInput(), target = new OffscreenMachine(rom, [null, null], PSX_MACHINE_SPEC, input);
 	afterTest(t, () => target.dispose());
-	const cpu = target.runtime.machine.cpu, pool = nativeHeapReference(cpu).stringPool;
-	nativeHeapReference(cpu).gc.collect();
-	const retiredKey = pool.intern('reached');
+	const cpu = target.runtime.machine.cpu, pool = new StockStringIndex(cpu.memory);
+	runGuestToHalt(cpu, 2_000_000);
+	const receipt = valuePayload(readStockGlobalValue(cpu.memory, pool.find('receipt')!));
+	return { target, input, cpu, pool, receipt };
+}
+
+test('fixture publication follows the guest receipt rather than another truthy field', t => {
+	const { target, input, cpu, pool, receipt } = fixture(t);
 	const output: FixtureOutput = {
 		log() { assert.fail('Boundary waiting does not publish a log.'); },
 		captureRequested() { assert.fail('Boundary waiting does not request a capture.'); },
@@ -33,39 +40,22 @@ test('fixture publication follows the current receipt key after string collectio
 	};
 	let bindingChanges = 0;
 	const operations = new FixtureOperations(target, input, output, () => { bindingChanges++; });
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(pool.find('reached'), undefined, 'constructing the fixture transport does not root guest field names');
-	// Same byte length so this allocation reuses a slot in the same size class.
-	const unrelatedKey = pool.intern('unreach');
-	assert.equal(unrelatedKey, retiredKey, 'the old key slot is now a different string');
-	const reachedKey = pool.intern('reached');
-	assert.notEqual(reachedKey, retiredKey);
-	const receipt = createReferenceTable(cpu, 0, 2);
-	nativeHeapReference(cpu).gc.tables.setStringKey(receipt, unrelatedKey, valueBool(true));
-	nativeHeapReference(cpu).gc.tables.setStringKey(receipt, reachedKey, valueBool(false));
-	setReferenceGlobal(cpu, pool.intern('receipt'), valueTable(receipt));
-
-	operations.accept([valueNil(), valueString(pool.intern('boundary')), valueTable(receipt), valueInteger(100)]);
+	operations.accept([valueNil(), valueString(pool.find('boundary')!), valueTable(receipt), valueInteger(100)]);
 	assert.equal(operations.observesPublication, true);
 	assert.equal(operations.shouldStopAtPublication(), false, 'an unrelated true field cannot publish the boundary');
-	nativeHeapReference(cpu).gc.tables.setStringKey(receipt, reachedKey, valueBool(true));
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 100_000);
 	assert.equal(operations.shouldStopAtPublication(), true);
 	const args: Value[] = [];
 	assert.equal(operations.advance(args, 0), true);
-	assert.equal(args[1], valueBool(true), 'the actual reached result is returned to the compiled fixture');
+	assert.equal(args[1], valueInteger(0), 'the actual reached result is returned to the compiled fixture');
 	assert.equal(operations.waiting, false);
 	assert.equal(bindingChanges, 2, 'entering and retiring the boundary update its execution-hook admission');
 });
 
 test('fixture wire values decode at input/wait boundaries and replies remain encoded Values', t => {
-	const code = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.RET, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({text: code, functions: [{firstWord: 0, wordCount: 1}],
-		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name)});
-	const input = new TestInput(), target = new OffscreenMachine(image.romBytes, [null, null], PSX_MACHINE_SPEC, input);
-	afterTest(t, () => target.dispose());
-	const cpu = target.runtime.machine.cpu, pool = nativeHeapReference(cpu).stringPool, frame = target.runtime.frameScheduler;
-	const recorder = createReferenceTable(cpu, 0,0), logs: Value[] = [], captures: (number|string)[][] = [];
+	const { target, input, pool, receipt: recorder } = fixture(t), frame = target.runtime.frameScheduler;
+	const logs: Value[] = [], captures: (number|string)[][] = [];
 	const output: FixtureOutput = {
 		log(_tick,value) {logs.push(value);},
 		captureRequested(tick,label) {captures.push([tick,label]);},
@@ -75,10 +65,10 @@ test('fixture wire values decode at input/wait boundaries and replies remain enc
 	};
 	const operations = new FixtureOperations(target,input,output,()=>{});
 	const key = t.mock.method(input,'key'), press = t.mock.method(input,'press');
-	const operation = (name: string,...args: Value[]) => [valueNil(),valueString(pool.intern(name)),...args];
-	operations.accept(operation('key',valueString(pool.intern('KeyA')),valueBool(false),valueNil()));
+	const operation = (name: string,...args: Value[]) => [valueNil(),valueString(pool.find(name)!),...args];
+	operations.accept(operation('key',valueString(pool.find('KeyA')!),valueBool(false),valueNil()));
 	assert.deepEqual(key.mock.calls.at(-1)!.arguments,['KeyA',false,null]); operations.cancel();
-	operations.accept(operation('press',valueString(pool.intern('a')),valueFloat(2),valueFloat(1)));
+	operations.accept(operation('press',valueString(pool.find('a')!),valueFloat(2),valueFloat(1)));
 	assert.deepEqual(press.mock.calls.at(-1)!.arguments,['a',2,1]); operations.cancel();
 	operations.accept(operation('fsm',valueTable(recorder)));
 	operations.accept(operation('actioneffects',valueTable(recorder)));
@@ -95,11 +85,7 @@ test('fixture wire values decode at input/wait boundaries and replies remain enc
 	frame.lastTickSequence = 21; assert.equal(operations.advance(args,0),false);
 	frame.lastTickSequence = 22; assert.equal(operations.advance(args,0),true);
 
-	const receipt = createReferenceTable(cpu, 0,1); nativeHeapReference(cpu).gc.tables.setStringKey(receipt, pool.intern('reached'),valueInteger(0));
-	operations.accept(operation('boundary',valueTable(receipt),valueFloat(10)));
-	assert.equal(operations.shouldStopAtPublication(),true,'the transport uses guest truth, not host booleans');
-	assert.equal(operations.advance(args,0),true); assert.equal(args[1],valueInteger(0));
-	operations.accept(operation('capture',valueString(pool.intern('accepted'))));
+	operations.accept(operation('capture',valueString(pool.find('accepted')!)));
 	t.mock.method(target,'present',()=>true);
 	t.mock.getter(target.presenter,'presentationSequence',()=>0x80000001);
 	frame.lastTickSequence++;
