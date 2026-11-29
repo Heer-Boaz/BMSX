@@ -1,5 +1,5 @@
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import { walkSoftwareStack } from './stack_trace';
+import { readSoftwareStack, walkSoftwareStack } from './stack_trace';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { STOCK_CURRENT_THREAD_ADDRESS, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Blua32InstalledMedia } from './sources';
@@ -35,9 +35,8 @@ export class SourceDebugger {
 	private mode = RuntimeDebuggerResumeMode.Continue;
 	public stepThread: number | undefined;
 	private readonly visitedFrames = new Set<number>();
-	private stepDepth = 0;
+	private readonly returnWindows: { domain: ExecutionDomainId; basis: number; start: number; end: number; maxInlineDepth: number }[] = [];
 	private stepException = false;
-	private stepInlineDepth = 0;
 	private stepMedia: Blua32InstalledMedia | undefined;
 	private readonly stepPcs = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()];
 	private readonly suppression: Suppression[] = [];
@@ -98,19 +97,23 @@ export class SourceDebugger {
 			this.changed(); return false;
 		}
 		if (breakpoint === undefined && (point === undefined || this.stepThread !== thread)) return false;
-		const depth = this.softwareDepth();
 		let inlineDepth: number | undefined;
 		let reason = RuntimeDebuggerStopReason.Breakpoint;
-		if (this.stepping && this.stepThread === thread) {
-			if (point !== undefined && (this.mode === RuntimeDebuggerResumeMode.StepInto || depth < this.stepDepth
-				|| depth === this.stepDepth && (this.mode === RuntimeDebuggerResumeMode.StepOver ? point <= this.stepInlineDepth : point < this.stepInlineDepth))) {
-				inlineDepth = point; reason = RuntimeDebuggerStopReason.Step;
+		if (point !== undefined && this.stepThread === thread) {
+			if (this.mode === RuntimeDebuggerResumeMode.StepInto) inlineDepth = point;
+			else for (const window of this.returnWindows) {
+				if (window.domain === domain && pc >= window.start && pc < window.end
+					&& window.basis === this.cpu.registerBase && point <= window.maxInlineDepth) {
+					inlineDepth = point;
+					break;
+				}
 			}
+			if (inlineDepth !== undefined) reason = RuntimeDebuggerStopReason.Step;
 		}
 		// A selected-thread step never suppresses a breakpoint in another thread or domain.
 		if (inlineDepth === undefined) inlineDepth = breakpoint;
 		if (inlineDepth === undefined) return false;
-		this.stop = { id: ++this.stopSerial, thread, depth, media: this.media, domain, pc, inlineDepth, reason };
+		this.stop = { id: ++this.stopSerial, thread, depth: this.softwareDepth(), media: this.media, domain, pc, inlineDepth, reason };
 		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
 		this.changed();
 		return true;
@@ -121,7 +124,20 @@ export class SourceDebugger {
 		this.stepThread = this.stepping ? this.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) : undefined;
 		if (this.stepping) {
 			this.stepException = this.cpu.fixedInterruptActive();
-			this.stepDepth = this.stop === undefined ? this.softwareDepth() : this.stop.depth; this.stepInlineDepth = this.stop === undefined ? 0 : this.stop.inlineDepth;
+			const inlineDepth = this.stop?.inlineDepth ?? 0;
+			this.returnWindows.length = 0;
+			if (mode === RuntimeDebuggerResumeMode.StepOver || mode === RuntimeDebuggerResumeMode.StepOut) {
+				// An incomplete unwind inside a firmware helper is not a return. Match a
+				// caller that existed at admission, by code extent and software window.
+				const cpu = this.cpu, frames = readSoftwareStack(cpu.memory, this.media, cpu.activeCartridgeSlot(),
+					cpu.pc, cpu.backingAddress, cpu.registerBase + cpu.registers.capacity(), cpu.registerBase);
+				for (const [index, frame] of frames.entries()) {
+					const fn = frame.toolingImage.layout.functions[frame.functionIndex];
+					this.returnWindows.push({ domain: frame.executionDomainId, basis: (frame.words - cpu.backingAddress) / 4,
+						start: fn.codeAddress, end: fn.codeAddress + fn.codeByteCount,
+						maxInlineDepth: index + 1 === frames.length ? inlineDepth - (mode === RuntimeDebuggerResumeMode.StepOut ? 1 : 0) : Infinity });
+				}
+			}
 			this.prepareSteps();
 		}
 		if (this.stop !== undefined && (this.stepping || this.breakpoints[this.stop.domain + 1].has(this.stop.pc))) {
