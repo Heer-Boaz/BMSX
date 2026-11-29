@@ -11,19 +11,19 @@ inline RamAperture CPU::dataAperture(u32 address, u32 bytes) const {
 	return RamAperture::CpuData;
 }
 
-inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address) {
+inline void CPU::executeMemoryLoad(int destination, MemoryAccessKind kind, u32 address) {
 	if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)]) != 0u) {
-		enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);
+		enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);
 		return;
 	}
 	const auto aperture = dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[static_cast<size_t>(kind)]);
 	if (kind == MemoryAccessKind::Value) {
 		const auto* slot = m_memory.readMappedValue(address, aperture);
 		if (!slot) {
-			enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+			enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return;
 		}
-		frame.registers.setEncoded(destination, static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot));
+		m_registers.setEncoded(destination, static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot));
 		return;
 	}
 	const u32 faultSequence = m_memory.readBusFaultSequence();
@@ -39,85 +39,85 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 		default: BMSX_UNREACHABLE();
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {
-		enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+		enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		return;
 	}
-	frame.registers.setEncoded(destination, tag, payload);
+	m_registers.setEncoded(destination, tag, payload);
 }
 
-inline bool CPU::executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address) {
+inline bool CPU::executeMemoryStore(int source, MemoryAccessKind kind, u32 address) {
 	if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)]) != 0u) {
-		enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
+		enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
 		return true;
 	}
 	if (kind == MemoryAccessKind::Value) {
-		const Value value = frame.registers.get(source);
+		const Value value = m_registers.get(source);
 		if (!m_memory.writeMappedValue(address, valuePayload(value), static_cast<u8>(valueTag(value)), dataAperture(address, VALUE_MEMORY_SIZE)))
-			enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+			enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		return true;
 	}
-	return continueMemoryStore(frame, source, kind, address);
+	return continueMemoryStore(source, kind, address);
 }
 
-inline bool CPU::continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address) {
+inline bool CPU::continueMemoryStore(int source, MemoryAccessKind kind, u32 address) {
 	if (!m_memory.mappedWriteReady(address)) {
 		m_pendingMemory = {PendingMemoryKind::Store, m_currentInstructionPc, m_pc, address, kind, source, 0};
-		blockMappedWrite(frame, address);
+		blockMappedWrite(address);
 		return false;
 	}
-	if (static_cast<size_t>(source) >= frame.registers.size()) { faultRegisterExtent(frame, source + 1); return true; }
+	if (static_cast<size_t>(source) >= m_registers.size()) { faultRegisterExtent(source + 1); return true; }
 	const u32 faultSequence = m_memory.readBusFaultSequence();
 	const auto aperture = dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[static_cast<size_t>(kind)]);
 	switch (kind) {
-		case MemoryAccessKind::Word: m_memory.writeMappedWord(address, frame.registers.payload(source), aperture); break;
-		case MemoryAccessKind::U8: m_memory.writeMappedU8(address, static_cast<u8>(frame.registers.payload(source)), aperture); break;
-		case MemoryAccessKind::U16LE: m_memory.writeMappedU16LE(address, frame.registers.payload(source), aperture); break;
-		case MemoryAccessKind::U32LE: m_memory.writeMappedU32LE(address, frame.registers.payload(source), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
+		case MemoryAccessKind::Word: m_memory.writeMappedWord(address, m_registers.payload(source), aperture); break;
+		case MemoryAccessKind::U8: m_memory.writeMappedU8(address, static_cast<u8>(m_registers.payload(source)), aperture); break;
+		case MemoryAccessKind::U16LE: m_memory.writeMappedU16LE(address, m_registers.payload(source), aperture); break;
+		case MemoryAccessKind::U32LE: m_memory.writeMappedU32LE(address, m_registers.payload(source), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
 		case MemoryAccessKind::F32LE: {
-			const Value value = frame.registers.get(source);
+			const Value value = m_registers.get(source);
 			if (!valueIsNumber(value)) throw OperandTrap{};
 			m_memory.writeMappedU32LE(address, valueIsFloat(value) ? valuePayload(value) : numberToF32Bits(static_cast<float>(asInteger(value))),
 				BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
 		}
 		case MemoryAccessKind::F64LE: {
-			const Value value = frame.registers.get(source);
+			const Value value = m_registers.get(source);
 			if (!valueIsNumber(value)) throw OperandTrap{};
 			m_memory.writeMappedF64LE(address, valueIsInteger(value) ? static_cast<double>(asInteger(value)) : static_cast<double>(asFloat(value)), aperture); break;
 		}
 		case MemoryAccessKind::Value: BMSX_UNREACHABLE(); // Tagged stores never wait on a bus device.
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {
-		enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+		enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 	}
 	return true;
 }
 
-inline bool CPU::executeWordStores(CallFrame& frame, u32 address, int source, int count) {
+inline bool CPU::executeWordStores(u32 address, int source, int count) {
 	if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(MemoryAccessKind::Word)]) != 0u) {
-		enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
+		enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
 		return true;
 	}
-	return continueWordStores(frame, address, source, count);
+	return continueWordStores(address, source, count);
 }
 
-inline bool CPU::continueWordStores(CallFrame& frame, u32 address, int source, int count) {
+inline bool CPU::continueWordStores(u32 address, int source, int count) {
 	const u32 blockedAddress = m_memory.firstBlockedMappedWordWrite(address, count);
 	if (blockedAddress != NO_BLOCKED_MAPPED_WRITE) {
 		m_pendingMemory = {PendingMemoryKind::WordStores, m_currentInstructionPc, m_pc, address, MemoryAccessKind::Word, source, count};
-		blockMappedWrite(frame, blockedAddress);
+		blockMappedWrite(blockedAddress);
 		return false;
 	}
-	if (count != 0 && static_cast<size_t>(source + count) > frame.registers.size()) {
-		faultRegisterExtent(frame, source + count);
+	if (count != 0 && static_cast<size_t>(source + count) > m_registers.size()) {
+		faultRegisterExtent(source + count);
 		return true;
 	}
 	instructionBudgetRemaining -= count;
 	const u32 faultSequence = m_memory.readBusFaultSequence();
 	const auto aperture = dataAperture(address, count * sizeof(u32));
 	for (int offset = 0; offset < count; ++offset) {
-		m_memory.writeMappedWord(address, frame.registers.payload(source + offset), aperture);
+		m_memory.writeMappedWord(address, m_registers.payload(source + offset), aperture);
 		if (m_memory.readBusFaultSequence() != faultSequence) {
-			enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+			enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return true;
 		}
 		address += 4u;
@@ -128,12 +128,11 @@ inline bool CPU::continueWordStores(CallFrame& frame, u32 address, int source, i
 inline void CPU::resumePendingMemoryOperation() {
 	const PendingMemoryOperation operation = m_pendingMemory;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	CallFrame& frame = *m_activeThread->currentFrame;
 	m_currentInstructionPc = operation.instructionPc;
 	m_pc = operation.nextPc;
 	if (operation.kind == PendingMemoryKind::Store) {
-		continueMemoryStore(frame, operation.registerIndex, operation.accessKind, operation.address);
+		continueMemoryStore(operation.registerIndex, operation.accessKind, operation.address);
 	} else {
-		continueWordStores(frame, operation.address, operation.registerIndex, operation.wordCount);
+		continueWordStores(operation.address, operation.registerIndex, operation.wordCount);
 	}
 }

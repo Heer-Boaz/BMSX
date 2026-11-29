@@ -112,31 +112,12 @@ void NativeLowering::emitRamGuard(NativeBlockExitSite& slow, const State& regist
 		CPU_CONTROL_RAM_END - CPU_FIXED_FRAME_ADDRESS + width - 1u), slow, registers);
 	if (!m_bindings.cpu) return;
 
-	// The active Thread's physical RAM may still be in native registers.
-	constexpr auto aliases = offsetof(NativeCpuRunState, ramAliases);
 	constexpr auto state = SLJIT_MEM1(NativeBlockAbi::state);
 	const auto last = tail == 0u ? SLJIT_R1 : SLJIT_R0;
 	if (tail != 0u) sljit_emit_op2(c, SLJIT_ADD32, last, 0, SLJIT_R1, 0, SLJIT_IMM, tail);
-	auto* before = sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, last, 0, state, aliases + offsetof(NativeRamAliases, first));
-	auto* after = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, state, aliases + offsetof(NativeRamAliases, end));
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, last, 0, state, aliases + offsetof(NativeRamAliases, threadOffset));
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, MAIN_RAM_SIZE - 1u);
-	fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, THREAD_HEAP_BYTES + tail), slow, registers);
-
-	// A backed control range can straddle the physical record-port wrap.
-	for (const auto field : {offsetof(NativeRamAliases, values), offsetof(NativeRamAliases, frames)}) {
-		const auto start = aliases + field + offsetof(NativeRamAliases::Span, offset);
-		const auto bytes = aliases + field + offsetof(NativeRamAliases::Span, bytes);
-		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, last, 0, state, start);
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, MAIN_RAM_SIZE - 1u);
-		if (tail != 0u)
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, state, bytes, SLJIT_IMM, tail);
-		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0,
-			tail == 0u ? state : SLJIT_R3, tail == 0u ? bytes : 0), slow, registers);
-	}
-	auto* disjoint = sljit_emit_label(c);
-	sljit_set_label(before, disjoint);
-	sljit_set_label(after, disjoint);
+	auto* before = sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, last, 0, state, offsetof(NativeCpuRunState, backingStart));
+	fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R1, 0, state, offsetof(NativeCpuRunState, backingEnd)), slow, registers);
+	sljit_set_label(before, sljit_emit_label(c));
 }
 
 void NativeLowering::emitRamMisses() {

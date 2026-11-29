@@ -180,11 +180,10 @@ void CPU::decodeInstructionWords(
 #endif
 }
 
-bool CPU::decodeInstruction(
-	CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion
+bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion
 ) {
 	if (page.refreshState[pageOffset] == DECODED_REFRESH_FUSION) {
-		refreshDecodedFusion(frame, image, page, pageOffset, pc);
+		refreshDecodedFusion(image, page, pageOffset, pc);
 		return true;
 	}
 	DecodedInstruction& decoded = page.words[pageOffset];
@@ -198,7 +197,7 @@ bool CPU::decodeInstruction(
 		const auto sequence = m_memory.readBusFaultSequence();
 		word = m_memory.readMappedBusU32LE(address, m_executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
 		if (m_memory.readBusFaultSequence() == sequence) return true;
-		enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+		enterInstructionFetchException(CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 		return false;
 	};
 	u32 sourceWord;
@@ -207,7 +206,7 @@ bool CPU::decodeInstruction(
 	if (instructionOpcode(sourceWord) == static_cast<u8>(OpCode::WIDE)) {
 		const u32 bodyPc = pc + INSTRUCTION_BYTES;
 		if (pageOffset == DECODED_PAGE_WORDS - 1u) {
-			bodyPage = &decodedPageForFrame(frame, image, bodyPc);
+			bodyPage = &pageForPc(image, bodyPc);
 			instructionCacheable &= bodyPage->mapping.cacheable;
 		}
 		if (!fetchWord(bodyPage ? *bodyPage : page, bodyPc, bodyWord)) return false;
@@ -216,14 +215,14 @@ bool CPU::decodeInstruction(
 		sourceWord, bodyWord, instructionCacheable, bodyPage);
 	if (instructionCacheable && decoded.dispatchOp == decoded.op && decodedDispatchCanFuse(decoded.op)) {
 		page.refreshState[pageOffset] = DECODED_REFRESH_FUSION;
-		if (allowFusion) refreshDecodedFusion(frame, image, page, pageOffset, pc);
+		if (allowFusion) refreshDecodedFusion(image, page, pageOffset, pc);
 	}
 	return true;
 }
 
 // Fusion is dispatch metadata, not an instruction fetch. Use a cached
 // successor or inspect a fully backed encoding without touching the bus.
-void CPU::refreshDecodedFusion(CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc) {
+void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc) {
 	auto& head = page.words[pageOffset];
 	page.refreshState[pageOffset] = 0;
 	if (head.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) return;
@@ -236,8 +235,8 @@ void CPU::refreshDecodedFusion(CallFrame& frame, Blua32ExecutionImage& image, De
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
 	if (!observed.empty() && observed.contains(nextPc)) return;
 	const u32 nextOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	if (nextOffset <= pageOffset && instructionImageForFrame(frame, nextPc) != &image) return;
-	auto& nextPage = nextOffset > pageOffset ? page : decodedPageForFrame(frame, image, nextPc);
+	if (nextOffset <= pageOffset && instructionImage(nextPc) != &image) return;
+	auto& nextPage = nextOffset > pageOffset ? page : pageForPc(image, nextPc);
 	if (!nextPage.mapping.cacheable) return;
 	if (nextPage.refreshState[nextOffset] & DECODED_REFRESH_DECODE) {
 		const auto& binding = nextPage.mapping;

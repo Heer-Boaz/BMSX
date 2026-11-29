@@ -42,7 +42,7 @@ constexpr bool cop0WriteRetiresControl(int field) {
 }
 
 constexpr bool cop0FieldImplemented(int field) {
-	constexpr uint32_t fields = (1u << COP0_EBASIS) | (1u << COP0_EBACKING) | (1u << COP0_ECAPACITY) | (1u << COP0_XBACKING) | (1u << COP0_XCAPACITY) | (1u << COP0_BAD_ADDRESS)
+	constexpr uint32_t fields = (1u << COP0_BACKING) | (1u << COP0_CAPACITY) | (1u << COP0_EBASIS) | (1u << COP0_EBACKING) | (1u << COP0_ECAPACITY) | (1u << COP0_XBACKING) | (1u << COP0_XCAPACITY) | (1u << COP0_BAD_ADDRESS)
 		| (1u << COP0_STATUS) | (1u << COP0_CAUSE) | (1u << COP0_EPC) | (1u << COP0_EXEC) | (1u << COP0_CONTEXT) | (1u << COP0_RAM_END) | (1u << COP0_SYSTEM_VECTOR) | (1u << COP0_EXCEPTION_TARGET) | (1u << COP0_IRQ_VECTOR) | (1u << COP0_EVENT_CYCLES) | (1u << COP0_SVC_OPERANDS) | (1u << COP0_WINDOW_REQUEST)
 		| (1u << COP0_EDOMAIN) | (1u << COP0_STRING_INDEX_TABLE);
 	return static_cast<uint32_t>(field) <= COP0_STRING_INDEX_TABLE && ((fields >> field) & 1u) != 0u;

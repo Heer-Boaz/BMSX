@@ -15,23 +15,23 @@ struct Blua32ExecutionImage;
 // A CPU grant owns this transient native frame. The register/cycle prefix is
 // shared with the standalone block ABI; only the CPU dispatcher uses the tail.
 struct NativeCpuRunState {
-	NativeCpuRunState(CPU& cpu, int targetDepth);
+	explicit NativeCpuRunState(CPU& cpu);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	~NativeCpuRunState();
 #endif
-	void enterFrame(CallFrame& frame, Blua32ExecutionImage& image, int budget);
+	void enter(Blua32ExecutionImage& image, int budget);
 	struct Replay {
 		u32 pc;
 		std::optional<NativeArithmeticFeedback> arithmetic;
 	};
 	NativeBlockRunState state;
 	CPU* cpu;
-	int targetDepth;
+	void publishRegisterBase() noexcept;
 	Blua32ExecutionImage* codeImage;
 	NativeCodeLookup::Group* const* codeRoot = nullptr;
 	u32 registerJumpLimit;
 	u32 cartridgeSlot = 0;
-	NativeRamAliases ramAliases;
+	u32 backingStart, backingEnd;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
 	std::optional<Replay> replay{};

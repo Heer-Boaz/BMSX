@@ -96,9 +96,9 @@ NativeCompilationProfile CPU::readNativeCompilationProfile() const {
 	return profile;
 }
 
-void CPU::prepareNativeBlock(CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page,
+void CPU::prepareNativeBlock(Blua32ExecutionImage& image, DecodedInstructionPage& page,
 	u32 pc, MappedBusSignals busSignals) {
-	const u32 function = &image == frame.executionImage ? frame.readControl(FrameField::Function) : 0u;
+	const u32 function = 0u;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	publishNativeCompilation();
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;

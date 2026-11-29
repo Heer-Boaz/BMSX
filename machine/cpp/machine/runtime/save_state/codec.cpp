@@ -1143,8 +1143,10 @@ RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader, size_t
 
 template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntimeState& state) {
 	writer.i32(state.executionCartridgeSlot);
-	writer.u32(state.rootThreadAddress);
-	writer.u32(state.activeThreadAddress);
+	writer.u32(state.registerBacking);
+	writer.u32(state.registerCapacity);
+	writer.u32(state.registerBase);
+	writer.boolean(state.nmiActive);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.boolean(state.hardHalted);
@@ -1189,8 +1191,10 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	CpuRuntimeState state;
 	state.executionCartridgeSlot = reader.i32();
-	state.rootThreadAddress = reader.u32();
-	state.activeThreadAddress = reader.u32();
+	state.registerBacking = reader.u32();
+	state.registerCapacity = reader.u32();
+	state.registerBase = reader.u32();
+	state.nmiActive = reader.boolean();
 	state.lastExecutionDomainId = reader.i32();
 	state.executionResidencyMask = reader.u32();
 	state.hardHalted = reader.boolean();

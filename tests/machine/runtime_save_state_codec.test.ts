@@ -529,8 +529,10 @@ function createRuntimeSaveState(): RuntimeSaveState {
 				hardHalted: true,
 
 				executionCartridgeSlot: 0,
-			rootThreadAddress: 0x08300000,
-			activeThreadAddress: 0x08300040,
+			registerBacking: 0x08300000,
+			registerCapacity: 384,
+			registerBase: 64,
+			nmiActive: false,
 
 			lastExecutionDomainId: 0,
 			pc: 0x12345678,
@@ -676,7 +678,7 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 
 test('CPU latches retain raw addresses', () => {
 	const state = createRuntimeSaveState();
-	state.cpuState.activeThreadAddress = 0xfffffffc;
+	state.cpuState.registerBase = 0xfffffffc;
 	state.cpuState.previousRootContextWord = 0x80000000;
 	state.cpuState.systemVectorWord = 0x89abcdef;
 	state.cpuState.irqVectorWord = 0x98765432;

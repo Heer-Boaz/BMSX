@@ -54,16 +54,13 @@ NativeBlock::~NativeBlock() {
 const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBlockRunState& state) const {
 	state.exitCode = m_gate->exit;
 	state.ram = region->ram;
-	if (state.frame) {
-		state.stackOrigin = state.frame->readWindow(FrameField::StackBase);
-		state.registerBase = state.frame->registerBase();
-	}
+	state.registers = &registers;
 	state.windowWidth = static_cast<u32>(registers.size()) + static_cast<u32>(state.registerBase);
 	return reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state, m_body, &registers);
 }
 
 void NativeBlock::execute(NativeCpuRunState& state) const {
-	reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state.state, m_body, &state.state.frame->registers);
+	reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state.state, m_body, state.state.registers);
 }
 
 void NativeBlockLink::disconnect() {

@@ -28,13 +28,12 @@ enum class NativeBlockTransition : u8 {
 void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 target) noexcept {
 	auto& cpu = *run->cpu;
 	auto& state = run->state;
-	auto& frame = *state.frame;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	auto& profile = cpu.m_nativeGateProfile.exits[static_cast<size_t>(NativeBlockExit::RegisterJump)];
 	++profile.entries;
 	++profile.returns;
 #endif
-	frame.compilationEntry = true;
+	cpu.m_compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = run->codeImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
@@ -42,7 +41,7 @@ void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExit
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
 		try {
-			cpu.enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, target);
+			cpu.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, target);
 		} catch (...) {
 			run->error = std::current_exception();
 		}
@@ -53,8 +52,8 @@ void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExit
 	}
 	const int link = exit->operands.registerJump.link;
 	if (link >= 0) {
-		state.publishRegisterBase();
-		frame.registers.setAdmitted(link, valueInteger(toSignedWord(exit->nextPc)));
+		run->publishRegisterBase();
+		cpu.m_registers.setAdmitted(link, valueInteger(toSignedWord(exit->nextPc)));
 	}
 	cpu.instructionBudgetRemaining = state.remainingCycles;
 	run->publishActivation(target);
@@ -67,7 +66,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	auto& gateProfile = cpu.m_nativeGateProfile.exits[static_cast<size_t>(exit->exit)];
 	++gateProfile.entries;
 #endif
-	CallFrame* frame = state.frame;
 	const auto& codeImage = *run->codeImage;
 	if (exit->exit == NativeBlockExit::ScalarBoundary) {
 		if (exit->operands.replay.hasCompletedInstruction) {
@@ -85,7 +83,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	}
 	const auto kind = exit->exit;
 	const bool continuing = kind == NativeBlockExit::Continue;
-	frame->compilationEntry = true;
+	cpu.m_compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = codeImage.executionDomainId;
 	cpu.lastPc = exit->lastPc;
@@ -106,7 +104,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.resumes;
 #endif
-				state.publishRegisterBase();
+				run->publishRegisterBase();
 				return target->m_body;
 			}
 		}
@@ -131,7 +129,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		switch (kind) {
 		case NativeBlockExit::InvalidConstant:
 		case NativeBlockExit::ReservedInstruction:
-			cpu.enterSynchronousException(*frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+			cpu.enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::Halt:
@@ -139,24 +137,24 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::ControlFault:
-			if (cpu.isUserMode()) cpu.enterSynchronousException(*frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+			if (cpu.isUserMode()) cpu.enterSynchronousException(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			else cpu.hardHalt();
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::WriteControl:
-			cpu.executeControlWrite(*frame, exit->operands.control.slot, exit->operands.control.field);
+			cpu.executeControlWrite(exit->operands.control.slot, exit->operands.control.field);
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::SupervisorCall:
-			cpu.executeSupervisorCall(*frame, exit->operands.supervisorCall.source, exit->operands.supervisorCall.width);
+			cpu.executeSupervisorCall(exit->operands.supervisorCall.source, exit->operands.supervisorCall.width);
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::ExceptionReturn:
-			cpu.returnFromException(*frame);
+			cpu.returnFromException();
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		case NativeBlockExit::SkipInstruction:
-			cpu.skipNextInstruction(*frame);
+			cpu.skipNextInstruction();
 			transition = NativeBlockTransition::Redispatch;
 			break;
 
@@ -166,13 +164,13 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::WriteMemory:
 		case NativeBlockExit::WriteWords: {
 			const auto& access = exit->operands.memory;
-			const u32 address = readRKPayload(codeImage, frame->registers, access.address) + access.displacement;
+			const u32 address = readRKPayload(codeImage, cpu.m_registers, access.address) + access.displacement;
 			if (exit->exit == NativeBlockExit::ReadMemory)
-				cpu.executeMemoryLoad(*frame, access.slot, access.format, address);
+				cpu.executeMemoryLoad(access.slot, access.format, address);
 			else if (exit->exit == NativeBlockExit::WriteMemory)
-				cpu.executeMemoryStore(*frame, access.slot, access.format, address);
+				cpu.executeMemoryStore(access.slot, access.format, address);
 			else
-				cpu.executeWordStores(*frame, address, access.slot, access.wordCount);
+				cpu.executeWordStores(address, access.slot, access.wordCount);
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		}
@@ -195,37 +193,15 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		auto& thread = *cpu.m_activeThread;
-		const auto depth = static_cast<int>(thread.frameDepth());
-		if (depth <= run->targetDepth
-			|| cpu.isHaltedUntilIrq()
-			|| thread.stackRequiresScalar()) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++gateProfile.returns;
-#endif
-			return nullptr;
-		}
-		thread.recordNativeWrites(cpu.m_memory.ramWriteWatches());
-		frame = thread.currentFrame;
-		state.frame = frame;
-		state.frameDepth = depth;
-		const bool sameFrame = transition == NativeBlockTransition::NextInstruction;
+		if (cpu.isHaltedUntilIrq()) return nullptr;
 		const u32 pc = cpu.m_pc;
-		if (!frame->executionImage) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++gateProfile.returns;
-#endif
-			return nullptr;
-		}
-		if (frame->executionImage != cpu.m_activeExecutionImage)
-			cpu.latchActiveExecutionImage(frame->executionImage->executionDomainId, frame->executionImage);
 		if ((pc & (INSTRUCTION_BYTES - 1u)) != 0u) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
 			return nullptr;
 		}
-		auto* receivingCode = cpu.instructionImageForFrame(*frame, pc);
+		auto* receivingCode = cpu.instructionImage(pc);
 		if (!receivingCode || !receivingCode->nativeCodeLookup) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
@@ -250,15 +226,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		// Every helper can change socket selection, even without changing the
 		// frame/image. Bind the live physical bank again before native dispatch.
-		run->codeImage = receivingCode;
-		run->codeRoot = lookup->root(slot);
-		run->cartridgeSlot = slot;
-		state.constants = receivingCode->constPool;
-		if (!sameFrame) {
-			run->ramAliases = frame->thread->nativeRamAliases;
-		}
-		state.remainingCycles = cpu.instructionBudgetRemaining;
-		state.readWindow(*frame);
+		run->enter(*receivingCode, cpu.instructionBudgetRemaining);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.resumes;
 #endif

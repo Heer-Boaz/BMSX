@@ -756,6 +756,9 @@ if(BMSX_BUILD_TESTS)
 		../../tests/cpp/support/thread_storage_reference.cpp
 	)
 	target_link_libraries(bmsx_native_heap_reference PUBLIC bmsx_core)
+	add_executable(bmsx_cpu_backing_tests ../../tests/cpp/cpu_backing_test.cpp ../../tests/cpp/support/blua32_test_rom.cpp)
+	target_link_libraries(bmsx_cpu_backing_tests PRIVATE bmsx_core bmsx_blua32_tooling)
+	add_test(NAME bmsx_cpu_backing_tests COMMAND bmsx_cpu_backing_tests)
 	link_libraries(bmsx_native_heap_reference)
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		add_executable(bmsx_snesmini_input_merge_tests

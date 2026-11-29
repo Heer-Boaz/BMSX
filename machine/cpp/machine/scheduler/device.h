@@ -50,7 +50,7 @@ public:
 		m_activeSliceTargetCycle = m_schedulerNowCycles + sliceBudget;
 	}
 	void endCpuSlice() { m_schedulerSliceActive = false; }
-	RunResult runCpuSlice(int targetDepth, int sliceBudget, u32 targetThread = 0u, CpuRunKind kind = CpuRunKind::Direct);
+	RunResult runCpuSlice(int sliceBudget, CpuRunKind kind = CpuRunKind::Direct);
 	void advanceTo(i64 nowCycles);
 	i64 nextDeadline() const;
 	int cyclesUntilDeadline() const;

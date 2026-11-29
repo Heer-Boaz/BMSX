@@ -1,11 +1,11 @@
 // Privilege is sampled before the source window.
-inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
+inline void CPU::executeControlWrite(int source, int field) {
 	if (isUserMode()) {
-		enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+		enterSynchronousException(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		return;
 	}
-	if (static_cast<size_t>(source) >= frame.registers.size()) { faultRegisterExtent(frame, source + 1); return; }
-	const u32 value = frame.registers.payload(source);
+	if (static_cast<size_t>(source) >= m_registers.size()) { faultRegisterExtent(source + 1); return; }
+	const u32 value = m_registers.payload(source);
 	switch (field) {
 	case COP0_STATUS: {
 		const u32 previous = m_cop0Words[COP0_STATUS];
@@ -16,7 +16,7 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 	case COP0_XBACKING:
 	case COP0_XCAPACITY:
 		if (m_activeExecutionDomainId != SYSTEM_EXECUTION_DOMAIN_ID || m_currentInstructionPc - SYSTEM_ROM_BASE >= SYSTEM_ROM_SIZE) {
-			enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+			enterSynchronousException(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			return;
 		}
 		m_cop0Words[field] = value;
@@ -29,21 +29,12 @@ inline void CPU::executeControlWrite(CallFrame& frame, int source, int field) {
 	case COP0_STRING_INDEX_TABLE:
 		m_cop0Words[field] = value;
 		break;
-	case COP0_EXEC:
-		executeFunctionAddress(value);
-		return;
-	case COP0_CONTEXT:
-		activateRootContext(value);
-		return;
 	case COP0_RAM_END:
-		selectRamEnd(frame, value);
+		selectRamEnd(value);
 		return;
 	case COP0_SYSTEM_VECTOR:
 	case COP0_IRQ_VECTOR:
-		installSystemVector(frame, value, field);
-		return;
-	case COP0_EXCEPTION_TARGET:
-		transferExceptionVector(frame, value);
+		installSystemVector(value, field);
 		return;
 	case COP0_WINDOW_REQUEST:
 	case COP0_SVC_OPERANDS:

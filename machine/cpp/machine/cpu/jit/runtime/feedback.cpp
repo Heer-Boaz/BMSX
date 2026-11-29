@@ -17,9 +17,9 @@ void CPU::observeNativeArithmeticReplay(DecodedInstructionPage& page, u32 word,
 	retireNativeInstructionUsers(page, word);
 }
 
-void CPU::recompileNativeSource(CallFrame& frame, DecodedInstructionPage& page, u32 changedWord, u32 sourcePc) {
+void CPU::recompileNativeSource(DecodedInstructionPage& page, u32 changedWord, u32 sourcePc) {
 	retireNativeInstructionUsers(page, changedWord);
-	prepareNativeBlock(frame, *instructionImageForFrame(frame, sourcePc), page, sourcePc, m_executionBusSignals);
+	prepareNativeBlock(*instructionImage(sourcePc), page, sourcePc, m_executionBusSignals);
 }
 
 } // namespace bmsx

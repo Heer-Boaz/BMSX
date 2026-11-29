@@ -18,11 +18,6 @@ struct NativeExitPlan {
 struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
-	NativeExitPlan operator()(const NativeWindowMove& move) const {
-		return move.kind == ValueMoveKind::ReadBase
-			? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::ReservedInstruction};
-	}
-
 	NativeExitPlan operator()(const NativeArithmetic& op) const {
 		switch (std::get<NativeNumericPlan>(op.strategy).action) {
 		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
@@ -168,6 +163,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
 		if (memory && memory->format == MemoryAccessKind::F64LE)
 			state.cycles += F64_ACCESS_EXTRA_CYCLES;
+		if (const auto* move = std::get_if<NativeWindowMove>(&instruction.operation); move && move->kind != ValueMoveKind::ReadBase)
+			appendExit(scalarReplay(before), instruction.slow);
 		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
 		if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);

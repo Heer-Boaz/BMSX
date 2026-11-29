@@ -94,8 +94,10 @@ struct CpuRuntimeState {
 	ExecutionDomainId executionCartridgeSlot = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainMask executionResidencyMask = 0;
 	bool hardHalted = false;
-	u32 rootThreadAddress = 0;
-	u32 activeThreadAddress = 0;
+	u32 registerBacking = 0;
+	u32 registerCapacity = 0;
+	u32 registerBase = 0;
+	bool nmiActive = false;
 	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 pc = 0;
 	u32 lastPc = 0;
@@ -152,7 +154,6 @@ public:
 	void prepareSystemNativeCode();
 #endif
 	void invalidateMappedWords(u64 key, u32 firstWord, u32 endWord) override;
-	void bindPhysicalFrames(Thread& thread);
 	void invalidateMappedRange(u64 firstKey, u64 endKey) override;
 
 	void reset();
@@ -174,8 +175,7 @@ public:
 
 
 	// The issuer is a settled, non-reset activation outside exception execution.
-	void requestRegisterWindow(u32 valueEnd, u32 frameEnd);
-	bool fixedInterruptActive() const { return m_activeThread == &m_irqView; }
+	bool fixedInterruptActive() const { return m_exceptionActive; }
 	bool fixedInterruptDefersReset() const { return fixedInterruptActive() && (m_runSignals & RunHardHalted) == 0u; }
 	bool systemResetInput() const { return m_systemResetInput; }
 	void setSystemResetInput(bool requested) { m_systemResetInput = requested; }
@@ -204,26 +204,12 @@ public:
 	void setInstructionObserver(InstructionObserverBinding binding);
 
 	void setExecutionHook(ExecutionHookBinding binding);
-	RunResult runUntilDepth(int targetDepth, int instructionBudget, u32 target = 0u,
+	RunResult run(int instructionBudget,
 		CpuRunKind kind = CpuRunKind::Direct, const DeviceScheduler* deviceClock = nullptr);
 
-	Thread* activeThread() const { return m_activeThread; }
-	Thread* rootThread() { return &m_rootView; }
-	const Thread* rootThread() const { return &m_rootView; }
-	int getFrameDepth() const { return static_cast<int>(m_activeThread->frameDepth()); }
-	bool hasFramesAbove(u32 context, int depth) const;
-	ExecutionDomainId readFrameExecutionDomain(int frameIndex) const;
 	ExecutionDomainId readLastExecutionDomain() const;
 	// Instruction start (including WIDE), inspected only during CPU execution.
 	u32 readCurrentInstructionPc() const;
-	u32 readFrameFunctionAddress(int frameIndex) const;
-	u32 readFramePc(int frameIndex) const;
-	u32 readFrameCallSitePc(int childFrameIndex) const;
-	bool isExceptionFrame(int frameIndex) const;
-	int readExceptionReturnFrameDepth() const;
-	bool isNonMaskableExceptionFrame(int frameIndex) const;
-	int getFrameRegisterCount(int frameIndex) const;
-	Value readFrameRegister(int frameIndex, int registerIndex) const;
 	u32 readEpcWord() const;
 	u32 readCauseWord() const;
 	u32 readBadAddressWord() const;
@@ -231,7 +217,6 @@ public:
 	void writeEpcWord(u32 value);
 	u32 readNmiReturnEpcWord() const;
 	void writeNmiReturnEpcWord(u32 value);
-	void writeFrameCallSitePc(int childFrameIndex, u32 pc);
 
 	// Current runUntilDepth grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
@@ -240,15 +225,14 @@ public:
 
 private:
 	friend class test::GcHeap;
-	using RunUntilDepthEntry = RunResult (*)(CPU&, int, int);
+	using RunEntry = RunResult (*)(CPU&, int);
 	enum class GrantAdmission : u8 { Admitted, Halted, RequestedYield, OutOfCycles };
 
-	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles) const;
-	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
-	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
-	template <bool RootBoundary, bool Instrumented>
+	GrantAdmission admitGrant(int remainingCycles) const;
+	static RunResult runNormal(CPU& cpu, int instructionBudget);
+	static RunResult runInstrumented(CPU& cpu, int instructionBudget);
+	template <bool Instrumented>
 	RunResult runLoop(
-		int targetDepth,
 		int instructionBudget
 	);
 	void decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records);
@@ -257,13 +241,13 @@ private:
 	std::unique_ptr<Blua32ExecutionImage> activateExecutionImage(Blua32ExecutionBoot boot,
 		ExecutionImageUpdate update);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
-	Blua32ExecutionImage* instructionImageForFrame(const CallFrame& frame, u32 pc) const;
+	Blua32ExecutionImage* instructionImage(u32 pc) const;
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord);
-	DecodedInstructionPage& decodedPageForFrame(CallFrame& frame, Blua32ExecutionImage& image, u32 pc);
-	void refreshDecodedFusion(CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc);
-	bool decodeInstruction(CallFrame& frame, Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion);
+	DecodedInstructionPage& pageForPc(Blua32ExecutionImage& image, u32 pc);
+	void refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc);
+	bool decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion);
 	void decodeInstructionWords(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset,
 		u32 pc, u32 sourceWord, u32 bodyWord, bool instructionCacheable, DecodedInstructionPage* bodyPage);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -280,15 +264,13 @@ private:
 		u32 address,
 		MappedBusSignals busSignals
 	);
-	void executeFunctionAddress(u32 functionAddress);
-	void executeControlWrite(CallFrame& frame, int source, int field);
-	void enterResidentFrame(CallFrame&);
-	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
-	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);
+	void executeControlWrite(int source, int field);
+	bool executeWordStores(u32 address, int source, int count);
+	bool continueWordStores(u32 address, int source, int count);
 	RamAperture dataAperture(u32 address, u32 bytes) const;
-	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);
-	bool executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
-	bool continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
+	void executeMemoryLoad(int destination, MemoryAccessKind kind, u32 address);
+	bool executeMemoryStore(int source, MemoryAccessKind kind, u32 address);
+	bool continueMemoryStore(int source, MemoryAccessKind kind, u32 address);
 	static u32 readRKPayload(const Blua32ExecutionImage& image, const ValueSpan& registers, int rk) {
 		return rk < 0 ? image.constPool.payload(-1 - rk) : registers.payload(rk);
 	}
@@ -299,7 +281,7 @@ private:
 		return registers.get(static_cast<size_t>(rk));
 	}
 
-	void skipNextInstruction(CallFrame& frame);
+	void skipNextInstruction();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	friend class NativeBlockGate;
 	friend struct NativeCpuRunState;
@@ -307,12 +289,12 @@ private:
 	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;
 	static void retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 target) noexcept;
 	void compileNativeRoot(Blua32ExecutionImage&, u32 functionAddress, DecodedInstructionPage&, u32 pc, MappedBusSignals);
-	void prepareNativeBlock(CallFrame&, Blua32ExecutionImage&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
+	void prepareNativeBlock(Blua32ExecutionImage&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
 	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
 		MappedBusSignals, NativeWarmupAdmission* = nullptr);
 	void observeNativeArithmeticReplay(DecodedInstructionPage&, u32 word, NativeArithmeticFeedback assumption, Value left, Value right);
 	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
-	void recompileNativeSource(CallFrame&, DecodedInstructionPage&, u32 changedWord, u32 sourcePc);
+	void recompileNativeSource(DecodedInstructionPage&, u32 changedWord, u32 sourcePc);
 	void prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32> entryPc);
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
@@ -344,31 +326,22 @@ private:
 	bool m_nativeCompilationProfiling = false;
 	NativeCompilationProfile m_nativeCompilationProfile;
 #endif
-	void executeSupervisorCall(CallFrame& frame, int source, int width);
-	CallFrame* enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord);
-	void returnFromException(CallFrame& frame);
-	void enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address);
-	void enterInstructionFetchException(CallFrame& interruptedFrame, u32 causeWord, u32 pc);
-	CallFrame* enterException(Blua32ExecutionImage& vectorImage, u32 functionAddress, u32 causeWord, u32 epcWord);
-	void latchExceptionEntry(u32 causeWord, u32 epcWord);
-	bool resetBankSelected() const { return m_activeThread->address == CPU_RESET_BANK_ADDRESS; }
+	void executeSupervisorCall(int source, int width);
+	void enterSynchronousException(u32 causeWord);
+	void returnFromException();
+	void enterSynchronousAddressException(u32 causeWord, u32 address);
+	void enterInstructionFetchException(u32 causeWord, u32 pc);
+	void enterException(Blua32ExecutionImage& vectorImage, u32 functionAddress, u32 causeWord, u32 epcWord);
 	bool supervisorSystemInstruction() const {
 		return !isUserMode() && m_activeExecutionDomainId == SYSTEM_EXECUTION_DOMAIN_ID
 			&& m_currentInstructionPc - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE;
 	}
-	void selectRamEnd(CallFrame& frame, u32 address);
-	void activateRootContext(u32 address);
-	void installSystemVector(CallFrame& frame, u32 address, int field);
-	void transferExceptionVector(CallFrame& frame, u32 target);
-	void resumeInterruptedContext();
-	void detachExceptionContext(u32 state);
-	void initializeResetBank();
-	void bindFixedIrqBank();
-	CallFrame* enterDirectFrame(u32 flags, std::optional<u32> epcWord = {});
-	CallFrame* placeExceptionVector(Blua32ExecutionImage& vectorImage, u32 functionAddress, bool nmi, u32 epcWord);
-	void faultRegisterExtent(CallFrame& frame, u32 count);
+	void selectRamEnd(u32 address);
+	void installSystemVector(u32 address, int field);
+	bool selectBacking(u32 address, u32 capacity, u32 basis);
+	void faultRegisterExtent(u32 count);
 	void hardHalt();
-	void blockMappedWrite(CallFrame& frame, uint32_t address);
+	void blockMappedWrite(uint32_t address);
 	void resumePendingMemoryOperation();
 
 	std::array<
@@ -395,6 +368,11 @@ private:
 	int remainingDeviceCycles() const;
 	CpuRunKind m_runKind = CpuRunKind::Idle;
 	const DeviceScheduler* m_deviceClock = nullptr;
+	DecodedInstructionPage* m_decodedPage = nullptr;
+	bool m_compilationEntry = true;
+	ValueSpan m_registers, m_backingSlots;
+	u32 m_registerBase = 0;
+	bool m_nmiActive = false;
 	u32 m_pc = 0;
 	u32 m_currentInstructionPc = 0;
 	ExecutionDomainId m_lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
@@ -403,25 +381,15 @@ private:
 	u32 m_nmiReturnEpcWord = 0;
 	u32 m_nmiReturnBadAddressWord = 0;
 	u32 m_nmiReturnExceptionDomainWord = 0;
-	Thread* m_activeThread = nullptr;
-	Thread& bindThread(u32 address, bool authored = false);
-	template<class Visitor> void visitThreadViews(Visitor&& visitor) {
-		if (m_rootView.address != 0u) visitor(m_rootView);
-		for (auto& view : m_transferViews) if (view.address != 0u) visitor(view);
-	}
-
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;
-	RunUntilDepthEntry m_runUntilDepthEntry = &CPU::runUntilDepthNormal;
+	RunEntry m_runEntry = &CPU::runNormal;
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;
 	Span<const u8> m_executionReadView;
 	Blua32FunctionRecordLatch m_functionRecordLatch;
 	StringPool m_stringPool;
-	Thread m_rootView;
-	Thread m_irqView;
-	std::array<Thread, 2> m_transferViews;
 
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

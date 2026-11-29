@@ -308,7 +308,7 @@ export class CPU implements MappedPageInvalidator {
 	private nmiActive = false;
 
 	private selectBacking(address: number, capacity: number, basis: number): boolean {
-		if ((address & 3) !== 0 || (address < this.memory.ramBusEnd() && (address < CPU_EXCEPTION_VALUE_ADDRESS || address + capacity * THREAD_STACK_SLOT_BYTES > CPU_FIXED_VALUE_END))
+		if ((address & 3) !== 0 || address < this.memory.ramBusEnd()
 			|| address + capacity * THREAD_STACK_SLOT_BYTES > RAM_BASE + this.memory.ramByteCount() || basis > capacity) {
 			this.hardHalt();
 			return false;
@@ -1049,7 +1049,6 @@ export class CPU implements MappedPageInvalidator {
 	private faultRegisterExtent(count: number): void {
 		this.pc = this.currentInstructionPc;
 		this.cop0Words[COP0_BAD_ADDRESS] = this.registerBase + count;
-		this.cop0Words[COP0_WINDOW_REQUEST] = 0x80000000;
 		this.enterException(this.systemImage, this.cop0Words[COP0_SYSTEM_VECTOR], CPU_CAUSE_CODE_REGISTER_WINDOW, this.currentInstructionPc);
 	}
 
