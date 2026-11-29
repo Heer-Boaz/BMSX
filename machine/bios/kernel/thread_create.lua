@@ -28,23 +28,16 @@ local values_count<const> = 8 -- T:171 I:31 C:183 H:16
 local value_bytes<const> = values_count * 5 -- T:171 I:29,31 C:183 H:14,16
 
 struct new_thread_record
-	header: u32 -- I:21-22,104 J:77 H:20-21
-	gray: u32 -- I:22,103 J:76 H:21
-	status: u32 -- I:22,27,103 J:76 H:12,21
-	resumer: addr -- I:22,103 J:76 H:21
-	entry: addr -- I:22,105 J:78 H:21
-	stack_top: u32 -- I:22,103 J:76 H:21
-	stack_block: addr -- I:22,106 J:79 H:21
-	stack_capacity: u32 -- I:22,108 J:81 H:21
-	frame_capacity: u32 -- I:23,109 J:82 H:22
-	_before_error: u32 -- I:23,103 J:76 H:22
-	error_word: u32 -- I:23,103 J:76 H:22
-	error_kind: u32 -- I:23,103 J:76 H:22
-	protected_scope: u32 -- I:23,103 J:76 H:22
-	return_count: u32 -- I:23,103 J:76 H:22
-	frame_depth: u32 -- I:24,103 J:76 H:23
-	_before_frames: u32 -- I:24,103 J:76 H:23
-	frame_block: addr -- I:24,107 J:80 H:23
+	header: u32
+	gray: u32
+	status: u32
+	resumer: addr
+	entry: addr
+	stack_block: addr
+	stack_capacity: u32
+	protected_scope: addr
+	error_word: u32
+	error_kind: u32
 	self_word: addr
 	self_tag: u32
 	saved_basis: u32

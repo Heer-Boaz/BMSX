@@ -12,13 +12,13 @@ export const enum StockThreadField {
 	Status = 8,
 	Resumer = 12,
 	Entry = 16,
-	Backing = 24,
-	Capacity = 28,
-	ErrorWord = 40,
-	ErrorKind = 44,
-	Basis = 76,
-	Domain = 84,
-	Pc = 88,
+	Backing = 20,
+	Capacity = 24,
+	ErrorWord = 32,
+	ErrorKind = 36,
+	Basis = 48,
+	Domain = 56,
+	Pc = 60,
 }
 
 export function readStockThreadError(memory: Memory, thread: number): Value {
