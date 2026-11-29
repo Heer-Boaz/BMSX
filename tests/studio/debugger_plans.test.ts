@@ -6,7 +6,6 @@ import {
 	RuntimeDebuggerPlanManager,
 	type RuntimeDebuggerControlPlan,
 } from '../../ide/runtime/debugger_plans';
-import { createFrameRuntime } from '../helpers/frame_runtime';
 
 function controlPlan(
 	events: string[],
@@ -33,7 +32,7 @@ function controlPlan(
 
 test('workbench evaluation suspension retains its plan and mutation ownership', () => {
 	const events: string[] = [];
-	const plans = new RuntimeDebuggerPlanManager(createFrameRuntime().machine.cpu);
+	const plans = new RuntimeDebuggerPlanManager();
 	plans.pushControlPlan(controlPlan(events, 'call', RuntimeDebuggerPlanResult.Active), 'workbench');
 	assert.equal(plans.workbenchControlActive, true);
 	assert.equal(plans.workbenchExecutionRequested, true);
@@ -61,7 +60,7 @@ test('workbench evaluation suspension retains its plan and mutation ownership', 
 });
 
 test('a faulted retained evaluation requires explicit recovery rather than running behind the editor', () => {
-	const plans = new RuntimeDebuggerPlanManager(createFrameRuntime().machine.cpu);
+	const plans = new RuntimeDebuggerPlanManager();
 	const plan = controlPlan([], 'call', RuntimeDebuggerPlanResult.Active);
 	plan.didFault = () => RuntimeDebuggerPlanResult.Active;
 	plans.pushControlPlan(plan, 'workbench');
@@ -76,7 +75,7 @@ test('a faulted retained evaluation requires explicit recovery rather than runni
 
 test('runtime debugger control plans own replacement, execution, and fault lifecycles', () => {
 	const events: string[] = [];
-	const plans = new RuntimeDebuggerPlanManager(createFrameRuntime().machine.cpu);
+	const plans = new RuntimeDebuggerPlanManager();
 	plans.pushControlPlan(controlPlan(events, 'first', RuntimeDebuggerPlanResult.Active));
 	assert.equal(plans.willExecute(), false);
 	assert.equal(plans.didExecute(), false);
@@ -129,7 +128,7 @@ test('completed control plan publishes a binding change after its hook drops the
 		didFault: () => RuntimeDebuggerPlanResult.Complete,
 		discard: () => {},
 	};
-	const plans = new RuntimeDebuggerPlanManager(createFrameRuntime().machine.cpu);
+	const plans = new RuntimeDebuggerPlanManager();
 	plans.pushControlPlan(plan);
 
 	assert.equal(plans.shouldStop(0, 12), true);

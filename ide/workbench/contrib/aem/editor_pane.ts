@@ -38,7 +38,7 @@ import { projectAemSource } from './source';
 import { AemNavigationSelection } from './navigation_selection';
 import * as colors from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
-import { findEditorGroup, type EditorGroupView } from '../../services/editor/editor_group';
+import { type EditorGroupView } from '../../services/editor/editor_group';
 
 
 export class AemEditorPane extends WorkbenchViewEditorPane<AemEditorInput> {
@@ -90,11 +90,6 @@ export class AemEditorPane extends WorkbenchViewEditorPane<AemEditorInput> {
 			},
 			run: () => inputFocus.executeCommand('aem.apply', this.focusTarget),
 		});
-		this.focusTarget.registerCommand('aem.testEvent', {
-			contextual: true, isEnabled: () => this.hasInput && this.controller.canTestEvent(this.input),
-			capture: () => this.captureEventCommand(),
-			run: () => inputFocus.executeCommand('aem.testEvent', this.focusTarget),
-		});
 		this.focusTarget.registerCommand('contextMenu', { isEnabled: () => true, run: () => {
 			const tree = this.input.tree;
 			this.openContextMenu(tree.layout.contentLeft + 8, tree.layout.contentTop + (tree.selectionIndex - (tree.scroll | 0)) * tree.layout.rowHeight, true);
@@ -139,22 +134,6 @@ export class AemEditorPane extends WorkbenchViewEditorPane<AemEditorInput> {
 				if (command === 'aem.edit') this.editProperty(subject.property!);
 				else if (command === 'aem.add') this.controller.add(input, subject, readCurrent, this.quickInput);
 				else this.controller.remove(input, subject.property!);
-			},
-		};
-	}
-	private captureEventCommand(): FocusCommandInvocation | undefined {
-		if (!this.hasInput) return;
-		const input = this.input, selection = input.sourceSelection, event = selection.event, revision = selection.eventRevision;
-		const generation = this.inputScope.contextGeneration;
-		if (event === undefined) return;
-		const current = () => this.hasInput && this.input === input && this.inputScope.contextGeneration === generation
-			&& selection.available && selection.eventRevision === revision && selection.event === event;
-		const readCurrent = () => { if (!current()) return false; projectAemSource(input); return current(); };
-		return { isEnabled: () => readCurrent() && this.controller.canTestEvent(input) && current(),
-			run: receiver => {
-				if (!readCurrent()) return;
-				const destination = receiver === undefined ? this.group : findEditorGroup(receiver);
-				if (destination !== undefined && destination !== null) this.controller.testEvent(input, event, readCurrent, destination, this.quickInput);
 			},
 		};
 	}

@@ -106,61 +106,6 @@ for (const optLevel of [3] as const) test(`O${optLevel}: Play inspection uses ad
 	assert.deepEqual(captureRuntimeMachineState(f.target.runtime), before, 'inspection grants no guest work or mutation');
 });
 
-const ACTOR_WORLD = `local game<const> = require('game')
-local actor<const> = {id='probe',active=true,_components={},_components_by_class={}}
-function actor:change()
- game.marker=33
- return game.marker
-end
-local world<const> = {_objects={actor}}
-function world:request_mutation_boundary()
- self.receipt={reached=false}
- return self.receipt
-end
-return world`;
-
-for (const optLevel of [3] as const) for (const closeAtStop of [false, true]) test(`O${optLevel}: Play actor calls ${closeAtStop ? 'retire at close' : 'resume and settle'} on their own CPU plan`, async t => {
-	const gameSource = GAME.replace('local game<const>', "local world<const> = require('cartlib/world/world')\nlocal game<const>")
-		.replace('game.updates=game.updates+1', 'game.updates=game.updates+1\n if world.receipt ~= nil then world.receipt.reached=true end');
-	const f = await fixture(t, optLevel, SCENE, gameSource, 0, [{ path: 'cartlib/world/world', source: ACTOR_WORLD }]);
-	const session = f.session, guest = session.guest, world = runtimeWorld(session, guest, 0)!;
-	const actor = nativeHeapReference(f.target.runtime.machine.cpu).gc.tables.getInteger(valuePayload(guest.readStringMember(world, '_objects')), 1);
-	assert.equal(readActorChoices(session, guest, 0)[0].hashId, guest.identityScalar(actor, ValueTag.Table));
-	const tree = new ActorRuntimeTree(); tree.update(session, guest, 0, actor);
-	const target = captureActorTarget(0, guest.identityScalar(world, ValueTag.Table), tree.roots, tree.roots[0]);
-	const identity = guest.identity(guest.readStringMember(actor, 'change')); tree.dispose();
-	const source = session.debugSources.catalog.find(entry => entry.path.endsWith('cartlib/world/world.lua'))!;
-	assert.equal(session.debugSources.setBreakpoints(source.source, [4])[0].status, 'bound');
-	const primary = captureRuntimeMachineState(f.authoring.runtime);
-	session.execution.setPauseReason(HostPauseReason.Workbench, true);
-	session.execution.setPauseReason(HostPauseReason.Requested, true);
-	const operation = session.actorExecution.start({ kind: 'method', target, identity, method: 'change', args: [] });
-	await f.settle(() => operation.status === 'paused');
-	assert.equal(operation.invoked, true); assert.equal(f.field('marker'), valueInteger(12), 'the breakpoint precedes the requested mutation');
-	assert.equal(session.transport.playbackEnabled, false); assert.equal(session.navigation.canStep(-1), false);
-	const held = captureRuntimeMachineState(f.target.runtime);
-	for (let index = 0; index < 5; index++) await f.frame();
-	const paused = captureRuntimeMachineState(f.target.runtime);
-	assert.deepEqual(paused.machine, held.machine);
-	assert.deepEqual(paused.frameLoop, held.frameLoop);
-	assert.equal(paused.schedulerNowCycles, held.schedulerNowCycles, 'a control stop discards queued host time, not guest work');
-	if (closeAtStop) {
-		await session.dispose();
-		assert.equal(operation.result!.status, 'interrupted');
-		assert.equal(session.debugger.plans.controlActive, false);
-	} else {
-		session.debugSources.setBreakpoints(source.source, []);
-		session.debuggerExecution.resume('continue', 'workbench');
-		await f.settle(() => operation.result !== undefined);
-		assert.equal(operation.result!.status, 'completed'); assert.deepEqual(operation.result!.values, ['33']);
-		assert.equal(f.field('marker'), valueInteger(33)); assert.equal(session.debugger.plans.mutationActive, false);
-		assert.equal(f.target.runtime.history.mode, HistoryMode.Recording, 'recording restarts only after the admitted call settles');
-		assert.equal(session.execution.userPaused, true);
-		assert.equal(session.execution.executionBlocked(), true);
-	}
-	assert.deepEqual(captureRuntimeMachineState(f.authoring.runtime), primary);
-});
-
 for (const optLevel of [3] as const) test(`O${optLevel}: Play observations rebind compiled context roots after rewind without fake case results`, async t => {
 	const scene = `local game<const> = require('game')
 return {kind='integration', setup=function(t)

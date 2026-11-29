@@ -71,7 +71,7 @@ for (const mode of ['game', '2d', '3d'] as const) test(`live ${mode} viewport ri
 	assert.equal(input.actorHashId, f.second.hashId); assert.equal(editor.contextMenu.visible, true);
 	assert.equal(editor.actorLab.selected(input)?.kind, 'actor');
 	assert.deepEqual(editor.contextMenu.model.rows.filter(row => row.command !== undefined).map(row => row.command), [
-		'sceneViewport.frameSelection', 'actorLab.details', 'actorLab.outline', 'actorLab.find', 'actorLab.editScene', 'actorLab.actions', 'actorLab.call', 'actorLab.emit',
+		'sceneViewport.frameSelection', 'actorLab.details', 'actorLab.outline', 'actorLab.find', 'actorLab.editScene',
 	], 'a rendered actor owns the same operations as its World row, not camera navigation or component actions');
 	assert.deepEqual(input.worldView.camera.capture(), camera);
 	assert.equal(f.execution.paused, true, 'inspection does not alter transport intent');
@@ -123,7 +123,7 @@ test('viewport keyboard context addresses the selected actor rather than its ins
 		f.key(code, modifiers);
 		assert.equal(editor.contextMenu.visible, true); assert.equal(input.actorHashId, f.first.hashId);
 		assert.equal(editor.actorLab.inspected(input)?.kind, 'component', 'opening the actor menu preserves inspected membership');
-		assert.ok(editor.contextMenu.model.rows.some(row => row.command === 'actorLab.call' && row.enabled));
+		assert.ok(editor.contextMenu.model.rows.some(row => row.command === 'actorLab.details' && row.enabled));
 		assert.equal(editor.contextMenu.model.rows.some(row => row.command === 'actorLab.stateGraph' || row.command === 'actorLab.follow'), false);
 		f.key('Escape');
 	}
@@ -210,7 +210,7 @@ for (const mode of ['2d', '3d'] as const) test(`live ${mode} viewport drag and e
 	f.native.apply([{ type: 'pointer', ...empty }, { type: 'button', button: 'secondary', down: true }, { type: 'button', button: 'secondary', down: false }]);
 	assert.equal(editor.contextMenu.visible, true); assert.equal(inspection.mock.callCount(), 0);
 	assert.ok(editor.contextMenu.model.rows.some(row => row.command === 'sceneViewport.pan' && row.enabled));
-	assert.equal(editor.contextMenu.model.rows.some(row => row.command === 'actorLab.call' || row.command === 'actorLab.editScene'), false);
+	assert.equal(editor.contextMenu.model.rows.some(row => row.command === 'actorLab.editScene'), false);
 });
 
 test('live viewport actor menu survives ordinary frame progress but retires on selection and history changes', async t => {

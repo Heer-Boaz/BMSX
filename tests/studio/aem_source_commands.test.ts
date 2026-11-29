@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test, { afterEach, type TestContext } from 'node:test';
-import { resourceIdentityKey } from '../../ide/common/resource';
 import type { EditorCommandId } from '../../ide/common/commands';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { resetSemanticProjects } from '../../ide/editor/contrib/intellisense/semantic/workspace/state';
@@ -9,7 +8,6 @@ import { AemEditorInput } from '../../ide/workbench/contrib/aem/editor_input';
 import { AemEditorPane } from '../../ide/workbench/contrib/aem/editor_pane';
 import { projectAemSource } from '../../ide/workbench/contrib/aem/source';
 import { createStructuredValueEdit } from '../../ide/language/yaml/structured_edits';
-import { getTextFileRuntimeSourceStatus } from '../../ide/workbench/services/working_copy/runtime_source_status';
 import { createActualSourcePanes } from '../helpers/source_panes';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -43,16 +41,7 @@ test.describe('AEM source commands', () => {
 			assert.equal(field.replaceText(0, field.readText().text.length, text), true);
 			return focused;
 		};
-		const installed = () => {
-			f.sources.aemSourceApplications.set(`-1\0${resourceIdentityKey(resource)}`, {
-				image: f.sources.currentBlua32Media.system!, rom: f.sources.systemRom.bytes, installedSource: source, failed: false,
-			});
-			t.mock.method(f.editor.actorLab, 'canInteract', () => true);
-			const audition = t.mock.method(f.editor.actorLab, 'auditionEvent', () => undefined);
-			assert.equal(getTextFileRuntimeSourceStatus(f.sources, model), 'applied');
-			return audition;
-		};
-		return { ...f, input, model, pane, target, select, execute, draft, installed };
+		return { ...f, input, model, pane, target, select, execute, draft };
 	}
 
 	for (const application of [false, true]) for (const valid of [false, true])
@@ -139,30 +128,6 @@ test.describe('AEM source commands', () => {
 			assert.equal(f.firstPart.quickInput.visible, true); assert.equal(f.input.applying, false);
 		});
 
-	for (const application of [false, true]) for (const valid of [false, true])
-		test(`AEM ${application ? 'application' : 'native'} auditions the captured installed event after ordinary ${valid ? 'valid' : 'invalid'} blur`, async t => {
-			const f = fixture(t), audition = f.installed(), draft = f.draft(valid ? 'music' : '[');
-			f.execute('aem.testEvent', application);
-			assert.equal(draft.edit!.pending, false); assert.equal(f.firstPart.quickInput.visible, true);
-			assert.equal(getTextFileRuntimeSourceStatus(f.sources, f.model), valid ? 'pending' : 'applied');
-			await f.firstPart.quickInput.accept();
-			assert.equal(audition.mock.callCount(), 1);
-			assert.deepEqual(audition.mock.calls[0].arguments, [f.firstGroup, -1, 'first']);
-		});
-
-	for (const change of ['select', 'rename', 'delete', 'image', 'rom'] as const)
-		test(`AEM installed audition is revoked by ${change}, not retargeted after the chooser`, async t => {
-			const f = fixture(t), audition = f.installed();
-			inputFocus.executeCommand('aem.testEvent', f.target); assert.equal(f.firstPart.quickInput.visible, true);
-			if (change === 'select') { f.select(['events', 'second']); f.select(['events', 'first']); }
-			else if (change === 'rename') f.model.pushEditOperations([{ offset: SOURCE.indexOf('first:'), deleteLength: 5, text: 'renamed' }]);
-			else if (change === 'delete') f.model.pushEditOperations([{ offset: SOURCE.indexOf('  first:'), deleteLength: '  first: { channel: sfx, rules: [] }\n'.length, text: '' }]);
-			else if (change === 'image') f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, system: { ...f.sources.currentBlua32Media.system! } };
-			else f.sources.systemRom = { ...f.sources.systemRom, bytes: f.sources.systemRom.bytes.slice() };
-			await f.firstPart.quickInput.accept();
-			assert.equal(audition.mock.callCount(), 0);
-		});
-
 	for (const application of [false, true])
 		test(`AEM ${application ? 'application' : 'native'} Add writes in submit before focus-return source callbacks`, async t => {
 			const f = fixture(t, SOURCE, ['values']);
@@ -232,50 +197,4 @@ test.describe('AEM source commands', () => {
 		assert.notEqual(f.input.sourceSelection.selected, selected);
 	});
 
-	test('AEM installed audition cannot revive a key renamed and restored without an intervening projection', async t => {
-		const f = fixture(t), audition = f.installed();
-		inputFocus.executeCommand('aem.testEvent', f.target); assert.equal(f.firstPart.quickInput.visible, true);
-		const revision = f.input.sourceSelection.eventRevision, offset = SOURCE.indexOf('first:') + 1;
-		f.model.pushEditOperations([{ offset, deleteLength: 2, text: 'ro' }]);
-		f.model.pushEditOperations([{ offset, deleteLength: 2, text: 'ir' }]);
-		assert.equal(f.model.buffer.getText(), SOURCE);
-		assert.ok(f.input.sourceSelection.eventRevision > revision, 'event-key mutations retire installed audition authority at the source apply boundary');
-		await f.firstPart.quickInput.accept();
-		assert.equal(audition.mock.callCount(), 0);
-	});
-
-	for (const text of ['x', ' '] as const)
-		test(`AEM installed audition distinguishes key suffix ${text === 'x' ? 'name' : 'trivia'} edits without projection`, async t => {
-			const f = fixture(t), audition = f.installed();
-			inputFocus.executeCommand('aem.testEvent', f.target); assert.equal(f.firstPart.quickInput.visible, true);
-			const revision = f.input.sourceSelection.eventRevision, offset = SOURCE.indexOf('first:') + 'first'.length;
-			f.model.pushEditOperations([{ offset, deleteLength: 0, text }]);
-			f.model.pushEditOperations([{ offset, deleteLength: text.length, text: '' }]);
-			assert.equal(f.model.buffer.getText(), SOURCE);
-			if (text === 'x') assert.ok(f.input.sourceSelection.eventRevision > revision);
-			else assert.equal(f.input.sourceSelection.eventRevision, revision, 'key-adjacent YAML trivia does not change the native event token');
-			await f.firstPart.quickInput.accept();
-			assert.equal(audition.mock.callCount(), text === 'x' ? 0 : 1);
-		});
-
-	test('AEM installed audition belongs to its written events section even without an intervening projection', async t => {
-		const f = fixture(t), audition = f.installed();
-		inputFocus.executeCommand('aem.testEvent', f.target); assert.equal(f.firstPart.quickInput.visible, true);
-		const revision = f.input.sourceSelection.eventRevision, offset = SOURCE.indexOf('events:');
-		f.model.pushEditOperations([{ offset, deleteLength: 'events'.length, text: 'other' }]);
-		f.model.pushEditOperations([{ offset, deleteLength: 'other'.length, text: 'events' }]);
-		assert.equal(f.model.buffer.getText(), SOURCE); assert.ok(f.input.sourceSelection.eventRevision > revision);
-		await f.firstPart.quickInput.accept(); assert.equal(audition.mock.callCount(), 0);
-	});
-
-	test('AEM installed audition survives unrelated authored keys and value-only source changes', async t => {
-		const f = fixture(t), audition = f.installed();
-		inputFocus.executeCommand('aem.testEvent', f.target); assert.equal(f.firstPart.quickInput.visible, true);
-		const revision = f.input.sourceSelection.eventRevision;
-		f.model.pushEditOperations([{ offset: SOURCE.indexOf('values:'), deleteLength: 'values'.length, text: 'unrelated' }]);
-		const source = f.model.buffer.getText();
-		f.model.pushEditOperations([{ offset: source.indexOf('sfx'), deleteLength: 'sfx'.length, text: 'music' }]);
-		assert.equal(f.input.sourceSelection.eventRevision, revision);
-		await f.firstPart.quickInput.accept(); assert.equal(audition.mock.callCount(), 1);
-	});
 });

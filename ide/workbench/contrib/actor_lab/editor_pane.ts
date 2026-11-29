@@ -42,7 +42,6 @@ import type { ActorStateGraph } from './state_graph';
 import type { EditorTextSelection } from '../../../editor/navigation/text_selection';
 import type { ActorLabNavigationSelection } from './navigation_selection';
 import type { ResourceDomain } from '../../../common/resource';
-import { actorActions } from './operations';
 import type { WorkbenchSurface } from '../../services/windows/model';
 import type { WorkbenchSurfaceService } from '../../services/windows/service';
 import { WorkbenchFloatingWindow } from '../../ui/window/control';
@@ -165,15 +164,6 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 				isEnabled: () => this.hasInput && this.input.actorPresent && !this.input.dirty,
 				run: () => this.actorActions.findMember(this.input, () => { this.update(); this.focus(); }),
 			});
-			target.registerCommand('actorLab.emit', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.input.actorPresent && !this.input.dirty, run: () => this.actorActions.emitEvent(this.input) });
-			target.registerCommand('actorLab.actions', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.controller.hasActions(this.input), run: () => this.actorActions.actions(this.input, this.controller.selected(this.input)!) });
-			target.registerCommand('actorLab.run', { isEnabled: () => {
-				if (!this.hasInput || !this.controller.canInteract(this.input.domain)) return false;
-				const node = this.controller.selected(this.input);
-				if (node !== undefined) for (const action of actorActions(node)) if (action.playback) return true;
-				return false;
-			}, run: () => this.actorActions.play(this.input) });
-			target.registerCommand('actorLab.call', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.controller.selected(this.input) !== undefined, run: () => this.actorActions.callMethod(this.input, this.controller.selected(this.input)!) });
 			target.registerCommand('actorLab.details', { isEnabled: () => this.hasInput && (this.input.detailsWindow.open || this.input.details!.subject !== undefined
 				|| this.controller.selected(this.input) !== undefined), isChecked: () => this.hasInput && this.input.detailsWindow.open, run: () => {
 				this.showDetails(true);
@@ -200,13 +190,8 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		// a request to erase that member selection.
 		for (const target of [this.worldControl.focusTarget, this.outlinerControl.focusTarget]) {
 			const available = () => this.hasInput && !this.input.dirty && this.input.actorPresent;
-			for (const command of ['sceneViewport.frameSelection', 'actorLab.emit', 'actorLab.find'] as const)
+			for (const command of ['sceneViewport.frameSelection', 'actorLab.find'] as const)
 				target.registerCommand(command, this.focusTarget.getCommand(command)!);
-			target.registerCommand('actorLab.actions', { isEnabled: () => available() && this.controller.canInteract()
-				&& actorActions(this.input.runtime.roots[0]).length > 0,
-				run: () => this.actorActions.actions(this.input, this.input.runtime.roots[0]) });
-			target.registerCommand('actorLab.call', { isEnabled: () => available() && this.controller.canInteract(),
-				run: () => this.actorActions.callMethod(this.input, this.input.runtime.roots[0]) });
 			target.registerCommand('actorLab.details', { isEnabled: available, isChecked: () => this.hasInput && this.input.detailsWindow.open, run: () => {
 				this.controller.projection.reveal(this.input.runtime.roots[0]); this.update(); this.showDetails(true);
 			} });
@@ -256,16 +241,9 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 	private bindTransportCommands(target: InputFocusTarget): void {
 		for (const command of ['actorLab.playback', 'pause'] as const) target.registerCommand(command, {
 			contextual: true,
-			isEnabled: () => this.hasInput && (this.controller.execution.canControl || this.controller.viewport.transport.playbackEnabled),
-			isChecked: () => this.hasInput && (this.controller.execution.active === undefined
-				? this.controller.viewport.transport.state === 'PAUSED' : this.controller.execution.paused),
-			run: () => {
-				const execution = this.controller.execution, operation = execution.active;
-				if (operation !== undefined) {
-					this.input.interaction.running = false;
-					execution.setPaused(operation, !execution.paused);
-				} else this.commands.execute('runtime.playback', target);
-			},
+			isEnabled: () => this.hasInput && this.controller.viewport.transport.playbackEnabled,
+			isChecked: () => this.hasInput && this.controller.viewport.transport.state === 'PAUSED',
+			run: () => this.commands.execute('runtime.playback', target),
 		});
 		for (const [command, direction] of [['stepFrameBack', -1], ['stepFrame', 1]] as const) target.registerCommand(command, {
 			contextual: true,

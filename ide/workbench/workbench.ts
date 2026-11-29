@@ -27,7 +27,6 @@ import { RuntimeTransport } from '../runtime/transport';
 import type { TestTargetFactory } from '../testing/target';
 import type { WorkspaceRecord } from '../workspace/records';
 import { ActorRenderFrames } from './contrib/actor_lab/render_frames';
-import { ActorExecutionService } from './contrib/actor_lab/execution';
 import { BehaviorSourceDocuments } from './contrib/behavior_lens/source_documents';
 import { SceneSourceDocuments } from './contrib/scene_editor/source_documents';
 import { SceneLiveService } from './contrib/scene_editor/live';
@@ -92,7 +91,6 @@ export class StudioWorkbench {
 	public readonly boots: BootService;
 	public readonly diagnostics: ResourceDiagnosticsService;
 	public readonly actorFrames: ActorRenderFrames;
-	public readonly actorExecution: ActorExecutionService;
 	public readonly inspection: RuntimeInspectionService;
 	public readonly frameNavigation: RuntimeFrameNavigation;
 	public readonly debuggerExecution: RuntimeDebuggerExecution;
@@ -141,7 +139,6 @@ export class StudioWorkbench {
 
 		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput, workspaceDirtyRecords);
 		this.diagnostics = new ResourceDiagnosticsService(models, sources.catalog, clock);
-		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.frameNavigation = new RuntimeFrameNavigation(runtime, execution, rewind, runtimeTasks, this.debugger, this.fault, this.guest);
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.frameNavigation);
 		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, control => runtimeTasks.ready
@@ -198,7 +195,6 @@ export class StudioWorkbench {
 		this.scenePositions.clear();
 		if (reason === 'heap-replaced') this.sceneLive.beginExecution();
 		this.debuggerExecution.didReset();
-		this.actorExecution.didReplaceMachine();
 		this.boots.didReplaceMachine();
 		this.guest.invalidate(reason);
 		resetRuntimeDebuggerExecution(this.debugger);
@@ -240,7 +236,6 @@ export class StudioWorkbench {
 		this.tools.dispose();
 		this.events.dispose(); this.gte.dispose(); this.gpu.dispose();
 		this.frameNavigation.dispose(); this.debuggerExecution.dispose();
-		const actorsDrained = this.actorExecution.shutdown();
 		this.scenarioRuns.dispose();
 		this.scenePositions.clear(); this.sceneLive.dispose(); this.actorFrames.dispose(); this.instructionObservers.dispose();
 		const playDrained = this.play.dispose();
@@ -249,7 +244,7 @@ export class StudioWorkbench {
 		discardRuntimeDebuggerPlans(this.debugger);
 		await this.textFileSaves.shutdown();
 		await directoriesDrained;
-		await bootsDrained; await actorsDrained; await playDrained;
+		await bootsDrained; await playDrained;
 		this.projectContent.dispose();
 		this.runtime.onStateRestored = undefined;
 		this.runtime.onStateReset = undefined;

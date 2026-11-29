@@ -950,7 +950,7 @@ for (const presentation of ['outline', 'graph'] as const) test(`Actor ${presenta
 		const commands = editor.contextMenu.model.rows.map(row => row.command);
 		assert.equal(commands.includes('graph.zoomIn'), false, 'zoom belongs to the canvas rather than a selected state');
 		assert.equal(commands.includes('actorLab.outline'), false, 'panel navigation stays in chrome');
-		assert.ok(commands.includes('actorLab.run'));
+		assert.ok(commands.includes('actorLab.details'));
 		editor.contextMenu.hide();
 		editor.commands.execute('contextMenu', primary);
 		assert.equal(editor.contextMenu.visible, true); assert.ok(editor.contextMenu.invocationOrigin === primary);
@@ -968,7 +968,6 @@ test('Actor graph background menu contains canvas actions without selected-membe
 	const commands = editor.contextMenu.model.rows.map(row => row.command);
 	assert.equal(editor.contextMenu.visible, true);
 	assert.equal(commands.includes('graph.zoomIn'), true);
-	assert.equal(commands.includes('actorLab.run'), false);
 	assert.equal(commands.includes('actorLab.editScene'), false);
 	assert.equal(commands.includes('actorLab.details'), false);
 });

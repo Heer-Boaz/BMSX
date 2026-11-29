@@ -1,5 +1,3 @@
-import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { StudioInferiorCalls } from './inferior_call';
 import type {
 	ExecutionDomainId,
 	ExecutionDomainMask,
@@ -14,8 +12,6 @@ export const enum RuntimeDebuggerPlanResult {
 export type RuntimeDebuggerExecutionContext = 'game' | 'workbench';
 
 export interface RuntimeDebuggerControlPlan {
-	/** Settle physical devices while retaining the CPU stop, including pending IRQ entry. */
-	readonly devicesOnly?: boolean;
 	/** Internal rendezvous suppress user stops; an interactive evaluation can honor them. */
 	readonly honorUserStops: boolean;
 	readonly executionDomainMask: ExecutionDomainMask;
@@ -28,14 +24,11 @@ export interface RuntimeDebuggerControlPlan {
 }
 
 export class RuntimeDebuggerPlanManager {
-	public readonly calls: StudioInferiorCalls;
-	public constructor(cpu: CPU) { this.calls = new StudioInferiorCalls(cpu); }
 	private controlPlan: RuntimeDebuggerControlPlan | null = null;
 	private controlContext: RuntimeDebuggerExecutionContext = 'game';
 	private suspended = false;
 
 	public get activeControlPlan(): RuntimeDebuggerControlPlan | null { return this.controlPlan; }
-	public get devicesOnly(): boolean { return this.controlPlan?.devicesOnly === true; }
 
 	public get controlActive(): boolean {
 		return this.controlPlan !== null;
@@ -85,7 +78,6 @@ export class RuntimeDebuggerPlanManager {
 	}
 
 	public didExecute(): boolean {
-		this.calls.retire();
 		const executionDomainMask = this.executionDomainMask;
 		const preMaskableInterruptDomainMask = this.preMaskableInterruptDomainMask;
 		if (this.controlPlan!.didExecute() === RuntimeDebuggerPlanResult.Complete) {
@@ -109,7 +101,6 @@ export class RuntimeDebuggerPlanManager {
 	}
 
 	public discardAll(): void {
-		this.calls.clear();
 		if (this.controlPlan !== null) {
 			this.controlPlan.discard();
 			this.controlPlan = null;

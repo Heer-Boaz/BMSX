@@ -3,7 +3,6 @@ import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/p
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { willExecuteRuntimeDebuggerPlan, didExecuteRuntimeDebuggerPlan } from '../../ide/runtime/debugger_state';
 import { RemoteInput } from '../../hosts/common/input/remote';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
 import { HeadlessClipboard } from '../../hosts/node/headless/clipboard';
@@ -14,14 +13,13 @@ import { editorViewState } from '../../ide/editor/ui/view/state';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
 import { inputFocus } from '../../ide/input/focus';
 import { pointerCapture } from '../../ide/input/pointer/capture';
-import { setFieldText } from '../../ide/editor/ui/inline/text_field';
 import { TerminalInput } from '../../ide/workbench/contrib/terminal/editor_input';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { registerLuaSourceRecord, captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { RuntimeIdeState } from '../../ide/workbench/state';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
 import { eventHistoryRuntime } from '../helpers/event_history';
 import { createHostFrameFixture } from '../helpers/host_frame';
 import { afterTest } from '../helpers/test_cleanup';
@@ -34,7 +32,7 @@ actor.data = actor.rename
 return { _objects = { actor }, _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 },
 	request_mutation_boundary = function() return { reached = true } end }`;
 const ENTRY = "return require('cartlib/world/world')";
-const images = createCartlibProgramHarness(ENTRY, { optLevel: 0,
+const images = compileCartlibProgram(ENTRY, { optLevel: 0,
 	modules: [{ path: 'cartlib/world/world', source: WORLD }] }).images;
 
 function fixture(t: TestContext) {
@@ -109,48 +107,6 @@ test('Actor move retains its physical domain and open Details, revokes its old p
 	assert.equal(f.destination.activeGroup.model.findById(input.id), undefined); assert.equal(disposed, 1);
 });
 
-test('Actor moving a pending argument submission cannot admit a late call or steal destination focus', async t => {
-	const f = fixture(t);
-	f.editor.commands.execute('actorLab.call', f.pane.commandTarget);
-	assert.equal(f.origin.quickInput.visible, true);
-	// The provider retains compiled method identity; choose its actual catalog entry.
-	const picker = f.origin.quickInput;
-	const method = picker.model.list.rows.findIndex(row => row.item.label === 'rename');
-	assert.ok(method >= 0); picker.model.list.selectionIndex = method;
-	f.key('Enter'); assert.equal(picker.inputBox, true);
-	setFieldText(picker.field, "'late'", true);
-	f.key('Enter');
-	assert.equal(picker.field.readOnly, true);
-	assert.equal(f.parts.moveEditor(f.origin.activeGroup, f.input, { kind: 'group', group: f.destination.activeGroup }), true);
-	const target = f.destination.activeGroup.panes.activePane!.commandTarget;
-	await f.host.tasks.join(); await Promise.resolve();
-	assert.equal(picker.visible, false); assert.equal(f.ide.actorExecution.active, undefined);
-	assert.ok(inputFocus.target === target); assert.equal(f.input.runtime.roots[0].name, 'actor');
-});
-
-test('Actor queued mutation belongs to the invoking attachment, while a move preserves logical runtime intent', async t => {
-	const f = fixture(t);
-	f.editor.commands.execute('actorLab.actions', f.pane.commandTarget);
-	const picker = f.origin.quickInput;
-	const action = picker.model.list.rows.findIndex(row => 'method' in row.item && row.item.method === 'mark_for_disposal');
-	assert.ok(action >= 0); picker.model.list.selectionIndex = action;
-	f.key('Enter');
-	const operation = f.ide.actorExecution.active!;
-	assert.equal(operation.invoked, false);
-	f.input.interaction.running = true;
-	assert.equal(f.host.execution.paused, false);
-	assert.equal(f.parts.moveEditor(f.origin.activeGroup, f.input, { kind: 'group', group: f.destination.activeGroup }), true);
-	const target = f.destination.activeGroup.panes.activePane!.commandTarget;
-	assert.equal(f.input.interaction.running, true); assert.equal(f.host.execution.paused, false);
-	assert.equal(f.editor.guestInputRecipient, null);
-	await f.host.tasks.join();
-	assert.equal((await operation.completion).status, 'interrupted');
-	assert.equal(operation.invoked, false); assert.ok(inputFocus.target === target);
-	f.editor.update(0); assert.equal(f.input.runtime.roots[0].active, true);
-	f.destination.activeGroup.openEditor(new TerminalInput());
-	assert.equal(f.input.interaction.running, false, 'ordinary deactivation still stops the logical client');
-});
-
 test('Actor transfer drains a physical guest hold and requires fresh destination input admission', t => {
 	const f = fixture(t), bounds = f.input.previewBounds;
 	assert.equal(f.input.layout.previewVisible, true);
@@ -173,40 +129,6 @@ test('Actor transfer drains a physical guest hold and requires fresh destination
 	const fresh = inputFocus.target!.guestInput!;
 	assert.notEqual(fresh, binding); assert.ok(fresh.recipient === f.host.input);
 	assert.ok(f.editor.guestInputRecipient === f.host.input && pointerCapture.guestBinding === fresh);
-});
-
-test('Actor same-input reopening preserves queued admission, and an entered call survives view movement without late presentation', async t => {
-	const f = fixture(t);
-	f.editor.commands.execute('actorLab.actions', f.pane.commandTarget);
-	const picker = f.origin.quickInput;
-	const action = picker.model.list.rows.findIndex(row => 'method' in row.item && row.item.method === 'mark_for_disposal');
-	assert.ok(action >= 0); picker.model.list.selectionIndex = action;
-	f.key('Enter');
-	const operation = f.ide.actorExecution.active!;
-	assert.equal(operation.invoked, false);
-	f.origin.activeGroup.openEditor(f.input);
-	assert.ok(f.origin.activeGroup.panes.activePane === f.pane);
-	await f.host.tasks.join();
-	assert.equal(operation.result, undefined, 'a normal same-input open is not an attachment retirement');
-	// Execute the real guest-owned mutation-boundary request and its reached receipt.
-	for (const phase of ['request', 'rendezvous']) {
-		assert.equal(f.ide.debugger.plans.controlActive, true, phase);
-		willExecuteRuntimeDebuggerPlan(f.ide.debugger);
-		f.host.runtime.machine.scheduler.runCpuSlice(0, 1_000_000);
-		didExecuteRuntimeDebuggerPlan(f.ide.debugger);
-		await f.host.tasks.join();
-	}
-	assert.equal(operation.invoked, true); assert.equal(operation.result, undefined);
-	assert.equal(f.parts.moveEditor(f.origin.activeGroup, f.input, { kind: 'group', group: f.destination.activeGroup }), true);
-	const target = f.destination.activeGroup.panes.activePane!.commandTarget;
-	willExecuteRuntimeDebuggerPlan(f.ide.debugger);
-	f.host.runtime.machine.scheduler.runCpuSlice(0, 1_000_000);
-	didExecuteRuntimeDebuggerPlan(f.ide.debugger);
-	await f.host.tasks.join(); f.ide.actorExecution.afterHostFrame();
-	assert.equal((await operation.completion).status, 'completed');
-	f.editor.update(0);
-	assert.equal(f.input.runtime.roots[0].active, false, 'the physical mutation is retained after view detachment');
-	assert.ok(inputFocus.target === target);
 });
 
 test('Actor reveal cannot start a picker after focus callbacks replace its requested input', t => {

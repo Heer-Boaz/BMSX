@@ -20,7 +20,7 @@ export class SceneLiveCommands {
 	private attached: InputFocusTarget | undefined;
 	public constructor(private readonly target: InputFocusTarget, authoring: SceneAuthoringContext, live: SceneLiveService,
 		actors: ActorLabController, destination: () => EditorGroupView, quickInput: QuickInputController, isCurrent: () => boolean) {
-		const enabled = () => isCurrent() && authoring.subject?.resolution === 'complete' && actors.canInteract();
+		const enabled = () => isCurrent() && authoring.subject?.resolution === 'complete' && actors.viewport.transport.playbackEnabled;
 		const capture = () => {
 			const generation = target.scope.contextGeneration, version = authoring.workingCopy.version, selection = authoring.selectionRevision;
 			const current = () => enabled() && target.scope.contextGeneration === generation && authoring.workingCopy.version === version

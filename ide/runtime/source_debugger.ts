@@ -30,7 +30,6 @@ export class SourceDebugger {
 	public stop: RuntimeDebuggerSourceStop | undefined;
 	// Host suspension identities are never recycled, including after machine reset.
 	private stopSerial = 0;
-	private retiredStopId = 0;
 	private mode = RuntimeDebuggerResumeMode.Continue;
 	public stepThread: number | undefined;
 	private readonly visitedFrames = new Set<number>();
@@ -56,7 +55,7 @@ export class SourceDebugger {
 	}
 
 	public install(media: Blua32InstalledMedia, breakpoints: SourceLocationPcs): void {
-		if (this.media !== media) { this.stepMedia = undefined; this.stop = undefined; this.retiredStopId = this.stopSerial; }
+		if (this.media !== media) { this.stepMedia = undefined; this.stop = undefined; }
 		this.media = media; this.breakpoints = breakpoints;
 		if (this.stepping) this.prepareSteps();
 		this.changed();
@@ -146,27 +145,10 @@ export class SourceDebugger {
 		this.changed();
 	}
 
-	/** Unlike Continue, the call will not execute the stopped instruction. */
-	public suspendStopForCall(): RuntimeDebuggerSourceStop {
-		const stop = this.stop!;
-		this.stop = undefined;
-		this.interrupt();
-		return stop;
-	}
-
-	/** The completion boundary has stopped before the retained caller can run. */
-	public returnToStop(stop: RuntimeDebuggerSourceStop): boolean {
-		if (stop.media !== this.media || stop.id <= this.retiredStopId) return false;
-		this.stop = stop;
-		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
-		this.changed();
-		return true;
-	}
 	public interrupt(): void {
 		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined; this.changed();
 	}
 	public reset(): void {
-		this.retiredStopId = this.stopSerial;
 		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
 		this.stop = undefined; this.suppression.length = 0;
 		this.changed();

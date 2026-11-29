@@ -2,8 +2,6 @@ local entries<const> = require('bmsx/startup')
 local load_chunk<const> = require('compiler/api').load
 local protect<const> = blua32.code_function(entries.protected_call)
 local frame_bindings<const> = require('debug/frame')
-local char<const> = require('string/char')
-local suffix<const> = select
 
 -- A firmware-owned Lua session. Its environment is ordinary saved guest state,
 -- not a copy of the CPU's global registerfile or of a stopped stack frame.
@@ -75,16 +73,6 @@ function repl.evaluate(source, chunk_name, context, frame_index, names)
 		bindings = environment
 	end
 	return evaluate(source, chunk_name, bindings)
-end
-
--- Compile a Function-producing chunk and call its result. The input Values
--- stay in the caller's window through compilation and execution; the source
--- bytes follow them and a fixed-parameter Function ignores that tail.
-function repl.invoke_bytes(first_byte, ...)
-	local source<const> = char(suffix(first_byte, ...))
-	local chunk<const> = assert(load_chunk(source, '=(call)', 't'))
-	local invoke<const> = chunk()
-	return invoke(...)
 end
 
 return repl

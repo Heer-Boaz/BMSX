@@ -58,7 +58,7 @@ export function advanceStudioFrame(
 	if (action === HostFrameAction.Execute) {
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
-		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs, workbench.debugger.plans.devicesOnly);
+		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs);
 		systemOutput.flush(runtime, logOutput);
 		workbench.frame.outputDrained = true;
 		const supervisorFaultSequence = runtime.machine.memory.readMappedU32LE(
@@ -105,7 +105,6 @@ export function finishStudioFrame(
 	workbench.frameNavigation.afterHostFrame();
 	workbench.debuggerExecution.afterHostFrame();
 	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput);
-	workbench.actorExecution.afterHostFrame();
 }
 
 /** A viewless Studio host uses the same physical phases, with its own explicit input/presentation policy. */

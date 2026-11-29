@@ -425,7 +425,7 @@ export class RuntimeCartEditor implements CartEditor {
 	) {
 		const { runtime, sources, fault, guest, debugger: debuggerState, events, gte, gpu, runtimeTasks, execution,
 			rewind, scenarioRuns, play: playSessions, textFileSaves, hotResumes, boots, diagnostics,
-			actorExecution, frameNavigation } = workbench;
+			frameNavigation } = workbench;
 		this.events = events; this.gte = gte; this.gpu = gpu;
 		this.diagnostics = diagnostics;
 		this.codeDocuments = new CodeDocumentProjections(editorTextModelService, {
@@ -620,7 +620,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.sceneEditor = new SceneEditorController(this.sources.catalog, workbench.sceneSources);
 		this.animations = new AnimationEditorController(this.sources.catalog);
 		this.actorLab = new ActorLabController(sources, guest, runtime.machine.cpu,
-			this.editorParts, this.navigation, actorExecution, rewind, sources,
+			this.editorParts, this.navigation, rewind, sources,
 			{ kind: 'direct', presenter, recipient: input, transport: this.commands.transport }, workbench.actorFrames,
 			'actor-lab', 'GAME', { live: workbench.sceneLive, editor: this.sceneEditor, positions: workbench.scenePositions,
 				saves: textFileSaves, save: copy => { void saveTextFileFromCommand(textFileSaves, copy, this, sources); } });
@@ -635,7 +635,6 @@ export class RuntimeCartEditor implements CartEditor {
 			guest,
 			rewind,
 			workbench.transport,
-			this.actorLab,
 		);
 		this.scenarioLab = new ScenarioLabController(
 			this,
@@ -644,7 +643,7 @@ export class RuntimeCartEditor implements CartEditor {
 			scenarioRuns,
 			this.play,
 		);
-		this.aemEditor = new AemEditorController(sources, guest, boots, this.actorLab);
+		this.aemEditor = new AemEditorController(sources, guest, boots);
 		this.luaPrograms = new LuaProgramController(sources, guest, rewind, workbench.transport);
 		this.actionStrings = new ActionStringTester(sources.catalog, clock, scenarioRuns, this.scenarioLab);
 		this.editorInputSerializers = {

@@ -6,7 +6,6 @@ import { HotResumeService } from '../../ide/workbench/services/execution/hot_res
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
-import { ActorExecutionService } from '../../ide/workbench/contrib/actor_lab/execution';
 import { RuntimeDebuggerExecution } from '../../ide/runtime/debugger_execution';
 import { RuntimeFrameNavigation } from '../../ide/runtime/frame_navigation';
 import type { HostAudioOutput } from '../../hosts/common/audio_output';
@@ -50,12 +49,11 @@ export function createRuntimeInspectionFixture(runtime: Runtime, sources: Runtim
 	const debuggerExecution = new RuntimeDebuggerExecution(runtime, debuggerState, execution, rewind, tasks, fault, guest, frameNavigation);
 	const inspection = new RuntimeInspectionService(runtime, sources, guest, debuggerState, execution, tasks, rewind, fault, frameNavigation, debuggerExecution);
 	const gameCapture = new GameCaptureService(presenter, presentation, tasks, encodePngImage);
-	const actorExecution = new ActorExecutionService(runtime, sources, guest, debuggerState, fault, tasks, execution, rewind);
 	const boots = new BootService(models, sources, fault, runtime, tasks, execution, audio, new Map());
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	const hotResumes = new HotResumeService();
 
 	// This fixture attaches inspection to an already reset runtime, not cold startup.
 	boots.didReplaceMachine();
-	return { observers, events, gteHistory, gpuHistory, hotResumes, boots, models, storage, input, actorExecution, debuggerExecution, audio, frameNavigation, gameCapture, presenter, presentation, backend, inspection, runtime, sources, guest, debuggerState, execution, tasks, rewind, fault };
+	return { observers, events, gteHistory, gpuHistory, hotResumes, boots, models, storage, input, debuggerExecution, audio, frameNavigation, gameCapture, presenter, presentation, backend, inspection, runtime, sources, guest, debuggerState, execution, tasks, rewind, fault };
 }

@@ -3,7 +3,6 @@ import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path
 import { openScene, editPosition, editOption, focusOption } from './studio_scene_authoring';
 import { selectMember } from './studio_scene_source';
 import { check, type StudioFixture } from './studio_fixture';
-import { testPietiousRoomReload } from './studio_pietious_room_reload';
 
 /** Visible Lua composition editing and Save/Reboot, then ordinary room recreation.
  * Room placements stay in castle_map.yaml; this does not test YAML visual authoring.
@@ -100,7 +99,6 @@ export async function runStudioPietiousScenes(test: StudioFixture) {
 	// update/render pair and its scanout before capturing the game view.
 	for (let frame = 0; frame < 4; frame += 1) await test.frame();
 	await test.capture?.('room');
-	await testPietiousRoomReload(test, () => registered('c'), roomMember);
 	await act('ShiftLeft', () => space() === 'item', 'ordinary inventory input opens the composed screen');
 	const halo = registered('inventory.halo');
 	check(guest.readStringMember(halo, 'x') === valueInteger(136) && guest.readStringMember(halo, 'visible') === valueBool(true),

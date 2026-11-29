@@ -117,7 +117,7 @@ end`;
 		const f = createRuntimeInspectionFixture(runtime, sources);
 		f.inspection.pause();
 		const inspection = f.inspection.open(), actors = inspection.lifetime.add(new ActorRuntimeInspection(inspection));
-		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.actorExecution.canExecute);
+		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.tasks.ready);
 		const presentation = createTestGroupPresentation(), surfaces = presentation.surfaces;
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, presentation.workArea);
 		const commands = { isEnabled: () => false, execute() {} };
@@ -141,7 +141,7 @@ end`;
 		const frames = new ActorRenderFrames(runtime, sources, f.guest, f.observers);
 		resources.add({ dispose: () => { frames.dispose(); f.events.dispose(); f.observers.dispose(); } });
 		const controller = new ActorLabController(sources, f.guest, runtime.machine.cpu,
-			parts, undefined!, f.actorExecution, f.rewind, sources,
+			parts, undefined!, f.rewind, sources,
 			{ kind: 'direct', presenter: f.presenter, recipient: f.input, transport }, frames);
 		// This fixture exercises selected-actor components/behaviors. The live World
 		// Outliner has its own ordinary-cart/input regressions.
@@ -161,7 +161,7 @@ end`;
 		return { ...f, perform, stop: inspection, actors, controller, group };
 	}
 
-	for (const action of ['open', 'audition'] as const) test(`Actor Lab ${action} stops at rejected focused draft admission`, t => {
+	test('Actor Lab open stops at rejected focused draft admission', t => {
 		configureFontVariant('tiny');
 		const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, menuArea), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
@@ -178,7 +178,7 @@ end`;
 		} });
 		const offered = f.controller.resolveInput();
 		let retired = 0; offered.onWillDispose(() => { retired++; });
-		if (action === 'open') f.controller.open(f.group); else f.controller.auditionEvent(f.group, -1, 'event');
+		f.controller.open(f.group);
 		assert.equal(retired, 1, 'the unadmitted Actor Lab candidate releases its resources');
 		assert.ok(f.group.model.activeTab === current); assert.ok(f.group.panes.activePane?.input === current);
 		assert.ok(inputFocus.target === control.field.focusTarget);
@@ -522,8 +522,6 @@ return world`), true, WORLD_SOURCE, []);
 		for (const target of [pane.detailsWindow.focusTarget, pane.inspector.focusTarget]) {
 			assert.equal(commands.isEnabled('actorLab.select', target), true);
 			assert.equal(commands.isEnabled('actorLab.find', target), true);
-			assert.ok(inputFocus.getCommand('actorLab.actions', target) === undefined, 'subject mutation cannot accidentally use tree selection');
-			assert.ok(inputFocus.getCommand('actorLab.call', target) === undefined);
 		}
 		pane.detailsWindow.focusTarget.focus(); commands.execute('actorLab.select');
 		assert.equal(quickInput.visible, true, 'the real running-actor picker is available from the Details scope');

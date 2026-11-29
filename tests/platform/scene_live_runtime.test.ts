@@ -46,13 +46,8 @@ test('Scene Inspect opens the exact normally initialized member in the existing 
 	f.inspect();
 	const pane = part.activeGroup.panes.activePane!; assert.ok(pane instanceof ActorLabEditorPane);
 	assert.equal(pane.input.actorHashId, member.actorHashId);
-	const controller = editor.actorLab, input = pane.input;
-	const machine = input.runtime.roots[0].children.find(node => node.children.some(child => child.kind === 'machine'))!.children[0];
-	controller.projection.reveal(machine.children.find(node => node.name === 'moving')!); editor.update(0);
-	editor.commands.execute('actorLab.run', pane.commandTarget);
-	const operation = ide.actorExecution.active!;
-	await f.until(() => operation.result !== undefined);
-	assert.equal(operation.result!.status, 'completed');
+	const controller = editor.actorLab;
+	controller.viewport.transport.resumeHere();
 	for (let frame = 0; frame < 8; frame++) await f.frame();
 	assert.equal(controller.viewport.transport.runtime === f.runtime, true);
 	assert.ok(asInteger(ide.guest.readStringMember(findRuntimeActor(f.sources, ide.guest, member.domain, member.actorHashId)!, 'updates')) > 0);
