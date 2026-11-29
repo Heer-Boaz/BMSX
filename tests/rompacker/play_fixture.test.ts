@@ -1,5 +1,6 @@
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
+import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
+import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -87,9 +88,9 @@ test('physical viewport routing reaches only the selected independent machine th
 		assert.equal(target.runtime.frameScheduler.lastTickSequence, until);
 	};
 	const samples = (target: typeof primary | typeof secondary) => {
-		const cpu = target.runtime.machine.cpu;
-		const game = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern(buildModuleExportSlotName('game', []))));
-		return asInteger(nativeHeapReference(cpu).gc.tables.getStringKey(game, nativeHeapReference(cpu).stringPool.intern('down_samples')));
+		const cpu = target.runtime.machine.cpu, pool = new StockStringIndex(cpu.memory);
+		const game = valuePayload(readStockGlobalValue(cpu.memory, pool.find(buildModuleExportSlotName('game', []))!));
+		return asInteger(stockTables(cpu.memory).getStringKey(game, pool.find('down_samples')!));
 	};
 	input.guestInputRecipient = channel;
 	advance(primary); advance(secondary);
@@ -110,6 +111,8 @@ for (const optLevel of [3] as const) {
 return {kind='integration',
  setup=function(t) t:press('KeyA',2); assert(game.down_samples==2) end,
  teardown=function(t)
+  -- An IRQ may still consume a sample latched before Stop.
+  t:wait_ticks(2)
   local baseline=game.down_samples
   t:wait_ticks(3)
   assert(game.down_samples==baseline, 'Physical input leaked into cleanup')
@@ -132,19 +135,22 @@ return {kind='integration',
 		physical.inputButton('keyboard:0', 'KeyA', true, 1, 0, 1); physical.pollInput();
 		for (let grant = 0; play.admitting && grant < 10000; grant++) play.advance();
 		assert.equal(play.state, 'ready'); assert.equal(input.fixture.samples, 3);
-		const cpu = target.runtime.machine.cpu, pool = nativeHeapReference(cpu).stringPool;
-		const game = valuePayload(readStockGlobalValue(cpu.memory, pool.intern(buildModuleExportSlotName('game', []))));
-		const down = pool.intern('down_samples'), scriptedSamples = input.fixture.samples;
+		const cpu = target.runtime.machine.cpu, pool = new StockStringIndex(cpu.memory);
+		const game = valuePayload(readStockGlobalValue(cpu.memory, pool.find(buildModuleExportSlotName('game', []))!));
+		const down = pool.find('down_samples')!, scriptedSamples = input.fixture.samples;
 		input.interactive = true;
 		const until = target.runtime.frameScheduler.lastTickSequence + 4;
 		for (let grant = 0; target.runtime.frameScheduler.lastTickSequence < until && grant < 1000; grant++) target.advanceGame(65536);
 		assert.equal(target.runtime.frameScheduler.lastTickSequence, until);
-		assert.ok(asInteger(nativeHeapReference(cpu).gc.tables.getStringKey(game, down)) > 2, 'human samples reach normal gameplay IRQ');
+		assert.ok(asInteger(stockTables(cpu.memory).getStringKey(game, down)) > 2, 'human samples reach normal gameplay IRQ');
 		assert.equal(input.fixture.samples, scriptedSamples, 'the fixture port does not run during human play');
+		const physicalSamples = t.mock.method(input.physical, 'sampleInputControllerSnapshot');
 		input.interactive = false; play.stop();
 		for (let grant = 0; play.admitting && grant < 10000; grant++) play.advance();
 		assert.equal(play.state, 'stopped', JSON.stringify(play.failures.map(item => item.failure)));
 		assert.deepEqual(logs, ['closed']);
+		assert.equal(physicalSamples.mock.callCount(), 0, 'no cleanup sample comes from the physical port');
+		assert.ok(input.fixture.samples > scriptedSamples, 'cleanup sampled the scripted port');
 		input.dispose(); assert.equal(physical.guestInputRecipient, null);
 	});
 
@@ -215,27 +221,30 @@ return {kind='integration',
 	test(`O${optLevel}: Stop after rewind binds teardown to the restored heap`, async t => {
 		const f = await fixture(t, `local game<const> = require('game')
 return {kind='integration',
- setup=function() game.marker=12 end,
- teardown=function(t) assert(game.marker==12); game.closed=true; t:log('cleanup') end,
+ setup=function() game.updates=12 end,
+ teardown=function(t) assert(game.updates==12); game.closed=true; t:log('cleanup') end,
  tests={never=function() error('body must not run') end},
 }`, optLevel);
 		f.drain(); assert.equal(f.play.state, 'ready');
-		const cpu = f.target.runtime.machine.cpu, pool = nativeHeapReference(cpu).stringPool;
-		const slot = pool.intern(buildModuleExportSlotName('game', []));
+		const cpu = f.target.runtime.machine.cpu, pool = new StockStringIndex(cpu.memory);
+		const slot = pool.find(buildModuleExportSlotName('game', []))!;
 		const priorGame = valuePayload(readStockGlobalValue(cpu.memory, slot));
-		const marker = pool.intern('marker'), closed = pool.intern('closed');
+		const marker = pool.find('updates')!, closed = pool.find('closed')!;
 		const history = f.target.runtime.history;
 		history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 		history.captureCheckpoint();
-		nativeHeapReference(cpu).gc.tables.setStringKey(priorGame, marker, valueInteger(25));
-		history.beginSeek(history.latestCycles);
+		const checkpoint = history.latestCycles;
+		for (let grant = 0; stockTables(cpu.memory).getStringKey(priorGame, marker) === valueInteger(12) && grant < 1000; grant++)
+			f.target.advanceGame(65536);
+		assert.ok(asInteger(stockTables(cpu.memory).getStringKey(priorGame, marker)) > 12, 'guest advanced on the discarded branch');
+		history.beginSeek(checkpoint);
 		const restoredGame = valuePayload(readStockGlobalValue(cpu.memory, slot));
 		assert.equal(restoredGame, priorGame, 'rewind restores the original guest address');
-		assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(restoredGame, marker), valueInteger(12));
+		assert.equal(stockTables(cpu.memory).getStringKey(restoredGame, marker), valueInteger(12));
 		f.play.stop(); f.drain();
 		assert.equal(f.play.state, 'stopped'); assert.deepEqual(f.logs, ['cleanup']);
-		assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(restoredGame, closed), valueBool(true));
-		assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(restoredGame, marker), valueInteger(12), 'teardown used the restored branch, not the discarded marker');
+		assert.equal(stockTables(cpu.memory).getStringKey(restoredGame, closed), valueBool(true));
+		assert.equal(stockTables(cpu.memory).getStringKey(restoredGame, marker), valueInteger(12), 'teardown used the restored branch, not the discarded marker');
 	});
 
 	test(`O${optLevel}: authored setup failure retains its real thread and still performs bounded teardown`, async t => {
