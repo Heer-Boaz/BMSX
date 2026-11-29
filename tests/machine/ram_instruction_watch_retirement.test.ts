@@ -5,7 +5,8 @@ import { test } from 'node:test';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signals';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE, MappedPageWriteWatches } from '../../machine/ts/machine/memory/mapped_page';
 import { Memory } from '../../machine/ts/machine/memory/memory';
@@ -51,6 +52,26 @@ test('retirement clears exactly its code-word range across watch groups and page
 	for (let word = 0; word < 3 * MAPPED_PAGE_BYTE_SIZE / 4; ++word)
 		assert.equal(watches.anyWatched(word * 4, 4), word * 4 < first || word * 4 >= end);
 	assert.equal(watches.historyPageDirty(0, 3), false);
+});
+
+test('a split register write notifies a watch on either RAM page after publishing both lanes', () => {
+	const memory = new Memory({ systemRom: new Uint8Array(4), cartridgeSlots: cartridgeSlots() }, MAIN_RAM_SIZE);
+	const slots = new ValueSlots(0);
+	const word = DYNAMIC_RAM_BASE - RAM_BASE, tag = word + MAPPED_PAGE_BYTE_SIZE;
+	slots.bindRam(memory, word, MAPPED_PAGE_BYTE_SIZE / 4);
+	memory.setRamBusEnd(RAM_BASE + tag);
+	const seen: number[] = [];
+	memory.onRamWrite(offset => {
+		seen.push(offset);
+		assert.equal(slots.getInteger(0), offset);
+		assert.equal(memory.readRamRecordByte(tag), ValueTag.Integer);
+	});
+	for (const offset of [word, tag]) {
+		memory.watchRamByte(offset);
+		slots.setInteger(0, offset);
+		memory.unwatchRamByte(offset);
+	}
+	assert.deepEqual(seen, [word, tag]);
 });
 
 test('physical byte observers coexist with code watches and rewind', () => {
