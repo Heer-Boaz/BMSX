@@ -222,6 +222,9 @@ sparse_int[1000000] = 11 -- SCALAR-HASH
 if *sparse_hint ~= 1000000 then return false end
 sparse_int[1000000] = nil -- SCALAR-HASH
 if sparse_int[1000000] ~= nil or *sparse_hint ~= 999999 then return false end
+*sparse_hint = 1000000
+sparse_int[1000000] = nil -- SCALAR-HASH
+if *sparse_hint ~= 999999 then return false end
 *sparse_hint = 0
 sparse_int[1000000] = 11
 if sparse_int[1000000] ~= 11 then return false end

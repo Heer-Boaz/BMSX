@@ -58,6 +58,12 @@ assert(#edges == 257)
 local function field(x) return x end
 local small = {field(5), field(nil), field(false), field(19)}
 assert(small[1] == 5 and small[2] == nil and small[3] == false and small[4] == 19)
+local erased = 0
+local watched = setmetatable({}, {__newindex = function(t, k, v)
+	if k == 1000000 and v == nil then erased = erased + 1 end
+end})
+watched[1000000] = nil
+assert(erased == 1)
 local prior = {13}
 local function prior_slot() return prior[1] end
 prior = {prior_slot(), [prior_slot()] = prior}

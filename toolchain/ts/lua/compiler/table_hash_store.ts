@@ -178,6 +178,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	let finished = instructions.length;
 	let retireObject: Instruction | undefined;
 	let eraseValue: number;
+	let eraseFrontier: number | undefined;
 	if (rhs !== null) finish();
 	if (erase) erase.target = instructions.length;
 	if (mayErase) {
@@ -206,6 +207,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.ADD, words, words, home);
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
+		if (positiveKey) eraseFrontier = instructions.length;
 		frontier(true);
 	}
 	if (mayErase && (dynamic || fixedKey === '__newindex')) {
@@ -255,8 +257,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
 	reject(OpCode.LT, 1, home, zero, absent);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
-	if (mayErase && positiveKey) miss.push(...absent);
-	else if (mayErase) {
+	if (mayErase) {
 		for (const branch of absent) branch.target = instructions.length;
 		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
 		// A raw Float hit is already canonical. A miss is not proof of
@@ -266,7 +267,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
 		field(work, words, StockTableField.Metatable);
 		reject(OpCode.EQ, 0, work, zero);
-		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
+		// Even an absent positive key retracts a matching length hint.
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: eraseFrontier ?? finished });
 	}
 	if (retireObject) {
 		// next(t, deletedKey) needs the former identity, but neither lane
