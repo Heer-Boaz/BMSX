@@ -1,6 +1,6 @@
 import { StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure, asThread } from '../helpers/native_heap/gc_heap';
+import { asThread } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from '../helpers/supervisor_fault';
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { HostExecutionIntent, HostPauseReason } from '../../hosts/common/execution_control';
 import { RuntimeTaskKind } from '../../hosts/common/runtime_task_queue';
-import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, resetRuntimeDebuggerExecution, resumeRuntimeDebugger, applyRuntimeDebuggerHotResume, RuntimeDebuggerResumeMode } from '../../ide/runtime/debugger_state';
+import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, resetRuntimeDebuggerExecution, resumeRuntimeDebugger, RuntimeDebuggerResumeMode } from '../../ide/runtime/debugger_state';
 import type { SourceExecutionOperation } from '../../ide/runtime/debugger_execution';
 import { RuntimeDebuggerPlanResult } from '../../ide/runtime/debugger_plans';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
@@ -21,7 +21,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { RuntimeDebuggerStopReason } from '../../ide/runtime/source_debugger';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { abortFixtureCompletionCall, runCpuWithinBudget } from '../helpers/cpu_execution';
+import { runCpuWithinBudget } from '../helpers/cpu_execution';
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { linkManagedTestSystem } from '../helpers/managed_system';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
@@ -54,13 +54,6 @@ function fixture(t: TestContext, source = SOURCE, optLevel: 0 | 3 = 0, modules: 
 	const runtime = createTestRuntime(image.romBytes);
 	runtime.boot();
 	const { cpu } = runtime.machine;
-	const startup = linked.symbols.functionAddresses[linked.symbols.metadata.functionIds.indexOf('module:debugger_probe/startup')];
-	let bootBudget = 1_000_000;
-	for (let grant = 0; grant < 32 && cpu.readFrameFunctionAddress(0) !== startup && bootBudget > 0; ++grant) {
-		assert.equal(cpu.runUntilDepth(0, bootBudget), RunResult.Yielded);
-		bootBudget = cpu.instructionBudgetRemaining;
-	}
-	assert.equal(cpu.readFrameFunctionAddress(0), startup);
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: RESOURCE.path, projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	registerLuaSourceRecord(registry, { resid: RESOURCE.path, type: 'lua', src: source, base_src: source,
 		source_path: RESOURCE.path, normalized_source_path: RESOURCE.path, module_path: 'debugger_probe',
@@ -74,11 +67,11 @@ function fixture(t: TestContext, source = SOURCE, optLevel: 0 | 3 = 0, modules: 
 	afterTest(t, () => { owner.dispose(); f.presenter.dispose(); });
 	const execute = () => {
 		owner.beforeHostFrame();
-		if (!f.execution.executionBlocked(runtimeDebuggerExecutionIntent(state)) && !state.plans.controlSuspended) runCpuWithinBudget(cpu, 100_000);
+		if (!f.execution.executionBlocked(runtimeDebuggerExecutionIntent(state)) && !state.plans.controlSuspended) runCpuWithinBudget(cpu, 1_000_000);
 		owner.afterHostFrame();
 	};
 	const line = () => blua32SourceRangeAtPc(image.symbols!, image.image.header.textAddress, state.source.stop!.pc)!.start.line;
-	const stopped = () => { state.breakpoints.set(RESOURCE, [8]); assert.equal(runCpuWithinBudget(cpu, 100_000), RunResult.ExecutionStopped); };
+	const stopped = () => { state.breakpoints.set(RESOURCE, [8]); assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.ExecutionStopped); };
 	return { ...f, state, owner, cpu, execute, stopped, line, image };
 }
 
@@ -87,7 +80,7 @@ for (const level of [3] as const) test(`O${level}: shared source operations awai
 	assert.equal(f.owner.canResume('into'), false);
 	f.state.breakpoints.set(RESOURCE, [8]);
 	let op = f.owner.resume('continue', 'workbench');
-	assert.equal(op.result, undefined); assert.equal(f.inspection.canInspect, false); assert.equal(f.luaEvaluation.canEvaluate, false);
+	assert.equal(op.result, undefined); assert.equal(f.inspection.canInspect, false);
 	assert.throws(() => f.owner.resume('continue', 'workbench'), /unavailable/);
 	f.execute();
 	assert.equal((await op.completion).reason, 'breakpoint'); assert.equal(f.line(), 8); assert.equal(f.execution.userPaused, true);
@@ -109,39 +102,27 @@ for (const level of [3] as const) test(`O${level}: shared source operations awai
 test('game-context Continue retires at the authoring hold before another instruction', async t => {
 	const f = fixture(t); f.stopped();
 	f.execution.setPauseReason(HostPauseReason.Workbench, false);
-	const pc = f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), cycles = f.runtime.machine.scheduler.currentNowCycles();
+	const pc = f.cpu.pc, cycles = f.runtime.machine.scheduler.currentNowCycles();
 	const operation = f.owner.resume('continue', 'game');
 	assert.equal(runtimeDebuggerExecutionIntent(f.state), HostExecutionIntent.Game);
 	f.execution.setPauseReason(HostPauseReason.Workbench, true);
 	f.execute();
 	assert.equal((await operation.completion).reason, 'host-paused');
-	assert.equal(f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), pc);
+	assert.equal(f.cpu.pc, pc);
 	assert.equal(f.runtime.machine.scheduler.currentNowCycles(), cycles);
 	assert.equal(runtimeDebuggerExecutionIntent(f.state), HostExecutionIntent.None);
 	assert.equal(f.execution.executionBlocked(), true);
 });
 
-test('retiring a suppressed activation releases instrumentation even while its frame node is retained', t => {
-	const f = fixture(t); f.stopped();
-	const thread = f.cpu.activeThread, retired = thread.currentFrame!, depth = thread.frameDepth;
-	resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-	f.state.breakpoints.set(RESOURCE, []);
-	assert.notEqual(f.state.source.domainMask, 0, 'the stopped instruction owns resume suppression');
-	abortFixtureCompletionCall(f.cpu, depth - 1);
-	assert.equal(thread.acquireFrame(), retired, 'the retired activation remains a reusable node');
-	f.state.source.didExecute();
-	assert.equal(f.state.source.domainMask, 0, 'only active frames retain the instrumentation borrow');
-});
-
 test('workbench execution remains admitted intent while a mandatory host hold blocks its physical target', async t => {
 	const f = fixture(t); f.stopped(); f.state.breakpoints.set(RESOURCE, [3]);
 	const operation = f.owner.resume('continue', 'workbench');
-	const pc = f.cpu.readFramePc(f.cpu.getFrameDepth() - 1);
+	const pc = f.cpu.pc;
 	assert.equal(runtimeDebuggerExecutionIntent(f.state), HostExecutionIntent.Workbench);
 	f.execution.setPauseReason(HostPauseReason.HostSuspended, true);
 	f.execute();
 	assert.equal(operation.result, undefined);
-	assert.equal(f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), pc);
+	assert.equal(f.cpu.pc, pc);
 	f.execution.setPauseReason(HostPauseReason.HostSuspended, false);
 	f.execute();
 	assert.equal((await operation.completion).reason, 'breakpoint');
@@ -184,11 +165,11 @@ test('installed debug-source handles never read dirty source and expire with cod
 test('cancellation pauses owned continuation and a source step before its first instruction', async t => {
 	for (const mode of ['continue', 'into'] as const) {
 		const f = fixture(t); f.stopped();
-		const before = f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), abort = new AbortController();
+		const before = f.cpu.pc, abort = new AbortController();
 		const op = f.owner.resume(mode, 'workbench', abort.signal); abort.abort();
 		assert.equal(runtimeDebuggerExecutionRequested(f.state), false); assert.equal(f.execution.userPaused, true);
 		f.execute(); assert.equal((await op.completion).reason, 'cancelled');
-		assert.equal(f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), before);
+		assert.equal(f.cpu.pc, before);
 	}
 });
 
@@ -208,7 +189,7 @@ test('manual pause retires an old step before the next CPU slice, without replac
 	const pc = f.state.source.stop!.pc, op = f.owner.resume('into', 'workbench');
 	f.execution.setPauseReason(HostPauseReason.Requested, true); f.execute();
 	assert.equal((await op.completion).reason, 'superseded'); assert.equal(f.execution.userPaused, true);
-	assert.equal(f.cpu.readFramePc(f.cpu.getFrameDepth() - 1), pc); assert.equal(runtimeDebuggerExecutionRequested(f.state), false);
+	assert.equal(f.cpu.pc, pc); assert.equal(runtimeDebuggerExecutionRequested(f.state), false);
 });
 
 test('a resumed guest-call plan is retained; its boundary stops source execution before gameplay', async t => {
@@ -262,7 +243,7 @@ test('fault, physical reset and target shutdown each settle pending operations h
 
 test('conversation lifecycle cancels its own execution and keeps persistent breakpoints', async t => {
 	const f = fixture(t), lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation, f.owner, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.owner, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	const catalog = await tools.execute('studio_list_debug_sources', { target: f.inspection.target });
 	const source = (catalog.data as { source: string }[])[0].source;
 	await tools.execute('studio_set_breakpoints', { source, lines: [8] });
@@ -331,35 +312,6 @@ root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		assert.equal((await operation.completion).reason, 'breakpoint'); assert.equal(f.line(), 2);
 		assert.equal(f.state.source.stop!.reason, RuntimeDebuggerStopReason.Breakpoint);
 		assert.equal(f.state.source.stop!.thread, asThread(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('child')), nativeHeapReference(f.cpu).gc));
-	});
-	for (const recompile of [false, true]) test(`O${optLevel}: another thread cannot consume resume suppression at the same depth (Hot Resume ${recompile})`, t => {
-		const f = fixture(t, `require('thread_primitives'); other = function()
- child_value = 1
-end
-child = create_co(function() other(); child_done = true end)
-invoke = function() resume_co(child) end
-write_parent = function()
- root_value = 0
- root_value = 1
-end
-write_parent()`, optLevel, THREAD_PRIMITIVES);
-		f.state.breakpoints.set(RESOURCE, [2, 7]);
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 7);
-		const depth = f.cpu.getFrameDepth();
-		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-		f.cpu.beginCompletionCall(asClosure(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('invoke')), nativeHeapReference(f.cpu).gc));
-		assert.equal(runCpuWithinBudget(f.cpu, 100_000, depth), RunResult.ExecutionStopped);
-		assert.equal(f.line(), 2); assert.equal(f.cpu.getFrameDepth(), depth);
-		assert.notEqual(f.state.source.stop!.thread, f.cpu.rootThread.address);
-		if (recompile) applyRuntimeDebuggerHotResume(f.state, f.state.breakpoints.compile(f.sources.currentBlua32Media));
-		f.state.breakpoints.set(RESOURCE, recompile ? [7] : []);
-		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-		runCpuWithinBudget(f.cpu, 100_000, depth);
-		assert.notEqual(f.state.source.domainMask, 0, 'the parked parent still owns resume suppression');
-		runCpuWithinBudget(f.cpu, 100_000);
-		assert.equal(readStockGlobalValue(f.cpu.memory, nativeHeapReference(f.cpu).stringPool.intern('root_value')), valueInteger(1));
-		f.state.breakpoints.set(RESOURCE, []);
-		assert.equal(f.state.source.domainMask, 0, 'the last suppression releases the instrumented path');
 	});
 	test(`O${optLevel}: discarding an aborted activation releases only its instrumentation borrow`, t => {
 		const f = fixture(t, `require('thread_primitives'); child = create_co(function()

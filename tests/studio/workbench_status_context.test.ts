@@ -7,7 +7,6 @@ import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { setFieldText } from '../../ide/editor/ui/inline/text_field';
 import { inputFocus } from '../../ide/input/focus';
 import { pointerCapture } from '../../ide/input/pointer/capture';
-import { LuaEvaluation } from '../../ide/runtime/lua_evaluation';
 import type { WorkbenchStatusSource } from '../../ide/workbench/common/status_bar';
 import { STATUS_BAR_CONNECTION_WIDTH } from '../../ide/workbench/common/layout';
 import { CodeEditorInput } from '../../ide/workbench/contrib/code_editor/editor_input';
@@ -185,27 +184,20 @@ for (const variant of ['tiny', 'msx'] as const) {
 		assert.equal(f.firstInput.workingCopy.buffer.getText(), f.source); assert.equal(f.firstInput.workingCopy.dirty, false);
 	});
 
-	test(`${variant} the real status owner admits chord then evaluation then complete feedback before ordinary source facts`, t => {
-		const f = fixture(t, variant), status = f.editor.statusBar, evaluation = f.ide.luaEvaluation;
+	test(`${variant} the real status owner admits chord then complete feedback before ordinary source facts`, t => {
+		const f = fixture(t, variant), status = f.editor.statusBar;
 		f.first.focus(); f.update();
 		const source = f.first.statusItems[0], read = t.mock.method(f.first, 'updateStatus');
 		const feedback = 'A complete transient observation\nwith retained second-line data.';
-		try {
-			showEditorMessage(feedback, 'warning', 4); f.update();
-			assert.equal(status.itemsLayout.items.peek(0).fullText, feedback); assert.equal(read.mock.callCount(), 0);
-			evaluation.active = new LuaEvaluation('return 1', 'session', 1, 0); f.update();
-			const running = status.itemsLayout.items.peek(0).fullText;
-			assert.notEqual(running, feedback); assert.ok(status.itemsLayout.items.peek(0).item !== source);
-			f.key('KeyK', KeyModifier.ctrl);
-			assert.notEqual(status.itemsLayout.items.peek(0).fullText, running);
-			assert.equal(read.mock.callCount(), 0);
-			f.key('Escape'); assert.equal(status.itemsLayout.items.peek(0).fullText, running);
-			evaluation.active = undefined; f.update();
-			assert.equal(status.itemsLayout.items.peek(0).fullText, feedback);
-			updateEditorMessage(4); f.update();
-			assert.ok(status.itemsLayout.items.peek(0).item === source); assert.ok(read.mock.callCount() > 0);
-			assert.equal(f.firstInput.workingCopy.buffer.getText(), f.source); assert.equal(f.firstInput.workingCopy.dirty, false);
-		} finally { evaluation.active = undefined; }
+		showEditorMessage(feedback, 'warning', 4); f.update();
+		assert.equal(status.itemsLayout.items.peek(0).fullText, feedback); assert.equal(read.mock.callCount(), 0);
+		f.key('KeyK', KeyModifier.ctrl);
+		assert.equal(status.itemsLayout.items.peek(0).fullText, f.editor.keybindings.pendingLabel);
+		assert.equal(read.mock.callCount(), 0);
+		f.key('Escape'); assert.equal(status.itemsLayout.items.peek(0).fullText, feedback);
+		updateEditorMessage(4); f.update();
+		assert.equal(status.itemsLayout.items.peek(0).item, source); assert.ok(read.mock.callCount() > 0);
+		assert.equal(f.firstInput.workingCopy.buffer.getText(), f.source); assert.equal(f.firstInput.workingCopy.dirty, false);
 	});
 
 	test(`${variant} hiding the actual status origin revokes a held disclosure without trapping subsequent native keyboard input`, t => {

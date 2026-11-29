@@ -3,7 +3,6 @@ import test, { type TestContext } from 'node:test';
 import { KeyModifier } from '../../hosts/common/input/text';
 import { editorFeedbackState, showEditorMessage, updateEditorMessage } from '../../ide/common/feedback_state';
 import { inputFocus } from '../../ide/input/focus';
-import { LuaEvaluation } from '../../ide/runtime/lua_evaluation';
 import { STATUS_PRIORITY_HINT } from '../../ide/workbench/common/status_bar';
 import { createActualSourcePanes } from '../helpers/source_panes';
 import { afterTest } from '../helpers/test_cleanup';
@@ -53,29 +52,19 @@ for (const kind of ['warning', 'error'] as const)
 		assert.equal(source.interactionActive, true);
 	});
 
-test('key-chord and evaluation overrides remain explicit ahead of active interaction guidance', t => {
-	const f = fixture(t), source = f.statusSource, status = f.editor.statusBar, evaluation = f.ide.luaEvaluation;
+test('key-chord guidance remains explicit ahead of active interaction guidance', t => {
+	const f = fixture(t), source = f.statusSource, status = f.editor.statusBar;
 	source.interactionActive = true;
 	showEditorMessage('An ordinary retained observation', 'info', 30); f.update();
 	assert.ok(status.itemsLayout.items.peek(0).item === source.statusItems[0]);
-	try {
-		evaluation.active = new LuaEvaluation('return 1', 'session', 1, 0); f.update();
-		const override = status.itemsLayout.items.peek(0).item!;
-		assert.ok(override !== source.statusItems[0]);
-		assert.equal(override.tone, 'normal', 'evaluation owns the shared override rather than the retained info notification');
-		f.key('KeyK', KeyModifier.ctrl);
-		assert.equal(f.editor.keybindings.inChordMode, true);
-		assert.ok(status.itemsLayout.items.peek(0).item === override);
-		assert.equal(status.itemsLayout.items.peek(0).fullText, f.editor.keybindings.pendingLabel,
-			'the actual chord owner publishes its complete guidance through the shared override item');
-		f.key('Escape');
-		assert.equal(f.editor.keybindings.inChordMode, false);
-		assert.ok(status.itemsLayout.items.peek(0).item === override);
-		assert.equal(override.tone, 'normal');
-		evaluation.active = undefined; f.update();
-		assert.ok(status.itemsLayout.items.peek(0).item === source.statusItems[0]);
-		assert.equal(source.interactionActive, true); assert.equal(editorFeedbackState.message.visible, true);
-	} finally { evaluation.active = undefined; }
+	f.key('KeyK', KeyModifier.ctrl);
+	assert.equal(f.editor.keybindings.inChordMode, true);
+	assert.equal(status.itemsLayout.items.peek(0).fullText, f.editor.keybindings.pendingLabel);
+	f.key('Escape');
+	assert.equal(f.editor.keybindings.inChordMode, false);
+	assert.equal(status.itemsLayout.items.peek(0).item, source.statusItems[0]);
+	assert.equal(source.interactionActive, true);
+	assert.equal(editorFeedbackState.message.visible, true);
 });
 
 for (const variant of ['tiny', 'msx'] as const) for (const operation of ['move', 'resize'] as const)

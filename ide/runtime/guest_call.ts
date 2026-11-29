@@ -36,14 +36,10 @@ export type RuntimeGuestCallRequest = {
 	readonly prepare: () => RuntimeGuestCall | undefined;
 	/** The final activation was inserted; a rendezvous or exception entry does not count. */
 	readonly didEnter?: (call: RuntimeGuestCall) => void;
-} & ({
-	readonly admission: 'quiescent';
+
 	/** The guest lifecycle, rather than debugger function names, admits this edit. */
 	readonly boundary?: () => RuntimeGuestCallBoundary | undefined;
-} | {
-	/** Call above the current suspended stack; never finish its exception first. */
-	readonly admission: 'at-stop';
-});
+};
 
 /** A debugger function evaluation, executed by the ordinary scheduled CPU. */
 export class RuntimeGuestCallPlan implements RuntimeDebuggerControlPlan {
@@ -145,35 +141,26 @@ export function scheduleRuntimeGuestCall(
 		const cpu = runtime.machine.cpu;
 		const depth = cpu.getFrameDepth();
 		debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, call.callable), call.callable, call.args());
-		let retained: RuntimeDebuggerSourceStop | undefined;
-		const onReturn = request.admission === 'at-stop' ? (completed: boolean) => {
-			if (completed && retained !== undefined && debuggerState.source.returnToStop(retained)) {
-				debuggerState.stopPresentationPending = true;
-			}
-			finish(completed);
-		} : finish;
 		const plan = call.observeEntry === undefined
-			? new RuntimeGuestCallPlan(runtime, depth, 'completion', honorUserStops, onReturn)
-			: new RuntimeGuestTargetPlan(runtime, depth, honorUserStops, onReturn, call.observeEntry);
-		retained = pushRuntimeDebuggerControlPlan(debuggerState, plan, 'workbench', request.admission === 'at-stop' ? 'retain' : 'resume');
+			? new RuntimeGuestCallPlan(runtime, depth, 'completion', honorUserStops, finish)
+			: new RuntimeGuestTargetPlan(runtime, depth, honorUserStops, finish, call.observeEntry);
+		pushRuntimeDebuggerControlPlan(debuggerState, plan, 'workbench');
 	};
 	const admitCall = (checkBoundary: boolean, windowRequested = false): boolean => {
 		if (!request.isCurrent() || !runtime.admitExternalCpuMutation()) { finished(false); return false; }
 		const cpu = runtime.machine.cpu;
-		if (request.admission === 'quiescent') {
-			const exceptionDepth = cpu.readExceptionReturnFrameDepth();
-			if (exceptionDepth !== -1) {
-				guest.invalidate();
-				runtime.history.stop();
-				pushRuntimeDebuggerControlPlan(debuggerState, new RuntimeGuestCallPlan(runtime, exceptionDepth, 'exception', false, completed => {
-					if (!completed) { finished(false); return; }
-					// The handler may have submitted GPU work or replaced inspected values.
-					void tasks.schedule(() => { admitCall(checkBoundary); }, failed);
-				}), 'workbench');
-				return true;
-			}
+		const exceptionDepth = cpu.readExceptionReturnFrameDepth();
+		if (exceptionDepth !== -1) {
+			guest.invalidate();
+			runtime.history.stop();
+			pushRuntimeDebuggerControlPlan(debuggerState, new RuntimeGuestCallPlan(runtime, exceptionDepth, 'exception', false, completed => {
+				if (!completed) { finished(false); return; }
+				// The handler may have submitted GPU work or replaced inspected values.
+				void tasks.schedule(() => { admitCall(checkBoundary); }, failed);
+			}), 'workbench');
+			return true;
 		}
-		const boundary = checkBoundary && request.admission === 'quiescent' ? request.boundary?.() : undefined;
+		const boundary = checkBoundary ? request.boundary?.() : undefined;
 		const call = boundary === undefined ? request.prepare() : boundary.request;
 		if (call === undefined) { finished(false); return false; }
 		const thread = cpu.activeThread;
@@ -193,8 +180,7 @@ export function scheduleRuntimeGuestCall(
 				return false;
 			}
 			const depth = thread.frameDepth;
-			if (depth === 0 || cpu.backingAddress === CPU_FIXED_VALUE_ADDRESS
-				|| (request.admission === 'at-stop' && cpu.readExceptionReturnFrameDepth() !== -1)) {
+			if (depth === 0 || cpu.backingAddress === CPU_FIXED_VALUE_ADDRESS) {
 				failed(new Error('A register window cannot be requested without a stopped ordinary frame.'));
 				return false;
 			}

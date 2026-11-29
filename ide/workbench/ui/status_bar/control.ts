@@ -13,7 +13,6 @@ import { consumeIdeKey, isKeyJustPressed } from '../../../input/keyboard/key_inp
 import { pointerCapture } from '../../../input/pointer/capture';
 import { pointerHover, type PointerHoverTarget } from '../../../input/pointer/hover';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import * as colors from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
 import { getWorkbenchStatusLayout, type WorkbenchStatusLayout } from '../../common/layout';
@@ -53,7 +52,6 @@ export class WorkbenchStatusBar implements PointerHoverTarget {
 	private context: StatusContext | undefined;
 	private items: readonly WorkbenchStatusItem[] = EMPTY_STATUS_ITEMS;
 	private layout: WorkbenchStatusLayout = getWorkbenchStatusLayout(false, false);
-	private evaluation: RuntimeLuaEvaluation | undefined;
 	private connection: StudioServerConnectionState = 'standalone';
 	private runtimeFaulted = false;
 	private keyChordLabel: string | undefined;
@@ -147,9 +145,9 @@ export class WorkbenchStatusBar implements PointerHoverTarget {
 		if (this.context === undefined && !this.canFocus) this.focusTarget.release();
 	}
 
-	public update(fault: RuntimeFaultState, evaluation: RuntimeLuaEvaluation, connection: StudioServerConnectionState,
+	public update(fault: RuntimeFaultState, connection: StudioServerConnectionState,
 		windowRestoreWidth: number, keyChordLabel?: string): void {
-		this.evaluation = evaluation; this.connection = connection; this.keyChordLabel = keyChordLabel;
+		this.connection = connection; this.keyChordLabel = keyChordLabel;
 		const hostFailed = fault.hostFrameFailure !== undefined;
 		this.runtimeFaulted = hostFailed || fault.faultSnapshot !== null;
 		this.layout = getWorkbenchStatusLayout(inputFocus.admittedTarget?.guestInput !== undefined, hostFailed, windowRestoreWidth);
@@ -174,7 +172,6 @@ export class WorkbenchStatusBar implements PointerHoverTarget {
 	private overrideStatus(): readonly WorkbenchStatusItem[] | undefined {
 		const item = this.overrideItems[0], message = editorFeedbackState.message;
 		if (this.keyChordLabel !== undefined) { item.text = this.keyChordLabel; item.tone = 'normal'; }
-		else if (this.evaluation?.active !== undefined) { item.text = this.evaluation.paused ? 'LUA CALL PAUSED' : 'LUA CALL RUNNING'; item.tone = 'normal'; }
 		else if (message.visible && (message.kind === 'warning' || message.kind === 'error'
 			|| this.context?.source.interactionActive !== true)) { item.text = message.text; item.tone = message.kind; }
 		else return undefined;

@@ -59,7 +59,7 @@ export function advanceStudioFrame(
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
 		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs, workbench.debugger.plans.devicesOnly);
-		systemOutput.flush(runtime, logOutput, workbench.luaEvaluation.receiveOutput);
+		systemOutput.flush(runtime, logOutput);
 		workbench.frame.outputDrained = true;
 		const supervisorFaultSequence = runtime.machine.memory.readMappedU32LE(
 			IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
@@ -104,8 +104,7 @@ export function finishStudioFrame(
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	workbench.frameNavigation.afterHostFrame();
 	workbench.debuggerExecution.afterHostFrame();
-	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput, workbench.luaEvaluation.receiveOutput);
-	workbench.luaEvaluation.afterHostFrame();
+	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput);
 	workbench.actorExecution.afterHostFrame();
 	workbench.scenePositions.afterHostFrame();
 }

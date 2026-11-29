@@ -77,17 +77,6 @@ function repl.evaluate(source, chunk_name, context, frame_index, names)
 	return evaluate(source, chunk_name, bindings)
 end
 
--- A byte-oriented caller can provide its program as ordinary arguments,
--- without first allocating a String or sharing a writable memory range.
-function repl.evaluate_bytes(sequence, session, frame_index, inline_depth, ...)
-	local source<const> = char(...)
-	local chunk_name<const> = '=evaluation:' .. sequence
-	if frame_index ~= nil then
-		return repl.evaluate_frame(source, chunk_name, frame_index, inline_depth)
-	end
-	return repl.evaluate(source, chunk_name, session and 'session' or 'cart')
-end
-
 -- Compile a Function-producing chunk and call its result. The input Values
 -- stay in the caller's window through compilation and execution; the source
 -- bytes follow them and a fixed-parameter Function ignores that tail.

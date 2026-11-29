@@ -1,6 +1,5 @@
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { readSoftwareStack, walkSoftwareStack } from './stack_trace';
-import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { STOCK_CURRENT_THREAD_ADDRESS, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import type { Blua32InstalledMedia } from './sources';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -170,20 +169,6 @@ export class SourceDebugger {
 		this.retiredStopId = this.stopSerial;
 		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
 		this.stop = undefined; this.suppression.length = 0;
-		this.changed();
-	}
-	/** Hot Resume has installed new code; suppression must refer to the relocated activation. */
-	public resumeAfterRecompile(wasStopped: boolean): void {
-		this.retiredStopId = this.stopSerial;
-		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
-		this.stop = undefined;
-		// Relocation preserves actual activations. Pending parent suppressions survive nested init calls.
-		this.didExecute();
-		const pc = this.cpu.pc, domain = pc < SYSTEM_ROM_SIZE ? -1 : this.cpu.activeCartridgeSlot();
-		if (wasStopped && this.breakpoints[domain + 1].has(pc)) {
-			this.suppression.push({ thread: this.cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), depth: this.softwareDepth(),
-				basis: this.cpu.registerBase, pc, domain, exception: this.cpu.fixedInterruptActive() });
-		}
 		this.changed();
 	}
 	public discardFrames(thread: number, firstFrame: number): void {

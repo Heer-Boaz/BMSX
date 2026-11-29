@@ -1,7 +1,6 @@
 import { decodeDebuggerToolRequest, STUDIO_DEBUGGER_TOOLS, type DebuggerToolRequest } from './debugger_tool_protocol';
 import { decodeActorToolRequest, STUDIO_ACTOR_TOOLS, type ActorToolRequest } from './actor_tool_protocol';
 import { StudioToolInputError, toolArguments } from './tool_input';
-import { decodeTerminalToolRequest, STUDIO_TERMINAL_TOOLS, type TerminalToolRequest } from './terminal_tool_protocol';
 import { decodeEventToolRequest, STUDIO_EVENT_TOOLS, type EventToolRequest } from './event_tool_protocol';
 import { decodeGpuToolRequest, STUDIO_GPU_TOOLS, type GpuToolRequest } from './gpu_tool_protocol';
 import { decodeGteToolRequest, STUDIO_GTE_TOOLS, type GteToolRequest } from './gte_tool_protocol';
@@ -11,7 +10,6 @@ import type { HotResumeOperation } from '../execution/hot_resume';
 export type RuntimeToolRequest =
 	| ActorToolRequest
 	| DebuggerToolRequest
-	| TerminalToolRequest
 	| EventToolRequest
 	| GteToolRequest
 	| GpuToolRequest
@@ -35,7 +33,6 @@ const TARGET_SCHEMA = { type: 'object', properties: { target: { type: 'string' }
 
 export const STUDIO_RUNTIME_TOOLS = [
 	...STUDIO_ACTOR_TOOLS,
-	...STUDIO_TERMINAL_TOOLS,
 	...STUDIO_DEBUGGER_TOOLS,
 	...STUDIO_EVENT_TOOLS,
 	...STUDIO_GTE_TOOLS,
@@ -123,7 +120,7 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 		}
 		case 'studio_list_debug_sources': case 'studio_read_debug_source': case 'studio_set_breakpoints': case 'studio_resume_debugger':
 			return decodeDebuggerToolRequest(name, input);
-		default: return decodeTerminalToolRequest(name, input);
+		default: throw new StudioToolInputError(`Unknown Studio runtime tool: ${name}`);
 	}
 }
 

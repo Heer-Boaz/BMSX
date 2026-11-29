@@ -69,7 +69,7 @@ function fixture(t: TestContext) {
 	const runs = new ScenarioRunService(models, sources, new Map(), runtime.model, () => assert.fail('no target creation'));
 	const saves = new TextFileSaveService(models, clock, sources.catalog);
 	const tools = new WorkspaceToolService(models, sources, diagnostics, runs, f.inspection, f.frameNavigation, f.gameCapture,
-		f.luaEvaluation, f.debuggerExecution, f.actorExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, f.boots,
+		f.debuggerExecution, f.actorExecution, new BehaviorSourceDocuments(models, sources.catalog), saves, f.boots,
 		f.hotResumes, f.events, f.gteHistory, f.gpuHistory, clock);
 	const conversation = new TranscriptProducer(models, sources, tools), input = new AssistantInput(conversation);
 	const proposal = (title: string) => new WorkspaceEditProposal(title, new WorkspaceSourceContext(models, sources.catalog), {

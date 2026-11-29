@@ -103,7 +103,7 @@ export class ActorExecutionService {
 			void operation.completion.then(() => signal.removeEventListener('abort', abort));
 		}
 		void scheduleRuntimeGuestCall(this.runtime, this.guest, this.debuggerState, this.tasks, {
-			admission: 'quiescent', honorUserStops: true,
+			honorUserStops: true,
 			isCurrent: () => generation === this.generation && operation.result === undefined && !operation.revoked && (lifetime?.isCurrent?.() ?? true),
 			boundary: () => {
 				const world = this.world(domain, worldHashId);
@@ -162,7 +162,7 @@ export class ActorExecutionService {
 		// The setter returned at the admitted World boundary. Do not request a
 		// second boundary: that would run another update and advance controllers.
 		void scheduleRuntimeGuestCall(this.runtime, this.guest, this.debuggerState, this.tasks, {
-			admission: 'quiescent', honorUserStops: true, isCurrent,
+			honorUserStops: true, isCurrent,
 			prepare: () => {
 				const world = this.world(domain, worldHashId);
 				if (world === undefined) return;

@@ -3,7 +3,7 @@ import { inputFocus } from '../../../ide/input/focus';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from '../../../machine/ts/spec/bmsx/io';
 import { check, type StudioFixture } from './studio_fixture';
 import { reachNemesisTitle } from './studio_nemesis_navigation';
-import { testStudioPinnedFrameEvaluation } from './studio_frame_evaluation';
+import { numberToHost } from '../../../machine/ts/machine/cpu/value';
 
 /** Physical BIOS shell, real HID input and the ordinary scheduler on all renderers. */
 export async function runStudioTerminal(test: StudioFixture) {
@@ -47,9 +47,9 @@ export async function runStudioTerminal(test: StudioFixture) {
 	await command('help'); await test.capture?.('bios-help');
 	await command('regs'); await test.capture?.('bios-registers');
 	await command('lua bios_terminal_probe=42');
-	check(ide.guest.global('bios_terminal_probe') === 42, 'physical LUA command writes the live cartridge registerfile');
-	check(ide.sources.currentBlua32Media === media && ide.luaEvaluation.active === undefined && ide.luaEvaluation.lastResult === undefined,
-		'BIOS commands install no source and create no host evaluation or transcript');
+	check(numberToHost(ide.guest.global('bios_terminal_probe')) === 42, 'physical LUA command writes the cartridge global');
+	check(ide.sources.currentBlua32Media === media,
+		'BIOS commands leave the installed source image unchanged');
 	await test.capture?.('bios-lua');
 	await test.press('ShiftLeft', 'F1');
 	await test.runPaletteCommand('View: Game');
@@ -91,25 +91,31 @@ export async function runStudioTerminal(test: StudioFixture) {
 	await command('cont');
 	await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: second CONT returns to held cartridge');
 	await test.runPaletteCommand('View: Game');
-	await testStudioPinnedFrameEvaluation(test, async () => {
-		const stop = ide.debugger.source.stop!, cpu = runtime.machine.cpu;
-		const oldContext = ide.luaEvaluation.frameContext(ide.inspection.open().readStack(0, 100).frames[0]);
-		await test.runPaletteCommand('View: BIOS Terminal');
-		await until(() => (runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_RESUMABLE) !== 0,
-			'BIOS terminal: supervisor entry from a source stop');
-		for (let index = 0; index < 20; index++) await frame();
-		const interrupted = memory.readRamRecordWord(monitor + StockThreadField.Resumer);
-		check(interrupted !== 0 && ide.debugger.source.stop === undefined && !ide.luaEvaluation.contextAvailable(oldContext),
-			'physical admission retires the old source/frame context, rather than promising pinned evaluation semantics');
-		const returnPc = memory.readRamRecordWord(interrupted + StockThreadField.Pc);
-		const returnBasis = memory.readRamRecordWord(interrupted + StockThreadField.Basis);
-		await command('cont');
-		await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: hold the physical NMI return');
-		check(memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) === interrupted
-			&& cpu.pc === returnPc && cpu.registerBase === returnBasis
-			&& cpu.backingAddress === memory.readRamRecordWord(interrupted + StockThreadField.Backing)
-			&& ide.debugger.source.stop !== stop && !ide.luaEvaluation.contextAvailable(oldContext),
-			'CONT holds the real NMI caller before execution, without resurrecting the retired breakpoint');
-	});
+	const resource = { contextId: ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cartlib/irq.lua' };
+	const source = ide.sources.catalog.resolveLuaSource(resource)!.record.src;
+	const line = source.split('\n').findIndex(text => text.includes('local pending = flags')) + 1;
+	check(line > 0, 'frame admission: installed cartridge IRQ source exists');
+	ide.debugger.breakpoints.toggle(resource, line);
+	check(ide.debugger.breakpoints.bindings.pcs[1].size !== 0, 'frame admission: breakpoint bound to installed cartridge');
+	const continued = ide.debuggerExecution.resume('continue', 'workbench');
+	await until(() => continued.result !== undefined, 'frame admission: real cartridge IRQ source stop');
+	check(ide.debugger.source.stop !== undefined, `frame admission: Continue reached source stop: ${JSON.stringify(continued.result)}`);
+	const stop = ide.debugger.source.stop!;
+	await test.runPaletteCommand('View: BIOS Terminal');
+	await until(() => (runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_RESUMABLE) !== 0,
+		'BIOS terminal: supervisor entry from a source stop');
+	for (let index = 0; index < 20; index++) await frame();
+	const interrupted = memory.readRamRecordWord(monitor + StockThreadField.Resumer);
+	check(interrupted !== 0 && ide.debugger.source.stop === undefined,
+		'physical admission retires the old source/frame context, rather than promising pinned evaluation semantics');
+	const returnPc = memory.readRamRecordWord(interrupted + StockThreadField.Pc);
+	const returnBasis = memory.readRamRecordWord(interrupted + StockThreadField.Basis);
+	await command('cont');
+	await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: hold the physical NMI return');
+	check(memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) === interrupted
+		&& cpu.pc === returnPc && cpu.registerBase === returnBasis
+		&& cpu.backingAddress === memory.readRamRecordWord(interrupted + StockThreadField.Backing)
+		&& ide.debugger.source.stop !== stop,
+		'CONT holds the real NMI caller before execution, without resurrecting the retired breakpoint');
 	return { renderer: 'shared', terminal: true };
 }
