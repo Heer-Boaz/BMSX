@@ -167,7 +167,7 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 		bytecode.emit_abc(code, isa.op_sub, key_word, key_word, remaining)
 		bytecode.emit_abc(code, isa.op_store_mem, key_word, tmp, isa.memory_word)
 		bytecode.patch_branch(code, small, #code - small)
-		local retire
+		local retire = nil
 		if sampled_hash then
 			bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_tag)
 			bytecode.emit_integer(code, tmp, types.table_tag)
