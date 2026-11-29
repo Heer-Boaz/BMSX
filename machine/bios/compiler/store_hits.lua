@@ -41,7 +41,8 @@ local array<const> = function(code, misses, key, value, scratch, fresh, scalar_v
 	local record<const>, tmp<const>, kind<const> = scratch, scratch + 1, scratch + 2
 	local capacity<const>, index<const>, words<const> = scratch + 3, scratch + 4, scratch + 5
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, capacity, record, offsetof(table_creation_header.array_capacity))
-	branch_if(code, misses, isa.op_lt, 1, capacity, key)
+	bytecode.emit_abc(code, isa.op_lt, 1, capacity, key)
+	local outside<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bytecode.emit_integer(code, tmp, 1)
 	bytecode.emit_abc(code, isa.op_sub, index, key, tmp)
 	bytecode.emit_displaced_word(code, isa.op_load_mem_d, words, record, offsetof(table_creation_header.array_storage))
@@ -91,7 +92,7 @@ local array<const> = function(code, misses, key, value, scratch, fresh, scalar_v
 		bytecode.emit_displaced_word(code, isa.op_store_mem_d, index, record, offsetof(table_creation_header.length))
 		if finish ~= nil then bytecode.patch_branch(code, finish, #code - finish) end
 	end
-	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+	return bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0), outside
 end
 
 -- A home hit falls through; only a key mismatch visits the collision links.
@@ -285,7 +286,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
 	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, scalar_value and may_erase)
-	local array_hit, field_hit, non_integer, hash_integer
+	local array_hit, field_hit, non_integer, hash_integer, outside, sparse_hash
 	if array_path then
 		if dynamic_key then
 			local tag<const> = scratch + 3
@@ -303,10 +304,20 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 				hash_integer = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			else branch_if(code, misses, isa.op_le, 1, key, zero) end
 		end
-		array_hit = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
+		array_hit, outside = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	end
 	if field_path then
 		if non_integer ~= nil then
+			-- Outside the array, an integer may still name a live hash node.
+			-- Adjacent keys can change the length hint; the assignment
+			-- routine owns that transition on the general hash path.
+			bytecode.patch_branch(code, outside, #code - outside)
+			bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, record, offsetof(table_creation_header.length))
+			branch_if(code, misses, isa.op_eq, 1, tmp, key)
+			bytecode.emit_integer(code, zero, 1)
+			bytecode.emit_abc(code, isa.op_sub, zero, key, zero)
+			branch_if(code, misses, isa.op_eq, 1, tmp, zero)
+			sparse_hash = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, non_integer, #code - non_integer)
 			bytecode.emit_integer(code, tmp, types.string_tag)
 			local tag<const>, home<const> = scratch + 3, scratch + 4
@@ -344,6 +355,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.patch_branch(code, object, #code - object)
 			bytecode.emit_integer(code, tmp, types.thread_tag)
 			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
+			bytecode.patch_branch(code, sparse_hash, #code - sparse_hash)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
 			bytecode.patch_branch(code, hash_float, #code - hash_float)
 			bytecode.patch_branch(code, hash_code, #code - hash_code)
@@ -365,6 +377,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		end
 		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 	end
+	if outside ~= nil and sparse_hash == nil then bytecode.patch_branch(code, outside, #code - outside) end
 	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
 	return array_hit, field_hit
 end
