@@ -107,9 +107,9 @@ void NativeLowering::emitLocalIoWrites() {
 void NativeLowering::emitRamGuard(NativeBlockExitSite& slow, const State& registers, u32 width, u32 touchedBytes) {
 	auto* c = m_compiler;
 	const u32 tail = touchedBytes - 1u;
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, CPU_FIXED_FRAME_ADDRESS - RAM_BASE - (width - 1u));
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, CPU_EXCEPTION_VALUE_ADDRESS - RAM_BASE - (width - 1u));
 	fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM,
-		CPU_CONTROL_RAM_END - CPU_FIXED_FRAME_ADDRESS + width - 1u), slow, registers);
+		CPU_FIXED_VALUE_END - CPU_EXCEPTION_VALUE_ADDRESS + width - 1u), slow, registers);
 	if (!m_bindings.cpu) return;
 
 	constexpr auto state = SLJIT_MEM1(NativeBlockAbi::state);

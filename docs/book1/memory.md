@@ -103,6 +103,10 @@ Each has 384 little-endian payload words followed by 384 tag bytes.
 | Running registers | `083FD000H` | `083FD780H` |
 
 The exception backing is available on the first instruction after reset.
+Supervisor code executing from System ROM can read and write both areas
+through the data bus. For example, the first SVC handler can read its operands
+from the reset backing identified by EBACKING and ECAPACITY. Ordinary CPU
+data transfers, instruction fetches and DMA cannot address these areas.
 System ROM supervisor code may select a different private RAM area for
 future exceptions. Changing XBACKING or XCAPACITY does not move the running
 registers. See [Register backing](cpu.md#sec-cpu-register-backing).

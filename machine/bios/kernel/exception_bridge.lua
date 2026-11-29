@@ -86,7 +86,11 @@ local enter<const> = function()
 			end
 		end
 		if values == firmware_ids.start_program and width == 3 and cop0.edomain == -1 and (cop0.status & 8) == 0 then
-			if activation.start(owner_address, words[1], words[2]) then blua32.rfe() end
+			local domain<const> = words[2]
+			if activation.start(owner_address, words[1], domain) then
+				if domain ~= -1 then retire.retire_program(layout.management_offset, owner_address) end
+				blua32.rfe()
+			end
 		end
 	end
 	local pending<const>: *word = events.monitor_pending
@@ -129,9 +133,9 @@ local enter<const> = function()
 			elseif values == fault_control.protect then
 				handled = true
 				protected.install(owner_address, depth, cop0.epc)
-			elseif values == firmware_ids.prepare_cartridge_entry or values == firmware_ids.bind_live_image then
+			elseif values == firmware_ids.bind_live_image then
 				handled = true
-				fault = image_control.receive(owner_address, values, depth, instruction)
+				fault = image_control.receive(owner_address, depth, instruction)
 			end
 		end
 		if handled then

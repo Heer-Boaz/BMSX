@@ -1,3 +1,4 @@
+import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { generateUuid } from '../common/uuid';
 import { FsmTransitionObservation } from './observations/fsm_transition';
@@ -223,7 +224,7 @@ export class TestExecution implements FixtureOutput {
 
 	private stop(message: string): void {
 		// An uncooperative continuation is quarantined, not unwound to fake cleanup.
-		this.results.recordFailure(this.result, this.failure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'));
+		this.results.recordFailure(this.result, this.failure(this.target.runtime.machine.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), message, 'quarantined-cpu'));
 		this.complete();
 	}
 

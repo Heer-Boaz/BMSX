@@ -12,8 +12,6 @@ local strings<const> = require('kernel/gc_strings') -- S:244-254,438-442 R:247-2
 local _bindings<const> = require('kernel/image_string_bindings') -- T:997-1010 C:290-305; physical String operand record
 local records<const> = require('kernel/dlmalloc_record') -- L:148-152 N:156-166
 local names<const> = require('kernel/global_bank') -- G:71-109 H:59-101
-local ids<const> = require('kernel/heap_control_ids')
-local retire<const> = require('kernel/thread_retire')
 
 local string_constant_tag<const> = 4 -- F:67-75
 local image_magic<const> = 0x32334c42
@@ -217,34 +215,13 @@ local bind_initial_image<const> = function(management, header, ordinary_bank, sy
 	return (bind_image(management, header, ordinary_bank, system_bank, system_bytes, cart0_bytes, 0, root, -1, 0))
 end
 
-local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, cart1_bytes, startup)
-	local current_thread<const>: *addr = layout.current_thread_address
+local bind_cartridge<const> = function(slot, header, system_bytes, cart0_bytes, cart1_bytes)
 	local management<const> = layout.management_offset
 	local state<const> = layout.ram_base + management
 	local system_bank<const> = state + layout.system_global_bank_offset
 	local ordinary_bank<const> = system_bank + sizeof(namespace_bank)
-	local status<const>, remaining<const> = bind_image(management, header | (slot << 31), ordinary_bank, system_bank,
-		system_bytes, cart0_bytes, cart1_bytes, 0, slot, cop0.event_cycles)
-	if status ~= 0 then return status end
-	-- EXEC still owns Function fetch and execution admission. Only a
-	-- readable cartridge Function contributes a backing reservation.
-	local cart_bytes<const> = slot == 0 and cart0_bytes or cart1_bytes
-	if startup < cart_base or startup - cart_base > cart_bytes - sizeof(launch_function_record)
-		or (startup & function_align_mask) ~= 0 then return 0 end
-	local entry<const>: *launch_function_record = string_record.rom_read_address(startup | (slot << 31))
-	local slots = entry.maximum
-	if slots == 0 then slots = 1 end
-	if slots < 0 or slots > ram_bytes // 5 then return 0 end
-
-	local owner<const> = *current_thread
-	local thread<const>: *stopped_thread = owner
-	-- A running Thread cannot move the register planes it is using. The
-	-- launcher's Control bank already has the spare required by EXEC.
-	if slots > thread.stack_capacity then
-		return (blua32.svc_value(ids.prepare_cartridge_entry, slots, remaining))
-	end
-	retire.prepare_exec(management, owner)
-	return 0
+	return (bind_image(management, header | (slot << 31), ordinary_bank, system_bank,
+		system_bytes, cart0_bytes, cart1_bytes, 0, slot, cop0.event_cycles))
 end
 
 return {

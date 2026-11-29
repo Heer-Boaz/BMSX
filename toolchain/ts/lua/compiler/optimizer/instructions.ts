@@ -96,6 +96,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.LOADK:
 			case OpCode.JAL:
 			case CallOperation.ReadCapture:
+			case CallOperation.ArgumentFirst:
 			case CallOperation.ReadLink:
 			case CallOperation.ArgumentCount:
 			case OpCode.MFC0:
@@ -222,6 +223,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADNIL:
 		case OpCode.NOT:
 		case CallOperation.ReadCapture:
+		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case CallOperation.Varargs:

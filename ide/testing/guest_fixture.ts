@@ -41,19 +41,18 @@ export class GuestFixture {
 
 	/** Composed into the target owner's hook, never installed over its debugger. */
 	public observeInitialization(domain: ExecutionDomainId, pc: number): boolean {
-		const cpu = this.runtime.machine.cpu;
-		this.entryReached = domain === 0 && cpu.activeThread === cpu.rootThread && pc === this.program.entryCodeAddress;
+		this.entryReached = domain === 0 && pc === this.program.entryCodeAddress;
 		return this.entryReached;
 	}
 
 	public advanceInitialization(cycles: number): void {
 		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0) return;
-		if (this.runtime.machine.systemController.cpuHeld()) {
-			this.advanceHeldCpu(cycles);
-			return;
-		}
-		const cpu = this.runtime.machine.cpu;
-		this.runtime.cpuExecution.runSuspendedUntilDepth(0, cycles, cpu.rootThread.address);
+		this.runtime.vblank.beginTick();
+		this.stoppedGrant.cycleBudgetRemaining = cycles;
+		this.stoppedGrant.cycleBudgetGranted = cycles;
+		if (this.runtime.machine.cpu.isHaltedUntilIrq() || this.runtime.machine.systemController.cpuHeld())
+			this.runtime.cpuExecution.runStoppedCpu(this.stoppedGrant);
+		else this.runtime.cpuExecution.runWithBudget(this.stoppedGrant);
 	}
 
 	/** Null binds only the module's shared setup/teardown fixture, not a case body. */

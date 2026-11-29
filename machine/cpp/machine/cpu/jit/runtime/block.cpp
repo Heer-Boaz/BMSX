@@ -1,8 +1,6 @@
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/call_state.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "machine/cpu/thread.h"
 
 #if defined(BMSX_NATIVE_PERF_MAP)
 #include <cstdio>

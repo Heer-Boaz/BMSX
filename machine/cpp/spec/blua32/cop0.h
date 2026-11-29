@@ -25,7 +25,6 @@ constexpr uint8_t COP0_SVC_OPERANDS = 24u;
 constexpr uint8_t COP0_EDOMAIN = 26u;
 constexpr uint8_t COP0_STRING_INDEX_TABLE = 27u;
 // Only the target control word carries a physical socket; execution PCs stay mapped addresses.
-constexpr uint32_t CPU_INTERRUPT_STATE_HALT = 0x80000000u;
 
 constexpr bool cop0ReadAsZero(int field) { return field == COP0_IRQ_VECTOR; }
 constexpr bool cop0UserReadable(int field) { return field == COP0_EVENT_CYCLES || field == COP0_RAM_END; }

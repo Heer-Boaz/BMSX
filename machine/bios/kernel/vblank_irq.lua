@@ -16,9 +16,10 @@ bss deliveries: irq_deliveries
 -- other's state if another IRQ arrives between its load and store.
 local user_irq<const> = function()
 	local wake<const>: *word = events.callback_pending
-	local accepted_irq<const>: *word = 0x083fd8d4
+	local pending<const>: *word = 0x08000000
+	local mask<const>: *word = 0x08000008
 	local ack<const>: *word = 0x08000004
-	local flags = *accepted_irq & 0x7ff
+	local flags = *pending & *mask & 0x7ff
 	*ack = flags
 	local queue<const>: *irq_deliveries = deliveries
 	local index = 0

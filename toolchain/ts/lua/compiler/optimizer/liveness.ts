@@ -204,6 +204,7 @@ export function visitInstructionDefs<T>(
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
+		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:

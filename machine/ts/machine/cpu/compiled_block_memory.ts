@@ -1,5 +1,5 @@
 import { IO_SLOT_COUNT } from '../../spec/bmsx/io';
-import { CART_ROM_BASE, CART_ROM_SIZE, CPU_FIXED_FRAME_ADDRESS, CPU_CONTROL_RAM_END, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_SIZE, CPU_EXCEPTION_VALUE_ADDRESS, CPU_FIXED_VALUE_END, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, MemoryAccessKind, VALUE_MEMORY_SIZE, VALUE_MEMORY_TAG_OFFSET, type ScalarMemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { OpCode } from '../../spec/blua32/opcode';
 import { MAPPED_PAGE_BYTE_SHIFT } from '../memory/mapped_page';
@@ -13,7 +13,7 @@ const viewMethods = ['Uint32', 'Uint8', 'Uint16', 'Uint32', 'Uint32', 'Float64']
 // A native register/control alias must publish the region before using RAM.
 function ramAliasGuard(width: number, touched: number): string {
 	const tail = touched - 1;
-	return `(o<${CPU_CONTROL_RAM_END - RAM_BASE}&&o+${width}>${CPU_FIXED_FRAME_ADDRESS - RAM_BASE})
+	return `(o<${CPU_FIXED_VALUE_END - RAM_BASE}&&o+${width}>${CPU_EXCEPTION_VALUE_ADDRESS - RAM_BASE})
 || (o+${tail}>=lo&&o<hi)`;
 }
 

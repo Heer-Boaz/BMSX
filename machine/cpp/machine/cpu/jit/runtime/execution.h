@@ -4,7 +4,6 @@
 #include <optional>
 #include <type_traits>
 
-#include "machine/cpu/thread.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/jit/runtime/code_lookup.h"
 

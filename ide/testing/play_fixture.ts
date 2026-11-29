@@ -1,3 +1,4 @@
+import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 import { asStringId, valuePayload, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
@@ -131,7 +132,7 @@ export class PlayFixture {
 			runtime.frameScheduler.lastTickSequence, this.program, !this.fixture.initialized ? 'initialize' : this.phase, message));
 	}
 	private quarantine(message: string): void {
-		this.recordFailure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'); this.finish();
+		this.recordFailure(this.target.runtime.machine.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), message, 'quarantined-cpu'); this.finish();
 	}
 
 	/** Stop tears down an admitted world; an unsafe continuation is retained, not unwound. */

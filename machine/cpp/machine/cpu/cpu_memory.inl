@@ -4,8 +4,8 @@
 inline RamAperture CPU::dataAperture(u32 address, u32 bytes) const {
 	// Even the widest encoded STORE_MEM_WORDS cannot wrap an end address
 	// below this aperture. Keep the overlap test in a single machine word.
-	static_assert(CPU_CONTROL_RAM_END <= UINT32_MAX - MAX_EXT_REGISTER_BC * sizeof(u32));
-	if (address < CPU_CONTROL_RAM_END && address + bytes > CPU_FIXED_FRAME_ADDRESS
+	static_assert(CPU_FIXED_VALUE_END <= UINT32_MAX - MAX_EXT_REGISTER_BC * sizeof(u32));
+	if (address < CPU_FIXED_VALUE_END && address + bytes > CPU_EXCEPTION_VALUE_ADDRESS
 		&& supervisorSystemInstruction())
 		return RamAperture::SystemData;
 	return RamAperture::CpuData;

@@ -125,6 +125,9 @@ function boundedBodyReturns({ proto, instructions }: Body): BodyReturns | undefi
 				variadic = true;
 				if (instruction.b === 0) hasOpenVararg = true;
 				break;
+			case CallOperation.ArgumentFirst:
+				// The ordinary call header owns the contiguous source tuple.
+				return;
 			case CallOperation.ArgumentCount:
 				readsArgumentCount = true;
 				break;
@@ -684,6 +687,8 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				new IndirectCallEmitter(instructions, instruction).arguments(instruction.a, body.proto.numParams, requested);
 				if (requested < 0) openEnd = IndirectCallEmitter.openEnd;
 			}
+			else if (instruction.op === CallOperation.ArgumentFirst)
+				instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, R.First));
 			else if (instruction.op === CallOperation.ArgumentCount)
 				instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, R.Count));
 			else if (call === undefined) {
@@ -1198,7 +1203,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 	// When every direct caller already supplies the same slots, a leaf can
 	// name them directly. No register shuffling, window switch or code clone.
 	for (const [index, window] of windows) {
-		if (externalResults.has(index)) continue; // external callers use R0, not the local call sites' placement
+		if (externalResults.has(index) || bodies[index].instructions.some(row => row.op === OpCode.MOV && row.c === ValueMoveKind.ReadBase)) continue; // external callers use R0, not the local call sites' placement
 		const candidate = candidates.get(index)!;
 		const { returns, dependencies, tailTransfers } = candidate;
 		if (window.bias !== 1 || window.min !== window.max || dependencies.some(dependency => dependency !== candidate)
@@ -1280,7 +1285,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			(row.op === OpCode.JMP && row.a !== 0) || row.op === OpCode.RFE || row.op === CallOperation.Return);
 		const reads = indexTable !== undefined && body.instructions.some(row =>
 			row.op === TableOperation.Get || row.op === TableOperation.GetInteger || row.op === TableOperation.GetField);
-		if (body.hardware && body.instructions.some(row => row.op === CallOperation.ArgumentCount || row.op === CallOperation.Varargs))
+		if (body.hardware && body.instructions.some(row => row.op === CallOperation.ArgumentFirst || row.op === CallOperation.ArgumentCount || row.op === CallOperation.Varargs))
 			throw new Error(`Hardware entry ${body.id} has no incoming Lua argument tuple.`);
 		const operands = reads || stores || closes
 			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, stores, closes, reads) : undefined;

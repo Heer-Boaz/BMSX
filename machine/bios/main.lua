@@ -142,7 +142,7 @@ local update_boot_screen<const> = function()
 		local admitted = false
 		if end_address ~= 0 then
 			cop0.ram_end = end_address
-			admitted = image_bind.bind_cartridge(slot, image, *system_rom_bytes, *cart0_rom_bytes, *cart1_rom_bytes, startup) == 0
+			admitted = image_bind.bind_cartridge(slot, image, *system_rom_bytes, *cart0_rom_bytes, *cart1_rom_bytes) == 0
 		end
 		if not admitted then
 			*sys_control = 8

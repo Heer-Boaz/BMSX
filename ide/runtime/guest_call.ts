@@ -6,7 +6,7 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { inspectInferiorEntry, inferiorCallSlots } from './inferior_call';
 import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
-import { CPU_RESET_BANK_ADDRESS, MAX_THREAD_VALUE_SLOTS } from '../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_VALUE_ADDRESS, MAX_THREAD_VALUE_SLOTS } from '../../machine/ts/spec/bmsx/memory_map';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { RuntimeDebuggerPlanResult, type RuntimeDebuggerControlPlan } from './debugger_plans';
 import { pushRuntimeDebuggerControlPlan, type SourceExecutionState } from './debugger_state';
@@ -204,7 +204,7 @@ export function scheduleRuntimeGuestCall(
 				return false;
 			}
 			const depth = thread.frameDepth;
-			if (depth === 0 || thread.address === CPU_RESET_BANK_ADDRESS
+			if (depth === 0 || cpu.backingAddress === CPU_FIXED_VALUE_ADDRESS
 				|| (request.admission === 'at-stop' && cpu.readExceptionReturnFrameDepth() !== -1)) {
 				failed(new Error('A register window cannot be requested without a stopped ordinary frame.'));
 				return false;

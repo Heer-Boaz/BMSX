@@ -802,15 +802,15 @@ const u8* Memory::readBankedCartridgeBytes(u32 address, size_t length, RamApertu
 bool Memory::isRamRange(uint32_t addr, size_t length, bool physical) const {
 	const size_t end = physical ? RAM_BASE + m_ram.size() : m_ramBusEnd;
 	return addr >= RAM_BASE && addr <= end && length <= end - addr
-		&& (addr + length <= CPU_RESET_BANK_ADDRESS || addr >= CPU_RESET_BANK_END)
-		&& (addr + length <= CPU_FIXED_FRAME_ADDRESS || addr >= CPU_FIXED_VALUE_END);
+
+		&& (addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
 }
 
 bool Memory::admitsRamTransfer(u32 addr, size_t bytes, RamAperture aperture) const {
-	if (aperture != RamAperture::CpuData) return isRamRange(addr, bytes, aperture == RamAperture::SystemData);
+	if (aperture == RamAperture::Bus) return isRamRange(addr, bytes);
 	const size_t offset = addr - RAM_BASE;
 	return offset <= m_ram.size() && bytes <= m_ram.size() - offset
-		&& (addr + bytes <= CPU_FIXED_FRAME_ADDRESS || addr >= CPU_CONTROL_RAM_END);
+		&& (aperture == RamAperture::SystemData || addr + bytes <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
 }
 
 bool Memory::admitsMappedValue(u32 addr, RamAperture aperture) const {

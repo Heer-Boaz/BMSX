@@ -4,8 +4,6 @@
 #include <limits>
 
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/call_state.h"
-#include "machine/cpu/thread.h"
 
 namespace bmsx {
 

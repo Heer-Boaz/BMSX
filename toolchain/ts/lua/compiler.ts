@@ -6357,6 +6357,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
 			return true;
 		}
+		if (operation === 'register_basis' || operation === 'argument_first') {
+			if (expression.arguments.length !== 0) throw new Error(`blua32.${operation} expects 0 arguments.`);
+			if (operation === 'register_basis') this.emitABC(OpCode.MOV, target, 0, ValueMoveKind.ReadBase);
+			else this.emitABC(CallOperation.ArgumentFirst, target, 0, 0);
+			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
+			return true;
+		}
 		if (operation === 'argument_count') {
 			if (expression.arguments.length !== 0) throw new Error('blua32.argument_count expects 0 arguments.');
 			this.emitABC(CallOperation.ArgumentCount, target, 0, 0);

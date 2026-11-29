@@ -6,9 +6,6 @@ local strings<const> = require('kernel/allocate_string_slice')
 local slices<const> = require('kernel/string_slice')
 local fault_control<const> = require('kernel/fault_control')
 
-local control_count_mask<const> = (1 << 18) - 1
-local window_mask<const> = (1 << 20) - 1
-local word_mask<const> = 0x003ffffc
 local invalid_argument<const> = 10
 local out_of_memory<const> = 9
 
@@ -20,11 +17,7 @@ local concat<const> = function(count)
 	-- The caller's original Values are immediately below the borrowed basis.
 	-- They stay in the physical stack and remain roots throughout recovery.
 	local owner<const> = *current_thread
-	local context<const>: *stopped_thread = owner
-	local depth<const> = context.frame_depth & control_count_mask
-	local frame<const>: *stopped_frame = layout.ram_base
-		+ ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
-	local first<const> = (frame.stack_base & window_mask) + (frame.register_base & window_mask) - count
+	local first<const> = blua32.register_basis() - count
 	local id<const>, fault<const> = strings.intern_value_window(layout.management_offset, owner, first, count,
 		slices.concat_source, cop0.event_cycles)
 

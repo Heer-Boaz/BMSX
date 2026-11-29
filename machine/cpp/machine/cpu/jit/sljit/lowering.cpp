@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <new>
-#include "machine/cpu/call_state.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/instruction_format.h"
 

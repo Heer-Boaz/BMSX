@@ -17,7 +17,6 @@ export const COP0_SVC_OPERANDS = 24;
 export const COP0_EDOMAIN = 26;
 export const COP0_STRING_INDEX_TABLE = 27;
 // Only the target control word carries a physical socket; execution PCs stay mapped addresses.
-export const CPU_INTERRUPT_STATE_HALT = 0x80000000;
 
 export function cop0ReadAsZero(field: number): boolean { return field === COP0_IRQ_VECTOR; }
 export function cop0UserReadable(field: number): boolean { return field === COP0_EVENT_CYCLES || field === COP0_RAM_END; }

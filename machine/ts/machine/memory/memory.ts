@@ -8,7 +8,7 @@ import {
 	CART_READ_SLOT_SHIFT,
 	CART_ROM_BASE,
 	CART_ROM_END,
-	CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_VALUE_END, CPU_CONTROL_RAM_END,
+	CPU_EXCEPTION_VALUE_ADDRESS, CPU_FIXED_VALUE_END,
 	CART_ROM_SIZE,
 	IO_BASE,
 	IO_WORD_SIZE,
@@ -992,9 +992,9 @@ export class Memory {
 	}
 
 	private admitsRamTransfer(addr: number, length: number, aperture: RamAperture): boolean {
-		if (aperture !== RamAperture.CpuData) return this.isRamRange(addr, length, aperture === RamAperture.SystemData);
+		if (aperture === RamAperture.Bus) return this.isRamRange(addr, length);
 		return addr >= RAM_BASE && addr + length <= RAM_BASE + this.ram.byteLength
-			&& (addr + length <= CPU_FIXED_FRAME_ADDRESS || addr >= CPU_CONTROL_RAM_END);
+			&& (aperture === RamAperture.SystemData || addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
 	}
 
 	private admitMappedValue(addr: number, access: number, aperture: RamAperture): boolean {
@@ -1049,8 +1049,8 @@ export class Memory {
 	public isRamRange(addr: number, length: number, physical = false): boolean {
 		const end = physical ? RAM_BASE + this.ram.byteLength : this.busEnd;
 		return addr >= RAM_BASE && addr + length <= end
-			&& (addr + length <= CPU_RESET_BANK_ADDRESS || addr >= CPU_RESET_BANK_END)
-			&& (addr + length <= CPU_FIXED_FRAME_ADDRESS || addr >= CPU_FIXED_VALUE_END);
+
+			&& (addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
 	}
 
 	public bindMappedReadView(addr: number, length: number, busSignals: MappedBusSignals, out: MemoryByteView): boolean {

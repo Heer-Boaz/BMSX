@@ -350,9 +350,8 @@ activation's backing. C selects what MOV transfers:
 Kinds 2 and 8 keep every bit, NaN payloads and the sign of zero included.
 After kind 10 or 11, R0 names the slot at the new basis; a call places its
 callee's window this way, and the return restores the caller's basis. An index
-past the window or a basis past the end of the backing raises Reserved
-Instruction before anything is written. Other values of C also raise Reserved
-Instruction.
+past the window or a basis past the end of the backing raises Register Window
+before anything is written. An unassigned value of C raises Reserved Instruction.
 
 ### Arithmetic {#sec-cpu-arithmetic}
 

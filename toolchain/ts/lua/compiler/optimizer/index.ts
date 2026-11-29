@@ -513,6 +513,7 @@ const computeBlockConstantIn = (
 					case CallOperation.ReadCapture:
 					case OpCode.LOAD_MEM:
 					case OpCode.LOAD_MEM_D:
+					case CallOperation.ArgumentFirst:
 					case CallOperation.ReadLink:
 					case CallOperation.ArgumentCount:
 					case OpCode.MFC0:
@@ -686,6 +687,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
+				case CallOperation.ArgumentFirst:
 				case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
@@ -1047,6 +1049,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
+				case CallOperation.ArgumentFirst:
 				case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
@@ -1410,6 +1413,7 @@ const applyClosureTransferForInlining = (
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
+		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
@@ -1972,6 +1976,7 @@ const inlineFunctionCalls = (
 				|| instruction.op === CallOperation.ArgumentCount
 				|| instruction.boundFunctionProto !== undefined
 				|| instruction.unknownFunctionBinding
+				|| instruction.op === CallOperation.ArgumentFirst
 				|| instruction.op === CallOperation.ReadLink
 				|| instruction.op === OpCode.HALT
 				|| (instruction.op === OpCode.SVC && !instruction.inlineSupervisorWindow)

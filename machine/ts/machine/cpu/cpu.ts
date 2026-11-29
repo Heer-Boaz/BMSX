@@ -2,7 +2,7 @@ import { isReservedValueMoveKind, RegisterJumpMode, ValueMoveKind } from '../../
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_EXCEPTION_VALUE_ADDRESS, CPU_EXCEPTION_VALUE_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_EXCEPTION_VALUE_ADDRESS, CPU_EXCEPTION_VALUE_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
 import { StringPool } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -29,7 +29,6 @@ import {
 	COP0_BACKING, COP0_CAPACITY, COP0_EPC, COP0_EDOMAIN, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY,
 	COP0_RAM_END, COP0_SYSTEM_VECTOR, COP0_IRQ_VECTOR, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS,
 	COP0_STRING_INDEX_TABLE,
-	CPU_INTERRUPT_STATE_HALT,
 	COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
@@ -406,15 +405,16 @@ export class CPU implements MappedPageInvalidator {
 					break;
 				}
 				case Blua32ConstantTag.String: {
-					if (stringBinding === 0) {
-						constantStringSlots[stringIndex++] = index;
-						constTags[index] = ValueTag.UnboundStringLiteral;
-						break;
-					}
-					const id = this.memory.readRamRecordWord(stringBinding + 4 * stringIndex);
-					constantStringSlots[stringIndex++] = index;
-					constTags[index] = ValueTag.String;
-					constWords[index] = id;
+					const ordinal = stringIndex++;
+					constantStringSlots[ordinal] = index;
+					if (executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
+						// System ROM owns the canonical immutable record at this address.
+						constTags[index] = ValueTag.String;
+						constWords[index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+					} else if (stringBinding !== 0) {
+						constTags[index] = ValueTag.String;
+						constWords[index] = this.memory.readRamRecordWord(stringBinding + 4 * ordinal);
+					} else constTags[index] = ValueTag.UnboundStringLiteral;
 					break;
 				}
 				default:
@@ -485,7 +485,7 @@ export class CPU implements MappedPageInvalidator {
 			// Only the String bindings belong to the restored guest state.
 			// Literal words and tags still belong to the mounted ROM.
 			({ constWords, constTags, constantStringSlots } = reused);
-			for (let i = 0; i < constantStringSlots.length; ++i) {
+			if (executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID) for (let i = 0; i < constantStringSlots.length; ++i) {
 				const id = stringBinding === 0 ? 0 : this.memory.readRamRecordWord(stringBinding + 4 * i);
 				constTags[constantStringSlots[i]] = stringBinding === 0 ? ValueTag.UnboundStringLiteral : ValueTag.String;
 				constWords[constantStringSlots[i]] = id;
@@ -1378,6 +1378,7 @@ export class CPU implements MappedPageInvalidator {
 		return this.cop0Words[COP0_BAD_ADDRESS];
 	}
 
+	public get backingAddress(): number { return this.cop0Words[COP0_BACKING]; }
 	public get stringIndexTableAddress(): number { return this.cop0Words[COP0_STRING_INDEX_TABLE]; }
 
 
@@ -1445,7 +1446,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private dataAperture(address: number, bytes: number): RamAperture {
-		return address < CPU_CONTROL_RAM_END && address + bytes > CPU_FIXED_FRAME_ADDRESS
+		return address < CPU_FIXED_VALUE_END && address + bytes > CPU_EXCEPTION_VALUE_ADDRESS
 			&& !this.isUserMode() && this.executingSystemRom()
 			? RamAperture.SystemData : RamAperture.CpuData;
 	}

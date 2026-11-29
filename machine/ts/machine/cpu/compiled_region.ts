@@ -6,7 +6,7 @@ import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_i
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
 import { luaPow } from '../../spec/blua32/pow';
-import { CPU_RESET_BANK_ADDRESS, MAIN_RAM_SIZE, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../spec/bmsx/memory_map';
 import { THREAD_HEAP_BYTES } from './thread_record';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';

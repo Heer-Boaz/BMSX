@@ -50,8 +50,6 @@ CPU::CPU(
 	m_memory.attachMappedPageInvalidator(*this);
 }
 
-static_assert(CPU_RESET_BANK_ADDRESS + THREAD_HEAP_BYTES == CPU_RESET_BANK_END);
-static_assert(CPU_FIXED_FRAME_ADDRESS + CPU_FIXED_FRAME_COUNT * FRAME_CONTROL_BYTES <= CPU_FIXED_VALUE_ADDRESS);
 static_assert(CPU_FIXED_VALUE_ADDRESS + CPU_FIXED_VALUE_COUNT * THREAD_STACK_SLOT_BYTES == CPU_FIXED_VALUE_END);
 
 bool CPU::selectBacking(u32 address, u32 capacity, u32 basis) {
@@ -161,7 +159,7 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 				break;
 			}
 			case Blua32ConstantTag::String:
-				storage.tags()[index] = static_cast<u8>(ValueTag::String);
+				constPool.set(index, valueFromTag(ValueTag::String, readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)));
 				image.constantStringSlots.push_back(static_cast<u32>(index));
 				break;
 			default:
@@ -249,7 +247,9 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 		image->constantStringSlots.reserve(stringCount);
 		decodeConstantPool(*image, records);
 	}
-	bindConstantStrings(*image, strings);
+	if (executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID)
+		image->constPool = ConstValueSpan(image->decodedConstants.words(), image->decodedConstants.tags(), image->decodedConstants.capacity());
+	else bindConstantStrings(*image, strings);
 	return image;
 }
 

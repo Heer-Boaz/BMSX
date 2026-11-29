@@ -285,8 +285,6 @@ add_library(bmsx_core STATIC
 	machine/cpu/cpu.cpp
 	machine/cpu/execution_image.cpp
 	machine/cpu/cpu_decode.cpp
-	machine/cpu/thread.cpp
-	machine/cpu/call_state.cpp
 	machine/cpu/value.cpp
 	machine/execution_address_space.cpp
 	spec/blua32/pow.cpp

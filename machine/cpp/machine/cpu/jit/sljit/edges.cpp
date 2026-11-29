@@ -2,7 +2,6 @@
 #include "machine/cpu/jit/sljit/gate.h"
 
 #include <algorithm>
-#include "machine/cpu/call_state.h"
 
 namespace bmsx {
 void NativeLowering::beginBlock(size_t index) {

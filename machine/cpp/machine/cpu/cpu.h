@@ -19,10 +19,9 @@
 #include "common/scratchbuffer.h"
 #include "common/object_storage_pool.h"
 #include "common/primitives.h"
-#include "machine/cpu/call_state.h"
+#include "machine/cpu/value_slots.h"
 #include "machine/cpu/memory_operation.h"
 #include "machine/cpu/run_result.h"
-#include "machine/cpu/thread.h"
 #include "machine/execution_address_space.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/string_pool.h"
@@ -358,7 +357,7 @@ private:
 	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
-		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
+		RunYield = 1u << 3,
 	};
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;

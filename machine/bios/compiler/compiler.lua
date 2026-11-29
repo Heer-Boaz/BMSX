@@ -709,6 +709,14 @@ local emit_call_expression<const> = function(
 		state.free_register = temporary_base
 		return target
 	end
+	if intrinsic == 'register_basis' then
+		bytecode.emit_abc(instruction_words, isa.op_mov, target, 0, isa.move_read_base)
+		return target
+	end
+	if intrinsic == 'argument_first' then
+		bytecode.emit_abc(instruction_words, isa.op_mov, target, isa.call_first, 0)
+		return target
+	end
 	if intrinsic == 'argument_count' then
 		if result_count ~= 0 then
 			bytecode.emit_abc(instruction_words, isa.op_mov, target, isa.call_count, 0)

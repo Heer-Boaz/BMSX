@@ -97,15 +97,14 @@ local close_scope<const> = function(first)
 	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, *current_thread, first)
 end
 
--- Before EXEC, release the software state of the outgoing bank. Its windows
--- remain live through RFE so the launcher can issue the machine transfer.
--- The dropped register slots cease to be roots and the atomic trace clears
--- them as usual; the transfer does not have to scrub their entire backing.
-local prepare_exec<const> = function(management, address) -- T:860 C:3195; ordinary System launcher retains this selected bank
+-- The launcher runs on the exception backing. No outgoing slot is live
+-- once its open cells are closed and the new program is admitted.
+local retire_program<const> = function(management, address)
 	local control<const> = management + layout.control_offset -- U:50 V:53
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
 	local thread<const>: *stopped_thread = address -- T:871 I:42-43 C:3206 J:31
 	retire_open_cells(control, arena, address, 0)
+	values.internal.clear_stack_range(thread.stack_block & word_mask, thread.stack_capacity, 0, thread.stack_capacity)
 	thread.protected_scope = 0
 	thread.entry = 0 -- T:873 I:53 C:3208
 	thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49
@@ -145,4 +144,4 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 end
 
 return { retire_threads = retire_threads, retire_open_cells = retire_open_cells,
-	close_scope = close_scope, prepare_exec = prepare_exec }
+	close_scope = close_scope, retire_program = retire_program }

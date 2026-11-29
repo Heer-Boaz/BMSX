@@ -9,6 +9,7 @@ export const enum CallOperation {
 	ReadCapture = -5,
 	WriteCapture = -6,
 	ReadLink = -7,
+	ArgumentFirst = -8,
 }
 
 export const enum ReturnSource { Registers = 0, ExtraArguments = 1 }

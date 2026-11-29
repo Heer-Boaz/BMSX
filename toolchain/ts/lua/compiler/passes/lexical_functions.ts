@@ -171,7 +171,7 @@ export function collectLexicalFunctions(
 		if (definition.expression.hasVararg) observesActivation.add(id);
 		walkLuaAst(definition.expression.body, node => {
 			if (node.kind === LuaSyntaxKind.FunctionExpression || (node.kind === LuaSyntaxKind.MemberExpression
-				&& node.member.name === 'argument_count' && node.base.kind === LuaSyntaxKind.IdentifierExpression
+				&& (node.member.name === 'argument_count' || node.member.name === 'argument_first' || node.member.name === 'register_basis') && node.base.kind === LuaSyntaxKind.IdentifierExpression
 				&& node.base.name === 'blua32' && file.getReference(node.base)?.kind === 'reserved_intrinsic')) observesActivation.add(id);
 			if (node.kind !== LuaSyntaxKind.IdentifierExpression) return;
 			const reference = file.getReference(node);
