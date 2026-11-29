@@ -1,3 +1,4 @@
+import { StockThreadField, STOCK_CURRENT_THREAD_ADDRESS, STOCK_MONITOR_THREAD_ADDRESS } from '../../../toolchain/ts/firmware/stock_thread';
 import { inputFocus } from '../../../ide/input/focus';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from '../../../machine/ts/spec/bmsx/io';
 import { check, type StudioFixture } from './studio_fixture';
@@ -59,11 +60,17 @@ export async function runStudioTerminal(test: StudioFixture) {
 	await test.clickTab(terminal.id);
 	for (let index = 0; index < 5; index++) await frame();
 	await command('lua bios_terminal_probe'); await test.capture?.('bios-reopened');
+	const { memory, cpu } = runtime.machine;
+	const monitor = memory.readRamRecordWord(STOCK_MONITOR_THREAD_ADDRESS);
+	const resumer = memory.readRamRecordWord(monitor + StockThreadField.Resumer);
+	check(resumer !== 0 && resumer !== monitor, 'the monitor retains its interrupted caller');
 	await command('cont');
 	await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: CONT returns to held cartridge');
-	for (let frame = runtime.machine.cpu.activeThread.currentFrame; frame !== null; frame = frame.previous) {
-		check(!frame.isNonMaskableExceptionFrame, 'CONT leaves no active NMI frame');
-	}
+	check(memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS) === resumer
+		&& cpu.pc === memory.readRamRecordWord(resumer + StockThreadField.Pc)
+		&& cpu.backingAddress === memory.readRamRecordWord(resumer + StockThreadField.Backing)
+		&& cpu.registerBase === memory.readRamRecordWord(resumer + StockThreadField.Basis),
+		'CONT stops at the interrupted instruction on its restored register window');
 	check((runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0
 		&& !ide.debugger.plans.controlActive && test.execution.userPaused,
 		'CONT leaves the physical supervisor without clearing independent host pause (the caller may still be an IRQ)');

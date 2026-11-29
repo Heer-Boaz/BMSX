@@ -1,3 +1,4 @@
+import { StockThreadField, STOCK_MONITOR_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { Input } from '../../hosts/common/input/manager';
 import type { HostExecutionControl } from '../../hosts/common/execution_control';
 import type { HostRewind } from '../../hosts/common/rewind';
@@ -20,8 +21,8 @@ export class BiosTerminal implements RuntimeDebuggerControlPlan {
 	public readonly executionDomainMask = ALL_EXECUTION_DOMAINS_MASK;
 	public readonly preMaskableInterruptDomainMask = this.executionDomainMask;
 	private phase = TerminalPhase.Closed;
-	private returnThread: number | undefined;
-	private returnDepth = 0;
+	private returnThread = 0;
+	private returnPc = 0;
 	public constructor(private readonly runtime: Runtime, private readonly input: Input,
 		private readonly guest: SuspendedGuestSession, private readonly debuggerState: RuntimeDebuggerState,
 		private readonly tasks: RuntimeTaskQueue, private readonly execution: HostExecutionControl,
@@ -69,13 +70,10 @@ export class BiosTerminal implements RuntimeDebuggerControlPlan {
 	private enterMonitor(): void {
 		this.phase = TerminalPhase.Monitor;
 		this.input.setProgrammaticSupervisorRequestLine(false);
-		const cpu = this.runtime.machine.cpu;
-		for (let index = 0; index < cpu.getFrameDepth(); index++) {
-			if (!cpu.isNonMaskableExceptionFrame(index)) continue;
-			this.returnThread = cpu.activeThread.address;
-			this.returnDepth = index;
-			break;
-		}
+		const memory = this.runtime.machine.memory;
+		const monitor = memory.readRamRecordWord(STOCK_MONITOR_THREAD_ADDRESS);
+		this.returnThread = monitor === 0 ? 0 : memory.readRamRecordWord(monitor + StockThreadField.Resumer);
+		if (this.returnThread !== 0) this.returnPc = memory.readRamRecordWord(this.returnThread + StockThreadField.Pc);
 	}
 	public shouldStop(): boolean {
 		if (this.phase === TerminalPhase.Entering) {
@@ -87,7 +85,10 @@ export class BiosTerminal implements RuntimeDebuggerControlPlan {
 		}
 		// CONT can return into BIOS/IRQ code, not just a user-mode cart. Hold
 		// the actual NMI caller before another instruction or maskable IRQ.
-		if (this.phase === TerminalPhase.Monitor && this.returnThread !== undefined && this.runtime.machine.cpu.readThreadFrameDepth(this.returnThread) <= this.returnDepth) {
+		const { cpu, memory } = this.runtime.machine;
+		if (this.phase === TerminalPhase.Monitor && this.returnThread !== 0 && cpu.pc === this.returnPc
+			&& cpu.backingAddress === memory.readRamRecordWord(this.returnThread + StockThreadField.Backing)
+			&& cpu.registerBase === memory.readRamRecordWord(this.returnThread + StockThreadField.Basis)) {
 			this.phase = TerminalPhase.Returned;
 			return true;
 		}
@@ -102,7 +103,7 @@ export class BiosTerminal implements RuntimeDebuggerControlPlan {
 	public didFault(): RuntimeDebuggerPlanResult { this.discard(); return RuntimeDebuggerPlanResult.Complete; }
 	public discard(): void {
 		this.input.setProgrammaticSupervisorRequestLine(false);
-		this.returnThread = undefined;
+		this.returnThread = 0;
 		this.phase = TerminalPhase.Closed;
 	}
 }
