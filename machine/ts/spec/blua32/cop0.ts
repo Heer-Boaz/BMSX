@@ -1,3 +1,10 @@
+export const COP0_BACKING = 1;
+export const COP0_CAPACITY = 2;
+export const COP0_EBASIS = 3;
+export const COP0_EBACKING = 4;
+export const COP0_ECAPACITY = 5;
+export const COP0_XBACKING = 6;
+export const COP0_XCAPACITY = 7;
 export const COP0_BAD_ADDRESS = 8;
 export const COP0_STATUS = 12;
 export const COP0_CAUSE = 13;

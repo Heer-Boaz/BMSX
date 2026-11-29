@@ -6,6 +6,13 @@
 
 namespace bmsx {
 
+constexpr uint8_t COP0_BACKING = 1u;
+constexpr uint8_t COP0_CAPACITY = 2u;
+constexpr uint8_t COP0_EBASIS = 3u;
+constexpr uint8_t COP0_EBACKING = 4u;
+constexpr uint8_t COP0_ECAPACITY = 5u;
+constexpr uint8_t COP0_XBACKING = 6u;
+constexpr uint8_t COP0_XCAPACITY = 7u;
 constexpr uint8_t COP0_BAD_ADDRESS = 8u;
 constexpr uint8_t COP0_STATUS = 12u;
 constexpr uint8_t COP0_CAUSE = 13u;

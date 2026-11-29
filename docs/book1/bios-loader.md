@@ -572,4 +572,4 @@ spared. BLua storage can run out separately.
 ### Startup {#sec-bios-loader-system-startup-and-compiled-code-storage}
 
 The BIOS sets up the code area at startup. It remains when a program starts;
-a reset clears it. See [EXEC](cpu.md#sec-cpu-exec).
+a reset clears it. See [program startup](program-images.md#sec-memory-reset-and-cartridge-startup).

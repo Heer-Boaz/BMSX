@@ -81,8 +81,8 @@ initial values of DATA and BSS.
 At reset the CPU starts the function named by the System ROM header
 in the [fixed reset bank](cpu.md#sec-cpu-cpu-reset-and-program-replacement).
 The BIOS makes its DATA and BSS range available, prepares the System
-program's global names and String operands, and selects the receiving
-context with [`CONTEXT`](cpu.md#sec-cpu-context). The ordinary System
+program's global names and String operands, and enters the initial thread through
+[RFE](cpu.md#sec-cpu-exception-return). The ordinary System
 startup then initializes DATA and BSS, runs the modules and starts the
 boot program. None of those section writes is an effect of reset itself.
 
@@ -111,11 +111,10 @@ rounds the larger exclusive end up to a 4 KiB boundary, using at least
 [`RAM_END`](cpu.md#sec-cpu-ram-end). The BIOS also prepares the selected
 program's global-name and String operands.
 If the range or operands cannot be prepared, the BIOS does not start the
-cartridge. Otherwise it writes the
-startup-function address to [`EXEC`](cpu.md#sec-cpu-exec). EXEC uses those
-operands; it does not prepare them.
+cartridge. Otherwise the BIOS prepares the cartridge register backing and returns from
+its startup supervisor call at the startup function’s code address.
 The section contents are copied or cleared by the cartridge's own startup
-instructions, not by either CP0 write.
+instructions, not by RFE.
 
 RESET abandons the running program. From its fixed reset bank the BIOS
 initializes a new heap, globals, image bindings and initial thread. It does

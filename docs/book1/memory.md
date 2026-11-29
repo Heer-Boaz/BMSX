@@ -94,20 +94,18 @@ device buffers below `RAM_END`.
 
 ### Reset bank {#sec-memory-reset-bank}
 
-The fixed reset bank uses the following ranges in the system work area.
+Reset selects two nonoverlapping register backings in the system work area.
+Each has 384 little-endian payload words followed by 384 tag bytes.
 
-| Use | Start | End (exclusive) | Capacity |
-|---|---:|---:|---|
-| Frame backing | `083FC880H` | `083FCDC0H` | 24 frames, 56 bytes each |
-| Value backing | `083FD000H` | `083FD780H` | 384 slots, 5 bytes each |
-| Context record | `083FD880H` | `083FD8D0H` | 80 bytes |
+| Initial use | Start | End (exclusive) |
+|---|---:|---:|
+| Exception registers | `083FC880H` | `083FD000H` |
+| Running registers | `083FD000H` | `083FD780H` |
 
-User-mode data accesses cannot address `083FC880H`–`083FD8DBH`. This range
-includes the fixed backing and the exception-control words. The CPU uses the
-fixed backing through its register and context mechanisms, not ordinary
-loads and stores. System-domain supervisor code executing from System ROM can
-access the exception-control words. This does not grant any additional fetch
-or DMA access.
+The exception backing is available on the first instruction after reset.
+System ROM supervisor code may select a different private RAM area for
+future exceptions. Changing XBACKING or XCAPACITY does not move the running
+registers. See [Register backing](cpu.md#sec-cpu-register-backing).
 
 ## VRAM used by the BIOS {#sec-memory-firmware-reservation-in-vram}
 

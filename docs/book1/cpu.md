@@ -841,17 +841,15 @@ given in [[DMA — Transfer timing](dma.md#sec-dma-transfer-timing-and-sharing-t
 
 ## Reset and program start {#sec-cpu-cpu-reset-and-program-replacement}
 
-After reset, Status is `00000001H` and Cause, EPC, BadAddress
-and the exception domain are 0. The CPU clears the
-[[fixed reset bank](memory.md#sec-memory-reset-bank)]{.content-visible when-format="html"}[Book I, §2.3.2]{.content-visible when-format="pdf"}
-and starts the System ROM function named in the ROM header. There is one
-frame, with no arguments or closure environment. The bank fetches
-instructions only from System ROM. Ordinary calls must fit in the fixed
-backing, leaving room for an exception frame.
+After reset, Status is `00000001H`; Cause, EPC, BadAddress and EDOMAIN
+are zero. Execution starts at the System ROM reset entry with basis zero.
+BACKING and CAPACITY select the [reset backing](memory.md#sec-memory-reset-bank);
+XBACKING and XCAPACITY select a separate exception backing. An exception can
+therefore be serviced before the reset routine has prepared any other RAM.
 
-Reset does not map, copy or clear DATA and BSS. System code can use
-[`CONTEXT`](#sec-cpu-context) to leave the bank. See
-[program startup](program-images.md#sec-memory-reset-and-cartridge-startup).
+Reset does not map, copy or clear program DATA or BSS. The BIOS prepares a
+thread and uses a supervisor call and [RFE](#sec-cpu-exception-return) to
+start it. See [program startup](program-images.md#sec-memory-reset-and-cartridge-startup).
 
 ### Hard halt {#sec-cpu-hard-halt-and-instruction-exceptions}
 
@@ -879,18 +877,22 @@ For `MFC0` and `MTC0`, A is the register and B the CP0 register number.
 
 | No. | Name | MFC0 | MTC0 |
 |---:|---|---|---|
+| 1 | `BACKING` | Running backing address | Reserved |
+| 2 | `CAPACITY` | Running backing capacity in slots | Reserved |
+| 3 | `EBASIS` | Interrupted basis | Write return basis |
+| 4 | `EBACKING` | Interrupted backing address | Write return backing |
+| 5 | `ECAPACITY` | Interrupted capacity | Write return capacity |
+| 6 | `XBACKING` | Exception backing address | System ROM supervisor only |
+| 7 | `XCAPACITY` | Exception capacity | System ROM supervisor only |
 | 8 | `BadAddress` | Read | Ignored |
 | 12 | `Status` | Read | Write (supervisor only) |
 | 13 | `Cause` | Read | Ignored |
 | 14 | `EPC` | Read | Write |
-| 15 | `EXEC` | 0 | Start the addressed program; see below |
-| 16 | `CONTEXT` | Previous root context address | Select a prepared context; see below |
 | 17 | `RAM_END` | Current boundary | Set the RAM boundary; see below |
 | 18 | `SYSTEM_VECTOR` | System exception function address | Set the System exception function; see below |
 | 23 | `EVENT_CYCLES` | Cycles until the next device deadline | Ignored |
 | 24 | `SVC_OPERANDS` | Last accepted supervisor-call instruction: register index A in bits 15:0, width B in bits 31:16 | Ignored |
 | 26 | `EDOMAIN` | Interrupted execution bank | Write the return bank |
-| 25 | `WINDOW_REQUEST` | Register-window exception: required control-frame extent in bits 17:0; bit 31 requests instruction retry after backing growth. `BadAddress` holds the required exclusive value-slot extent. | Ignored |
 
 An unimplemented CP0 selector stops the CPU (hard halt).
 
@@ -920,53 +922,20 @@ the map unchanged. A successful write changes the bus map immediately; it
 does not alter the contents of RAM. See
 [[Memory — Main RAM on the system bus](memory.md#sec-memory-language-heap)]{.content-visible when-format="html"}[Book I, §2.3.1]{.content-visible when-format="pdf"}.
 
-#### CONTEXT {#sec-cpu-context}
+#### Register backing {#sec-cpu-register-backing}
 
-On reset this field reports the previous root context address. It is 0 at power-on. A further reset in the reset bank does not replace it.
+The basis is the index of R0. With backing address B, capacity N and basis K,
+register R(i) occupies slot K+i. Its payload is a little-endian word at
+B+4(K+i); its tag byte is at B+4N+K+i. Changing the basis changes neither
+plane’s location and does not copy any slots.
 
-A write to `CONTEXT` supplies the address of a prepared context. It is
-valid in supervisor mode with one active frame in the reset bank.
-The context, frame backing and value backing must be word-aligned and
-wholly in private RAM. Put them outside the fixed bank and do not overlap
-them. There must be one prepared frame and room for at least two frames.
-The prepared PC must be an instruction start in a System ROM function.
-A rejected supervisor write hard-halts.
-
-A successful write starts at the prepared PC without allocating backing
-or returning to its writer. Status is unchanged. The saved address clears to 0.
-
-To prepare a new 80-byte context, zero it and write these words:
-
-| Offset | Initial contents |
-|---:|---|
-| `08H` | 1 (running) |
-| `14H` | End of the initial register window, in slots |
-| `18H`, `1CH` | Value backing address and slot count |
-| `20H` | Frame capacity |
-| `38H` | 1 (active frame count) |
-| `40H` | Frame backing address |
-
-For `N` slots, value backing is `N` little-endian payload words followed
-by `N` one-byte tags. The first frame occupies 56 bytes. Its little-endian
-words for System entry without arguments are:
-
-| Offset | Initial contents |
-|---:|---|
-| `00H` | System function-record address |
-| `04H` | Call site: entry PC |
-| `08H` | Open captures: 0 |
-| `0CH` | Register-window base: 0 |
-| `10H` | Flags: 0 (System, ordinary frame) |
-| `14H` | Entry PC |
-| `18H`, `1CH` | Not written on entry |
-| `20H`, `24H` | Not written on entry |
-| `28H` | Not written on entry |
-| `2CH` | Not written on entry |
-| `30H`, `34H` | Register base: 0; register capacity: window size |
-
-For System entry without arguments, the window size is the larger of 1 and
-the maximum stack in the function record. Entry does not initialize parameter
-slots or consult the declared parameter count.
+A register or range extending beyond the backing raises Register Window.
+BadAddress gives the exclusive slot end required; EPC points to the issuing
+instruction, including its WIDE prefix. To retry, provide enough private RAM
+for both planes, copy the payloads and tags to their respective new locations,
+write EBACKING and ECAPACITY, and execute RFE without advancing EPC.
+A change of capacity moves the tag plane even when the backing address stays
+the same.
 
 #### SYSTEM_VECTOR {#sec-cpu-system-vector}
 
@@ -995,6 +964,11 @@ System when set; otherwise bit 0 selects cartridge socket 0 or 1. The CPU enters
 IRQ function for the interrupted mode, with no arguments. Synchronous
 exceptions and NMI use [`SYSTEM_VECTOR`](#sec-cpu-system-vector). For an arithmetic Trap, Cause and EPC identify the fault; the CPU does not supply a Lua error value.
 
+Entry also copies basis, BACKING and CAPACITY into EBASIS, EBACKING and
+ECAPACITY. The handler runs with basis zero on XBACKING and XCAPACITY.
+Entry does not push any words to RAM. A synchronous fault in the handler
+hard-halts the CPU; a pending IRQ or NMI cannot enter over the handler.
+
 The standard BLua `irq` and `exception` functions are described in
 [BLua control](blua-programs.md#sec-cpu-blua-control-syntax); they return to
 the entry routine, which executes RFE. See also the
@@ -1002,30 +976,18 @@ the entry routine, which executes RFE. See also the
 
 ### RFE {#sec-cpu-exception-return}
 
-`RFE` leaves the exception register window, sets
-Status bits 3–0 to the former bits 5–2 and continues at EPC. RFE outside an
-exception function stops the CPU (hard halt). A program may change EPC before
-RFE; the fetch at the new address is checked as usual.
+`RFE` installs EPC, EBASIS, EBACKING, ECAPACITY and EDOMAIN together.
+Status bits 3–0 take the former bits 5–2. There is no intermediate fetch
+with the new PC and the old backing. RFE outside the exception context
+hard-halts. A return basis greater than the capacity, an unaligned backing
+or a backing whose two planes do not fit wholly in private RAM also hard-halts.
 
-After an NMI, RFE also restores the Cause, EPC, BadAddress and
-exception domain saved at the NMI.
-
-### EXEC {#sec-cpu-exec}
-
-Writing `EXEC` in the reset bank hard-halts. First select a receiving context
-with [`CONTEXT`](#sec-cpu-context). Unlike that write, `EXEC` opens a new
-register window, which may require more backing.
-
-Writing a **function-record address** to `EXEC` starts that function as a new
-program. The CPU reads the record on the ordinary CPU bus. A record in the
-cartridge ROM window is read from the socket selected for that access. An
-unreadable record causes a hard halt. EXEC uses the code address and register
-count, not the formal parameter count or closure flags.
-
-EXEC clears the call stack and starts the function without arguments, with
-Status = 3 for a cartridge program and 1 for the System program. It does not
-return, change `RAM_END` or initialize DATA or BSS. It does not acknowledge
-the interrupt controller's pending requests.
+To start another thread, the handler preserves the interrupted register
+description if it will be needed again. It then writes the new description
+and PC, sets the return mode in Status and executes RFE. No instruction in
+the interrupted program writes the running backing directly. Returning from
+NMI additionally restores the pre-NMI Cause, EPC, BadAddress and EDOMAIN
+after taking the return values.
 
 ### HALT {#sec-cpu-halt}
 

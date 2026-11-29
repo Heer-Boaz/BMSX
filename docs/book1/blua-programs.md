@@ -545,16 +545,14 @@ indivisible operation.
 | `cop0.status` | 12 | Read, write |
 | `cop0.cause` | 13 | Read |
 | `cop0.epc` | 14 | Read, write |
-| `cop0.exec` | 15 | Write |
+| `cop0.edomain` | 26 | Read, write |
 | `cop0.ram_end` | 17 | Write |
 
 Only in supervisor mode; in user mode, access raises an exception. Status
 bits 0 and 1 select interrupt enable and user mode. Its bit 8 inhibits system
-reset and can be changed only by System ROM. Writing `cop0.exec` starts a
-function with [EXEC](cpu.md#sec-cpu-exec). A System ROM write to
+reset and can be changed only by System ROM. The supervisor selects the return bank with `cop0.edomain`. A System ROM write to
 `cop0.ram_end` changes the main RAM boundary
-([`RAM_END`](cpu.md#sec-cpu-ram-end)). Neither `exec` nor `ram_end` permits a
-read or compound assignment.
+([`RAM_END`](cpu.md#sec-cpu-ram-end)). User code can read `ram_end` but cannot change it.
 
 #### Instructions {#sec-cpu-blua-control-syntax}
 

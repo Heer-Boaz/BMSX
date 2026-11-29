@@ -155,6 +155,7 @@ import {
 } from './compiler/trace_statement';
 import { IO_IRQ_FLAGS } from '../../../machine/ts/spec/bmsx/io';
 import {
+	COP0_BACKING, COP0_CAPACITY, COP0_EBASIS, COP0_EBACKING, COP0_ECAPACITY, COP0_XBACKING, COP0_XCAPACITY,
 	COP0_BAD_ADDRESS, COP0_RAM_END, COP0_CAUSE, COP0_CONTEXT, COP0_EPC, COP0_EDOMAIN, COP0_EVENT_CYCLES, COP0_SVC_OPERANDS, COP0_WINDOW_REQUEST,
 	COP0_EXCEPTION_TARGET, COP0_EXEC, COP0_IRQ_VECTOR, COP0_STATUS, COP0_SYSTEM_VECTOR,
 	COP0_STRING_INDEX_TABLE,
@@ -4291,6 +4292,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					if (cop0Register !== COP0_STATUS && cop0Register !== COP0_EPC && cop0Register !== COP0_EXEC
 						&& cop0Register !== COP0_CONTEXT && cop0Register !== COP0_RAM_END && cop0Register !== COP0_SYSTEM_VECTOR
 						&& cop0Register !== COP0_EXCEPTION_TARGET && cop0Register !== COP0_IRQ_VECTOR && cop0Register !== COP0_EDOMAIN
+						&& (cop0Register < COP0_EBASIS || cop0Register > COP0_XCAPACITY)
 						&& cop0Register !== COP0_STRING_INDEX_TABLE) {
 						throw new Error(`cop0.${(expr as LuaMemberExpression).member.name} is read-only.`);
 					}
@@ -5157,6 +5159,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return undefined;
 		}
 		switch (expression.member.name) {
+			case 'backing': return COP0_BACKING;
+			case 'capacity': return COP0_CAPACITY;
+			case 'ebasis': return COP0_EBASIS;
+			case 'ebacking': return COP0_EBACKING;
+			case 'ecapacity': return COP0_ECAPACITY;
+			case 'xbacking': return COP0_XBACKING;
+			case 'xcapacity': return COP0_XCAPACITY;
 			case 'bad_address': return COP0_BAD_ADDRESS;
 			case 'status': return COP0_STATUS;
 			case 'cause': return COP0_CAUSE;
