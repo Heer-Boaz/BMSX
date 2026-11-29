@@ -15,7 +15,7 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { CPU_CAUSE_IRQ, CPU_INTERRUPT_STATE_HALT, CPU_STATUS_USER_MODE_CURRENT } from '../../../machine/ts/spec/blua32/cop0';
 import { IO_IRQ_FLAGS, IO_IRQ_MASK, IRQ_DMA0_DONE, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
-import { CPU_FIXED_FRAME_ADDRESS, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_IRQ_VECTOR_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_FRAME_ADDRESS, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
@@ -73,10 +73,10 @@ try {
 		}));
 		assert.equal(memory.readRamRecordWord(report), 1, 'a real managed coroutine halted: ' + JSON.stringify({
 			cause: cpu.readCauseWord(), reason: cpu.readLuaFaultReasonWord(), pc: cpu.readCurrentInstructionPc(),
-			root: cpu.rootThread.address, active: cpu.activeThread.address, irq: memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS), report,
+			root: cpu.rootThread.address, active: cpu.activeThread.address, irq: cpu.captureRuntimeState().irqVectorWord, report,
 			stack: cpu.activeThread.frameDepth,
 		}));
-		assert.equal(memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS), user ? vector : 0);
+		assert.equal(cpu.captureRuntimeState().irqVectorWord, user ? vector : 0);
 		const replacement = cpu.captureRuntimeState().systemVectorWord;
 		assert.notEqual(vector, replacement);
 		const retained = cpu.activeThread.address, root = cpu.rootThread.address;
@@ -103,7 +103,7 @@ try {
 			if (outcome !== undefined) want.push(String(outcome));
 		}
 		function physicalState() {
-			for (const address of [CPU_IRQ_VECTOR_ADDRESS, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, retained + ThreadField.StackBlock, retained + ThreadField.FrameBlock, retained + ThreadField.FrameCapacity, dma, vblank, report, selectedContext]) {
+			for (const address of [CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, retained + ThreadField.StackBlock, retained + ThreadField.FrameBlock, retained + ThreadField.FrameCapacity, dma, vblank, report, selectedContext]) {
 				const offset = address - RAM_BASE;
 				observe(`H ${offset} ${offset + 4}`, hashBytes(memory.ramData(), offset, 4));
 			}
@@ -146,7 +146,7 @@ try {
 			assert.equal(grant(1), RunResult.Yielded);
 		assert.equal(memory.readRamRecordWord(dma), oldDma + 1);
 		assert.equal(memory.readRamRecordWord(selectedContext), retained);
-		assert.equal(memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS), user ? replacement : 0, 'the active bank does not depend on the programmed User IRQ vector');
+		assert.equal(cpu.captureRuntimeState().irqVectorWord, user ? replacement : 0, 'the active bank does not depend on the programmed User IRQ vector');
 		assert.equal(memory.readRamRecordWord(vblank), oldVblank);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS), pending, 'checkpoint remains before the ACK');
 		assert.equal(CPU_INTERRUPTED_CONTEXT_ADDRESS >= memory.ramBusEnd(), true, 'the load used protected RAM, not the ordinary aperture');

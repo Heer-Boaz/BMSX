@@ -76,7 +76,7 @@ void CPU::initializeResetBank() {
 	m_rootView.bindStack();
 	m_rootView.reserveFixedFrameViews();
 	m_memory.writeRamRecordPair(CPU_INTERRUPTED_CONTEXT_ADDRESS, 0u, 0u);
-	m_memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, 0u);
+	m_cop0Words[COP0_IRQ_VECTOR] = 0u;
 	m_irqView.select(0u);
 	m_activeThread = &m_rootView;
 }
@@ -669,8 +669,7 @@ void CPU::installSystemVector(CallFrame& frame, u32 address, int field) {
 			? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, address);
 		return;
 	}
-	if (field == COP0_IRQ_VECTOR) m_memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, address);
-	else m_cop0Words[COP0_SYSTEM_VECTOR] = address;
+	m_cop0Words[field] = address;
 }
 
 void CPU::transferExceptionVector(CallFrame& frame, u32 target) {
@@ -766,6 +765,7 @@ CpuRuntimeState CPU::captureRuntimeState() const {
 	state.pendingMemory = m_pendingMemory;
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.systemVectorWord = m_cop0Words[COP0_SYSTEM_VECTOR];
+	state.irqVectorWord = m_cop0Words[COP0_IRQ_VECTOR];
 	state.previousRootContextWord = m_cop0Words[COP0_CONTEXT];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
 	state.epcWord = m_cop0Words[COP0_EPC];
@@ -822,6 +822,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_pendingMemory = state.pendingMemory;
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
+	m_cop0Words[COP0_IRQ_VECTOR] = state.irqVectorWord;
 	m_cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
 	m_cop0Words[COP0_EPC] = state.epcWord;
@@ -923,7 +924,7 @@ bool CPU::enterPendingInterrupt() {
 	if (enabledFlags != 0u) {
 		const bool user = isUserMode();
 		const bool canDetach = !resetBankSelected();
-		const u32 irqVector = user && canDetach ? m_memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS) : 0u;
+		const u32 irqVector = user && canDetach ? m_cop0Words[COP0_IRQ_VECTOR] : 0u;
 		const auto domain = user && irqVector == 0u ? m_activeExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
 		auto& image = *executionImageForDomain(domain);
 		const u32 vector = irqVector != 0u ? irqVector : image.irqFunctionAddress;

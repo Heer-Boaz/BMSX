@@ -544,6 +544,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			statusWord: CPU_STATUS_CART_ENTRY,
 			previousRootContextWord: 0x083fcd28,
 			systemVectorWord: 0x00028140,
+			irqVectorWord: 0x00028240,
 			causeWord: 0,
 			epcWord: 0,
 			badAddressWord: 0,
@@ -663,6 +664,7 @@ test('CPU latches retain raw addresses', () => {
 	state.cpuState.activeThreadAddress = 0xfffffffc;
 	state.cpuState.previousRootContextWord = 0x80000000;
 	state.cpuState.systemVectorWord = 0x89abcdef;
+	state.cpuState.irqVectorWord = 0x98765432;
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);
 });

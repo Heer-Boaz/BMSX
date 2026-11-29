@@ -1164,6 +1164,7 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.i32(state.pendingMemory.wordCount);
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
+	writer.u32(state.irqVectorWord);
 	writer.u32(state.previousRootContextWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
@@ -1204,6 +1205,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.wordCount = reader.i32();
 	state.statusWord = reader.u32();
 	state.systemVectorWord = reader.u32();
+	state.irqVectorWord = reader.u32();
 	state.previousRootContextWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();

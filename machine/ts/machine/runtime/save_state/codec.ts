@@ -1132,6 +1132,7 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.i32(state.pendingMemory.wordCount);
 	writer.u32(state.statusWord);
 	writer.u32(state.systemVectorWord);
+	writer.u32(state.irqVectorWord);
 	writer.u32(state.previousRootContextWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
@@ -1171,6 +1172,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		},
 		statusWord: reader.u32(),
 		systemVectorWord: reader.u32(),
+		irqVectorWord: reader.u32(),
 		previousRootContextWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),

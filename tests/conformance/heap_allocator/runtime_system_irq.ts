@@ -14,7 +14,7 @@ import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_f
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { GC_ROOT_BANKS_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../../helpers/firmware_heap_layout';
 import { IO_IRQ_FLAGS, IO_IRQ_MASK, IRQ_DMA0_DONE, IRQ_DMA1_DONE, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
-import { CPU_FIXED_STACK_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_IRQ_VECTOR_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_STACK_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET, BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { buildBlua32Image } from '../../../toolchain/ts/rompack/blua32_image_builder';
@@ -116,9 +116,7 @@ try {
 			assert.equal(cpu.isUserMode(), true);
 			const installed = readLE32(rom, BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET);
 			assert.notEqual(installed, irq.address);
-			assert.equal(memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS), installed);
-			const offset = CPU_IRQ_VECTOR_ADDRESS - RAM_BASE;
-			observe(`H ${offset} ${offset + 4}`, hashBytes(memory.ramData(), offset, 4));
+			assert.equal(cpu.captureRuntimeState().irqVectorWord, installed);
 		}
 		const resetPc = cpu.readFramePc(0), resetFunction = cpu.readFrameFunctionAddress(0);
 		memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);

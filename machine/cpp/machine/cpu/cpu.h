@@ -107,6 +107,7 @@ struct CpuRuntimeState {
 	PendingMemoryOperation pendingMemory;
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 systemVectorWord = 0u;
+	u32 irqVectorWord = 0u;
 	u32 previousRootContextWord = 0u;
 	u32 causeWord = 0;
 	u32 epcWord = 0;

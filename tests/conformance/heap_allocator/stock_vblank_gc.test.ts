@@ -13,7 +13,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../machine/ts/spec/blua32/exec
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
 import { IO_IRQ_ACK, IO_IRQ_FLAGS, IO_IRQ_MASK, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
 import { GC_ROOT_BANKS_HEADER_SIZE, GC_ROOT_BANKS_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../helpers/firmware_heap_layout';
-import { CART_ROM_BASE, CPU_FIXED_STACK_BASE, CPU_IRQ_VECTOR_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, CPU_FIXED_STACK_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../../toolchain/ts/lua/compiler';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
@@ -126,7 +126,7 @@ function verify(romPath: string, native: string, output: string, optLevel: 0 | 3
 	for (let i = 0; i < 128 && report(Report.Collected) === 0; ++i) grant(65536);
 	assert.equal(report(Report.Collected), 1);
 	assert.equal(cpu.activeThread.address, interruptedThread);
-	const irq = memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS);
+	const irq = cpu.captureRuntimeState().irqVectorWord;
 	assert.notEqual(irq, 0, 'stock BIOS installs a System vector for cartridge interrupts');
 	const irqCode = readLE32(system, irq + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const irqEnd = irqCode + readLE32(system, irq + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);

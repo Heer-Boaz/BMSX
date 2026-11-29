@@ -8,7 +8,7 @@ import { StockStringIndex } from '../../../toolchain/ts/firmware/stock_string_in
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_STATIC } from '../../../machine/ts/spec/blua32/image_format';
-import { CART_ROM_BASE, CPU_IRQ_VECTOR_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
 import { BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -60,7 +60,7 @@ for (const optLevel of [0, 3] as const) test(`an escaped IRQ local survives gues
 		for (let i = 0; i < 1024 && cpu.fixedInterruptActive(); ++i) cpu.runUntilDepth(depth, 65536, owner.address);
 	}
 	assert.ok(owner.frameSpaceFits(valueEnd, 1));
-	memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, 0);
+	cpu.restoreRuntimeState({ ...cpu.captureRuntimeState(), irqVectorWord: 0 });
 	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
 	irqController.raise(IRQ_VBLANK);
 	assert.ok(cpu.enterPendingInterrupt());

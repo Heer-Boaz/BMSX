@@ -2,7 +2,7 @@ import { isReservedValueMoveKind, RegisterJumpMode, ValueMoveKind } from '../../
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_IRQ_VECTOR_ADDRESS, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_RESET_BANK_ADDRESS, CPU_RESET_BANK_END, CPU_CONTROL_RAM_END, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_FIXED_FRAME_ADDRESS, CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
 import { StringPool } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -161,6 +161,7 @@ export type CpuRuntimeState = {
 	pendingMemory: PendingMemoryOperation;
 	statusWord: number;
 	systemVectorWord: number;
+	irqVectorWord: number;
 	previousRootContextWord: number;
 	causeWord: number;
 	epcWord: number;
@@ -325,7 +326,7 @@ export class CPU implements MappedPageInvalidator {
 		this.rootThread.bindStack();
 		this.rootThread.reserveFrameViews(CPU_FIXED_FRAME_COUNT);
 		memory.writeRamRecordPair(CPU_INTERRUPTED_CONTEXT_ADDRESS, 0, 0);
-		memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, 0);
+		this.cop0Words[COP0_IRQ_VECTOR] = 0;
 		this.irqThread.bindAddress(0);
 		this.activeThread = this.rootThread;
 	}
@@ -1163,8 +1164,7 @@ export class CPU implements MappedPageInvalidator {
 				? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, address);
 			return;
 		}
-		if (field === COP0_IRQ_VECTOR) this.memory.writeRamRecordWord(CPU_IRQ_VECTOR_ADDRESS, address);
-		else this.cop0Words[COP0_SYSTEM_VECTOR] = address;
+		this.cop0Words[field] = address;
 	}
 
 	private transferExceptionVector(frame: CallFrame, target: number): void {
@@ -1392,7 +1392,7 @@ export class CPU implements MappedPageInvalidator {
 			? this.irqController.enabledPendingFlags() : 0;
 		if (enabledFlags !== 0) {
 			const user = this.isUserMode(), canDetach = !this.resetBankSelected();
-			const irqVector = user && canDetach ? this.memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS) : 0;
+			const irqVector = user && canDetach ? this.cop0Words[COP0_IRQ_VECTOR] : 0;
 			const domain = user && irqVector === 0 ? this.activeExecutionDomainId : SYSTEM_EXECUTION_DOMAIN_ID;
 			const image = this.executionImageForDomain(domain)!;
 			const vector = irqVector !== 0 ? irqVector : image.irqFunctionAddress;
@@ -2627,6 +2627,7 @@ export class CPU implements MappedPageInvalidator {
 			pendingMemory: { ...this.pendingMemory },
 			statusWord: this.cop0Words[COP0_STATUS],
 			systemVectorWord: this.cop0Words[COP0_SYSTEM_VECTOR],
+			irqVectorWord: this.cop0Words[COP0_IRQ_VECTOR],
 			previousRootContextWord: this.cop0Words[COP0_CONTEXT],
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
@@ -2696,6 +2697,7 @@ export class CPU implements MappedPageInvalidator {
 		Object.assign(this.pendingMemory, state.pendingMemory);
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_SYSTEM_VECTOR] = state.systemVectorWord;
+		this.cop0Words[COP0_IRQ_VECTOR] = state.irqVectorWord;
 		this.cop0Words[COP0_CONTEXT] = state.previousRootContextWord;
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;

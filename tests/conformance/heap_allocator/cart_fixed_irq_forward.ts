@@ -14,7 +14,7 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { CPU_CAUSE_IRQ, CPU_CAUSE_NMI, CPU_EXCEPTION_TARGET_SOCKET_SHIFT, CPU_INTERRUPT_STATE_HALT, CPU_STATUS_MODE_STACK_MASK, CPU_STATUS_RFE_RESTORE_MASK } from '../../../machine/ts/spec/blua32/cop0';
 import { IO_CART_SELECT, IO_IRQ_ACK, IO_IRQ_FLAGS, IO_IRQ_MASK, IRQ_DMA0_DONE, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
-import { CART_ROM_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_IRQ_VECTOR_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, CPU_INTERRUPTED_CONTEXT_ADDRESS, CPU_INTERRUPT_STATE_ADDRESS, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET, BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../../toolchain/ts/lua/compiler';
@@ -138,7 +138,7 @@ try {
 			scheduler.runCpuSlice(0, 65_536, undefined, CpuRunKind.Scheduled);
 		assert.equal(cpu.activeCartridgeSlot(), 1, 'the linked System boot runs the real selected slot-1 cart');
 		assert.equal(cpu.isHaltedUntilIrq(), true, 'the armed cartridge has reached its first HALT');
-		const userVector = memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS);
+		const userVector = cpu.captureRuntimeState().irqVectorWord;
 		const managedVector = cpu.captureRuntimeState().systemVectorWord;
 		const nmiVector = readLE32(system, BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET);
 		assert.notEqual(managedVector, nmiVector);
@@ -325,7 +325,7 @@ try {
 		assert.equal(resetState.hardHalted, false);
 		assert.equal(resetState.activeThreadAddress, CPU_RESET_BANK_ADDRESS);
 		assert.equal(resetState.previousActiveContextWord, ordinaryContext);
-		assert.equal(memory.readRamRecordWord(CPU_IRQ_VECTOR_ADDRESS), 0);
+		assert.equal(cpu.captureRuntimeState().irqVectorWord, 0);
 		assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), 0);
 		observe('r', `${resetStep} 0 0 ${CPU_RESET_BANK_ADDRESS} ${ordinaryContext}`);
 		hash(CPU_INTERRUPTED_CONTEXT_ADDRESS, 12);
