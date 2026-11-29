@@ -88,7 +88,6 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 	local home<const> = hash_slots.internal.hash_canonical_table_key(kt, kw) & (hash - 1)
 	local slot = home -- T:208,228 C:98,129
 	for remaining = hash, 1, -1 do -- T:208,228 C:99,117
-		if slot < 0 then break end -- T:208,228 C:99,117
 		local tag<const> = tag_bytes[slot] -- T:209,229 C:102
 		if tag == kt then -- T:210,230 C:103
 			if payloads[slot] == kw then return slot end -- T:210,230 C:104
@@ -97,6 +96,7 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 			if payloads[slot] == kt and tag_bytes[value_slot] == dead_key and payloads[value_slot] == kw then return slot end -- T:209-212 C:105-107
 		end
 		slot = hash_slots.internal.hash_next(links, hash, slot) -- T:216,231 C:109
+		if slot < 0 then break end
 	end
 	return -1
 end
