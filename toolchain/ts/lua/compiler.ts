@@ -1775,7 +1775,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitStaticModuleInitializers(callReg);
 			this.emitFunctionCode(callReg, { kind: 'proto', protoIndex: entryProtoIndex });
 			this.emitABC(CallOperation.Call, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
-			this.code[this.code.length - 1].callProtoIndex = entryProtoIndex;
+			const entryCall = this.code[this.code.length - 1];
+			entryCall.callProtoIndex = entryProtoIndex;
+			if (this.program.statementProbe !== undefined) entryCall.retainCall = true;
 			const idle = this.code.length;
 			this.emitABC(OpCode.HALT, 0, 0, 0);
 			this.emitAsBx(OpCode.JMP, 0, idle - (this.code.length + 1));

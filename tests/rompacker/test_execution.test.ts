@@ -17,14 +17,13 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import {
 	IO_GX_GPU_GP0, IO_GEO_CMD, IO_GEO_COUNT, IO_GEO_SRC0, IO_GEO_SRC1, IO_GEO_SRC2,
 	IO_GEO_DST0, IO_GEO_DST1, IO_GEO_STRIDE0, IO_GEO_STRIDE1, IO_GEO_STRIDE2,
-	IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT, SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH,
 } from '../../machine/ts/spec/bmsx/io';
 import {
 	IO_CMD_GEO_XFORM2_BATCH, GEO_XFORM2_RECORD_BYTES, GEO_XFORM2_MATRIX_BYTES,
 	GEO_VERTEX2_BYTES, GEO_XFORM2_RECORD_DST1_INDEX_OFFSET, GEO_INDEX_NONE,
 } from '../../machine/ts/machine/devices/geometry/contracts';
 import { GX_GPU_GP0_FILL_RECTANGLE } from '../../machine/ts/spec/gx/gp0';
-import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { readSupervisorFaultReport } from '../../ide/runtime/fault_state';
 import { afterTest } from '../helpers/test_cleanup';
@@ -50,33 +49,33 @@ for (const optLevel of [3] as const) {
 for (const workload of ['GEO', 'GPU'] as const)
 test(`O${optLevel}: a fixture drains a held ${workload} fault boundary with bounded device/backend service before reporting the physical fault`, async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-fixture-fault-drain-'));
-	const resumed = DYNAMIC_RAM_BASE;
-	const jobBase = resumed + HEAP_PAGE_SIZE;
 	// One marker page, then separate GEO records, vertices, matrices and output.
 	const workspaceWords = workload === 'GEO' ? 5 * HEAP_PAGE_SIZE / IO_WORD_SIZE : 1;
 	try {
-		const source = `return { kind = 'integration', tests = {
- ready = function(t) t:log('ready'); mem[${resumed}] = 1 end,
+		const source = `bss phase_resumed: word
+return { kind = 'integration', tests = {
+ ready = function(t)
+  t:log('ready')
+${workload === 'GEO' ? `mem[${IO_GEO_CMD}] = ${IO_CMD_GEO_XFORM2_BATCH}` : `mem[${IO_GX_GPU_GP0}] = ${GX_GPU_GP0_FILL_RECTANGLE << 24}
+mem[${IO_GX_GPU_GP0}] = 0
+mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
+local fault = mem[0x07000000]
+  *phase_resumed = 1
+ end,
 } }`;
 		const fixture = await buildScenarioMediaFixture(directory, [{ path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source }], {
 			systemSource: `module<entry>
 require('base')
 coroutine = require('coroutine')
-function exception()
- mem[${IO_SYS_CONTROL}] = ${SYS_CONTROL_SUPERVISOR_FAULT}
- mem[${IO_SYS_CONTROL}] = ${SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH}
- halt_until_irq
-end`, launchCartridge: true,
+`, launchCartridge: true,
 			systemModules: [
-				{ path: 'base', source: `setmetatable = require([[kernel/set_metatable]])` },
+				{ path: 'base', source: `local raise<const> = require([[kernel/raise]])
+assert = function(value, message) if not value then raise(message) end return value end
+setmetatable = require([[kernel/set_metatable]])` },
 				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartSource: `module<entry>
 bss fault_workspace: word[${workspaceWords}]
-${workload === 'GEO' ? `mem[${IO_GEO_CMD}] = ${IO_CMD_GEO_XFORM2_BATCH}` : `mem[${IO_GX_GPU_GP0}] = ${GX_GPU_GP0_FILL_RECTANGLE << 24}
-mem[${IO_GX_GPU_GP0}] = 0
-mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
-local fault = mem[0x07000000]
 fault_workspace[0] = 2`,
 		});
 		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null],
@@ -89,12 +88,18 @@ fault_workspace[0] = 2`,
 			resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
 		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 		const result = results.startItem(run, 0, 0);
-		const execution = new TestExecution(target, program, results, result);
+		const quantumCycles = 128;
+		const execution = new TestExecution(target, program, results, result, { ...DEFAULT_TEST_BUDGETS, quantumCycles });
 		try {
-			for (let grant = 0; result.logs.length === 0 && grant < 1000; grant++) execution.advance();
-			assert.equal(result.logs.length, 1, 'fixture is suspended at a completed log yield');
+			for (let grant = 0; execution.active && result.logs.length === 0 && grant < 20000; grant++) execution.advance();
+			assert.equal(result.logs.length, 1, JSON.stringify(result.failures));
 			const runtime = target.runtime, machine = runtime.machine, cpu = machine.cpu;
+			const declarations = program.linked.symbols.metadata.staticScopes.declarations;
+			const gameMarker = declarations.find(d => d.name === 'fault_workspace' && 'address' in d)!;
+			const phaseMarker = declarations.find(d => d.name === 'phase_resumed' && 'address' in d)!;
+			assert.ok('address' in gameMarker && 'address' in phaseMarker);
 			if (workload === 'GEO') {
+				const jobBase = gameMarker.address + HEAP_PAGE_SIZE;
 				for (let record = 0; record < 64; record++) {
 					for (let offset = 0; offset < GEO_XFORM2_RECORD_BYTES; offset += 4)
 						machine.memory.writeMappedU32LE(jobBase + record * GEO_XFORM2_RECORD_BYTES + offset,
@@ -106,14 +111,14 @@ fault_workspace[0] = 2`,
 					[IO_GEO_STRIDE1, GEO_VERTEX2_BYTES], [IO_GEO_STRIDE2, GEO_XFORM2_MATRIX_BYTES]])
 					machine.memory.writeMappedU32LE(address, value);
 			}
-			// Admit a physical game fault between fixture calls. Accepted device work
+			// Run the guest coroutine into a data-bus fault. Accepted device work
 			// must quiesce before the exception handler can publish the fault.
 			for (let grant = 0; execution.active && !machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();
-				runtime.cpuExecution.runSuspendedUntilDepth(0, DEFAULT_TEST_BUDGETS.quantumCycles, cpu.rootThread.address);
+				execution.advance();
 			}
-			assert.equal(machine.systemController.cpuHeld(), true);
-			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);
+			assert.equal(machine.systemController.cpuHeld(), true, JSON.stringify(result.failures));
+			assert.ok(cpu.fixedInterruptActive());
 			assert.equal(readSupervisorFaultReport(runtime), undefined);
 			const frameState = runtime.frameLoop.captureState(), pc = cpu.readCurrentInstructionPc();
 			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.executedCommandCount;
@@ -124,7 +129,7 @@ fault_workspace[0] = 2`,
 				const before = machine.scheduler.nowCycles, phaseBefore = execution.phaseCycles;
 				execution.advance();
 				const consumed = machine.scheduler.nowCycles - before;
-				assert.ok(consumed >= 0 && consumed <= DEFAULT_TEST_BUDGETS.quantumCycles);
+				assert.ok(consumed >= 0 && consumed <= quantumCycles);
 				assert.equal(execution.phaseCycles - phaseBefore, consumed);
 				assert.equal(cpu.readCurrentInstructionPc(), pc, 'device grants never execute or admit a guest call');
 				advanced += consumed;
@@ -135,14 +140,15 @@ fault_workspace[0] = 2`,
 				assert.ok(gpuCommands > 0, 'completed GPU commands still await actual backend execution');
 				assert.equal(machine.gxGpu.readDeviceOutput().commandBuffer.commandCount, 0, 'backend service retires the real command fence');
 			}
-			assert.deepEqual(runtime.frameLoop.captureState(), frameState, 'fixture grants preserve the game frame owner');
 			for (let grant = 0; execution.active && grant < 1000; grant++) execution.advance();
 			assert.equal(execution.active, false);
 			assert.equal(result.state, 'failed');
 			assert.equal(result.failures.length, 1);
+			assert.deepEqual(runtime.frameLoop.captureState(), frameState, 'device grants preserve the game frame owner');
 			assert.equal(result.failures[0].message, readSupervisorFaultReport(runtime));
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
-			assert.equal(machine.memory.readMappedU32LE(resumed), 0, 'neither the pending fixture nor the faulted game resumes');
+			assert.equal(machine.memory.readMappedU32LE(phaseMarker.address), 0, 'the faulted phase never resumes');
+			assert.equal(machine.memory.readMappedU32LE(gameMarker.address), 0, 'the game never runs past its probe');
 		} finally { execution.dispose(); target.dispose(); }
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });
@@ -343,7 +349,7 @@ end`,
 			const result = results.startItem(run, 0, 0);
 			const execution = new TestExecution(target, program, results, result);
 			// Setup's log yield, setup return, then a body yield or one busy CPU grant.
-			for (let grant = 0; result.logs.length === 0 && grant < 1000; grant++) execution.advance();
+			for (let grant = 0; execution.active && result.logs.length === 0 && grant < 1000; grant++) execution.advance();
 			execution.advance(); execution.advance();
 			execution.cancel();
 			for (let grant = 0; execution.active && grant < 1000; grant++) { execution.cancel(); execution.advance(); }

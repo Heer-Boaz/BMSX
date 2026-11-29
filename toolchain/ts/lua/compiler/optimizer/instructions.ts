@@ -29,6 +29,7 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	target: instruction.target,
 	branchTargets: instruction.branchTargets,
 	callProtoIndex: instruction.callProtoIndex,
+	retainCall: instruction.retainCall,
 	tableConstructor: instruction.tableConstructor,
 	softwareCall: instruction.softwareCall,
 	borrowedPrefix: instruction.borrowedPrefix,

@@ -62,6 +62,8 @@ export type Instruction = {
 	target: number | null;
 	branchTargets?: readonly number[];
 	callProtoIndex?: number | null;
+	/** This call is an externally observed instruction boundary. */
+	retainCall?: boolean;
 	tableConstructor?: true;
 	softwareCall?: ProgramCodeFunctionTarget;
 	/** Earlier contiguous slots read by this software callee in the same frame. */
@@ -2016,7 +2018,7 @@ const inlineFunctionCalls = (
 			const openUpvalues = analysis.openUpvaluesIn[blockIndex].slice();
 			for (let index = block.start; index < block.end; index += 1) {
 				const instruction = instructions[index];
-				if (instruction.op === CallOperation.Call && instruction.softwareCall === undefined && instruction.b > 0 && instruction.c > 0) {
+				if (instruction.op === CallOperation.Call && !instruction.retainCall && instruction.softwareCall === undefined && instruction.b > 0 && instruction.c > 0) {
 					const closureProtoIndex = closures.get(instruction.a);
 					const protoIndex = instruction.callProtoIndex ?? closureProtoIndex;
 					if (protoIndex !== undefined) {

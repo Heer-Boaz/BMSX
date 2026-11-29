@@ -11,7 +11,9 @@ local report<const> = function(cause)
 		*control = enter | leave
 		return true
 	end
-	*control = fault | publish
+	-- Fault entry holds the CPU until devices have quiesced. Publish afterwards.
+	*control = fault
+	*control = publish
 	return false
 end
 
