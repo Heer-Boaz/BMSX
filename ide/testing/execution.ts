@@ -1,3 +1,4 @@
+import { UnitFixture } from './unit_fixture';
 import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { generateUuid } from '../common/uuid';
@@ -39,7 +40,7 @@ export class TestExecution implements FixtureOutput {
 	private readonly failures: TestFailureContext[] = [];
 	private inspections: Set<TestTargetInspection> | undefined;
 	private inspectionTarget: string | undefined;
-	private readonly fixture: GuestFixture;
+	private readonly fixture: GuestFixture | UnitFixture;
 	private readonly operations: FixtureOperations;
 	private readonly phaseCycleBudget: number;
 	private phase: Phase = 'bind';
@@ -51,7 +52,8 @@ export class TestExecution implements FixtureOutput {
 	private startTick = 0;
 	private readonly executionHook: ExecutionHook = (domain, pc): boolean => {
 		if (!this.fixture.initialized) return this.fixture.observeInitialization(domain, pc);
-		if (this.fixture.calls.atReturn(pc) || this.operations.shouldStopAtPublication()) return true;
+		if (this.fixture instanceof UnitFixture ? this.fixture.atPublication(pc) : this.fixture.calls.atReturn(pc)) return true;
+		if (this.operations.shouldStopAtPublication()) return true;
 		return !this.cancelling && this.debugger !== undefined && this.debugger.shouldStop(domain, pc);
 	};
 
@@ -65,7 +67,7 @@ export class TestExecution implements FixtureOutput {
 		mode: TestExecutionMode = 'run',
 	) {
 		this.phaseCycleBudget = program.suite.tests.find(test => test.name === result.test.caseName)!.phaseCycles ?? budgets.phaseCycles;
-		this.fixture = new GuestFixture(target.runtime, program, () => this.bindExecutionHook());
+		this.fixture = program.unitPort ? new UnitFixture(target.runtime, program) : new GuestFixture(target.runtime, program, () => this.bindExecutionHook());
 		this.operations = new FixtureOperations(target, target.input, this, () => this.bindExecutionHook());
 		if (mode === 'debug') this.debugger = new TestDebugger(target.runtime, program, () => this.bindExecutionHook());
 		this.bindExecutionHook();
@@ -74,6 +76,7 @@ export class TestExecution implements FixtureOutput {
 	/** The runner owns the instrumentation port; source matching cannot replace admission/publication. */
 	private bindExecutionHook(): void {
 		const runner = !this.active ? 0 : !this.fixture.initialized ? executionDomainBit(0)
+			: this.fixture instanceof UnitFixture ? executionDomainBit(0)
 			: this.fixture.calls.active || this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
 		const source = this.active && this.fixture.initialized && !this.cancelling ? this.debugger?.domainMask ?? 0 : 0;
 		const mask = runner | source;
@@ -100,7 +103,7 @@ export class TestExecution implements FixtureOutput {
 		}
 		if (!this.fixture.initialized) {
 			const before = runtime.machine.scheduler.nowCycles;
-			this.fixture.advanceInitialization(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
+			this.fixture.clockGuest(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
 			this.bootCycles += runtime.machine.scheduler.nowCycles - before;
 			if (this.fixture.entryReached) {
 				this.fixture.bind(this.result.test.caseName);
@@ -133,7 +136,7 @@ export class TestExecution implements FixtureOutput {
 				this.nextPhase(this.program.suite.setup ? 'setup' : 'body');
 				return true;
 			}
-			const values = this.fixture.calls.values;
+			const values = this.fixture instanceof UnitFixture ? this.fixture.values : this.fixture.calls.values;
 			const outcome = cpu.stringPool.toString(asStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;
@@ -157,8 +160,10 @@ export class TestExecution implements FixtureOutput {
 		this.phase = phase;
 		if (phase === 'teardown') this.cleanupStartCycles = this.target.runtime.machine.scheduler.nowCycles;
 		this.phaseCycles = 0;
-		this.callArgs.length = 1;
-		this.callArgs[0] = valueString(this.fixture.stringIndex.find(phase)!);
+		if (this.fixture instanceof GuestFixture) {
+			this.callArgs.length = 1;
+			this.callArgs[0] = valueString(this.fixture.stringIndex.find(phase)!);
+		}
 	}
 
 	public log(tick: number, value: Value): void {
@@ -245,7 +250,7 @@ export class TestExecution implements FixtureOutput {
 		const cpu = runtime.machine.cpu;
 		if (cooperative && this.phase === 'teardown') return;
 		this.target.input.reset();
-		if (!cooperative || !this.fixture.initialized || this.fixture.callPending || cpu.readExceptionReturnFrameDepth() !== -1) {
+		if (!cooperative || !this.fixture.initialized || this.fixture.callPending || cpu.fixedInterruptActive()) {
 			// There is no safe external call boundary: retain the continuation, never truncate it.
 			this.results.recordFailure(this.result, { phase: 'cancel', message: 'Cleanup incomplete: cancelled outside a cooperative phase boundary.' });
 			this.complete();

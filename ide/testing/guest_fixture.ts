@@ -1,60 +1,30 @@
+import { FixtureMachine } from './fixture_machine';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
 
-import { valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { inspectInferiorEntry, inferiorCallSlots, StudioInferiorCalls } from '../runtime/inferior_call';
-import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
-import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from '../../toolchain/ts/rompack/test_cartridge';
-
-const EXECUTION_SLOT = buildModuleExportSlotName(TEST_EXECUTION_MODULE_PATH, []);
+import { type BuiltTestCartridge } from '../../toolchain/ts/rompack/test_cartridge';
 
 /**
  * Physical admission and compiled fixture calls. The caller owns grants,
  * instrumentation, yielded operations and case/play policy; this owner never
  * creates a test result or chooses the phase after a guest return.
  */
-export class GuestFixture {
-	public initialized = false;
-	public entryReached = false;
-	public callPending = false;
+export class GuestFixture extends FixtureMachine {
 	public readonly calls: StudioInferiorCalls;
 	private awaitingWindow: { method: 'bind' | 'resume' | 'cancel'; args: readonly Value[] } | undefined;
-	public lastCallCycles = 0;
 	private returnThread!: number;
 	private returnDepth = 0;
 	private readonly suiteSlot: string;
-	public readonly stringIndex: StockStringIndex;
-	private readonly stoppedGrant: FrameState = {
-		cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
-		cycleCarryGranted: 0, activeCpuUsedCycles: 0,
-	};
 
-	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge, private readonly bindHook: () => void) {
+	public constructor(runtime: Runtime, program: BuiltTestCartridge, private readonly bindHook: () => void) {
+		super(runtime, program);
 		this.calls = new StudioInferiorCalls(runtime.machine.cpu);
 		this.suiteSlot = buildModuleExportSlotName(program.suite.modulePath, []);
-		this.stringIndex = new StockStringIndex(runtime.machine.memory);
 	}
-
-	/** Composed into the target owner's hook, never installed over its debugger. */
-	public observeInitialization(domain: ExecutionDomainId, pc: number): boolean {
-		this.entryReached = domain === 0 && pc === this.program.entryCodeAddress;
-		return this.entryReached;
-	}
-
-	public advanceInitialization(cycles: number): void {
-		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0) return;
-		this.runtime.vblank.beginTick();
-		this.stoppedGrant.cycleBudgetRemaining = cycles;
-		this.stoppedGrant.cycleBudgetGranted = cycles;
-		if (this.runtime.machine.cpu.isHaltedUntilIrq() || this.runtime.machine.systemController.cpuHeld())
-			this.runtime.cpuExecution.runStoppedCpu(this.stoppedGrant);
-		else this.runtime.cpuExecution.runWithBudget(this.stoppedGrant);
-	}
-
 	/** Null binds only the module's shared setup/teardown fixture, not a case body. */
 	public bind(caseName: string | null): void {
 		if (!this.runtime.admitExternalCpuMutation()) throw new Error('Guest fixture requires a settled CPU and device frontier.');
@@ -114,17 +84,10 @@ export class GuestFixture {
 		this.beginCall('cancel', [valueString(this.stringIndex.find(phase)!)]);
 	}
 
-	/** The compiled context retains recorder roots across history restore. No phase call or heap scan is needed. */
-	public readContext(): number {
-		const cpu = this.runtime.machine.cpu;
-		const execution = valuePayload(readStockGlobalValue(cpu.memory, this.stringIndex.find(EXECUTION_SLOT)!));
-		return valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find('context')!));
-	}
-
 	private beginCall(method: 'bind' | 'resume' | 'cancel', args: readonly Value[], windowRequested = false): void {
 		const cpu = this.runtime.machine.cpu;
 		// Resolve the current guest module, not closures borrowed from an older heap.
-		const execution = valuePayload(readStockGlobalValue(cpu.memory, this.stringIndex.find(EXECUTION_SLOT)!));
+		const execution = this.executionModule();
 		this.returnThread = cpu.activeThread.address;
 		this.returnDepth = cpu.getFrameDepth();
 		const callable = stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find(method)!);

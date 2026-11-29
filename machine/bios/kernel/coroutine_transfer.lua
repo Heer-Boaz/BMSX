@@ -65,6 +65,11 @@ local fail<const> = function(interrupted, raised, tag, deadline) -- protected_re
 	local destination<const> = source.resumer
 	if destination == 0 then return nil, nil end
 	local context<const>: *new_thread_record = destination
+	-- A failed coroutine will never execute RFE. Retain the issuing
+	-- instruction, not the resumable successor of a software exception.
+	source.saved_pc = cop0.cause == (8 << 2) and cop0.epc - 4 or cop0.epc
+	source.saved_basis = cop0.ebasis
+	source.saved_domain = cop0.edomain
 	source.status = failed
 	source.error_word, source.error_kind = raised, tag
 	context.status = running

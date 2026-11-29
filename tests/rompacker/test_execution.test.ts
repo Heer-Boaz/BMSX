@@ -32,7 +32,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const source = `
 return {
  kind = 'unit',
- phase_cycles = { long_budget = 200000 },
+ phase_cycles = { long_budget = 20000000 },
  setup = function(t, fixture) fixture.count = 9 end,
  teardown = function(t, fixture) assert(fixture.count == 10); t:log('cleanup') end,
  tests = {
@@ -175,7 +175,7 @@ test(`O${optLevel}: named cases preserve fixture hooks, failure inspection and b
 		for (let index = 0; index < items.length; index += 1) {
 			if (index !== 0) target.reboot();
 			const result = results.startItem(run, index, 0);
-			const execution = new TestExecution(target, program, results, result, { ...DEFAULT_TEST_BUDGETS, phaseCycles: 20000 });
+			const execution = new TestExecution(target, program, results, result, { ...DEFAULT_TEST_BUDGETS, phaseCycles: 150000 });
 			for (let grant = 0; execution.active && grant < 10000; grant += 1) execution.advance();
 			assert.equal(execution.active, false);
 			assert.equal(target.runtime.frameScheduler.lastTickSequence, 0, 'unit execution requires no game ticks');
@@ -201,7 +201,7 @@ test(`O${optLevel}: named cases preserve fixture hooks, failure inspection and b
 					const failure = inspection.state.failures[0];
 					assert.equal(failure.origin, 'quarantined-cpu');
 					const frame = inspection.readStack(failure.reference!, 0, 1).frames[0];
-					assert.equal(frame.pc, target.runtime.machine.cpu.readFramePc(frame.physicalFrameIndex), 'quarantine describes next/current PC, not a throw');
+					assert.equal(frame.pc, target.runtime.machine.cpu.pc, 'quarantine describes next/current PC, not a throw');
 					const scopes = inspection.frameScopes(frame.reference).scopes;
 					assert.ok(scopes.some(scope => scope.status === 'available'));
 					inspection.dispose();

@@ -63,7 +63,7 @@ export class PlayFixture {
 		if (machineFault !== undefined) { this.quarantine(machineFault); return; }
 		if (!this.fixture.initialized) {
 			const before = runtime.machine.scheduler.nowCycles;
-			this.fixture.advanceInitialization(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
+			this.fixture.clockGuest(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
 			this.bootCycles += runtime.machine.scheduler.nowCycles - before;
 			if (this.fixture.entryReached) {
 				this.fixture.bind(null);

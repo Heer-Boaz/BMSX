@@ -82,7 +82,7 @@ export async function buildScenarioMediaFixture(
 		path: exported.path,
 		source: 'module<const>\nreturn function(value) return value end',
 	}]));
-	const firmware = new Set<string>(SYSTEM_KERNEL_MODULES);
+	const firmware = new Set<string>([...SYSTEM_KERNEL_MODULES, 'kernel/interrupts']);
 	if (options?.launchCartridge) for (const path of [
 		SCENARIO_BOOT.resetModule, SCENARIO_BOOT.irqModule, SCENARIO_BOOT.exceptionModule,
 		BIOS_PREPARED_ENTRY.path, BIOS_USER_IRQ_ENTRY.path, BIOS_EXCEPTION_BRIDGE.path,
@@ -102,7 +102,7 @@ export async function buildScenarioMediaFixture(
 	if (options?.systemAssets !== undefined) systemAssets.push(...options.systemAssets);
 	const systemBlua32 = buildRomBlua32Tail(systemAssets, {
 		...options?.launchCartridge && SCENARIO_BOOT,
-		generatedLuaModules: options?.launchCartridge ? [{ path: BLUA32_FIRMWARE_MODULE_PATH, source: BLUA32_FIRMWARE_MODULE_SOURCE }] : [],
+		generatedLuaModules: [{ path: BLUA32_FIRMWARE_MODULE_PATH, source: BLUA32_FIRMWARE_MODULE_SOURCE }],
 		includeDiagnostics: true,
 		includeSymbols: true,
 		optLevel: options?.systemOptLevel ?? 0,

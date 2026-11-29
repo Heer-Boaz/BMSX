@@ -35,7 +35,8 @@ end
 `;
 
 export const CART_EXEC = `
-cop0.exec = mem32le[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
+local launch<const> = require('kernel/heap_control_ids')
+blua32.svc(launch.start_program, mem32le[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}], mem[${IO_CART_SELECT}])
 `;
 
 export const MANAGED_CART_LAUNCH = MANAGED_CART_PREPARE + CART_EXEC;

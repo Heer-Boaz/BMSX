@@ -1,3 +1,4 @@
+import { UNIT_TEST_ENTRY_MODULE_PATH, UNIT_TEST_WAIT, unitTestEntrySource } from './unit_test_entry';
 import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
 import { loadBlua32ToolingImage, type Blua32ToolingImage } from './blua32_media';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -38,8 +39,7 @@ import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSou
 
 export const TEST_EXECUTION_MODULE_PATH = 'testlib/execution';
 
-export const UNIT_TEST_ENTRY_MODULE_PATH = 'testlib/unit_entry';
-const UNIT_TEST_ENTRY_SOURCE = 'module<entry>\nreturn';
+export { UNIT_TEST_ENTRY_MODULE_PATH } from './unit_test_entry';
 
 /** One captured source namespace, independent of the ROM's packed source directory. */
 export type TestCartridgeSourceInput = Blua32CompiledSource & {
@@ -87,6 +87,7 @@ export type BuiltTestCartridge = {
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	suite: GuestTestSuite;
 	entryCodeAddress: number;
+	unitPort?: { command: number; selection: number; waitPcs: ReadonlySet<number> };
 };
 
 const utf8Encoder = new TextEncoder();
@@ -141,9 +142,11 @@ export async function buildTestCartridge(
 		return module;
 	};
 	let entry: Blua32SourceModule;
-	if (suite.kind === 'unit') entry = { path: UNIT_TEST_ENTRY_MODULE_PATH, displayPath: `${UNIT_TEST_ENTRY_MODULE_PATH}.lua`,
-		source: UNIT_TEST_ENTRY_SOURCE, chunk: parseLuaChunk(UNIT_TEST_ENTRY_SOURCE, UNIT_TEST_ENTRY_MODULE_PATH).chunk };
-	else {
+	if (suite.kind === 'unit') {
+		const source = unitTestEntrySource(suite);
+		entry = { path: UNIT_TEST_ENTRY_MODULE_PATH, displayPath: UNIT_TEST_ENTRY_MODULE_PATH + '.lua',
+			source, chunk: parseLuaChunk(source, UNIT_TEST_ENTRY_MODULE_PATH).chunk };
+	} else {
 		if (entryModulePath === undefined) throw new Error('An integration fixture requires an admitted gameplay entry.');
 		entry = loadSourceModule(entryModulePath);
 	}
@@ -221,8 +224,20 @@ export async function buildTestCartridge(
 		if (image !== null) companion = { image, sources: romDebugSources(companionBytes, companionIndex.entries, image) };
 	}
 	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE)!;
+	let unitPort: BuiltTestCartridge['unitPort'];
+	if (suite.kind === 'unit') {
+		const { layout, symbols } = built.linked;
+		const waitLine = entry.source.split('\n').findIndex(line => line.trim() === UNIT_TEST_WAIT) + 1;
+		const waitPcs = new Set<number>();
+		symbols.metadata.debugRanges.forEach((range, i) => {
+			if (range?.path === entry.path && range.start.line === waitLine) waitPcs.add(layout.header.textAddress + i * 4);
+		});
+		const address = (name: string) => layout.header.bssAddress + built.object.sections.bss.symbols.find(
+			symbol => symbol.name === `module:${entry.path}/bss:${name}`)!.offset;
+		unitPort = { selection: address('selection'), command: address('command'), waitPcs };
+	}
 	return {
-		suite,
+		suite, unitPort,
 		debugImages: [
 			{ image: systemImage, sources: romDebugSources(options.systemRom, systemIndex.entries, systemImage) },
 			{ image: built.linked,
