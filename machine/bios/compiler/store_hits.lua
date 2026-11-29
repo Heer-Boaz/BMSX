@@ -224,6 +224,13 @@ local field<const> = function(code, misses, receiver, key, value, scratch, scala
 			bytecode.emit_integer(code, tmp, types.nil_tag)
 			branch_if(code, misses, isa.op_eq, 0, kind, tmp)
 		end
+		if sampled_hash then
+			-- A Float probe can prove presence, not absence: an integral
+			-- Float can name an Integer slot, and NaN needs the error path.
+			bytecode.emit_abc(code, isa.op_mov, key_word, key, isa.move_tag)
+			bytecode.emit_integer(code, tmp, types.float_tag)
+			branch_if(code, misses, isa.op_eq, 1, key_word, tmp)
+		end
 		bytecode.emit_abc(code, isa.op_mov, words, receiver, isa.move_payload)
 		bytecode.emit_displaced_word(code, isa.op_load_mem_d, tmp, words, offsetof(table_creation_header.metatable))
 		bytecode.emit_integer(code, key_word, 0)
@@ -274,6 +281,12 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_abc(code, isa.op_shr, home, home, tmp)
 			local ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, not_string, #code - not_string)
+			bytecode.emit_integer(code, tmp, types.float_tag)
+			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
+			local hash_float<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.emit_integer(code, tmp, types.code_tag)
+			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
+			local hash_code<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.emit_integer(code, tmp, types.false_tag)
 			branch_if(code, misses, isa.op_lt, 1, tag, tmp)
 			bytecode.emit_integer(code, tmp, types.true_tag)
@@ -283,13 +296,16 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_abc(code, isa.op_mov, home, true_hash, 0)
 			local boolean_ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
-			-- Integer keys <= 0 never affect the array length frontier.
+			bytecode.patch_branch(code, hash_float, #code - hash_float)
+			bytecode.patch_branch(code, hash_code, #code - hash_code)
+			local payload<const> = scratch + 5
+			bytecode.emit_abc(code, isa.op_mov, payload, key, isa.move_payload)
 			bytecode.emit_integer(code, tmp, 14)
-			bytecode.emit_abc(code, isa.op_shl, home, key, tmp)
+			bytecode.emit_abc(code, isa.op_shl, home, payload, tmp)
 			bytecode.emit_integer(code, tmp, 18)
-			bytecode.emit_abc(code, isa.op_shr, tag, key, tmp)
+			bytecode.emit_abc(code, isa.op_shr, tag, payload, tmp)
 			bytecode.emit_abc(code, isa.op_bor, home, home, tag)
-			bytecode.emit_abc(code, isa.op_bxor, home, home, key)
+			bytecode.emit_abc(code, isa.op_bxor, home, home, payload)
 			bytecode.emit_abc(code, isa.op_mul, home, home, multiplier)
 			bytecode.emit_integer(code, tmp, 13)
 			bytecode.emit_abc(code, isa.op_shr, tag, home, tmp)

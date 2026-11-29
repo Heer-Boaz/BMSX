@@ -80,8 +80,14 @@ local wide = make_wide()
 -- Put the store scratch above r63: displaced words need a WIDE prefix
 -- there, including the conditionally skipped length update.
 local change = assert(load('return function(t,k,v,${Array.from({ length: 64 }, (_, i) => `p${i}`).join(',')}) t[k] = v end'))()
-local flags = {[false]=1,[true]=2,[0]=3,[-1234567]=4}
+local flags = {[false]=1,[true]=2,[0]=3,[-1234567]=4,[1.5]=5,[pcall]=6}
 *store_phase = 1
+change(flags,1.5,77)
+change(flags,pcall,78)
+assert(flags[1.5] == 77 and flags[pcall] == 78)
+change(flags,1.5,nil)
+change(flags,pcall,nil)
+assert(flags[1.5] == nil and flags[pcall] == nil)
 change(flags,0,51)
 change(flags,-1234567,nil)
 assert(flags[0] == 51 and flags[-1234567] == nil)
@@ -101,6 +107,9 @@ change(flags,true,42)
 *store_phase = 0
 change(flags,true,nil)
 assert(flags[false] == 41 and flags[true] == nil)
+local alias = {10,20}
+change(alias,2.0,nil)
+assert(alias[2] == nil and #alias == 1)
 local array = {10,20}
 change(array,2,42)
 assert(array[2] == 42 and #array == 2)
