@@ -36,13 +36,13 @@ export class PlayFixture {
 	private startedCycles = 0;
 	private cleanupCycles = 0;
 	private readonly hook: ExecutionHook = (domain, pc) => !this.fixture.initialized
-		? this.fixture.observeInitialization(domain, pc) : this.fixture.calls.atReturn(pc) || this.operations.shouldStopAtPublication();
+		? this.fixture.observeInitialization(domain, pc) : this.fixture.atPublication(pc) || this.operations.shouldStopAtPublication();
 
 	public constructor(public readonly target: FixtureTarget, private readonly input: TestInput, public readonly program: BuiltFixtureProgram,
 		output: FixtureOutput,
 		private readonly budgets: PlayFixtureBudgets = DEFAULT_PLAY_FIXTURE_BUDGETS) {
 		if (program.suite.kind !== 'integration') throw new Error('Play requires an integration fixture.');
-		this.fixture = new GuestFixture(target.runtime, program, () => this.bindHook());
+		this.fixture = new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, input, output, () => this.bindHook());
 		this.bindHook();
 	}
@@ -51,7 +51,7 @@ export class PlayFixture {
 
 	private bindHook(): void {
 		const mask = !this.admitting ? 0 : !this.fixture.initialized ? executionDomainBit(0)
-			: this.fixture.calls.active || this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
+			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : executionDomainBit(0);
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.hook, mask, mask);
 	}
 
@@ -94,11 +94,12 @@ export class PlayFixture {
 			else this.ready();
 			return;
 		}
-		const values = this.fixture.calls.values;
+		const values = this.fixture.values;
 		const outcome = cpu.stringPool.toString(asStringId(values[0]));
 		if (outcome === 'yielded') {
 			this.args.length = 1;
 			const unsupported = this.operations.accept(values);
+			if (this.operations.waiting) this.fixture.releaseGame();
 			if (unsupported !== undefined) this.quarantine(`Unsupported fixture operation '${unsupported}'`);
 			return;
 		}
@@ -113,7 +114,7 @@ export class PlayFixture {
 		this.args.length = 1; this.args[0] = valueString(this.fixture.stringIndex.find(phase)!);
 	}
 	private ready(): void {
-		this.input.reset(); this.state = 'ready'; this.bindHook();
+		this.fixture.releaseGame(); this.input.reset(); this.state = 'ready'; this.bindHook();
 	}
 	private beginCleanup(): void {
 		this.input.reset(); this.operations.cancel();
@@ -140,7 +141,7 @@ export class PlayFixture {
 		if (this.state === 'stopped' || this.state === 'failed' || this.state === 'closed' || this.state === 'cleanup') return;
 		if (this.state === 'ready') { this.beginCleanup(); return; }
 		const cpu = this.target.runtime.machine.cpu;
-		if (!this.fixture.initialized || this.fixture.callPending || cpu.readExceptionReturnFrameDepth() !== -1) {
+		if (!this.fixture.initialized || this.fixture.callPending || cpu.fixedInterruptActive()) {
 			this.quarantine('Cleanup incomplete: stopped outside a cooperative fixture boundary.'); return;
 		}
 		this.input.reset(); this.operations.cancel();

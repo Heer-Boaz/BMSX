@@ -2,6 +2,10 @@ local context<const> = require('testlib/context')
 local execution<const> = {}
 local suite, name, fixture, t
 local threads<const> = {}
+-- The guest owns the result tuple, including receipt/input operands for
+-- integration waits. Keep the same table across phase switches.
+local reply<const> = { false, false, false, false, false }
+execution.reply = reply
 
 function execution.bind(definition, case_name)
 	suite = definition
@@ -29,6 +33,11 @@ function execution.resume(phase, ...)
 		return response(thread, coroutine.resume(thread, t, fixture))
 	end
 	return response(thread, coroutine.resume(thread, ...))
+end
+
+function execution.advance(phase, ...)
+	reply[1], reply[2], reply[3], reply[4], reply[5] = execution.resume(phase, ...)
+	return reply[1]
 end
 
 function execution.cancel(phase)

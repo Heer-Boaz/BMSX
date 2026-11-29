@@ -13,10 +13,7 @@ local suite<const> = require(${quoteLuaString(suite.modulePath)})
 bss selection: word
 rodata cases: string[${suite.tests.length}] = { ${suite.tests.map(test => quoteLuaString(test.name)).join(', ')} }
 bss command: word
-local reply<const> = { false, false, false }
-execution.reply = reply
-local function publish(outcome, operation, payload)
-	reply[1], reply[2], reply[3] = outcome, operation, payload
+local function publish()
 	*command = 0
 	${UNIT_TEST_WAIT}
 end
@@ -24,16 +21,18 @@ local function phase(name)
 	while true do
 		if *command == 2 then
 			execution.cancel(name)
-			publish('returned', nil, nil)
+			execution.reply[1] = 'returned'
+			publish()
 			return false
 		end
-		local outcome, operation, payload = execution.resume(name)
-		publish(outcome, operation, payload)
+		local outcome = execution.advance(name)
+		publish()
 		if outcome ~= 'yielded' then return outcome == 'returned' end
 	end
 end
 execution.bind(suite, cases[*selection])
-publish('returned', nil, nil)
+execution.reply[1] = 'returned'
+publish()
 ${suite.setup ? "if phase('setup') then phase('body') end" : "phase('body')"}
 ${suite.teardown ? "phase('teardown')" : ''}
 `;

@@ -206,9 +206,10 @@ while true do
 end`;
 		const f = await fixture(t, source, optLevel, game), { debug } = f;
 		f.advance();
+		assert.ok(f.execution.active, JSON.stringify(f.result.failures));
 		const compiled = debug.sources.catalog.find(entry => entry.domain === 0 && entry.path === 'entry.lua')!;
 		assert.equal(debug.sources.setBreakpoints(compiled.source, [7])[0].status, 'bound');
-		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.reason, 'breakpoint'); assert.equal(f.line(), 7);
+		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.reason, 'breakpoint', JSON.stringify(f.result.failures)); assert.equal(f.line(), 7);
 		debug.resume(Mode.StepOver); f.advance();
 		assert.equal(debug.reason, 'test-boundary', 'publication wins before the next game statement or test resume');
 		debug.resume(Mode.Continue); f.advance();

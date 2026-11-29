@@ -52,7 +52,7 @@ export class TestExecution implements FixtureOutput {
 	private startTick = 0;
 	private readonly executionHook: ExecutionHook = (domain, pc): boolean => {
 		if (!this.fixture.initialized) return this.fixture.observeInitialization(domain, pc);
-		if (this.fixture instanceof UnitFixture ? this.fixture.atPublication(pc) : this.fixture.calls.atReturn(pc)) return true;
+		if (this.fixture.atPublication(pc)) return true;
 		if (this.operations.shouldStopAtPublication()) return true;
 		return !this.cancelling && this.debugger !== undefined && this.debugger.shouldStop(domain, pc);
 	};
@@ -67,7 +67,7 @@ export class TestExecution implements FixtureOutput {
 		mode: TestExecutionMode = 'run',
 	) {
 		this.phaseCycleBudget = program.suite.tests.find(test => test.name === result.test.caseName)!.phaseCycles ?? budgets.phaseCycles;
-		this.fixture = program.unitPort ? new UnitFixture(target.runtime, program) : new GuestFixture(target.runtime, program, () => this.bindExecutionHook());
+		this.fixture = program.unitPort ? new UnitFixture(target.runtime, program) : new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, target.input, this, () => this.bindExecutionHook());
 		if (mode === 'debug') this.debugger = new TestDebugger(target.runtime, program, () => this.bindExecutionHook());
 		this.bindExecutionHook();
@@ -77,7 +77,7 @@ export class TestExecution implements FixtureOutput {
 	private bindExecutionHook(): void {
 		const runner = !this.active ? 0 : !this.fixture.initialized ? executionDomainBit(0)
 			: this.fixture instanceof UnitFixture ? executionDomainBit(0)
-			: this.fixture.calls.active || this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
+			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : executionDomainBit(0);
 		const source = this.active && this.fixture.initialized && !this.cancelling ? this.debugger?.domainMask ?? 0 : 0;
 		const mask = runner | source;
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.executionHook, mask, runner);
@@ -136,11 +136,12 @@ export class TestExecution implements FixtureOutput {
 				this.nextPhase(this.program.suite.setup ? 'setup' : 'body');
 				return true;
 			}
-			const values = this.fixture instanceof UnitFixture ? this.fixture.values : this.fixture.calls.values;
+			const values = this.fixture.values;
 			const outcome = cpu.stringPool.toString(asStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;
 				const unsupported = this.operations.accept(values);
+				if (this.operations.waiting && this.fixture instanceof GuestFixture) this.fixture.releaseGame();
 				if (unsupported !== undefined) this.stop(`Unsupported test operation '${unsupported}'`);
 			}
 			else {

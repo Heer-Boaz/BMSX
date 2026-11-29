@@ -74,7 +74,7 @@ export async function buildScenarioMediaFixture(
 	},
 ): Promise<ScenarioMediaFixture> {
 	const systemSource = options?.systemSource ?? 'module<entry>\nreturn true';
-	const systemAssets = [luaEntry(options?.launchCartridge ? systemSource + MANAGED_CART_LAUNCH : systemSource,
+	const systemAssets = [luaEntry(options?.launchCartridge ? systemSource + "\nlocal vectors<const> = require('bmsx/startup')\ncop0.irq_vector = vectors.user_irq\n" + MANAGED_CART_LAUNCH : systemSource,
 		`${SYSTEM_PROJECT_ROOT}/entry.lua`)];
 	// The executable fixture uses the real heap firmware. The public utility
 	// slots below are unrelated to the tested runtime scenario.

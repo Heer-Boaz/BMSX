@@ -1,3 +1,4 @@
+import { INTEGRATION_TEST_DRIVER, INTEGRATION_TEST_WAIT, integrationTestDriverSource } from './integration_test_driver';
 import { UNIT_TEST_ENTRY_MODULE_PATH, UNIT_TEST_WAIT, unitTestEntrySource } from './unit_test_entry';
 import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
 import { loadBlua32ToolingImage, type Blua32ToolingImage } from './blua32_media';
@@ -87,6 +88,7 @@ export type BuiltTestCartridge = {
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	suite: GuestTestSuite;
 	entryCodeAddress: number;
+	integrationPort?: { command: number; selection: number; argument: number; argumentKind: number; waitPcs: ReadonlySet<number> };
 	unitPort?: { command: number; selection: number; waitPcs: ReadonlySet<number> };
 };
 
@@ -180,10 +182,16 @@ export async function buildTestCartridge(
 		'cart',
 		imageEntry.start!,
 	);
+	const driver = suite.kind === 'integration' ? integrationTestDriverSource(suite) : undefined;
+	const statementProbe = driver === undefined ? undefined : { portModule: INTEGRATION_TEST_DRIVER, modules: new Set([entry.path, ...collectLuaModuleDependencyClosure(
+		[entry.chunk], modulePaths, path => loadSourceModule(path).chunk,
+	)]) };
 	const built = buildBlua32Image({
+		statementProbe,
 		luaModules: derivedProgramModules,
-		preloadModules: [testModulePath, TEST_EXECUTION_MODULE_PATH],
+		preloadModules: driver === undefined ? [testModulePath, TEST_EXECUTION_MODULE_PATH] : [testModulePath, TEST_EXECUTION_MODULE_PATH, INTEGRATION_TEST_DRIVER],
 		generatedLuaModules: [
+			...(driver === undefined ? [] : [{ path: INTEGRATION_TEST_DRIVER, source: driver }]),
 			{
 				path: ROM_ASSET_SYMBOL_MODULE_PATH,
 				source: assetModule.source,
@@ -224,20 +232,28 @@ export async function buildTestCartridge(
 		if (image !== null) companion = { image, sources: romDebugSources(companionBytes, companionIndex.entries, image) };
 	}
 	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE)!;
-	let unitPort: BuiltTestCartridge['unitPort'];
-	if (suite.kind === 'unit') {
+	let unitPort: BuiltTestCartridge['unitPort'], integrationPort: BuiltTestCartridge['integrationPort'];
+	{
+		const path = driver === undefined ? entry.path : INTEGRATION_TEST_DRIVER;
+		const source = driver ?? entry.source;
+		const wait = driver === undefined ? UNIT_TEST_WAIT : INTEGRATION_TEST_WAIT;
 		const { layout, symbols } = built.linked;
-		const waitLine = entry.source.split('\n').findIndex(line => line.trim() === UNIT_TEST_WAIT) + 1;
+		const waitLine = source.split('\n').findIndex(line => line.trim() === wait) + 1;
 		const waitPcs = new Set<number>();
 		symbols.metadata.debugRanges.forEach((range, i) => {
-			if (range?.path === entry.path && range.start.line === waitLine) waitPcs.add(layout.header.textAddress + i * 4);
+			if (range?.path === path && range.start.line === waitLine) waitPcs.add(layout.header.textAddress + i * 4);
 		});
 		const address = (name: string) => layout.header.bssAddress + built.object.sections.bss.symbols.find(
-			symbol => symbol.name === `module:${entry.path}/bss:${name}`)!.offset;
-		unitPort = { selection: address('selection'), command: address('command'), waitPcs };
+			symbol => symbol.name === `module:${path}/bss:${name}`)!.offset;
+		const port = { selection: address('selection'), command: address('command'), waitPcs };
+		if (driver === undefined) unitPort = port;
+		else {
+			integrationPort = { ...port, argument: address('argument'), argumentKind: address('argument_kind') };
+			applyBlua32LinkValues(built.linked, built.object.link.constValueRelocs, path, new Map([['command', port.command]]));
+		}
 	}
 	return {
-		suite, unitPort,
+		suite, unitPort, integrationPort,
 		debugImages: [
 			{ image: systemImage, sources: romDebugSources(options.systemRom, systemIndex.entries, systemImage) },
 			{ image: built.linked,

@@ -271,7 +271,9 @@ type CompileError = {
 	message: string;
 };
 
+export type GuestStatementProbe = { modules: ReadonlySet<string>; portModule: string };
 type CompileOptionsBase = {
+	statementProbe?: GuestStatementProbe;
 	optLevel?: OptimizationLevel;
 	entrySource?: string;
 	entrySourceMap?: LuaSourceMap;
@@ -552,6 +554,7 @@ class ProgramBuilder {
 		installedConstants?: readonly LinkedProgramConstant[],
 		public readonly installedBss?: CompileOptionsBase['installedBss'],
 		private readonly linkedStaticExports: readonly ProgramFunctionSymbol[] = [],
+		public readonly statementProbe?: GuestStatementProbe,
 	) {
 		this.constPool = [];
 		this.optLevel = optLevel;
@@ -3875,6 +3878,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const previousStatementRange = this.currentStatementRange;
 		this.currentStatementRange = this.semantics.locations.range(statement.span);
 		this.withRange(this.semantics.locations.range(statement.span), () => {
+			const probe = this.program.statementProbe;
+			if (probe?.modules.has(this.semantics.locations.path)) {
+				const savedTop = this.tempTop;
+				const base = this.allocTemp();
+				const command = this.program.linkValueRelocIndex(probe.portModule, { kind: 'export', exportPath: 'command', value: integerConstant(0) });
+				this.emitMemoryLoad(base, MemoryAccessKind.Word, command, undefined, undefined);
+				this.emitABC(OpCode.EQ, 1, base, this.encodeConstOperand(this.program.constIndex(integerConstant(0))), RK_C);
+				const idle = this.emitJumpPlaceholder();
+				const handler = this.program.resolveModuleStorageAccess(buildModuleExportSlotName(probe.portModule, []));
+				this.emitGlobalRead(handler.system, handler.slot, base);
+				this.emitABC(CallOperation.Call, base, encodeFixedValueCount(0), encodeFixedValueCount(0));
+				this.patchJump(idle, this.code.length);
+				this.tempTop = savedTop;
+			}
 			switch (statement.kind) {
 				case LuaSyntaxKind.LocalAssignmentStatement:
 					this.compileLocalAssignment(statement as LuaLocalAssignmentStatement);
@@ -6931,6 +6948,7 @@ export function compileLuaChunkToProgram(
 		options.installedBss,
 		// Cartridges do not export a linked calling convention to another image.
 		options.programDomain === 'system' ? options.linkedStaticExports : [],
+		options.statementProbe,
 	);
 	if (programDomain === 'cart') {
 		const biosFunctions = options.biosFunctions;

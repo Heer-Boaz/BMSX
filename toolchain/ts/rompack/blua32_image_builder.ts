@@ -110,6 +110,7 @@ type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & Blua32SystemB
 };
 
 type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
+	statementProbe?: import('../lua/compiler').GuestStatementProbe;
 	domain: 'cart';
 	biosImports: Blua32BiosImports;
 };
@@ -277,6 +278,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			entrySource: entry.source,
 			entrySourceMap: entry.sourceMap,
 			biosFunctions: options.biosImports.functions,
+			statementProbe: options.statementProbe,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,
 			preloadModules: options.preloadModules,
