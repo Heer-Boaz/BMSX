@@ -80,7 +80,7 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (!origin.scalarLiteralList && (rhs === undefined || typeof rhs === 'string')) {
 		emitOverwriteBarrier(instructions, origin, miss, record, kind, tags, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
 	}
-	if (!reservedSequence) {
+	if (origin.literalArrayCapacity === undefined) {
 		field(tags, record, StockTableField.ArrayCapacity);
 		if (fixedHashMisses) {
 			emit(OpCode.LE, 1, tags, index);
@@ -93,8 +93,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		}
 	}
 	field(payloadAddress, record, StockTableField.ArrayStorage);
-	if (!reservedSequence) emit(OpCode.SHL, tags, tags, shift);
-	emit(OpCode.ADD, tags, payloadAddress, reservedSequence ? tagPlaneOffset : tags);
+	if (origin.literalArrayCapacity === undefined) emit(OpCode.SHL, tags, tags, shift);
+	emit(OpCode.ADD, tags, payloadAddress, origin.literalArrayCapacity === undefined ? tags : tagPlaneOffset);
 	if (dynamic || slot !== 0) emit(OpCode.ADD, tags, tags, index);
 	if (dynamic) {
 		emit(OpCode.SHL, hint, index, shift);

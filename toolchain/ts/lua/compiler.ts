@@ -5427,6 +5427,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.emitTableSetConst(receiver, keyConst, valueReg);
 				}
 				this.code[this.code.length - 1].freshReceiver = true;
+				// A pure list cannot rehash its unpublished receiver between fields.
+				if (hashCount === 0) this.code[this.code.length - 1].literalArrayCapacity = arrayCount;
 				arrayIndex += 1;
 				this.tempTop = fieldBase;
 				continue;
