@@ -1688,6 +1688,7 @@ void reservedMemoryKinds() {
 
 void zeroStackReuse() {
 	test::Blua32TestImage image;
+	image.mappedCode = false;
 	image.text.resize(10 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
@@ -1700,14 +1701,15 @@ void zeroStackReuse() {
 	writeInstruction(image.text, 8, static_cast<u8>(OpCode::RET), 0, 0, 0);
 	writeInstruction(image.text, 9, static_cast<u8>(OpCode::RET), 0, 1, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 7}, {.firstWord = 7, .wordCount = 2, .codeFunction = true}, {.firstWord = 9, .wordCount = 1, .maxStack = 0, .codeFunction = true}};
-	image.constants = {Blua32CodeFunctionConstant{0x180u}, Blua32CodeFunctionConstant{0x1a0u}};
+	image.constants = {Blua32CodeFunctionConstant{test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
+		Blua32CodeFunctionConstant{test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	CpuMachine machine(image);
-	test::seedTestRomClosure(machine.cpu, 0x1a0);
 	auto& cpu = machine.cpu;
-	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "zero-stack call finishes");
-	require(isNil(cpu.readCompletionValues().get(0)), "zero results nil-pad only the requested caller slot");
+	test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), 2);
+	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && !cpu.fixedInterruptActive(), "zero-stack call finishes outside the exception bank");
+	require(cpu.readCompletionValues().size() == 1 && isNil(cpu.readCompletionValues().get(0)), "zero results nil-pad only the requested caller slot");
 	cpu.activeThread()->stack.set(0, valueInteger(91));
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, 0x1a0);
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2]);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(91), "activation does not initialize scratch storage");
 	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.readCompletionValues().size() == 0, "completion preserves true zero results");
 }
