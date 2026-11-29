@@ -161,11 +161,11 @@ end
 local fractional = dynamic_keys[5]
 literals[fractional] = nil -- SCALAR-HASH
 if literals[-2.5] ~= nil then return false end
-local integral_keys = {-7.0, 1.0}
-local numeric = {[1]=9, [-7]=8}
-for i = 1, 2 do
+local integral_keys = {-7.0, 1.0, -0.0, -2147483648.0, 2147483648.0}
+local numeric = {[1]=9, [-7]=8, [0]=7, [-2147483648.0]=6, [2147483648.0]=5}
+for i = 1, 5 do
 	local key = integral_keys[i]
-	numeric[key] = nil
+	numeric[key] = nil -- SCALAR-HASH
 	if numeric[key] ~= nil then return false end
 end
 local black_table = {1, name=1}

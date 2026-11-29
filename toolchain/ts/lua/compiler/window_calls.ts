@@ -459,7 +459,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (hashProbe ? hashOverwriteWords(instruction) : 6));
 			const integerHit = instruction.op === OpCode.SETT && instruction.b >= 0 && instruction.literalKeyLane !== 'string'
-				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined, undefined, hash?.sparseIntegerEntry) : undefined;
+				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined, undefined, hash?.sparseIntegerEntry, undefined, hash?.integerKey) : undefined;
 			for (const miss of hashMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
 			if (integerHit !== 'fallthrough' && hit !== 'fallthrough') {

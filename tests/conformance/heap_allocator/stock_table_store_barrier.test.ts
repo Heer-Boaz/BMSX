@@ -61,9 +61,11 @@ if *command == 1 or *command == 4 then
 elseif *command >= 11 then
 	local hint<const>: *word = blua32.payload(subject) + ${StockTableField.LengthHint}
 	*hint = 999999
-	if *command == 12 then sparse(subject, value) else loaded(subject, 1000000, value) end
+	local key = 1000000
+	if *command == 13 then key = 1000000.0 end
+	if *command == 12 then sparse(subject, value) else loaded(subject, key, value) end
 	local stored, raised = subject[1000000], *hint
-	if *command == 12 then sparse(subject, nil) else loaded(subject, 1000000, nil) end
+	if *command == 12 then sparse(subject, nil) else loaded(subject, key, nil) end
 	return stored, raised, *hint
 elseif *command >= 9 then
 	loaded(subject, 'edge', value)
@@ -128,7 +130,8 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4],
 		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6],
 		['load: field reference hit', 7], ['load: field reference barrier', 8],
-		['load: dynamic String hit', 9], ['load: dynamic String barrier', 10], ['load: sparse positive Integer hit', 11], ['load: fixed integral Float hash hit', 12]] as const) await t.test(label, () => {
+		['load: dynamic String hit', 9], ['load: dynamic String barrier', 10], ['load: sparse positive Integer hit', 11], ['load: fixed integral Float hash hit', 12],
+		['load: dynamic integral Float hash hit', 13]] as const) await t.test(label, () => {
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;

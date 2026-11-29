@@ -289,7 +289,11 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
 	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, scalar_value and may_erase)
-	local array_hit, field_hit, non_integer, hash_integer, outside
+	local array_hit, field_hit, non_integer, hash_integer, outside, integer_ready
+	if dynamic_key and field_path then
+		bytecode.emit_abc(code, isa.op_mov, scratch + 8, key, 0)
+		key = scratch + 8
+	end
 	if array_path then
 		if dynamic_key then
 			local tag<const> = scratch + 3
@@ -301,6 +305,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			else
 				branch_if(code, misses, isa.op_eq, 0, tag, tmp)
 			end
+			integer_ready = #code
 			bytecode.emit_integer(code, zero, 0)
 			if field_path then
 				bytecode.emit_abc(code, isa.op_le, 1, key, zero)
@@ -322,8 +327,22 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			local ready<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, not_string, #code - not_string)
 			bytecode.emit_integer(code, tmp, types.float_tag)
-			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
-			local hash_float<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.emit_abc(code, isa.op_eq, 0, tag, tmp)
+			local not_float<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			local raw_float<const> = {}
+			bytecode.emit_integer(code, home, 1)
+			bytecode.emit_integer(code, tmp, 31)
+			bytecode.emit_abc(code, isa.op_shl, tmp, home, tmp)
+			branch_if(code, raw_float, isa.op_lt, 1, key, tmp)
+			bytecode.emit_abc(code, isa.op_unm, tag, key, 0)
+			branch_if(code, raw_float, isa.op_le, 1, tag, tmp)
+			bytecode.emit_abc(code, isa.op_mod, tag, key, home)
+			bytecode.emit_integer(code, tmp, 0)
+			branch_if(code, raw_float, isa.op_eq, 0, tag, tmp)
+			bytecode.emit_abc(code, isa.op_bor, key, key, tmp)
+			local integer_edge<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
+			bytecode.patch_branch(code, integer_edge, integer_ready - integer_edge)
+			bytecode.patch_branch(code, not_float, #code - not_float)
 			bytecode.emit_integer(code, tmp, types.code_tag)
 			bytecode.emit_abc(code, isa.op_eq, 1, tag, tmp)
 			local hash_code<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
@@ -350,7 +369,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			branch_if(code, misses, isa.op_lt, 1, tmp, tag)
 			bytecode.patch_branch(code, outside, #code - outside)
 			bytecode.patch_branch(code, hash_integer, #code - hash_integer)
-			bytecode.patch_branch(code, hash_float, #code - hash_float)
+			for i = 1, #raw_float do bytecode.patch_branch(code, raw_float[i], #code - raw_float[i]) end
 			bytecode.patch_branch(code, hash_code, #code - hash_code)
 			local payload<const> = scratch + 5
 			bytecode.emit_abc(code, isa.op_mov, payload, key, isa.move_payload)

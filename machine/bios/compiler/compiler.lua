@@ -1344,10 +1344,10 @@ local emit_assignment<const> = function(
 	local dynamic<const> = target.kind == syntax.index_expression and target.key_value == nil
 	local kt<const> = target.integer_key and types.integer_tag or blua32.tag(target.key_value)
 	local array_path<const> = call + 6 <= isa.max_wide_operand and (dynamic or (kt == types.integer_tag and target.key_value > 0))
-	local field_path<const> = call + 7 <= isa.max_wide_operand
+	local field_path<const> = call + (dynamic and 8 or 7) <= isa.max_wide_operand
 		and (dynamic or kt == types.string_tag or target.hash_constant ~= nil)
 	if array_path or field_path then
-		local end_slot<const> = call + (field_path and 8 or 7)
+		local end_slot<const> = call + (field_path and (dynamic and 9 or 8) or 7)
 		if end_slot > state.max_stack then state.max_stack = end_slot end
 		local may_erase<const> = not scalar or rhs.kind == syntax.nil_literal_expression
 		local newindex_register
