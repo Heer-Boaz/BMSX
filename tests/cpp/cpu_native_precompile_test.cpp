@@ -246,10 +246,13 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 	require(target.enterPendingInterrupt(), "NMI creates the real exception frame");
 	target.writeEpcWord(rejectedPc);
 	const auto faultSequence = interrupted->runtime.machine.memory.readBusFaultSequence();
-	require(target.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::RFE)] + 1) == RunResult::Yielded
-		&& target.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && target.readEpcWord() == rejectedPc
+	require(target.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::RFE)]) == RunResult::Yielded
+		&& target.readFramePc(0) == rejectedPc && !target.fixedInterruptActive(),
+		"RFE restores the physical EPC before fetching its destination");
+	require(target.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]) == RunResult::Yielded
+		&& target.readFramePc(0) == rejectedPc + INSTRUCTION_BYTES && target.readFrameRegister(0, 0) == valueInteger(7)
 		&& interrupted->runtime.machine.memory.readBusFaultSequence() == faultSequence,
-		"RFE faults on an invalid verified continuation without issuing an instruction-bus read");
+		"fetch at the aligned EPC decodes the ROM word without its preceding WIDE prefix");
 
 	const auto rejects = [](test::Blua32TestImage source, std::string_view message) {
 		try {
