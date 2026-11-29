@@ -695,7 +695,6 @@ void invalidImageOperandsTrapAtExecution() {
 		OpCode op;
 		u8 b, c, ext;
 		bool wide;
-		bool wrongFieldKind = false;
 	};
 	const OperandCase cases[]{
 		{OpCode::GETGL, 0, 1, 0, false}, {OpCode::SETGL, 0, 1, 0, false},
@@ -703,13 +702,9 @@ void invalidImageOperandsTrapAtExecution() {
 		{OpCode::LOADK, 0, 2, 0, true},
 		{OpCode::SUB, 61, 1, 56, false}, // RK B = -3
 		{OpCode::SUB, 1, 61, 7, false}, // RK C = -3
-		{OpCode::GETFIELD, 1, 2, 0, false}, {OpCode::SELF, 1, 2, 0, false},
-		{OpCode::SETFIELD, 2, 1, 0, false}, {OpCode::SETFIELD, 0, 61, 7, false},
-		{OpCode::GETFIELD, 1, 0, 0, false, true}, {OpCode::SELF, 1, 0, 0, true, true},
-		{OpCode::SETFIELD, 0, 1, 0, true, true},
 	};
 	enum class Dispatch { Ordinary, Instrumented, Observed };
-	for (const auto [op, b, c, ext, wide, wrongFieldKind] : cases) for (const auto dispatch : {
+	for (const auto [op, b, c, ext, wide] : cases) for (const auto dispatch : {
 		Dispatch::Ordinary, Dispatch::Instrumented, Dispatch::Observed}) {
 		auto image = returnImage();
 		const u32 width = wide ? 2u : 1u;
@@ -718,7 +713,7 @@ void invalidImageOperandsTrapAtExecution() {
 		writeInstruction(image.text, width - 1u, static_cast<u8>(op), 0, b, c, ext);
 		image.functions[0].wordCount = width;
 		image.functions[0].maxStack = 2;
-		image.constants[0] = wrongFieldKind ? Blua32EncodedConstant{i32{97}} : Blua32EncodedConstant{std::string("field")};
+		image.constants[0] = std::string("field");
 		image.globalNames = {"ordinary"};
 		image.systemGlobalNames = {"system"};
 		CpuMachine machine(image);
@@ -741,9 +736,9 @@ void invalidImageOperandsTrapAtExecution() {
 			&& cpu.readEpcWord() == pc, "invalid image operands trap at the logical instruction head");
 		require(frame.registers.get(0) == valueInteger(97), "operand admission precedes the operation");
 		require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(op)]
-			&& frame.readControl(FrameField::Pc) == pc
+			&& frame.readControl(FrameField::Pc) == pc + width * INSTRUCTION_BYTES
 			&& cpu.lastPc == pc + (width - 1u) * INSTRUCTION_BYTES,
-			"operand rejection keeps the original width and charge, then rewinds to the faulting head");
+			"the managed trap retains its published successor and charges the original instruction width once");
 		require(observations == (dispatch == Dispatch::Observed ? 1 : 0), "observation precedes the reached operand fault exactly once");
 	}
 }
@@ -804,7 +799,6 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 	const OperandCase cases[]{
 		{OpCode::MOV, 0, 1, 0},
 		{OpCode::LOADNIL, 0, 2, 0},
-		{OpCode::SELF, 0, 0, 0},
 		{OpCode::CALL, 1, 1, 1},
 		{OpCode::RET, 1, 2, 0},
 		{OpCode::GETUP, 0, 0, 0},
@@ -841,13 +835,15 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 	}
 }
 
-void reservedEncodingTrapsBeforeEffects(OpCode op) {
+void reservedEncodingTrapsBeforeEffects(OpCode op, bool wide) {
+	const u32 body = wide ? 2u : 1u;
 	auto image = returnImage();
-	image.text.resize(3 * INSTRUCTION_BYTES);
+	image.text.resize((body + 2u) * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(op), 63, 63, 63);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions[0].wordCount = 3;
+	if (wide) writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 1, 0, 1);
+	writeInstruction(image.text, body, static_cast<u8>(op), 63, 63, 63);
+	writeInstruction(image.text, body + 1u, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions[0].wordCount = body + 2u;
 	for (const bool scalar : {false, true}) {
 		CpuMachine machine(image);
 		auto& cpu = machine.cpu;
@@ -862,6 +858,7 @@ void reservedEncodingTrapsBeforeEffects(OpCode op) {
 			&& cpu.readEpcWord() == machine.rom.textAddress + INSTRUCTION_BYTES,
 			"reserved encodings trap generically at their own PC without interpreting the operand bits");
 		require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(op)]
+			&& cpu.lastPc == machine.rom.textAddress + body * INSTRUCTION_BYTES
 			&& interrupted.registers.get(0) == valueInteger(1), "the trap preserves the retired prefix");
 	}
 }
@@ -893,9 +890,10 @@ void functionReservationIsAdmittedBeforeActivation() {
 		cpu.runUntilDepth(0, 1);
 		require(valueIsClosure(cpu.readFrameRegister(0, 0)), "binding a prototype does not reserve its activation");
 		const u32 occupied = bmsx::HeapAllocator(cpu.memory()).occupiedBytes();
+		const auto* callerThread = cpu.activeThread();
 		cpu.runUntilDepth(0, 1);
 		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
-			&& cpu.readEpcWord() == pc + 2 * INSTRUCTION_BYTES && cpu.getFrameDepth() == 2,
+			&& cpu.readEpcWord() == pc + 2 * INSTRUCTION_BYTES && callerThread->frameDepth() == 1 && cpu.fixedInterruptActive(),
 			"an impossible raw frame reservation raises OOM at CALL without entering its target");
 		require(bmsx::HeapAllocator(cpu.memory()).occupiedBytes() == occupied && cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
 			"an unplaceable frame does not allocate or charge formal copies");
@@ -1620,12 +1618,12 @@ void successorFetchOrdering() {
 						require(machine.memory.readBusFaultSequence() == faultSequence, "speculative lookahead issues no faulting bus read");
 						require(observations == (dispatch == 1 ? 1 : 0), "only fetched current instruction is observed");
 						require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "successor fetch consumes its own grant");
-						require(cpu.readFrameRegister(0, 2) == valueInteger(expected), "successor fault retains current result");
+						require(registers.get(2) == valueInteger(expected), "successor fault retains current result");
 						require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, "successor fetch records IBE");
 						require(cpu.readEpcWord() == successorPc, "successor fetch records instruction-start EPC");
 						require(cpu.readBadAddressWord() == 0u, "IBE retains BadAddress");
 						require(cpu.instructionBudgetRemaining == 0, "fetch fault has one-cycle charge");
-						require(cpu.getFrameDepth() == 2, "successor fetch enters exception frame");
+						require(cpu.fixedInterruptActive() && cpu.getFrameDepth() == 1, "successor fetch enters the detached exception frame");
 						require(machine.memory.readBusFaultSequence() == faultSequence + 1u, "architectural successor fetch issues its bus read");
 						require(machine.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED, "successor bus fault retains code");
 						require(machine.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == faultAddress, "successor bus fault retains physical address");
@@ -1642,7 +1640,7 @@ void reservedMoveKindIgnoresUnusedRegisterOperands() {
 	for (const bool instrumented : {false, true}) {
 		auto image = returnImage();
 		image.text.resize(INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 15, 14, 8);
+		writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 15, 14, 63);
 		image.functions[0].wordCount = 1;
 		image.functions[0].maxStack = 1;
 		CpuMachine machine(image);
@@ -1871,7 +1869,7 @@ int main(int argc, char** argv) {
 		}
 		for (const auto op : {OpCode::JREG, OpCode::SETT, OpCode::SETFIELD, OpCode::SETI,
 			OpCode::GETT, OpCode::GETFIELD, OpCode::GETI, OpCode::SELF, OpCode::ITERN, OpCode::LEN})
-			reservedEncodingTrapsBeforeEffects(op);
+			for (const bool wide : {false, true}) reservedEncodingTrapsBeforeEffects(op, wide);
 		if (argc == 2 && std::string_view(argv[1]) == "reserved-encodings") return 0;
 		compactAndPaddedRomFunctionRecordsAgree();
 		equalityUsesValueKindsInsteadOfUnusedPayloads();
