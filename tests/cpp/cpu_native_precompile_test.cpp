@@ -62,6 +62,7 @@ struct Fixture {
 
 test::Blua32TestImage program() {
 	test::Blua32TestImage image;
+	image.mappedCode = false;
 	image.text.resize(3u * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 7);
@@ -78,12 +79,13 @@ test::Blua32TestImage program() {
 	writeInstruction(image.text, 65, static_cast<u8>(OpCode::RET), 0, 2, 0);
 	writeInstruction(image.text, 128, static_cast<u8>(OpCode::RFE), 0, 0, 0);
 	writeInstruction(image.text, 192, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 193, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
 	writeInstruction(image.text, 256, static_cast<u8>(OpCode::KSMI), 0, 0, 9);
 	writeInstruction(image.text, 257, static_cast<u8>(OpCode::RET), 0, 2, 0);
 	image.constants = {static_cast<i32>(DYNAMIC_RAM_BASE + 0x4000u), static_cast<i32>(IO_IRQ_FLAGS), Blua32CodeFunctionConstant{test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	image.functions = {{.firstWord=0, .wordCount=11, .maxStack=8},
 		{.firstWord=64, .wordCount=2, .maxStack=1, .codeFunction=true}, {.firstWord=128, .wordCount=1},
-		{.firstWord=192, .wordCount=1}, {.firstWord=256, .wordCount=2}};
+		{.firstWord=192, .wordCount=2}, {.firstWord=256, .wordCount=2}};
 	image.irqFunctionIndex = 2;
 	image.exceptionFunctionIndex = 3;
 
@@ -363,7 +365,10 @@ void unusedOperandsRemainUnobserved() {
 	writeInstruction(image.text, 300, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
 	writeInstruction(image.text, 304, static_cast<u8>(OpCode::ADD), 0, 61, 1, 56);
 	writeInstruction(image.text, 308, static_cast<u8>(OpCode::GETFIELD), 0, 1, 2);
-	for (const u32 word : {300u, 304u, 308u}) image.functions.push_back({.firstWord=word, .wordCount=1});
+	for (const u32 word : {300u, 304u, 308u}) {
+		writeInstruction(image.text, word + 1u, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		image.functions.push_back({.firstWord=word, .wordCount=2});
+	}
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	const auto before = encodeRuntimeSaveState(captureRuntimeSaveState(machine.runtime));
 	const auto fault = machine.runtime.machine.memory.readBusFaultSequence();
@@ -395,7 +400,10 @@ void publishedDirectoryRequiresBackedRomExtents() {
 		}
 		require(rejected, "boot rejects a published directory or function that leaves its backed ROM section");
 	}
-	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, program());
+	auto noDirectory = program();
+	noDirectory.mappedCode = true;
+	noDirectory.constants.clear();
+	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, noDirectory);
 	writeLE32(rom.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, 0u);
 	writeLE32(rom.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET, IO_IRQ_FLAGS);
 	Fixture machine(std::move(rom));
@@ -436,6 +444,8 @@ void preparationPreservesConfiguredObservation() {
 
 void preparationLeavesFetchFaultsAtExecution() {
 	auto image = program();
+	image.mappedCode = true;
+	image.constants.clear();
 	const auto initial = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	constexpr u32 target = IO_IRQ_FLAGS;
 	const u32 displacement = (target - initial.textAddress - 2u * INSTRUCTION_BYTES) / INSTRUCTION_BYTES;
@@ -492,6 +502,7 @@ void crossPageWideDependenciesRemainOwned() {
 		"a backed WIDE body across the physical ROM page remains a cold native source dependency");
 	const auto* second = entryAt(cpu, pc + 2u * INSTRUCTION_BYTES);
 	require(second && second->region == entryAt(cpu, pc)->region, "one native region contains both physical pages of the ROM function");
+	test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), cpu.activeThread()->currentFrame->stackCapacity() + 1u);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[4]);
 	require(cpu.runUntilDepth(1, 32) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(11),
 		"the prepared cross-page function executes its complete raw WIDE operand");
@@ -501,6 +512,7 @@ void crossPageWideDependenciesRemainOwned() {
 
 	Fixture adaptive(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& warmed = adaptive.runtime.machine.cpu;
+	test::reserveReferenceThreadFrame(test::GcHeap(warmed), *warmed.activeThread(), warmed.activeThread()->currentFrame->stackCapacity() + 1u);
 	for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
 		warmed.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, adaptive.rom.functionAddresses[4]);
 		require(warmed.runUntilDepth(1, 32) == RunResult::Halted && warmed.readCompletionValues().get(0) == valueInteger(11),
@@ -579,6 +591,7 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=1}};
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
+	test::reserveReferenceThreadFrame(test::GcHeap(cpu), *cpu.activeThread(), cpu.activeThread()->currentFrame->stackCapacity() + 1u);
 	const auto call = [&](bool flag) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 		cpu.activeThread()->currentFrame->registers.set(0, valueBool(flag));
