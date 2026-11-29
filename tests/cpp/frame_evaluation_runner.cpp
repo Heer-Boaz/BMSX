@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
 		int suspensions = 0;
-		const int maxGrants = mode == "frame" ? 64 : 32;
+		const int maxGrants = mode == "table" ? 128 : mode == "frame" ? 64 : 32;
 		for (int grant = 0; grant < maxGrants; ++grant) {
 			const auto result = bmsx::test::runCpuWithinBudget(cpu, 1000000);
 			if (result == bmsx::RunResult::Yielded) continue;

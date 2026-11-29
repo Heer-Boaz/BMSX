@@ -1,22 +1,21 @@
 import { readFileSync } from 'node:fs';
-import { compileHeapServiceSystem } from './heap_service_system';
-import { linkTestSystemBlua32 } from './blua32';
+import { linkManagedTestSystem } from './managed_system';
+import { writeTestBlua32Rom } from './blua32';
 import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
 
 /** Actual BIOS pairs/next and collectable keys, shared by both CPU runtimes. */
 export function compileTableIterationTest(body: string, optLevel: 0 | 3) {
 	const source = `require('base')
-require('table_iteration_boot')
+table = require('table')
 coroutine = require('coroutine')
 ${body}`;
 	const modules = [
-		{ path: 'table_iteration_boot', source: "local heap<const> = require('kernel/gc_full'); collectgarbage = function() heap.collect_full() end" },
 		...BASE_FIRMWARE_MODULES,
 		{ path: 'table', source: readFileSync('machine/bios/table.lua', 'utf8') },
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
 		...COROUTINE_FIRMWARE_MODULES,
 	];
-	return linkTestSystemBlua32(compileHeapServiceSystem(source, optLevel, modules));
+	return { romBytes: writeTestBlua32Rom(linkManagedTestSystem(source, optLevel, modules)) };
 }
 
 export const tableIterationVectors = {

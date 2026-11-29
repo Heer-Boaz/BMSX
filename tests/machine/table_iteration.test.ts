@@ -26,7 +26,7 @@ test('steady-state table deletion and reinsertion do not reserve guest heap', t 
 
 test('a physical object address remains a deleted-key continuation', () => {
 	const { cpu } = createTestSystemCpu(compileTableIterationTest('return true', 0));
-	runGuestToHalt(cpu, 100000);
+	runGuestToHalt(cpu, 1_000_000);
 	const key = createReferenceTable(cpu);
 	const table = createReferenceTable(cpu, 0, 64);
 	const keyValue = valueTable(key);

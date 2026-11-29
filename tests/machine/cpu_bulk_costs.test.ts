@@ -13,7 +13,7 @@ import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { compileTableIterationTest } from '../helpers/table_iteration';
@@ -98,8 +98,8 @@ assert(count == 2 and key == 1 and value == 33)
 count, key, value = capture(next({}))
 assert(count == 1 and key == nil and value == nil)
 return true`, 3);
-  const { cpu } = createTestHeapServiceCpu(image, backend);
-  runGuestToHalt(cpu, 200_000);
+  const { cpu } = createTestSystemCpu(image, backend);
+  runGuestToHalt(cpu, 1_000_000);
   const values: Value[] = [];
   cpu.readCompletionValues(values);
   assert.deepEqual(values, [valueBool(true)]);
