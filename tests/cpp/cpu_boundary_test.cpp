@@ -1008,7 +1008,7 @@ void instructionBoundaryResynchronizesAfterFetchOrObservation() {
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::K0), 6, 0, 0);
 		writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 0, 0, 0);
 		writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}, {.firstWord = 2, .wordCount = 2}};
+		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}, {.firstWord = 2, .wordCount = 2, .codeFunction = true}};
 		image.irqFunctionIndex = 1;
 		image.exceptionFunctionIndex = 1;
 		CpuMachine machine(image);
@@ -1052,9 +1052,9 @@ void instructionBoundaryResynchronizesAfterFetchOrObservation() {
 			continue;
 		}
 		require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::K1)]) == RunResult::Yielded, "fetch/observer edge preserves instruction grant");
-		require(edge.count == 1 && cpu.activeThread()->frameDepth() == 2, "device edge enters the IRQ frame before the next instruction");
+		require(edge.count == 1 && cpu.fixedInterruptActive() && cpu.activeThread()->frameDepth() == 1, "device edge enters the IRQ frame before the next instruction");
 		require(cpu.readCauseWord() == CPU_CAUSE_IRQ && cpu.readEpcWord() == pc + INSTRUCTION_BYTES, "interrupt saves the next physical PC");
-		require(cpu.activeThread()->frameAtDepth(0)->registers.get(6) == valueInteger(99), "the fetched or observed instruction completes before accepting the edge");
+		require(interruptedRegisters.get(6) == valueInteger(99), "the fetched or observed instruction completes before accepting the edge");
 		require(cpu.activeThread()->currentFrame->registers.get(0) == valueInteger(1), "IRQ execution uses its own frame register base");
 	}
 }
