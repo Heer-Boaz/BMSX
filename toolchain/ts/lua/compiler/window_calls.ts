@@ -4,7 +4,7 @@ import {
 	OpCode, OPCODE_RK_OPERANDS, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
 } from '../../../../machine/ts/spec/blua32/opcode';
-import { numberConstantInteger } from '../number';
+import { integerConstant, numberConstantInteger } from '../number';
 import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../collections/strongly_connected_components';
 import { isJump, isSkipInstruction, rewriteBranchTargets, visitBranchTargets } from './control_flow';
 import type { Instruction } from './optimizer';
@@ -451,7 +451,11 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 			const hashMisses: Instruction[] = [];
 			const hash = hashProbe
 				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key) : undefined;
-			const hit = hashProbe ? hash?.hit : emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey);
+			const sparseFixed = arrayKey !== undefined && arrayKey > 0 && !instruction.freshReceiver;
+			const hit = hashProbe ? hash?.hit : emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey, undefined, sparseFixed ? hashMisses : undefined);
+			const sparseHash = sparseFixed && hit !== undefined
+				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, integerConstant(arrayKey)) : undefined;
+			if (sparseHash) maxStack = Math.max(maxStack, storeBase + hashOverwriteWords(instruction));
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (hashProbe ? hashOverwriteWords(instruction) : 6));
 			const integerHit = instruction.op === OpCode.SETT && instruction.b >= 0 && instruction.literalKeyLane !== 'string'
@@ -499,6 +503,7 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 					instructions.push(controlInstruction(instruction, OpCode.MOV, storeBase, 0, ValueMoveKind.SetTopImmediate));
 				}
 				if (hit !== undefined) hit.target = instructions.length;
+				if (sparseHash) sparseHash.hit.target = instructions.length;
 				if (integerHit) integerHit.target = instructions.length;
 				maxStack = Math.max(maxStack, callWindowEnd(storeBase, 2, call), storeBase + 5);
 			}

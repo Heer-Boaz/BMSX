@@ -215,6 +215,15 @@ local function sparse_store(t, k)
 end
 local sparse_int = {}
 sparse_int[1000000] = false
+local sparse_hint<const>: *word = blua32.payload(sparse_int) + ${StockTableField.LengthHint}
+*sparse_hint = 999999
+sparse_int[1000000] = 11 -- SCALAR-HASH
+if *sparse_hint ~= 1000000 then return false end
+sparse_int[1000000] = nil -- SCALAR-HASH
+if sparse_int[1000000] ~= nil or *sparse_hint ~= 999999 then return false end
+*sparse_hint = 0
+sparse_int[1000000] = 11
+if sparse_int[1000000] ~= 11 then return false end
 if sparse_store(sparse_int, 1000000) ~= 22 or sparse_int[1000000] ~= nil then return false end
 local pair = {9, 8}
 pair[2.0] = 12 -- SCALAR-HASH

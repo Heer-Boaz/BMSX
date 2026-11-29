@@ -15,7 +15,7 @@ export type TableStoreConstant = (value: number | string) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number, sparseIntegerEntry?: number): Instruction | 'fallthrough' | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number, sparseIntegerEntry?: number, fixedHashMisses?: Instruction[]): Instruction | 'fallthrough' | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (arrayKey === undefined || arrayKey < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
@@ -27,7 +27,8 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	if (origin.literalListPrefix !== undefined) constants.push(constant(origin.literalListPrefix));
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
 	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, edgeBuiltin, tagPlaneOffset, prefix] = constants.map(index => -1 - index);
-	const miss: Instruction[] = [];
+	const miss: Instruction[] = fixedHashMisses ?? [];
+	let outside: Instruction | undefined;
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
 	};
@@ -81,7 +82,11 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	}
 	if (!reservedSequence) {
 		field(tags, record, StockTableField.ArrayCapacity);
-		if (sparseIntegerEntry === undefined) reject(OpCode.LE, 1, tags, index);
+		if (fixedHashMisses) {
+			emit(OpCode.LE, 1, tags, index);
+			outside = controlInstruction(origin, OpCode.JMP, 0, 0);
+			instructions.push(outside);
+		} else if (sparseIntegerEntry === undefined) reject(OpCode.LE, 1, tags, index);
 		else {
 			emit(OpCode.LE, 1, tags, index);
 			instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: sparseIntegerEntry });
@@ -162,9 +167,10 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	else emitFrontier(index, key);
 	if (hole) hole.target = instructions.length;
 	emit(OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
-	if (miss.length === 0) return 'fallthrough';
+	if (miss.length === 0 && !outside) return 'fallthrough';
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(hit);
-	for (const branch of miss) branch.target = instructions.length;
+	if (outside) outside.target = instructions.length;
+	if (!fixedHashMisses) for (const branch of miss) branch.target = instructions.length;
 	return hit;
 }

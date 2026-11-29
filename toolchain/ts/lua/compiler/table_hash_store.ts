@@ -25,9 +25,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	else if (fixedKey !== undefined && typeof fixedKey !== 'string') {
 		if (fixedKey === null || fixedKey.kind === 'builtin') return;
 		fixedWord = fixedKey.kind === 'integer' ? valueInteger(fixedKey.word) : canonicalTableKey(valueFloatBits(fixedKey.word));
-		// NaN must reach the assignment fault/metamethod path. A positive
-		// canonical integer may live in the array and owns length accounting.
-		if (valueIsNaN(fixedWord) || (valueTag(fixedWord) === ValueTag.Integer && (valuePayload(fixedWord) | 0) > 0)) return;
+		if (valueIsNaN(fixedWord)) return;
 	}
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, fixedWord === undefined ? ValueTag.String : valueTag(fixedWord), 1, 2,
 		BLUA32_STRING_RECORD_ALIGNMENT_SHIFT, ValueTag.DeadKey, GC_BLACK_HEADER_MASK, ValueTag.Thread, ValueTag.BuiltinFunction, STOCK_HASH_SLOT_BYTES, STOCK_HASH_BYTE_LINK_CAPACITY].map(constant);
@@ -36,6 +34,9 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const homeHash = fixedWord === undefined ? undefined : constant(hashCanonicalTableKey(fixedWord) | 0);
 	const payload = fixedWord === undefined ? undefined : constant(valuePayload(fixedWord) | 0);
 	if ((homeHash !== undefined && homeHash > MAX_WIDE_RK_CONST) || (payload !== undefined && payload > MAX_WIDE_RK_CONST)) return;
+	const positiveKey = fixedWord !== undefined && valueTag(fixedWord) === ValueTag.Integer && (valuePayload(fixedWord) | 0) > 0;
+	const predecessor = positiveKey ? constant(valuePayload(fixedWord!) - 1) : undefined;
+	if (predecessor !== undefined && predecessor > MAX_WIDE_RK_CONST) return;
 	const polymorphic = hashOverwriteWords(origin) === 10;
 	const hashConstants = polymorphic ? [hashCanonicalTableKey(valueBool(false)) | 0, hashCanonicalTableKey(valueBool(true)) | 0,
 		ValueTag.Integer, STOCK_KEY_HASH_LEFT, STOCK_KEY_HASH_RIGHT, STOCK_KEY_HASH_FOLD, STOCK_KEY_HASH_MULTIPLIER | 0, ValueTag.Thread, ValueTag.CodeFunction, ValueTag.BuiltinFunction, STOCK_BUILTIN_HASH_MULTIPLIER].map(constant) : [];
@@ -78,16 +79,20 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	const expectedTag = polymorphic ? base + 9 : keyTag;
 	if (polymorphic) emit(OpCode.MOV, expectedTag, word);
 	const receiverCheck = instructions.length;
-	emit(OpCode.MOV, word, origin.a, ValueMoveKind.Tag);
-	reject(OpCode.EQ, 0, word, table);
 	const value = origin.c >= 0 ? origin.c : word;
-	if (rhs !== null) {
-		if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
-		emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
-	}
-	emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
-	if (rhs === undefined || typeof rhs === 'string') {
-		emitOverwriteBarrier(instructions, origin, miss, words, kind, work, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
+	// A fixed positive key arrives from the capacity branch with the
+	// receiver, value and barrier already prepared in the same slots.
+	if (!positiveKey) {
+		emit(OpCode.MOV, word, origin.a, ValueMoveKind.Tag);
+		reject(OpCode.EQ, 0, word, table);
+		if (rhs !== null) {
+			if (origin.c < 0) emitPhysicalOperand(instructions, origin, value, origin.c);
+			emit(OpCode.MOV, kind, value, ValueMoveKind.Tag);
+		}
+		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
+		if (rhs === undefined || typeof rhs === 'string') {
+			emitOverwriteBarrier(instructions, origin, miss, words, kind, work, rhs === undefined, float, blackMask, edgeThread, edgeBuiltin);
+		}
 	}
 	field(capacity, words, StockTableField.HashCapacity);
 	reject(OpCode.EQ, 1, capacity, zero, absent);
@@ -117,6 +122,16 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	reject(OpCode.EQ, 1, work, zero, absent);
 	reject(OpCode.EQ, 1, work, dead, absent); // Neither retained-key form is a live mapping.
 
+	// Only reached for a positive literal after the array capacity miss.
+	const frontier = (erase: boolean) => {
+		if (predecessor === undefined) return;
+		emit(OpCode.MOV, words, origin.a, ValueMoveKind.Payload);
+		field(work, words, StockTableField.LengthHint);
+		emitPhysicalOperand(instructions, origin, word, -1 - (erase ? predecessor : payload!));
+		emit(OpCode.EQ, 1, work, -1 - (erase ? payload! : predecessor));
+		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, word, words, MemoryAccessKind.Word),
+			disp: StockTableField.LengthHint >>> 2 });
+	};
 	const erase = rhs === undefined ? controlInstruction(origin, OpCode.JMP, 0, 0) : undefined;
 	if (erase) {
 		emit(OpCode.EQ, 1, kind, zero);
@@ -131,6 +146,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 		emit(OpCode.EQ, 0, work, kind);
 		emit(OpCode.STORE_MEM, kind, tagAddress, MemoryAccessKind.U8);
+		frontier(false);
 	}
 	const clearTop = controlInstruction(origin, OpCode.MOV, base, 0, ValueMoveKind.SetTopImmediate);
 	const hit = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -165,6 +181,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.ADD, words, words, home);
 		emit(OpCode.STORE_MEM, word, words, MemoryAccessKind.Word);
 		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
+		frontier(true);
 	}
 	if (mayErase && (dynamic || fixedKey === '__newindex')) {
 		let ordinaryKey: Instruction | undefined, notString: Instruction | undefined;
@@ -213,7 +230,8 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 	emit(OpCode.LOAD_MEM, home, work, MemoryAccessKind.Word);
 	reject(OpCode.LT, 1, home, zero, absent);
 	instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: probe });
-	if (mayErase) {
+	if (mayErase && positiveKey) miss.push(...absent);
+	else if (mayErase) {
 		for (const branch of absent) branch.target = instructions.length;
 		if (rhs === undefined) reject(OpCode.EQ, 0, kind, zero);
 		// A raw Float hit is already canonical. A miss is not proof of
