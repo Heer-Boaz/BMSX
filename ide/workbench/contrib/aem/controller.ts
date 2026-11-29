@@ -1,3 +1,4 @@
+import type { BootService } from '../../services/execution/boot';
 import { isMap, isSeq } from 'yaml';
 import { DisposableStore } from '../../../common/lifecycle';
 import { showEditorWarningBanner } from '../../../common/feedback_state';
@@ -7,10 +8,6 @@ import { editorTextModelService } from '../../../editor/model/model_service';
 import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type RuntimeResource } from '../../../common/resource';
 import type { Blua32SourceImage } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
-import type { RuntimeDebuggerState } from '../../../runtime/debugger_state';
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
-import { applyAemSourceRevision } from '../../../runtime/aem';
 import { getTextSnapshot } from '../../../editor/text/source_text';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { RuntimeSourceState } from '../../../runtime/sources';
@@ -34,8 +31,7 @@ export async function resolveAemEditorInput(catalog: WorkspaceSourceCatalog, res
 export class AemEditorController {
 	public constructor(private readonly sources: RuntimeSourceState,
 		private readonly guest: SuspendedGuestSession,
-		private readonly runtime: Runtime, private readonly tasks: RuntimeTaskQueue,
-		private readonly debuggerState: RuntimeDebuggerState,
+		private readonly boots: BootService,
 		private readonly actorLab: ActorLabController) {}
 	public open(group: EditorGroupView, quickInput: QuickInputController): void {
 		quickInput.pick('AUDIO EVENT MAPS', 'Canonical YAML / JSON', (_origin, lifetime) => {
@@ -109,13 +105,13 @@ export class AemEditorController {
 	}
 	public apply(input: AemEditorInput, quickInput: QuickInputController): void {
 		const resource = input.workingCopy.resource;
-		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage }> = [];
+		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage; rom: Uint8Array }> = [];
 		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
 			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
 			if (image === null || image.sourceContextId !== resource.contextId) continue;
-			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Apply the current source buffer to this installed attachment', domain, image });
+			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Rebuild this audio map and reset the machine', domain, image, rom: domain === -1 ? this.sources.systemRom.bytes : this.sources.cartridgeSlots[domain]!.rom.bytes });
 		}
-		quickInput.pick('APPLY AUDIO EVENT MAP', 'Choose the actual installed execution attachment; Save only writes source', (_origin, lifetime) => {
+		quickInput.pick('REBUILD AUDIO MAP AND REBOOT', 'Choose an attachment. The running game will reset; Save only writes source.', (_origin, lifetime) => {
 			lifetime.add({ dispose: this.guest.onDidInvalidate(() => quickInput.hide()) });
 			lifetime.add({ dispose: input.onWillDispose(() => quickInput.hide()) });
 			return new TextQuickPickProvider(choices);
@@ -126,10 +122,10 @@ export class AemEditorController {
 			input.applying = true;
 			input.applyStatus = `Applying source v${version} to physical ${choice.domain}`;
 			try {
-				const result = await applyAemSourceRevision(this.sources, this.guest, this.runtime, this.tasks, this.debuggerState, resource, choice.domain, choice.image, source);
-				input.applyStatus = result.status === 'applied' ? `Applied source v${version} to physical ${choice.domain}`
-					: result.status === 'not-applied' ? `Not applied to physical ${choice.domain}: ${result.reason}`
-						: `Apply failed in ${result.phase}: ${result.error instanceof Error ? result.error.message : String(result.error)}`;
+				const result = await this.boots.rebootWithAudioMap(resource, choice.domain, choice.image, choice.rom, source).completion;
+				input.applyStatus = result.status === 'reset' ? `Rebooted with source v${version} in physical ${choice.domain}`
+					: result.status === 'cancelled' ? 'Audio map reboot cancelled.'
+						: `Audio map reboot failed: ${String(result.error)}`;
 			} finally { input.applying = false; }
 		});
 	}

@@ -42,7 +42,7 @@ function fixture(t: TestContext, source = PROGRAM, dependencies = [createScenari
 	const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 	const menu = new ContextMenuController(inputFocus, pointerCapture, menuArea), picker = new QuickInputController(menu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
 	const guest = new SuspendedGuestSession(createTestRuntime(createTestRuntimeRomPayload()));
-	const aem = new AemEditorController(sources, guest, null!, null!, null!);
+	const aem = new AemEditorController(sources, guest, null!, null!);
 	const programs = new LuaProgramController(sources, guest, null!, null!);
 	afterTest(t, () => {
 		picker.dispose(); menu.dispose(); first.dispose(); second.dispose();

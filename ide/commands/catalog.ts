@@ -189,7 +189,7 @@ export const EDITOR_COMMAND_PRESENTATION: Readonly<
 	'aem.edit': { category: 'Audio Events', title: 'Edit Property', shortTitle: 'Edit' },
 	'aem.add': { category: 'Audio Events', title: 'Add Event, Rule or Property', shortTitle: 'Add' },
 	'aem.remove': { category: 'Audio Events', title: 'Remove Event, Rule or Property', shortTitle: 'Remove' },
-	'aem.apply': { category: 'Audio Events', title: 'Apply to Installed Attachment', shortTitle: 'Apply' },
+	'aem.apply': { category: 'Audio Events', title: 'Rebuild Audio Map and Reboot', shortTitle: 'Rebuild & Reboot' },
 	'aem.testEvent': { category: 'Audio Events', title: 'Audition Applied Event', shortTitle: 'Audition' },
 	'progression.createProgram': { category: 'Progression', title: 'New Program' },
 	'input.createBindings': { category: 'Input', title: 'New ActionEffect Bindings' },

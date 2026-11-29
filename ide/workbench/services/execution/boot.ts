@@ -1,3 +1,6 @@
+import { buildAemSourceRevision, installAemPackage, recordAemSourceApplyFailure } from '../../../runtime/aem';
+import type { ResourceDomain, RuntimeResource } from '../../../common/resource';
+import type { Blua32SourceImage } from '../../../runtime/sources';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
@@ -133,6 +136,33 @@ export class BootService {
 		return operation;
 	}
 
+	/** Explicit asset rebuild and reset; no relocation of live code or debugger-injected calls. */
+	public rebootWithAudioMap(resource: RuntimeResource, domain: ResourceDomain, image: Blua32SourceImage, rom: Uint8Array, source: string): BootOperation {
+		const operation = this.accept('reboot');
+		void this.tasks.schedule(() => {
+			if (operation.result !== null) return;
+			const layer = domain === -1 ? this.sources.systemRom : this.sources.cartridgeSlots[domain]?.rom;
+			const current = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+			if (current !== image || layer?.bytes !== rom || image.sourceContextId !== resource.contextId) {
+				operation.finish({ status: 'rejected', installed: false, reset: false, error: new Error('Selected installation changed before reboot.') });
+				return;
+			}
+			operation.phase = 'building';
+			let built: ReturnType<typeof buildAemSourceRevision>;
+			try {
+				if (!layer.index.entries.some(entry => entry.type === 'aem' && entry.resid === resource.source.resid))
+					throw new Error('The audio map is not in the installed ROM.');
+				built = buildAemSourceRevision(this.sources, this.runtime.machine.memory.ramByteCount(), resource, domain, source);
+			} catch (error) {
+				recordAemSourceApplyFailure(this.sources, resource, domain);
+				operation.finish({ status: 'rejected', installed: false, reset: false, error });
+				return;
+			}
+			this.installAndReset(operation, built.installation, built);
+		}, operation.fail);
+		return operation;
+	}
+
 	private accept(kind: BootOperation['kind'], entry?: Blua32CartridgeEntry, signal?: AbortSignal): PendingBoot {
 		if (this.closing) throw new Error('Cannot boot after workbench shutdown has started.');
 		this.cancelPending('superseded');
@@ -156,12 +186,13 @@ export class BootService {
 			blua32MediaRequiresRebuild(this.sources), operation.entry);
 	}
 
-	private installAndReset(operation: PendingBoot, prepared: Blua32MediaInstallation | null): void {
+	private installAndReset(operation: PendingBoot, prepared: Blua32MediaInstallation | null, audioMap?: ReturnType<typeof buildAemSourceRevision>): void {
 		operation.phase = 'installing';
 		this.execution.setPauseReason(HostPauseReason.AwaitingLaunch, true);
 		if (prepared !== null) {
 			installBlua32Media(this.sources, this.runtime, prepared);
 			operation.installed = true;
+			if (audioMap !== undefined) installAemPackage(this.sources, audioMap);
 		}
 		this.reset(operation);
 		if (operation.kind === 'reboot') {

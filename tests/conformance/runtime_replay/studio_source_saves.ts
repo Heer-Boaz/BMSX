@@ -3,7 +3,6 @@ import { getTextFileRuntimeSourceStatus } from '../../../ide/workbench/services/
 import { workspaceRecords } from '../../../ide/workspace/records';
 import { resolveWorkspacePath } from '../../../ide/workspace/path';
 import { WORKBENCH_TEXT_EDITOR_ID } from '../../../ide/workbench/contrib/code_editor/editor_input';
-import { blua32InstallationNeedsRebuild } from '../../../ide/runtime/lua_pipeline';
 import { check, type StudioFixture } from './studio_fixture';
 import { nemesisTitle, reachNemesisTitle } from './studio_nemesis_navigation';
 
@@ -99,40 +98,11 @@ export async function runStudioSourceSaves(test: StudioFixture) {
 			const saved = ide.textFileSaves.latestOperation(document)!.result!;
 			check(saved.status === 'saved' && saved.application.status === 'not-requested', 'source saves: persistence never requests runtime application');
 			check(ide.sources.currentBlua32Media === media, 'source saves: saving AEM preserves the installed generation');
-			await ide.editor.navigation.openResource(ide.editor.editorParts.editorDestination(ide.editor.editorParts.activeGroup), resource); await frame();
-			const aem = ide.editor.editorParts.activeGroup.model.activeTab;
-			if (aem.kind !== 'aem_editor') throw new Error('source saves: explicit Apply belongs to the actual AEM input');
-			await test.runPaletteCommand('aem.apply'); await press('Enter');
-			await until(() => !aem.applying && getTextFileRuntimeSourceStatus(ide.sources, document) === 'applied', 'source saves: explicit named attachment Apply succeeds');
-			check(ide.sources.cartridgeSlots[0]!.installedBlua32Sources.get('title_screen') === source
-				&& blua32InstallationNeedsRebuild(ide.sources, 0) && getTextFileRuntimeSourceStatus(ide.sources, model) === 'pending',
-				'Explicit AEM Apply relinks installed Lua without installing separately saved code');
-			const validSource = document.buffer.getText(), installedMedia = ide.sources.currentBlua32Media;
-			const invalidSource = 'events: [';
-			document.pushEditOperations([{ offset: 0, deleteLength: document.buffer.length, text: invalidSource }]);
-			await press('ControlLeft', 'KeyS');
-			await until(() => ide.textFileSaves.latestOperation(document)?.result?.status === 'saved', 'source saves: invalid source persists independently of runtime build');
-			const rejected = ide.textFileSaves.latestOperation(document)!.result!;
-			check(rejected.status === 'saved' && rejected.snapshot.source === invalidSource && rejected.application.status === 'not-requested',
-				'source saves: invalid text is acknowledged without an implicit runtime build');
-			check(!document.dirty && (await files.read(resourcePath))!.contents === invalidSource && ide.sources.currentBlua32Media === installedMedia,
-				'source saves: exact authored bytes persist while the installed image stays unchanged');
-			await test.runPaletteCommand('aem.apply'); await press('Enter');
-			await until(() => !aem.applying && getTextFileRuntimeSourceStatus(ide.sources, document) === 'failed', 'source saves: explicit Apply rejects invalid AEM');
-			check(tasks.ready && tasks.failure === undefined && ide.sources.currentBlua32Media === installedMedia,
-				'source saves: rejected Apply leaves installed media and the runtime queue intact');
-			await frame(); await test.capture?.('aem-build-rejected-source-saved');
-			document.pushEditOperations([{ offset: 0, deleteLength: document.buffer.length, text: validSource }]);
-			await press('ControlLeft', 'KeyS');
-			await until(() => ide.textFileSaves.latestOperation(document)?.result?.status === 'saved', 'source saves: correction persists through the same source owner');
-			await test.runPaletteCommand('aem.apply'); await press('Enter');
-			await until(() => !aem.applying && getTextFileRuntimeSourceStatus(ide.sources, document) === 'applied', 'source saves: corrected explicit Apply succeeds');
-			check(!document.dirty && tasks.ready, 'source saves: persistence and explicit application finish independently');
+			check(getTextFileRuntimeSourceStatus(ide.sources, document) === 'pending',
+				'source saves: authored audio map differs from installed ROM until an explicit rebuild and reboot');
 		}
 		await frame(); await test.capture?.(`${kind}-project-saved`);
 	}
-	// AEM deliberately calls its real reload_from_rom function; that is guest
-	// work, unlike Lua/YAML persistence, but does not reboot or resume gameplay.
 	check(nemesisTitle(test) === actor && execution.userPaused, 'source saves: all formats retain the paused authoring machine');
 	return { hostFrames: observations.hostFrames, formats: ['lua', 'yaml', 'aem'], sourceAcknowledgement: 'pass' };
 }
