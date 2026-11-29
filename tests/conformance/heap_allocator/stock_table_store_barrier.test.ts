@@ -51,12 +51,16 @@ displacement_subject = { [${anchor}] = 11, [${displaced}] = 22, [${incoming}] = 
 store_key = ${incoming}
 local loaded = assert(load('return function(t,k,v) t[k]=v end'))()
 local field = assert(load('return function(t,v) t.edge=v end'))()
+local sparse = assert(load('return function(t,v) t[1000000.0]=v end'))()
 mem[${IO_IRQ_MASK}] = 0
 while *command == 0 do halt_until_irq end
 local subject, value = store_subject, store_reference
 if *command == 1 or *command == 4 then
 	subject[1] = value
 	return subject[1], #subject
+elseif *command == 12 then
+	sparse(subject, value)
+	return subject[1000000], #subject
 elseif *command == 11 then
 	loaded(subject, 1000000, value)
 	return subject[1000000], #subject
@@ -123,7 +127,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		['scalar displacement', 3, 'subject[store_key] = 77'], ['unmarked reference hit', 4],
 		['load: unmarked reference hit', 5], ['load: marked reference barrier', 6],
 		['load: field reference hit', 7], ['load: field reference barrier', 8],
-		['load: dynamic String hit', 9], ['load: dynamic String barrier', 10], ['load: sparse positive Integer hit', 11]] as const) await t.test(label, () => {
+		['load: dynamic String hit', 9], ['load: dynamic String barrier', 10], ['load: sparse positive Integer hit', 11], ['load: fixed integral Float hash hit', 12]] as const) await t.test(label, () => {
 		const runtime = new Runtime({ systemRomBytes: system, cartridgeSlots: cartridgeSlots(cart), machineModel: PSX_MACHINE_SPEC }, board);
 		runtime.boot();
 		const { cpu, memory, gxGpu, scheduler } = runtime.machine;
@@ -137,7 +141,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const strings = new StockStringIndex(memory);
 		const reference = valuePayload(readStockGlobalValue(memory, strings.find('store_reference')!));
 		const receiver = valuePayload(readStockGlobalValue(memory, strings.find(mode === 3 ? 'displacement_subject' : 'store_subject')!));
-		const key = mode === 11 ? valueInteger(1000000) : mode === 2 || mode >= 7 ? valueString(strings.find('edge')!) : valueInteger(mode === 3 ? incoming : 1);
+		const key = mode >= 11 ? valueInteger(1000000) : mode === 2 || mode >= 7 ? valueString(strings.find('edge')!) : valueInteger(mode === 3 ? incoming : 1);
 		if (mode === 3) {
 			assert.equal(tables.hashSize(receiver), hashSlots);
 			const words = tables.hashAddress(receiver);
@@ -152,7 +156,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		const color = (record: number) => memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;
 		memory.writeRamRecordByte(control + CollectorField.Phase, (memory.readRamRecordByte(control + CollectorField.Phase) & ~7) | markAgain);
 		recolor(reference, memory.readRamRecordByte(control + CollectorField.White) & 1);
-		recolor(receiver, mode === 4 || mode === 5 || mode === 7 || mode === 9 || mode === 11 ? 0 : 3);
+		recolor(receiver, mode === 4 || mode === 5 || mode === 7 || mode === 9 || mode >= 11 ? 0 : 3);
 		memory.writeRamRecordWord(control + CollectorField.TraceHead, 0);
 		memory.writeRamRecordWord(control + CollectorField.ChangedHead, 0);
 		memory.writeRamRecordPair(control + CollectorField.TraceRecord, mode === 3 ? receiver : 0, mode === 3 ? 2 : 0);

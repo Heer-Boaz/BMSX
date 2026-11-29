@@ -287,11 +287,9 @@ prepare_statement_operands = function(state, statement)
 				local word<const>, tag<const>, fault<const> = canonical_key(blua32.payload(key), kt)
 				if fault == nil then
 					if tag == types.integer_tag then target.integer_key = add_constant(state, word) end
-					if tag ~= types.integer_tag or word <= 0 then
-						target.hash_constant = add_constant(state, hash_key(tag, word))
-					end
+					target.hash_constant = add_constant(state, hash_key(tag, word))
 				end
-			elseif kt == types.false_tag or kt == types.true_tag or (kt == types.integer_tag and key <= 0) then
+			elseif kt == types.false_tag or kt == types.true_tag or kt == types.integer_tag then
 				target.hash_constant = add_constant(state, hash_key(kt, blua32.payload(key)))
 			end
 		end

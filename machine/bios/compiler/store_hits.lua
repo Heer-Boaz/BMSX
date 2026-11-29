@@ -307,7 +307,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		array_hit, outside = array(code, misses, key, value, scratch, fresh, scalar_value, may_erase)
 	end
 	if field_path then
-		if non_integer ~= nil then
+		if outside ~= nil then
 			-- Outside the array, an integer may still name a live hash node.
 			-- Adjacent keys can change the length hint; the assignment
 			-- routine owns that transition on the general hash path.
@@ -317,6 +317,8 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 			bytecode.emit_integer(code, zero, 1)
 			bytecode.emit_abc(code, isa.op_sub, zero, key, zero)
 			branch_if(code, misses, isa.op_eq, 1, tmp, zero)
+		end
+		if non_integer ~= nil then
 			sparse_hash = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 			bytecode.patch_branch(code, non_integer, #code - non_integer)
 			bytecode.emit_integer(code, tmp, types.string_tag)
@@ -377,7 +379,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		end
 		field_hit = field(code, misses, receiver, key, value, scratch, scalar_value, may_erase, newindex, newindex_register, hash_register, key_tag, non_integer ~= nil)
 	end
-	if outside ~= nil and sparse_hash == nil then bytecode.patch_branch(code, outside, #code - outside) end
+	if outside ~= nil and not field_path then bytecode.patch_branch(code, outside, #code - outside) end
 	for i = 1, #misses do bytecode.patch_branch(code, misses[i], #code - misses[i]) end
 	return array_hit, field_hit
 end
