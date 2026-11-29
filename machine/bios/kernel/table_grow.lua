@@ -85,9 +85,11 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 	local payloads<const>: *u32 = words
 	local tag_bytes<const>: *u8 = tags
 	local links<const> = tags + 2 * hash
-	local home<const> = hash_slots.internal.hash_canonical_table_key(kt, kw) & (hash - 1)
-	local slot = home -- T:208,228 C:98,129
-	for remaining = hash, 1, -1 do -- T:208,228 C:99,117
+	local slot = hash_slots.internal.hash_canonical_table_key(kt, kw) & (hash - 1)
+	-- Callers select this plane only when it has buckets. Charge chain
+	-- traversal after a home miss, not before inspecting the home slot.
+	local remaining = hash
+	repeat
 		local tag<const> = tag_bytes[slot] -- T:209,229 C:102
 		if tag == kt then -- T:210,230 C:103
 			if payloads[slot] == kw then return slot end -- T:210,230 C:104
@@ -97,7 +99,8 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 		end
 		slot = hash_slots.internal.hash_next(links, hash, slot) -- T:216,231 C:109
 		if slot < 0 then break end
-	end
+		remaining = remaining - 1
+	until remaining == 0
 	return -1
 end
 
