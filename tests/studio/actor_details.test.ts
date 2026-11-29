@@ -1,4 +1,3 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
@@ -6,8 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { asStringId, valueInteger, valueString, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
-import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
+import { linkManagedTestSystem } from '../helpers/managed_system';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { SuspendedGuestSession, type GuestInvalidationReason } from '../../ide/runtime/suspended_guest';
@@ -16,13 +14,13 @@ import { inspectActorNode } from '../../ide/workbench/contrib/actor_lab/inspecti
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld, type ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { captureActorTarget, resolveActorPath } from '../../ide/workbench/contrib/actor_lab/target';
 import { BehaviorRuntimeProperties, runtimePropertyIdentitiesEqual, type RuntimeInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/runtime_properties';
-import { parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
-import { linkTestSystemBlua32 } from '../helpers/blua32';
+import { runGuestToHalt } from '../helpers/cpu_test_harness';
+import { writeTestBlua32Rom } from '../helpers/blua32';
 import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 // The fixture now boots linked Table allocation and mutator firmware, not a rosterless image.
-const WORLD_BOOT_CYCLE_LIMIT = 500_000;
+const WORLD_BOOT_CYCLE_LIMIT = 2_000_000;
 const WORLD = `setmetatable = require([[kernel/set_metatable]])
 local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local answer<const> = blackboard.key('answer', 0)
@@ -87,24 +85,32 @@ function readd_health()
 end
 return world`;
 
-function fixture(worldSource = WORLD) {
-	const entry = "return require('cartlib/world/world')";
+function fixture(worldSource = WORLD, extraOperations: string[] = []) {
+	const operations = ['change_data', 'fill_data', 'change_data_tail', 'set_data_tail_text', 'grow_component', 'remove_numeric', 'advance_gameplay_state', 'change_keys', 'remove_numeric_field', 'remove_actor', 'add_future_field', 'replace_callback', 'change_input_pattern', 'duplicate_blackboard_slots', 'reorder_duplicate_keys', 'bind_health_speed', 'reorder_blackboard_keys', 'remove_health', 'readd_health', ...extraOperations];
+	const entry = `bss operation: u32
+require('cartlib/world/world')
+while true do
+ halt_until_irq
+ ${operations.map((name, index) => (index ? 'elseif' : 'if') + ' *operation == ' + (index + 1) + ' then ' + name + '()').join('\n')}
+ end
+ *operation = 0
+end`;
 	const modules = [{ path: 'cartlib/world/world', source: worldSource },
 		{ path: 'cartlib/behaviour_tree/blackboard', source: readFileSync('cartlib/behaviour_tree/blackboard.lua', 'utf8') },
 		...['cartlib/fsm/fsm_component', 'cartlib/behaviour_tree/bt_component', 'cartlib/timeline/timeline_component', 'cartlib/actioneffects/actioneffect_component']
-			.map(path => ({ path, source: 'return {}' }))]
-		.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
-	const chunk = parseLuaChunk(entry, 'entry.lua');
-	const compiled = compileTestSystemWithHeap(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: entry, programDomain: 'system', optLevel: 0 });
-	const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
+			.map(path => ({ path, source: 'return {}' }))];
+	const image = linkManagedTestSystem(entry, 0, modules), rom = writeTestBlua32Rom(image);
+	const command = image.symbols.metadata.staticScopes.declarations.find(item => item.name === 'operation');
+	assert.ok(command && 'address' in command);
+	const runtime = createTestRuntime(rom), cpu = runtime.machine.cpu;
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	for (const module of modules) registerLuaSourceRecord(registry, {
 		resid: module.path, type: 'lua', src: module.source, base_src: module.source, base_update_timestamp: 0,
 		source_path: `${module.path}.lua`, normalized_source_path: `${module.path}.lua`, module_path: module.path,
 		update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true,
 	});
-	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	const sources = createTestSystemImageRuntimeSourceState(rom, registry);
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.layout, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
 	cpu.reset(); const beforeBirth = captureCpuCheckpoint(cpu); runGuestToHalt(cpu, WORLD_BOOT_CYCLE_LIMIT);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), details = new ActorDetails(sources, guest);
 	const world = runtimeWorld(sources, guest, -1)!;
@@ -114,7 +120,12 @@ function fixture(worldSource = WORLD) {
 	update();
 	const target = captureActorTarget(-1, guest.identityScalar(world, ValueTag.Table), tree.roots, tree.roots[0]);
 	const invalidate = (reason: GuestInvalidationReason = 'execution') => { tree.release(); guest.invalidate(reason); details.invalidate(reason); };
-	const execute = (name: string) => { invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name), nativeHeapReference(cpu).gc), []); update(); };
+	const execute = (name: string) => {
+		const index = operations.indexOf(name); assert.notEqual(index, -1);
+		invalidate(); cpu.memory.writeMappedWord(command.address, index + 1);
+		cpu.clearHaltUntilIrq(); runGuestToHalt(cpu, WORLD_BOOT_CYCLE_LIMIT);
+		assert.equal(cpu.memory.readMappedWord(command.address), 0); update();
+	};
 	return { cpu, runtime, sources, guest, tree, details, target, update, invalidate, execute, beforeBirth, actorHashId, otherHashId };
 }
 
@@ -818,7 +829,7 @@ function add_timeline_component()
  actor._components_by_class[timelines][2] = sibling
 end
 return world`);
-	const f = fixture(source); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
+	const f = fixture(source, ['add_timeline_component']); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
 	const component = f.tree.roots[0].children.find(node => node.prefix === 'TIMELINES')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, component);
 	f.details.followSelection(-1, f.target.worldHashId, f.actorHashId, target.path, f.tree);
