@@ -185,7 +185,7 @@ test('both global banks leave reference publication and its barrier to the BIOS'
 	replay(seed, commands, rows);
 });
 
-test('stock VBlank returns to the original cartridge PC after a reference store inside its IRQ handler', t => {
+test('stock VBlank resumes the cartridge before its callback publishes a global reference', t => {
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-irq-reference-store-'));
 	t.after(() => rmSync(directory, { recursive: true, force: true }));
 	execFileSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts',
@@ -201,14 +201,14 @@ function irq(flags)
 	irq_report[0] = irq_report[0] + 1
 	irq_destination = irq_reference
 	irq_report[1] = irq_destination[1]
-	mem[${IO_IRQ_ACK}] = flags & ${IRQ_VBLANK}
 end
 halt_until_irq
 irq_report[2] = 37
 halt_until_irq
 `;
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'irq-reference.lua'), [], { entrySource: cartSource, optLevel: 3 });
-	const linked = linkCartBlua32Image(readBlua32BiosImports(rom), encodeCompiledProgramObject(compiled), compiled.metadata,
+	const imports = readBlua32BiosImports(rom);
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'irq-reference.lua'), [], { entrySource: cartSource, optLevel: 3, biosFunctions: imports.functions });
+	const linked = linkCartBlua32Image(imports, encodeCompiledProgramObject(compiled), compiled.metadata,
 		CART_ROM_BASE + 0x100, PSX_MACHINE_SPEC.ramBytes);
 	const cartridge = writeTestBlua32Rom(linked), cartPath = join(directory, 'cart.rom');
 	writeFileSync(cartPath, cartridge);
@@ -243,24 +243,19 @@ halt_until_irq
 	rows.push('1');
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_IRQ);
 	assert.equal(cpu.readEpcWord(), originalPc);
-	let nested = false;
-	for (let i = 0; i < 4096 && (cpu.fixedInterruptActive() || cpu.getFrameDepth() !== depth); ++i) {
-		assert.equal(grant(1), RunResult.Yielded);
-		if (!nested && cpu.fixedInterruptActive() && cpu.readCauseWord() === CPU_CAUSE_CODE_REFERENCE_STORE) {
-			nested = true;
-			assert.notEqual(cpu.readEpcWord(), originalPc, 'the nested store latched the cartridge handler successor');
-			assert.equal(memory.readRamRecordWord(CPU_INTERRUPTED_CONTEXT_ADDRESS), owner);
-			assert.deepEqual(readReport(), [1, 0, 0]);
-		}
-	}
-	assert.ok(nested, 'stock VBlank actually entered the ordinary reference-store vector');
+	for (let i = 0; i < 4096 && cpu.fixedInterruptActive(); ++i) assert.equal(grant(1), RunResult.Yielded);
+	assert.equal(cpu.fixedInterruptActive(), false);
+	assert.equal(irqController.enabledPendingFlags(), 0);
+	assert.deepEqual(readReport(), [0, 0, 0], 'the physical vector acknowledges VBlank without executing cartridge code');
+	commands.push(`H ${report - RAM_BASE} ${report - RAM_BASE + 12}`);
+	rows.push(String(hashBytes(memory.ramData(), report - RAM_BASE, 12)));
 	assert.equal(cpu.activeThread.address, owner);
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), originalPc);
 	assert.equal(cpu.readEpcWord(), originalPc);
 	commands.push('P');
 	rows.push(`${depth} ${originalPc}`);
-	assert.equal(grant(4096), RunResult.Halted);
+	for (let i = 0; i < 128 && !cpu.isHaltedUntilIrq(); ++i) grant(4096);
 	assert.ok(cpu.isHaltedUntilIrq());
 	assert.deepEqual(readReport(), [1, 91, 37]);
 	assert.equal(irqController.enabledPendingFlags(), 0);
