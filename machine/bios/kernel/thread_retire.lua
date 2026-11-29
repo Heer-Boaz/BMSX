@@ -15,8 +15,6 @@ local ram_base<const> = layout.ram_base -- M:6
 local word_mask<const> = 0x003ffffc -- M:9
 local record_mask<const> = 0x003ffff8 -- P:5-7
 local object_prefix<const> = 8 -- P:9 H:140-143 K:253-256
-local frame_window_mask<const> = 0x000fffff -- F:28 G:50
-local frame_count_mask<const> = 0x0003ffff -- I:14 J:287 R:34 S:27
 local chain_limit<const> = 0x00400000 // 16 -- W:11,20 U:9,18 M:7
 local open<const> = 1 -- U:13 W:15
 local change_link<const> = 12 -- U:17 W:19
@@ -67,9 +65,9 @@ struct closing_cell
 	next: addr -- U:17 W:19
 end
 
-local retire_open_cells<const> = function(control, arena, frame_address, first_slot) -- T:4298 C:2977
-	local frame<const>: *stopped_frame = frame_address -- T:4299 C:2978
-	local head<const> = frame.head -- T:4299 C:2978
+local retire_open_cells<const> = function(control, arena, owner, first_slot) -- T:4298 C:2977
+	local thread<const>: *new_thread_record = owner -- T:4299 C:2978
+	local head<const> = thread.open_head -- T:4299 C:2978
 	local address = head -- T:4300 C:2979
 	local closed = 0 -- T:4301 C:2980
 	while address ~= 0 and closed < chain_limit do -- T:4302 C:2981
@@ -89,39 +87,14 @@ local retire_open_cells<const> = function(control, arena, frame_address, first_s
 		closed = closed + 1 -- T:4308 C:2987
 	end
 	local remaining<const> = first_slot == 0 and 0 or address -- T:4310 C:2989
-	if head ~= remaining then frame.head = remaining end -- T:4311 C:2990
+	if head ~= remaining then thread.open_head = remaining end -- T:4311 C:2990
 	return closed -- T:4312 C:2991
 end
 
 local close_scope<const> = function(first)
 	local current_thread<const>: *addr = layout.current_thread_address
-	-- An ordinary register link changes the working basis, not the lexical
-	-- frame whose absolute capture slots are being retired.
-	local thread<const>: *stopped_thread = *current_thread
-	local depth<const> = thread.frame_depth & frame_count_mask
-	local address<const> = ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
-	local frame<const>: *stopped_frame = address
-	local first_slot<const> = (frame.stack_base & frame_window_mask) + first
 	local management<const> = layout.management_offset
-	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, address, first_slot)
-end
-
-local retire_thread_frames<const> = function(control, arena, address, retained_depth) -- T:864-867 C:3199-3202
-	local thread<const>: *stopped_thread = address -- T:864 I:42-43 C:3199 J:31
-	local depth = thread.frame_depth & frame_count_mask -- T:864 I:14 C:3199 S:27
-	local frames<const> = thread.frame_block & word_mask -- T:865 I:69-70,203 C:3200 S:41,57-59
-	while depth > retained_depth do -- T:2781 C:2759; full retirement retains zero frames
-		local frame<const> = ram_base + ((frames + (depth - 1) * sizeof(stopped_frame)) & word_mask) -- T:865 I:69-70,203 F:21 C:3200 S:41 G:42
-		retire_open_cells(control, arena, frame, 0) -- T:866 C:3201
-		depth = depth - 1 -- T:867 I:265 C:3202 J:287
-		local top = 0 -- T:867 I:264 C:3202 J:286
-		if depth ~= 0 then -- T:867 I:263-264 C:3202 J:285-286
-			local previous<const>: *stopped_frame = ram_base + ((frames + (depth - 1) * sizeof(stopped_frame)) & word_mask) -- T:867 I:263 F:97-98 C:3202 J:285 G:147
-			top = (previous.stack_base & frame_window_mask) + (previous.stack_capacity & frame_window_mask) -- T:867 I:264 F:97-98 C:3202 J:286 G:147
-		end
-		thread.stack_top = top -- T:867 I:264 C:3202 J:286
-		thread.frame_depth = depth -- T:867 I:232-235,265 C:3202 J:277-280,287; host view retirement is not guest work
-	end
+	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, *current_thread, first)
 end
 
 -- Before EXEC, release the software state of the outgoing bank. Its windows
@@ -132,11 +105,7 @@ local prepare_exec<const> = function(management, address) -- T:860 C:3195; ordin
 	local control<const> = management + layout.control_offset -- U:50 V:53
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
 	local thread<const>: *stopped_thread = address -- T:871 I:42-43 C:3206 J:31
-	local frames<const> = thread.frame_block & word_mask -- T:865 I:69-70,203 C:3200 S:41,57-59
-	for index = (thread.frame_depth & frame_count_mask) - 1, 0, -1 do -- T:864-867 I:265 C:3199-3202 J:287; EXEC later publishes the dropped depth
-		local frame<const> = ram_base + ((frames + index * sizeof(stopped_frame)) & word_mask) -- T:865 F:21 C:3200 G:42
-		retire_open_cells(control, arena, frame, 0) -- T:866 C:3201
-	end
+	retire_open_cells(control, arena, address, 0)
 	thread.protected_scope = 0
 	thread.entry = 0 -- T:873 I:53 C:3208
 	thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49
@@ -148,7 +117,7 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
 	while true do -- T:862 C:3197
 		local thread<const>: *stopped_thread = active -- T:863,871 I:42-43 C:3198,3206 J:31
-		retire_thread_frames(control, arena, active, 0) -- T:864-867 C:3199-3202
+		retire_open_cells(control, arena, active, 0) -- T:864-867 C:3199-3202
 		local capacity<const> = thread.stack_capacity -- T:869 I:141 C:3204 J:141 S:63-64
 		values.internal.clear_stack_range(thread.stack_block & word_mask, capacity, 0, capacity) -- T:869 I:141 C:3204 J:135-150 S:37,43-46
 		thread.stack_top = 0 -- T:870 I:17 C:3205
@@ -175,5 +144,5 @@ local retire_threads<const> = function(management, root, active) -- T:860-862 C:
 	root_thread.status = running -- T:880 I:46 C:3215 J:34
 end
 
-return { retire_threads = retire_threads, retire_thread_frames = retire_thread_frames, retire_open_cells = retire_open_cells,
+return { retire_threads = retire_threads, retire_open_cells = retire_open_cells,
 	close_scope = close_scope, prepare_exec = prepare_exec }

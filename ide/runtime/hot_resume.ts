@@ -1,11 +1,10 @@
 import { inspectInferiorEntry, inferiorCallSlots } from './inferior_call';
 import { hasOpenFrameScopes, resolveFrameScopeRetirement } from './frame_scopes';
-import { readRuntimeLuaModuleExport } from './lua_inspection';
 import type { SuspendedGuestSession } from './suspended_guest';
 import type { Input } from '../../hosts/common/input/manager';
 import type { Blua32ExecutionBoot } from '../../machine/ts/machine/execution_address_space';
 import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { asInteger, isNil, valueFromTag, ValueTag, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueFromTag, ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import {
 	buildBlua32ExecutionRevision,
@@ -413,18 +412,19 @@ export function admitHotResume(
 		initCalls,
 		failedCompletionFrameIndex,
 	};
-	const installation = (windowRequested = false, unwound = false): HotResumeAdmission => {
+	const installation = (windowRequested = false): HotResumeAdmission => {
 		if ((deferUntilUserExecution || windowRequested) && !runtime.admitExternalCpuMutation()) {
 			report({ kind: 'rejected', error: new Error('Finish the active CPU/device frontier before installing an image revision.') });
 			return 'rejected';
 		}
-		const retainedFrameCount = prepared.failedCompletionFrameIndex >= 0
-			? prepared.failedCompletionFrameIndex
-			: cpu.getFrameDepth();
+		if (prepared.failedCompletionFrameIndex >= 0) {
+			report({ kind: 'rejected', error: new Error('Reset the stopped initializer before installing a revision.') });
+			return 'rejected';
+		}
+		const retainedFrameCount = cpu.getFrameDepth();
 		const thread = cpu.activeThread;
 		const bindingChanges: ExecutionDomainId[] = [];
 		let relocation: HotResumeRelocation | null;
-		let unwindFunctionAddress = 0;
 		let bindFunctionAddress = 0;
 		let scopeRetirement: ReturnType<typeof resolveFrameScopeRetirement>;
 		let valueEnd = 0, frameEnd = 0;
@@ -446,26 +446,16 @@ export function admitHotResume(
 				}
 				frameEnd = retainedFrameCount + prepared.initCalls.length + 1;
 			}
-			const needsUnwind = prepared.failedCompletionFrameIndex >= 0 && !unwound;
 			if (prepared.built !== null && sourceEditDomains !== 0) {
 				scopeRetirement = resolveFrameScopeRetirement(sources, guest);
 				if (scopeRetirement !== undefined && bindingChanges.length === 0 && !hasOpenFrameScopes(guest, scopeRetirement.registry))
 					scopeRetirement = undefined;
 			}
 			let tail = thread.stackTop;
-			if (needsUnwind || bindingChanges.length !== 0 || scopeRetirement !== undefined) {
+			if (bindingChanges.length !== 0 || scopeRetirement !== undefined) {
 				for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
 					tail = Math.max(tail, frame.stackBase + frame.stackCapacity);
 				frameEnd = Math.max(frameEnd, thread.frameDepth + 2);
-			}
-			if (needsUnwind) {
-				const system = sources.currentBlua32Media.system!;
-				const unwind = system.symbols?.metadata.functionIds.indexOf('module:kernel/frame_unwind/module');
-				if (unwind === undefined || unwind < 0 || retainedFrameCount === 0)
-					throw new Error('The installed System ROM cannot unwind the failed initializer.');
-				const fn = system.layout.functions[unwind];
-				unwindFunctionAddress = fn.address;
-				valueEnd = Math.max(valueEnd, tail + inferiorCallSlots(fn.maxStack, 2));
 			}
 			if (bindingChanges.length !== 0) {
 				const system = sources.currentBlua32Media.system!;
@@ -499,31 +489,12 @@ export function admitHotResume(
 					return;
 				}
 				void runtimeTasks.schedule(() => {
-					if (isCurrent()) installation(true, unwound);
+					if (isCurrent()) installation(true);
 				}, error => report({ kind: 'failed', error }));
 			});
 			runtime.history.stop();
 			guest.invalidate();
 			cpu.requestRegisterWindow(valueEnd, frameEnd);
-			pushRuntimeDebuggerControlPlan(debuggerState, plan, context);
-			return 'deferred';
-		}
-		if (unwindFunctionAddress !== 0) {
-			const plan = new RuntimeGuestCallPlan(runtime, retainedFrameCount, 'exception', false, completed => {
-				if (!completed) {
-					report({ kind: 'discarded' });
-					return;
-				}
-				void runtimeTasks.schedule(() => {
-					if (isCurrent()) installation(false, true);
-				}, error => report({ kind: 'failed', error }));
-			});
-			const scopes = readRuntimeLuaModuleExport(sources, guest, SYSTEM_EXECUTION_DOMAIN_ID, 'debug/frame_scopes');
-			const retireScopes = scopes.kind === 'value' && !isNil(scopes.value) ? guest.readStringMember(scopes.value, 'retire') : valueNil();
-			runtime.history.stop();
-			guest.invalidate();
-			const unwind = valueFromTag(ValueTag.CodeFunction, unwindFunctionAddress);
-			debuggerState.plans.calls.begin(inspectInferiorEntry(cpu, unwind), unwind, [valueInteger(retainedFrameCount), retireScopes]);
 			pushRuntimeDebuggerControlPlan(debuggerState, plan, context);
 			return 'deferred';
 		}

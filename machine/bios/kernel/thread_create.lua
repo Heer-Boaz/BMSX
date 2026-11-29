@@ -25,9 +25,7 @@ local closure_tag<const> = 7 -- E:9-11 W:21-22
 local record_mask<const> = 0x003ffff8 -- P:5-7 Q:12-13
 local current_or_fresh<const> = 0 -- T:92 C:103 U:1112 V:1215
 local values_count<const> = 8 -- T:171 I:31 C:183 H:16
-local frame_count<const> = 2 -- T:172 I:32 C:184 H:17
 local value_bytes<const> = values_count * 5 -- T:171 I:29,31 C:183 H:14,16
-local frame_bytes<const> = frame_count * 56 -- T:172 I:32 C:184 H:17 F:21 G:34
 
 struct new_thread_record
 	header: u32 -- I:21-22,104 J:77 H:20-21
@@ -57,7 +55,7 @@ struct new_thread_record
 end
 
 local record_bytes<const> = sizeof(new_thread_record) -- T:173,179 C:185,191 I:28 H:13
-local charged<const> = record_bytes + value_bytes + frame_bytes -- T:173 C:185
+local charged<const> = record_bytes + value_bytes -- T:173 C:185
 
 local create_thread<const> = function(management, entry) -- T:170,178 C:182,190; one iteration of the owner's retry loop
 	local arena<const> = management + layout.arena_offset -- T:177 A:25 C:189 B:20
@@ -65,35 +63,27 @@ local create_thread<const> = function(management, entry) -- T:170,178 C:182,190;
 	if base ~= 0 then -- T:180 C:191
 		local values<const> = allocator.bmsx_dlmalloc_allocate(arena, value_bytes, 0) -- T:181 C:192 A:57-59 B:54-56
 		if values ~= 0 then -- T:182 C:192
-			local frames<const> = allocator.bmsx_dlmalloc_allocate(arena, frame_bytes, 0) -- T:183 C:193 A:57-59 B:54-56
-			if frames ~= 0 then -- T:184 C:193
-				local offset<const> = base + object_prefix -- T:185 C:194
-				local address<const> = layout.ram_base + offset -- T:185 A:59 C:194 B:56 M:6
-				local words<const>: *u32 = address -- I:101,103 J:73-76 M:9; allocator returns aligned in-bank offsets
-				for index = 0, (record_bytes >> 2) - 1 do words[index] = 0 end -- I:103,112 J:76,87; ordinary stores track the original cleared extent
-				local record<const>: *new_thread_record = address -- T:186 C:196 I:100-101,104-109 J:72,74-82
-				local control<const> = management + layout.control_offset -- T:186 C:195-196 U:102 N:94
-				local white<const>: *u8 = layout.ram_base + control + collector.internal.white_offset -- T:186 U:102 C:196 J:77 N:94
-				record.header = thread_kind | ((*white & 1) << 8) -- I:104 J:77 U:102 N:94
-				record.self_word = address
-				record.self_tag = types.thread_tag
-				record.entry = entry -- I:105 J:78
-				record.stack_block = layout.ram_base + values -- I:106 A:59 J:79 B:56
-				record.frame_block = layout.ram_base + frames -- I:107 A:59 J:80 B:56
-				record.stack_capacity = values_count -- I:108 J:81
-				record.frame_capacity = frame_count -- I:109 J:82
-				local frame_words<const>: *u32 = layout.ram_base + frames -- I:102,110-111 J:83-86 H:41 M:9
-				for index = 0, (frame_bytes >> 2) - 1 do frame_words[index] = 0 end -- I:110-111 J:85-86
-				local value_words<const>: *u32 = layout.ram_base + values -- I:102,113-116 J:83,88 H:38 M:9
-				for index = 0, values_count - 1 do value_words[index] = 0 end -- I:113,115 J:88 H:38,43-46 S:75-87,168-176
-				local value_tags<const>: *u32 = layout.ram_base + values + 4 * values_count -- I:114,116 J:88 H:38,43-46 S:75-87,168-176; eight aligned tag bytes
-				for index = 0, (values_count >> 2) - 1 do value_tags[index] = 0 end -- I:114,116 J:88 H:38,43-46 S:75-87,168-176
-				collector.publish_object(control, address) -- T:187 C:197 U:147-155 V:235-244
-				local occupied<const>: *u32 = layout.ram_base + management + layout.occupied_offset -- T:29,188,283-285 C:24,198,286-288
-				*occupied = *occupied + charged -- T:173,188,283-285 C:185,198,286-288
-				return offset -- T:185,189 C:194,199 A:59 B:56; private result is an arena offset
-			end
-			allocator.bmsx_dlmalloc_free(arena, values) -- T:191 C:201 A:62 B:59
+			local offset<const> = base + object_prefix -- T:185 C:194
+			local address<const> = layout.ram_base + offset -- T:185 A:59 C:194 B:56 M:6
+			local words<const>: *u32 = address -- I:101,103 J:73-76 M:9; allocator returns aligned in-bank offsets
+			for index = 0, (record_bytes >> 2) - 1 do words[index] = 0 end -- I:103,112 J:76,87; ordinary stores track the original cleared extent
+			local record<const>: *new_thread_record = address -- T:186 C:196 I:100-101,104-109 J:72,74-82
+			local control<const> = management + layout.control_offset -- T:186 C:195-196 U:102 N:94
+			local white<const>: *u8 = layout.ram_base + control + collector.internal.white_offset -- T:186 U:102 C:196 J:77 N:94
+			record.header = thread_kind | ((*white & 1) << 8) -- I:104 J:77 U:102 N:94
+			record.self_word = address
+			record.self_tag = types.thread_tag
+			record.entry = entry -- I:105 J:78
+			record.stack_block = layout.ram_base + values -- I:106 A:59 J:79 B:56
+			record.stack_capacity = values_count -- I:108 J:81
+			local value_words<const>: *u32 = layout.ram_base + values -- I:102,113-116 J:83,88 H:38 M:9
+			for index = 0, values_count - 1 do value_words[index] = 0 end -- I:113,115 J:88 H:38,43-46 S:75-87,168-176
+			local value_tags<const>: *u32 = layout.ram_base + values + 4 * values_count -- I:114,116 J:88 H:38,43-46 S:75-87,168-176; eight aligned tag bytes
+			for index = 0, (values_count >> 2) - 1 do value_tags[index] = 0 end -- I:114,116 J:88 H:38,43-46 S:75-87,168-176
+			collector.publish_object(control, address) -- T:187 C:197 U:147-155 V:235-244
+			local occupied<const>: *u32 = layout.ram_base + management + layout.occupied_offset -- T:29,188,283-285 C:24,198,286-288
+			*occupied = *occupied + charged -- T:173,188,283-285 C:185,198,286-288
+			return offset -- T:185,189 C:194,199 A:59 B:56; private result is an arena offset
 		end
 		allocator.bmsx_dlmalloc_free(arena, base) -- T:193 C:203 A:62 B:59
 	end

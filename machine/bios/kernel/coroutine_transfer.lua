@@ -9,11 +9,6 @@ local entries<const> = require('bmsx/startup')
 local yieldable<const> = require('kernel/coroutine_yieldable')
 local types<const> = require('kernel/value_type')
 
-local word_mask<const> = 0x003ffffc
-local window_mask<const> = 0x000fffff
-local control_count_mask<const> = 0x0003ffff
-local exception_frame<const> = 1 << 1
-local execution_bank_mask<const> = (1 << 3) | (1 << 4)
 local maximum_values<const> = 0x00400000 // 5
 local new<const>, running<const>, normal<const>, suspended<const>, dead<const>, failed<const> = 0, 1, 2, 3, 4, 5
 local false_tag<const>, true_tag<const>, string_tag<const> = 1, 2, 5
@@ -50,7 +45,7 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 	if stop > context.stack_capacity then
 		local end_slot<const> = stop
 		if end_slot > maximum_values then return nil end
-		if end_slot > context.stack_capacity and frames.prepare_frame_space(layout.management_offset, destination, end_slot, 0, 0, deadline) ~= 0 then return nil end
+		if end_slot > context.stack_capacity and frames.reserve_backing(layout.management_offset, destination, end_slot, 0, deadline) ~= 0 then return nil end
 		context.stack_top = end_slot
 	end
 	local word_address<const>, tag_address<const> = frames.internal.value_planes(destination, basis)
@@ -93,7 +88,7 @@ local first_resume<const> = function(interrupted, target, first, count, domain) 
 	local extent<const> = basis + prototype.maximum
 	if extent > maximum_values then return nil end
 	if extent > context.stack_capacity then
-		if frames.prepare_frame_space(layout.management_offset, target, extent, 0, code and 0 or entry, 0) ~= 0 then return nil end
+		if frames.reserve_backing(layout.management_offset, target, extent, code and 0 or entry, 0) ~= 0 then return nil end
 	end
 	local word_address<const>, tag_address<const> = frames.internal.value_planes(target, 0)
 	local words<const>: *u32 = word_address
@@ -174,26 +169,7 @@ local finish<const> = function(interrupted, first, count)
 	return pc, destination, reason
 end
 
-local unwind<const> = function(address, slot, count)
-	local context<const>: *stopped_thread = address
-	local depth<const> = context.frame_depth & control_count_mask
-	if count ~= 1 then return nil, address, invalid_argument end
-	local words<const>, tags<const> = frames.internal.value_planes(address, slot + 1)
-	local word<const>: *u32 = words
-	local tag<const>: *u8 = tags
-	local retained<const> = *word
-	if *tag ~= types.integer_tag or retained < 1 or retained >= depth then return nil, address, invalid_argument end
-	local block<const>: *stopped_frame = layout.ram_base + (context.frame_block & word_mask)
-	for index = retained - 1, depth - 1 do
-		if (block[index].flags & exception_frame) ~= 0 then return nil, address, invalid_argument end
-	end
-	local pc<const> = block[retained - 1].pc
-	local management<const> = layout.management_offset
-	retire.retire_thread_frames(management + layout.control_offset, management + layout.arena_offset, address, retained)
-	return pc, address, nil
-end
-
 return {
-	unwind = unwind, resume = resume, yield = yield, finish = finish, fail = fail,
+	resume = resume, yield = yield, finish = finish, fail = fail,
 	internal = { copy_values = copy_values, deliver = deliver, first_resume = first_resume, return_to_resumer = return_to_resumer },
 }

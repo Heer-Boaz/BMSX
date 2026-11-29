@@ -13,16 +13,12 @@ local fault<const> = require('kernel/fault_control')
 local isa<const> = require('bmsx/blua32')
 local management<const> = layout.management_offset
 local binding_address<const> = layout.ram_base + management + layout.function_binding_offset
-local control_count_mask<const> = (1 << 18) - 1
-local ram_word_mask<const> = 0x003ffffc
 local closure_tag<const> = 7
 local latched_prototype<const> = 8
 local static_function<const> = isa.function_static_flag
 local code_flags<const> = static_function | isa.function_code_flag
 local out_of_memory<const> = 9
 local invalid_argument<const> = 10
-local cartridge_bank<const> = 1 << 3
-local second_socket_shift<const> = 4
 local ordinary_ram_start<const> = 0x08040000
 local system_rom_end<const> = 0x01000000
 local cart_rom_start<const> = 0x10000000
@@ -38,13 +34,13 @@ bss binding_result: value
 
 -- Sample the Function once before reserving storage. RAM builds retain the
 -- sampled entry; an admitted ROM prototype keeps its ordinary image binding.
-local bind<const> = function(owner, frame_address, prototype, kind, deadline, local_base, parent)
-	local frame<const>: *stopped_frame = frame_address
+local bind<const> = function(owner, prototype, kind, deadline, local_base, parent)
+	local thread<const>: *new_thread_record = owner
 	if kind ~= tags.integer_tag or (prototype & function_alignment_mask) ~= 0 then
 		return 0, invalid_argument
 	end
 	local record_bytes<const> = sizeof(launch_function_record)
-	local issuer<const> = (frame.flags & cartridge_bank) == 0 and -1 or ((frame.flags >> second_socket_shift) & 1)
+	local issuer<const> = thread.saved_domain
 	local domain = issuer
 	local rom, rom_base, ram_end, image, fetch = 0, 0, 0, 0, prototype
 	if prototype >= 0 and prototype < system_rom_end then
@@ -120,7 +116,7 @@ local bind<const> = function(owner, frame_address, prototype, kind, deadline, lo
 			if issuer >= 0 and descriptors >= cart_rom_start and descriptors < cart_ram_end then
 				capture_bus = cartridge_rom(descriptors | (issuer << 31))
 			end
-			offset = captured.allocate_captured_closure(management, frame, owner, binding_address, capture_bus, deadline, local_base, parent)
+			offset = captured.allocate_captured_closure(management, owner, binding_address, capture_bus, deadline, local_base, parent)
 		end
 	end
 	if offset <= 0 then
@@ -135,10 +131,7 @@ local construct<const> = function(prototype, local_base, parent)
 	-- The raw call changes the working register basis, not the lexical frame
 	-- from which the new Closure selects its cells.
 	local owner<const> = *current_thread
-	local thread<const>: *stopped_thread = owner
-	local depth<const> = thread.frame_depth & control_count_mask
-	local frame<const> = layout.ram_base + ((thread.frame_block + (depth - 1) * sizeof(stopped_frame)) & ram_word_mask)
-	local payload<const>, tag<const> = bind(owner, frame, blua32.payload(prototype), blua32.tag(prototype), deadline, local_base, blua32.payload(parent))
+	local payload<const>, tag<const> = bind(owner, blua32.payload(prototype), blua32.tag(prototype), deadline, local_base, blua32.payload(parent))
 	local result
 	if payload ~= 0 then
 		local word<const>: *u32 = binding_result

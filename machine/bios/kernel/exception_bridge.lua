@@ -50,7 +50,7 @@ local take_trap_value<const> = function()
 	local current_thread<const>: *addr = layout.current_thread_address
 	local entry<const>: *monitor_entry_state = monitor_entry
 	if entry.cause ~= trap then return nil end
-	local error<const>: *value = entry.interrupted_thread + offsetof(thread_storage_record.error_word)
+	local error<const>: *value = entry.interrupted_thread + offsetof(new_thread_record.error_word)
 	local raised<const> = *error
 	*error = nil
 	return raised
@@ -151,8 +151,6 @@ local enter<const> = function()
 				pc, target, reason = coroutine_transfer.yield(owner_address, header[abi.call_first], header[abi.call_count])
 			elseif values == thread_ids.finish then
 				pc, target, reason = coroutine_transfer.finish(owner_address, header[abi.call_first], header[abi.call_count])
-			elseif values == thread_ids.unwind then
-				pc, target, reason = coroutine_transfer.unwind(owner_address, depth, instruction)
 			end
 			if pc then
 				local destination<const>: *new_thread_record = target
@@ -169,7 +167,7 @@ local enter<const> = function()
 		end
 	end
 	if denied_window then
-		local reservation<const> = frames.prepare_frame_space(layout.management_offset, owner_address, cop0.bad_address, 0, 0, cop0.event_cycles)
+		local reservation<const> = frames.reserve_backing(layout.management_offset, owner_address, cop0.bad_address, 0, cop0.event_cycles)
 		if reservation == 0 then
 			local context<const>: *stopped_thread = owner_address
 			cop0.ebacking = context.stack_block
@@ -206,8 +204,8 @@ local enter<const> = function()
 	local ready<const>: *word = monitor_ready
 	if *ready ~= 0 then
 		if raised then
-			local thread<const>: *thread_storage_record = owner_address
-			local error_tag<const>: *u8 = owner_address + offsetof(thread_storage_record.error_tag)
+			local thread<const>: *new_thread_record = owner_address
+			local error_tag<const>: *u8 = owner_address + offsetof(new_thread_record.error_kind)
 			thread.error_word = payload
 			*error_tag = tag
 		end

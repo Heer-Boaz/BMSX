@@ -8,11 +8,12 @@ local rom_read_address<const> = require('kernel/string_record').rom_read_address
 local start<const> = function(owner, address, domain)
 	if domain ~= -1 then address = rom_read_address(address | (domain << 31)) end
 	local entry<const>: *launch_function_record = address
-	local target<const>: *stopped_thread = owner
-	if frames.prepare_frame_space(layout.management_offset, owner, entry.maximum, 0, 0, cop0.event_cycles) ~= 0 then return false end
+	local target<const>: *new_thread_record = owner
+	if frames.reserve_backing(layout.management_offset, owner, entry.maximum, 0, cop0.event_cycles) ~= 0 then return false end
 	cop0.ebacking = target.stack_block
 	cop0.ecapacity = target.stack_capacity
 	cop0.ebasis = 0
+	target.saved_domain = domain
 	cop0.edomain = domain
 	cop0.epc = entry.code
 	cop0.status = (cop0.status & ~0x3f) | (domain == -1 and 4 or 12)

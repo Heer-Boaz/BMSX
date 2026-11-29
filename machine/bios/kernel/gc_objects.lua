@@ -33,8 +33,6 @@ local closure_prefix_bytes<const> = 12 -- L:40 K:59
 local closure_latched_bytes<const> = 24 -- L:41 K:60
 local thread_bytes<const> = sizeof(new_thread_record)
 local value_slot_bytes<const> = 5 -- I:29 J:14
-local frame_bytes<const> = 56 -- F:21 G:34
-local thread_control_count_mask<const> = (1 << 18) - 1 -- I:34 J:27
 struct thread_record
 	before_stack: u32[6] -- I:21-22 J:20-21
 	value_block: addr -- I:22,120 J:21,59
@@ -78,10 +76,7 @@ local free_thread<const> = function(arena, occupied, address) -- T:796-797,799-8
 	local thread<const>: *thread_record = ram_base + (address & ram_word_mask) -- T:796-797 C:857 I:118-119 J:57
 	local value_block<const> = thread.value_block -- I:120 J:59
 	local value_capacity<const> = thread.value_capacity -- I:122 J:60
-	local frame_capacity<const> = thread.frame_capacity -- I:123 J:61
-	local frame_block<const> = thread.frame_block -- I:128 J:63
 	allocator.bmsx_dlmalloc_release_record(arena, value_block - ram_base, value_capacity * value_slot_bytes, occupied) -- T:799 C:859 J:38
-	allocator.bmsx_dlmalloc_release_record(arena, frame_block - ram_base, (frame_capacity & thread_control_count_mask) * frame_bytes, occupied) -- T:800 I:123 C:860 J:39,61
 
 	allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, thread_bytes, occupied) -- T:802 C:862
 end

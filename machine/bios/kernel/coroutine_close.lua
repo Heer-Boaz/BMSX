@@ -54,7 +54,7 @@ local close_value<const> = function(target, tag) -- T:4532-4545,4682-4696 C:1276
 	if status == failed then -- T:4541-4543 C:1286-1288
 		error_word, error_tag = thread.error_word, thread.error_kind -- T:4543 C:1288
 	end
-	retire.retire_thread_frames(management + layout.control_offset, arena, thread, 0) -- T:4687-4690 C:1427-1430; guest instructions now pay for closing captures
+	retire.retire_open_cells(management + layout.control_offset, arena, thread, 0) -- T:4687-4690 C:1427-1430; guest instructions now pay for closing captures
 	local capacity<const> = thread.stack_capacity -- T:4693 C:1432
 	values.internal.clear_stack_range(thread.stack_block & word_mask, capacity, 0, capacity) -- T:4693 C:1432
 	thread.top = 0 -- T:4694 C:1433

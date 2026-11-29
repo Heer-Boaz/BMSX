@@ -1,7 +1,6 @@
 import { IR_REGISTER_READS, IR_WRITES_A, IR_RK_OPERANDS, TableOperation, ReturnSource, CallOperation, decodeValueCount } from './ir_opcode';
 import { IndirectCallEmitter } from './indirect_calls';
 import { GuestCallRegister as R } from './call_abi';
-import { COP0_EVENT_CYCLES, COP0_RAM_END, COP0_STATUS } from '../../../../machine/ts/spec/blua32/cop0';
 import { MAX_EXT_REGISTER_A, RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import {
 	OpCode,
@@ -129,15 +128,8 @@ function boundedBodyReturns({ proto, instructions }: Body): BodyReturns | undefi
 			case CallOperation.ArgumentCount:
 				readsArgumentCount = true;
 				break;
-			case OpCode.MFC0:
-				// These registers do not refer to the selected register window.
-				if (instruction.b !== COP0_EVENT_CYCLES
-					&& instruction.b !== COP0_RAM_END && instruction.b !== COP0_STATUS) return;
-				break;
-			case OpCode.MTC0:
-				// Neither interrupt status nor the RAM limit selects a register window.
-				if (instruction.b !== COP0_STATUS && instruction.b !== COP0_RAM_END) return;
-				break;
+			// MFC0 and MTC0 access control latches. Neither changes the active
+			// basis or backing; only exception entry and RFE select a backing.
 			case OpCode.SVC:
 				// Explicit operand-only faults and resumable signals are
 				// independent of the issuing language frame.

@@ -6,42 +6,28 @@ local tags<const> = require('kernel/value_type')
 local frames<const> = require('kernel/thread_frame_storage')
 local live_binding<const> = require('kernel/live_image_bind')
 local retire<const> = require('kernel/thread_retire')
-local control_count_mask<const> = (1 << 18) - 1
-local window_mask<const> = (1 << 20) - 1
-local word_mask<const> = 0x003ffffc
-local completion_frame<const> = 1
-local cartridge_bank<const> = 1 << 3
 local previous_user_mode<const> = 1 << 3
 local invalid_argument<const> = 10
 
 local receive<const> = function(owner, token, destination, count)
 	if destination == nil then return invalid_argument end
-	local context<const>: *stopped_thread = owner
-	local depth<const> = context.frame_depth & control_count_mask
-	local frame<const>: *stopped_frame = layout.ram_base + ((context.frame_block + (depth - 1) * sizeof(stopped_frame)) & word_mask)
-	local slot<const> = (frame.stack_base & window_mask) + destination
-
-	if token == ids.bind_live_image then
-		-- An executable bank is published by a stopped loader, not by
-		-- a cartridge calling the same System address.
-		if (frame.flags & (completion_frame | cartridge_bank)) ~= completion_frame or count ~= 6 then
-			return invalid_argument
-		end
-	elseif (frame.flags & cartridge_bank) ~= 0 or (cop0.status & previous_user_mode) ~= 0 then
-		return invalid_argument
-	end
-
+	local context<const>: *new_thread_record = owner
+	local slot<const> = destination
+	if cop0.edomain ~= -1 or (cop0.status & previous_user_mode) ~= 0 then return invalid_argument end
+	if count ~= (token == ids.bind_live_image and 6 or 2) then return invalid_argument end
 	local arguments<const>: *u32 = frames.internal.value_planes(owner, slot + 1)
 	local result
 	if token == ids.bind_live_image then
 		result = live_binding.bind_live(arguments)
 	else
 		local management<const> = layout.management_offset
-		result = frames.prepare_frame_space(management, owner, arguments[0], 2, 0, arguments[1])
+		result = frames.reserve_backing(management, owner, arguments[0], 0, arguments[1])
 		if result == 0 then retire.prepare_exec(management, owner) end
 	end
 
-	-- Image admission can move the physical Value and Frame backing.
+	-- Publish relocated storage before the issuing instruction stream resumes.
+	cop0.ebacking = context.stack_block
+	cop0.ecapacity = context.stack_capacity
 	local words<const>, kinds<const> = frames.internal.value_planes(owner, slot)
 	local output<const>: *u32 = words
 	local kind<const>: *u8 = kinds

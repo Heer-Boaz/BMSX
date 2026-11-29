@@ -25,7 +25,6 @@ local cell_bytes<const> = 16 -- U:9,18 L:254 R:260
 local chain_limit<const> = ram_size // cell_bytes -- T:570,583 C:2978,2991 U:18
 local in_stack<const> = 0x80000000 -- D:44 I:50 T:4101,4117 C:3040,3055
 local index_mask<const> = 0x7fffffff -- D:45 I:51 T:4100,4122 C:3039,3058
-local frame_window_mask<const> = (ram_size >> 2) - 1 -- F:22,51-52 H:37,128
 local invalid_argument<const> = 10 -- E:44 T:4102,4108 C:3041,3046
 local out_of_memory<const> = 9 -- E:43 T:4079 C:3021
 
@@ -39,15 +38,6 @@ struct closure_binding
 	flags: u32 -- S:79 N:30
 	descriptors: addr -- S:80 T:4091 N:31 C:3029
 	count: u32 -- S:81 T:4077 N:32 C:3021
-end
-
-struct closure_frame
-	function_site: u32[2] -- F:19 H:33
-	open_head: addr -- F:19,68 H:33 T:569,582 C:2977,2990
-	preceding_closure: u32[8] -- F:19 H:33
-	closure: addr -- F:19,69,106-108 H:33 T:4108-4109 C:3046-3047
-	stack_base: u32 -- F:19,53 H:33,128 T:568,4122 C:2976,3057
-	stack_capacity: u32 -- F:19,54 H:33,128 T:4102 C:3041
 end
 
 struct closure_record
@@ -99,8 +89,8 @@ local open_cell_address<const> = function(state, address) -- T:571,584 C:2979,29
 	return (*flags & cell_open) ~= 0 and cell or 0 -- P:178 Q:294 U:26 V:29
 end
 
-local find_open<const> = function(state, frame, slot) -- T:567-577 C:2975-2986
-	local control<const>: *closure_frame = frame -- T:569 C:2977
+local find_open<const> = function(state, owner, slot) -- T:567-577 C:2975-2986
+	local control<const>: *new_thread_record = owner -- T:569 C:2977
 	local address = control.open_head -- T:569 C:2977
 	local remaining = chain_limit -- T:570 C:2978
 	while address ~= 0 and remaining ~= 0 do -- T:570 C:2978
@@ -115,14 +105,14 @@ local find_open<const> = function(state, frame, slot) -- T:567-577 C:2975-2986
 	return 0 -- T:577 C:2985
 end
 
-local prepare_closure<const> = function(state, frame, binding, descriptor_address, workspace, local_base, parent) -- T:4075-4111 C:3021-3050
+local prepare_closure<const> = function(state, owner, binding, descriptor_address, workspace, local_base, parent) -- T:4075-4111 C:3021-3050
 	local proto<const>: *closure_binding = binding -- T:4076 C:3003
 	local count<const> = proto.count -- T:4077 C:3021
 	local latched<const> = (proto.binding_flags >> latched_shift) & 1 -- T:4078 S:36,62 C:159,3021 N:19-20
 	if (count ~ in_stack) > (((ram_size - non_capture_bytes - latched * latched_bytes) >> 2) ~ in_stack) then -- T:4079 C:3021 K:61-62; compare before signed multiplication
 		return -(out_of_memory + 1) -- T:4079 C:3021 E:43; private result, no allocation
 	end
-	local frame_view<const>: *closure_frame = frame -- T:4102,4108-4109 C:3041,3046-3047
+	local thread<const>: *new_thread_record = owner -- T:4102,4108-4109 C:3041,3046-3047
 	local work<const>: *closure_work = workspace -- T:4080-4086 C:3022-3024
 	local resolved<const>: *u32 = &work.resolved[0] -- T:4082,4085-4086 C:3022-3023
 	local missing_bits<const>: *u32 = &work.missing[0] -- T:4104-4105,4117 C:3043-3044,3055
@@ -135,8 +125,8 @@ local prepare_closure<const> = function(state, frame, binding, descriptor_addres
 		local reference -- T:4104,4109 C:3043,3047
 		if (word & in_stack) ~= 0 then -- T:4101 C:3040
 			local slot<const> = local_base + capture
-			if slot >= (frame_view.stack_capacity & frame_window_mask) then return -(invalid_argument + 1) end -- T:4102 F:52 C:3041 H:128 E:44
-			local cell<const> = find_open(state, frame, (frame_view.stack_base & frame_window_mask) + slot) -- T:568,4103 F:51 C:2976,3042 H:128
+			if slot >= thread.stack_capacity then return -(invalid_argument + 1) end -- T:4102 F:52 C:3041 H:128 E:44
+			local cell<const> = find_open(state, owner, slot) -- T:568,4103 F:51 C:2976,3042 H:128
 			if cell == 0 then -- T:4104-4105 C:3043-3044
 				reference = slot -- T:4104,4117,4122 C:3043,3055,3058; retain original validated slot
 				plan = plan | (1 << (index & 31)) -- T:4104-4105,4117 C:3043-3044,3055
@@ -160,9 +150,9 @@ local prepare_closure<const> = function(state, frame, binding, descriptor_addres
 	return missing -- T:4111-4112 C:3050-3051; source-prepared count, retained across retries
 end
 
-local link_open<const> = function(state, frame_address, cell, slot, owner) -- T:580-592 C:2988-3000
-	local frame<const>: *closure_frame = frame_address -- T:582,590 C:2990,2999
-	local previous, next = 0, frame.open_head -- T:581-582 C:2989-2990
+local link_open<const> = function(state, owner, cell, slot) -- T:580-592 C:2988-3000
+	local thread<const>: *new_thread_record = owner -- T:582,590 C:2990,2999
+	local previous, next = 0, thread.open_head -- T:581-582 C:2989-2990
 	local remaining = chain_limit -- T:583 C:2991
 	while next ~= 0 and remaining ~= 0 do -- T:583 C:2991
 		local current<const> = open_cell_address(state, next) -- T:584 C:2992
@@ -184,11 +174,11 @@ local link_open<const> = function(state, frame_address, cell, slot, owner) -- T:
 		local predecessor<const>: *open_cell = previous -- T:591 C:2998
 		predecessor.next = cell -- T:591 C:2998
 	else -- T:590 C:2999
-		frame.open_head = cell -- T:590 C:2999
+		thread.open_head = cell -- T:590 C:2999
 	end
 end
 
-local create_prepared_closure<const> = function(state, control, occupied, frame_address, owner, binding, workspace, missing) -- T:4112-4127 C:158-163,3051-3065 L:243,249-270 R:250,255-276
+local create_prepared_closure<const> = function(state, control, occupied, owner, binding, workspace, missing) -- T:4112-4127 C:158-163,3051-3065 L:243,249-270 R:250,255-276
 	local proto<const>: *closure_binding = binding -- T:4114 C:161,3051
 	local count<const>, binding_flags<const> = proto.count, proto.binding_flags -- T:1228,2985,4077-4078 C:159,590,3005,3051 S:35-36,62 N:19-20
 	local latched<const> = (binding_flags >> latched_shift) & 1 -- T:4078 S:36,62 C:159,3021 N:19-20
@@ -247,7 +237,6 @@ local create_prepared_closure<const> = function(state, control, occupied, frame_
 	-- Canonical shared order is the C++ mutation order. TS publishes only
 	-- after the following loop (T:4125); the mutator is paused in both cases.
 	collector.publish_object(control, address) -- T:4125 C:162 P:147-155 Q:235-244
-	local frame<const>: *closure_frame = frame_address -- T:4122 C:3057
 	local missing_bits<const>: *u32 = &work.missing[0] -- T:4104-4105,4117 C:3043-3044,3055
 	local resolved<const>: *u32 = &work.resolved[0] -- T:4085,4117-4118 C:3043,3047,3054
 	local edges<const>: *u32 = address + non_capture_bytes -- T:4118,4123 S:58-59 C:3060 K:85-86 B:78-79
@@ -260,7 +249,7 @@ local create_prepared_closure<const> = function(state, control, occupied, frame_
 			local capture<const> = reference -- T:4122 C:3058; consumed from the prepared raw word
 			reference = layout.ram_base + cells[next_cell] -- T:4121 C:3056
 			next_cell = next_cell + 1 -- T:4121 C:3056
-			link_open(state, frame_address, reference, (frame.stack_base & frame_window_mask) + capture, owner) -- T:4122 C:3057-3058
+			link_open(state, owner, reference, capture) -- T:4122 C:3057-3058
 		end
 		edges[index] = reference -- T:4118,4123 C:3060 S:58-59 K:85-86 B:78-79
 		plan = plan >> 1 -- T:4116-4117 C:3053,3055
