@@ -10,8 +10,9 @@ local branch_if<const> = function(code, misses, op, expected, a, b)
 	misses[#misses + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
 end
 
-local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value)
-	bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag)
+local emit_receiver<const> = function(code, misses, receiver, value, record, kind, tmp, index, scalar_value, erase_only)
+	if erase_only then bytecode.emit_integer(code, kind, types.nil_tag)
+	else bytecode.emit_abc(code, isa.op_mov, kind, value, isa.move_tag) end
 	bytecode.emit_abc(code, isa.op_mov, record, receiver, isa.move_payload)
 	if not scalar_value then
 		bytecode.emit_integer(code, tmp, types.float_tag)
@@ -62,8 +63,9 @@ local array<const> = function(code, misses, key, value, scratch, fresh, scalar_v
 	end
 	-- On a live slot tmp still holds its old tag; on an admitted hole
 	-- the null metatable in tmp is also the original nil tag.
-	local payload<const> = fresh and tmp or scratch + 6
-	bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload)
+	local erase_only<const> = scalar_value and may_erase
+	local payload<const> = erase_only and kind or (fresh and tmp or scratch + 6)
+	if not erase_only then bytecode.emit_abc(code, isa.op_mov, payload, value, isa.move_payload) end
 	bytecode.emit_abc(code, isa.op_store_mem, payload, words, isa.memory_word)
 	if not fresh then bytecode.emit_abc(code, isa.op_eq, 0, tmp, kind) end
 	bytecode.emit_abc(code, isa.op_store_mem, kind, capacity, isa.memory_u8)
@@ -282,7 +284,7 @@ return function(code, receiver, key, value, scratch, array_path, field_path, dyn
 		bytecode.emit_integer(code, tmp, types.table_tag)
 		branch_if(code, misses, isa.op_eq, 0, record, tmp)
 	end
-	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value)
+	emit_receiver(code, misses, receiver, value, record, kind, tmp, zero, scalar_value, scalar_value and may_erase)
 	local array_hit, field_hit, non_integer, hash_integer
 	if array_path then
 		if dynamic_key then

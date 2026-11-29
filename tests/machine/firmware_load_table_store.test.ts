@@ -6,6 +6,7 @@ import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure'
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { encodeFixedValueCount, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
 import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
@@ -20,6 +21,7 @@ local chunk<const> = assert(load([=[
   local t = { 11, name = 22, [3] = 33 }
   t.name = 9
   t[4] = 5
+  t[1] = nil
   return t
 ]=]))
 local t = chunk()
@@ -29,7 +31,7 @@ return chunk, t.name, t[4], t[1], t[3]
 test('load emits ordinary firmware table stores for constructor fields and assignment', () => {
 	const cpu = rom.run(direct);
 	const [fn, ...results] = materializeCpuCompletionValues(cpu);
-	assert.deepEqual(results, [9, 5, 11, 33].map(valueInteger));
+	assert.deepEqual(results, [valueInteger(9), valueInteger(5), valueNil(), valueInteger(33)]);
 
 	const { memory } = cpu;
 	const closure = asClosure(fn, nativeHeapReference(cpu).gc);
@@ -42,11 +44,15 @@ test('load emits ordinary firmware table stores for constructor fields and assig
 		instructions.push(insn);
 		pc = insn.pc + INSTRUCTION_BYTES;
 	}
+	assert.ok(instructions.some((row, i) => row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.Word
+		&& instructions[i + 1]?.op === OpCode.EQ && instructions[i + 2]?.op === OpCode.STORE_MEM
+		&& instructions[i + 2].c === MemoryAccessKind.U8 && instructions[i + 2].a === row.a),
+		'a literal nil publishes both array lanes from the same zero register');
 	assert.ok(!instructions.some(({ op, disp }) => op === OpCode.LOAD_MEM_D && disp === 0),
 		'a literal numeric RHS cannot create a GC edge; no receiver-color load in this chunk');
 	assert.equal(instructions.filter(({ op, sbx }) => op === OpCode.KSMI && sbx === -1).length, 2,
 		'only the two non-prefix constructor fields supply the no-metatable assignment hint');
-	assert.equal(instructions.filter(({ op, b, c }) => op === OpCode.CALL && b === encodeFixedValueCount(3) && c === encodeFixedValueCount(0)).length, 2, 'only assignments can invoke __newindex');
+	assert.equal(instructions.filter(({ op, b, c }) => op === OpCode.CALL && b === encodeFixedValueCount(3) && c === encodeFixedValueCount(0)).length, 3, 'only assignments can invoke __newindex');
 	assert.ok(!instructions.some(({ op }) => op === OpCode.SETT || op === OpCode.SETI || op === OpCode.SETFIELD || op === OpCode.SVC));
 });
 
