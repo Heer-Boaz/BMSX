@@ -365,7 +365,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
 	if (optLevel === 3) {
 		assert.equal(sparseTagWrites, 6, 'constructor holes retain their initialized nil slots without a store');
-		assert.equal(sparseFrontierReads, 6, 'only the six non-nil elements of the sparse list inspect its length frontier');
+		assert.equal(sparseFrontierReads, 0, 'the first literal hole determines the frontier without RAM reads');
 		assert.equal(fieldReads, 40, 'two fresh records load ten key/value pairs each');
 		assert.equal(fieldTagTests, 0, 'the caller never probes a known string key as an integer array index');
 		for (const reads of listLookups.values()) assert.equal(reads % 8, 0, 'each emitted loop reuses one pool load for all eight elements');

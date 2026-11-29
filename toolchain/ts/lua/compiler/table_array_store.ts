@@ -23,8 +23,9 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	const slot = arrayKey === undefined ? 0 : arrayKey - 1;
 	const displaced = slot !== 0 && slot <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
 	const constants = [ValueTag.Table, ValueTag.Nil, ValueTag.Float, 2, slot, displaced ? 0 : slot * 4, arrayKey ?? 1, GC_BLACK_HEADER_MASK, ValueTag.Integer, ValueTag.Thread, ValueTag.BuiltinFunction].map(constant);
+	if (origin.literalListPrefix !== undefined) constants.push(constant(origin.literalListPrefix));
 	if (constants.some(index => index > MAX_WIDE_RK_CONST)) return;
-	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, edgeBuiltin] = constants.map(index => -1 - index);
+	const [table, zero, float, shift, fixedIndex, fixedByteIndex, fixedKey, blackMask, integer, edgeThread, edgeBuiltin, prefix] = constants.map(index => -1 - index);
 	const miss: Instruction[] = [];
 	const emit = (op: OpCode, a: number, b: number, c = 0) => {
 		instructions.push(controlInstruction(origin, op, a, b, c));
@@ -135,8 +136,12 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 		instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, key, record, MemoryAccessKind.Word),
 			disp: StockTableField.LengthHint >>> 2 });
 	} else if (reservedSequence) {
-		field(hint, record, StockTableField.LengthHint);
-		emitFrontier(index, key);
+		// The first literal nil ends the contiguous prefix permanently.
+		if (origin.literalListPrefix !== 0) {
+			emit(OpCode.LE, 1, key, prefix);
+			instructions.push({ ...controlInstruction(origin, OpCode.STORE_MEM_D, key, record, MemoryAccessKind.Word),
+				disp: StockTableField.LengthHint >>> 2 });
+		}
 	} else if (rhs === undefined) {
 		emit(OpCode.EQ, 1, kind, zero);
 		const erase = controlInstruction(origin, OpCode.JMP, 0, 0);
