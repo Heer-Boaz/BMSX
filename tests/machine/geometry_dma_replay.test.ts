@@ -1,10 +1,10 @@
+import { COP0_RAM_END } from '../../machine/ts/spec/blua32/cop0';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { encodeRuntimeSaveState, decodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState, applyRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -40,12 +40,15 @@ function writeXform2BatchRegisters(memory: Memory, jobBase: number, count: numbe
 
 
 test('booted runtime: equal-deadline GEO sampling precedes DMA across a snapshot', () => {
-	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
+	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.HALT, 0, 0, 0, 0);
 	writeInstruction(code, 1, OpCode.RFE, 0, 0, 0, 0);
-	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 1 }], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(p => p.name), startupFunctionIndex: 0, irqFunctionIndex: 1, exceptionFunctionIndex: 1 }, 0x3000);
+	writeInstruction(code, 2, OpCode.MTC0, 0, COP0_RAM_END, 0);
+	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 1 }, { firstWord: 2, wordCount: 1 }], startupFunctionIndex: 2, irqFunctionIndex: 1, exceptionFunctionIndex: 1 }, 0x3000);
 	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
+	runtime.machine.cpu.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x3000);
+	runtime.machine.scheduler.runCpuSlice(1);
 	const machine = runtime.machine, memory = machine.memory;
 	const jobBase = DYNAMIC_RAM_BASE + 0x1000, source = DYNAMIC_RAM_BASE + 0x2000;
 	for (let i = 0; i < 10; ++i) writeNoopXform2Record(memory, jobBase + i * GEO_XFORM2_RECORD_BYTES);
