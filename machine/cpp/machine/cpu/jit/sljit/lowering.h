@@ -95,6 +95,7 @@ private:
 	void emitReferenceStoreGate(NativeReferenceStore, sljit_s32 tag, sljit_s32 scratch, NativeBlockExitSite&);
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
 		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
+	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
 	// R2 is the host address; result is a word in R0 or external binary64 in FR0.
 	void emitBackingLoad(MemoryAccessKind kind, bool unaligned);
 	void emitRamGuard(NativeBlockExitSite&, const State&, u32 width, u32 touchedBytes);

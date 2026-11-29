@@ -251,16 +251,20 @@ void ramScalarDatapathsAndGuards() {
 	const std::array source{NativeBlockInstruction{&store, 0x1000}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	const u32 target = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - 4u;
-	MappedPageBinding page;
-	memory.bindMappedPage(target + 4u, MAPPED_BUS_MASTER_CPU, page);
-	page.writeWatch.armWord(0);
-	ValueSlots registers(2); registers.set(0, valueInteger(1)); registers.set(1, valueInteger(target));
-	const auto before = readLE64(memory.ramData() + target - RAM_BASE);
-	const auto* exit = block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles});
-	require(exit->exit == NativeBlockExit::WriteMemory && registers.get(1) == valueInteger(target)
-		&& readLE64(memory.ramData() + target - RAM_BASE) == before,
-		"the high half's code watch exits before either half of a direct F64 store");
-	memory.clearMappedPageWriteWatches();
+	ValueSlots registers(2); registers.set(0, valueInteger(1));
+	for (const u32 upper : {DYNAMIC_RAM_BASE + 4u, DYNAMIC_RAM_BASE + (1u << MAPPED_WATCH_GROUP_BYTE_SHIFT),
+			target + 4u}) {
+		MappedPageBinding page;
+		memory.bindMappedPage(upper, MAPPED_BUS_MASTER_CPU, page);
+		page.writeWatch.armWord((upper & MAPPED_PAGE_BYTE_MASK) >> 2);
+		registers.set(1, valueInteger(upper - 4u));
+		const auto before = readLE64(memory.ramData() + upper - 4u - RAM_BASE);
+		const auto* exit = block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles});
+		require(exit->exit == NativeBlockExit::WriteMemory && registers.get(1) == valueInteger(upper - 4u)
+			&& readLE64(memory.ramData() + upper - 4u - RAM_BASE) == before,
+			"a watch on the second word preserves both words, within a group or across a group or page");
+		memory.clearMappedPageWriteWatches();
+	}
 	DecodedInstruction load = store;
 	load.op = static_cast<u8>(OpCode::LOAD_MEM); load.a = 2;
 	const std::array numericSource{NativeBlockInstruction{&store, 0x1000}, NativeBlockInstruction{&load, 0x1008}};

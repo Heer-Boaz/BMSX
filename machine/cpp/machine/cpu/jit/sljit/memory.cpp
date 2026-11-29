@@ -42,6 +42,19 @@ void NativeLowering::emitRamWordWriteWatch(NativeBlockExitSite& slow, sljit_s32 
 	sljit_set_label(clear, sljit_emit_label(c));
 }
 
+void NativeLowering::emitRamPairWriteWatch(NativeBlockExitSite& slow) {
+	// Shift the group's exact watch bits once for both words. At its last
+	// word the second bit shifts out, so probe the successor independently
+	// (including its history flag if it is on another page).
+	emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 3u);
+	constexpr auto lastWord = (1u << MAPPED_WATCH_GROUP_BYTE_SHIFT) - sizeof(u32);
+	sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, lastWord);
+	auto* sameGroup = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, lastWord);
+	sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, sizeof(u32));
+	emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2, 1u);
+	sljit_set_label(sameGroup, sljit_emit_label(m_compiler));
+}
+
 void NativeLowering::emitReferenceStoreGate(NativeReferenceStore plan, sljit_s32 tag, sljit_s32 scratch,
 	NativeBlockExitSite& exit) {
 	if (plan == NativeReferenceStore::None) return;
@@ -231,11 +244,7 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 			IO_BASE - RAM_BASE + IO_SLOT_COUNT * IO_WORD_SIZE), slow, m_cache.state());
 		emitRamGuard(slow, m_cache.state(), width, VALUE_MEMORY_TAG_OFFSET + 1u);
 
-		if (!load) {
-			emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 1u);
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, VALUE_MEMORY_TAG_OFFSET);
-			emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2, 1u);
-		}
+		if (!load) emitRamPairWriteWatch(slow);
 		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_R1, 0);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R1);
 		if (load) {
@@ -296,11 +305,8 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		return;
 	}
 	if (!load) {
-		emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 1u);
-		if (width == 8) {
-			sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, 4);
-			emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2, 1u);
-		}
+		if (width == 8) emitRamPairWriteWatch(slow);
+		else emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 1u);
 	}
 	NativeBlockAbi::emitRamAddress(m_compiler, SLJIT_R2, SLJIT_R1);
 	const auto move = kind == MemoryAccessKind::U8 ? SLJIT_MOV32_U8 : kind == MemoryAccessKind::U16LE ? SLJIT_MOV32_U16 : SLJIT_MOV32;
