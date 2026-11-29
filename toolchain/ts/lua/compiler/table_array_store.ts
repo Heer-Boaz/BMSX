@@ -15,7 +15,7 @@ export type TableStoreConstant = (value: number | string) => number;
  * the payload precedes the kind. An overwrite preserves an unchanged kind;
  * an unpublished constructor initializes both lanes. */
 export function emitArraySlotStore(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number): Instruction | 'fallthrough' | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, keyTagInBase = false, arrayKey?: number, sparseIntegerEntry?: number): Instruction | 'fallthrough' | undefined {
 	const dynamic = origin.op === OpCode.SETT && origin.b >= 0;
 	if (!dynamic && (arrayKey === undefined || arrayKey < 1)) return;
 	const payloadAddress = base + (dynamic ? 6 : 5);
@@ -81,7 +81,11 @@ export function emitArraySlotStore(instructions: Instruction[], origin: Instruct
 	}
 	if (!reservedSequence) {
 		field(tags, record, StockTableField.ArrayCapacity);
-		reject(OpCode.LE, 1, tags, index);
+		if (sparseIntegerEntry === undefined) reject(OpCode.LE, 1, tags, index);
+		else {
+			emit(OpCode.LE, 1, tags, index);
+			instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: sparseIntegerEntry });
+		}
 	}
 	field(payloadAddress, record, StockTableField.ArrayStorage);
 	if (!reservedSequence) emit(OpCode.SHL, tags, tags, shift);

@@ -18,7 +18,7 @@ export function hashOverwriteWords(origin: Instruction): number {
 // The home hit falls straight through. Follow collision links in guest code
 // out of line. Deletion retains the scalar or String key and links but retires a live entry.
 export function emitHashOverwrite(instructions: Instruction[], origin: Instruction, base: number,
-	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): Instruction | undefined {
+	constant: TableStoreConstant, rhs: ProgramConstant | undefined, miss: Instruction[], fixedKey: ProgramConstant | undefined): { hit: Instruction; sparseIntegerEntry?: number } | undefined {
 	if (origin.freshReceiver || base + hashOverwriteWords(origin) - 1 > MAX_EXT_REGISTER_A) return;
 	let fixedWord: Value | undefined;
 	if (typeof fixedKey === 'boolean') fixedWord = valueBool(fixedKey);
@@ -248,6 +248,7 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.STORE_MEM, word, tagAddress, MemoryAccessKind.U8);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: finished });
 	}
+	let sparseIntegerEntry: number | undefined;
 	if (otherKind && polymorphic) {
 		otherKind.target = instructions.length;
 		emit(OpCode.MOV, expectedTag, word);
@@ -292,7 +293,18 @@ export function emitHashOverwrite(instructions: Instruction[], origin: Instructi
 		emit(OpCode.ADD, home, key, one);
 		emit(OpCode.MUL, home, home, builtinMultiplier);
 		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: receiverCheck });
+		// Enter only from a proved integer array-capacity miss. The array
+		// path leaves the receiver payload in base+2 and clobbers word.
+		sparseIntegerEntry = instructions.length;
+		field(work, words, StockTableField.LengthHint);
+		// The generic hash epilogue does not publish an integer frontier.
+		// Leave adjacent keys to the firmware that owns that transition.
+		reject(OpCode.EQ, 1, work, keyValue);
+		emit(OpCode.SUB, home, keyValue, one);
+		reject(OpCode.EQ, 1, work, home);
+		emitPhysicalOperand(instructions, origin, expectedTag, integer);
+		instructions.push({ ...controlInstruction(origin, OpCode.JMP, 0, 0), target: mixPayload });
 		array.target = instructions.length;
 	} else if (otherKind) otherKind.target = instructions.length;
-	return hit;
+	return { hit, sparseIntegerEntry };
 }

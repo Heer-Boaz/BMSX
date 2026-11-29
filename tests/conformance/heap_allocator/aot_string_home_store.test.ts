@@ -207,6 +207,15 @@ for i = 1, 3 do
 		or tags[slot + *cap] ~= ${ValueTag.DeadKey} or words[slot + *cap] ~= blua32.payload(key)
 		or registry[key] ~= nil or next(registry, key) ~= nil then return false end
 end
+local function sparse_store(t, k)
+	t[k] = 22 -- SCALAR-HASH
+	local seen = t[k]
+	t[k] = nil -- SCALAR-HASH
+	return seen
+end
+local sparse_int = {}
+sparse_int[1000000] = false
+if sparse_store(sparse_int, 1000000) ~= 22 or sparse_int[1000000] ~= nil then return false end
 local pair = {9, 8}
 pair[2.0] = 12 -- SCALAR-HASH
 local seen = 0

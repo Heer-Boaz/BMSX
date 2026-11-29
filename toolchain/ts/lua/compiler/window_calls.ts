@@ -449,13 +449,13 @@ function lowerWindowBody(body: Body, protoIndex: number, entry: WindowLayout | u
 				: intKey !== null && intKey > 0 ? intKey : undefined;
 			const hashProbe = arrayKey === undefined;
 			const hashMisses: Instruction[] = [];
-			const hit = hashProbe
-				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key)
-				: emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey);
+			const hash = hashProbe
+				? emitHashOverwrite(instructions, instruction, storeBase, storeConstant, rhs, hashMisses, key) : undefined;
+			const hit = hashProbe ? hash?.hit : emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, false, arrayKey);
 			if (hit !== undefined)
 				maxStack = Math.max(maxStack, storeBase + (hashProbe ? hashOverwriteWords(instruction) : 6));
 			const integerHit = instruction.op === OpCode.SETT && instruction.b >= 0 && instruction.literalKeyLane !== 'string'
-				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined) : undefined;
+				? emitArraySlotStore(instructions, instruction, storeBase, storeConstant, rhs, hit !== undefined, undefined, hash?.sparseIntegerEntry) : undefined;
 			for (const miss of hashMisses) miss.target = instructions.length;
 			if (integerHit) maxStack = Math.max(maxStack, storeBase + 7);
 			if (integerHit !== 'fallthrough' && hit !== 'fallthrough') {
