@@ -8,13 +8,12 @@ DISPATCH_LABEL(MOV) {
 	const int a = decoded->a;
 	const int b = decoded->b;
 	const auto kind = static_cast<ValueMoveKind>(decoded->c);
-	if (kind == ValueMoveKind::Copy) { SET_REGISTER_FAST(a, REG(b)); }
-	else if (kind == ValueMoveKind::Tag) { SET_REGISTER_FAST(a, valueInteger(static_cast<u8>(m_registers.tag(b)))); }
-	else if (kind == ValueMoveKind::Payload) { SET_REGISTER_FAST(a, valueFromTag(ValueTag::Integer, m_registers.payload(b))); }
-	else if (kind == ValueMoveKind::FloatFromBits) { SET_REGISTER_FAST(a, valueFloatBits(m_registers.payload(b))); } else {
+	if (kind == ValueMoveKind::Copy || kind == ValueMoveKind::Payload || kind == ValueMoveKind::FloatFromBits) {
+		m_registers.writeWord(a, m_registers.payload(b));
+	} else {
 		const auto& registers = m_registers;
 		if (kind == ValueMoveKind::ReadBase && registers.containsRange(a, 1)) {
-			SET_REGISTER_FAST(a, valueInteger(m_registerBase));
+			m_registers.writeWord(a, m_registerBase);
 			DISPATCH_NEXT();
 		}
 		if ((kind == ValueMoveKind::SetBase && registers.containsRange(b, 1)) || kind == ValueMoveKind::AddBase) {
@@ -34,7 +33,7 @@ DISPATCH_LABEL(MOV) {
 		if (kind == ValueMoveKind::ReadIndexed && registers.containsRange(a, 1) && registers.containsRange(b, 1)) {
 			const u32 source = registers.payload(b);
 			if (source < registers.size()) {
-				SET_REGISTER_FAST(a, registers.get(source));
+				m_registers.writeWord(a, registers.payload(source));
 				DISPATCH_NEXT();
 			}
 			PUBLISH_SCALAR_FRONTIER();
@@ -44,7 +43,7 @@ DISPATCH_LABEL(MOV) {
 		if (kind == ValueMoveKind::WriteIndexed && registers.containsRange(a, 1) && registers.containsRange(b, 1)) {
 			const u32 destination = registers.payload(a);
 			if (destination < registers.size()) {
-				SET_REGISTER_FAST(destination, registers.get(b));
+				m_registers.writeWord(destination, registers.payload(b));
 				DISPATCH_NEXT();
 			}
 			PUBLISH_SCALAR_FRONTIER();
@@ -61,7 +60,7 @@ DISPATCH_LABEL(MOV) {
 DISPATCH_LABEL(LOADK) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	SET_REGISTER_FAST(a, IMAGE.constPool.get(static_cast<size_t>(bx)));
+	m_registers.writeWord(a, IMAGE.constWords[bx]);
 	DISPATCH_NEXT();
 }
 
@@ -77,38 +76,38 @@ DISPATCH_LABEL(LOADNIL) {
 
 DISPATCH_LABEL(KNIL) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueNil());
+	m_registers.writeWord(a, 0);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KFALSE) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueBool(false));
+	m_registers.writeWord(a, 0);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KTRUE) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueBool(true));
+	m_registers.writeWord(a, 1);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(K0) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueInteger(0));
+	m_registers.writeWord(a, 0);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(K1) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueInteger(1));
+	m_registers.writeWord(a, 1);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KSMI) {
 	const int a = decoded->a;
 	const int sbx = decoded->sbx();
-	SET_REGISTER_FAST(a, valueInteger(sbx));
+	m_registers.writeWord(a, sbx);
 	DISPATCH_NEXT();
 }
 
@@ -180,21 +179,21 @@ DISPATCH_LABEL(SVC) {
 DISPATCH_LABEL(ADD) {
 	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
 	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left + right)));
+	m_registers.writeWord(decoded->a, toSignedWord(left + right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SUB) {
 	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
 	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left - right)));
+	m_registers.writeWord(decoded->a, toSignedWord(left - right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(MUL) {
 	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
 	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left * right)));
+	m_registers.writeWord(decoded->a, toSignedWord(left * right));
 	DISPATCH_NEXT();
 }
 
@@ -212,35 +211,35 @@ DISPATCH_LABEL(FLOORDIV) {
 DISPATCH_LABEL(BAND) {
 	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
 	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	SET_REGISTER_FAST(decoded->a, valueInteger(left & right));
+	m_registers.writeWord(decoded->a, left & right);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BOR) {
 	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
 	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	SET_REGISTER_FAST(decoded->a, valueInteger(left | right));
+	m_registers.writeWord(decoded->a, left | right);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BXOR) {
 	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
 	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	SET_REGISTER_FAST(decoded->a, valueInteger(left ^ right));
+	m_registers.writeWord(decoded->a, left ^ right);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHL) {
 	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
 	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftLeft(left, right)));
+	m_registers.writeWord(decoded->a, luaShiftLeft(left, right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHR) {
 	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
 	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftRight(left, right)));
+	m_registers.writeWord(decoded->a, luaShiftRight(left, right));
 	DISPATCH_NEXT();
 }
 
@@ -249,7 +248,7 @@ DISPATCH_LABEL(BNOT) {
 	const int b = decoded->b;
 	const u32 val = m_registers.payload(b);
 	const int32_t result = static_cast<int32_t>(~val);
-	SET_REGISTER_FAST(a, valueInteger(result));
+	m_registers.writeWord(a, result);
 	DISPATCH_NEXT();
 }
 
@@ -290,7 +289,7 @@ DISPATCH_LABEL(MFC0) {
 	const u32 value = b == COP0_EVENT_CYCLES ? static_cast<u32>(remainingDeviceCycles())
 		: b == COP0_RAM_END ? m_memory.ramBusEnd()
 		: cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
-	SET_REGISTER_FAST(a, valueInteger(static_cast<i32>(value)));
+	m_registers.writeWord(a, static_cast<i32>(value));
 	DISPATCH_NEXT();
 }
 
@@ -312,13 +311,13 @@ DISPATCH_LABEL(JREG) {
 		enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, target);
 		DISPATCH_CONTINUE();
 	}
-	if (decoded->c != 0) SET_REGISTER_FAST(decoded->b, valueInteger(toSignedWord(nextPc)));
+	if (decoded->c != 0) m_registers.writeWord(decoded->b, toSignedWord(nextPc));
 	SET_NEXT_PC(target);
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(JAL) {
-	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(nextPc)));
+	m_registers.writeWord(decoded->a, toSignedWord(nextPc));
 	SET_NEXT_PC(decoded->bx());
 	DISPATCH_NEXT();
 }
@@ -387,11 +386,11 @@ DISPATCH_LABEL(LOADKR) {
 	const int a = decoded->a;
 	const int b = decoded->b;
 	const u32 constantIndex = m_registers.payload(b);
-	if (constantIndex >= IMAGE.constPool.size() || IMAGE.constPool.tag(constantIndex) == ValueTag::UnboundStringLiteral) {
+	if (constantIndex >= IMAGE.constWords.size) {
 		PUBLISH_SCALAR_FRONTIER();
 		enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 		DISPATCH_CONTINUE();
 	}
-	SET_REGISTER_FAST(a, IMAGE.constPool.get(constantIndex));
+	m_registers.writeWord(a, IMAGE.constWords[constantIndex]);
 	DISPATCH_NEXT();
 }

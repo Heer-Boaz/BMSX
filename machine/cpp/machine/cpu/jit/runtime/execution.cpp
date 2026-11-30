@@ -44,7 +44,7 @@ void NativeCpuRunState::enter(Blua32ExecutionImage& image, int budget) {
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	codeImage = &image;
 	codeRoot = image.nativeCodeLookup->root(cartridgeSlot);
-	state.constants = image.constPool;
+	state.constants = image.constWords;
 	state.registers = &cpu->m_registers;
 	state.remainingCycles = budget;
 	state.registerBase = cpu->m_registerBase;

@@ -35,15 +35,6 @@ inline void CPU::executeMemoryLoad(int destination, MemoryAccessKind kind, u32 a
 		return;
 	}
 	const auto aperture = dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[static_cast<size_t>(kind)]);
-	if (kind == MemoryAccessKind::Value) {
-		const auto* slot = m_memory.readMappedValue(address, aperture);
-		if (!slot) {
-			enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
-			return;
-		}
-		m_registers.setEncoded(destination, static_cast<ValueTag>(slot[VALUE_MEMORY_TAG_OFFSET]), readLE32(slot));
-		return;
-	}
 	const u32 faultSequence = m_memory.readBusFaultSequence();
 	u32 payload;
 	switch (kind) {
@@ -57,7 +48,7 @@ inline void CPU::executeMemoryLoad(int destination, MemoryAccessKind kind, u32 a
 		enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		return;
 	}
-	m_registers.setEncoded(destination, ValueTag::Integer, payload);
+	m_registers.writeWord(destination, payload);
 }
 
 inline bool CPU::executeMemoryStore(int source, MemoryAccessKind kind, u32 address) {
@@ -83,8 +74,7 @@ inline bool CPU::continueMemoryStore(int source, MemoryAccessKind kind, u32 addr
 		case MemoryAccessKind::U16LE: m_memory.writeMappedU16LE(address, m_registers.payload(source), aperture); break;
 		case MemoryAccessKind::U32LE: m_memory.writeMappedU32LE(address, m_registers.payload(source), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, aperture); break;
 		case MemoryAccessKind::ReservedBinary32:
-		case MemoryAccessKind::ReservedBinary64:
-		case MemoryAccessKind::Value: BMSX_UNREACHABLE(); // Value is a load-only encoding.
+		case MemoryAccessKind::ReservedBinary64: BMSX_UNREACHABLE();
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {
 		enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);

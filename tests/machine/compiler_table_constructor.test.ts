@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { INSTRUCTION_BYTES, MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, MIN_SIGNED_BX, RegisterJumpMode, ValueMoveKind, signExtend } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
@@ -99,15 +98,10 @@ function tableCapacities(instructions: readonly DecodedInstruction[], { base, en
 }
 
 for (const opt of [0, 2, 3] as const) {
-	test(`ordinary BIOS construction consumes the returned table pair at O${opt}`, () => {
-		const image = compileConstructorCart('return {}', 'constructor-pair.lua', opt);
-		const instructions = body(image);
-		const [site] = callsTo(image, instructions, constructorPc);
-		const window = tableWindow(instructions, site);
-		assert.deepEqual(tableCapacities(instructions, window), [0, 0]);
-		const result = instructions[site + (window.base === 0 ? 1 : 2)];
-		assert.deepEqual([result.op, result.a, result.b, result.c],
-			[OpCode.LOAD_MEM, window.base, window.base, MemoryAccessKind.Value]);
+	test(`ordinary BIOS table construction returns a usable Table at O${opt}`, () => {
+		const cart = createCartlibCaseRom('', { optLevel: opt });
+		const result = cart.add('local t = {}; t[3] = 41; return blua32.tag(t), t[3]');
+		assert.deepEqual(readCartlibCaseResults(cart.run(result)), [ValueTag.Table, 41].map(valueInteger));
 	});
 }
 
@@ -196,7 +190,7 @@ return kept, t
 
 const wideLocals = Array.from({ length: 4100 }, (_, index) => `v${index}`).join(',');
 
-test('a constructor above 4100 locals admits the linked window and reads its result pair', () => {
+test('a constructor above 4100 locals admits the linked window and receives its table payload', () => {
 	for (const opt of [0, 2, 3] as const) {
 		const image = compileConstructorCart(`local ${wideLocals}\nreturn {0,1,0,1,0; x=1,y=0,z=1}`, 'high-table.lua', opt);
 		const { maxStack } = image.layout.functions[image.symbols.metadata.functionDisplayNames.indexOf('entry')];
@@ -205,9 +199,7 @@ test('a constructor above 4100 locals admits the linked window and reads its res
 		const { base } = tableWindow(instructions, site);
 		assert.ok(base >= 4100);
 		assert.ok(maxStack >= base + constructorWidth);
-		const result = instructions[site + 2];
-		assert.deepEqual([result.op, result.a, result.b, result.c],
-			[OpCode.LOAD_MEM, base, base, MemoryAccessKind.Value]);
+
 	}
 });
 

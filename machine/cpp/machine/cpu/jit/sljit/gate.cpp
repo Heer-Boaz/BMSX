@@ -12,7 +12,7 @@
 namespace bmsx {
 namespace {
 // Valid only when NativeBlockAbi::pinnedRam; on ARMv7 S4 is a cached word register.
-constexpr sljit_s32 PINNED_RAM = SLJIT_S4;
+constexpr sljit_s32 PINNED_RAM = SLJIT_S3;
 
 // R2 carries the raw PC; R1 receives its stable cell and R3 its code.
 std::array<sljit_jump*, 5> emitResidentCodeAtPc(sljit_compiler* c) {
@@ -55,7 +55,7 @@ std::array<sljit_jump*, 5> emitResidentCodeAtPc(sljit_compiler* c) {
 
 sljit_label* emitRegisterJumpGate(sljit_compiler* c, sljit_label* returned, sljit_uw retire) {
 	constexpr auto state = NativeBlockAbi::state, budget = NativeBlockAbi::budget;
-	constexpr auto words = NativeBlockAbi::words, tags = NativeBlockAbi::tags;
+	constexpr auto words = NativeBlockAbi::words;
 	constexpr auto wordShift = std::countr_zero(sizeof(u32));
 	constexpr auto link = offsetof(NativeBlockExitSite, operands) + offsetof(NativeExitOperands::RegisterJump, link);
 
@@ -79,7 +79,6 @@ sljit_label* emitRegisterJumpGate(sljit_compiler* c, sljit_label* returned, slji
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(words, SLJIT_R1), wordShift, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(tags, SLJIT_R1), 0, SLJIT_IMM, static_cast<int>(ValueTag::Integer));
 	sljit_set_label(jumpOnly, sljit_emit_label(c));
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	constexpr auto count = offsetof(NativeCpuRunState, directRegisterJumpResumes);
@@ -135,8 +134,7 @@ NativeBlockGate::NativeBlockGate() {
 		sljit_emit_op1(compiler, SLJIT_MOV_P, PINNED_RAM, 0, SLJIT_MEM1(NativeBlockAbi::state),
 			offsetof(NativeBlockRunState, ram));
 	auto* bindWindow = sljit_emit_label(compiler);
-	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::words, 0, SLJIT_MEM1(SLJIT_R1), ValueSpan::wordsOffset());
-	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::tags, 0, SLJIT_MEM1(SLJIT_R1), ValueSpan::tagsOffset());
+	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::words, 0, SLJIT_MEM1(SLJIT_R1), RegisterWords::wordsOffset());
 	sljit_emit_op1(compiler, SLJIT_MOV32, NativeBlockAbi::budget, 0, SLJIT_MEM1(NativeBlockAbi::state),
 		offsetof(NativeBlockRunState, remainingCycles));
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_R0, 0);

@@ -59,7 +59,7 @@ bool CPU::selectBacking(u32 address, u32 capacity, u32 basis) {
 	m_cop0Words[COP0_CAPACITY] = capacity;
 	m_registerBase = basis;
 	const u32 offset = address - RAM_BASE;
-	m_backingSlots = ValueSpan(m_memory, offset, offset + capacity * 4u, capacity);
+	m_backingSlots = RegisterWords(m_memory, offset, capacity);
 	m_registers = m_backingSlots.subspan(basis, capacity - basis);
 	return true;
 }
@@ -126,10 +126,9 @@ void CPU::reset() {
 }
 
 void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records) {
-	auto& storage = image.decodedConstants;
-	ValueSpan constPool(storage.words(), storage.tags(), storage.capacity());
+	auto& words = image.decodedConstants;
 	const auto executionDomainId = image.executionDomainId;
-	for (size_t index = 0; index < constPool.size(); ++index) {
+	for (size_t index = 0; index < words.size(); ++index) {
 		const u8* record = records.data() + index * BLUA32_CONSTANT_RECORD_SIZE;
 		const u32 tag = readLE32(record + BLUA32_CONSTANT_TAG_OFFSET);
 		const u32 payload = readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET);
@@ -139,17 +138,16 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 			case Blua32ConstantTag::True:
 			case Blua32ConstantTag::Integer:
 			case Blua32ConstantTag::Float:
-				storage.tags()[index] = static_cast<u8>(tag);
-				storage.words()[index] = payload;
+				words[index] = payload;
 				break;
 			case Blua32ConstantTag::CodeFunction: {
 				const u32 address = payload;
 				const auto domain = address < CART_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : executionDomainId;
-				constPool.set(index, valueFromTag(ValueTag::CodeFunction, codeFunctionWord(address, domain)));
+				words[index] = codeFunctionWord(address, domain);
 				break;
 			}
 			case Blua32ConstantTag::String:
-				constPool.set(index, valueFromTag(ValueTag::String, payload));
+				words[index] = payload;
 				image.constantStringSlots.push_back(static_cast<u32>(index));
 				break;
 			default:
@@ -159,20 +157,12 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 }
 
 void CPU::bindConstantStrings(Blua32ExecutionImage& image, u32 stringBinding) {
-	auto& storage = image.decodedConstants;
-	if (stringBinding == 0u) {
-		for (const u32 index : image.constantStringSlots) {
-			storage.tags()[index] = static_cast<u8>(ValueTag::UnboundStringLiteral);
-			storage.words()[index] = 0u;
-		}
-	} else {
-		for (const u32 index : image.constantStringSlots) {
-			storage.tags()[index] = static_cast<u8>(ValueTag::String);
-			storage.words()[index] = m_memory.readRamRecordWord(stringBinding);
-			stringBinding += sizeof(u32);
-		}
+	auto& words = image.decodedConstants;
+	for (const u32 index : image.constantStringSlots) {
+		words[index] = m_memory.readRamRecordWord(stringBinding);
+		stringBinding += sizeof(u32);
 	}
-	image.constPool = ConstValueSpan(storage.words(), storage.tags(), storage.capacity());
+	image.constWords = {words.data(), words.size()};
 }
 
 std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
@@ -242,7 +232,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 		decodeConstantPool(*image, records);
 	}
 	if (executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID)
-		image->constPool = ConstValueSpan(image->decodedConstants.words(), image->decodedConstants.tags(), image->decodedConstants.capacity());
+		image->constWords = {image->decodedConstants.data(), image->decodedConstants.size()};
 	else bindConstantStrings(*image, strings);
 	return image;
 }
@@ -976,9 +966,7 @@ dispatch_admit_word:
 			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define IMAGE (*image)
-#define REG(index) m_registers.get(static_cast<size_t>(index))
 #define CYCLES_ADD(n) do { instructionBudgetRemaining -= (n); } while (0)
-#define SET_REGISTER_FAST(index, valueExpr) m_registers.set(static_cast<size_t>(index), (valueExpr))
 #define SET_NEXT_PC(target) do { \
 	if constexpr (Instrumented) m_pc = target; \
 	else nextPc = (target); \
@@ -1132,10 +1120,7 @@ dispatch_instruction:
 					const i32 shifted = dispatchOp == static_cast<u8>(DecodedDispatchOp::FusedShlBxor)
 						? luaShiftLeft(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue))
 						: luaShiftRight(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue));
-					SET_REGISTER_FAST(
-						a,
-						valueInteger(shifted)
-					);
+					m_registers.writeWord(a, shifted);
 					if (instructionBudgetRemaining <= 0) {
 						PUBLISH_SCALAR_FRONTIER();
 						DISPATCH_CONTINUE();
@@ -1174,10 +1159,7 @@ dispatch_instruction:
 					const int32_t xorResult = static_cast<int32_t>(
 						static_cast<u32>(toSignedWord(xorLeftValue)) ^ static_cast<u32>(toSignedWord(xorRightValue))
 					);
-					SET_REGISTER_FAST(
-						decoded->a,
-						valueInteger(xorResult)
-					);
+					m_registers.writeWord(decoded->a, xorResult);
 					DISPATCH_NEXT();
 				}
 				DISPATCH_INTERNAL(FusedAddShl) {
@@ -1186,7 +1168,7 @@ dispatch_instruction:
 					const int rkC = decoded->c;
 					const u32 left = readRKPayload(IMAGE, m_registers, rkB);
 					const u32 right = readRKPayload(IMAGE, m_registers, rkC);
-					SET_REGISTER_FAST(a, valueInteger(toSignedWord(left + right)));
+					m_registers.writeWord(a, toSignedWord(left + right));
 					if (instructionBudgetRemaining <= 0) {
 						PUBLISH_SCALAR_FRONTIER();
 						DISPATCH_CONTINUE();
@@ -1223,10 +1205,7 @@ dispatch_instruction:
 					const u32 shiftLeftValue = readRKPayload(IMAGE, m_registers, decoded->b);
 					const u32 shiftRightValue = readRKPayload(IMAGE, m_registers, decoded->c);
 					const i32 shifted = luaShiftLeft(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue));
-					SET_REGISTER_FAST(
-						decoded->a,
-						valueInteger(shifted)
-					);
+					m_registers.writeWord(decoded->a, shifted);
 					DISPATCH_NEXT();
 				}
 #include "machine/cpu/cpu_dispatch.inl"
@@ -1283,9 +1262,7 @@ dispatch_continue:
 #undef DISPATCH_SKIP_NEXT
 #undef COMPARISON_FALLTHROUGH
 #undef SET_NEXT_PC
-#undef SET_REGISTER_FAST
 #undef CYCLES_ADD
-#undef REG
 #undef IMAGE
 			continue;
 		} catch (const IntegerDivideByZero&) {

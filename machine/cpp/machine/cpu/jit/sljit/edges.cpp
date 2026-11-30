@@ -41,8 +41,6 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::budget, 0, SLJIT_IMM,
 		ir.admissionCycles);
 	fault(shortGrant, replay, m_cache.state());
-	for (const auto type : ir.entryTypes)
-		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
 	if (ir.entryAlignment) {
 		emitPayload(std::get<NativeMemoryAccess>(ir.instructions.front().operation).address, SLJIT_R2);
 		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
@@ -95,8 +93,7 @@ void NativeLowering::lowerOperation(const NativeRegisterJump& jump, const Native
 		if constexpr (std::endian::native == std::endian::big)
 			sljit_emit_op1(c, SLJIT_REV32, SLJIT_MEM1(NativeBlockAbi::words), jump.link * sizeof(u32),
 				SLJIT_MEM1(NativeBlockAbi::words), jump.link * sizeof(u32));
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), jump.link,
-			SLJIT_IMM, static_cast<int>(ValueTag::Integer));
+
 	}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	constexpr auto count = offsetof(NativeCpuRunState, directRegisterJumpResumes);
@@ -140,17 +137,13 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 				fault(sljit_emit_cmp(m_compiler, SLJIT_LESS | SLJIT_32, SLJIT_MEM1(NativeBlockAbi::state),
 					offsetof(NativeBlockRunState, windowWidth), SLJIT_R2, 0), replay, source, Charge::Paid);
 			}
-			if (!block.provesEntryTo(target))
-				for (const auto type : successor.entryTypes)
-					fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, source);
+
 		}
 		// The first incoming edge fixes the live locations, not their values.
 		// All later predecessors (and the public entry) parallel-move into them.
 		if (!entry.planned) {
 			entry.planned = true;
 			entry.registers = source;
-			// Only the entry contract establishes exact tags. Other live
-			// payloads retain their locations without constraining their tags.
 			for (auto& binding : entry.registers) {
 				if (binding.guest < 0) continue;
 				// Liveness includes semantic exits and the pre-folded graph.
@@ -159,13 +152,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 					binding = {};
 					continue;
 				}
-				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.guest, {}, &NativeSlotType::slot);
-				binding.tag = type != successor.entryTypes.end() && type->slot == binding.guest
-					? std::optional(type->tag) : std::nullopt;
 				binding.dirty = true; // Another edge can bring a dirty payload.
-				if (binding.tagLane) {
-					if (binding.tag) binding = {}; // Entry proof supplies the tag.
-				} else binding.immediateTagDirty = binding.tag.has_value();
+
 			}
 		}
 		m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);

@@ -49,7 +49,7 @@ NativeBlock::~NativeBlock() {
 
 }
 
-const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBlockRunState& state) const {
+const NativeBlockExitSite* NativeBlock::run(const RegisterWords& registers, NativeBlockRunState& state) const {
 	const auto& gate = nativeBlockGate();
 	state.exitCode = gate.exit;
 	state.ram = region->ram;

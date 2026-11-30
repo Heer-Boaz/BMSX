@@ -52,7 +52,7 @@ void CPU::retireNativeRegisterJump(NativeCpuRunState* run, const NativeBlockExit
 	const int link = exit->operands.registerJump.link;
 	if (link >= 0) {
 		run->publishRegisterBase();
-		cpu.m_registers.setAdmitted(link, valueInteger(toSignedWord(exit->nextPc)));
+		cpu.m_registers.writeWord(link, exit->nextPc);
 	}
 	cpu.instructionBudgetRemaining = state.remainingCycles;
 	run->publishActivation(target);

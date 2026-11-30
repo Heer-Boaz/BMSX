@@ -1,7 +1,7 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { isReservedValueMoveKind, RegisterJumpMode, ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
-import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_EXCEPTION_VALUE_ADDRESS, CPU_EXCEPTION_VALUE_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES, MAX_THREAD_VALUE_SLOTS } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, CPU_EXCEPTION_VALUE_ADDRESS, CPU_EXCEPTION_VALUE_COUNT, CPU_FIXED_VALUE_ADDRESS, CPU_FIXED_VALUE_COUNT, CPU_FIXED_VALUE_END, DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, THREAD_STACK_SLOT_BYTES } from '../../spec/bmsx/memory_map';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
 	type MappedPageBinding,
@@ -79,22 +79,15 @@ import {
 	executionImageBindingOffset,
 	EXECUTION_IMAGE_BINDING_STRINGS_OFFSET,
 } from '../../spec/blua32/execution_domain';
-import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, VALUE_MEMORY_TAG_OFFSET, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
+import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { luaIntegerFloorDivide, luaIntegerModulo, luaFloatAddBits, luaFloatDivideBits, luaFloatSubtractBits, luaFloatMultiplyBits, luaFloatNegateBits, luaFloatToInteger, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SIZE,
 	mappedPageDomainIndex, mappedPageAddressKey,
 } from '../memory/mapped_page';
-import {
-
-	ValueTag,
-	valueInteger, valuePayload, valueFromTag,
-	valueIsInteger,
-	type Value,
-} from './value';
 import { INTEGER_DIVIDE_BY_ZERO, OPERAND_TRAP } from './errors';
-import { ValueSlots } from './value_slots';
+import { RegisterWords } from './register_words';
 import {
 	COMPILED_VERSION_MAX_PAGES,
 	DECODED_PAGE_SHIFT,
@@ -191,7 +184,7 @@ export const enum CpuRunKind { Idle, Direct, Scheduled }
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
 export type InstructionObserverBinding = {
 	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>, ReadonlySet<number>];
-	readonly observe: (domain: ExecutionDomainId, pc: number, registers: ValueSlots) => void;
+	readonly observe: (domain: ExecutionDomainId, pc: number, registers: RegisterWords) => void;
 };
 
 export type ExecutionHook = (
@@ -277,13 +270,13 @@ export class CPU implements MappedPageInvalidator {
 		private readonly executionBackend = CpuExecutionBackend.Interpreter,
 	) {
 		this.memory = memory;
+		this.registers = new RegisterWords(memory);
 		memory.setRamBusEnd(DYNAMIC_RAM_BASE);
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 		this.memory.attachMappedPageInvalidator(this);
 	}
 
-	private readonly backingSlots = new ValueSlots(0);
-	public readonly registers = new ValueSlots(0);
+	public readonly registers: RegisterWords;
 	public registerBase = 0;
 	private nmiActive = false;
 
@@ -296,8 +289,7 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_BACKING] = address;
 		this.cop0Words[COP0_CAPACITY] = capacity;
 		this.registerBase = basis;
-		this.backingSlots.bindRam(this.memory, address - RAM_BASE, capacity);
-		this.registers.rebind(this.backingSlots, basis, capacity - basis);
+		this.registers.bind(address - RAM_BASE + basis * 4, capacity - basis);
 		return true;
 	}
 
@@ -354,12 +346,12 @@ export class CPU implements MappedPageInvalidator {
 	private decodeConstantPool(
 		executionDomainId: ExecutionDomainId,
 		bytes: Uint8Array, byteOffset: number,
-		constTags: Uint8Array, constWords: Uint32Array,
+		constWords: Uint32Array,
 		stringBinding: number,
 		constantStringSlots: Uint32Array,
 	): void {
 		let stringIndex = 0;
-		for (let index = 0; index < constTags.length; index += 1) {
+		for (let index = 0; index < constWords.length; index += 1) {
 			const recordByteOffset = byteOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
 			const tag = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_TAG_OFFSET);
 			const payload = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET);
@@ -369,27 +361,20 @@ export class CPU implements MappedPageInvalidator {
 				case Blua32ConstantTag.True:
 				case Blua32ConstantTag.Integer:
 				case Blua32ConstantTag.Float:
-					constTags[index] = tag;
 					constWords[index] = payload;
 					break;
 				case Blua32ConstantTag.CodeFunction: {
 					const address = payload;
 					const domain = address < CART_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : executionDomainId;
-					constTags[index] = ValueTag.CodeFunction;
 					constWords[index] = codeFunctionWord(address, domain);
 					break;
 				}
 				case Blua32ConstantTag.String: {
 					const ordinal = stringIndex++;
 					constantStringSlots[ordinal] = index;
-					if (executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
-						// System ROM owns the canonical immutable record at this address.
-						constTags[index] = ValueTag.String;
-						constWords[index] = payload;
-					} else if (stringBinding !== 0) {
-						constTags[index] = ValueTag.String;
-						constWords[index] = this.memory.readRamRecordWord(stringBinding + 4 * ordinal);
-					} else constTags[index] = ValueTag.UnboundStringLiteral;
+					// System ROM owns the canonical immutable record at this address.
+					constWords[index] = executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
+						? payload : this.memory.readRamRecordWord(stringBinding + 4 * ordinal);
 					break;
 				}
 				default:
@@ -422,7 +407,7 @@ export class CPU implements MappedPageInvalidator {
 			constantOffset = this.executionTableView.byteOffset;
 		}
 		const reused = previous !== null && previous.constantRecordBytes === constantBytes
-			&& previous.constantRecordOffset === constantOffset && previous.constTags.length === constantCount ? previous : null;
+			&& previous.constantRecordOffset === constantOffset && previous.constWords.length === constantCount ? previous : null;
 		let stringCount = 0;
 		if (reused !== null) {
 			stringCount = reused.constantStringSlots.length;
@@ -448,28 +433,22 @@ export class CPU implements MappedPageInvalidator {
 	): Blua32ExecutionImage {
 		const executionDomainId = executionBoot.executionDomainId;
 		const { constantBytes, constantOffset, constantCount, stringCount, reused } = header;
-		let constWords: Uint32Array, constTags: Uint8Array, constantStringSlots: Uint32Array;
+		let constWords: Uint32Array, constantStringSlots: Uint32Array;
 		if (reused === null) {
-			const buffer = new ArrayBuffer(constantCount * 5);
-			constWords = new Uint32Array(buffer, 0, constantCount);
-			constTags = new Uint8Array(buffer, constantCount * 4, constantCount);
+			constWords = new Uint32Array(constantCount);
 			constantStringSlots = new Uint32Array(stringCount);
-			this.decodeConstantPool(executionDomainId, constantBytes, constantOffset, constTags, constWords,
+			this.decodeConstantPool(executionDomainId, constantBytes, constantOffset, constWords,
 				stringBinding, constantStringSlots);
 		} else {
 			// Only the String bindings belong to the restored guest state.
-			// Literal words and tags still belong to the mounted ROM.
-			({ constWords, constTags, constantStringSlots } = reused);
-			if (executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID) for (let i = 0; i < constantStringSlots.length; ++i) {
-				const id = stringBinding === 0 ? 0 : this.memory.readRamRecordWord(stringBinding + 4 * i);
-				constTags[constantStringSlots[i]] = stringBinding === 0 ? ValueTag.UnboundStringLiteral : ValueTag.String;
-				constWords[constantStringSlots[i]] = id;
-			}
+			// The other literal words still belong to the mounted ROM.
+			({ constWords, constantStringSlots } = reused);
+			if (executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID) for (let i = 0; i < constantStringSlots.length; ++i)
+				constWords[constantStringSlots[i]] = this.memory.readRamRecordWord(stringBinding + 4 * i);
 		}
 		return {
 			executionDomainId,
 			irqFunctionAddress: executionBoot.irqFunctionAddress,
-			constTags,
 			constWords,
 			constantRecordBytes: constantBytes,
 			constantRecordOffset: constantOffset,
@@ -721,7 +700,7 @@ export class CPU implements MappedPageInvalidator {
 				page.b[pageOffset] = (wideB << MAX_OPERAND_BITS) | bLow;
 				page.c[pageOffset] = (wideC << MAX_OPERAND_BITS) | cLow;
 				page.operandByte[pageOffset] = ext;
-				if ((op === OpCode.LOAD_MEM_D && (page.c[pageOffset] > MemoryAccessKind.U32LE && page.c[pageOffset] !== MemoryAccessKind.Value))
+				if ((op === OpCode.LOAD_MEM_D && (page.c[pageOffset] > MemoryAccessKind.U32LE))
 					|| (op === OpCode.STORE_MEM_D && page.c[pageOffset] > MemoryAccessKind.U32LE)) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				}
@@ -740,7 +719,7 @@ export class CPU implements MappedPageInvalidator {
 						page.bx[pageOffset] = bx;
 						break;
 				}
-				if (op === OpCode.LOADK && (bx >= image.constWords.length || image.constTags[bx] === ValueTag.UnboundStringLiteral)) {
+				if (op === OpCode.LOADK && bx >= image.constWords.length) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				}
 			} else {
@@ -756,14 +735,12 @@ export class CPU implements MappedPageInvalidator {
 					|| (op === OpCode.MOV && isReservedValueMoveKind(rawC))
 					|| (op === OpCode.JREG && rawC > RegisterJumpMode.Link)
 					|| (rawC !== 0 && (op === OpCode.LOAD_PAIR || op === OpCode.STORE_PAIR))
-					|| (op === OpCode.LOAD_MEM && (rawC > MemoryAccessKind.U32LE && rawC !== MemoryAccessKind.Value))
+					|| (op === OpCode.LOAD_MEM && (rawC > MemoryAccessKind.U32LE))
 					|| (op === OpCode.STORE_MEM && rawC > MemoryAccessKind.U32LE)) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
 					const constantCount = image.constWords.length;
-					if (-page.b[pageOffset] > constantCount || -page.c[pageOffset] > constantCount
-						|| (page.b[pageOffset] < 0 && image.constTags[-1 - page.b[pageOffset]] === ValueTag.UnboundStringLiteral)
-						|| (page.c[pageOffset] < 0 && image.constTags[-1 - page.c[pageOffset]] === ValueTag.UnboundStringLiteral)) {
+					if (-page.b[pageOffset] > constantCount || -page.c[pageOffset] > constantCount) {
 						page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 					}
 				}
@@ -916,7 +893,7 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		if (source >= this.registers.capacity()) { this.faultRegisterExtent(source + 1); return; }
-		const value = this.registers.getPayload(source);
+		const value = this.registers.readWord(source);
 		switch (field) {
 			case COP0_STATUS: {
 				const previous = this.cop0Words[COP0_STATUS];
@@ -1353,11 +1330,11 @@ export class CPU implements MappedPageInvalidator {
 		const rkC = page.c[pageOffset];
 		const isAddShl = op === DecodedDispatchOp.FusedAddShl;
 		if (isAddShl) {
-			registers.setInteger(a, this.readRKWord(registers, image, rkB) + this.readRKWord(registers, image, rkC));
+			registers.writeWord(a, this.readRKWord(registers, image, rkB) + this.readRKWord(registers, image, rkC));
 		} else {
 			const left = (this.readRKWord(registers, image, rkB) | 0);
 			const right = (this.readRKWord(registers, image, rkC) | 0);
-			registers.setInteger(a, op === DecodedDispatchOp.FusedShlBxor ? luaShiftLeft(left, right) : luaShiftRight(left, right));
+			registers.writeWord(a, op === DecodedDispatchOp.FusedShlBxor ? luaShiftLeft(left, right) : luaShiftRight(left, right));
 		}
 		if (this.instructionBudgetRemaining <= 0) {
 			return;
@@ -1388,7 +1365,7 @@ export class CPU implements MappedPageInvalidator {
 		const secondLeft = (this.readRKWord(registers, image, secondRkB) | 0);
 		const secondRight = (this.readRKWord(registers, image, secondRkC) | 0);
 		const secondResult = isAddShl ? luaShiftLeft(secondLeft, secondRight) : secondLeft ^ secondRight;
-		registers.setInteger(secondPage.a[secondPageOffset], secondResult);
+		registers.writeWord(secondPage.a[secondPageOffset], secondResult);
 	}
 
 	private dataAperture(address: number, bytes: number): RamAperture {
@@ -1397,22 +1374,38 @@ export class CPU implements MappedPageInvalidator {
 			? RamAperture.SystemData : RamAperture.CpuData;
 	}
 
+	private executeWordPairLoad(a: number, address: number): void {
+		if ((address & 7) !== 0) {
+			this.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);
+			return;
+		}
+		const aperture = this.dataAperture(address, 2 * IO_WORD_SIZE);
+		const sequence = this.memory.readBusFaultSequence();
+		const first = this.memory.readMappedWord(address, aperture);
+		if (this.memory.readBusFaultSequence() === sequence) {
+			const second = this.memory.readMappedWord((address + IO_WORD_SIZE) >>> 0, aperture);
+			if (this.memory.readBusFaultSequence() === sequence) {
+				this.registers.writeWordPair(a, first, second);
+				return;
+			}
+		}
+		this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
+	}
+
+	private executeWordPairStore(a: number, address: number): void {
+		if ((address & 7) !== 0) {
+			this.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
+			return;
+		}
+		this.continueWordStores(address, a, 2, PendingMemoryKind.StorePair);
+	}
+
 	private executeMemoryLoad(destination: number, kind: MemoryAccessKind, address: number): void {
 		if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[kind]) !== 0) {
 			this.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);
 			return;
 		}
 		const aperture = this.dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[kind]);
-		if (kind === MemoryAccessKind.Value) {
-			const offset = this.memory.readMappedValueOffset(address, aperture);
-			if (offset === undefined) {
-				this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
-				return;
-			}
-			const ram = this.memory.ramView;
-			this.registers.setEncoded(destination, ram.getUint8(offset + VALUE_MEMORY_TAG_OFFSET) as ValueTag, ram.getUint32(offset, true));
-			return;
-		}
 		const faultSequence = this.memory.readBusFaultSequence();
 		let payload: number;
 		switch (kind) {
@@ -1425,7 +1418,7 @@ export class CPU implements MappedPageInvalidator {
 			this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return;
 		}
-		this.registers.setEncoded(destination, ValueTag.Integer, payload);
+		this.registers.writeWord(destination, payload);
 	}
 
 	private executeMemoryStore(source: number, kind: MemoryAccessKind, address: number): void {
@@ -1453,10 +1446,10 @@ export class CPU implements MappedPageInvalidator {
 		const faultSequence = this.memory.readBusFaultSequence();
 		const aperture = this.dataAperture(address, MEMORY_ACCESS_KIND_BYTE_SIZES[kind]);
 		switch (kind) {
-			case MemoryAccessKind.Word: this.memory.writeMappedWord(address, this.registers.getPayload(source), aperture); break;
-			case MemoryAccessKind.U8: this.memory.writeMappedU8(address, this.registers.getPayload(source), aperture); break;
-			case MemoryAccessKind.U16LE: this.memory.writeMappedU16LE(address, this.registers.getPayload(source), aperture); break;
-			case MemoryAccessKind.U32LE: this.memory.writeMappedU32LE(address, this.registers.getPayload(source), undefined, aperture); break;
+			case MemoryAccessKind.Word: this.memory.writeMappedWord(address, this.registers.readWord(source), aperture); break;
+			case MemoryAccessKind.U8: this.memory.writeMappedU8(address, this.registers.readWord(source), aperture); break;
+			case MemoryAccessKind.U16LE: this.memory.writeMappedU16LE(address, this.registers.readWord(source), aperture); break;
+			case MemoryAccessKind.U32LE: this.memory.writeMappedU32LE(address, this.registers.readWord(source), undefined, aperture); break;
 		}
 		if (this.memory.readBusFaultSequence() !== faultSequence) {
 			this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -1496,7 +1489,7 @@ export class CPU implements MappedPageInvalidator {
 		const aperture = this.dataAperture(addr, valueCount * IO_WORD_SIZE);
 		let writeAddr = addr;
 		for (let offset = 0; offset < valueCount; offset += 1) {
-			this.memory.writeMappedWord(writeAddr, this.registers.getPayload(valueBase + offset), aperture);
+			this.memory.writeMappedWord(writeAddr, this.registers.readWord(valueBase + offset), aperture);
 			if (this.memory.readBusFaultSequence() !== faultSequence) {
 				this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
 				return;
@@ -1698,7 +1691,7 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.Halt: this.haltUntilIrq(); redispatch = true; break;
 				case CompiledBlockExit.ControlFault:
 					if (exit.page.ops[exit.exitWord] === OpCode.MFC0 && exit.exitB === COP0_EVENT_CYCLES)
-						registers.setInteger(exit.exitA, this.remainingDeviceCycles());
+						registers.writeWord(exit.exitA, this.remainingDeviceCycles());
 					else if (this.isUserMode()) this.enterSynchronousException(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 					else this.hardHalt();
 					redispatch = true; break;
@@ -1710,6 +1703,8 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(); redispatch = true; break;
 				case CompiledBlockExit.InvalidOperand: throw OPERAND_TRAP;
 				case CompiledBlockExit.IntegerDivideByZero: throw INTEGER_DIVIDE_BY_ZERO;
+				case CompiledBlockExit.LoadPair: this.executeWordPairLoad(exit.exitA, run.effectiveAddress); redispatch = true; break;
+				case CompiledBlockExit.StorePair: this.executeWordPairStore(exit.exitA, run.effectiveAddress); redispatch = true; break;
 				case CompiledBlockExit.ReadMemory:
 				case CompiledBlockExit.WriteMemory:
 				case CompiledBlockExit.WriteWords: {
@@ -1791,17 +1786,17 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				case OpCode.MOV: {
 					const kind = page.c[pageOffset], b = page.b[pageOffset];
-					if (kind === ValueMoveKind.Copy) registers.copySlot(a, b);
-					else if (kind === ValueMoveKind.Tag) registers.setInteger(a, registers.getTag(b));
-					else if (kind === ValueMoveKind.Payload) registers.setInteger(a, registers.getPayload(b));
-					else if (kind === ValueMoveKind.FloatFromBits) registers.set(a, valueFromTag(ValueTag.Float, registers.getPayload(b)));
-					else if (kind === ValueMoveKind.ReadBase) registers.setInteger(a, this.registerBase);
+					if (kind === ValueMoveKind.Copy) registers.writeWord(a, registers.readWord(b));
+					else if (kind === ValueMoveKind.Tag) this.enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+					else if (kind === ValueMoveKind.Payload) registers.writeWord(a, registers.readWord(b));
+					else if (kind === ValueMoveKind.FloatFromBits) registers.writeWord(a, registers.readWord(b));
+					else if (kind === ValueMoveKind.ReadBase) registers.writeWord(a, this.registerBase);
 					else if (kind === ValueMoveKind.ReadIndexed || kind === ValueMoveKind.WriteIndexed) {
-						const reading = kind === ValueMoveKind.ReadIndexed, index = registers.getPayload(reading ? b : a);
+						const reading = kind === ValueMoveKind.ReadIndexed, index = registers.readWord(reading ? b : a);
 						if (index >= registers.capacity()) throw new RegisterExtentFault(index + 1);
-						registers.copySlot(reading ? a : index, reading ? index : b);
+						registers.writeWord(reading ? a : index, registers.readWord(reading ? index : b));
 					} else if (kind === ValueMoveKind.SetBase || kind === ValueMoveKind.AddBase) {
-						const base = kind === ValueMoveKind.SetBase ? registers.getPayload(b) : (this.registerBase + b) >>> 0;
+						const base = kind === ValueMoveKind.SetBase ? registers.readWord(b) : (this.registerBase + b) >>> 0;
 						const capacity = this.cop0Words[COP0_CAPACITY];
 						if (base > capacity) {
 							this.cop0Words[COP0_BAD_ADDRESS] = base;
@@ -1809,32 +1804,32 @@ export class CPU implements MappedPageInvalidator {
 							return;
 						}
 						this.registerBase = base;
-						this.registers.rebind(this.backingSlots, base, capacity - base);
+						this.registers.bind(this.cop0Words[COP0_BACKING] - RAM_BASE + base * 4, capacity - base);
 						this.compilationEntry = true;
 					} else this.enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					return;
 				}
 				case OpCode.LOADK: {
-					registers.setEncoded(a, image.constTags[page.bx[pageOffset]], image.constWords[page.bx[pageOffset]]);
+					registers.writeWord(a, image.constWords[page.bx[pageOffset]]);
 					return;
 				}
 				case OpCode.KNIL:
-					registers.setNil(a);
+					registers.writeWord(a, 0);
 					return;
 				case OpCode.KFALSE:
-					registers.setBoolean(a, false);
+					registers.writeWord(a, 0);
 					return;
 				case OpCode.KTRUE:
-					registers.setBoolean(a, true);
+					registers.writeWord(a, 1);
 					return;
 				case OpCode.K0:
-					registers.setInteger(a, 0);
+					registers.writeWord(a, 0);
 					return;
 				case OpCode.K1:
-					registers.setInteger(a, 1);
+					registers.writeWord(a, 1);
 					return;
 				case OpCode.KSMI:
-					registers.setInteger(a, page.sbx[pageOffset]);
+					registers.writeWord(a, page.sbx[pageOffset]);
 					return;
 				case OpCode.LOADNIL: {
 					const b = page.b[pageOffset];
@@ -1855,13 +1850,13 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				}
 				case OpCode.FNEG:
-					registers.writeWord(a, luaFloatNegateBits(registers.getPayload(page.b[pageOffset])));
+					registers.writeWord(a, luaFloatNegateBits(registers.readWord(page.b[pageOffset])));
 					return;
 				case OpCode.ITOF:
-					registers.writeWord(a, numberToF32Bits(registers.getPayload(page.b[pageOffset]) | 0));
+					registers.writeWord(a, numberToF32Bits(registers.readWord(page.b[pageOffset]) | 0));
 					return;
 				case OpCode.FTOI: {
-					const result = luaFloatToInteger(registers.getPayload(page.b[pageOffset]));
+					const result = luaFloatToInteger(registers.readWord(page.b[pageOffset]));
 					if (result === null) this.enterSynchronousException(CPU_CAUSE_CODE_TRAP);
 					else registers.writeWord(a, result >>> 0);
 					return;
@@ -1871,14 +1866,14 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				case OpCode.JREG: {
 					const mode = page.c[pageOffset];
-					const target = registers.getPayload(a);
+					const target = registers.readWord(a);
 					if ((target & (INSTRUCTION_BYTES - 1)) !== 0) {
 						this.cop0Words[COP0_BAD_ADDRESS] = target;
 						throw INSTRUCTION_ADDRESS_ERROR_SIGNAL;
 					}
 					if (mode === RegisterJumpMode.Link) {
 						const returnPc = this.pc;
-						registers.setInteger(page.b[pageOffset], returnPc);
+						registers.writeWord(page.b[pageOffset], returnPc);
 					}
 					this.pc = target;
 					return;
@@ -1886,7 +1881,7 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.ADD: case OpCode.SUB: case OpCode.MUL: {
 					const left = this.readRKWord(registers, image, page.b[pageOffset]);
 					const right = this.readRKWord(registers, image, page.c[pageOffset]);
-					registers.setInteger(a, op === OpCode.ADD ? left + right : op === OpCode.SUB ? left - right : Math.imul(left, right));
+					registers.writeWord(a, op === OpCode.ADD ? left + right : op === OpCode.SUB ? left - right : Math.imul(left, right));
 					return;
 				}
 				case OpCode.MOD: case OpCode.FLOORDIV: {
@@ -1898,27 +1893,27 @@ export class CPU implements MappedPageInvalidator {
 				}
 				case OpCode.BAND: {
 					const left = (this.readRKWord(registers, image, page.b[pageOffset]) | 0), right = (this.readRKWord(registers, image, page.c[pageOffset]) | 0);
-					registers.setInteger(a, left & right); return;
+					registers.writeWord(a, left & right); return;
 				}
 				case OpCode.BOR: {
 					const left = (this.readRKWord(registers, image, page.b[pageOffset]) | 0), right = (this.readRKWord(registers, image, page.c[pageOffset]) | 0);
-					registers.setInteger(a, left | right); return;
+					registers.writeWord(a, left | right); return;
 				}
 				case OpCode.BXOR: {
 					const left = (this.readRKWord(registers, image, page.b[pageOffset]) | 0), right = (this.readRKWord(registers, image, page.c[pageOffset]) | 0);
-					registers.setInteger(a, left ^ right); return;
+					registers.writeWord(a, left ^ right); return;
 				}
 				case OpCode.SHL: {
 					const left = (this.readRKWord(registers, image, page.b[pageOffset]) | 0), right = (this.readRKWord(registers, image, page.c[pageOffset]) | 0);
-					registers.setInteger(a, luaShiftLeft(left, right)); return;
+					registers.writeWord(a, luaShiftLeft(left, right)); return;
 				}
 				case OpCode.SHR: {
 					const left = (this.readRKWord(registers, image, page.b[pageOffset]) | 0), right = (this.readRKWord(registers, image, page.c[pageOffset]) | 0);
-					registers.setInteger(a, luaShiftRight(left, right)); return;
+					registers.writeWord(a, luaShiftRight(left, right)); return;
 				}
 				case OpCode.BNOT: {
-					const value = registers.getPayload(page.b[pageOffset]);
-					registers.setInteger(a, ~value);
+					const value = registers.readWord(page.b[pageOffset]);
+					registers.writeWord(a, ~value);
 					return;
 				}
 
@@ -1957,7 +1952,7 @@ export class CPU implements MappedPageInvalidator {
 					const value = field === COP0_EVENT_CYCLES ? this.remainingDeviceCycles()
 						: field === COP0_RAM_END ? this.memory.ramBusEnd()
 						: cop0ReadAsZero(field) ? 0 : this.cop0Words[field];
-					registers.setInteger(a, value);
+					registers.writeWord(a, value);
 					return;
 				}
 				case OpCode.MTC0:
@@ -1967,11 +1962,11 @@ export class CPU implements MappedPageInvalidator {
 					this.returnFromException();
 					return;
 				case OpCode.LOADKR: {
-					const constantIndex = registers.getPayload(page.b[pageOffset]);
-					if (constantIndex >= image.constTags.length || image.constTags[constantIndex] === ValueTag.UnboundStringLiteral) {
+					const constantIndex = registers.readWord(page.b[pageOffset]);
+					if (constantIndex >= image.constWords.length) {
 						throw RESERVED_INSTRUCTION_SIGNAL;
 					}
-					registers.setEncoded(a, image.constTags[constantIndex], image.constWords[constantIndex]);
+					registers.writeWord(a, image.constWords[constantIndex]);
 					return;
 				}
 
@@ -1983,39 +1978,17 @@ export class CPU implements MappedPageInvalidator {
 				}
 				case OpCode.JAL: {
 					const returnPc = this.pc;
-					registers.setInteger(a, returnPc);
+					registers.writeWord(a, returnPc);
 					const target = page.bx[pageOffset];
 					this.pc = target;
 					return;
 				}
-				case OpCode.LOAD_PAIR: {
-					const address = this.readRKWord(registers, image, page.b[pageOffset]);
-					if ((address & 7) !== 0) {
-						this.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);
-						return;
-					}
-					const aperture = this.dataAperture(address, 2 * IO_WORD_SIZE);
-					const sequence = this.memory.readBusFaultSequence();
-					const first = this.memory.readMappedWord(address, aperture);
-					if (this.memory.readBusFaultSequence() === sequence) {
-						const second = this.memory.readMappedWord((address + IO_WORD_SIZE) >>> 0, aperture);
-						if (this.memory.readBusFaultSequence() === sequence) {
-							registers.writeWordPair(a, first, second);
-							return;
-						}
-					}
-					this.enterSynchronousException(CPU_CAUSE_CODE_DATA_BUS_ERROR);
+				case OpCode.LOAD_PAIR:
+					this.executeWordPairLoad(a, this.readRKWord(registers, image, page.b[pageOffset]));
 					return;
-				}
-				case OpCode.STORE_PAIR: {
-					const address = this.readRKWord(registers, image, page.b[pageOffset]);
-					if ((address & 7) !== 0) {
-						this.enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, address);
-						return;
-					}
-					this.continueWordStores(address, a, 2, PendingMemoryKind.StorePair);
+				case OpCode.STORE_PAIR:
+					this.executeWordPairStore(a, this.readRKWord(registers, image, page.b[pageOffset]));
 					return;
-				}
 				case OpCode.STORE_MEM_WORDS_D:
 				case OpCode.STORE_MEM_WORDS:
 				case OpCode.LOAD_MEM_D:
@@ -2023,7 +1996,7 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.LOAD_MEM:
 				case OpCode.STORE_MEM: {
 					const b = page.b[pageOffset], c = page.c[pageOffset];
-					const base = b < 0 ? image.constWords[-1 - b] : registers.getPayload(b);
+					const base = b < 0 ? image.constWords[-1 - b] : registers.readWord(b);
 					const addr = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D
 						? (base + (page.operandByte[pageOffset] << 2)) >>> 0 : base;
 					if (op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D) {
@@ -2039,12 +2012,8 @@ export class CPU implements MappedPageInvalidator {
 
 
 
-	private readRKWord(registers: ValueSlots, image: Blua32ExecutionImage, rk: number): number {
-		return rk < 0 ? image.constWords[-1 - rk] : registers.getPayload(rk);
-	}
-
-	private readRKValue(registers: ValueSlots, image: Blua32ExecutionImage, rk: number): Value {
-		return rk < 0 ? valueFromTag(image.constTags[-1 - rk], image.constWords[-1 - rk]) : registers.get(rk);
+	private readRKWord(registers: RegisterWords, image: Blua32ExecutionImage, rk: number): number {
+		return rk < 0 ? image.constWords[-1 - rk] : registers.readWord(rk);
 	}
 
 	public captureRuntimeState(): CpuRuntimeState {

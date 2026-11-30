@@ -1,4 +1,4 @@
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -186,7 +186,7 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	let stopped = false;
 	cpu.setExecutionHook((_domain, pc) => {
 		const jump = returns.get(pc);
-		return stopped = jump?.c === RegisterJumpMode.Jump && jump.a === GuestCallRegister.Link;
+		return stopped = jump?.c === RegisterJumpMode.Jump && jump.a === WordCallRegister.Link;
 	}, executionDomainBit(0), 0);
 	for (let attempt = 0; attempt < 64 && !stopped; attempt++) {
 		if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);

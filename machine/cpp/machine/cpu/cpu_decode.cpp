@@ -25,9 +25,6 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		case OpCode::JREG:
 			return static_cast<u16>(row.c == static_cast<int>(RegisterJumpMode::Link) ? std::max<int>(row.a, row.b) + 1 : row.a + 1);
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
-			if (row.c == static_cast<u8>(MemoryAccessKind::Value))
-				return static_cast<u16>(std::max(row.a + 1, row.b + 1));
-			[[fallthrough]];
 		case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
 			// Source values belong to the admitted bus operation, after readiness.
 			return static_cast<u16>(std::max(0, row.b + 1));
@@ -114,16 +111,14 @@ void CPU::decodeInstructionWords(
 		decoded.c = static_cast<int16_t>((rkOperands & RK_OPERAND_C) != 0u
 			? signExtend(rawC, MAX_OPERAND_BITS + EXT_C_BITS + ((width - 1) * MAX_OPERAND_BITS))
 			: static_cast<int32_t>(rawC));
-		const size_t constantCount = image.constPool.size();
+		const size_t constantCount = image.constWords.size;
 		bool invalidImageOperand = ((rkOperands & RK_OPERAND_B) != 0u
-				&& decoded.b < 0 && (static_cast<size_t>(-1 - decoded.b) >= constantCount
-					|| image.constPool.tag(-1 - decoded.b) == ValueTag::UnboundStringLiteral))
+				&& decoded.b < 0 && static_cast<size_t>(-1 - decoded.b) >= constantCount)
 			|| ((rkOperands & RK_OPERAND_C) != 0u
-				&& decoded.c < 0 && (static_cast<size_t>(-1 - decoded.c) >= constantCount
-					|| image.constPool.tag(-1 - decoded.c) == ValueTag::UnboundStringLiteral));
+				&& decoded.c < 0 && static_cast<size_t>(-1 - decoded.c) >= constantCount);
 		switch (static_cast<OpCode>(op)) {
 			case OpCode::LOADK:
-				invalidImageOperand = decodedBx >= constantCount || image.constPool.tag(decodedBx) == ValueTag::UnboundStringLiteral;
+				invalidImageOperand = decodedBx >= constantCount;
 				decoded.setBx(decodedBx);
 				break;
 			case OpCode::ADD:
@@ -146,7 +141,7 @@ void CPU::decodeInstructionWords(
 			|| (rawC != 0 && (op == static_cast<u8>(OpCode::LOAD_PAIR) || op == static_cast<u8>(OpCode::STORE_PAIR)))
 			|| (op == static_cast<u8>(OpCode::MOV) && isReservedValueMoveKind(rawC))
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
-			|| ((rawC > static_cast<u32>(MemoryAccessKind::U32LE) && rawC != static_cast<u32>(MemoryAccessKind::Value))
+			|| ((rawC > static_cast<u32>(MemoryAccessKind::U32LE))
 				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM || static_cast<OpCode>(op) == OpCode::LOAD_MEM_D))
 			|| (rawC > static_cast<u32>(MemoryAccessKind::U32LE)
 				&& (static_cast<OpCode>(op) == OpCode::STORE_MEM || static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {

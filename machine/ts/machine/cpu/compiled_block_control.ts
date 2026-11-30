@@ -13,7 +13,7 @@ export function emitControl(op: OpCode.MFC0 | OpCode.MTC0, page: DecodedInstruct
 	if (op === OpCode.MFC0 && field === COP0_EVENT_CYCLES) return fault;
 	const mode = guardPrivilege ? `if((cp[${COP0_STATUS}]&${CPU_STATUS_USER_MODE_CURRENT})!==0) ${fault}` : '';
 	if (op === OpCode.MFC0) return mode + (cop0FieldImplemented(field)
-		? r.writeInteger(page.a[word], field === COP0_RAM_END
+		? r.writeWord(page.a[word], field === COP0_RAM_END
 			? 'h.ramBusEnd()' : cop0ReadAsZero(field) ? '0' : `cp[${field}]`) : fault);
 	if (!cop0FieldImplemented(field)) return mode + fault;
 	return field === COP0_EPC || field === COP0_EDOMAIN || (field >= COP0_EBASIS && field <= COP0_ECAPACITY) ? mode + `cp[${field}]=${r.wordOperand(page.a[word])};` : mode;

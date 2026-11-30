@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "common/primitives.h"
+#include "machine/cpu/constant_words.h"
+#include "machine/cpu/register_words.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/jit/limits.h"
@@ -47,8 +49,8 @@ struct NativeBlockLink {
 };
 
 struct NativeBlockRunState {
-	ConstValueSpan constants;
-	const ValueSpan* registers = nullptr;
+	ConstantWords constants;
+	const RegisterWords* registers = nullptr;
 	Memory* memory = nullptr;
 	u32* cop0Words = nullptr;
 	int remainingCycles = 0;
@@ -140,7 +142,7 @@ public:
 	NativeBlock(const NativeBlock&) = delete;
 	NativeBlock& operator=(const NativeBlock&) = delete;
 
-	const NativeBlockExitSite* run(const ValueSpan& registers, NativeBlockRunState& state) const;
+	const NativeBlockExitSite* run(const RegisterWords& registers, NativeBlockRunState& state) const;
 	void linkFrom(const NativeBlockExitSite& source);
 
 	std::shared_ptr<NativeCodeRegion> region;

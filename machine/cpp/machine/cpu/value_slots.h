@@ -151,27 +151,6 @@ public:
 		result.m_ram = m_ram;
 		return result;
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// The CPU grant has already admitted and accounted for the linear RAM
-	// ranges. These operations do not call out to the bus or its observers.
-	u32 admittedPayload(size_t index) const {
-		return readLE32(reinterpret_cast<const u8*>(m_words + index));
-	}
-	void setAdmitted(size_t index, Value value) requires (!Constant) {
-		writeLE32(reinterpret_cast<u8*>(m_words + index), valuePayload(value));
-		m_tags[index] = static_cast<u8>(valueTag(value));
-	}
-	void clearAdmitted(size_t first, size_t count) requires (!Constant) {
-		if (count != 0) clearLinear(first, count);
-	}
-	void placeAdmitted(size_t destination, BasicValueSpan<true> source, size_t first, size_t copied,
-		size_t padded) requires (!Constant) {
-		if (copied != 0) copyLinearFrom(destination, source, first, copied);
-		if (padded != 0) clearLinear(destination + copied, padded);
-	}
-
-#endif
-
 private:
 	void copyLinearFrom(size_t destination, BasicValueSpan<true> source, size_t first, size_t count) requires (!Constant) {
 		if (count == 1) {

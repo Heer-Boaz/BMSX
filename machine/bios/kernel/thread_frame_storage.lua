@@ -15,7 +15,7 @@ local operands<const> = require('kernel/gc_operand_roots')
 local collector<const> = require('kernel/gc_step') -- L:1109-1124 N:1213-1229
 
 local word_mask<const> = 0x003ffffc -- M:9 I:163,186 J:101,129,132
-local value_bytes<const> = 5 -- I:29 H:14 T:212 C:220
+local value_bytes<const> = sizeof(u32) -- I:29 H:14 T:212 C:220
 local current_or_fresh<const> = 0 -- T:92,225 C:103,232
 local out_of_memory<const> = 9 -- E:43 T:86 L:1111 C:98 N:1214
 
@@ -36,46 +36,9 @@ local resize_value_stack<const> = function(arena, occupied, address, capacity) -
 		if offset == 0 then return false end -- I:162 J:99
 		block = layout.ram_base + offset -- A:69 B:66
 	end
-	local base<const> = layout.ram_base + (block & word_mask) -- I:163 J:101-102
-	local old_tags<const>, tags<const> = base + previous * 4, base + capacity * 4 -- I:164 J:103,106
-	local kept<const> = capacity < previous and capacity or previous -- I:164 J:103
-	local aligned<const> = kept & ~3 -- I:165 J:106; two aligned tag-plane bases
-	if tags > old_tags and tags < old_tags + kept then -- I:165 J:106; copyWithin/memmove overlap direction
-		local from<const>: *u8 = old_tags -- I:165 J:106
-		local to<const>: *u8 = tags -- I:165 J:106
-		for index = kept - 1, aligned, -1 do to[index] = from[index] end -- I:165,170 J:106,111
-		local words<const>: *u32 = old_tags -- I:165 J:106
-		local target<const>: *u32 = tags -- I:165 J:106
-		for index = (aligned >> 2) - 1, 0, -1 do target[index] = words[index] end -- I:165,170 J:106,111
-	else -- I:165 J:106; disjoint, same, or left-moving tag plane
-		local words<const>: *u32 = old_tags -- I:165 J:106
-		local target<const>: *u32 = tags -- I:165 J:106
-		for index = 0, (aligned >> 2) - 1 do target[index] = words[index] end -- I:165,170 J:106,111
-		local from<const>: *u8 = old_tags -- I:165 J:106
-		local to<const>: *u8 = tags -- I:165 J:106
-		for index = aligned, kept - 1 do to[index] = from[index] end -- I:165,170 J:106,111
-	end
-	if capacity > previous then -- I:166 J:107
-		local start<const>: *u32 = old_tags -- I:167 J:108
-		local added<const> = capacity - previous -- I:167-168 J:108-109
-		for index = 0, added - 1 do start[index] = 0 end -- I:167,170 J:108,111
-		local low<const>, high<const> = tags + previous, base + bytes -- I:168 J:109
-		local middle<const> = (low + 3) & ~3 -- I:168 J:109; split the same byte extent at word boundaries
-		local lane = low -- I:168 J:109
-		while lane < middle and lane < high do -- I:168 J:109
-			local tag<const>: *u8 = lane -- I:168 J:109
-			*tag = 0 -- I:168,170 J:109,111
-			lane = lane + 1 -- I:168 J:109
-		end
-		for position = lane, high - 4, 4 do -- I:168 J:109
-			local tag_word<const>: *u32 = position -- I:168 J:109
-			*tag_word = 0 -- I:168,170 J:109,111
-			lane = position + 4 -- I:168 J:109
-		end
-		for position = lane, high - 1 do -- I:168 J:109
-			local tag<const>: *u8 = position -- I:168 J:109
-			*tag = 0 -- I:168,170 J:109,111
-		end
+	if capacity > previous then
+		local words<const>: *u32 = block
+		for index = previous, capacity - 1 do words[index] = 0 end
 	end
 	if capacity < previous then allocator.bmsx_dlmalloc_shrink(arena, old - layout.ram_base, bytes) end -- I:171 J:112 A:71-72 B:68-70
 	thread.stack_block = block -- I:172 J:113
@@ -147,13 +110,8 @@ end
 -- allocation before publishing the next program's initial window.
 local reset_backing<const> = function(address)
 	local thread<const>: *new_thread_record = address
-	local base<const> = thread.stack_block
-	local bytes<const> = thread.stack_capacity * value_bytes
-	local count<const> = bytes >> 2
-	local words<const>: *u32 = base
-	for index = 0, count - 1 do words[index] = 0 end
-	local tail<const>: *u8 = base
-	for index = count * 4, bytes - 1 do tail[index] = 0 end
+	local words<const>: *u32 = thread.stack_block
+	for index = 0, thread.stack_capacity - 1 do words[index] = 0 end
 end
 
 local reserve_backing<const> = function(management, address, value_end, source_cycles, at_safe_point)

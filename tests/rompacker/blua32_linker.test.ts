@@ -22,7 +22,6 @@ import { replaceWithJump, replaceWithMov } from '../../toolchain/ts/lua/compiler
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type {
 	ProgramConstant,
@@ -284,15 +283,15 @@ for (const wide of [false, true]) test(`BLua32 text relocation links ${wide ? 'W
 	assert.equal(cpu.registerBase, registerBase);
 	assert.equal(cpu.backingAddress, backingAddress);
 	assert.equal(cpu.pc, earlier.codeAddress);
-	assert.equal(cpu.registers.get(link), valueInteger(first.pc + INSTRUCTION_BYTES));
+	assert.equal(cpu.registers.readWord(link), first.pc + INSTRUCTION_BYTES);
 	cpu.run(BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JREG] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JAL]);
 	assert.equal(cpu.registerBase, registerBase);
 	assert.equal(cpu.backingAddress, backingAddress);
 	assert.equal(cpu.pc, later.codeAddress);
-	assert.equal(cpu.registers.get(link), valueInteger(second.pc + INSTRUCTION_BYTES));
+	assert.equal(cpu.registers.readWord(link), second.pc + INSTRUCTION_BYTES);
 	cpu.run(200);
 	assert.ok(cpu.isHaltedUntilIrq());
-	assert.equal(cpu.registers.get(0), valueInteger(11));
+	assert.equal(cpu.registers.readWord(0), 11);
 });
 
 function setFunctionIds(

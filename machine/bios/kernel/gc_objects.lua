@@ -31,7 +31,7 @@ local capture_low_bits<const> = 32 - gray_index_bits -- L:38 K:57
 local closure_prefix_bytes<const> = 16 -- L:40 K:59
 local closure_latched_bytes<const> = 20 -- L:41 K:60
 local thread_bytes<const> = sizeof(new_thread_record)
-local value_slot_bytes<const> = 5 -- I:29 J:14
+local value_slot_bytes<const> = sizeof(u32) -- I:29 J:14
 
 local free_table<const> = function(arena, occupied, address, hash_first) -- T:782 C:842 A:165,170 B:508,514
 	local table<const>: *table_creation_header = ram_base + (address & ram_word_mask) -- A:120 B:508 D:55-58

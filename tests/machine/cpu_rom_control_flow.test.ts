@@ -6,7 +6,6 @@ import { writeLE32 } from '../../machine/ts/common/endian';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { fixedRegisterExtent, findRomFunctionExtentAtPc, isRomInstructionHead, RomFunctionLane } from '../../machine/ts/machine/cpu/execution_image';
-import { valueInteger, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
@@ -58,7 +57,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		assert.equal(isRomInstructionHead(dir, body + INSTRUCTION_BYTES), true);
 		assert.equal(cpu.run(4000), RunResult.Yielded);
 		assert.equal(cpu.pc, body + INSTRUCTION_BYTES);
-		assert.equal(cpu.registers.get(0), valueInteger(0));
+		assert.equal(cpu.registers.readWord(0), 0);
 	});
 }
 
@@ -73,7 +72,7 @@ test('ROM publication preserves the running PC and executes replacement TEXT', (
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	assert.equal(cpu.pc, textAddress);
 	assert.equal(cpu.run(4000), RunResult.Yielded);
-	assert.equal(cpu.registers.get(0), valueInteger(17));
+	assert.equal(cpu.registers.readWord(0), 17);
 });
 
 test('RFE fetches from the exact EPC even at a WIDE suffix', () => {
@@ -88,7 +87,7 @@ test('RFE fetches from the exact EPC even at a WIDE suffix', () => {
 	const faults = memory.readBusFaultSequence();
 	assert.equal(cpu.run(BASE_CYCLES[OpCode.RFE] + 1), RunResult.Yielded);
 	assert.equal(cpu.pc, body + INSTRUCTION_BYTES);
-	assert.equal(cpu.registers.get(0), valueInteger(17));
+	assert.equal(cpu.registers.readWord(0), 17);
 	assert.equal(memory.readBusFaultSequence(), faults);
 });
 
@@ -151,7 +150,7 @@ test('generated code links bounded windows around a WIDE split in a large publis
 	const linked = linkRawTestSystemBlua32(source);
 	const { cpu } = createTestSystemCpu(linked, CpuExecutionBackend.JavaScript);
 	assert.equal(cpu.run(2_000), RunResult.Yielded);
-	assert.equal(cpu.registers.get(0), valueInteger(41));
+	assert.equal(cpu.registers.readWord(0), 41);
 	const lookup = cpu['systemImage'].compiledCodeLookup!;
 	const first = lookup.find(textAddress, 0)!.compiledBlocks!.entries[(textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
 	const across = lookup.find(windowEnd - INSTRUCTION_BYTES, 0)!.compiledBlocks!.entries[MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 1];
@@ -186,7 +185,7 @@ test('a relative branch can reach an instruction inside another ROM function', (
 			functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }, { firstWord: 4, wordCount: 3 }] });
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		cpu.run(16);
-		assert.equal(cpu.registers.get(0), valueInteger(1));
+		assert.equal(cpu.registers.readWord(0), 1);
 		assert.equal(cpu.pc, image.image.header.textAddress + 6 * INSTRUCTION_BYTES);
 	}
 });
@@ -204,23 +203,24 @@ test('a comparison can fall through or skip a WIDE across adjacent ROM function 
 	for (const equal of [true, false]) {
 		const { cpu } = createTestSystemCpu(rom, CpuExecutionBackend.Interpreter);
 		const regs = cpu.registers;
-		regs.setInteger(0, 0); regs.setInteger(1, equal ? 0 : 1); regs.setInteger(2, 17);
+		regs.writeWord(0, 0); regs.writeWord(1, equal ? 0 : 1); regs.writeWord(2, 17);
 		cpu.run(14);
-		assert.equal(regs.get(2), valueInteger(equal ? 1 : 17));
-		assert.equal(regs.get(3), valueInteger(1));
+		assert.equal(regs.readWord(2), equal ? 1 : 17);
+		assert.equal(regs.readWord(3), 1);
 	}
 });
 
 test('a reserved encoding in immutable TEXT faults on execution at its WIDE head', () => {
 	const retired = [OpCode.RESERVED_0A, OpCode.RESERVED_1D, OpCode.RESERVED_20, OpCode.RESERVED_21];
-	for (const [op, prefix, low, ext] of [[OpCode.JREG, 0, 2, 0], [OpCode.JREG, 0, 1, 1], [OpCode.JREG, 1, 0, 0],
+	for (const [op, prefix, low, ext] of [[OpCode.MOV, 0, 3, 0], [OpCode.JREG, 0, 2, 0], [OpCode.JREG, 0, 1, 1], [OpCode.JREG, 1, 0, 0],
 		...retired.map(op => [op, 63, 63, 255])]) {
-		const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+		const text = new Uint8Array(4 * INSTRUCTION_BYTES);
 		writeInstruction(text, 1, OpCode.WIDE, 63, 63, prefix);
+		writeInstruction(text, 3, OpCode.JMP, 0, 63, 63, 255);
 		writeInstruction(text, 2, op, 63, 63, low, ext);
 		writeInstruction(text, 0, OpCode.RFE, 0, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true, exceptionFunctionIndex: 1,
-			functions: [{ firstWord: 1, wordCount: 2 }, { firstWord: 0, wordCount: 1 }] });
+			functions: [{ firstWord: 1, wordCount: 3 }, { firstWord: 0, wordCount: 1 }] });
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		cpu.run(1);
 		assert.equal(cpu.instructionBudgetRemaining, -1);
@@ -247,15 +247,15 @@ test('LOAD_PAIR writes two raw words or raises Address Error without writing eit
 		memory.writeMappedWord(address, 0x01234567);
 		memory.writeMappedWord(address + 4, 0x89abcdef);
 		const backing = cpu.registers;
-		backing.setInteger(0, 19);
-		backing.setInteger(1, 20);
-		backing.setInteger(2, address + offset);
-		const words = backing.payloadPlane;
+		backing.writeWord(0, 19);
+		backing.writeWord(1, 20);
+		backing.writeWord(2, address + offset);
+		const words = backing.words;
 		const base = backing.ramOffset() >>> 2;
 		cpu.run(BASE_CYCLES[OpCode.LOAD_PAIR]);
 		if (offset === 0) {
-			assert.equal(backing.getPayload(0), 0x01234567);
-			assert.equal(backing.getPayload(1), 0x89abcdef);
+			assert.equal(backing.readWord(0), 0x01234567);
+			assert.equal(backing.readWord(1), 0x89abcdef);
 		} else {
 			const state = cpu.captureRuntimeState();
 			assert.equal(state.badAddressWord, address + 4);
@@ -273,9 +273,9 @@ test('STORE_PAIR writes raw words in five cycles and rejects a misaligned addres
 	const address = DYNAMIC_RAM_BASE + 0x100;
 	for (const offset of [0, 4]) {
 		const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-		cpu.registers.setInteger(0, 0x01234567);
-		cpu.registers.setInteger(1, 0x89abcdef);
-		cpu.registers.setInteger(2, address + offset);
+		cpu.registers.writeWord(0, 0x01234567);
+		cpu.registers.writeWord(1, 0x89abcdef);
+		cpu.registers.writeWord(2, address + offset);
 		cpu.run(5);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		const words = [0, 4, 8].map(byte => memory.readMappedWord(address + byte));
@@ -309,11 +309,11 @@ test('word comparisons skip using unsigned or binary32 words rather than tags', 
 		writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 3 }] });
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-		cpu.registers.setInteger(0, 0);
-		cpu.registers.setFloatBits(1, left);
-		cpu.registers.setInteger(2, right);
+		cpu.registers.writeWord(0, 0);
+		cpu.registers.writeWord(1, left);
+		cpu.registers.writeWord(2, right);
 		cpu.run(10);
-		assert.equal(cpu.registers.getPayload(0), expected);
+		assert.equal(cpu.registers.readWord(0), expected);
 		assert.equal(cpu.captureRuntimeState().exceptionActive, false);
 	}
 });
@@ -337,10 +337,10 @@ test('binary32 datapath writes raw words and traps on inexact FTOI', () => {
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		const registers = cpu.registers;
-		registers.setInteger(0, 17);
-		registers.setInteger(1, left);
-		registers.setInteger(2, right);
-		const words = registers.payloadPlane;
+		registers.writeWord(0, 17);
+		registers.writeWord(1, left);
+		registers.writeWord(2, right);
+		const words = registers.words;
 		const base = registers.ramOffset() >>> 2;
 		cpu.run(BASE_CYCLES[op]);
 		assert.equal(words[base], expected ?? 17, `opcode ${op}`);
@@ -348,7 +348,7 @@ test('binary32 datapath writes raw words and traps on inexact FTOI', () => {
 	}
 });
 
-test('integer ALU consumes payload words without consulting operand tags', () => {
+test('integer ALU consumes and produces raw register words', () => {
 	const text = new Uint8Array(10 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.ADD, 2, 0, 1);
 	writeInstruction(text, 1, OpCode.SUB, 3, 0, 1);
@@ -367,12 +367,12 @@ writeInstruction(text, 8, OpCode.SHR, 10, 0, 1);
 	const rom = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 10, maxStack: 11 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(rom, backend);
-		cpu.registers.setEncoded(0, ValueTag.Table, 0xffffffff);
-		cpu.registers.setEncoded(1, ValueTag.Float, 2);
+		cpu.registers.writeWord(0, 0xffffffff);
+		cpu.registers.writeWord(1, 2);
 		cpu.run(64);
 		assert.equal(cpu.readCauseWord(), 0);
-		assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9, 10].map(slot => cpu.registers.get(slot)),
-			[1, -3, -2, -3, 2, -1, -3, -4, 0x3fffffff].map(valueInteger));
+		assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9, 10].map(slot => cpu.registers.readWord(slot)),
+			[1, -3, -2, -3, 2, -1, -3, -4, 0x3fffffff].map(word => word >>> 0));
 	}
 });
 
@@ -413,11 +413,10 @@ test('integer division and modulo by zero take the dedicated hardware exception'
 		writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 3 }] });
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-		cpu.registers.setInteger(0, 17);
-		cpu.registers.setNil(1);
+		cpu.registers.writeWord(0, 17);
 		cpu.registers.writeWord(1, 0xffffffff);
-		cpu.registers.setBoolean(2, true);
-		const words = cpu.registers.payloadPlane;
+		cpu.registers.writeWord(2, 0);
+		const words = cpu.registers.words;
 		const base = cpu.registers.ramOffset() >>> 2;
 		cpu.run(BASE_CYCLES[op]);
 		assert.equal(words[base], 17);
@@ -435,8 +434,8 @@ test('generated JavaScript divides by zero with the same cause and cycle debt as
 	const entry = image.image.header.textAddress;
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const registers = cpu.registers;
-	registers.setInteger(1, 17);
-	registers.setInteger(2, 1);
+	registers.writeWord(1, 17);
+	registers.writeWord(2, 1);
 	cpu.run(80 * (BASE_CYCLES[OpCode.FLOORDIV] + BASE_CYCLES[OpCode.JMP]));
 	const page = cpu['pageForPc'](entry);
 	const slot = (entry & MAPPED_PAGE_BYTE_MASK) >>> 2;
@@ -447,9 +446,9 @@ test('generated JavaScript divides by zero with the same cause and cycle debt as
 		entered += 1;
 		return runCompiled.apply(this, args);
 	};
-	registers.setInteger(0, 99);
-	registers.setInteger(2, 0);
-	const words = registers.payloadPlane;
+	registers.writeWord(0, 99);
+	registers.writeWord(2, 0);
+	const words = registers.words;
 	const base = registers.ramOffset() >>> 2;
 	cpu.run(1);
 	assert.equal(entered, 1);
@@ -468,8 +467,9 @@ for (const [op, format] of [
 	[OpCode.LOAD_MEM_D, MemoryAccessKind.ReservedBinary64],
 	[OpCode.STORE_MEM, MemoryAccessKind.ReservedBinary64],
 	[OpCode.STORE_MEM_D, MemoryAccessKind.ReservedBinary64],
-	[OpCode.STORE_MEM, MemoryAccessKind.Value],
-	[OpCode.STORE_MEM_D, MemoryAccessKind.Value],
+	[OpCode.LOAD_MEM, 6], [OpCode.LOAD_MEM_D, 6],
+	[OpCode.STORE_MEM, 6],
+	[OpCode.STORE_MEM_D, 6],
 ] as const) test(`reserved memory format ${format} on opcode ${op} traps without touching RAM`, () => {
 	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.STORE_PAIR, 0, 2, 0);
@@ -478,9 +478,9 @@ for (const [op, format] of [
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 3 }] });
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const address = DYNAMIC_RAM_BASE + 0x100;
-	cpu.registers.setInteger(0, 0x89abcdef);
-	cpu.registers.setInteger(1, 0xaabbccdd);
-	cpu.registers.setInteger(2, address);
+	cpu.registers.writeWord(0, 0x89abcdef);
+	cpu.registers.writeWord(1, 0xaabbccdd);
+	cpu.registers.writeWord(2, address);
 	cpu.run(BASE_CYCLES[OpCode.STORE_PAIR]);
 	assert.deepEqual([memory.readMappedWord(address), memory.readMappedWord(address + 4)], [0x89abcdef, 0xaabbccdd]);
 	cpu.run(BASE_CYCLES[op]);

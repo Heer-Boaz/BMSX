@@ -38,7 +38,7 @@ test('the ordinary Table copy pins both native routines and every backing/header
 			if (/^\s*(?:$|--|end$)/.test(line)) continue;
 			const marks = /\s--\s+((?:[A-Z]:[0-9,-]+\s*)+)(?:;.*)?$/.exec(line);
 			// Native register/result handling is replaced by an ordinary firmware
-			// Value call. Check its new physical boundary separately below.
+			// Value call, exercised by table_copy_service.
 			if (source === ingress && marks === null) continue;
 			assert.ok(marks, `missing source for ${line.trim()}`);
 			for (const entry of marks[1].trim().split(/\s+/)) {
@@ -57,10 +57,6 @@ test('the ordinary Table copy pins both native routines and every backing/header
 	assert.ok(scope.includes(`-- Table copy basis: ${basis}.`));
 	assert.match(scope, /scope\.receiver = source/); // same explicit source root as native
 	assert.match(ingress, /-- C:1228 T:4435;/); // old host charge intentionally becomes instruction retirement
-	assert.match(ingress, /local irq<const> = \*irq_mask\n\s*\*irq_mask = 0\n\s*local offset<const> = records\.allocate_record/);
-	assert.match(ingress, /if offset == 0 then[^\n]*\n\s*\*irq_mask = irq\n\s*__bmsx_error\('Out of memory\.'\)/);
-	assert.match(ingress, /\*payload, \*tag = layout\.ram_base \+ offset, tags\.table_tag\n\s*local value<const>: \*value = result_cell\n\s*local result<const> = \*value[^\n]*\n\s*\*irq_mask = irq\n\s*return result/);
-	assert.doesNotMatch(ingress, /blua32\.svc/);
 	for (const [label, first, last] of [['C', 33, 55], ['T', 69, 91], ['X', 1224, 1229], ['Y', 4430, 4436]] as const) {
 		const source = sources.get(label)!;
 		for (let n = first; n <= last; ++n) {

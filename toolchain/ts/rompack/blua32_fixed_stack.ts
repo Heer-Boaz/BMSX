@@ -207,7 +207,7 @@ export function deriveBlua32FixedStack(
 				reject('operand exceeds the function record');
 			if (rb < 0) admitConstant(-1 - rb, reject);
 			if (rc < 0) admitConstant(-1 - rc, reject);
-			if (((op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D) && (c > MemoryAccessKind.U32LE && c !== MemoryAccessKind.Value))
+			if (((op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D) && (c > MemoryAccessKind.U32LE))
 				|| ((op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D) && c > MemoryAccessKind.U32LE))
 				reject('not an ordinary CPU memory format');
 			if ((OPCODE_WRITES_REGISTER_A[op] !== 0 && op !== OpCode.MOV && op !== OpCode.JAL)

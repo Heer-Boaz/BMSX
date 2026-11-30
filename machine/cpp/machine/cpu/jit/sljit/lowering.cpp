@@ -19,7 +19,7 @@ namespace bmsx {
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants)
-	: m_compiler(sljit_create_compiler(nullptr)), m_cache(m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
+	: m_compiler(sljit_create_compiler(nullptr)), m_cache(m_compiler, NativeBlockAbi::words,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
 	  m_constants(constants) {
@@ -55,17 +55,6 @@ NativeLowering::~NativeLowering() {
 	m_workspace.clear();
 	sljit_free_compiler(m_compiler);
 }
-NativeRegisterCache::Operand NativeLowering::readTyped(
-	int selector, ValueTag tag, sljit_s32 wordScratch, sljit_s32 floatScratch) {
-	if (selector >= 0)
-		return m_cache.read(selector, tag);
-	emitPoolWord(-selector - 1, wordScratch);
-	if (tag != ValueTag::Float)
-		return {wordScratch, tag, -1};
-	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, floatScratch, wordScratch);
-	return {floatScratch, tag, -1};
-}
-
 std::pair<sljit_s32, sljit_sw> NativeLowering::readWordOperand(int selector, sljit_s32 scratch) {
 	if (selector >= 0) return m_cache.wordOperand(selector, scratch);
 	if (const auto constant = nativeImageConstant(m_constants, -selector - 1))
@@ -79,7 +68,9 @@ std::pair<sljit_s32, sljit_sw> NativeLowering::readIntegerOperand(int selector, 
 		if (const auto word = nativeImageConstant(m_constants, -selector - 1))
 			return {SLJIT_IMM, toSignedWord(valuePayload(*word))};
 	}
-	return {readTyped(selector, ValueTag::Integer, scratch).reg, 0};
+	if (selector >= 0) return {m_cache.read(selector), 0};
+	emitPoolWord(-selector - 1, scratch);
+	return {scratch, 0};
 }
 
 void NativeLowering::emitPoolWord(u32 index, sljit_s32 word) {
@@ -88,38 +79,14 @@ void NativeLowering::emitPoolWord(u32 index, sljit_s32 word) {
 		sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_IMM, valuePayload(*constant));
 		return;
 	}
-	constexpr auto base = offsetof(NativeBlockRunState, constants);
-	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(NativeBlockAbi::state), base + ConstValueSpan::wordsOffset());
+	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(NativeBlockAbi::state),
+		offsetof(NativeBlockRunState, constants) + ConstantWords::wordsOffset());
 	sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
-	if constexpr (std::endian::native == std::endian::big) {
-		auto* hostPool = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(NativeBlockAbi::state),
-			base + ConstValueSpan::ramOffset(), SLJIT_IMM, 0);
-		sljit_emit_op1(c, SLJIT_REV32, word, 0, word, 0);
-		sljit_set_label(hostPool, sljit_emit_label(c));
-	}
-}
-
-void NativeLowering::emitPoolTag(u32 index, sljit_s32 tag) {
-	auto* c = m_compiler;
-	if (const auto constant = nativeImageConstant(m_constants, index)) {
-		sljit_emit_op1(c, SLJIT_MOV32, tag, 0, SLJIT_IMM, static_cast<u8>(valueTag(*constant)));
-		return;
-	}
-	sljit_emit_op1(c, SLJIT_MOV_P, tag, 0, SLJIT_MEM1(NativeBlockAbi::state),
-		offsetof(NativeBlockRunState, constants) + ConstValueSpan::tagsOffset());
-	sljit_emit_op1(c, SLJIT_MOV_U8, tag, 0, SLJIT_MEM1(tag), index);
-}
-
-sljit_jump* NativeLowering::guardTag(int selector, ValueTag tag, sljit_s32 scratch) {
-	if (selector >= 0) return m_cache.guard(selector, tag, scratch);
-	emitPoolTag(-selector - 1, scratch);
-	return sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, scratch, 0, SLJIT_IMM, static_cast<u8>(tag));
 }
 
 void NativeLowering::lowerOperation(const NativeConstantLoad& load, const NativeInstruction&) {
 	emitPoolWord(load.index, SLJIT_R0);
-	emitPoolTag(load.index, SLJIT_R1);
-	emitRawStore(load.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, load.result));
+	m_cache.writeWord(load.result, SLJIT_R0);
 }
 
 void NativeLowering::emitPayload(int selector, sljit_s32 word) {
@@ -129,30 +96,14 @@ void NativeLowering::emitPayload(int selector, sljit_s32 word) {
 		emitPoolWord(-selector - 1, word);
 }
 
-void NativeLowering::emitTag(int selector, sljit_s32 tag) {
-	if (selector >= 0)
-		m_cache.emitTag(selector, tag);
-	else
-		emitPoolTag(-selector - 1, tag);
-}
-
-void NativeLowering::emitRawLoad(int selector, sljit_s32 word, sljit_s32 tag) {
-	emitPayload(selector, word);
-	emitTag(selector, tag);
-}
-
-void NativeLowering::emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, NativeOperandDemand demand) {
-	const auto dest = m_cache.writeRaw(guest, demand);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, dest.word, dest.wordOffset, word, 0);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, dest.tag, dest.tagOffset, tag, 0);
-}
 void NativeLowering::emitConstant(int guest, Value value) {
-	const auto target = m_cache.write(guest, valueTag(value));
-	if (target.tag == ValueTag::Float) {
+	const bool fp = valueTag(value) == ValueTag::Float;
+	const auto target = m_cache.write(guest, fp);
+	if (fp) {
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, valuePayload(value));
-		sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target.reg, SLJIT_R0);
+		sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target, SLJIT_R0);
 	} else
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_IMM, valuePayload(value));
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_IMM, valuePayload(value));
 }
 void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge, NativeBlockExitSite* exhausted) {
 	// Several guards of one guest operation can publish the same state.
@@ -170,73 +121,19 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 	m_workspace.coldExits.push_back({target, state});
 }
 void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction&) {
-	const auto mode = instruction.conversion;
-	if (mode == ValueMoveKind::Copy) {
-		if (instruction.result == instruction.source) return;
-		if (!instruction.sourceTag) {
-			emitRawLoad(instruction.source, SLJIT_R0, SLJIT_R1);
-			emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
-			return;
-		}
-		const auto source = readTyped(instruction.source, *instruction.sourceTag);
-		const auto target = m_cache.write(instruction.result, source.tag);
-		if (source.reg != target.reg) {
-			if (source.tag == ValueTag::Float)
-				sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, source.reg, 0);
-			else
-				sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, source.reg, 0);
-		}
-		return;
-	}
-	if (mode == ValueMoveKind::Tag) {
-		if (instruction.sourceTag) {
-			emitConstant(instruction.result, valueInteger(static_cast<u8>(*instruction.sourceTag)));
-		} else {
-			emitTag(instruction.source, SLJIT_R0);
-			const auto target = m_cache.write(instruction.result, ValueTag::Integer);
-			if (target.reg != SLJIT_R0)
-				sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
-		}
-		return;
-	}
-	if (instruction.sourceTag) {
-		// The proven lane already holds the raw bits. Move directly to
-		// the destination register class rather than through a scratch.
-		const auto source = readTyped(instruction.source, *instruction.sourceTag);
-		const auto target = m_cache.write(instruction.result,
-			mode == ValueMoveKind::Payload ? ValueTag::Integer : ValueTag::Float);
-		const bool fromFloat = source.tag == ValueTag::Float;
-		const bool toFloat = target.tag == ValueTag::Float;
-		if (fromFloat != toFloat) {
-			const auto freg = fromFloat ? source.reg : target.reg;
-			const auto word = fromFloat ? target.reg : source.reg;
-			sljit_emit_fcopy(m_compiler, fromFloat ? SLJIT_COPY32_FROM_F32 : SLJIT_COPY32_TO_F32, freg, word);
-		} else if (source.reg != target.reg) {
-			if (toFloat) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, source.reg, 0);
-			else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, source.reg, 0);
-		}
-		return;
-	}
-	if (mode == ValueMoveKind::Payload) {
-		emitPayload(instruction.source, SLJIT_R0);
-		const auto target = m_cache.write(instruction.result, ValueTag::Integer);
-		if (target.reg != SLJIT_R0)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
-		return;
-	}
+	if (instruction.result == instruction.source) return;
 	emitPayload(instruction.source, SLJIT_R0);
-	const auto target = m_cache.write(instruction.result, ValueTag::Float);
-	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target.reg, SLJIT_R0);
+	m_cache.writeWord(instruction.result, SLJIT_R0);
 }
 
 void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeInstruction& row) {
 	auto* c = m_compiler;
-	constexpr auto state = NativeBlockAbi::state, words = NativeBlockAbi::words, tags = NativeBlockAbi::tags;
+	constexpr auto state = NativeBlockAbi::state, words = NativeBlockAbi::words;
 	constexpr auto width = offsetof(NativeBlockRunState, windowWidth);
 	constexpr auto basis = offsetof(NativeBlockRunState, registerBase);
 	if (move.kind == ValueMoveKind::ReadBase) {
-		const auto result = m_cache.write(move.a, ValueTag::Integer);
-		sljit_emit_op1(c, SLJIT_MOV32, result.reg, 0, SLJIT_MEM1(state), basis);
+		const auto result = m_cache.write(move.a);
+		sljit_emit_op1(c, SLJIT_MOV32, result, 0, SLJIT_MEM1(state), basis);
 		return;
 	}
 	if (move.kind == ValueMoveKind::SetBase || move.kind == ValueMoveKind::AddBase) {
@@ -265,7 +162,6 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 		}
 		const auto delta = relative ? SLJIT_IMM : SLJIT_R2;
 		const auto offset = relative ? displacement : 0;
-		sljit_emit_op2(c, SLJIT_ADD, tags, 0, tags, 0, delta, offset);
 		if (!relative) sljit_emit_op2(c, SLJIT_SHL, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 2);
 		sljit_emit_op2(c, SLJIT_ADD, words, 0, words, 0, delta, 4 * offset);
 		return;
@@ -278,14 +174,12 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_MEM1(state), width, SLJIT_MEM1(state), basis);
 	fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_R1, 0), *sideExit(row.slow), m_cache.state());
 	if (indexedWrite) {
-		emitRawLoad(move.b, SLJIT_R0, SLJIT_R1);
+		emitPayload(move.b, SLJIT_R0);
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(words, SLJIT_R2), 2, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(tags, SLJIT_R2), 0, SLJIT_R1, 0);
 		m_cache.discardRange(0, std::numeric_limits<int>::max());
 	} else {
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(words, SLJIT_R2), 2);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM2(tags, SLJIT_R2), 0);
-		emitRawStore(move.a, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, move.a));
+		m_cache.writeWord(move.a, SLJIT_R0);
 	}
 }
 

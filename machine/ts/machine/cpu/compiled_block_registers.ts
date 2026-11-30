@@ -1,7 +1,5 @@
 import type { Blua32ExecutionImage } from './execution_image';
-import { ValueTag } from './value';
 
-type LocalValue = { readonly tag: string; readonly word: string };
 
 /**
  * Region exits store their dirty registers once, after the region loop. Every
@@ -34,12 +32,11 @@ export class CompiledExitWriteBacks {
 	}
 }
 
-/** Locals carry the same tag/word pair as storage, never decoded host objects. */
+/** Each local holds one physical register word. */
 export class JavaScriptRegisterCache {
-	private readonly locals = new Map<number, LocalValue>();
+	private readonly locals = new Map<number, string>();
 	private readonly published = new Set<number>();
 	public localCount = 0;
-	public readsTagPlane = false;
 	public readsPayloadPlane = false;
 	public readonly residents: Map<number, boolean>;
 
@@ -48,49 +45,29 @@ export class JavaScriptRegisterCache {
 		private readonly constants: Blua32ExecutionImage) {
 		this.residents = new Map(residents);
 	}
-	public frameTag(selector: number | string): string {
-		this.readsTagPlane = true;
-		return selector === 0 ? 'RT[TB]' : `RT[TB+${selector}]`;
-	}
 	public framePayload(selector: number | string): string {
 		this.readsPayloadPlane = true;
 		return selector === 0 ? 'RW[WB]' : `RW[WB+${selector}]`;
 	}
-	public tagOperand(selector: number): string {
-		if (selector < 0) return `${this.constants.constTags[-selector - 1]}`;
-		return this.locals.get(selector)?.tag ?? (this.residents.has(selector) ? `y${selector}` : this.frameTag(selector));
-	}
 	public wordOperand(selector: number): string {
 		if (selector < 0) return `${this.constants.constWords[-selector - 1]}`;
-		return this.locals.get(selector)?.word ?? (this.residents.has(selector) ? `z${selector}` : this.framePayload(selector));
+		return this.locals.get(selector) ?? (this.residents.has(selector) ? `z${selector}` : this.framePayload(selector));
 	}
-	public writeInteger(register: number, expression: string): string {
-		return this.writeEncoded(register, `${ValueTag.Integer}`, `(${expression})>>>0`);
-	}
-	public writeFloatBits(register: number, expression: string): string {
-		return this.writeEncoded(register, `${ValueTag.Float}`, expression);
-	}
-	public writeEncoded(register: number, tag: string, word: string): string {
-		const local = this.localCount++, t = `t${local}`, w = `w${local}`;
-		// Snapshot both sources before changing a resident: MOV and loads
-		// can alias a source with the destination's tag or payload.
+	public writeWord(register: number, expression: string): string {
+		const word = `w${this.localCount++}`;
 		this.discard(register);
-		this.locals.set(register, { tag: t, word: w });
+		this.locals.set(register, word);
 		if (this.residents.has(register) || this.outputs.has(register)) this.residents.set(register, true);
-		return `${t}=${tag};${w}=${word};${this.residents.has(register) ? `y${register}=${t};z${register}=${w};` : ''}`;
+		return `${word}=(${expression})>>>0;${this.residents.has(register) ? `z${register}=${word};` : ''}`;
 	}
 	public copy(register: number, source: number): string {
-		return register === source ? '' : this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source));
-	}
-	public copyFrom(register: number, bank: string, source: string): string {
-		if (bank === 'r') return this.writeEncoded(register, this.frameTag(source), this.framePayload(source));
-		return this.writeEncoded(register, `${bank}.t(${source})`, `${bank}.p(${source})`);
+		return register === source ? '' : this.writeWord(register, this.wordOperand(source));
 	}
 	public reloadRange(first: number, end: number): string {
 		let source = '';
 		for (const register of this.residents.keys()) if (register >= first && register < end) {
 			this.locals.delete(register);
-			source += `y${register}=${this.frameTag(register)};z${register}=${this.framePayload(register)};`;
+			source += `z${register}=${this.framePayload(register)};`;
 			this.published.add(register);
 		}
 		return source;
@@ -98,16 +75,16 @@ export class JavaScriptRegisterCache {
 	public writeResidents(): string {
 		let source = '';
 		for (const [register, written] of this.residents) if (written && !this.published.has(register))
-			source += `r.s(${register},y${register},z${register});`;
+			source += `r.writeWord(${register},z${register});`;
 		return source;
 	}
 	/** Retain common locals; only departing dirty bindings return to the bank. */
 	public transferResidents(target: ReadonlyMap<number, boolean>): string {
 		let source = '';
 		for (const [register, written] of this.residents) if (written && target.get(register) !== true && !this.published.has(register))
-			source += `r.s(${register},y${register},z${register});`;
+			source += `r.writeWord(${register},z${register});`;
 		for (const register of target.keys()) if (!this.residents.has(register))
-			source += `y${register}=${this.frameTag(register)};z${register}=${this.framePayload(register)};`;
+			source += `z${register}=${this.framePayload(register)};`;
 		return source;
 	}
 	public discard(register: number): void { this.locals.delete(register); this.published.delete(register); }
@@ -117,19 +94,19 @@ export class JavaScriptRegisterCache {
 	public writeBack(includeResidents = false): string {
 		let source = '';
 		for (const [register, local] of this.locals) if (!this.residents.has(register) && !this.published.has(register))
-			source += `r.s(${register},${local.tag},${local.word});`;
+			source += `r.writeWord(${register},${local});`;
 		return source + (includeResidents ? this.writeResidents() : '');
 	}
 	public publishRange(first: number, end: number): string {
 		let source = '';
 		for (const [register, local] of this.locals) {
 			if (register < first || register >= end || this.residents.has(register) || this.published.has(register)) continue;
-			source += `r.s(${register},${local.tag},${local.word});`;
+			source += `r.writeWord(${register},${local});`;
 			this.published.add(register);
 		}
 		for (const [register, written] of this.residents) {
 			if (!written || register < first || register >= end || this.published.has(register)) continue;
-			source += `r.s(${register},y${register},z${register});`;
+			source += `r.writeWord(${register},z${register});`;
 			this.published.add(register);
 		}
 		return source;

@@ -15,16 +15,16 @@ export function emitArithmetic(page: DecodedInstructionPage, word: number, r: Ja
 	if (op === OpCode.MOD || op === OpCode.FLOORDIV) {
 		const operation = op === OpCode.MOD ? 'imod' : 'idiv';
 		return `{const left=${r.wordOperand(b)}|0,right=${r.wordOperand(c)}|0;if(right===0) ${divideByZero}
-			${r.writeEncoded(a, r.tagOperand(a), `${operation}(left,right)>>>0`)}}`;
+			${r.writeWord(a, `${operation}(left,right)>>>0`)}}`;
 	}
 	if (op === OpCode.ADD || op === OpCode.SUB || op === OpCode.MUL) {
 		const left = r.wordOperand(b), right = r.wordOperand(c);
 		const expression = op === OpCode.MUL ? `Math.imul(${left},${right})` : `(${left}${op === OpCode.ADD ? '+' : '-'}${right})|0`;
-		return r.writeInteger(a, expression);
+		return r.writeWord(a, expression);
 	}
-	if (op === OpCode.BNOT) return r.writeInteger(a, `~(${r.wordOperand(b)})`);
+	if (op === OpCode.BNOT) return r.writeWord(a, `~(${r.wordOperand(b)})`);
 	const left = r.wordOperand(b), right = r.wordOperand(c);
 	const expression = op === OpCode.BAND ? `(${left})&(${right})` : op === OpCode.BOR ? `(${left})|(${right})`
 		: op === OpCode.BXOR ? `(${left})^(${right})` : op === OpCode.SHL ? `shl(${left},${right}|0)` : `shr(${left},${right}|0)`;
-	return r.writeInteger(a, expression);
+	return r.writeWord(a, expression);
 }

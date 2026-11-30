@@ -1,18 +1,16 @@
 import { RegisterJumpMode, ValueMoveKind, INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { BASE_CYCLES, opcodeCanSkip, OPCODE_COUNT, OpCode } from '../../spec/blua32/opcode';
 import { DECODED_PAGE_WORDS, DecodedDispatchOp, type Blua32ExecutionImage, type DecodedInstructionPage } from './execution_image';
-import { ValueTag } from './value';
 import type { Memory } from '../memory/memory';
 import { compiledArithmeticSupports, emitArithmetic } from './compiled_block_arithmetic';
-import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { emitMemoryAccess, emitValueMemoryLoad, emitWordStores } from './compiled_block_memory';
+import { emitMemoryAccess, emitPairAccess, emitWordStores } from './compiled_block_memory';
 import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled_block_registers';
 import { emitComparison } from './compiled_block_compare';
 import type { CompiledRegion } from './compiled_region';
 import { compiledContextSupports, emitContext, emitWindowMove } from './compiled_block_context';
 import { COP0_STATUS, COP0_RAM_END, COP0_EVENT_CYCLES, cop0FieldImplemented, cop0UserReadable, cop0WriteRetiresControl } from '../../spec/blua32/cop0';
 import { compiledControlSupports, emitControl } from './compiled_block_control';
-import type { ValueSlots } from './value_slots';
+import type { RegisterWords } from './register_words';
 
 export const enum CpuExecutionBackend {
 	Interpreter,
@@ -25,6 +23,8 @@ export const COMPILED_BLOCK_MAX_INSTRUCTIONS = 64;
 export const enum CompiledBlockExit {
 	Continue,
 	Halt,
+	LoadPair,
+	StorePair,
 	ReadMemory,
 	WriteMemory,
 	SkipInstruction,
@@ -44,6 +44,7 @@ export const enum CompiledBlockExit {
 const sideExitKinds: (CompiledBlockExit | undefined)[] = [];
 for (const [op, exit] of [
 	[OpCode.MFC0, CompiledBlockExit.ControlFault], [OpCode.MTC0, CompiledBlockExit.ControlFault],
+	[OpCode.LOAD_PAIR, CompiledBlockExit.LoadPair], [OpCode.STORE_PAIR, CompiledBlockExit.StorePair],
 	[OpCode.LOAD_MEM, CompiledBlockExit.ReadMemory], [OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory],
 	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords], [OpCode.STORE_MEM_WORDS_D, CompiledBlockExit.WriteWords],
@@ -88,7 +89,7 @@ export type CompiledBlock = {
 };
 
 /** External entries admit the whole region before any register can become resident. */
-export function compiledBlockAdmits(block: CompiledBlock, registers: ValueSlots, remaining: number): boolean {
+export function compiledBlockAdmits(block: CompiledBlock, registers: RegisterWords, remaining: number): boolean {
 	return remaining > block.admissionCycles
 		&& block.region.requiredSlots <= registers.capacity();
 }
@@ -98,20 +99,20 @@ type StatementEmitter = (page: DecodedInstructionPage, word: number,
 const emitters: (StatementEmitter | undefined)[] = new Array(OPCODE_COUNT);
 emitters[OpCode.MOV] = (p, w, r) => {
 	switch (p.c[w]) {
-		case ValueMoveKind.Tag: return r.writeInteger(p.a[w], r.tagOperand(p.b[w]));
-		case ValueMoveKind.FloatFromBits: return r.writeEncoded(p.a[w], `${ValueTag.Float}`, r.wordOperand(p.b[w]));
-		case ValueMoveKind.Payload: return r.writeInteger(p.a[w], r.wordOperand(p.b[w]));
-		case ValueMoveKind.ReadBase: return r.writeInteger(p.a[w], 'F');
+		case ValueMoveKind.Tag: throw new Error('Tag projection is not a physical MOV mode.');
+		case ValueMoveKind.FloatFromBits: return r.copy(p.a[w], p.b[w]);
+		case ValueMoveKind.Payload: return r.writeWord(p.a[w], r.wordOperand(p.b[w]));
+		case ValueMoveKind.ReadBase: return r.writeWord(p.a[w], 'F');
 		default: return r.copy(p.a[w], p.b[w]);
 	}
 };
 emitters[OpCode.LOADK] = (p, w, r) => r.copy(p.a[w], -p.bx[w] - 1);
-emitters[OpCode.KNIL] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.Nil}`, '0');
-emitters[OpCode.KFALSE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.False}`, '0');
-emitters[OpCode.KTRUE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.True}`, '0');
-emitters[OpCode.K0] = (p, w, r) => r.writeInteger(p.a[w], '0');
-emitters[OpCode.K1] = (p, w, r) => r.writeInteger(p.a[w], '1');
-emitters[OpCode.KSMI] = (p, w, r) => r.writeInteger(p.a[w], `${p.sbx[w]}`);
+emitters[OpCode.KNIL] = (p, w, r) => r.writeWord(p.a[w], '0');
+emitters[OpCode.KFALSE] = (p, w, r) => r.writeWord(p.a[w], '0');
+emitters[OpCode.KTRUE] = (p, w, r) => r.writeWord(p.a[w], '1');
+emitters[OpCode.K0] = (p, w, r) => r.writeWord(p.a[w], '0');
+emitters[OpCode.K1] = (p, w, r) => r.writeWord(p.a[w], '1');
+emitters[OpCode.KSMI] = (p, w, r) => r.writeWord(p.a[w], `${p.sbx[w]}`);
 emitters[OpCode.JMP] = () => '';
 emitters[OpCode.JAL] = emitters[OpCode.JMP];
 emitters[OpCode.JREG] = emitters[OpCode.JMP];
@@ -127,7 +128,7 @@ export function compiledBlockSupports(op: number, c: number): boolean {
 		|| compiledContextSupports(op)
 		|| compiledControlSupports(op)
 		|| op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D
-		|| op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D;
+		|| op === OpCode.LOAD_PAIR || op === OpCode.STORE_PAIR || op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D;
 }
 
 const blockBoundaryOps = new Uint8Array(256);
@@ -143,7 +144,7 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 }
 
 const continuationOps = new Uint8Array(256);
-for (const op of [OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
+for (const op of [OpCode.LOAD_PAIR, OpCode.STORE_PAIR, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
 	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D,
 	OpCode.SVC]) continuationOps[op] = 1;
 
@@ -213,6 +214,7 @@ export function emitJavaScriptBlock(
 		pc = (pc + page.widths[word] * INSTRUCTION_BYTES) >>> 0;
 		nextPc = op === OpCode.JMP || op === OpCode.JAL ? page.bx[word] : pc;
 		const exitIndex = exits.length;
+		const pair = op === OpCode.LOAD_PAIR || op === OpCode.STORE_PAIR;
 		const load = op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D;
 		const store = op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D;
 		const words = op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D;
@@ -243,18 +245,17 @@ export function emitJavaScriptBlock(
 		} else if (compiledContextSupports(op)) {
 			source.push(emitContext(op, page, word, registers, exitIndex));
 		} else if (op === OpCode.JAL) {
-			source.push(registers.writeInteger(page.a[word], `${pc}`));
+			source.push(registers.writeWord(page.a[word], `${pc}`));
 		} else if (op === OpCode.JREG) {
 			source.push(`S.effectiveAddress=${registers.wordOperand(page.a[word])};if(S.effectiveAddress&${INSTRUCTION_BYTES - 1}) ${registers.exit(exitIndex)}`);
-			if (page.c[word] === RegisterJumpMode.Link) source.push(registers.writeInteger(page.b[word], `${pc}`));
-		} else if (load || store || words) {
+			if (page.c[word] === RegisterJumpMode.Link) source.push(registers.writeWord(page.b[word], `${pc}`));
+		} else if (pair || load || store || words) {
 			const base = registers.wordOperand(page.b[word]);
 			const address = displaced ? `(${base}+${page.operandByte[word] * 4})>>>0` : base;
 			const memoryExit = `{S.effectiveAddress=a;${registers.exit(exitIndex)}}`;
 			memoryAccesses = true;
-			if (words) source.push(emitWordStores(page, word, address, memoryExit, registers));
-			else if (page.c[word] === MemoryAccessKind.Value)
-				source.push(emitValueMemoryLoad(page.a[word], address, memoryExit, registers));
+			if (pair) source.push(emitPairAccess(op, page.a[word], address, memoryExit, registers));
+			else if (words) source.push(emitWordStores(page, word, address, memoryExit, registers));
 			else source.push(emitMemoryAccess(page, word, address, memoryExit, memory, registers));
 		} else if (arithmetic) {
 			let divideByZero = '';

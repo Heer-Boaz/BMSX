@@ -1,5 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { RegisterWords } from '../../machine/ts/machine/cpu/register_words';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 
 /** One CPU observation lane, shared by independent tooling consumers. Dispatch
@@ -25,8 +25,8 @@ export class RuntimeInstructionObservers implements InstructionObserverBinding {
 		}
 		this.cpu.setInstructionObserver(this.bindings.size === 0 ? null : this);
 	}
-	public observe(domain: ExecutionDomainId, pc: number, values: ValueSlots): void {
-		for (const binding of this.locations[domain + 1].get(pc)!) binding.observe(domain, pc, values);
+	public observe(domain: ExecutionDomainId, pc: number, registers: RegisterWords): void {
+		for (const binding of this.locations[domain + 1].get(pc)!) binding.observe(domain, pc, registers);
 	}
 	public dispose(): void { this.bindings.clear(); this.bind(); }
 }

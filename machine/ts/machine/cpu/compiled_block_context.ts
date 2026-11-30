@@ -1,4 +1,3 @@
-import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { ValueMoveKind } from '../../spec/blua32/instruction_format';
 import type { DecodedInstructionPage } from './execution_image';
@@ -10,8 +9,8 @@ export function emitWindowMove(kind: ValueMoveKind.ReadIndexed | ValueMoveKind.W
 	const index = registers.wordOperand(kind === ValueMoveKind.ReadIndexed ? b : a);
 	const published = registers.publishRange(0, Infinity);
 	const check = `const i=${index};if(i>=r.capacity()) ${failure}${published}`;
-	if (kind === ValueMoveKind.ReadIndexed) return `{${check}${registers.copyFrom(a, 'r', 'i')}}`;
-	const write = `r.s(i,${registers.tagOperand(b)},${registers.wordOperand(b)});`;
+	if (kind === ValueMoveKind.ReadIndexed) return `{${check}${registers.writeWord(a, registers.framePayload('i'))}}`;
+	const write = `r.writeWord(i,${registers.wordOperand(b)});`;
 	registers.discardRange(0, Infinity);
 	return `{${check}${write}${registers.reloadRange(0, Infinity)}}`;
 }
@@ -30,7 +29,7 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			return b === 0 ? '' : `r.clear(${b},${a});${registers.reloadRange(a, a + b)}`;
 		case OpCode.LOADKR: {
 			const failure = registers.exit(exit);
-			return `{const i=${registers.wordOperand(b)};if(i>=kt.length||kt[i]===${ValueTag.UnboundStringLiteral}) ${failure} ${registers.writeEncoded(a, 'kt[i]', 'k[i]')}}`;
+			return `{const i=${registers.wordOperand(b)};if(i>=k.length) ${failure} ${registers.writeWord(a, 'k[i]')}}`;
 		}
 	}
 }

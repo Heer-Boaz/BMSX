@@ -1,5 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import type { RegisterWords } from '../../../../machine/ts/machine/cpu/register_words';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
@@ -43,8 +43,8 @@ export class SceneRegistrationProvenance implements InstructionObserverBinding {
 			}
 		}
 	}
-	public observe(_domain: ExecutionDomainId, pc: number, registers: ValueSlots): void {
-		const plan = registers.getPayload(this.planSlots.get(pc)!);
+	public observe(_domain: ExecutionDomainId, pc: number, registers: RegisterWords): void {
+		const plan = registers.readWord(this.planSlots.get(pc)!);
 		const calls: SourceRange[] = [];
 		const cpu = this.cpu;
 		const frames = readSoftwareStack(cpu.memory, this.sources.currentBlua32Media, cpu.activeCartridgeSlot(), pc,

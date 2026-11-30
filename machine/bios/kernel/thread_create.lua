@@ -26,7 +26,7 @@ local closure_tag<const> = 7 -- E:9-11 W:21-22
 local record_mask<const> = 0x003ffff8 -- P:5-7 Q:12-13
 local current_or_fresh<const> = 0 -- T:92 C:103 U:1112 V:1215
 local values_count<const> = 8 -- T:171 I:31 C:183 H:16
-local value_bytes<const> = values_count * 5 -- T:171 I:29,31 C:183 H:14,16
+local value_bytes<const> = values_count * sizeof(u32) -- T:171 I:29,31 C:183 H:14,16
 
 struct new_thread_record
 	header: u32
@@ -72,8 +72,6 @@ local create_thread<const> = function(management, entry) -- T:170,178 C:182,190;
 			record.stack_capacity = values_count -- I:108 J:81
 			local value_words<const>: *u32 = layout.ram_base + values -- I:102,113-116 J:83,88 H:38 M:9
 			for index = 0, values_count - 1 do value_words[index] = 0 end -- I:113,115 J:88 H:38,43-46 S:75-87,168-176
-			local value_tags<const>: *u32 = layout.ram_base + values + 4 * values_count -- I:114,116 J:88 H:38,43-46 S:75-87,168-176; eight aligned tag bytes
-			for index = 0, (values_count >> 2) - 1 do value_tags[index] = 0 end -- I:114,116 J:88 H:38,43-46 S:75-87,168-176
 			collector.publish_object(control, address) -- T:187 C:197 U:147-155 V:235-244
 			local occupied<const>: *u32 = layout.ram_base + management + layout.occupied_offset -- T:29,188,283-285 C:24,198,286-288
 			*occupied = *occupied + charged -- T:173,188,283-285 C:185,198,286-288

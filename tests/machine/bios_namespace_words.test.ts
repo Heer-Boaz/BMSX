@@ -24,16 +24,16 @@ names[1] = 102
 globals.write_slot(0, namespace, 0, 0, 2)
 globals.write_slot(0, namespace, 1, 0x87654321, 3)
 globals.internal.grow(namespace, large, 4)
-local cells<const>: *namespace_value_pair = bank.values
+local cells<const>: *value_pair_words = bank.values
 local result<const>: *u32 = observed
 result[0] = cells[0].payload
 result[1] = cells[0].tag
 result[2] = cells[1].payload
 result[3] = cells[1].tag
-local first<const>: *namespace_value_pair = globals.read_name(namespace, 101)
-local second<const>: *namespace_value_pair = globals.read_name(namespace, 102)
-result[4] = first.payload == 0 and first.tag == 2 and 1 or 0
-result[5] = second.payload == 0x87654321 and second.tag == 3 and 1 or 0
+local first_payload<const>, first_tag<const> = globals.read_name(namespace, 101)
+local second_payload<const>, second_tag<const> = globals.read_name(namespace, 102)
+result[4] = first_payload == 0 and first_tag == 2 and 1 or 0
+result[5] = second_payload == 0x87654321 and second_tag == 3 and 1 or 0
 local payload<const> = cells[1].payload
 result[6] = blua32.tag(payload)
 result[7] = blua32.payload(payload)

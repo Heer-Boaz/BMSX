@@ -118,7 +118,7 @@ for (const optLevel of [0, 3] as const) test('ordinary System reset admits the f
 for (const optLevel of [0, 3] as const) test('an independent System reset selects its own prepared function at O' + optLevel, () => {
 	const context = DYNAMIC_RAM_BASE, frames = context + 0x100, values = context + 0x200;
 	const result = context + 0x300;
-	const preparedEntry = { path: 'alternate/program', exportPathKey: 'run', valueSlots: 4 };
+	const preparedEntry = { path: 'alternate/program', exportPathKey: 'run' };
 	const entries = [
 		['main', 'module<entry>\nreturn 0'],
 		['alternate/irq', 'return'],
@@ -127,7 +127,7 @@ for (const optLevel of [0, 3] as const) test('an independent System reset select
 local layout<const> = require('kernel/root_activation')
 local startup<const> = require('bmsx/startup')
 mem[${context + ThreadField.StackBlock}] = ${values}
-mem[${context + ThreadField.StackCapacity}] = ${preparedEntry.valueSlots}
+mem[${context + ThreadField.StackCapacity}] = startup.managed_entry_slots
 mem[${context + ThreadField.FrameBlock}] = ${frames}
 mem[${context + ThreadField.FrameCapacity}] = 2
 layout.publish_system_root(${context}, startup.prepared_entry)

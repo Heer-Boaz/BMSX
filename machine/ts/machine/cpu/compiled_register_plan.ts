@@ -26,6 +26,7 @@ function generatedRegisterReads(op: OpCode, b: number, c: number): number {
 
 function fixedRegisterWrites(op: OpCode, b: number, c: number): number {
 	switch (op) {
+		case OpCode.LOAD_PAIR: return 2;
 		case OpCode.LOADNIL: return b;
 		case OpCode.JAL: return 1;
 		case OpCode.MOV: return c === ValueMoveKind.WriteIndexed ? 0 : 1;
@@ -41,6 +42,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 	for (const { page, firstWord, endWord } of plans) for (let word = firstWord; word < endWord; word += page.widths[word]) {
 		const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
 		const flags = generatedRegisterReads(op, b, c);
+		if (op === OpCode.STORE_PAIR) { candidates.add(a); candidates.add(a + 1); }
 		if (flags & REGISTER_OPERAND_A) candidates.add(a);
 		if ((flags & REGISTER_OPERAND_B) && b >= 0) candidates.add(b);
 		if ((flags & REGISTER_OPERAND_C) && c >= 0) candidates.add(c);
@@ -63,6 +65,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 			finalWord = word;
 			const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
 			const flags = generatedRegisterReads(op, b, c);
+			if (op === OpCode.STORE_PAIR) { read(a); read(a + 1); }
 			if (flags & REGISTER_OPERAND_A) read(a);
 			if (flags & REGISTER_OPERAND_B) read(b);
 			if (flags & REGISTER_OPERAND_C) read(c);

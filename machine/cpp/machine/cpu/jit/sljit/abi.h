@@ -18,7 +18,7 @@ inline constexpr int nativeWordCacheRegisters(int fixedSaved) {
 	return saved + std::min(4 - saved, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);
 }
 
-// Every linked region shares this one native frame. Only the word/tag bases,
+// Every linked region shares this one native frame. Only the register-word base,
 // run state, cycle grant and, where it is free, the main-RAM base are pinned;
 // the remaining banks own raw payloads.
 struct NativeBlockAbi {
@@ -28,12 +28,12 @@ struct NativeBlockAbi {
 	// SLJIT memory operand for a single access at a mirrored RAM offset.
 	// scratch may alias offset; non-pinned targets then materialize the address.
 	static sljit_s32 ramOperand(sljit_compiler*, sljit_s32 scratch, sljit_s32 offset);
-	static constexpr sljit_s32 words = SLJIT_S0, tags = SLJIT_S1, state = SLJIT_S2, budget = SLJIT_S3;
-	// The main-RAM base is pinned in S4 only where the value cache keeps all of
+	static constexpr sljit_s32 words = SLJIT_S0, state = SLJIT_S1, budget = SLJIT_S2;
+	// The main-RAM base is pinned in S3 only where the value cache keeps all of
 	// its word registers (x86-64, AArch64). ARMv7 reads it from the run state at
 	// each RAM access instead of giving up a cached register.
-	static constexpr bool pinnedRam = nativeWordCacheRegisters(5) == nativeWordCacheRegisters(4);
-	static constexpr int fixedSaved = pinnedRam ? 5 : 4;
+	static constexpr bool pinnedRam = nativeWordCacheRegisters(4) == nativeWordCacheRegisters(3);
+	static constexpr int fixedSaved = pinnedRam ? 4 : 3;
 	static constexpr int savedWords = std::min(4, SLJIT_NUMBER_OF_SAVED_REGISTERS - fixedSaved);
 	static constexpr int scratchWords =
 		std::min(4 - savedWords, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);

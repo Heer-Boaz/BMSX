@@ -15,14 +15,10 @@
 #include "spec/bmsx/model.h"
 #include "spec/gx/pcrtc.h"
 #include "spec/gx/gp0.h"
-#include "support/gc_heap_reference.h"
 #include "support/boot_rom_fixture.h"
 #include "support/cartridge_fixture.h"
 #include "support/blua32_test_rom.h"
-#include "support/closure_fixture.h"
-#include "support/cpu_execution_parity.h"
-#include "support/managed_fixture.h"
-#include "support/table_allocation_reference.h"
+#include "support/physical_cpu_fixture.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/opcode.h"
@@ -133,18 +129,16 @@ void testMappedWriteCompletesBeforeVblank() {
 	TickInputSource input;
 	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
 	runtime.boot();
-	test::seedManagedFixture(runtime.machine.cpu, runtime.machine.executionAddressSpace);
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
-	const u32 entry = cpu.readFramePc(0);
+	const u32 entry = cpu.pc();
 	constexpr u32 target = RAM_BASE + 0x20000u;
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueInteger(target));
-	for (size_t i = 0; i < words.size(); ++i) frame.registers.set(1u + i, valueInteger(words[i]));
+	test::writeRegister(cpu, 0, target);
+	for (size_t i = 0; i < words.size(); ++i) test::writeRegister(cpu, static_cast<u32>(1u + i), words[i]);
 
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
 	input.observeSample = [&] {
-		require(machine.scheduler.nowCycles() == edge && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES,
+		require(machine.scheduler.nowCycles() == edge && cpu.pc() == entry + INSTRUCTION_BYTES,
 			"the observer at VBlank sees the retired write, before the next instruction");
 		for (size_t i = 0; i < words.size(); ++i)
 			require(machine.memory.readMappedWord(target + 4u * i) == words[i], "every word is visible at the device edge");
@@ -176,17 +170,15 @@ void testAcceptedCpuCyclesAcrossVblanks(bool withReadback) {
 	TickInputSource input;
 	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
 	runtime.boot();
-	test::seedManagedFixture(runtime.machine.cpu, runtime.machine.executionAddressSpace);
 	auto& cpu = runtime.machine.cpu;
 	auto& scheduler = runtime.machine.scheduler;
 	auto& frameScheduler = runtime.frameScheduler;
-	const u32 nextPc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::K1)]);
-	bmsx::test::GcHeap(cpu).finishFinalMark();
+	const u32 nextPc = cpu.pc() + INSTRUCTION_BYTES;
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::K1)]);
 	runtime.machine.memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK);
 	runtime.machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
 	input.observeSample = [&] {
-		require(cpu.readFramePc(0) == nextPc && cpu.readFrameRegister(0, 0) == valueInteger(1),
+		require(cpu.pc() == nextPc && test::readRegister(cpu, 0) == 1u,
 			"the first device edge sees the completed instruction's result and following PC");
 	};
 	advanceRuntimeTime(runtime, static_cast<int>(firstVblank - 1 - scheduler.nowCycles()));
@@ -203,9 +195,6 @@ void testAcceptedCpuCyclesAcrossVblanks(bool withReadback) {
 		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == 0
 		&& frameScheduler.lastTickBudgetRemaining == 0 && input.sampleCount == 1,
 		"retained time does not spend a second guest grant");
-	require(runtime.cpuExecution.runSuspendedUntilDepth(runtime, 0, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
-		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == nextPc,
-		"suspended execution cannot consume scheduled device time between ticks");
 	const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto run = [&] {
 		if (withReadback) {
@@ -228,15 +217,15 @@ void testAcceptedCpuCyclesAcrossVblanks(bool withReadback) {
 		}
 		require(frameScheduler.lastTickSequence == 2 && scheduler.acceptedCpuCycles() > 0,
 			"second VBlank retains its outstanding time");
-		require(cpu.readFramePc(0) == nextPc && (runtime.machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u
+		require(cpu.pc() == nextPc && (runtime.machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u
 			&& frameScheduler.lastTickCpuUsedCycles == 0
 			&& frameScheduler.lastTickBudgetRemaining == 0,
 			"no further CPU and no duplicated debit during settlement");
 		require(frameScheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Completed
 			&& frameScheduler.lastTickSequence == 3 && scheduler.acceptedCpuCycles() == 0,
 			"zero grant settles the already accepted time through the third VBlank");
-		require(scheduler.nowCycles() == end && cpu.readFrameRegister(0, 0) == valueInteger(1)
-			&& cpu.readFramePc(0) == nextPc && frameScheduler.lastTickCpuUsedCycles == 0,
+		require(scheduler.nowCycles() == end && test::readRegister(cpu, 0) == 1u
+			&& cpu.pc() == nextPc && frameScheduler.lastTickCpuUsedCycles == 0,
 			"one physical edge per tick, full original elapsed time, no extra instruction");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
@@ -249,48 +238,6 @@ void testAcceptedCpuCyclesAcrossVblanks(bool withReadback) {
 	require(run() == restored, "two restored runs reproduce exact CPU, device and clock state");
 }
 
-void testDeviceVblankDoesNotStartPhysicalCollection() {
-	using namespace bmsx;
-	TickRuntimeFixture fixture;
-	auto& runtime = fixture.runtime;
-	auto& cpu = runtime.machine.cpu;
-	test::seedManagedFixture(cpu, runtime.machine.executionAddressSpace);
-	auto& scheduler = runtime.frameScheduler;
-	auto heap = bmsx::test::GcHeap(cpu);
-	bmsx::HeapAllocator arena(cpu.memory());
-	auto retained = bmsx::test::allocateTableReference(cpu, 16384, 0);
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(retained.address()));
-	bmsx::test::GcHeap(cpu).collect();
-	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
-		require(arena.allocate(4088u, true) != 0u, "the physical pressure fixture reserves live chunks");
-	const u32 workAddress = arena.managementOffset() + bmsx::test::HEAP_GC_CONTROL_OFFSET + bmsx::test::GC_EPOCH_WORK;
-	const auto checkpoint = captureRuntimeSaveState(runtime);
-	const auto pulse = [&] {
-		const auto now = runtime.machine.scheduler.nowCycles();
-		scheduler.run(runtime, 0.0);
-		require(!heap.active() && runtime.machine.scheduler.nowCycles() == now,
-			"host polling with no VBlank does not start a physical assist");
-		require(scheduler.runDevicesToNextLogicalTick(runtime, runtime.timing.cycleBudgetPerFrame)
-			&& scheduler.lastTickSequence == 1 && heap.phase() == bmsx::test::GcPhase::Pause,
-			"device time reaches VBlank without a CPU IRQ or any marking");
-		require((runtime.machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u
-			&& runtime.machine.memory.readRamRecordWord(workAddress) == 0u,
-			"VBlank leaves only a hardware request without a hidden pressure opportunity");
-		const auto clock = runtime.machine.scheduler.nowCycles();
-		scheduler.clearQueuedTime();
-		scheduler.run(runtime, 0.0);
-		require(runtime.machine.scheduler.nowCycles() == clock
-			&& runtime.machine.memory.readRamRecordWord(workAddress) == 0u,
-			"extra host polling does not start any work behind a masked IRQ");
-		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	};
-	applyRuntimeSaveState(runtime, checkpoint);
-	const auto expected = pulse();
-	applyRuntimeSaveState(runtime, checkpoint);
-	require(pulse() == expected, "the hardware VBlank request replays independently of the unchanged heap");
-}
-
 void testRuntimeRestoreRearmsCpuGp0Wait() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
@@ -299,7 +246,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	writeInstruction(code, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
 	writeInstruction(code, 1, static_cast<u8>(OpCode::LOADK), 1, 0, 1);
 	writeInstruction(code, 2, static_cast<u8>(OpCode::STORE_MEM_D), 1, 0, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(code, 3, static_cast<u8>(OpCode::RET), 0, 0, 0);
+	writeInstruction(code, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	writeInstruction(code, 4, static_cast<u8>(OpCode::RFE), 0, 0, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 4u, .maxStack = 2u}, {.firstWord = 4u, .wordCount = 1u}};
 	image.constants = {static_cast<i32>(IO_GX_GPU_GP0), i32{0x1f000000}};
@@ -318,7 +265,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	gpu.onService(scheduler.currentNowCycles());
 	for (u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
 	for (u32 i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) gpu.writeGp0(0xe1000000u);
-	require(scheduler.runCpuSlice(0, 20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
+	require(scheduler.runCpuSlice(20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto state = captureRuntimeSaveState(runtime);
 	scheduler.advanceTo(29);
@@ -332,8 +279,8 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU completion");
 	gpu.onService(29);
 	require(!cpu.isMemoryWriteBlocked(), "restored GPU completion releases CPU");
-	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(0, 20);
-	require(cpu.getFrameDepth() == 0, "restored GP0 store and return retire");
+	for (int i = 0; i < 4 && !cpu.isHaltedUntilIrq(); ++i) scheduler.runCpuSlice(20);
+	require(cpu.isHaltedUntilIrq(), "restored GP0 store retires and the program reaches HALT");
 }
 
 void testSupervisorGpuServiceAtDeviceBoundaries() {
@@ -522,22 +469,21 @@ void testDmaSharedBusStopsCpu() {
 	memory.writeMappedU32LE(IO_DMA0_TRANSFER_COUNT, 256);
 	memory.writeMappedU32LE(IO_DMA0_CONTROL, 0x00000000);
 	memory.writeMappedU32LE(IO_DMA0_TRIGGER, 1);
-	const int depth = static_cast<int>(cpu.activeThread()->frameDepth()) - 1;
-	const u32 pc = cpu.readFramePc(depth);
+	const u32 pc = cpu.pc();
 	require(dma.captureState().scheduledBlockCycles == 514, "both serial RAM sides occupy 257 bus cycles");
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 513);
-	require(cpu.readFramePc(depth) == pc && dma.cpuBusHeld(), "CPU instructions wait while DMA owns the bus");
+	require(cpu.pc() == pc && dma.cpuBusHeld(), "CPU instructions wait while DMA owns the bus");
 	require(memory.readMappedU32LE(target) == 0, "block data is not published early");
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 1);
 	require(memory.readMappedU32LE(target) == 0x12345678 && !dma.cpuBusHeld(), "DMA publishes data then releases the bus");
-	require(cpu.readFramePc(depth) == pc, "no instruction is charged to the final DMA cycle");
+	require(cpu.pc() == pc, "no instruction is charged to the final DMA cycle");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	require(runtime.machine.scheduler.diagnosticCpuSliceCount == 0
 		&& runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles == 0,
 		"CPU-slice diagnostics exclude all 514 DMA-held cycles");
 #endif
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 1);
-	require(cpu.readFramePc(depth) != pc, "CPU instruction execution resumes after the burst");
+	require(cpu.pc() != pc, "CPU instruction execution resumes after the burst");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	std::fprintf(stderr, "DMA boundary CPU diagnostics: slices=%llu consumed=%lld native_origin=%lld interpreter_runtime=%lld\n",
 		static_cast<unsigned long long>(runtime.machine.scheduler.diagnosticCpuSliceCount),
@@ -582,29 +528,22 @@ void testWarmedGeneratedDmaSharedBus() {
 	const u32 entry = system.textAddress;
 	constexpr int warmBursts = NATIVE_BLOCK_COMPILATION_THRESHOLD + 8;
 	for (auto* runtime : runtimes) {
-		auto& frame = *runtime->machine.cpu.activeThread()->frameAtDepth(0);
+		auto& cpu = runtime->machine.cpu;
+		cpu.setNativeCompilationProfiling(true);
 		const std::array<u32, 8> values{source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0};
-		for (size_t index = 0; index < values.size(); ++index) frame.registers.set(index, valueInteger(values[index]));
+		for (size_t index = 0; index < values.size(); ++index) test::writeRegister(cpu, static_cast<u32>(index), values[index]);
 		for (u32 word = 0; word < 256; ++word) runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
 		// Five MMIO stores, 514 bus cycles, then load/add/backedge.
 		const int loopCycles = 5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 514
 			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, warmBursts * loopCycles);
-		require(frame.readControl(bmsx::FrameField::Pc) == entry && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
+		require(cpu.pc() == entry && test::readRegister(cpu, 6) == static_cast<u32>(warmBursts), "the real DMA loop warms through its admitted bursts");
 	}
-	auto& generatedFrame = *generated.machine.cpu.activeThread()->frameAtDepth(0);
-	const u32 triggerPc = entry + 4 * INSTRUCTION_BYTES;
-	const auto& page = *generatedFrame.decodedPage;
-	const u32 triggerWord = (triggerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	test::waitForNativeEntry(generated.machine.cpu, page, triggerWord);
-	require(page.nativeBlocks && page.nativeBlocks->entry(triggerWord) && (*page.nativeCode->cell(triggerWord)),
-		"the DMA trigger has a warmed native entry before the exclusion probes");
-	const auto& trigger = *page.nativeBlocks->entry(triggerWord);
-	require(std::any_of(trigger.sideExits.begin(), trigger.sideExits.end(), [triggerPc](const auto& exit) {
-		return exit.exit == NativeBlockExit::WriteMemory && exit.currentPc == triggerPc;
-	}), "the generated trigger retains the actual MMIO owner exit");
-	require(!reference.machine.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks,
+	auto& generatedCpu = generated.machine.cpu;
+	require(generatedCpu.readNativeCompilationProfile().entriesPublished != 0,
+		"the warmed DMA loop has native entries before the exclusion probes");
+	require(reference.machine.cpu.readNativeCompilationProfile().entriesPublished == 0,
 		"the reference remains interpreter-only");
 	const auto run = [&](i64 grant) {
 		for (auto* runtime : runtimes) runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, grant);
@@ -619,20 +558,20 @@ void testWarmedGeneratedDmaSharedBus() {
 		run(5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 1); // TRIGGER yields before the following load.
 		auto& memory = generated.machine.memory;
 		auto& dma = generated.machine.dmaController;
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && generatedFrame.registers.get(6) == valueInteger(warmBursts + iteration),
+		require(generatedCpu.pc() == entry + 20 && test::readRegister(generatedCpu, 6) == static_cast<u32>(warmBursts + iteration),
 			"the generated DMA-trigger store yields before its following load or counter update");
 		require(dma.cpuBusHeld() && dma.captureState().scheduledBlockCycles == 513, "the real DMA owns the remaining bus interval");
 		run(512);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
+		require(generatedCpu.pc() == entry + 20 && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
 		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0, "no DMA word is published early");
 		run(1);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
+		require(generatedCpu.pc() == entry + 20 && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
 		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0x43210000 + iteration * 256 + word,
 			"the completed burst publishes every raw source word");
 		run(BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
-		require(generatedFrame.registers.get(7) == valueInteger(0x43210000 + iteration * 256), "the resumed load observes DMA output");
+		require(generatedCpu.pc() == entry && test::readRegister(generatedCpu, 6) == static_cast<u32>(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
+		require(test::readRegister(generatedCpu, 7) == static_cast<u32>(0x43210000 + iteration * 256), "the resumed load observes DMA output");
 	}
 }
 #endif
@@ -644,17 +583,13 @@ void testDeviceSettlementRetainsCpuStop() {
 	auto& cpu = runtime.machine.cpu;
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_IRQ_MASK, bmsx::IRQ_VBLANK);
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_INP_CTRL, bmsx::INP_CTRL_ARM);
-	auto* thread = cpu.activeThread();
-	const bmsx::u32 threadAddress = thread->address;
-	const auto depth = thread->frameDepth();
-	const auto pc = thread->currentFrame->readControl(bmsx::FrameField::Pc);
-	const auto stackTop = thread->stackTop();
+	const auto before = cpu.captureRuntimeState();
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 19), "partial device grant stops before VBlank");
 	require(runtime.machine.scheduler.nowCycles() == 19, "devices consume the exact partial grant");
 	require(scheduler.runDevicesToNextLogicalTick(runtime, runtime.timing.cycleBudgetPerFrame), "device timers reach the real video edge");
 	require(scheduler.lastTickSequence == 1 && fixture.input.sampleCount == 1, "VBlank publishes its ordinary tick and input sample");
 	require((runtime.machine.memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_VBLANK) != 0, "VBlank latches its pending IRQ");
-	require(cpu.activeThread()->address == threadAddress && thread->frameDepth() == depth && thread->currentFrame->readControl(bmsx::FrameField::Pc) == pc && thread->stackTop() == stackTop,
+	require(cpu.captureRuntimeState() == before,
 		"device settlement neither executes the stopped CPU nor enters its pending interrupt");
 	require(scheduler.lastTickCpuUsedCycles == 0, "device cycles are not CPU execution");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
@@ -1060,7 +995,6 @@ void testLogicalTickPublishesInputAndEntersWaitingCpuInterrupt() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::Memory& memory = runtime.machine.memory;
 	fixture.input.keyDown = true;
-	const int frameDepth = runtime.machine.cpu.getFrameDepth();
 	memory.writeMappedU32LE(bmsx::IO_INP_CTRL, bmsx::INP_CTRL_ARM);
 	memory.writeMappedU32LE(bmsx::IO_IRQ_MASK, bmsx::IRQ_VBLANK);
 
@@ -1085,8 +1019,9 @@ void testLogicalTickPublishesInputAndEntersWaitingCpuInterrupt() {
 		runtime.machine.cpu.peekPendingInterrupt() == bmsx::AcceptedInterruptKind::None,
 		"the waiting CPU accepts the VBlank IRQ on the scheduler fence"
 	);
+	const auto entered = runtime.machine.cpu.captureRuntimeState();
 	require(
-		runtime.machine.cpu.getFrameDepth() == frameDepth + 1,
+		entered.exceptionActive && (entered.causeWord & bmsx::CPU_CAUSE_IRQ) != 0u,
 		"bounded execution returns after IRQ entry and before its first instruction"
 	);
 }
@@ -1623,9 +1558,10 @@ void testRuntimeResetNotification() {
 	TickRuntimeFixture fixture;
 	auto& runtime = fixture.runtime;
 	int resets = 0;
+	const auto resetState = runtime.machine.cpu.captureRuntimeState();
 	runtime.onStateReset = [&]() {
 		++resets;
-		require(runtime.machine.cpu.getFrameDepth() == 1u, "notification follows replacement of execution state");
+		require(runtime.machine.cpu.captureRuntimeState() == resetState, "notification follows replacement of execution state");
 	};
 	runtime.rebootSystem();
 	require(resets == 1, "reboot notifies once");
@@ -1638,7 +1574,6 @@ int main() {
 	testAcceptedCpuCyclesAcrossVblanks(false);
 	testAcceptedCpuCyclesAcrossVblanks(true);
 	testOneDeadlinePerDevice();
-	testDeviceVblankDoesNotStartPhysicalCollection();
 	testRuntimeRestoreRearmsCpuGp0Wait();
 	testGpuRawExtensionWordCodec();
 	testSupervisorGpuServiceAtDeviceBoundaries();

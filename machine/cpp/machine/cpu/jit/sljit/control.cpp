@@ -27,14 +27,14 @@ void NativeLowering::lowerOperation(const NativeControlAccess& access, const Nat
 
 	const sljit_sw offset = access.field * sizeof(u32);
 	if (readsWord || readsZero) {
-		const auto target = m_cache.write(access.slot, ValueTag::Integer);
+		const auto target = m_cache.write(access.slot);
 		if (readsZero)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_IMM, 0);
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_IMM, 0);
 		else if (access.field == COP0_RAM_END)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0,
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0,
 				SLJIT_MEM0(), reinterpret_cast<sljit_sw>(m_bindings.ramBusEnd));
 		else
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_R2), offset);
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_MEM1(SLJIT_R2), offset);
 		return;
 	}
 

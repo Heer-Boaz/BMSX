@@ -12,7 +12,7 @@ enum class ValueMoveKind : uint32_t {
 	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
 };
 constexpr bool isReservedValueMoveKind(uint32_t kind) {
-	return kind == 1u || kind == 4u || kind == 7u || kind > static_cast<uint32_t>(ValueMoveKind::AddBase);
+	return kind == 1u || kind == 3u || kind == 4u || kind == 7u || kind > static_cast<uint32_t>(ValueMoveKind::AddBase);
 }
 enum class RegisterJumpMode : uint32_t {
 	Jump = 0, Link = 1,

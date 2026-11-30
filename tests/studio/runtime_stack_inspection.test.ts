@@ -1,4 +1,4 @@
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import { stockHeapLogicalBytes } from '../../ide/runtime/stock_heap_inspection';
 import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
@@ -418,9 +418,9 @@ return outer() end return factory(42)`, 3);
 	assert.equal(identity.definition!.start.line, 2);
 	assert.deepEqual(identity.value, { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' });
 	assert.equal(captures.find(entry => entry.key.display === 'retained')!.value.display, '42');
-	assert.ok(reads.mock.calls.every(call => call.arguments[1] === GuestCallRegister.Closure), 'only the closure slot is needed');
+	assert.ok(reads.mock.calls.every(call => call.arguments[1] === WordCallRegister.Callable), 'only the closure slot is needed');
 	assert.equal(capturesRead.mock.callCount(), 1, 'only the retained closure cell is read');
-	assert.equal(ClosureRecord.captureCount(cpu.memory, valuePayload(f.guest.frameRegister(physical, GuestCallRegister.Closure))), 1, 'debugging does not keep the eliminated closure cell alive');
+	assert.equal(ClosureRecord.captureCount(cpu.memory, valuePayload(f.guest.frameRegister(physical, WordCallRegister.Callable))), 1, 'debugging does not keep the eliminated closure cell alive');
 });
 
 test('conversation frame scopes expose an inlined capture through the same stopped inspection owner', async t => {

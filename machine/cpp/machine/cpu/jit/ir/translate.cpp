@@ -23,9 +23,9 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 
 	case OpCode::LOADNIL: return NativeClearSlots{a, static_cast<u16>(b)};
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.bx()};
-	case OpCode::KNIL: return NativeLiteral{a, valueNil()};
-	case OpCode::KFALSE: return NativeLiteral{a, valueBool(false)};
-	case OpCode::KTRUE: return NativeLiteral{a, valueBool(true)};
+	case OpCode::KNIL: return NativeLiteral{a, valueInteger(0)};
+	case OpCode::KFALSE: return NativeLiteral{a, valueInteger(0)};
+	case OpCode::KTRUE: return NativeLiteral{a, valueInteger(1)};
 	case OpCode::K0: return NativeLiteral{a, valueInteger(0)};
 	case OpCode::K1: return NativeLiteral{a, valueInteger(1)};
 	case OpCode::KSMI: return NativeLiteral{a, valueInteger(instruction.sbx())};

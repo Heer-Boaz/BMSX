@@ -97,7 +97,7 @@ int main() {
 	}};
 	symbols.metadata.resumePointsByFunction = {{
 		{3, innerCallRange, bmsx::OpCode::MOV, registers01, registers0, registers1, inlineCallSites, std::nullopt},
-		{4, innerCallRange, bmsx::OpCode::RET, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
+		{4, innerCallRange, bmsx::OpCode::JREG, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
 			registers0, noRegisters, noInlineCalls, "startup.entry.return"},
 	}};
 	symbols.metadata.localSlotsByFunction = {{

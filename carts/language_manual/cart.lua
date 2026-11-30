@@ -89,6 +89,60 @@ assert(rawget(inherited, 'answer_stored') == 42)
 assert(proxy.answer == 42)
 assert(assert(load('proxy.answer = 43 return proxy.answer', 'language.table_metamethods', 't', { proxy = proxy }))() == 43)
 assert(rawget(inherited, 'answer_stored') == 43)
+
+-- The forwarded result vector can outgrow the caller's entire static
+-- frame. Its fixed prefix and dynamic suffix must not consume the
+-- caller's still-live varargs, including references and trailing nil.
+local forward<const> = function(produce, consume, ...)
+	local n<const>, last<const> = consume(71, produce())
+	return n, last, ...
+end
+local vector<const> = {}
+for i = 1, 96 do vector[i] = i end
+local produce<const> = function() return table.unpack(vector, 1, 96) end
+local consume<const> = function(prefix, ...)
+	assert(prefix == 71)
+	return select('#', ...), select(96, ...)
+end
+local check<const> = function(f)
+	local actual<const> = table.pack(f(produce, consume, alias, nil, 'retained', nil))
+	assert(actual.n == 6 and actual[1] == 96 and actual[2] == 96)
+	assert(actual[3] == alias and actual[4] == nil and actual[5] == 'retained' and actual[6] == nil)
+end
+check(forward)
+check(assert(load([[
+	return function(produce, consume, ...)
+		local n, last = consume(71, produce())
+		return n, last, ...
+	end
+]], 'language.open_forward'))())
+local forwarded<const> = table.pack(assert(load([[
+	return function(produce) return 71, nil, produce() end
+]], 'language.prefix_return'))()(produce))
+assert(forwarded.n == 98 and forwarded[1] == 71 and forwarded[2] == nil)
+for i = 1, 96 do assert(forwarded[i + 2] == i) end
+local packed<const> = table.pack(assert(load([[
+	return function(consume, ...) return consume(71, ...) end
+]], 'language.tail_forward'))()(table.pack, alias, nil, 'retained', nil))
+assert(packed.n == 1)
+local args<const> = packed[1]
+assert(args.n == 5 and args[1] == 71 and args[2] == alias)
+assert(args[3] == nil and args[4] == 'retained' and args[5] == nil)
+-- The grandchild inherits the chunk owner and constant cells through
+-- the middle closure, but captures the middle call's parameter by lane.
+local check_reader<const> = function(reader)
+	collectgarbage('collect')
+	local saved<const>, literal<const> = reader()
+	assert(saved == alias and literal == 'grandchild-only')
+	assert(reader() == alias)
+end
+check_reader(assert(load([[
+	return function()
+		return function(item)
+			return function() return item, 'grandchild-only' end
+		end
+	end
+]], 'language.inherited_cells'))()()(alias))
 result.completed = 1
 
 while true do

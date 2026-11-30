@@ -59,7 +59,6 @@ import { encodeAudioAssetToAdpcm } from './adpcm';
 import {
 	buildBlua32Image,
 	parseBlua32SourceModules,
-	type Blua32PreparedEntry,
 	type Blua32StaticExport,
 	type GeneratedLuaModule,
 } from '../../toolchain/ts/rompack/blua32_image_builder';
@@ -903,7 +902,7 @@ type BuildRomBlua32TailOptions = {
 		resetModule?: string;
 		irqModule?: string;
 		exceptionModule?: string;
-		preparedEntry?: Blua32PreparedEntry;
+		preparedEntry?: Blua32StaticExport;
 		userIrqEntry?: Blua32StaticExport;
 		exceptionBridge?: Blua32StaticExport;
 		managedEntries?: readonly ManagedEntry[];

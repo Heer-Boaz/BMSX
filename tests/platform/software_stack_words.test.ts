@@ -33,7 +33,7 @@ halt_until_irq
 	const frames = readSoftwareStack(memory, media, 0, pc, backing, capacity, basis);
 	assert.ok(frames.length >= 2, 'both sides of the System-to-cart unwind are visible');
 	assert.equal(frames.at(-2)?.executionDomainId, 0);
-	for (const slot of [WordCallRegister.Link, WordCallRegister.ParentBase])
+	for (const slot of [WordCallRegister.Link, WordCallRegister.FrameDelta])
 		memory.writeRamRecordByte(backing + 4 * capacity + basis + slot, 0);
 	assert.deepEqual(readSoftwareStack(memory, media, 0, pc, backing, capacity, basis), frames);
 });

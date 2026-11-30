@@ -137,13 +137,12 @@ void NativeLowering::emitRamMisses() {
 void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const NativeInstruction& instruction) {
 	auto& slow = *sideExit(instruction.slow);
 	const auto kind = access.format;
-	const bool tagged = kind == MemoryAccessKind::Value;
 	const bool words = access.mode == NativeMemoryMode::StoreWords;
 	const bool pair = access.mode == NativeMemoryMode::LoadPair || access.mode == NativeMemoryMode::StorePair;
 	const bool load = access.mode == NativeMemoryMode::LoadPair || access.mode == NativeMemoryMode::Load;
 	const u32 width = pair ? 8u : words ? static_cast<u32>(access.wordCount) * sizeof(u32)
 		: kind == MemoryAccessKind::U8 ? 1u : kind == MemoryAccessKind::U16LE ? 2u
-		: tagged ? VALUE_MEMORY_SIZE : 4u;
+		: 4u;
 	const auto alignment = pair ? 7u : MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)];
 	constexpr u32 ioBytes = IO_SLOT_COUNT * IO_WORD_SIZE;
 	if ((access.fixedAddress && (*access.fixedAddress & alignment) != 0u) || width + ioBytes > m_bindings.ramBytes) {
@@ -191,22 +190,10 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 			sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_BASE + ioBytes);
 			auto* outside = sljit_emit_cmp(m_compiler, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0,
 				SLJIT_IMM, m_bindings.ramBytes - ioBytes - width);
-			if (load && !tagged && !pair) ramMiss = outside;
+			if (load && !pair) ramMiss = outside;
 			else fault(outside, slow, m_cache.state());
 			sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, ioBytes);
 		}
-	}
-	if (tagged) {
-		auto* c = m_compiler;
-		emitRamGuard(slow, m_cache.state(), width, width, fixedOffset);
-
-		if constexpr (sizeof(void*) > sizeof(u32))
-			if (!fixedRam) sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_R1, 0);
-		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R1);
-		emitBackingLoad(kind, false);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), VALUE_MEMORY_TAG_OFFSET);
-		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
-		return;
 	}
 	emitRamGuard(slow, m_cache.state(), width, width, fixedOffset);
 	if constexpr (sizeof(void*) > sizeof(u32))
@@ -268,8 +255,8 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 	if (load) {
 		emitBackingLoad(kind, false, NativeBlockAbi::ramOperand(m_compiler, SLJIT_R2, SLJIT_R1));
 		if (ramMiss) m_workspace.ramMisses.push_back({ramMiss, sljit_emit_label(m_compiler), &slow, m_cache.state(), width, kind});
-		const auto target = m_cache.write(access.slot, ValueTag::Integer);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
+		const auto target = m_cache.write(access.slot);
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_R0, 0);
 		return;
 	}
 	emitPayload(access.slot, SLJIT_R0);

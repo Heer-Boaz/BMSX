@@ -43,6 +43,17 @@ local env = { score = 40, shared = shared }
 local isolated<const> = assert(loader('score = score + 2; return score, shared', nil, 't', env))
 local isolated_score, object = isolated()
 assert(isolated_score == 42 and env.score == 42 and score == 106 and object == shared)
+local projected<const> = assert(loader([=[
+	local captured<const> = ...
+	return function(test, value)
+		if test then return blua32.tag(captured), blua32.payload(value) end
+		return blua32.tag(value), blua32.payload(captured)
+	end
+]=]))(27)
+local t, p = projected(true, 91)
+assert(t == blua32.tag(27) and p == 91)
+t, p = projected(false, false)
+assert(t == blua32.tag(false) and p == 27)
 local tuple<const> = assert(loader('return score, nil, false, score + 1'))
 local first, second, third, fourth = tuple()
 assert(first == 106 and second == nil and third == false and fourth == 107)

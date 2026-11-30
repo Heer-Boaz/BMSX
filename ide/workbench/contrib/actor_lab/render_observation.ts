@@ -1,8 +1,8 @@
-import { GuestCallRegister } from '../../../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../../../toolchain/ts/lua/compiler/call_abi';
 import { STOCK_CURRENT_THREAD_ADDRESS } from '../../../../toolchain/ts/firmware/stock_thread';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import { valueTable } from '../../../../machine/ts/machine/cpu/value';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import type { RegisterWords } from '../../../../machine/ts/machine/cpu/register_words';
 import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ResourceDomain } from '../../../common/resource';
@@ -54,7 +54,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		}
 		for (const name of ['world_class._render_single_page', 'world_class._render_double_page']) {
 			for (const [pc, jump] of bindFunctionInstructions(image, 'cartlib/world/world', name, JUMPS)!) {
-				if (jump.c !== RegisterJumpMode.Jump || jump.a !== GuestCallRegister.Link) continue;
+				if (jump.c !== RegisterJumpMode.Jump || jump.a !== WordCallRegister.Link) continue;
 				this.completions.add(pc); points.add(pc);
 			}
 		}
@@ -64,7 +64,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		this.pending.kind = undefined;
 		for (const page of this.pages) { page.ready = false; page.order = 0; page.geometry.world.invalidate(); page.geometry.clear(); }
 	}
-	public observe(_domain: ResourceDomain, pc: number, registers: ValueSlots): void {
+	public observe(_domain: ResourceDomain, pc: number, registers: RegisterWords): void {
 		const building = this.buildingPage, memory = this.cpu.memory;
 		if (this.completions.has(pc)) {
 			if (building !== undefined) building.ready = true;
@@ -75,12 +75,12 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			if (building === undefined) return;
 			const jump = this.calls.get(pc);
 			if (jump !== undefined) {
-				const kind = this.visualKinds.get(registers.getPayload(jump.a));
+				const kind = this.visualKinds.get(registers.readWord(jump.a));
 				if (kind === undefined) return;
 				const pending = this.pending;
 				pending.kind = kind; pending.basis = this.cpu.registerBase; pending.pc = jump.pc + INSTRUCTION_BYTES;
 				pending.thread = memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
-				pending.visual = memory.readRamRecordWord(this.cpu.backingAddress + 4 * registers.getPayload(GuestCallRegister.First));
+				pending.visual = registers.readWord(WordCallRegister.FirstLocal);
 			} else if (this.pending.kind !== undefined) {
 				const pending = this.pending;
 				if (pending.pc === pc && pending.basis === this.cpu.registerBase && pending.thread === memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS)) {
@@ -91,7 +91,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			return;
 		}
 		this.pending.kind = undefined;
-		const origin = memory.readRamRecordWord(this.cpu.backingAddress + 4 * (registers.getPayload(GuestCallRegister.First) + 1));
+		const origin = registers.readWord(WordCallRegister.FirstLocal + 2);
 		const x = origin & 0xffff, y = origin >>> 16;
 		let page: RenderPage | undefined;
 		for (let i = 0; i < this.pages.length; i++) if (this.pages[i].x === x && this.pages[i].y === y) { page = this.pages[i]; break; }

@@ -5,7 +5,7 @@ export const enum ValueMoveKind {
 	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
 }
 export function isReservedValueMoveKind(kind: number): boolean {
-	return kind === 1 || kind === 4 || kind === 7 || kind > ValueMoveKind.AddBase;
+	return kind === 1 || kind === 3 || kind === 4 || kind === 7 || kind > ValueMoveKind.AddBase;
 }
 export const enum RegisterJumpMode { Jump = 0, Link = 1 }
 

@@ -10,22 +10,20 @@ local invalid_argument<const> = 10
 local out_of_memory<const> = 9
 
 local create_table<const> = function(array_size, hash_size)
-	if ((array_size | hash_size) & hint_mask) ~= 0 then return nil, invalid_argument end
+	if ((array_size | hash_size) & hint_mask) ~= 0 then return 0, invalid_argument end
 	local offset<const> = records.allocate_record(layout.management_offset, table_record_kind, array_size, hash_size,
 		0, cop0.event_cycles, 0)
-	if offset == 0 then return nil, out_of_memory end
-	return layout.ram_base + offset, nil
+	if offset == 0 then return 0, out_of_memory end
+	return layout.ram_base + offset, 0
 end
 
 local construct<const> = function(array_size, hash_size)
 	-- The allocator and in-band result are owned by the current mutator.
 	-- An IRQ handler can otherwise reenter the same heap before publication.
 	local address<const>, reason<const> = create_table(array_size, hash_size)
-	if reason ~= nil then
-		blua32.fault(fault.raised, reason)
-		return nil
-	end
-	return address
+	if blua32.word_eq(reason, 0) then return address end
+	blua32.fault(fault.raised, reason)
+	return 0
 end
 
 return { create_table = create_table, construct = construct }

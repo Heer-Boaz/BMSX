@@ -131,7 +131,7 @@ void testPublicRamBusAperture() {
 		memory.bindMappedPage(end, signals, binding);
 		require(binding.readBytes == nullptr && !memory.bindMappedReadView(end, 4u, signals, view), "private pages supply no direct bus backing");
 	}
-	for (const u32 address : {CPU_FIXED_FRAME_ADDRESS, CPU_CONTROL_RAM_END - 4u}) {
+	for (const u32 address : {CPU_EXCEPTION_VALUE_ADDRESS, CPU_FIXED_VALUE_END - 4u}) {
 		memory.writeRamRecordWord(address, 0x89abcdefu);
 		for (const u32 width : {BUS_FAULT_ACCESS_U8, BUS_FAULT_ACCESS_U16, BUS_FAULT_ACCESS_U32, BUS_FAULT_ACCESS_WORD, BUS_FAULT_ACCESS_F32, BUS_FAULT_ACCESS_F64}) {
 			memory.clearBusFault(); const u32 sequence = memory.readBusFaultSequence();
@@ -163,7 +163,7 @@ void testPublicRamBusAperture() {
 		require(memory.readMappedBusU32LE(address, MAPPED_BUS_INSTRUCTION_FETCH) == 0u, "private RAM supplies no instruction word");
 		requireBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U32, address);
 	}
-	constexpr u32 control = CPU_FIXED_FRAME_ADDRESS;
+	constexpr u32 control = CPU_EXCEPTION_VALUE_ADDRESS;
 	memory.writeRamRecordWord(control - 4u, 0x87655678u);
 	memory.clearBusFault(); memory.writeMappedU32LE(control - 3u, 0u);
 	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, control - 3u);

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/primitives.h"
+#include "machine/cpu/constant_words.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/memory/bus_signals.h"
@@ -167,9 +168,9 @@ struct Blua32ExecutionImage {
 	// Borrowed identity of the installed ROM extent. A remount drops the
 	// key without changing the values of the still-active image.
 	Span<const u8> constantSource;
-	ValueStorage decodedConstants;
+	std::vector<u32> decodedConstants;
 	std::vector<u32> constantStringSlots;
-	ConstValueSpan constPool;
+	ConstantWords constWords;
 	// The ROM counts bound ordinary and System namespace operand ordinals.
 	Blua32RomFunctionDirectory romFunctions{};
 	bool admitsFunctionPc(u32 record, u32 pc) const;

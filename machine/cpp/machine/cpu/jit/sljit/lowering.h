@@ -61,14 +61,7 @@ private:
 	void emitPublicEntry(size_t index);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);
-	void emitPoolTag(u32 index, sljit_s32 tag);
-	sljit_jump* guardTag(int selector, ValueTag tag, sljit_s32 scratch);
 	void emitPayload(int selector, sljit_s32 word);
-	void emitTag(int selector, sljit_s32 tag);
-	void emitRawLoad(int selector, sljit_s32 word, sljit_s32 tag);
-	void emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, NativeOperandDemand demand = NativeOperandDemand::None);
-	NativeRegisterCache::Operand readTyped(
-		int selector, ValueTag tag, sljit_s32 wordScratch = SLJIT_R0, sljit_s32 floatScratch = SLJIT_FR0);
 	std::pair<sljit_s32, sljit_sw> readWordOperand(int selector, sljit_s32 scratch);
 	std::pair<sljit_s32, sljit_sw> readIntegerOperand(int selector, sljit_s32 scratch);
 	enum class Charge : u8 { Pending, Paid };

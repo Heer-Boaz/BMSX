@@ -9,7 +9,7 @@ local entries<const> = require('bmsx/startup')
 local yieldable<const> = require('kernel/coroutine_yieldable')
 local types<const> = require('kernel/value_type')
 
-local maximum_values<const> = 0x00400000 // 5
+local maximum_values<const> = 0x00400000 // sizeof(u32)
 local new<const>, running<const>, normal<const>, suspended<const>, dead<const>, failed<const> = 0, 1, 2, 3, 4, 5
 local false_tag<const>, true_tag<const>, string_tag<const> = 1, 2, 5
 local out_of_memory<const>, invalid_argument<const> = 9, 10

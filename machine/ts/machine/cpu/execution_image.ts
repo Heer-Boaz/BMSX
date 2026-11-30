@@ -16,7 +16,6 @@ import { cop0FieldImplemented } from '../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES,
 	instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode, RegisterJumpMode, ValueMoveKind,
 } from '../../spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import { MAPPED_PAGE_BYTE_SHIFT, type MappedPageBinding } from '../memory/mapped_page';
 import type { CompiledBlockPage } from './compiled_code_cache';
@@ -259,7 +258,7 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 			return a + (b === 0 ? 1 : b);
 		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:
 			// Tagged stores target only RAM; no device can postpone the source read.
-			return c === MemoryAccessKind.Value ? Math.max(a, b) + 1 : Math.max(0, b + 1);
+			return Math.max(0, b + 1);
 		case OpCode.STORE_MEM_WORDS: case OpCode.STORE_MEM_WORDS_D:
 			// Source values are consumed only after the bus admits the write.
 			return Math.max(0, b + 1);
@@ -302,7 +301,6 @@ export type DecodedInstructionPage = MappedPageBinding & {
 export type Blua32ExecutionImage = {
 	executionDomainId: ExecutionDomainId;
 	irqFunctionAddress: number;
-	constTags: Uint8Array;
 	constWords: Uint32Array;
 	constantRecordBytes: Uint8Array | null;
 	constantRecordOffset: number;

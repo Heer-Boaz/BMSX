@@ -1176,9 +1176,10 @@ class ProgramBuilder {
 			reloc.tagConstIndex ??= this.allocateConstantSlot(integerConstant(0));
 		const bodies = this.protos.map((proto, index) => ({ proto, hardware: hardware.has(index), id: this.protoIds[index], constants: this.constPool, relocationBySlot, linkValueTagSlot,
 			reserveWindow: this.protoInstructionSets[index].reserveWindow,
+			borrowedTypes: () => this.physicalCodeOwners[index].physicalWordTypes(formalTypes[index]),
 			instructions: this.physicalCodeOwners[index].physicalInstructions(),
 		}));
-		const lowered = lowerWindowCalls(bodies, staticProtos, escaped, (index, direct, closed, boundedExtras) => this.physicalCodeOwners[index].allocateWordActivation(this.activationRecordWords.get(index) ?? 0, formalTypes[index], direct || hardware.has(index), closed, hardware.has(index), boundedExtras),
+		const lowered = lowerWindowCalls(bodies, staticProtos, escaped, (index, direct, closed, boundedExtras, wordEntry) => this.physicalCodeOwners[index].allocateWordActivation(this.activationRecordWords.get(index) ?? 0, formalTypes[index], direct || hardware.has(index), closed, hardware.has(index), boundedExtras, wordEntry),
 			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs, proto => this.functionAddrRelocIndex(proto), externalResults,
 			this.biosSoftwareImports, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), this.softwareFunctionTarget(STOCK_INDIRECT_ENTRY), this.softwareFunctionTarget(STOCK_CAPTURE_READ), this.softwareFunctionTarget(STOCK_CAPTURE_WRITE));
 		for (const { name, instructions, width } of lowered.transfers) {
@@ -1985,14 +1986,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return this.allocatedFrame?.instructions ?? this.code;
 	}
 
-	public allocateWordActivation(recordWords: number, incomingTypes: Uint16Array, direct: boolean, closed: boolean, hardware: boolean, boundedExtras: number | undefined) {
+	public physicalWordTypes(incomingTypes: Uint16Array) {
 		const rows = this.physicalInstructions();
 		const resolve = (proto: number) => this.program.protos[proto].upvalueDescs;
-		const types = inferSsaValueTypes(rows, {
+		return inferSsaValueTypes(rows, {
 			incomingTypes, wordAddressConstants: this.program.wordAddressConstants,
 			constPool: this.program.constPool, relocatedConstIndices: this.program.relocatedConstIndexSet(),
 			closureWrittenRegisters: this.closureWrittenRegisters, getClosureUpvalues: resolve,
 		});
+	}
+
+	public allocateWordActivation(recordWords: number, incomingTypes: Uint16Array, direct: boolean, closed: boolean, hardware: boolean, boundedExtras: number | undefined, wordEntry = false) {
+		const rows = this.physicalInstructions();
+		const resolve = (proto: number) => this.program.protos[proto].upvalueDescs;
+		const types = this.physicalWordTypes(incomingTypes);
 		const count = Math.max(this.maxStack, computeMaxRegister(rows) + 1);
 		// Known direct callers already deposited their extras immediately
 		// after the dense formals. Reserve that interval in this very frame;
@@ -2004,7 +2011,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const recordEnd = reserved || inlineExtras ? (frame.bases[this.nextArgumentIndex] ?? frame.wordCount) : frame.scratch.firstLocal;
 		const tupleLive = incomingTupleLifetime(rows);
 		return { frame, types, recordEnd, inlineExtras: inlineExtras ? boundedExtras : undefined, tupleLive: inlineExtras ? null : tupleLive, rootMaps: (points: number[]) => {
-			const roots = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !hardware);
+			const roots = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !wordEntry && !hardware);
 			this.program.observeValueTypes?.(rows, types, frame, roots);
 			return roots;
 		} };

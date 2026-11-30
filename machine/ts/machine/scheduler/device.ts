@@ -1,4 +1,4 @@
-import { CpuRunKind, type CPU, type RunResult } from '../cpu/cpu';
+import type { CPU, RunResult } from '../cpu/cpu';
 
 export const DEVICE_SERVICE_GEO = 1;
 export const DEVICE_SERVICE_DMA = 2;

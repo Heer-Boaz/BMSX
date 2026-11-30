@@ -21,9 +21,7 @@ inline unsigned fixedWordUses(const NativeLiteral& op) {
 inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
 inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
 inline unsigned fixedWordUses(const NativeMove& op) {
-	if (op.conversion == ValueMoveKind::Tag) return op.sourceTag ? 0 : 1;
-	if (op.conversion == ValueMoveKind::Copy) return op.sourceTag || op.result == op.source ? 0 : 3;
-	return op.sourceTag ? 0 : 1;
+	return op.result == op.source ? 0 : 1; // Word moves stage the source in R0.
 }
 // Helper argument/result registers are distinct from the call clobbers
 // handled by spillCall. The unused argument registers remain allocatable.

@@ -7,17 +7,17 @@
 
 namespace bmsx {
 
-NativeRegisterCache::NativeRegisterCache(sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
+NativeRegisterCache::NativeRegisterCache(sljit_compiler* compiler, sljit_s32 words,
 	std::span<const NativeRegisterHost> integers, std::span<const NativeRegisterHost> floats)
-	: m_compiler(compiler), m_words(words), m_tags(tags), m_integers(integers), m_floats(floats) {}
+	: m_compiler(compiler), m_words(words), m_integers(integers), m_floats(floats) {}
 
 const NativeRegisterHost& NativeRegisterCache::host(int slot) const {
 	return floating(slot) ? m_floats[slot - m_integers.size()] : m_integers[slot];
 }
 
-int NativeRegisterCache::find(int guest, bool tagLane) const {
+int NativeRegisterCache::find(int guest) const {
 	for (int slot = 0; slot < static_cast<int>(m_integers.size() + m_floats.size()); ++slot)
-		if (m_state[slot].guest == guest && m_state[slot].tagLane == tagLane)
+		if (m_state[slot].guest == guest)
 			return slot;
 	return -1;
 }
@@ -52,10 +52,10 @@ void NativeRegisterCache::reserveScratch(unsigned fixed) {
 			if (to >= 0) {
 				const auto& displaced = m_state[to];
 				if (displaced.guest >= 0)
-					store(to, displaced, displaced.dirty, displaced.immediateTagDirty);
+					store(to, displaced, displaced.dirty);
 				movePayload(to, host(slot).reg, false);
 				m_state[to] = value;
-			} else store(slot, value, value.dirty, value.immediateTagDirty);
+			} else store(slot, value, value.dirty);
 			value = {};
 		}
 	}
@@ -80,15 +80,6 @@ sljit_s32 NativeRegisterCache::acquireScratch() {
 	return host(first + selected).reg;
 }
 
-sljit_jump* NativeRegisterCache::guard(int guest, ValueTag tag, sljit_s32 scratch) const {
-	const auto* resident = binding(guest);
-	if (resident && resident->tag)
-		return resident->tag == tag ? nullptr : sljit_emit_jump(m_compiler, SLJIT_JUMP);
-	if (const int lane = find(guest, true); lane >= 0) scratch = host(lane).reg;
-	else emitTag(guest, scratch);
-	return sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, scratch, 0, SLJIT_IMM, static_cast<u8>(tag));
-}
-
 std::pair<sljit_s32, sljit_sw> NativeRegisterCache::wordOperand(int guest, sljit_s32 floatBitsScratch) const {
 	const int slot = find(guest);
 	if (slot < 0) return {SLJIT_MEM1(m_words), guest * sizeof(u32)};
@@ -101,16 +92,6 @@ void NativeRegisterCache::emitWord(int guest, sljit_s32 destination) const {
 	const auto [source, offset] = wordOperand(guest, destination);
 	if (source != destination)
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, destination, 0, source, offset);
-}
-
-void NativeRegisterCache::emitTag(int guest, sljit_s32 destination) const {
-	const auto* resident = binding(guest);
-	if (resident && resident->tag)
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, destination, 0, SLJIT_IMM, static_cast<u8>(*resident->tag));
-	else if (const int source = find(guest, true); source >= 0)
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, destination, 0, host(source).reg, 0);
-	else
-		sljit_emit_op1(m_compiler, SLJIT_MOV_U8, destination, 0, SLJIT_MEM1(m_tags), guest);
 }
 
 void NativeRegisterCache::movePayload(int destination, sljit_s32 source, bool sourceFloat) const {
@@ -133,11 +114,7 @@ void NativeRegisterCache::load(int slot, int guest) const {
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, host(slot).reg, 0, SLJIT_MEM1(m_words), offset);
 }
 
-void NativeRegisterCache::store(int slot, const Binding& binding, bool dirty, bool immediateTag) const {
-	if (binding.tagLane) {
-		if (dirty) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(m_tags), binding.guest, host(slot).reg, 0);
-		return;
-	}
+void NativeRegisterCache::store(int slot, const Binding& binding, bool dirty) const {
 	if (dirty) {
 		const auto offset = static_cast<sljit_sw>(binding.guest) * sizeof(u32);
 		if (floating(slot))
@@ -145,14 +122,12 @@ void NativeRegisterCache::store(int slot, const Binding& binding, bool dirty, bo
 		else
 			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(m_words), offset, host(slot).reg, 0);
 	}
-	if (immediateTag)
-		sljit_emit_op1(
-			m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(m_tags), binding.guest, SLJIT_IMM, static_cast<u8>(*binding.tag));
+
 }
 
-int NativeRegisterCache::allocate(int guest, std::optional<ValueTag> tag, bool destination) {
-	const int first = tag == ValueTag::Float ? static_cast<int>(m_integers.size()) : 0;
-	const int end = tag == ValueTag::Float ? static_cast<int>(m_integers.size() + m_floats.size())
+int NativeRegisterCache::allocate(int guest, bool fp, bool destination) {
+	const int first = fp ? static_cast<int>(m_integers.size()) : 0;
+	const int end = fp ? static_cast<int>(m_integers.size() + m_floats.size())
 										   : static_cast<int>(m_integers.size());
 	const int shared = static_cast<int>(m_integers.size()) - 4;
 	int selected = -1;
@@ -193,76 +168,48 @@ int NativeRegisterCache::allocate(int guest, std::optional<ValueTag> tag, bool d
 	assert(selected >= 0);
 	const auto& old = m_state[selected];
 	if (old.guest >= 0)
-		store(selected, old, old.dirty, old.immediateTagDirty);
-	m_state[selected] = Binding{.guest = guest, .tag = tag};
+		store(selected, old, old.dirty);
+	m_state[selected] = Binding{.guest = guest};
 	return selected;
 }
 
-NativeRegisterCache::Operand NativeRegisterCache::operand(int slot) {
+sljit_s32 NativeRegisterCache::operand(int slot) {
 	m_state[slot].lastUse = ++m_clock;
 	m_pinned[slot] = true;
-	return {host(slot).reg, *m_state[slot].tag, slot};
+	return host(slot).reg;
 }
 
-NativeRegisterCache::Operand NativeRegisterCache::read(int guest, ValueTag tag) {
+sljit_s32 NativeRegisterCache::read(int guest) {
 	int slot = find(guest);
 	if (slot < 0) {
-		slot = allocate(guest, tag, false);
+		slot = allocate(guest, false, false);
 		load(slot, guest);
-	} else if (floating(slot) != (tag == ValueTag::Float)) {
+	} else if (floating(slot)) {
 		const auto old = m_state[slot];
-		const int destination = allocate(guest, tag, false);
+		const int destination = allocate(guest, false, false);
 		movePayload(destination, host(slot).reg, floating(slot));
 		m_state[destination].dirty = old.dirty;
-		m_state[destination].immediateTagDirty = old.immediateTagDirty;
 		m_state[slot] = {};
 		slot = destination;
 	}
-	m_state[slot].tag = tag;
 	return operand(slot);
 }
 
-NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int guest, NativeOperandDemand demand) {
-	discardRange(guest, guest + 1);
-	RawResult result{SLJIT_MEM1(m_words), SLJIT_MEM1(m_tags), guest * sljit_sw(sizeof(u32)), guest};
-	if (demand == NativeOperandDemand::None) return result;
-	// Allocated outputs are defined after the inputs have been consumed.
-	beginInstruction();
-	if (demand != NativeOperandDemand::Tag) {
-		const int payload = allocate(guest, std::nullopt, false);
-		m_pinned[payload] = true;
-		m_state[payload].dirty = true;
-		result.word = host(payload).reg;
-		result.wordOffset = 0;
-	}
-	if (demand == NativeOperandDemand::Payload) return result;
-	const int type = allocate(guest, std::nullopt, false);
-	m_state[type].tagLane = m_state[type].dirty = true;
-	result.tag = host(type).reg;
-	result.tagOffset = 0;
-	return result;
-}
-
-NativeRegisterCache::Operand NativeRegisterCache::write(int guest, ValueTag tag) {
+sljit_s32 NativeRegisterCache::write(int guest, bool fp) {
 	int slot = find(guest);
-	const int dynamic = find(guest, true);
-	if (dynamic >= 0) m_state[dynamic] = {};
-	const bool immediateTagDirty = dynamic >= 0 || slot < 0 || m_state[slot].immediateTagDirty || m_state[slot].tag != tag;
-	if (slot >= 0 && floating(slot) != (tag == ValueTag::Float)) {
+	if (slot >= 0 && floating(slot) != fp) {
 		m_state[slot] = {};
 		slot = -1;
 	}
 	if (slot < 0)
-		slot = allocate(guest, tag, true);
-	m_state[slot].tag = tag;
+		slot = allocate(guest, fp, true);
 	m_state[slot].dirty = true;
-	m_state[slot].immediateTagDirty = immediateTagDirty;
 	return operand(slot);
 }
 
 void NativeRegisterCache::writeWord(int guest, sljit_s32 source) {
 	int slot = find(guest);
-	if (slot < 0) slot = allocate(guest, std::nullopt, true);
+	if (slot < 0) slot = allocate(guest, false, true);
 	movePayload(slot, source, false);
 	m_state[slot].dirty = true;
 	m_state[slot].lastUse = ++m_clock;
@@ -280,8 +227,8 @@ void NativeRegisterCache::publishRange(int first, int end) {
 		auto& binding = m_state[slot];
 		if (binding.guest < first || binding.guest >= end)
 			continue;
-		store(slot, binding, binding.dirty, binding.immediateTagDirty);
-		binding.dirty = binding.immediateTagDirty = false;
+		store(slot, binding, binding.dirty);
+		binding.dirty = false;
 	}
 }
 
@@ -296,7 +243,7 @@ void NativeRegisterCache::rebase(int displacement) {
 		auto& binding = m_state[slot];
 		if (binding.guest < 0) continue;
 		if (binding.guest < displacement) {
-			store(slot, binding, binding.dirty, binding.immediateTagDirty);
+			store(slot, binding, binding.dirty);
 			binding = {};
 		} else {
 			binding.guest -= displacement;
@@ -308,7 +255,7 @@ void NativeRegisterCache::emitState(const State& state) const {
 	for (int slot = 0; slot < static_cast<int>(m_integers.size() + m_floats.size()); ++slot) {
 		const auto& binding = state[slot];
 		if (binding.guest >= 0)
-			store(slot, binding, binding.dirty, binding.immediateTagDirty);
+			store(slot, binding, binding.dirty);
 	}
 }
 
@@ -319,9 +266,8 @@ bool NativeRegisterCache::samePublication(const State& left, const State& right)
 	for (size_t slot = 0; slot < count; ++slot) {
 		const auto& a = left[slot];
 		const auto& b = right[slot];
-		if (a.dirty != b.dirty || a.immediateTagDirty != b.immediateTagDirty) return false;
-		if ((a.dirty || a.immediateTagDirty) && (a.guest != b.guest || a.tagLane != b.tagLane)) return false;
-		if (a.immediateTagDirty && a.tag != b.tag) return false;
+		if (a.dirty != b.dirty || (a.dirty && a.guest != b.guest)) return false;
+
 	}
 	return true;
 }
@@ -339,12 +285,8 @@ void NativeRegisterCache::spillCall(bool reload, sljit_sw stackOffset, FrameSlot
 			continue;
 		const auto& value = m_state[slot];
 		if (slots == FrameSlots::Unchanged && !value.dirty) {
-			// The guest plane is already a valid spill location for this call.
-			if (reload) {
-				if (value.tagLane)
-					sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(slot).reg, 0, SLJIT_MEM1(m_tags), value.guest);
-				else load(slot, value.guest);
-			}
+			// The backing word is already current.
+			if (reload) load(slot, value.guest);
 			continue;
 		}
 		const auto offset = stackOffset + slot * sizeof(u32);
@@ -363,7 +305,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 	sources.fill(-1);
 	for (int destination = 0; destination < count; ++destination)
 		if (target[destination].guest >= 0)
-			sources[destination] = find(target[destination].guest, target[destination].tagLane);
+			sources[destination] = find(target[destination].guest);
 
 	for (int source = 0; source < count; ++source) {
 		const auto& value = m_state[source];
@@ -372,8 +314,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		int destination = 0;
 		while (destination < count && sources[destination] != source)
 			++destination;
-		store(source, value, value.dirty && (destination == count || !target[destination].dirty),
-			value.immediateTagDirty && (destination == count || !target[destination].immediateTagDirty));
+		store(source, value, value.dirty && (destination == count || !target[destination].dirty));
 	}
 	struct Move {
 		int source, destination;
@@ -407,10 +348,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		}
 		const auto move = moves[ready];
 		if (move.source == -1) {
-			if (target[move.destination].tagLane)
-				sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(move.destination).reg, 0, SLJIT_MEM1(m_tags), target[move.destination].guest);
-			else
-				load(move.destination, target[move.destination].guest);
+			load(move.destination, target[move.destination].guest);
 		} else if (move.source == -2)
 			movePayload(move.destination, savedFloat ? floatScratch : integerScratch, savedFloat);
 		else

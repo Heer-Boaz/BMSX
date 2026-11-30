@@ -1,16 +1,15 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaIntegerModulo, luaIntegerFloorDivide, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
-import { ValueSlots } from './value_slots';
+import { RegisterWords } from './register_words';
 import { Memory } from '../memory/memory';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
-import { MAIN_RAM_SIZE, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../spec/bmsx/memory_map';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
 
 export type CompiledRegionRunState = { remainingCycles: number; effectiveAddress: number };
-type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedInstructionPage,
+type RegionBody = (registers: RegisterWords, constants: Uint32Array, page: DecodedInstructionPage,
 	basis: number, entry: number, state: CompiledRegionRunState) => number;
 
 // Generated regions call host methods through one- and two-letter aliases of
@@ -19,7 +18,6 @@ type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedI
 function aliasGeneratedMethods(prototype: object, aliases: Readonly<Record<string, string>>): void {
 	for (const alias in aliases) Object.defineProperty(prototype, alias, { value: Reflect.get(prototype, aliases[alias]), writable: true, configurable: true });
 }
-aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: 'setEncoded' });
 aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamRecordWord',
 	wb: 'writeRamRecordByte', wd: 'writeRamRecordWord' });
 
@@ -64,12 +62,9 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	const locals = Math.max(0, ...blocks.map(block => block.registers.localCount));
 	const source = ['"use strict";return function(r,k,p,F,N,S){',
 		'let B=S.remainingCycles,X;'];
-	if (blocks.some(block => block.memoryAccesses)) {
-		source.push('const lo=r.ramOffset(),hi=r.tagRamOffset()+r.capacity();');
-	}
 	source.push(
-		...[...bindings].map(register => `let y${register},z${register};`),
-		...Array.from({ length: locals }, (_, index) => `let t${index},w${index};`),
+		...[...bindings].map(register => `let z${register};`),
+		...Array.from({ length: locals }, (_, index) => `let w${index};`),
 		'switch(N){');
 	// Entries with the same live-in registers share one load sequence.
 	const prologues = new Map<string, number[]>();
@@ -77,7 +72,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 		let load = '';
 		const registers = blocks[index].registers;
 		for (const register of [...residents[index].keys()].sort((left, right) => left - right))
-			load += `y${register}=${registers.frameTag(register)};z${register}=${registers.framePayload(register)};`;
+			load += `z${register}=${registers.framePayload(register)};`;
 		const group = prologues.get(load);
 		if (group === undefined) prologues.set(load, [index]);
 		else group.push(index);
@@ -109,16 +104,15 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;return X;}');
 	// The admitted frame has one contiguous view per lane. Keep those
 	// same views through the region; normal exits still publish via r.s.
-	if (blocks.some(block => block.registers.readsTagPlane)) source[1] += 'const RT=r.tagPlane,TB=r.tagRamOffset();';
-	if (blocks.some(block => block.registers.readsPayloadPlane)) source[1] += 'const RW=r.payloadPlane,WB=r.ramOffset()>>>2;';
+	if (blocks.some(block => block.registers.readsPayloadPlane)) source[1] += 'const RW=r.words,WB=r.ramOffset()>>>2;';
 	// The only string literal in generated code is the directive, so template
 	// indentation carries no meaning.
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
-	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'kt',
+	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1',
 		'bf', 'fb', 'fr', 'imod', 'idiv', 'shl', 'shr', 'cp', 'h', 'x', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
-		cartridges.romStorage(0), cartridges.romStorage(1), image.constTags,
+		cartridges.romStorage(0), cartridges.romStorage(1),
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits,
 		luaIntegerModulo, luaIntegerFloorDivide,
 		luaShiftLeft, luaShiftRight, cop0Words, memory, exits) as RegionBody;

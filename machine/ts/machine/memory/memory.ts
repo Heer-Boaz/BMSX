@@ -30,7 +30,6 @@ import {
 	BUS_FAULT_ACCESS_U8,
 	BUS_FAULT_ACCESS_U16,
 	BUS_FAULT_ACCESS_U32,
-	BUS_FAULT_ACCESS_VALUE,
 	BUS_FAULT_ACCESS_WORD,
 	BUS_FAULT_ACCESS_WRITE,
 	BUS_FAULT_NONE,
@@ -80,7 +79,6 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_TIME_MS,
 } from '../../spec/bmsx/io';
-import { VALUE_MEMORY_SIZE } from '../../spec/blua32/memory_access_kind';
 import { readLE16, readLE32, writeLE16, writeLE32 } from '../../common/endian';
 import {
 	MAPPED_BUS_INSTRUCTION_FETCH,
@@ -115,7 +113,6 @@ const BUS_ACCESS_WRITE_U16 = BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U16;
 const BUS_ACCESS_WRITE_U32 = BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32;
 const BUS_ACCESS_WRITE_F32 = BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F32;
 const BUS_ACCESS_WRITE_F64 = BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64;
-const BUS_ACCESS_READ_VALUE = BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_VALUE;
 
 // Decode the physical IO word permissions once, not on every DMA/CPU write.
 const READ_ONLY_IO_SLOTS = new Uint8Array(IO_SLOT_COUNT);
@@ -994,16 +991,6 @@ export class Memory {
 		if (aperture === RamAperture.Bus) return this.isRamRange(addr, length);
 		return addr >= RAM_BASE && addr + length <= RAM_BASE + this.ram.byteLength
 			&& (aperture === RamAperture.SystemData || addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
-	}
-
-	private admitMappedValue(addr: number, access: number, aperture: RamAperture): boolean {
-		if (addr >= IO_BASE + this.ioByteLength && this.admitsRamTransfer(addr, VALUE_MEMORY_SIZE, aperture)) return true;
-		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, access);
-		return false;
-	}
-
-	public readMappedValueOffset(addr: number, aperture = RamAperture.CpuData): number | undefined {
-		if (this.admitMappedValue(addr, BUS_ACCESS_READ_VALUE, aperture)) return addr - RAM_BASE;
 	}
 
 	public readBytesInto(addr: number, out: Uint8Array, length: number, dstOffset = 0): void {

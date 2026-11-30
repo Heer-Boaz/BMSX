@@ -12,7 +12,7 @@ import { blua32FunctionIndexAtPc } from '../../toolchain/ts/rompack/blua32_image
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import type { Memory } from '../../machine/ts/machine/memory/memory';
@@ -92,7 +92,7 @@ export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 		}
 		frames?.push({ executionDomainId: domain, toolingImage: image, functionAddress: fn.address, functionIndex: index, tracePc: pc,
 			words: backing + basis * 4, tags: tags + basis });
-		let link = GuestCallRegister.Link;
+		let link = WordCallRegister.Link;
 		if (info?.entry) for (const move of info.linkSlots) {
 			if (move.wordOffset > word) break;
 			link = move.slot;
@@ -112,11 +112,11 @@ export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 			if (!site) break;
 			basis -= site.baseDelta;
 		} else {
-			const callerSlot = basis + GuestCallRegister.CallerFunction;
+			const callerSlot = basis + WordCallRegister.CallerFunction;
 			if (callerSlot >= capacity || memory.readRamRecordWord(backing + callerSlot * 4) !== caller.layout.functions[owner].address) break;
-			const parentBasis = memory.readRamRecordWord(backing + (basis + GuestCallRegister.ParentBase) * 4);
-			if (parentBasis >= basis) break;
-			basis = parentBasis;
+			const delta = memory.readRamRecordWord(backing + (basis + WordCallRegister.FrameDelta) * 4);
+			if (delta === 0 || delta > basis) break;
+			basis -= delta;
 		}
 	}
 	return depth;

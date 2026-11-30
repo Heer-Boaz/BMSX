@@ -291,7 +291,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		for (unsigned frame = 0; frame < frames; ++frame) {
 			presentation.beginHostFrame();
 			worker->run(static_cast<f64>(frame + 1u) / 60.0, 1.0 / 60.0);
-			boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1), presenter.gameFrameSequence()});
+			boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.pc(), presenter.gameFrameSequence()});
 		}
 		require(observed.overlapped && !observed.wrongThread, "guest progress and GLES calls have distinct exclusive owners");
 	} else for (unsigned frame = 0; frame < frames; ++frame) {
@@ -306,7 +306,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		}
 		presentation.syncAfterRuntimeUpdate(runtime, previousTick);
 		presentation.render(presenter, runtime, static_cast<f64>(frame + 1u) / 60.0, 1.0 / 60.0, false);
-		boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1), presenter.gameFrameSequence()});
+		boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.pc(), presenter.gameFrameSequence()});
 	}
 	require(presenter.gameFrameSequence().has_value(), "the frame path commits history without a later live-device render");
 	const auto scanout = presenter.captureGameFrame();
@@ -315,7 +315,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		"the below-threshold final primitive is visible in the actual presented history before snapshot readback");
 	const u32 finished = runtime.machine.memory.readMappedU32LE(Finished);
 	const auto cycles = runtime.machine.scheduler.nowCycles();
-	const auto pc = runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1);
+	const auto pc = runtime.machine.cpu.pc();
 	presenter.backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
 	const auto bytes = runtime.machine.gxGpu.readDeviceOutput().vramSnapshotBytes;
 	Result result{{bytes.begin(), bytes.end()}, scanout.pixels, runtime.machine.memory.readMappedU32LE(ReadbackResult), runtime.machine.memory.readMappedU32LE(ReadbackTail), cycles, pc, finished, runtime.machine.memory.readMappedU32LE(DmaResult), runtime.machine.memory.readMappedU32LE(DmaResult + 4u), observed.rumbleCalls, std::move(boundaries)};
@@ -470,14 +470,14 @@ void testSubmissionFailure(const test::Blua32TestRom& rom, FailedSubmissionOwner
 			if (failedOwner == FailedSubmissionOwner::PresentationConsumer)
 				require(runtime.machine.memory.readMappedU32LE(Finished) == 1u, "presentation failure occurs after guest completion and tail publication, not an early command draw");
 			const auto cycles = runtime.machine.scheduler.nowCycles();
-			const auto pc = runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1);
+			const auto pc = runtime.machine.cpu.pc();
 			const auto emitted = observed.emitted.load();
 			const auto draws = observed.drawCalls;
 			bool rejected = false;
 			try { worker.run(1.0 / 60.0, 1.0 / 60.0); }
 			catch (const ConsumerFailure&) { rejected = true; }
 			require(rejected, "a second run preserves the original permanent consumer failure");
-			require(runtime.machine.scheduler.nowCycles() == cycles && runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1) == pc
+			require(runtime.machine.scheduler.nowCycles() == cycles && runtime.machine.cpu.pc() == pc
 				&& observed.emitted.load() == emitted && observed.drawCalls == draws,
 				"a poisoned stream rejects another job before guest execution or GL submission");
 			// Request quiescence only after retrying, so the assertion above is

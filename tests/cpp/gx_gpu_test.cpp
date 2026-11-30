@@ -1,4 +1,3 @@
-#include "support/lua_heap_reference.h"
 #include "support/heap_allocator_reference.h"
 #include "machine/devices/gx/gpu.h"
 #include "common/endian.h"
@@ -256,8 +255,8 @@ void testOperationObserverBorrowsActualPacketsAndLatchedStateForCpuAndDma() {
 			&& actual.pendingCommandTargetCount == expected.pendingCommandTargetCount && actual.drawModeWord == expected.drawModeWord,
 			"GPU observer leaves saved VRAM, ingress, registers and timing identical");
 		require(observed.scheduler.currentNowCycles() == baseline.scheduler.currentNowCycles() && observed.scheduler.nextDeadline() == baseline.scheduler.nextDeadline()
-			&& bmsx::LuaHeap(observed.cpu).usedBytes() == bmsx::LuaHeap(baseline.cpu).usedBytes()
-			&& observed.cpu.instructionBudgetRemaining == baseline.cpu.instructionBudgetRemaining, "GPU observer leaves cycles, scheduler and guest heap unchanged");
+			&& observed.memory.captureSaveState().ram == baseline.memory.captureSaveState().ram
+			&& observed.cpu.instructionBudgetRemaining == baseline.cpu.instructionBudgetRemaining, "GPU observer leaves cycles, scheduler and guest RAM unchanged");
 		if (dma) require(log.events == cpuEvents, "CPU and DMA packet ingress produce identical observed operations");
 		else cpuEvents = log.events;
 		observed.gpu.setOperationObserver({});
@@ -1325,7 +1324,7 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
 	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
 	image.functions.push_back({ .firstWord = 0u, .wordCount = 4u, .maxStack = 2u });
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GPU_GP0));
 	image.constants.emplace_back(0x1f000000);
@@ -1337,7 +1336,7 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) original.gpu.writeGp0(word);
 	for (bmsx::u32 i = 0; i < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000u);
 	require(!original.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
-	require(original.scheduler.runCpuSlice(0, 20) == bmsx::RunResult::Halted, "CPU halts at a blocked GP0 store");
+	require(original.scheduler.runCpuSlice(20) == bmsx::RunResult::Halted, "CPU halts at a blocked GP0 store");
 	require(original.cpu.isMemoryWriteBlocked() && original.cpu.stalledMemoryWriteAddress() == bmsx::IO_GX_GPU_GP0,
 		"the blocked GP0 address is retained");
 	original.scheduler.advanceTo(20 - original.cpu.instructionBudgetRemaining);
@@ -1365,8 +1364,8 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 		target->scheduler.advanceTo(29);
 		require(!target->cpu.isMemoryWriteBlocked(), "GPU completion releases the blocked store");
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "store still awaits retry");
-		for (int attempt = 0; attempt < 4 && target->cpu.getFrameDepth() > 0; ++attempt) target->scheduler.runCpuSlice(0, 20);
-		require(target->cpu.getFrameDepth() == 0 && !target->cpu.isMemoryWriteBlocked(), "store and return retire");
+		for (int attempt = 0; attempt < 4 && !target->cpu.isHaltedUntilIrq(); ++attempt) target->scheduler.runCpuSlice(20);
+		require(target->cpu.isHaltedUntilIrq() && !target->cpu.isMemoryWriteBlocked(), "store retires and the program reaches HALT");
 		while (target->scheduler.nextDeadline() < 45) {
 			const bmsx::i64 deadline = target->scheduler.nextDeadline();
 			target->scheduler.advanceTo(deadline);

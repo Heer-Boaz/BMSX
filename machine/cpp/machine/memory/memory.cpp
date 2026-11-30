@@ -813,19 +813,6 @@ bool Memory::admitsRamTransfer(u32 addr, size_t bytes, RamAperture aperture) con
 		&& (aperture == RamAperture::SystemData || addr + bytes <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
 }
 
-bool Memory::admitsMappedValue(u32 addr, RamAperture aperture) const {
-	constexpr u32 ioEnd = IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE;
-	return addr >= ioEnd && admitsRamTransfer(addr, VALUE_MEMORY_SIZE, aperture);
-}
-
-const u8* Memory::readMappedValue(u32 addr, RamAperture aperture) const {
-	if (!admitsMappedValue(addr, aperture)) {
-		raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_VALUE);
-		return nullptr;
-	}
-	return m_ram.data() + (addr - RAM_BASE);
-}
-
 MemoryRegionKind Memory::mappedRegion(uint32_t addr) const {
 	if (isIoRegionRange(addr, IO_WORD_SIZE)) {
 		return MemoryRegionKind::Io;

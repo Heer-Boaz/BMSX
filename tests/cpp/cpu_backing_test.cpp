@@ -43,14 +43,13 @@ static void checkBacking(bool relocate) {
 		const u32 values[]{backing, capacity, basis, 1, pc + INSTRUCTION_BYTES};
 		for (u32 i = 0; i < writes; ++i) {
 			memory.writeRamRecordWord(CPU_EXCEPTION_VALUE_ADDRESS + 4 * i, values[i]);
-			memory.writeRamRecordByte(CPU_EXCEPTION_VALUE_ADDRESS + 4 * CPU_EXCEPTION_VALUE_COUNT + i, static_cast<u8>(ValueTag::Integer));
 		}
 		if (cpu.run(128) != RunResult::Halted) throw std::runtime_error("RFE did not reach the replacement EPC");
 		const auto state = cpu.captureRuntimeState();
 		if (state.registerBacking != backing || state.registerCapacity != capacity || state.registerBase != basis
 			|| cpu.activeCartridgeSlot() != 1 || state.exceptionActive || state.nmiActive
 			|| memory.readRamRecordWord(backing + 4 * (basis + 7)) != 0 || memory.readRamRecordWord(backing + 4 * (basis + 8)) != 1
-			|| memory.readRamRecordByte(backing + 4 * capacity + basis + 8) != static_cast<u8>(ValueTag::Integer))
+			|| memory.readRamRecordWord(backing + 4 * (basis + 9)) != 0)
 			throw std::runtime_error("RFE did not install the complete replacement descriptor");
 		return;
 	}
@@ -109,10 +108,11 @@ static void checkPairTransfer(bmsx::OpCode op, bool aligned, bmsx::u8 format = 0
 static void checkFloatDivisionAndReservedInstruction(bmsx::OpCode reserved) {
 	using namespace bmsx;
 	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
+	image.text.resize(3 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::FDIV), 0, 0, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(reserved), 63, 63, 63);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
+	writeInstruction(image.text, 1, static_cast<u8>(reserved), 63, 63, reserved == OpCode::MOV ? 3 : 63);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
 	image.mappedCode = false;
 	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
@@ -149,17 +149,13 @@ static void checkIntegerDivMod(bmsx::OpCode op, bool zero) {
 #endif
 	const auto pc = cpu.pc();
 	constexpr auto base = CPU_FIXED_VALUE_ADDRESS;
-	constexpr auto tags = base + 4 * CPU_FIXED_VALUE_COUNT;
 	memory.writeRamRecordWord(base, 0x12345678);
 	memory.writeRamRecordWord(base + 4, static_cast<u32>(-5));
 	memory.writeRamRecordWord(base + 8, zero ? 0 : 2);
-	memory.writeRamRecordByte(tags, static_cast<u8>(ValueTag::Float));
-	memory.writeRamRecordByte(tags + 1, static_cast<u8>(ValueTag::Nil));
-	memory.writeRamRecordByte(tags + 2, static_cast<u8>(ValueTag::True));
 	cpu.run(BASE_CYCLES[static_cast<u8>(op)]);
 	const auto state = cpu.captureRuntimeState();
 	const auto expected = zero ? 0x12345678u : op == OpCode::MOD ? 1u : static_cast<u32>(-3);
-	if (memory.readRamRecordWord(base) != expected || memory.readRamRecordByte(tags) != static_cast<u8>(ValueTag::Float))
+	if (memory.readRamRecordWord(base) != expected || memory.readRamRecordWord(base + 4) != static_cast<u32>(-5))
 		throw std::runtime_error("signed division/remainder must only update the raw destination word");
 	if (zero && (state.causeWord != CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO || state.epcWord != pc))
 		throw std::runtime_error("word division/remainder by zero must trap on the issuing instruction");
@@ -168,7 +164,7 @@ static void checkIntegerDivMod(bmsx::OpCode op, bool zero) {
 int main() {
 	checkBacking(false);
 	checkBacking(true);
-	for (const auto op : {bmsx::OpCode::RESERVED_14, bmsx::OpCode::RESERVED_1F, bmsx::OpCode::RESERVED_23, bmsx::OpCode::RESERVED_24, bmsx::OpCode::RESERVED_25, bmsx::OpCode::RESERVED_29, bmsx::OpCode::RESERVED_2A})
+	for (const auto op : {bmsx::OpCode::MOV, bmsx::OpCode::RESERVED_14, bmsx::OpCode::RESERVED_1F, bmsx::OpCode::RESERVED_23, bmsx::OpCode::RESERVED_24, bmsx::OpCode::RESERVED_25, bmsx::OpCode::RESERVED_29, bmsx::OpCode::RESERVED_2A})
 		checkFloatDivisionAndReservedInstruction(op);
 	for (const auto op : {bmsx::OpCode::MOD, bmsx::OpCode::FLOORDIV}) {
 		checkIntegerDivMod(op, false);
@@ -179,8 +175,8 @@ int main() {
 	for (const auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D})
 		for (const auto format : {MemoryAccessKind::ReservedBinary32, MemoryAccessKind::ReservedBinary64})
 			checkPairTransfer(op, true, static_cast<bmsx::u8>(format));
-	checkPairTransfer(OpCode::STORE_MEM, true, static_cast<bmsx::u8>(MemoryAccessKind::Value));
-	checkPairTransfer(OpCode::STORE_MEM_D, true, static_cast<bmsx::u8>(MemoryAccessKind::Value));
+	for (const auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D})
+		checkPairTransfer(op, true, 6);
 	for (const auto op : {bmsx::OpCode::LOAD_PAIR, bmsx::OpCode::STORE_PAIR}) {
 		checkPairTransfer(op, true);
 		checkPairTransfer(op, false);

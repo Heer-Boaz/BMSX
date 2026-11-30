@@ -7,7 +7,7 @@ import { CLOSURE_PROTOTYPE_ADDRESS } from '../../toolchain/ts/firmware/stock_clo
 import { StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES, RegisterJumpMode, instructionOpcode } from '../../machine/ts/spec/blua32/instruction_format';
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { GlobalBankField, GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
@@ -306,8 +306,8 @@ test('suspended AOT and loaded calls retain the function record for their saved 
 		const thread = valuePayload(value);
 		const backing = memory.readRamRecordWord(thread + StockThreadField.Backing);
 		const basis = memory.readRamRecordWord(thread + StockThreadField.Basis);
-		const link = memory.readRamRecordWord(backing + (basis + GuestCallRegister.Link) * 4);
-		const caller = memory.readRamRecordWord(backing + (basis + GuestCallRegister.CallerFunction) * 4);
+		const link = memory.readRamRecordWord(backing + (basis + WordCallRegister.Link) * 4);
+		const caller = memory.readRamRecordWord(backing + (basis + WordCallRegister.CallerFunction) * 4);
 		assert.notEqual(caller, 0);
 		const start = memory.readMappedWord(caller + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 		const end = start + memory.readMappedWord(caller + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
@@ -390,7 +390,7 @@ test('firmware compiler emits scalar and window SVCs and keeps the following ret
 			assert.equal(instructions[svc - words + word].a, instructions[svc].a + word);
 		}
 		assert.ok(instructions.slice(svc + 1).some(({ op, a, c }) =>
-			op === OpCode.JREG && a === GuestCallRegister.Link && c === RegisterJumpMode.Jump));
+			op === OpCode.JREG && a === WordCallRegister.Link && c === RegisterJumpMode.Jump));
 	}
 });
 

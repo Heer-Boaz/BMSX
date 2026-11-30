@@ -122,7 +122,6 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_load_pair = ${OpCode.LOAD_PAIR},`,
 	`\top_store_pair = ${OpCode.STORE_PAIR},`,
 	`\tmemory_word = ${MemoryAccessKind.Word},`,
-	`\tmemory_value = ${MemoryAccessKind.Value},`,
 	`\top_add = ${OpCode.ADD},`,
 	`\top_sub = ${OpCode.SUB},`,
 	`\top_mul = ${OpCode.MUL},`,

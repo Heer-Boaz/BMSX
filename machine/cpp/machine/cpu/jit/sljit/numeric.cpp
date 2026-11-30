@@ -29,8 +29,8 @@ void NativeLowering::emitFloatCanonicalization(sljit_s32 reg) {
 void NativeLowering::lowerOperation(const NativeWordArithmetic& arithmetic, const NativeInstruction& instruction) {
 	if (arithmetic.operation == OpCode::BNOT) {
 		const auto [left, arg] = readWordOperand(arithmetic.left, SLJIT_R0);
-		const auto result = m_cache.write(arithmetic.result, ValueTag::Integer);
-		sljit_emit_op2(m_compiler, SLJIT_XOR32, result.reg, 0, left, arg, SLJIT_IMM, -1);
+		const auto result = m_cache.write(arithmetic.result);
+		sljit_emit_op2(m_compiler, SLJIT_XOR32, result, 0, left, arg, SLJIT_IMM, -1);
 		return;
 	}
 	if (arithmetic.operation == OpCode::SHL || arithmetic.operation == OpCode::SHR) {
@@ -42,10 +42,10 @@ void NativeLowering::lowerOperation(const NativeWordArithmetic& arithmetic, cons
 					emitConstant(arithmetic.result, valueInteger(0));
 				} else {
 					const auto [source, arg] = readWordOperand(arithmetic.left, SLJIT_R0);
-					const auto target = m_cache.write(arithmetic.result, ValueTag::Integer);
+					const auto target = m_cache.write(arithmetic.result);
 					const bool reverse = bits < 0;
 					const bool left = (op == OpCode::SHL) != reverse;
-					sljit_emit_op2(m_compiler, left ? SLJIT_SHL32 : SLJIT_LSHR32, target.reg, 0,
+					sljit_emit_op2(m_compiler, left ? SLJIT_SHL32 : SLJIT_LSHR32, target, 0,
 						source, arg, SLJIT_IMM, reverse ? -bits : bits);
 				}
 				return;
@@ -55,22 +55,22 @@ void NativeLowering::lowerOperation(const NativeWordArithmetic& arithmetic, cons
 		const auto [a, aArg] = readWordOperand(arithmetic.left, SLJIT_R0);
 
 		const auto [b, bArg] = readWordOperand(arithmetic.right, SLJIT_R1);
-		const auto target = m_cache.write(arithmetic.result, ValueTag::Integer);
+		const auto target = m_cache.write(arithmetic.result);
 		{
 			auto* negative = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS | SLJIT_32, b, bArg, SLJIT_IMM, 0);
 			auto* zeroPositive = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, b, bArg, SLJIT_IMM, 32);
-			sljit_emit_op2(m_compiler, op == OpCode::SHL ? SLJIT_SHL32 : SLJIT_LSHR32, target.reg, 0, a, aArg, b, bArg);
+			sljit_emit_op2(m_compiler, op == OpCode::SHL ? SLJIT_SHL32 : SLJIT_LSHR32, target, 0, a, aArg, b, bArg);
 			auto* positiveDone = sljit_emit_jump(m_compiler, SLJIT_JUMP);
 			sljit_set_label(negative, sljit_emit_label(m_compiler));
 			auto* zeroNegative = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, b, bArg, SLJIT_IMM, -32);
 			sljit_emit_op2(m_compiler, SLJIT_SUB32, shiftCount, 0, SLJIT_IMM, 0, b, bArg);
 			sljit_emit_op2(
-				m_compiler, op == OpCode::SHL ? SLJIT_LSHR32 : SLJIT_SHL32, target.reg, 0, a, aArg, shiftCount, 0);
+				m_compiler, op == OpCode::SHL ? SLJIT_LSHR32 : SLJIT_SHL32, target, 0, a, aArg, shiftCount, 0);
 			auto* negativeDone = sljit_emit_jump(m_compiler, SLJIT_JUMP);
 			auto* zero = sljit_emit_label(m_compiler);
 			sljit_set_label(zeroPositive, zero);
 			sljit_set_label(zeroNegative, zero);
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_IMM, 0);
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_IMM, 0);
 			auto* done = sljit_emit_label(m_compiler);
 			sljit_set_label(positiveDone, done);
 			sljit_set_label(negativeDone, done);
@@ -80,8 +80,8 @@ void NativeLowering::lowerOperation(const NativeWordArithmetic& arithmetic, cons
 	if (arithmetic.writesIntegerTag()) {
 		const auto [left, leftArg] = readWordOperand(arithmetic.left, SLJIT_R0);
 		const auto [right, rightArg] = readWordOperand(arithmetic.right, SLJIT_R1);
-		const auto result = m_cache.write(arithmetic.result, ValueTag::Integer);
-		sljit_emit_op2(m_compiler, binaryWordOpcode(arithmetic.operation), result.reg, 0, left, leftArg, right, rightArg);
+		const auto result = m_cache.write(arithmetic.result);
+		sljit_emit_op2(m_compiler, binaryWordOpcode(arithmetic.operation), result, 0, left, leftArg, right, rightArg);
 		return;
 	}
 	auto* c = m_compiler;

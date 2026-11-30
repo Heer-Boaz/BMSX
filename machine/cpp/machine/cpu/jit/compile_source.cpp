@@ -19,7 +19,9 @@
 namespace bmsx {
 
 namespace {
-void captureImageConstants(std::span<const NativeBlockInstruction> instructions, ConstValueSpan pool,
+// The decoded bank supplies the bound word; the ROM record supplies the
+// literal's type, whose codes are the BLua value tags.
+void captureImageConstants(std::span<const NativeBlockInstruction> instructions, const Blua32ExecutionImage& image,
 	std::vector<NativeImageConstant>& constants) {
 	const auto add = [&](u32 index) {
 		if (constants.empty()) constants.reserve(instructions.size());
@@ -37,7 +39,11 @@ void captureImageConstants(std::span<const NativeBlockInstruction> instructions,
 	}
 	std::ranges::sort(constants, {}, &NativeImageConstant::index);
 	constants.erase(std::ranges::unique(constants, {}, &NativeImageConstant::index).begin(), constants.end());
-	for (auto& constant : constants) constant.value = pool.get(constant.index);
+	for (auto& constant : constants) {
+		const u8* record = image.constantSource.data() + constant.index * BLUA32_CONSTANT_RECORD_SIZE;
+		constant.value = valueFromTag(static_cast<ValueTag>(readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)),
+			image.constWords[constant.index]);
+	}
 }
 
 // Compilation may return early or raise while decoding/generating. This scope
@@ -240,7 +246,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	if (sources.empty()) return;
 	const NativeCompilationOptions options{.immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
-	captureImageConstants(instructions.first(instructionCount), image.constPool, imageConstants);
+	captureImageConstants(instructions.first(instructionCount), image, imageConstants);
 	const auto bindingsPages = std::span(codePages);
 	NativeCodeBindings bindings(m_memory, this, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

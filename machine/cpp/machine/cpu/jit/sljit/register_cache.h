@@ -15,27 +15,17 @@ namespace bmsx {
 
 struct NativeWordConstraints;
 
-// A host register holds a payload or a dynamic tag. A proved tag needs
-// no register; exits materialize each dirty plane at its guest address.
 class NativeRegisterCache {
 public:
 	static constexpr int capacity = NativeBlockAbi::registerCacheCapacity;
 	struct Binding {
 		int guest = -1;
-		std::optional<ValueTag> tag;
-		bool dirty = false, immediateTagDirty = false;
-		bool tagLane = false;
+		bool dirty = false;
 		u32 lastUse = 0;
 		int nextUse = std::numeric_limits<int>::max();
 	};
 	using State = std::array<Binding, capacity>;
-	struct Operand {
-		sljit_s32 reg;
-		ValueTag tag;
-		int slot;
-	};
-
-	NativeRegisterCache(sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
+	NativeRegisterCache(sljit_compiler* compiler, sljit_s32 words,
 		std::span<const NativeRegisterHost> integers, std::span<const NativeRegisterHost> floats);
 
 	void beginInstruction();
@@ -44,18 +34,12 @@ public:
 	void reserveScratch(unsigned fixed);
 	void applyConstraints(const NativeWordConstraints& constraints);
 	sljit_s32 acquireScratch();
-	// A read's tag must have been proved by the entry/admission or instruction.
-	// guard emits only the missing proof, not a repeated check of a known tag.
-	sljit_jump* guard(int guest, ValueTag tag, sljit_s32 scratch) const;
-	struct RawResult { sljit_s32 word, tag; sljit_sw wordOffset, tagOffset; };
-	RawResult writeRaw(int guest, NativeOperandDemand demand);
 	std::pair<sljit_s32, sljit_sw> wordOperand(int guest, sljit_s32 floatBitsScratch) const;
 	void emitWord(int guest, sljit_s32 destination) const;
-	void emitTag(int guest, sljit_s32 destination) const;
-	Operand read(int guest, ValueTag tag);
+	sljit_s32 read(int guest);
 	// Acquire after all inputs: with a full bank the destination may reuse an
 	// input register. The old guest value is published before that overwrite.
-	Operand write(int guest, ValueTag tag);
+	sljit_s32 write(int guest, bool fp = false);
 	void writeWord(int guest, sljit_s32 source);
 	template<class NextUse> void beginInstruction(NextUse nextUse) {
 		beginInstruction();
@@ -71,10 +55,6 @@ public:
 	void spillCall(bool reload, sljit_sw stackOffset, FrameSlots slots) const;
 
 	const State& state() const { return m_state; }
-	const Binding* binding(int guest) const {
-		const int slot = find(guest);
-		return slot < 0 ? nullptr : &m_state[slot];
-	}
 	void setState(const State& state);
 	void emitState(const State& state) const;
 	bool samePublication(const State& left, const State& right) const;
@@ -83,17 +63,17 @@ public:
 	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch);
 
 private:
-	int find(int guest, bool tagLane = false) const;
-	int allocate(int guest, std::optional<ValueTag> tag, bool destination);
-	Operand operand(int slot);
+	int find(int guest) const;
+	int allocate(int guest, bool fp, bool destination);
+	sljit_s32 operand(int slot);
 	bool floating(int slot) const { return slot >= static_cast<int>(m_integers.size()); }
 	const NativeRegisterHost& host(int slot) const;
 	void load(int slot, int guest) const;
-	void store(int slot, const Binding& binding, bool dirty, bool immediateTag) const;
+	void store(int slot, const Binding& binding, bool dirty) const;
 	void movePayload(int destination, sljit_s32 source, bool sourceFloat) const;
 
 	sljit_compiler* m_compiler;
-	sljit_s32 m_words, m_tags;
+	sljit_s32 m_words;
 	std::span<const NativeRegisterHost> m_integers, m_floats;
 	State m_state{};
 	std::array<bool, capacity> m_pinned{}, m_reserved{};

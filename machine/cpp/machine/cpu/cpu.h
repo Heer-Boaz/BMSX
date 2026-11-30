@@ -19,6 +19,7 @@
 #include "common/scratchbuffer.h"
 #include "common/object_storage_pool.h"
 #include "common/primitives.h"
+#include "machine/cpu/register_words.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/memory_operation.h"
 #include "machine/cpu/run_result.h"
@@ -50,8 +51,6 @@
 
 namespace bmsx {
 
-namespace test { class GcHeap; }
-
 class CPU;
 class NativeCompilerWorker;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -73,7 +72,7 @@ struct MappedPageBinding;
 // Host-only configuration. Registers are borrowed; never retain them or execute guest code.
 struct InstructionObserverBinding {
 	std::array<std::unordered_set<u32>, EXECUTION_DOMAIN_COUNT> points;
-	void (*observe)(void*, ExecutionDomainId, u32, ConstValueSpan) = nullptr;
+	void (*observe)(void*, ExecutionDomainId, u32, const RegisterWords&) = nullptr;
 	void* context = nullptr;
 };
 
@@ -217,7 +216,6 @@ public:
 	u32 lastPc = 0;
 
 private:
-	friend class test::GcHeap;
 	using RunEntry = RunResult (*)(CPU&, int);
 	enum class GrantAdmission : u8 { Admitted, Halted, RequestedYield, OutOfCycles };
 
@@ -257,14 +255,8 @@ private:
 	void executeMemoryLoad(int destination, MemoryAccessKind kind, u32 address);
 	bool executeMemoryStore(int source, MemoryAccessKind kind, u32 address);
 	bool continueMemoryStore(int source, MemoryAccessKind kind, u32 address);
-	static u32 readRKPayload(const Blua32ExecutionImage& image, const ValueSpan& registers, int rk) {
-		return rk < 0 ? image.constPool.payload(-1 - rk) : registers.payload(rk);
-	}
-	static Value readRK(const Blua32ExecutionImage& image, const ValueSpan& registers, int rk) {
-		if (rk < 0) {
-			return image.constPool.get(static_cast<size_t>(-1 - rk));
-		}
-		return registers.get(static_cast<size_t>(rk));
+	static u32 readRKPayload(const Blua32ExecutionImage& image, const RegisterWords& registers, int rk) {
+		return rk < 0 ? image.constWords[-1 - rk] : registers.payload(rk);
 	}
 
 	void skipNextInstruction();
@@ -350,7 +342,7 @@ private:
 	const DeviceScheduler* m_deviceClock = nullptr;
 	DecodedInstructionPage* m_decodedPage = nullptr;
 	bool m_compilationEntry = true;
-	ValueSpan m_registers, m_backingSlots;
+	RegisterWords m_registers, m_backingSlots;
 	u32 m_registerBase = 0;
 	bool m_nmiActive = false;
 	u32 m_pc = 0;

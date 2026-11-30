@@ -165,7 +165,6 @@ public:
 		u32 readStep, u32 writeStep, MappedBusSignals readSignals, MappedBusSignals writeSignals);
 	void writeMappedF32LE(uint32_t addr, float value);
 	void writeMappedF64LE(uint32_t addr, double value, RamAperture aperture = RamAperture::CpuData);
-	const u8* readMappedValue(u32 addr, RamAperture aperture = RamAperture::CpuData) const;
 
 	void writeBytes(uint32_t addr, const u8* data, size_t length);
 	void readBytes(uint32_t addr, u8* out, size_t length) const;
@@ -226,7 +225,6 @@ private:
 
 	bool isIoRegionRange(uint32_t addr, size_t length) const;
 	bool admitsRamTransfer(u32 addr, size_t bytes, RamAperture aperture) const;
-	bool admitsMappedValue(u32 addr, RamAperture aperture) const;
 	int ioAlignedSlot(uint32_t addr) const {
 		const uint32_t delta = addr - IO_BASE;
 		if (delta >= IO_SLOT_COUNT * IO_WORD_SIZE || (delta & (IO_WORD_SIZE - 1u)) != 0u) {

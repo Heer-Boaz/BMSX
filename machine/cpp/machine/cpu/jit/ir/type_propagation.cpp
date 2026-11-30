@@ -146,7 +146,6 @@ struct NativeTypePropagation::Transfer {
 	}
 
 	void operator()(const NativeMemoryAccess& op) const {
-		if (op.format == MemoryAccessKind::Value) return; // The load can produce any tag.
 		if (op.mode == NativeMemoryMode::Load) {
 			result(ValueTag::Integer);
 		}

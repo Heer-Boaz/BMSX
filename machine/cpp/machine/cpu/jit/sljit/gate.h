@@ -1,5 +1,6 @@
 #pragma once
 
+#include "machine/cpu/register_words.h"
 #include "machine/cpu/value_slots.h"
 #include "sljitLir.h"
 
@@ -13,7 +14,7 @@ struct NativeBlockRunState;
 // retire the region it came from; no return address points into that region.
 class NativeBlockGate {
 public:
-	using Entry = const NativeBlockExitSite* (SLJIT_FUNC *)(NativeBlockRunState*, void*, const ValueSpan*);
+	using Entry = const NativeBlockExitSite* (SLJIT_FUNC *)(NativeBlockRunState*, void*, const RegisterWords*);
 	NativeBlockGate();
 	~NativeBlockGate();
 	NativeBlockGate(const NativeBlockGate&) = delete;

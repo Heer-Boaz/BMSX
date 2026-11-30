@@ -321,27 +321,23 @@ test('a late physical byte watch routes an already generated store to the normal
 	unsubscribe();
 });
 
-test('warm generated Value loads still transfer the payload and tag', () => {
+test('warm generated LOAD_PAIR transfers two full register words', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.Value);
+	writeInstruction(text, 0, OpCode.LOAD_PAIR, 0, 2, 0);
 	writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }] });
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const address = DYNAMIC_RAM_BASE + 0x100;
-	cpu.registers.setInteger(1, address);
-	const cycles = BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.JMP];
+	cpu.registers.writeWord(2, address);
+	const cycles = BASE_CYCLES[OpCode.LOAD_PAIR] + BASE_CYCLES[OpCode.JMP];
 	cpu.run(80 * cycles);
 	const entry = image.image.header.textAddress;
 	assert.ok(cpu['pageForPc'](entry).compiledBlocks?.entries[(entry & MAPPED_PAGE_BYTE_MASK) >>> 2]);
-	const read = memory.readMappedValueOffset.bind(memory);
-	let scalarLoads = 0;
-	memory.readMappedValueOffset = (...args) => { ++scalarLoads; return read(...args); };
 	memory.writeMappedWord(address, 0x7fc0f123);
 	memory.writeMappedWord(address + 4, 0x44332200 | ValueTag.Float);
 	cpu.run(cycles);
-	assert.equal(scalarLoads, 0);
-	assert.equal(cpu.registers.getPayload(0), 0x7fc0f123);
-	assert.equal(cpu.registers.getTag(0), ValueTag.Float);
+	assert.equal(cpu.registers.readWord(0), 0x7fc0f123);
+	assert.equal(cpu.registers.readWord(1), 0x44332200 | ValueTag.Float);
 });
 
 test('a DMA memory span retires generated RAM code before its next execution', () => {

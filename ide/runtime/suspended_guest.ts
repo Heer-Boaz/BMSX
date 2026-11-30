@@ -1,5 +1,5 @@
 import type { RuntimeStackFrame } from './stack_trace';
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { load as loadUpvalue } from '../../toolchain/ts/firmware/stock_upvalue';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
@@ -204,8 +204,8 @@ export class SuspendedGuestSession {
 
 	public frameCallable(frame: RuntimeStackFrame): Value {
 		const memory = this.cpu.memory;
-		return valueFromTag(memory.readRamRecordWord(frame.words + GuestCallRegister.ClosureTag * 4),
-			memory.readRamRecordWord(frame.words + GuestCallRegister.Closure * 4));
+		return valueFromTag(memory.readRamRecordWord(frame.words + WordCallRegister.CallableTag * 4),
+			memory.readRamRecordWord(frame.words + WordCallRegister.Callable * 4));
 	}
 
 	public readCapture(closure: Value, index: number): Value {

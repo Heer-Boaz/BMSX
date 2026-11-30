@@ -12,7 +12,6 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
-#include "support/cpu_execution_parity.h"
 
 #include <array>
 #include <stdexcept>
@@ -71,16 +70,14 @@ void testOverrun(bool scalar, bool restore) {
 	// Begin the timing probe with its mapped data region already programmed.
 	runtime.machine.memory.setRamBusEnd(publicEnd);
 	if (scalar) runtime.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 512);
-	auto& frame = *runtime.machine.cpu.activeThread()->frameAtDepth(0);
-	require(frame.readControl(bmsx::FrameField::Pc) == system.textAddress, "the MOV/JMP warmup ends at the actual MOV");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) {
-		const auto& page = *frame.decodedPage;
-		const u32 word = (system.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u;
-		test::waitForNativeEntry(runtime.machine.cpu, page, word);
-		require(page.nativeBlocks && page.nativeBlocks->entry(word) && (*page.nativeCode->cell(word)), "native entry is installed before the short grant");
-	}
+	runtime.machine.cpu.setNativeCompilationProfiling(true);
+#endif
+	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 512);
+	require(runtime.machine.cpu.pc() == system.textAddress, "the MOV/JMP warmup ends at the actual MOV");
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	require(scalar == (runtime.machine.cpu.readNativeCompilationProfile().entriesPublished == 0),
+		"only the native route publishes a native entry before the short grant");
 #endif
 	launchOverlap(runtime.machine.memory);
 	runDueRuntimeTimers(runtime);
