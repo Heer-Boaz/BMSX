@@ -279,6 +279,8 @@ export type ProgramStackMap = {
 	pcOffset: number;
 	/** Borrowed windows save their link in a statically allocated lane. */
 	linkLane?: number;
+	/** Hardware entry has no language caller or saved link. */
+	terminal?: boolean;
 	/** Basis change made by this caller when lending a raw window. */
 	lentDelta?: number;
 	/** Sorted descriptors: slot and pair bit below bit 16; known software tag above. */

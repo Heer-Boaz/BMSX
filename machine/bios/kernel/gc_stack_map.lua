@@ -106,6 +106,7 @@ local trace_stack<const> = function(control, arena, metadata, backing, basis, pc
 		end
 		work = work + trace_frame(control, arena, metadata, frame, maps + site.roots_offset, replace_color_byte)
 		local link<const> = site.link_plus_one
+		if blua32.word_eq(link, isa.stack_map_terminal_link) then return work end
 		lent = not blua32.word_eq(link, 0)
 		if lent then
 			pc = frame[link - 1]

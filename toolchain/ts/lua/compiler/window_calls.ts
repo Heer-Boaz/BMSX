@@ -961,7 +961,7 @@ function lowerWindowBody(body: Body, functionTag: (target: ProgramCodeFunctionTa
 					}
 				}
 				const jump = prepareWindowCall(instructions, instruction, base, call, incomingEnd);
-				if (pairs && activation && !body.hardware) {
+				if (pairs && activation) {
 					const roots = Array.from({ length: pairs }, (_, n) => (vector + 2 * n) | BLUA32_STACK_MAP_PAIR_BIT);
 					(borrowedRoots ??= new Map()).set(jump + 1, roots);
 				}
@@ -1026,7 +1026,7 @@ function lowerWindowBody(body: Body, functionTag: (target: ProgramCodeFunctionTa
 	if (preflight) preflight.a = preflight.b = (entry ? placement + entry.width : maxStack) - 1;
 	for (const instruction of branches) rewriteBranchTargets(instruction, index => starts[index]);
 	let stackMapContinuations: StackMapContinuation[] | undefined;
-	if ((activation || entry) && !body.hardware) {
+	if (activation || entry) {
 		const lent = new Map(softwareCalls.map(call => [call.jump + 1, call.baseDelta]));
 		for (const continuation of dynamicCloses) lent.set(continuation, BLUA32_STACK_MAP_SAVED_BASIS);
 		const points: number[] = [], continuations: number[] = [];
@@ -1044,7 +1044,7 @@ function lowerWindowBody(body: Body, functionTag: (target: ProgramCodeFunctionTa
 		stackMapContinuations = continuations.map(instruction => {
 			while (move < linkSlots.length && linkSlots[move].instruction < instruction) linkLane = linkSlots[move++].slot;
 			const map = roots?.get(origins[instruction - 1]) ?? { roots: [] };
-			const unwind = { linkLane: entry ? linkLane : undefined, lentDelta: lent.get(instruction) };
+			const unwind = { terminal: body.hardware || undefined, linkLane: entry ? linkLane : undefined, lentDelta: lent.get(instruction) };
 			const borrowed = borrowedRoots?.get(instruction);
 			return borrowed ? { instruction, ...map, ...unwind, roots: [...map.roots, ...borrowed] } : { instruction, ...map, ...unwind };
 		});

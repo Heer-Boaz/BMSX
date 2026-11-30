@@ -81,7 +81,7 @@ export function incomingTupleLifetime(rows: readonly Instruction[]): Uint8Array 
  * the actual ABI placement. The current callable belongs to this frame. */
 export function planCallRootMaps(
 	rows: readonly Instruction[], frame: WordFrame, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver, points: number[],
-	tupleLive = incomingTupleLifetime(rows),
+	tupleLive = incomingTupleLifetime(rows), hasCallable = true,
 ): ReadonlyMap<number, CallRootMap> {
 	const maps = new Map<number, CallRootMap>();
 	if (points.length === 0) return maps;
@@ -114,7 +114,7 @@ export function planCallRootMaps(
 		const openResults = closing && row.c === ReturnSource.Registers && row.b === 0;
 		if (closing && !openResults)
 			visitInstructionUses(row, maxRegister, resolveClosure, live, open);
-		const roots: number[] = [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT];
+		const roots: number[] = hasCallable ? [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT] : [];
 		for (let slot = 0; slot <= maxRegister; ++slot) {
 			if (!live[slot] || !(frame.homeTypes[slot] & heapReferences)) continue;
 			// A single physical home can hold an Integer at this call and

@@ -2004,7 +2004,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const recordEnd = reserved || inlineExtras ? (frame.bases[this.nextArgumentIndex] ?? frame.wordCount) : frame.scratch.firstLocal;
 		const tupleLive = incomingTupleLifetime(rows);
 		return { frame, types, recordEnd, inlineExtras: inlineExtras ? boundedExtras : undefined, tupleLive: inlineExtras ? null : tupleLive, rootMaps: (points: number[]) => {
-			const roots = planCallRootMaps(rows, frame, types, resolve, points, tupleLive);
+			const roots = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !hardware);
 			this.program.observeValueTypes?.(rows, types, frame, roots);
 			return roots;
 		} };

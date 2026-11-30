@@ -205,7 +205,7 @@ test('BLua32 links exact safe-point PCs and shares identical root lists', () => 
 	proto.stackMaps = [
 		{ pcOffset: 0, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
 		{ pcOffset: 4, linkLane: 0, lentDelta: -2, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
-		{ pcOffset: 8, roots: [] },
+		{ pcOffset: 8, terminal: true, roots: [] },
 		{ pcOffset: 12, roots: [ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT], tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] },
 	];
 	const { layout, bytes } = linkSystemBlua32Image(object, metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
@@ -213,7 +213,7 @@ test('BLua32 links exact safe-point PCs and shares identical root lists', () => 
 	const firstRootOffset = table + BLUA32_STACK_MAP_ENTRIES_OFFSET + BLUA32_STACK_MAP_ROOT_LIST_OFFSET;
 	assert.equal(readLE32(bytes, firstRootOffset), readLE32(bytes, firstRootOffset + BLUA32_STACK_MAP_ENTRY_SIZE));
 	assert.deepEqual(readBlua32StackMap(bytes, table, 4), { linkLane: 0, lentDelta: -2, roots: Uint32Array.of(ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2), tuples: [] });
-	assert.deepEqual(readBlua32StackMap(bytes, table, 8), { roots: new Uint32Array(), tuples: [] });
+	assert.deepEqual(readBlua32StackMap(bytes, table, 8), { terminal: true, roots: new Uint32Array(), tuples: [] });
 	assert.deepEqual(readBlua32StackMap(bytes, table, 12), { roots: Uint32Array.of(ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT), tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] });
 	assert.equal(readBlua32StackMap(bytes, table, 16), undefined);
 });
