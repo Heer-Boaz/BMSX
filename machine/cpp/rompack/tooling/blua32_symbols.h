@@ -90,6 +90,12 @@ struct Blua32ResumePoint {
 	std::optional<std::string> resumeId;
 };
 
+struct Blua32SoftwareBiosTarget {
+	std::string path;
+	std::string exportPathKey;
+	u32 width;
+};
+
 struct Blua32SoftwareCallDebug {
 	u32 startWordOffset;
 	u32 wordOffset;
@@ -99,6 +105,7 @@ struct Blua32SoftwareCallDebug {
 	std::vector<u32> targetFunctions;
 	std::vector<u32> liveAfter;
 	Blua32WordRanges targetLiveWordRanges;
+	std::optional<Blua32SoftwareBiosTarget> biosTarget;
 };
 
 struct Blua32SoftwareLinkSlotDebug {

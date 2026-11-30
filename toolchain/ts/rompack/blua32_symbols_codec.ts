@@ -1,22 +1,14 @@
-import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
-import { decodeBinary, encodeBinary } from '../../../machine/ts/common/serializer/binencoder';
+import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../machine/ts/common/serializer/binary_stream';
 import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import { sourceRangeKey } from '../lua/semantic/source_range';
 import type { SourceRange } from '../lua/source_range';
 import type { Blua32InlineCallSite, Blua32SoftwareFrameDebug, Blua32SymbolsImage } from './blua32_symbols';
 
-/** The private symbol graph has pooled values, not a serialized object tree.
- * See docs/blua32_symbols.md for the paired native record layout.
- */
-type SymbolPayload = {
-	strings: string[];
-	ranges: Uint8Array;
-	chains: Uint8Array;
-	intervals: Uint8Array;
-	registers: Uint8Array;
-	records: Uint8Array;
-};
+// Paired with machine/cpp/rompack/tooling/blua32_symbols_codec.cpp.
+// The format owns pooled values and exact PC runs, not a serialized object tree.
+const SYMBOL_MAGIC = 0x4d595342; // BSYM
+const SYMBOL_FORMAT = 1;
 
 class SymbolWords {
 	public readonly words: number[] = [];
@@ -31,24 +23,24 @@ class SymbolWords {
 		for (const value of values) this.words.push(value);
 	}
 
-	public bytes(): Uint8Array {
-		const bytes = new Uint8Array(this.words.length * 4);
-		for (let index = 0; index < this.words.length; index++) writeLE32(bytes, index * 4, this.words[index]);
-		return bytes;
+	public write(sink: BinarySink): void {
+		sink.varu32(this.words.length);
+		for (const word of this.words) sink.vari32(word | 0);
 	}
 }
 
 class SymbolWordReader {
 	private offset = 0;
+	public readonly length: number;
 
-	constructor(private readonly bytes: Uint8Array) {}
+	constructor(private readonly reader: BinaryReader) { this.length = reader.varu32(); }
 
 	public get position(): number { return this.offset; }
 
 	public word(): number {
-		const value = readLE32(this.bytes, this.offset);
-		this.offset += 4;
-		return value;
+		if (this.offset === this.length) throw new RangeError('Truncated BLua32 symbol word table.');
+		++this.offset;
+		return this.reader.vari32() >>> 0;
 	}
 
 	public vector<T>(read: () => T): T[] {
@@ -136,10 +128,16 @@ class SymbolTables {
 		return id;
 	}
 
-	public payload(records: SymbolWords): SymbolPayload {
-		return { strings: this.strings,
-			ranges: this.ranges.bytes(), chains: this.chains.bytes(), intervals: this.intervals.bytes(),
-			registers: this.registers.bytes(), records: records.bytes() };
+	public write(sink: BinarySink, records: SymbolWords): void {
+		sink.u32(SYMBOL_MAGIC);
+		sink.u32(SYMBOL_FORMAT);
+		sink.varu32(this.strings.length);
+		for (const text of this.strings) sink.string(text);
+		this.ranges.write(sink);
+		this.chains.write(sink);
+		this.intervals.write(sink);
+		this.registers.write(sink);
+		records.write(sink);
 	}
 
 	public registerList(value: readonly number[]): number {
@@ -204,9 +202,19 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	record.vector(Object.keys(metadata.staticFunctionIdBySlot).sort(), slot => {
 		words.push(tables.text(slot), tables.text(metadata.staticFunctionIdBySlot[slot]));
 	});
-	record.vector(metadata.debugRanges, range => { words.push(tables.range(range)); });
 	record.vector(metadata.debugInlineCallSiteChains, chain => { words.push(tables.chain(chain)); });
-	record.numbers(metadata.debugInlineCallSiteChainIds);
+	// Adjacent words usually share both their complete source range and inline
+	// context. Keep exact pairs, including null gaps and distinct chain IDs.
+	words.push(metadata.debugRanges.length);
+	for (let start = 0; start < metadata.debugRanges.length;) {
+		const range = tables.range(metadata.debugRanges[start]);
+		const chain = metadata.debugInlineCallSiteChainIds[start];
+		let end = start + 1;
+		while (end < metadata.debugRanges.length && metadata.debugInlineCallSiteChainIds[end] === chain
+			&& tables.range(metadata.debugRanges[end]) === range) ++end;
+		words.push(end - start, range, chain);
+		start = end;
+	}
 	record.vector(metadata.statementPointsByFunction, points => record.vector(points, point => {
 		words.push(point.wordOffset, tables.range(point.range), tables.chain(point.inlineCallSites));
 	}));
@@ -260,35 +268,42 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 		record.vector(frame.linkSlots, link => words.push(link.wordOffset, link.slot));
 		record.vector(frame.tailJumps, jump => words.push(jump.wordOffset, jump.targetFunction));
 	}
-	return encodeBinary(tables.payload(record));
+	const size = new BinarySize();
+	tables.write(size, record);
+	const bytes = new Uint8Array(size.length);
+	tables.write(new BinaryWriter(bytes), record);
+	return bytes;
 }
 
 export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage {
-	const payload = decodeBinary(bytes, { zeroCopyBin: true }) as SymbolPayload;
-	const strings = payload.strings;
-	const rangeReader = new SymbolWordReader(payload.ranges);
+	const reader = new BinaryReader(bytes);
+	if (reader.u32() !== SYMBOL_MAGIC || reader.u32() !== SYMBOL_FORMAT)
+		throw new Error('Unsupported BLua32 symbols format. Rebuild the ROM.');
+	const strings = new Array<string>(reader.varu32());
+	for (let index = 0; index < strings.length; ++index) strings[index] = reader.string();
+	const rangeReader = new SymbolWordReader(reader);
 	const ranges: Array<SourceRange | null> = [null];
-	while (rangeReader.position < payload.ranges.length) {
+	while (rangeReader.position < rangeReader.length) {
 		ranges.push({ path: strings[rangeReader.word()],
 			start: { line: rangeReader.word(), column: rangeReader.word() },
 			end: { line: rangeReader.word(), column: rangeReader.word() } });
 	}
-	const chainReader = new SymbolWordReader(payload.chains);
+	const chainReader = new SymbolWordReader(reader);
 	const chains: Blua32InlineCallSite[][] = [];
-	while (chainReader.position < payload.chains.length) {
+	while (chainReader.position < chainReader.length) {
 		chains.push(chainReader.vector(() => ({ calleeFunctionId: strings[chainReader.word()], callRange: ranges[chainReader.word()]! })));
 	}
-	const intervalReader = new SymbolWordReader(payload.intervals);
+	const intervalReader = new SymbolWordReader(reader);
 	const intervals: ProgramWordRange[][] = [];
-	while (intervalReader.position < payload.intervals.length) {
+	while (intervalReader.position < intervalReader.length) {
 		intervals.push(intervalReader.vector(() => ({ start: intervalReader.word(), end: intervalReader.word() })));
 	}
-	const record = new SymbolWordReader(payload.records);
-	const registerReader = new SymbolWordReader(payload.registers);
+	const registerReader = new SymbolWordReader(reader);
 	const registers: number[][] = [];
-	while (registerReader.position < payload.registers.length) {
+	while (registerReader.position < registerReader.length) {
 		registers.push(registerReader.numbers());
 	}
+	const record = new SymbolWordReader(reader);
 	const text = () => strings[record.word()];
 	const imageAddress = record.word();
 	const staticLayoutToken = { lo: record.word(), hi: record.word() };
@@ -340,9 +355,18 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 		const slot = text();
 		staticFunctionIdBySlot[slot] = text();
 	}
-	const debugRanges = record.vector(() => ranges[record.word()]);
 	const debugInlineCallSiteChains = record.vector(() => chains[record.word()]);
-	const debugInlineCallSiteChainIds = record.numbers();
+	const wordCount = record.word();
+	const debugRanges = new Array<SourceRange | null>(wordCount);
+	const debugInlineCallSiteChainIds = new Array<number>(wordCount);
+	for (let start = 0; start < wordCount;) {
+		const count = record.word(), range = ranges[record.word()], chain = record.word();
+		if (count === 0 || count > wordCount - start) throw new RangeError('Invalid BLua32 symbol PC run.');
+		const end = start + count;
+		debugRanges.fill(range, start, end);
+		debugInlineCallSiteChainIds.fill(chain, start, end);
+		start = end;
+	}
 	const statementPointsByFunction = record.vector(() => record.vector(() => ({
 		wordOffset: record.word(), range: ranges[record.word()]!, inlineCallSites: chains[record.word()],
 	})));
@@ -391,6 +415,8 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 			tailJumps: record.vector(() => ({ wordOffset: record.word(), targetFunction: record.word() })),
 		};
 	}
+	if (record.position !== record.length) throw new RangeError('Trailing BLua32 symbol words.');
+	reader.finish();
 	return { imageAddress, staticLayoutToken, functionAddresses, moduleFunctions, initParticipants, systemRecipe,
 		metadata: { optLevel, traceStatements, preloadModules, compiledModulePaths, functionIds, functionDisplayNames, functionDefinitions,
 			globalNames, systemGlobalNames, staticFunctionIdBySlot, debugRanges, debugInlineCallSiteChains,

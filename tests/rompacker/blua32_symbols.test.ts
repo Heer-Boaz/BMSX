@@ -12,7 +12,7 @@ import {
 	type Blua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 
-test('BLua32 function names and inline call-site chains round-trip through the symbols codec', () => {
+function fixture(): Blua32SymbolsImage {
 	const outerCallRange = {
 		path: 'cart.lua',
 		start: { line: 4, column: 2 },
@@ -97,7 +97,12 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 			},
 		},
 	};
+	return symbols;
+}
 
+test('BLua32 function names and inline call-site chains round-trip through the symbols codec', () => {
+	const symbols = fixture();
+	const inlineCallSites = symbols.metadata.debugInlineCallSiteChains[1];
 	const decoded = decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(symbols));
 	assert.deepEqual(decoded, symbols);
 	const metadata = decoded.metadata;
@@ -108,7 +113,7 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 	assert.equal(metadata.resumePointsByFunction[0][0].inlineCallSites, metadata.debugInlineCallSiteChains[1]);
 	assert.equal(metadata.localSlotsByFunction[0][0].liveWordRanges, metadata.staticScopes.bindingsByFunction[0][0].visibleWordRanges);
 	assert.equal(metadata.resumePointsByFunction[0][0].uses, metadata.resumePointsByFunction[0][1].liveRegisters);
-	assert.equal(Object.hasOwn(decoded, 'version'), false, 'symbols carry the current structure without a schema version');
+	assert.equal(Object.hasOwn(decoded, 'version'), false, 'wire-format identity is separate from the decoded symbol graph');
 	assert.equal(decoded.metadata.optLevel, 2);
 	assert.deepEqual(decoded.metadata.traceStatements, ['fixture.compile', 'fixture.bind']);
 	assert.deepEqual(decoded.metadata.preloadModules, ['fixture/observer']);
@@ -171,4 +176,62 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 	assert.deepEqual(decodedFrames, softwareFrames);
 	assert.equal(decodedFrames.metadata.softwareFramesByFunction[0]!.calls[0].targetLiveWordRanges,
 		decodedFrames.metadata.localSlotsByFunction[0][0].liveWordRanges);
+});
+
+test('symbol PC maps preserve null gaps, complete source ranges and exact inline-chain IDs', () => {
+	const symbols = fixture(), source = symbols.metadata.debugRanges[0]!;
+	const extended = { ...source, end: { ...source.end, column: source.end.column + 1 } };
+	const metadata = { ...symbols.metadata,
+		debugRanges: [null, null, source, structuredClone(source), source, extended, extended, null],
+		debugInlineCallSiteChains: [...symbols.metadata.debugInlineCallSiteChains, []],
+		debugInlineCallSiteChainIds: [0, 0, 1, 1, 0, 0, 2, 2],
+	};
+	const expected = { ...symbols, metadata };
+	const decoded = decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(expected));
+	assert.deepEqual(decoded, expected);
+	assert.equal(decoded.metadata.debugRanges[2], decoded.metadata.debugRanges[3]);
+	assert.notEqual(decoded.metadata.debugRanges[4], decoded.metadata.debugRanges[5]);
+	for (let word = 0; word < metadata.debugRanges.length; ++word)
+		assert.deepEqual(blua32InlineCallSitesAtPc(decoded, 0x2000, 0x2000 + word * INSTRUCTION_BYTES),
+			metadata.debugInlineCallSiteChains[metadata.debugInlineCallSiteChainIds[word]]);
+	const empty = { ...symbols, metadata: { ...symbols.metadata, debugRanges: [], debugInlineCallSiteChainIds: [] } };
+	assert.deepEqual(decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(empty)), empty);
+});
+
+test('a repeated source and inline context has bounded serialized cost as emitted code grows', () => {
+	const symbols = fixture(), source = symbols.metadata.debugRanges[0]!;
+	const repeated = (count: number): Blua32SymbolsImage => ({ ...symbols, metadata: { ...symbols.metadata,
+		debugRanges: new Array(count).fill(source), debugInlineCallSiteChainIds: new Array(count).fill(1),
+	} });
+	const short = encodeBlua32SymbolsImage(repeated(1));
+	const long = repeated(100_000), bytes = encodeBlua32SymbolsImage(long);
+	assert.ok(bytes.length <= short.length + 16, 'a repeated context must not cost one record per instruction');
+	assert.deepEqual(decodeBlua32SymbolsImage(bytes), long);
+});
+
+test('compact symbol words retain full addresses, signed sentinel fields and BIOS call targets', () => {
+	const symbols = fixture();
+	const expected: Blua32SymbolsImage = { ...symbols, imageAddress: 0xf0000010,
+		staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 }, functionAddresses: [0xfffffffc],
+		metadata: { ...symbols.metadata,
+			localSlotsByFunction: [[{ ...symbols.metadata.localSlotsByFunction[0][0], argumentIndex: -1 }]],
+			softwareFramesByFunction: [{ entry: true, calls: [{ startWordOffset: 1, wordOffset: 3,
+				continuationWordOffset: 4, endWordOffset: 5, baseDelta: 12, targetFunctions: [], liveAfter: [0, 1],
+				targetLiveWordRanges: [{ start: 1, end: 5 }],
+				biosTarget: { path: 'kernel/table', exportPathKey: 'index', width: 2 } }], linkSlots: [], tailJumps: [] }],
+		},
+	};
+	assert.deepEqual(decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(expected)), expected);
+});
+
+test('symbols reject incompatible formats and incomplete or trailing payloads', () => {
+	const encoded = encodeBlua32SymbolsImage(fixture());
+	const unknownMagic = encoded.slice(); unknownMagic[0] ^= 0xff;
+	const unknownFormat = encoded.slice(); unknownFormat[4]++;
+	for (const bytes of [unknownMagic, unknownFormat, new Uint8Array([0xa1, 0, 0, 0, 0, 0, 0, 0])])
+		assert.throws(() => decodeBlua32SymbolsImage(bytes), /Unsupported BLua32 symbols format\. Rebuild the ROM/);
+	assert.throws(() => decodeBlua32SymbolsImage(encoded.subarray(0, 7)), /Truncated/);
+	assert.throws(() => decodeBlua32SymbolsImage(encoded.subarray(0, encoded.length - 1)), /Truncated/);
+	const trailing = new Uint8Array(encoded.length + 1); trailing.set(encoded);
+	assert.throws(() => decodeBlua32SymbolsImage(trailing), /Trailing/);
 });

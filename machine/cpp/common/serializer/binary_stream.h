@@ -23,6 +23,14 @@ public:
 	void i16(bmsx::i16) { length += 2; }
 	void u32(bmsx::u32) { length += 4; }
 	void i32(bmsx::i32) { length += 4; }
+	// Unsigned LEB128 and signed ZigZag, bounded to one machine word.
+	void varu32(bmsx::u32 value) {
+		length += value < 0x80 ? 1 : value < 0x4000 ? 2 : value < 0x200000 ? 3 : value < 0x10000000 ? 4 : 5;
+	}
+	void vari32(bmsx::i32 value) {
+		const auto bits = static_cast<bmsx::u32>(value);
+		varu32((bits << 1) ^ (0u - (bits >> 31)));
+	}
 	void u64(bmsx::u64) { length += 8; }
 	void i64(bmsx::i64) { length += 8; }
 	void f64(bmsx::f64) { length += 8; }
@@ -43,6 +51,17 @@ public:
 	void i16(bmsx::i16 value) { writeLE16(take(2), value); }
 	void u32(bmsx::u32 value) { writeLE32(take(4), value); }
 	void i32(bmsx::i32 value) { writeLE32(take(4), value); }
+	void varu32(bmsx::u32 value) {
+		while (value >= 0x80) {
+			u8(static_cast<bmsx::u8>((value & 0x7f) | 0x80));
+			value >>= 7;
+		}
+		u8(static_cast<bmsx::u8>(value));
+	}
+	void vari32(bmsx::i32 value) {
+		const auto bits = static_cast<bmsx::u32>(value);
+		varu32((bits << 1) ^ (0u - (bits >> 31)));
+	}
 	void u64(bmsx::u64 value) { writeLE64(take(8), value); }
 	void i64(bmsx::i64 value) { writeLE64(take(8), value); }
 	void f64(bmsx::f64 value) { writeF64LE(take(8), value); }
@@ -86,6 +105,21 @@ public:
 	bmsx::i16 i16() { return static_cast<bmsx::i16>(readLE16(take(2).data())); }
 	bmsx::u32 u32() { return readLE32(take(4).data()); }
 	bmsx::i32 i32() { return static_cast<bmsx::i32>(readLE32(take(4).data())); }
+	bmsx::u32 varu32() {
+		bmsx::u32 value = 0;
+		for (unsigned shift = 0; shift < 28; shift += 7) {
+			const bmsx::u8 byte = u8();
+			value |= static_cast<bmsx::u32>(byte & 0x7f) << shift;
+			if (byte < 0x80) return value;
+		}
+		const bmsx::u8 tail = u8();
+		if (tail > 0x0f) throw std::runtime_error("Variable integer exceeds 32 bits.");
+		return value | (static_cast<bmsx::u32>(tail) << 28);
+	}
+	bmsx::i32 vari32() {
+		const bmsx::u32 value = varu32();
+		return std::bit_cast<bmsx::i32>((value >> 1) ^ (0u - (value & 1)));
+	}
 	bmsx::u64 u64() { return readLE64(take(8).data()); }
 	bmsx::i64 i64() { return static_cast<bmsx::i64>(readLE64(take(8).data())); }
 	bmsx::f64 f64() { return readF64LE(take(8).data()); }
