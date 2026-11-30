@@ -1,4 +1,5 @@
-import { IR_REGISTER_READS, IR_WRITES_A, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { ValueMoveKind, RegisterJumpMode } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { IR_REGISTER_READS, IR_WRITES_A, IR_RK_OPERANDS, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import {
 	OpCode,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C } from '../../../../../machine/ts/spec/blua32/opcode';
@@ -155,22 +156,28 @@ export function allocateFrameSlots(
 	}
 	if (!changed) return undefined;
 
-	const allocated = instructions.map(instruction => {
-		if (instruction.op < 0) {
-			const a = slots[instruction.a];
-			return a === instruction.a ? instruction : { ...instruction, a };
-		}
-		const reads = IR_REGISTER_READS[instruction.op];
-		if (instruction.op === OpCode.JREG) {
-			const a = slots[instruction.a];
-			return { ...instruction, a, b: instruction.c === 0 ? 0 : slots[instruction.b] };
-		}
-		const a = (reads & REGISTER_OPERAND_A) !== 0 || IR_WRITES_A[instruction.op] !== 0
-			? slots[instruction.a] : instruction.a;
-		const b = (reads & REGISTER_OPERAND_B) !== 0 && instruction.b >= 0 ? slots[instruction.b] : instruction.b;
-		const c = (reads & REGISTER_OPERAND_C) !== 0 && instruction.c >= 0 ? slots[instruction.c] : instruction.c;
-		return a === instruction.a && b === instruction.b && c === instruction.c
-			? instruction : { ...instruction, a, b, c };
-	});
+	const lane = (slot: number) => slots[slot];
+	const allocated = instructions.map(instruction => placeInstructionRegisters(instruction, lane));
 	return { slots, instructions: allocated, maxStack: reservation };
+}
+
+export function placeInstructionRegisters(instruction: Instruction, lane: (slot: number) => number): Instruction {
+	if (instruction.op < 0) return { ...instruction, a: lane(instruction.a) };
+	if (instruction.op === OpCode.MOV) {
+		const mode = instruction.c;
+		const hasA = mode !== ValueMoveKind.AddBase && mode !== ValueMoveKind.SetBase;
+		const hasB = mode !== ValueMoveKind.ReadBase && mode !== ValueMoveKind.AddBase;
+		return { ...instruction, a: hasA ? lane(instruction.a) : instruction.a, b: hasB ? lane(instruction.b) : instruction.b };
+	}
+	if (instruction.op === OpCode.JREG)
+		return { ...instruction, a: lane(instruction.a), b: instruction.c === RegisterJumpMode.Link ? lane(instruction.b) : instruction.b };
+	const reads = IR_REGISTER_READS[instruction.op];
+	if (instruction.op === OpCode.JMP && instruction.a !== 0)
+		return { ...instruction, a: lane(instruction.a - 1) + 1 };
+	const a = (reads & REGISTER_OPERAND_A) !== 0 || IR_WRITES_A[instruction.op] !== 0
+		|| instruction.op === OpCode.STORE_MEM_WORDS || instruction.op === OpCode.STORE_MEM_WORDS_D
+		|| instruction.op === OpCode.JMP && instruction.a !== 0 || instruction.op === OpCode.LOADNIL ? lane(instruction.a) : instruction.a;
+	const b = (reads & REGISTER_OPERAND_B) !== 0 && instruction.b >= 0 ? lane(instruction.b) : instruction.b;
+	const c = (reads & REGISTER_OPERAND_C) !== 0 && instruction.c >= 0 ? lane(instruction.c) : instruction.c;
+	return { ...instruction, a, b, c, rkMask: instruction.rkMask | IR_RK_OPERANDS[instruction.op] };
 }

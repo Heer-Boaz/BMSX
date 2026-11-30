@@ -25,3 +25,15 @@ test('marked constructor IR is removable unlike ordinary calls, and preserves it
 	assert.equal(allocated.slots[4], 0);
 	assert.ok(allocated.maxStack < 16, 'unrelated registers can still move');
 });
+
+test('nil padding writes the relocated result home on the empty-return path', () => {
+	const clear: Instruction = { op: OpCode.LOADNIL, format: 'ABC', a: 7, b: 2, c: 0, rkMask: 0, target: null };
+	const ret: Instruction = { ...clear, op: CallOperation.Return, b: 3 };
+	const allocated = allocateFrameSlots([clear, ret], 9, 1, () => []);
+	assert.ok(allocated);
+	const [padding, result] = allocated.instructions;
+	assert.notEqual(result.a, 7);
+	assert.equal(padding.a, result.a);
+	assert.equal(padding.b, 2);
+	assert.equal(allocated.slots[8], result.a + 1);
+});
