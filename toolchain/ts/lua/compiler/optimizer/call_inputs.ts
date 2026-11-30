@@ -1,4 +1,3 @@
-import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../../collections/strongly_connected_components';
 import { visitBranchTargets } from '../control_flow';
 import { capturedCallHomes, createCallTargetProof } from '../window_call_targets';
 import type { Proto } from '../program';
@@ -7,69 +6,76 @@ import type { Instruction } from './index';
 import type { ClosureUpvalueResolver } from './liveness';
 import { SsaValueType, type inferSsaValueTypes } from './value_types';
 
-type Entry = StronglyConnectedNode<Entry> & {
-	proto: number; inputs: Uint16Array; dependencies: Entry[]; sites: Map<number, Entry>; results: Map<number, Uint16Array>; result?: Uint16Array;
+type InputFact = { inputs: Uint16Array; changed: boolean };
+type InputEdge = InputFact & { caller: Entry; callee: Entry; pc: number };
+type Entry = {
+	proto: number; inputs: Uint16Array; arbitrary: boolean; callers: InputEdge[];
+	sites: Map<number, InputEdge>; results: Map<number, Uint16Array>; result?: Uint16Array; queued: boolean;
 };
-export type WordInputSite = ReadonlyMap<number, { inputs: Uint16Array }>;
+export type WordInputSite = ReadonlyMap<number, InputFact>;
 
-/** Visit callers before their callees. A code address observed anywhere
- * other than a proved call admits arbitrary incoming Lua values. */
+/** A formal joins all its callers; each call result comes from its callee.
+ * A value can alternate between these directions through any number of
+ * calls. Settle the proofs before lowering mutates any of their producers. */
 export function allocateCallInputs(protos: readonly Proto[], code: readonly { instructions: readonly Instruction[] }[],
 	closed: ReadonlySet<number>, escaped: ReadonlySet<number>, rawEntries: ReadonlySet<number>,
 	resolve: (symbol: ProgramCodeFunctionTarget) => number | undefined, captures: ClosureUpvalueResolver,
-	inferReturn: (index: number, results: ReadonlyMap<number, Uint16Array>) => Uint16Array | undefined,
-	inferInputs: (index: number, inputs: Uint16Array, outgoing: WordInputSite, results: ReadonlyMap<number, Uint16Array>) => void,
-	allocate: (index: number, inputs: Uint16Array, results: ReadonlyMap<number, Uint16Array>, resultCount: number | undefined) => Uint16Array | undefined): void {
+	analyze: (index: number, inputs: Uint16Array, sites: WordInputSite, results: ReadonlyMap<number, Uint16Array>, needsResult: boolean) => Uint16Array | undefined,
+	allocate: (index: number, inputs: Uint16Array, results: ReadonlyMap<number, Uint16Array>) => void): void {
 	const entries: Entry[] = protos.map((proto, index) => ({
-		proto: index, inputs: new Uint16Array(proto.numParams), dependencies: [], sites: new Map(), results: new Map(),
-		index: -1, lowlink: 0, component: -1, active: false,
+		proto: index, inputs: new Uint16Array(proto.numParams).fill(rawEntries.has(index) ? SsaValueType.Integer : SsaValueType.Any),
+		arbitrary: false, callers: [], sites: new Map(), results: new Map(), queued: false,
 	}));
 	for (const caller of entries) {
 		const rows = code[caller.proto].instructions;
-		let branches: Set<number> | undefined;
-		let proof: ReturnType<typeof createCallTargetProof>;
+		let proof: ReturnType<typeof createCallTargetProof> | undefined;
 		for (let i = 0; i < rows.length; ++i) {
 			const symbol = rows[i].symbolicReloc;
 			if (!symbol) continue;
 			const target = resolve(symbol);
 			if (target === undefined || !closed.has(target) || escaped.has(target) || rawEntries.has(target)) continue;
-			if (!branches) {
-				branches = new Set();
-				const captured = capturedCallHomes(rows, protos[caller.proto].maxStack, captures);
-				for (const row of rows) visitBranchTargets(row, pc => branches!.add(pc));
-				proof = createCallTargetProof(rows, protos[caller.proto].maxStack, branches, captures, captured);
+			if (!proof) {
+				const branches = new Set<number>();
+				for (const row of rows) visitBranchTargets(row, pc => branches.add(pc));
+				proof = createCallTargetProof(rows, protos[caller.proto].maxStack, branches, captures, capturedCallHomes(rows, protos[caller.proto].maxStack, captures));
 			}
-			const entry = entries[target];
-			const at = proof!.direct(i);
-			if (at < 0 || rows[at].b === 0) { entry.inputs.fill(SsaValueType.Any); continue; }
-			caller.sites.set(at, entry);
-			entry.dependencies.push(caller);
+			const callee = entries[target], pc = proof.direct(i);
+			if (pc < 0 || rows[pc].b === 0) { callee.arbitrary = true; continue; }
+			const edge = { caller, callee, pc, changed: false, inputs: new Uint16Array(callee.inputs.length).fill(SsaValueType.Any) };
+			caller.sites.set(pc, edge);
+			callee.callers.push(edge);
 		}
 	}
-	const components = stronglyConnectedComponents(entries);
-	// Prove results with arbitrary formals before using them to classify
-	// arguments. No caller assumptions or speculative recursive results.
-	for (let i = components.length - 1; i >= 0; --i) for (const entry of components[i]) {
-		for (const [pc, callee] of entry.sites)
-			if (callee.component !== entry.component && callee.result !== undefined) entry.results.set(pc, callee.result);
-		if (entry.dependencies.length) entry.result = inferReturn(entry.proto, entry.results);
+	const pending: Entry[] = [];
+	function enqueue(entry: Entry): void {
+		if (!entry.queued) { entry.queued = true; pending.push(entry); }
 	}
-	for (const component of components) {
-		for (const entry of component) {
-			if (rawEntries.has(entry.proto)) entry.inputs.fill(SsaValueType.Integer);
-			else if (!entry.dependencies.length || component.length > 1 || entry.dependencies.includes(entry))
-				entry.inputs.fill(SsaValueType.Any);
+	for (const entry of entries) if (entry.callers.length || entry.sites.size) enqueue(entry);
+	while (pending.length) {
+		const entry = pending.pop()!;
+		entry.queued = false;
+		if (!entry.arbitrary && entry.callers.length) {
+			for (let n = 0; n < entry.inputs.length; ++n) {
+				let joined = 0;
+				for (const edge of entry.callers) joined |= edge.inputs[n];
+				entry.inputs[n] = joined;
+			}
 		}
-		for (const entry of component) if (entry.sites.size) inferInputs(entry.proto, entry.inputs, entry.sites, entry.results);
+		const result = analyze(entry.proto, entry.inputs, entry.sites, entry.results, entry.callers.length !== 0);
+		if (result && (!entry.result || result.some((type, i) => (type & entry.result![i]) !== entry.result![i]))) {
+			if (!entry.result) entry.result = result;
+			else for (let i = 0; i < result.length; ++i) entry.result[i] &= result[i];
+			for (const edge of entry.callers) {
+				edge.caller.results.set(edge.pc, entry.result);
+				enqueue(edge.caller);
+			}
+		}
+		for (const edge of entry.sites.values()) if (edge.changed) {
+			edge.changed = false;
+			if (!edge.callee.arbitrary) enqueue(edge.callee);
+		}
 	}
-	// The caller-to-callee pass proved the formal masks without assuming
-	// these refined results. Propagate them back to callers before lowering
-	// mutates logical instructions or fixes the production wire widths.
-	for (let i = components.length - 1; i >= 0; --i) for (const entry of components[i]) {
-		for (const [pc, callee] of entry.sites)
-			if (callee.component !== entry.component && callee.result !== undefined) entry.results.set(pc, callee.result);
-		entry.result = allocate(entry.proto, entry.inputs, entry.results, entry.result?.length);
-	}
+	for (const entry of entries) allocate(entry.proto, entry.inputs, entry.results);
 }
 
 /** Join the reaching SSA definitions before the call kills its suffix. */
@@ -87,8 +93,10 @@ export function collectCallInputs(rows: readonly Instruction[], analysis: Return
 				const { a, b: count } = rows[i];
 				for (let n = 0; n < site.inputs.length; ++n) {
 					const reg = a + n + 1, id = current[reg];
-					site.inputs[n] |= n >= count - 1 ? SsaValueType.Nil : captured.has(reg) || id === undefined || id < 0
+					const type = n >= count - 1 ? SsaValueType.Nil : captured.has(reg) || id === undefined || id < 0
 						? SsaValueType.Any : analysis.useType(i, id) || SsaValueType.Any;
+					const refined = site.inputs[n] & type;
+					if (refined !== site.inputs[n]) { site.inputs[n] = refined; site.changed = true; }
 				}
 			}
 			for (const def of analysis.instrDefs[i]) current[def.reg] = def.valueId;

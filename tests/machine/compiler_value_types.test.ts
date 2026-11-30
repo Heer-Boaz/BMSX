@@ -82,9 +82,11 @@ test('static calls join reaching argument types before clobbering the call windo
 	const captures = new Set<number>();
 	const facts = inferSsaValueTypes(code, { constPool: [], getClosureUpvalues: () => [],
 		relocatedConstIndices: new Set(), closureWrittenRegisters: captures });
-	const target = { inputs: new Uint16Array(3) };
-	collectCallInputs(code, facts, captures, new Map([[2, target], [4, target]]));
-	assert.deepEqual(Array.from(target.inputs), [T.Integer | T.Boolean, T.Boolean | T.Nil, T.Nil]);
+	const first = { inputs: new Uint16Array(3).fill(T.Any), changed: false };
+	const second = { inputs: new Uint16Array(3).fill(T.Any), changed: false };
+	collectCallInputs(code, facts, captures, new Map([[2, first], [4, second]]));
+	assert.deepEqual(Array.from(first.inputs), [T.Integer, T.Boolean, T.Nil]);
+	assert.deepEqual(Array.from(second.inputs), [T.Boolean, T.Nil, T.Nil]);
 });
 
 test('an operand-only fault does not erase the word contract on the successful path', () => {

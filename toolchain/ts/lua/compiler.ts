@@ -1164,14 +1164,12 @@ class ProgramBuilder {
 		const wordEntries = new Set([...externalResults.keys(), ...hardware]);
 		allocateCallInputs(this.protos, this.protoInstructionSets, staticProtos, escaped, wordEntries,
 			target => this.resolveLocalCodeSymbol(target), target => this.protos[target].upvalueDescs,
-			(index, results) => this.physicalCodeOwners[index].inferReturn(results),
-			(index, inputs, outgoing, results) => this.physicalCodeOwners[index].inferCallInputs(inputs, outgoing, results),
-			(index, inputs, results, resultCount) => {
-				const owner = this.physicalCodeOwners[index];
+			(index, inputs, sites, results, needsResult) => this.physicalCodeOwners[index].analyzeCallValues(inputs, sites, results, needsResult),
+			(index, inputs, results) => {
 				formalTypes[index] = inputs;
-				const signature = owner.allocatePhysicalRegisters(inputs, results, indexTable, assignment, resultCount);
+				const owner = this.physicalCodeOwners[index];
+				owner.allocatePhysicalRegisters(inputs, results, indexTable, assignment);
 				this.protos[index].maxStack = owner.getMaxStack();
-				return signature;
 			});
 		const relocationBySlot = new Map(this.constValueRelocs.map(reloc => [reloc.constIndex, reloc]));
 		const linkValueTagSlot = (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) =>
@@ -2117,16 +2115,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
-	public inferReturn(results: ReadonlyMap<number, Uint16Array>) {
-		const count = boundedReturnCount(this.code, 'maximum');
-		if (count !== undefined) return returnTypes(this.code, this.callValueTypes(undefined, results), count);
+	public analyzeCallValues(inputs: Uint16Array, sites: WordInputSite, results: ReadonlyMap<number, Uint16Array>, needsResult: boolean) {
+		const count = needsResult ? boundedReturnCount(this.code, 'maximum') : undefined;
+		if (!sites.size && count === undefined) return;
+		const types = this.callValueTypes(inputs, results);
+		if (sites.size) collectCallInputs(this.code, types, this.closureWrittenRegisters, sites);
+		if (count !== undefined) return returnTypes(this.code, types, count);
 	}
 
-	public inferCallInputs(inputs: Uint16Array, outgoing: WordInputSite, results: ReadonlyMap<number, Uint16Array>) {
-		collectCallInputs(this.code, this.callValueTypes(inputs, results), this.closureWrittenRegisters, outgoing);
-	}
-
-	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>, indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined, resultCount: number | undefined) {
+	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>, indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined) {
 		// Attach proofs to the call itself before lowering changes instruction
 		// indices. Logical lowering and physical stackmaps must see the same
 		// result ordinals even when the transfer still uses the dynamic wire.
@@ -2137,10 +2134,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			&& (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload));
 		const lowersNumericWords = this.code.some(row => row.binary32Store || row.op === NumericOperation.Negate || isWordBitwise(row.op) || isWordArithmetic(row));
 		const comparesValues = this.code.some(row => row.op === NumericOperation.Equal || row.op === NumericOperation.Less || row.op === NumericOperation.LessEqual);
-		let signature: Uint16Array | undefined;
 		const emitWords = readsRepresentation || lowersNumericWords || comparesValues;
-		const types = emitWords || resultCount !== undefined ? this.callValueTypes(incomingTypes, callResults) : undefined;
-		if (resultCount !== undefined) signature = returnTypes(this.code, types!, resultCount);
+		const types = emitWords ? this.callValueTypes(incomingTypes, callResults) : undefined;
 		if (types && emitWords) {
 			const relocated = this.program.relocatedConstIndexSet();
 			const emitted: Instruction[] = [];
@@ -2385,7 +2380,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		this.allocatedFrame = allocation;
 		this.virtualMaxStack = virtualMaxStack;
-		return signature;
 	}
 
 	public preparePhysicalCode(lowered: WindowBodyLowering | undefined): PhysicalCodeEncoding {

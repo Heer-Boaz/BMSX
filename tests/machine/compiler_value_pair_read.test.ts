@@ -133,3 +133,35 @@ halt_until_irq`],
 	cpu.run(4096);
 	assert.deepEqual([0, 4, 8].map(i => memory.readMappedWord(output + i)), [91, 8, 3]);
 });
+
+test('a private result can prove the argument wire of a different callee before numeric lowering', () => {
+	const output = 0x08200000;
+	const modules = [
+		['probe', `module<const>
+local identity<const> = function(word) return word end
+local twice<const> = function(word) return word + word end
+local apply<const> = function(word)
+	local first<const> = identity(word)
+	local second<const> = twice(first)
+	return second
+end
+return { apply = apply, identity = identity, twice = twice }`],
+		['reset', `local probe<const> = require('probe')
+local out<const>: *word = ${output}
+local result<const> = probe.apply(out[0])
+out[1], out[2] = result, blua32.tag(result)
+halt_until_irq`],
+		['entry', 'module<entry>\nreturn'], ['irq', 'halt_until_irq'], ['exception', 'halt_until_irq'],
+	];
+	// No BIOS dynamic number routine is installed: the memory load's Integer
+	// representation must reach twice through both an input and a return.
+	const { linked } = buildBlua32Image({
+		domain: 'system', luaModules: modules.map(([path, source]) => ({ path, displayPath: path, source, chunk: parseLuaChunk(source, path) })),
+		generatedLuaModules: [], loadAddress: 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel: 0,
+		traceStatements: 'erase', resetModule: 'reset', irqModule: 'irq', exceptionModule: 'exception', biosExports: [],
+	});
+	const { cpu, memory } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
+	memory.writeRamRecordWord(output, 47);
+	cpu.run(4096);
+	assert.deepEqual([4, 8].map(i => memory.readMappedWord(output + i)), [94, 3]);
+});
