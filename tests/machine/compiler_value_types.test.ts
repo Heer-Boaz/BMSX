@@ -1,7 +1,7 @@
 import { capturedCallHomes, createCallTargetProof } from '../../toolchain/ts/lua/compiler/window_call_targets';
 import { buildProgramDebugPoints } from '../../toolchain/ts/lua/compiler/execution_points';
 import { windowOperandFrontiers } from '../../toolchain/ts/lua/compiler/window_operands';
-import { NumericOperation } from '../../toolchain/ts/lua/compiler/ir_opcode';
+import { NumericOperation, ValueOperation } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
 import { PROGRAM_STACK_ROOT_TAG_SHIFT } from '../../toolchain/ts/lua/compiler/program';
@@ -386,11 +386,11 @@ test('a context-replacing SVC kills reaching values at the transfer, not before 
 	assert.deepEqual([1, 3, 5].map(i => types.operand(i, 'b')), [T.Integer, T.Any, T.Boolean]);
 });
 
-test('a resumable SVC invalidates its result lanes without losing unrelated word proofs', () => {
+test('a resumable SVC defines raw result words independently of the operand tags', () => {
 	const rows = [
 		row(OpCode.K1, 0),
-		row(OpCode.KSMI, 1, 9),
-		row(OpCode.K0, 2),
+		row(OpCode.KTRUE, 1),
+		row(OpCode.KNIL, 2),
 		{ ...row(OpCode.SVC, 1, 2), resumableSupervisorCall: true as const },
 		row(OpCode.MOV, 3, 0),
 		row(OpCode.MOV, 4, 1),
@@ -399,7 +399,24 @@ test('a resumable SVC invalidates its result lanes without losing unrelated word
 	const context = { constPool: [], getClosureUpvalues: () => [], relocatedConstIndices: new Set<number>(), closureWrittenRegisters: new Set<number>() };
 	const types = inferSsaValueTypes(rows, context);
 	assert.deepEqual(types.instrUses[3].map(use => use.reg), [1, 2]);
-	assert.deepEqual([4, 5, 6].map(index => types.operand(index, 'b')), [T.Integer, T.Any, T.Any]);
+	assert.deepEqual([4, 5, 6].map(index => types.operand(index, 'b')), [T.Integer, T.Integer, T.Integer]);
+});
+
+test('only the String view of a returned supervisor word is a root across the next call', () => {
+	const rows = [
+		row(OpCode.K1, 0),
+		{ ...row(OpCode.SVC, 0, 1), inlineSupervisorWindow: true as const, resumableSupervisorCall: true as const },
+		{ ...row(ValueOperation.FromPayload, 1, 0), c: ValueTag.String },
+		{ ...row(CallOperation.Call, 2, 1), c: 1 },
+		row(CallOperation.Return, 0, 3),
+	];
+	const resolve = () => [];
+	const types = inferSsaValueTypes(rows, { constPool: [], getClosureUpvalues: resolve,
+		relocatedConstIndices: new Set(), closureWrittenRegisters: new Set() });
+	const frame = planWordFrame(rows, types, 3, 0, resolve);
+	assert.deepEqual([...frame.widths.slice(0, 2)], [WordValueWidth.Single, WordValueWidth.Single]);
+	assert.deepEqual(planCallRootMaps(rows, frame, types, resolve, [3]).get(3)!.roots,
+		[WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT, frame.bases[1] | (ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT)]);
 });
 
 test('a nested call may reuse dead locals below its callable, but not a live home', () => {

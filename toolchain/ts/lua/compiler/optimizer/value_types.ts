@@ -206,6 +206,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 				if (left === SsaValueType.Unreached || right === SsaValueType.Unreached) return SsaValueType.Unreached;
 				return (left & right & SsaValueType.Integer) | ((left | right) & SsaValueType.Float);
 			}
+			case OpCode.SVC:
+				// The supervisor returns raw register words. Context replacement,
+				// unlike a returning operand window, has no such postcondition.
+				return replacesSupervisorContext(row) ? SsaValueType.Any : SsaValueType.Integer;
 			case CallOperation.Call:
 				// Firmware publishes raw words. A two-word arithmetic result is
 				// payload bits and a tag word, not two independently boxed values.
