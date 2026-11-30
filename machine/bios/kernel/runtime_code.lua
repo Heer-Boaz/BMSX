@@ -1,7 +1,7 @@
 module<const>
 
 local isa<const> = require('bmsx/blua32')
-local capacity<const> = 0x40000
+local capacity<const> = 0x80000
 local page_shift<const> = 10
 local page_bytes<const> = 1 << page_shift
 local size_mask<const> = 0x7fffffff
