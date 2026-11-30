@@ -1033,7 +1033,7 @@ function lowerWindowBody(body: Body, functionTag: (target: ProgramCodeFunctionTa
 		for (let pc = 0; pc < instructions.length; ++pc) {
 			const row = instructions[pc];
 			if (!(row.op === OpCode.JAL || row.op === OpCode.JREG && row.c === RegisterJumpMode.Link
-				|| row.op === OpCode.SVC && row.resumableSupervisorCall)) continue;
+				|| row.op === OpCode.SVC)) continue;
 			const origin = origins[pc];
 			if (activation && !activation.types.entryValuesByBlock[activation.types.ssa!.blockForIndex[origin]]) continue;
 			if (points[points.length - 1] !== origin) points.push(origin);

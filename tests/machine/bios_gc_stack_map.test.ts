@@ -26,7 +26,7 @@ local mark_value<const> = function(control, arena, metadata, tag, payload, head,
 end
 return { mark_value = mark_value }`],
 		['raw_pause', `module<const>
-local pause<const> = function(v) return (blua32.svc_resumable(1234, v)) end
+local pause<const> = function(v) ${closure ? 'blua32.fault(1234, v); return v' : 'return (blua32.svc_resumable(1234, v))'} end
 return { pause = pause }`],
 		['entry', 'module<entry>\nreturn'], ['reset', `local scan<const> = require('kernel/gc_stack_map')
 local resident<const> = require('kernel/runtime_code')
