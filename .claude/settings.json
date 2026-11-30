@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc -p tests --noEmit)",
+      "Bash(npx tsc -p machine/ts --noEmit)",
+      "Bash(npx tsc --noEmit -p machine/ts/tsconfig.json)",
+      "Bash(npx tsc -p scripts --noEmit)",
+      "Bash(npx tsc --noEmit -p .)",
+      "Bash(npx tsc -p ide --noEmit)"
+    ]
+  }
+}
