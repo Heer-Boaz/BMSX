@@ -74,7 +74,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
-		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
+		run->replay = exit->nextPc;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.returns;
 #endif

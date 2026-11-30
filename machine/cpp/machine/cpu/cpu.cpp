@@ -1062,8 +1062,7 @@ dispatch_instruction:
 					if (entry || image->romFunctions.mappedCode || decodedPage->mapping.writeWatch.groups) {
 						auto& visits = decodedPage->nativeVisits[pageOffset];
 						if (visits < NATIVE_BLOCK_COMPILATION_THRESHOLD) ++visits;
-						if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD
-							&& !(nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic)) {
+						if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD) {
 							prepareNativeBlock(IMAGE, *decodedPage, pc, m_executionBusSignals);
 							if (decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock))
 								dispatchOp = decoded->dispatchOp;
@@ -1103,8 +1102,8 @@ dispatch_instruction:
 					// interrupt entry above cancels the retry before any handler runs.
 					// An interior scalar continuation may already have run before
 					// reaching the next native entry. Only bypass its exact PC.
-					const bool replay = nativeState.replay && nativeState.replay->pc == pc;
-					if (!replay || !nativeState.replay->arithmetic) nativeState.replay.reset();
+					const bool replay = nativeState.replay && *nativeState.replay == pc;
+					nativeState.replay.reset();
 					if (replay || std::endian::native == std::endian::big) {
 						m_compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b, decoded->c);
 						dispatchOp = decoded->op;

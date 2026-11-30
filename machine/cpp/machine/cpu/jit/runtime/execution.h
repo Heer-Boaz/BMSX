@@ -19,10 +19,6 @@ struct NativeCpuRunState {
 	~NativeCpuRunState();
 #endif
 	void enter(Blua32ExecutionImage& image, int budget);
-	struct Replay {
-		u32 pc;
-		std::optional<NativeArithmeticFeedback> arithmetic;
-	};
 	NativeBlockRunState state;
 	CPU* cpu;
 	const void* gateEntry;
@@ -33,7 +29,7 @@ struct NativeCpuRunState {
 	u32 backingStart, backingEnd;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
-	std::optional<Replay> replay{};
+	std::optional<u32> replay{};
 	std::optional<u32> hotSidePc{};
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	u32 directRegisterJumpResumes = 0;

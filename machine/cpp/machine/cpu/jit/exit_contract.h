@@ -28,16 +28,9 @@ enum class NativeBlockExit : u8 {
 	Count,
 };
 
-// The stable operand pair used by an ADD, SUB or MUL specialization.
-struct NativeArithmeticFeedback {
-	ValueTag left, right;
-	bool operator==(const NativeArithmeticFeedback&) const = default;
-};
-
 union NativeExitOperands {
 	struct Replay {
 		bool hasCompletedInstruction;
-		std::optional<NativeArithmeticFeedback> arithmetic{};
 	} replay;
 	struct Memory {
 		u16 slot;

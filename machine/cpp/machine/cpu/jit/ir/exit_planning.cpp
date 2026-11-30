@@ -82,10 +82,10 @@ struct NativeResumePoint {
 	std::optional<CompletedInstruction> completed{};
 };
 
-NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeArithmeticFeedback> arithmetic = {}) {
+NativeIrExit scalarReplay(const NativeResumePoint& before) {
 	NativeIrExit exit{
 		.exit = NativeBlockExit::ScalarBoundary,
-		.operands = {.replay = {before.completed.has_value(), arithmetic}},
+		.operands = {.replay = {before.completed.has_value()}},
 		.cycles = before.cycles, .nextPc = before.pc,
 	};
 	if (before.completed) {

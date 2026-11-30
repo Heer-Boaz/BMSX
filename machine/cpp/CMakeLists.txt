@@ -412,7 +412,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/runtime/code_cache.cpp
 		machine/cpu/jit/runtime/execution.cpp
 		machine/cpu/jit/runtime/dispatch.cpp
-		machine/cpu/jit/runtime/feedback.cpp
 		machine/cpu/jit/runtime/publication.cpp
 	)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)
@@ -1329,9 +1328,6 @@ if(BMSX_BUILD_TESTS)
 	add_test(NAME bmsx_cpu_exact_grant_irq_short COMMAND bmsx_cpu_exact_grant_tests irq-short)
 	add_test(NAME bmsx_cpu_exact_grant_nmi_short COMMAND bmsx_cpu_exact_grant_tests nmi-short)
 	add_test(NAME bmsx_cpu_exact_grant_rewrite_short COMMAND bmsx_cpu_exact_grant_tests rewrite-short)
-	add_test(NAME bmsx_cpu_exact_grant_adaptive_arithmetic COMMAND bmsx_cpu_exact_grant_tests adaptive-arithmetic)
-	add_test(NAME bmsx_cpu_exact_grant_copied_arithmetic COMMAND bmsx_cpu_exact_grant_tests copied-arithmetic)
-	add_test(NAME bmsx_cpu_exact_grant_native_arithmetic_profile COMMAND bmsx_cpu_exact_grant_tests native-arithmetic-profile)
 
 	add_executable(bmsx_cpu_compiled_calls_tests ../../tests/cpp/cpu_compiled_calls_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 	target_link_libraries(bmsx_cpu_compiled_calls_tests PRIVATE bmsx_core bmsx_blua32_tooling)

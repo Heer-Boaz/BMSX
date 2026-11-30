@@ -311,103 +311,6 @@ void preparedCodeUsesItsImageConstants() {
 	}
 }
 
-void coldExecRecordsNumericFieldFeedback() {
-	test::Blua32TestImage image;
-	image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
-	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 5}, {.firstWord = 65, .wordCount = 1}};
-	image.constants = {std::string("x"), Blua32FloatConstant{0u}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 4, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SUB), 3, 2, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::ILT), 0, 3, 62, 7); // RK(C) = K[1].
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
-	writeInstruction(image.text, 65, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-
-	const int readCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int compareGrant = readCycles + BASE_CYCLES[static_cast<u8>(OpCode::SUB)] + BASE_CYCLES[static_cast<u8>(OpCode::ILT)];
-	const int loopCycles = compareGrant + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	for (const bool inherited : {false, true}) {
-		Fixture machine(test::encodeBlua32TestRom(RomImageDomain::Cartridge, image));
-		machine.execute();
-		machine.prepareAtGrantBoundary();
-		auto& cpu = machine.cpu();
-		const u32 root = machine.cart.textAddress + INSTRUCTION_BYTES, pc = root + INSTRUCTION_BYTES;
-		const auto* cold = entryAt(cpu, root, 0);
-		require(cold && cold->terminal.currentPc == pc && entryAt(cpu, pc + INSTRUCTION_BYTES, 0)
-			&& entryAt(cpu, root + 64u * INSTRUCTION_BYTES, 0),
-			"cold code prepares the field read, its generic continuation and the other function");
-		const auto coldRegion = cold->region;
-		auto& frame = *cpu.activeThread()->frameAtDepth(0);
-		auto receiver = bmsx::test::allocateTableReference(cpu, 0, 1);
-		auto holder = inherited ? bmsx::test::allocateTableReference(cpu, 0, 1) : receiver;
-		if (inherited) {
-			auto meta = bmsx::test::allocateTableReference(cpu, 0, 1);
-			meta.setStringKey(bmsx::test::StringPoolReference(cpu).intern("__index"), valueTable(holder.address()));
-			receiver.setMetatableAddress(meta.address());
-		}
-		const auto key = bmsx::test::StringPoolReference(cpu).intern("x");
-		holder.setStringKey(key, valueFloat(4.0f));
-		frame.registers.set(0, valueTable(receiver.address()));
-		frame.registers.set(1, valueFloat(0.5f));
-
-		const int completeLoop = loopCycles + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
-			+ (inherited ? TABLE_INDEX_VISIT_CYCLES : 0);
-		if (!inherited) {
-			// The original ROM star positions first contain integers, then
-			// ordinary movement settles on Float. Exercise the same startup
-			// type change through real bytecode, not seeded compiler hints.
-			holder.setStringKey(key, valueInteger(4));
-			require(cpu.runUntilDepth(0, 2 * completeLoop) == RunResult::Yielded,
-				"the cold Float step first consumes an Integer field");
-			holder.setStringKey(key, valueFloat(4.0f));
-		}
-		const u32 word = (root & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		for (int sample = 0; sample < 16; ++sample) {
-			require(cpu.runUntilDepth(0, completeLoop) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0,
-				"each generic or specialized traversal consumes exactly one completed loop");
-		}
-		auto& page = *frame.decodedPage;
-		require(entryAt(cpu, root, 0) == cold && cold->region == coldRegion
-			&& page.words[word + 2u].nativeNumericTypes().stable(),
-			"completed generic operations train both routes without replacing their published entries");
-		if (inherited) continue;
-
-		// An independent cache withdrawal, not learning a pair, permits a
-		// later compilation to consume the field and arithmetic feedback.
-		coldRegion->retire();
-		require(cpu.runUntilDepth(0, NATIVE_BLOCK_COMPILATION_THRESHOLD * completeLoop) == RunResult::Yielded,
-			"the live loop reaches readmission after a cache withdrawal");
-		test::waitForNativeEntry(cpu, page, word);
-		const auto* entry = entryAt(cpu, root, 0);
-		require(entry->hasFusedJump && entry->terminal.currentPc == pc + 3 * INSTRUCTION_BYTES,
-			"readmission can use existing feedback to specialize the own read and its consumers");
-		const auto prefixCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
-		NativeBlockRunState grant{.constants = frame.executionImage->constPool, .memory = &cpu.memory(),
-			.globalValues = {}, .systemGlobalValues = {}, .remainingCycles = prefixCycles + loopCycles};
-		const auto* exit = entry->run(frame.registers, grant);
-		require(exit->nextPc == root && grant.remainingCycles == 0 && frame.registers.get(3) == valueFloat(3.5f),
-			"the warmed Float path executes through the comparison and fused jump at the exact guest cost");
-
-		holder.setStringKey(key, valueFloat(0.25f));
-		grant.remainingCycles = prefixCycles + compareGrant;
-		exit = entry->run(frame.registers, grant);
-		require(exit->nextPc == pc + 4 * INSTRUCTION_BYTES && grant.remainingCycles == 0
-			&& frame.registers.get(3) == valueFloat(-0.25f),
-			"negative motion branches to the wrap continuation even when no grant remains for a jump");
-
-		frame.registers.set(1, valueInteger(1));
-		frame.registers.set(3, valueInteger(99));
-		grant.remainingCycles = prefixCycles + compareGrant;
-		exit = entry->run(frame.registers, grant);
-		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == pc + INSTRUCTION_BYTES
-			&& grant.remainingCycles == compareGrant - readCycles && frame.registers.get(2) == valueFloat(0.25f)
-			&& frame.registers.get(3) == valueInteger(99),
-			"a change in the step's tag publishes the read but leaves the arithmetic at its original guest PC");
-	}
-}
-
 void repeatExecAndRestoreHaveDistinctPolicies() {
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::Cartridge, cartridgeProgram("repeat")));
 	machine.cpu().prepareSystemNativeCode();
@@ -751,7 +654,6 @@ int main() {
 		deferredWarmupRequiresAnAdmittedGrant();
 		coldExecPreservesGuestStateAndBanks();
 		preparedCodeUsesItsImageConstants();
-		coldExecRecordsNumericFieldFeedback();
 		repeatExecAndRestoreHaveDistinctPolicies();
 		instrumentedGrantsDoNotPrepareNativeCode();
 		residentExecDoesNotReopenTheBootHeader();

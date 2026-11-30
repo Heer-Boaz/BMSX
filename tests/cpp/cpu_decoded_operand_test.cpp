@@ -50,48 +50,6 @@ void opcodeOperandInterpretations() {
 }
 
 
-void arithmeticFeedbackTransitions() {
-	DecodedInstruction instruction{.op = static_cast<u8>(OpCode::SUB)};
-	const auto one = valueInteger(1);
-	const auto fraction = valueFloat(0.5f);
-	const auto squared = valueInteger(4);
-	const auto initial = instruction.nativeNumericTypes();
-	require(!initial.observed() && !initial.stable(), "a decoded arithmetic site starts unseen");
-
-	for (int i = 0; i < 3; ++i) instruction.observeNativeNumericTypes(squared, one);
-	const auto candidate = instruction.nativeNumericTypes();
-	require(candidate.observed() && !candidate.stable()
-		&& candidate.left == ValueTag::Integer && candidate.right == ValueTag::Integer,
-		"an unstable site still retains its observed operand tags");
-	instruction.observeNativeNumericTypes(squared, one);
-	require(instruction.nativeNumericTypes().stable(), "a repeated pair stabilizes at the confidence threshold");
-	for (int i = 0; i < 32; ++i) instruction.observeNativeNumericTypes(squared, one);
-
-	const auto copy = instruction;
-	for (int i = 0; i < 2; ++i) {
-		instruction.observeNativeNumericTypes(fraction, one);
-		require(instruction.nativeNumericTypes().stable() && instruction.nativeNumericTypes().left == ValueTag::Integer,
-			"a mature pair survives short contradictions");
-	}
-	instruction.observeNativeNumericTypes(fraction, one);
-	require(!instruction.nativeNumericTypes().stable(), "contradictions can age the incumbent pair out of stability");
-	for (int i = 0; i < 3; ++i) instruction.observeNativeNumericTypes(fraction, one);
-	require(!instruction.nativeNumericTypes().stable(), "a replacement pair must establish its own confidence");
-	instruction.observeNativeNumericTypes(fraction, one);
-	require(instruction.nativeNumericTypes().stable() && instruction.nativeNumericTypes().left == ValueTag::Float
-		&& copy.nativeNumericTypes().left == ValueTag::Integer,
-		"a new pair can stabilize without changing a previously copied compilation snapshot");
-
-	DecodedInstruction alternating{.op = static_cast<u8>(OpCode::ADD)};
-	for (int i = 0; i < 32; ++i) {
-		alternating.observeNativeNumericTypes(squared, one);
-		require(!alternating.nativeNumericTypes().stable(), "alternating observations cannot confirm the first pair");
-		alternating.observeNativeNumericTypes(squared, fraction);
-		require(!alternating.nativeNumericTypes().stable(),
-			"alternating observations never stabilize a numeric site");
-	}
-}
-
 void signedRkBoundaries() {
 	for (const bool instrumented : {false, true}) for (const bool wide : {false, true}) {
 		const int limit = wide ? 16384 : 256;
@@ -202,7 +160,7 @@ void wideDisplacedStoreCountRemainsUnsigned() {
 
 int main() {
 	try {
-		opcodeOperandInterpretations(); arithmeticFeedbackTransitions(); signedRkBoundaries(); wideRawRegister(); rewrittenPayloadVariants();
+		opcodeOperandInterpretations(); signedRkBoundaries(); wideRawRegister(); rewrittenPayloadVariants();
 		wideDisplacementsKeepTheirOwnOperandLanes(); wideDisplacedStoreCountRemainsUnsigned();
 		std::cout << "CPU decoded operand tests passed\n";
 		return 0;

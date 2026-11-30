@@ -429,7 +429,7 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 	for (const auto id : {target.entryReplay, *source.edgeReplay[0], *source.edgeReplay[1]}) {
 		const auto& replay = replays[id];
 		require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
-			&& replay.cycles == 0 &&!replay.operands.replay.arithmetic,
+			&& replay.cycles == 0,
 			"admission never charges the denied target or republishes the predecessor's top floor");
 	}
 	const auto& withJump = replays[*source.edgeReplay[0]];
