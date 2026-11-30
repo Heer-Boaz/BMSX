@@ -6,7 +6,7 @@ import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { ValueOperation, NumericOperation, CallOperation, ReturnSource, decodeValueCount } from '../ir_opcode';
 import type { ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
-import { buildRegisterSsa } from './ssa';
+import { buildRegisterSsa, visitSsaReachingValues } from './ssa';
 import { collectInstructionDefs } from './liveness';
 
 export const enum SsaValueType {
@@ -122,8 +122,8 @@ function typeDefs(row: Instruction, maxRegister: number): number[] {
 
 export function inferSsaValueTypes(instructions: readonly Instruction[], context: TypeContext) {
 	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, context, typeDefs);
-	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks: [], entryValuesByBlock: [] };
-	const { valueDef, valueReg, phiByBlock, instrUses, instrDefs, instrPrimaryDef, predecessors, blocks, entryValuesByBlock } = graph;
+	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks: [] };
+	const { valueDef, valueReg, phiByBlock, instrUses, instrDefs, instrPrimaryDef, predecessors, blocks, initialValues } = graph;
 	const types = new Uint16Array(valueDef.length);
 	// This SSA graph models logical BLua registers, not hardware code that
 	// installs another basis or subroutines with arbitrary register effects.
@@ -132,7 +132,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 	if (predecessors[0]?.length || instructions.some(row => row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
 		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed))) {
 		types.fill(SsaValueType.Any);
-		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks, entryValuesByBlock };
+		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks };
 	}
 	const facts = collectTagFacts(instructions, graph, context);
 	const pool = (index: number) => context.relocatedConstIndices.has(index)
@@ -172,7 +172,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		}
 		// A writable cell has no stable SSA type, including at a bulk
 		// RETURN that reads the entry definition without an operand node.
-		if (index < 0) return !context.closureWrittenRegisters.has(valueReg[id]) && entryValuesByBlock[0][valueReg[id]] === id
+		if (index < 0) return !context.closureWrittenRegisters.has(valueReg[id]) && initialValues[valueReg[id]] === id
 			? context.incomingTypes?.[valueReg[id]] || SsaValueType.Any : SsaValueType.Any;
 		const row = instructions[index];
 		if (row.softwarePairSelection !== undefined) return SsaValueType.Integer;
@@ -281,7 +281,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			queue.push(successor);
 		}
 	}
-	return { types, instrUses, instrDefs, operand, useType, ssa: graph, blocks, entryValuesByBlock };
+	return { types, instrUses, instrDefs, operand, useType, ssa: graph, blocks };
 }
 
 /** A frame-observing supervisor transfer can deliver its own tuple
@@ -302,23 +302,21 @@ export function boundedReturnCount(rows: readonly Instruction[], bound: 'fixed' 
 /** Join reaching values by result ordinal. A short RET supplies nil to
  * the remaining requested lanes; it does not read their backing words. */
 export function returnTypes(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, count: number): Uint16Array {
-	const results = new Uint16Array(count), ids = new Int32Array(count);
-	for (let b = 0; b < analysis.blocks.length; ++b) {
-		const incoming = analysis.entryValuesByBlock[b];
-		if (!incoming) continue;
-		const { start, end } = analysis.blocks[b], pc = end - 1, row = rows[pc];
-		if (row.op !== CallOperation.Return) continue;
+	const results = new Uint16Array(count);
+	visitSsaReachingValues(analysis.ssa, (pc, current) => {
+		const row = rows[pc];
+		if (row.op !== CallOperation.Return) return;
 		const supplied = decodeValueCount(row.b, 0);
-		for (let n = 0; n < supplied; ++n) ids[n] = incoming[row.a + n] ?? -1;
-		for (let i = start; i < pc; ++i) for (const def of analysis.instrDefs[i]) {
-			const n = def.reg - row.a;
-			if (n >= 0 && n < supplied) ids[n] = def.valueId;
-		}
 		for (let n = supplied; n < count; ++n) results[n] |= SsaValueType.Nil;
-		for (let n = 0; n < supplied; ++n)
-			results[n] |= ids[n] < 0 ? SsaValueType.Any : analysis.useType(pc, ids[n]) || SsaValueType.Any;
-	}
+		for (let n = 0; n < supplied; ++n) {
+			const id = current[row.a + n];
+			results[n] |= id === undefined || id < 0 ? SsaValueType.Any : analysis.useType(pc, id) || SsaValueType.Any;
+		}
+	});
 	return results;
 }
 
-export type SsaValueTypeObserver = (instructions: readonly Instruction[], types: ReturnType<typeof inferSsaValueTypes>, frame: WordFrame, callRoots: ReadonlyMap<number, CallRootMap>) => void;
+export type SsaValueTypeObserver = {
+	values(instructions: readonly Instruction[], types: ReturnType<typeof inferSsaValueTypes>, frame: WordFrame): void;
+	roots(callRoots: ReadonlyMap<number, CallRootMap>): void;
+};

@@ -58,7 +58,6 @@ type DefSlot = {
 };
 
 const EMPTY_USE_SLOTS: UseSlot[] = [];
-const EMPTY_DEF_SLOTS: DefSlot[] = [];
 
 const RK_B = 1;
 const RK_C = 2;
@@ -899,89 +898,123 @@ const computeValueNumbers = (
 	return valueNumber;
 };
 
+/** Walk without borrowing the host call stack from a deeply nested CFG. */
+function visitDominatorTree(domChildren: readonly number[][], enter: (block: number) => void, leave: (block: number) => void): void {
+	if (domChildren.length === 0) return;
+	const blocks = [0], nextChild = [0];
+	enter(0);
+	while (blocks.length !== 0) {
+		const depth = blocks.length - 1, block = blocks[depth], child = nextChild[depth];
+		if (child < domChildren[block].length) {
+			const next = domChildren[block][child];
+			nextChild[depth] += 1;
+			blocks.push(next);
+			nextChild.push(0);
+			enter(next);
+		} else {
+			leave(block);
+			blocks.pop();
+			nextChild.pop();
+		}
+	}
+}
+
+/** Borrow the reaching homes immediately before each reachable instruction.
+ * A single register vector follows the dominator tree: phis and definitions
+ * replace homes on entry, and an undo log restores them before sibling paths.
+ * The optional change visitor also sees initial homes (old id -1) and undo,
+ * allowing availability analyses to maintain their own incremental indexes. */
+export function visitSsaReachingValues(
+	graph: ReturnType<typeof buildRegisterSsa> | undefined,
+	beforeInstruction: (index: number, current: Int32Array) => void,
+	onValueChange?: (register: number, previous: number, value: number) => void,
+): void {
+	if (graph === undefined) return;
+	const current = graph.initialValues.slice();
+	if (onValueChange) for (let reg = 0; reg < current.length; ++reg) onValueChange(reg, -1, current[reg]);
+	const undoRegisters: number[] = [], undoValues: number[] = [], checkpoints: number[] = [];
+	const write = (register: number, value: number): void => {
+		const previous = current[register];
+		undoRegisters.push(register);
+		undoValues.push(previous);
+		current[register] = value;
+		onValueChange?.(register, previous, value);
+	};
+	visitDominatorTree(graph.domChildren, block => {
+		checkpoints.push(undoRegisters.length);
+		for (const phi of graph.phiByBlock[block].values()) write(phi.reg, phi.dest);
+		const { start, end } = graph.blocks[block];
+		for (let index = start; index < end; ++index) {
+			beforeInstruction(index, current);
+			for (const def of graph.instrDefs[index]) write(def.reg, def.valueId);
+		}
+	}, () => {
+		const checkpoint = checkpoints.pop()!;
+		while (undoRegisters.length > checkpoint) {
+			const register = undoRegisters.pop()!, value = undoValues.pop()!, previous = current[register];
+			current[register] = value;
+			onValueChange?.(register, previous, value);
+		}
+	});
+}
+
 const applyAvailableValueNumbering = (
-	blocks: Block[],
-	entryValuesByBlock: number[][],
-	instrDefs: DefSlot[][],
-	instrPrimaryDef: Array<number | null>,
+	graph: ReturnType<typeof buildRegisterSsa>,
 	valueNumber: number[],
 	valueCopy: Array<number | null>,
 ): void => {
-	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		const entryValues = entryValuesByBlock[blockIndex];
-		if (!entryValues) {
-			continue;
+	const vnValues = new Map<number, Set<number>>();
+	const addValue = (vn: number, valueId: number): void => {
+		if (vn < 0) {
+			return;
 		}
-		const currentValues = entryValues.slice();
-		const vnValues = new Map<number, Set<number>>();
-		const addValue = (vn: number, valueId: number): void => {
-			if (vn < 0) {
-				return;
-			}
-			let set = vnValues.get(vn);
-			if (!set) {
-				set = new Set<number>();
-				vnValues.set(vn, set);
-			}
-			set.add(valueId);
-		};
-		const removeValue = (vn: number, valueId: number): void => {
-			if (vn < 0) {
-				return;
-			}
-			const set = vnValues.get(vn);
-			if (!set) {
-				return;
-			}
-			set.delete(valueId);
-			if (set.size === 0) {
-				vnValues.delete(vn);
-			}
-		};
-		const getRepresentative = (vn: number): number | null => {
-			const set = vnValues.get(vn);
-			if (!set) {
-				return null;
-			}
-			const iter = set.values().next();
-			if (iter.done) {
-				return null;
-			}
-			return iter.value;
-		};
-
-		for (let reg = 0; reg < currentValues.length; reg += 1) {
-			const valueId = currentValues[reg];
-			const vn = valueNumber[valueId];
-			addValue(vn, valueId);
+		let set = vnValues.get(vn);
+		if (!set) {
+			set = new Set<number>();
+			vnValues.set(vn, set);
 		}
+		set.add(valueId);
+	};
+	const removeValue = (vn: number, valueId: number): void => {
+		if (vn < 0) {
+			return;
+		}
+		const set = vnValues.get(vn);
+		if (!set) {
+			return;
+		}
+		set.delete(valueId);
+		if (set.size === 0) {
+			vnValues.delete(vn);
+		}
+	};
+	const getRepresentative = (vn: number): number | null => {
+		const set = vnValues.get(vn);
+		if (!set) {
+			return null;
+		}
+		const iter = set.values().next();
+		if (iter.done) {
+			return null;
+		}
+		return iter.value;
+	};
 
-		const block = blocks[blockIndex];
-		for (let index = block.start; index < block.end; index += 1) {
-			const defValue = instrPrimaryDef[index];
-			if (defValue !== null) {
-				const vn = valueNumber[defValue];
-				if (vn >= 0) {
-					const rep = getRepresentative(vn);
-					if (rep !== null && rep !== defValue) {
-						valueCopy[defValue] = rep;
-					}
+	visitSsaReachingValues(graph, index => {
+		const defValue = graph.instrPrimaryDef[index];
+		if (defValue !== null) {
+			const vn = valueNumber[defValue];
+			if (vn >= 0) {
+				const rep = getRepresentative(vn);
+				if (rep !== null && rep !== defValue) {
+					valueCopy[defValue] = rep;
 				}
 			}
-			const defs = instrDefs[index] ?? EMPTY_DEF_SLOTS;
-			for (let d = 0; d < defs.length; d += 1) {
-				const { reg, valueId } = defs[d];
-				const oldValue = currentValues[reg];
-				if (oldValue !== undefined) {
-					const oldVn = valueNumber[oldValue];
-					removeValue(oldVn, oldValue);
-				}
-				currentValues[reg] = valueId;
-				const newVn = valueNumber[valueId];
-				addValue(newVn, valueId);
-			}
 		}
-	}
+	}, (_register, previous, value) => {
+		if (previous >= 0) removeValue(valueNumber[previous], previous);
+		addValue(valueNumber[value], value);
+	});
 };
 
 const isControlFlowInstruction = (instruction: Instruction): boolean => {
@@ -1746,22 +1779,23 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 	const instrUses: UseSlot[][] = new Array(instructions.length);
 	const instrPrimaryDef: Array<number | null> = new Array(instructions.length).fill(null);
 	const instrDefs: DefSlot[][] = new Array(instructions.length);
-	const entryValuesByBlock: number[][] = new Array(blocks.length);
-
-	const stacks: number[][] = new Array(maxRegister + 1);
+	const initialValues = new Int32Array(maxRegister + 1);
+	const reachable = new Uint8Array(blocks.length);
 	for (let reg = 0; reg <= maxRegister; reg += 1) {
-		stacks[reg] = [];
 		const valueId = valueReg.length;
 		valueReg.push(reg);
 		valueDef.push({ kind: 'instr', index: -1 });
-		stacks[reg].push(valueId);
+		initialValues[reg] = valueId;
 	}
-
+	const current = initialValues.slice();
+	const undoRegisters: number[] = [], undoValues: number[] = [], checkpoints: number[] = [];
 	const pushValue = (reg: number, def: ValueDef): number => {
 		const valueId = valueReg.length;
 		valueReg.push(reg);
 		valueDef.push(def);
-		stacks[reg].push(valueId);
+		undoRegisters.push(reg);
+		undoValues.push(current[reg]);
+		current[reg] = valueId;
 		return valueId;
 	};
 
@@ -1772,21 +1806,14 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 		instrUses[instructionIndex].push(slot);
 	};
 
-	const renameBlock = (blockIndex: number): void => {
-		const pushed: number[] = [];
+	visitDominatorTree(domChildren, blockIndex => {
+		reachable[blockIndex] = 1;
+		checkpoints.push(undoRegisters.length);
 		const phiMap = phiByBlock[blockIndex];
 		phiMap.forEach((phi, reg) => {
 			const valueId = pushValue(reg, { kind: 'phi', index: blockIndex });
 			phi.dest = valueId;
-			pushed.push(reg);
 		});
-
-		const entryValues: number[] = new Array(maxRegister + 1);
-		for (let reg = 0; reg <= maxRegister; reg += 1) {
-			const regStack = stacks[reg];
-			entryValues[reg] = regStack[regStack.length - 1];
-		}
-		entryValuesByBlock[blockIndex] = entryValues;
 
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
@@ -1801,8 +1828,7 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 					valueReg.push(operand.reg);
 					valueDef.push({ kind: 'instr', index: -1 });
 				} else {
-					const regStack = stacks[operand.reg];
-					valueId = regStack[regStack.length - 1];
+					valueId = current[operand.reg];
 				}
 				addUseSlot(i, { ...operand, valueId });
 			}
@@ -1819,7 +1845,6 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 						instrPrimaryDef[i] = valueId;
 					}
 					slots.push({ reg, valueId });
-					pushed.push(reg);
 				}
 				instrDefs[i] = slots;
 			} else {
@@ -1835,27 +1860,18 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 				throw new Error('[ProgramOptimizer] Missing predecessor index.');
 			}
 			phiByBlock[succ].forEach((phi, reg) => {
-				const regStack = stacks[reg];
-				const valueId = regStack[regStack.length - 1];
-				phi.args[predIndex] = valueId;
+				phi.args[predIndex] = current[reg];
 			});
 		}
-
-		const children = domChildren[blockIndex];
-		for (let c = 0; c < children.length; c += 1) {
-			renameBlock(children[c]);
+	}, () => {
+		const checkpoint = checkpoints.pop()!;
+		while (undoRegisters.length > checkpoint) {
+			current[undoRegisters.pop()!] = undoValues.pop()!;
 		}
-
-		for (let i = pushed.length - 1; i >= 0; i -= 1) {
-			const reg = pushed[i];
-			stacks[reg].pop();
-		}
-	};
-
-	renameBlock(0);
+	});
 
 	return { blocks, blockForIndex, predecessors, successors, rpo, domChildren, phiByBlock,
-		valueReg, valueDef, instrUses, instrDefs, instrPrimaryDef, entryValuesByBlock };
+		valueReg, valueDef, instrUses, instrDefs, instrPrimaryDef, initialValues, reachable };
 }
 
 export const applyGlobalOptimizations = (
@@ -1867,8 +1883,9 @@ export const applyGlobalOptimizations = (
 	if (count === 0) {
 		return set;
 	}
+	const graph = buildRegisterSsa(instructions, context);
 	const { blocks, blockForIndex, predecessors, rpo, domChildren, phiByBlock, valueReg, valueDef,
-		instrUses, instrDefs, instrPrimaryDef, entryValuesByBlock } = buildRegisterSsa(instructions, context);
+		instrUses, instrPrimaryDef } = graph;
 
 	const enableSccp = true;
 	const sccp = enableSccp
@@ -1959,8 +1976,10 @@ export const applyGlobalOptimizations = (
 	propagateCopies();
 
 	const exprSlotByKey = new Map<string, number>();
-	const gvnVisit = (blockIndex: number): void => {
+	const addedByBlock: string[][] = [];
+	visitDominatorTree(domChildren, blockIndex => {
 		const localAdded: string[] = [];
+		addedByBlock.push(localAdded);
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
 			const instruction = instructions[i];
@@ -2021,17 +2040,12 @@ export const applyGlobalOptimizations = (
 			}
 		}
 
-		const children = domChildren[blockIndex];
-		for (let i = 0; i < children.length; i += 1) {
-			gvnVisit(children[i]);
-		}
-
+	}, () => {
+		const localAdded = addedByBlock.pop()!;
 		for (let i = 0; i < localAdded.length; i += 1) {
 			exprSlotByKey.delete(localAdded[i]);
 		}
-	};
-
-	gvnVisit(0);
+	});
 	const enableAvailableValueNumbering = true;
 	if (enableAvailableValueNumbering) {
 		const valueNumbers = computeValueNumbers(
@@ -2044,10 +2058,7 @@ export const applyGlobalOptimizations = (
 			valueConst,
 		);
 		applyAvailableValueNumbering(
-			blocks,
-			entryValuesByBlock,
-			instrDefs,
-			instrPrimaryDef,
+			graph,
 			valueNumbers,
 			valueCopy,
 		);

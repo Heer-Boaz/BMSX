@@ -16,7 +16,7 @@ type Count = { sites: number; inputs: number; knownInputs: number; outputs: numb
 
 const enum ReadOrigin { Field = 1, Other = 2 }
 
-function fieldReadOrigins(rows: readonly Instruction[], ssa: NonNullable<Parameters<SsaValueTypeObserver>[1]['ssa']>): Uint8Array {
+function fieldReadOrigins(rows: readonly Instruction[], ssa: NonNullable<Parameters<SsaValueTypeObserver['values']>[1]['ssa']>): Uint8Array {
 	const { valueDef, valueReg, phiByBlock, instrUses } = ssa;
 	const origins = new Uint8Array(valueDef.length);
 	const users: (number[] | undefined)[] = new Array(valueDef.length);
@@ -70,43 +70,47 @@ export class ValueTypeCensus {
 
 	// Count tracked scalar reads and logical definitions, not reserved call
 	// scratch lanes. Open result lists do not have a static element count.
-	readonly observe: SsaValueTypeObserver = (rows, { types, instrUses, instrDefs, operand, useType, ssa }, frame, callRoots) => {
-		const origins = ssa === undefined ? undefined : fieldReadOrigins(rows, ssa);
-		this.callerRoots.sites += callRoots.size;
-		for (const { roots, tuples } of callRoots.values()) {
-			this.callerRoots.roots += roots.length;
-			if (tuples !== undefined) this.callerRoots.tuples += tuples.length;
-		}
-		for (const width of frame.widths) {
-			if (width === WordValueWidth.NoWord) this.homes.omitted++;
-			else if (width === WordValueWidth.Single) this.homes.single++;
-			else this.homes.pair++;
-		}
-		this.homes.words += frame.wordCount;
-		for (let i = 0; i < rows.length; ++i) {
-			const row = rows[i];
-			const count = this.counts[row.op - CallOperation.ReadLink];
-			count.sites++;
-			if (selectWordNumericOperation(row.op, operand(i, 'b'), operand(i, 'c'))) count.directNumericSites++;
-			for (const use of instrUses[i] ?? []) {
-				count.inputs++;
-				if (wordValueWidth(useType(i, use.valueId)) !== WordValueWidth.Pair) ++count.knownInputs;
-				else {
-					++this.unknownReads.total;
-					const origin = origins![use.valueId];
-					if (origin === ReadOrigin.Field) ++this.unknownReads.fromField;
-					else if (origin & ReadOrigin.Field) ++this.unknownReads.possiblyFromField;
+	readonly observe: SsaValueTypeObserver = {
+		values: (rows, { types, instrUses, instrDefs, operand, useType, ssa }, frame) => {
+			const origins = ssa === undefined ? undefined : fieldReadOrigins(rows, ssa);
+			for (const width of frame.widths) {
+				if (width === WordValueWidth.NoWord) this.homes.omitted++;
+				else if (width === WordValueWidth.Single) this.homes.single++;
+				else this.homes.pair++;
+			}
+			this.homes.words += frame.wordCount;
+			for (let i = 0; i < rows.length; ++i) {
+				const row = rows[i];
+				const count = this.counts[row.op - CallOperation.ReadLink];
+				count.sites++;
+				if (selectWordNumericOperation(row.op, operand(i, 'b'), operand(i, 'c'))) count.directNumericSites++;
+				for (const use of instrUses[i] ?? []) {
+					count.inputs++;
+					if (wordValueWidth(useType(i, use.valueId)) !== WordValueWidth.Pair) ++count.knownInputs;
+					else {
+						++this.unknownReads.total;
+						const origin = origins![use.valueId];
+						if (origin === ReadOrigin.Field) ++this.unknownReads.fromField;
+						else if (origin & ReadOrigin.Field) ++this.unknownReads.possiblyFromField;
+					}
+				}
+				const resultEnd = row.op === CallOperation.Call ? row.a + decodeValueCount(row.c, 0) : Infinity;
+				for (const def of instrDefs[i] ?? []) {
+					if (def.reg >= resultEnd) continue;
+					count.outputs++;
+					const width = wordValueWidth(types[def.valueId]);
+					count.pairs += +(width === WordValueWidth.Pair);
+					count.knownOutputs += +(width !== WordValueWidth.Pair);
 				}
 			}
-			const resultEnd = row.op === CallOperation.Call ? row.a + decodeValueCount(row.c, 0) : Infinity;
-			for (const def of instrDefs[i] ?? []) {
-				if (def.reg >= resultEnd) continue;
-				count.outputs++;
-				const width = wordValueWidth(types[def.valueId]);
-				count.pairs += +(width === WordValueWidth.Pair);
-				count.knownOutputs += +(width !== WordValueWidth.Pair);
+		},
+		roots: callRoots => {
+			this.callerRoots.sites += callRoots.size;
+			for (const { roots, tuples } of callRoots.values()) {
+				this.callerRoots.roots += roots.length;
+				if (tuples !== undefined) this.callerRoots.tuples += tuples.length;
 			}
-		}
+		},
 	};
 
 	print(domain: 'cart' | 'system'): void {

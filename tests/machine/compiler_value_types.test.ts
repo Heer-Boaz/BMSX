@@ -12,6 +12,7 @@ import { incomingTupleLifetime, planCallRootMaps } from '../../toolchain/ts/lua/
 import { CallOperation } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import { BLUA32_STACK_MAP_PAIR_BIT } from '../../machine/ts/spec/blua32/image_format';
 import { planWordFrame } from '../../toolchain/ts/lua/compiler/optimizer/word_frame';
+import { planWordTagWrites } from '../../toolchain/ts/lua/compiler/optimizer/word_tags';
 import { emitWordValuePayload, emitWordValueTag } from '../../toolchain/ts/lua/compiler/word_values';
 import { selectWordNumericOperation, WordNumericConversion as C } from '../../toolchain/ts/lua/compiler/word_numeric';
 import assert from 'node:assert/strict';
@@ -29,27 +30,38 @@ test('word tag demand drops unread integer tags but retains Boolean unboxing and
 	const resolve = () => [];
 	const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
 		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
-	const frame = planWordFrame(rows, types, 3, 0, resolve, 0, undefined, false, false, true);
+	const frame = planWordFrame(rows, types, 3, 0, resolve);
+	const roots = planCallRootMaps(rows, frame, types, resolve, [4]);
+	const tags = planWordTagWrites(rows, frame, types, resolve, roots);
 	assert.equal(frame.widths[0], WordValueWidth.Pair);
-	assert.equal(frame.tagWrites![0], 0);
-	assert.equal(frame.tagWrites![2], 1);
+	assert.deepEqual(roots.get(4)!.roots, [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT]);
+	assert.equal(tags[0], 0);
+	assert.equal(tags[2], 1);
 	rows[3].boundFunctionProto = 0;
-	const captured = planWordFrame(rows, types, 3, 0, () => [{ inStack: true, index: 0 }], 0, undefined, false, false, true);
-	assert.equal(captured.tagWrites![0], 1);
-	assert.equal(captured.tagWrites![2], 1);
+	const captures = () => [{ inStack: true, index: 0 }];
+	const capturedTypes = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
+		closureWrittenRegisters: new Set(), getClosureUpvalues: captures });
+	const captured = planWordFrame(rows, capturedTypes, 3, 0, captures);
+	const capturedRoots = planCallRootMaps(rows, captured, capturedTypes, captures, [4]);
+	const capturedTags = planWordTagWrites(rows, captured, capturedTypes, captures, capturedRoots);
+	assert.equal(capturedTags[0], 1);
+	assert.equal(capturedTags[2], 1);
 });
 
 test('pair roots demand both incoming tags even when only the payload is read after collection', () => {
 	const rows = [row(OpCode.IEQ, 0, 2), row(OpCode.JMP, 0, 0, 4), row(OpCode.LOADK, 0),
 		row(OpCode.JMP, 0, 0, 5), row(OpCode.KSMI, 0, 9), { ...row(CallOperation.Call, 4, 1), c: 1 },
-		{ ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Payload }, row(CallOperation.Return, 1, 2)];
+		row(CallOperation.Varargs, 2, 2), { ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Payload }, row(CallOperation.Return, 1, 2)];
 	const resolve = () => [];
 	const types = inferSsaValueTypes(rows, { constPool: ['retained'], relocatedConstIndices: new Set(),
 		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
-	const frame = planWordFrame(rows, types, 5, 0, resolve, 0, undefined, false, false, true);
-	assert.equal(frame.tagWrites![2], 1);
-	assert.equal(frame.tagWrites![4], 1);
-	assert.ok(planCallRootMaps(rows, frame, types, resolve, [5]).get(5)!.roots.includes(frame.bases[0] | BLUA32_STACK_MAP_PAIR_BIT));
+	const frame = planWordFrame(rows, types, 5, 0, resolve);
+	const roots = planCallRootMaps(rows, frame, types, resolve, [5, 8]);
+	const tags = planWordTagWrites(rows, frame, types, resolve, roots);
+	assert.equal(tags[2], 1);
+	assert.equal(tags[4], 1);
+	assert.deepEqual(roots.get(5)!.roots, [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT, frame.bases[0] | BLUA32_STACK_MAP_PAIR_BIT]);
+	assert.deepEqual(roots.get(5)!.tuples, [{ first: WordCallRegister.ExtraLane, count: WordCallRegister.ExtraCount }]);
 });
 
 test('tag demand follows loop phis back to scalar definitions', () => {
@@ -59,9 +71,11 @@ test('tag demand follows loop phis back to scalar definitions', () => {
 	const resolve = () => [];
 	const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
 		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
-	const frame = planWordFrame(rows, types, 3, 0, resolve, 0, undefined, false, false, true);
-	assert.equal(frame.tagWrites![0], 1);
-	assert.equal(frame.tagWrites![3], 1);
+	const frame = planWordFrame(rows, types, 3, 0, resolve);
+	const roots = planCallRootMaps(rows, frame, types, resolve, [6]);
+	const tags = planWordTagWrites(rows, frame, types, resolve, roots);
+	assert.equal(tags[0], 1);
+	assert.equal(tags[3], 1);
 });
 
 test('copies into writable cells preserve the tags of joined scalar producers', () => {
@@ -71,10 +85,12 @@ test('copies into writable cells preserve the tags of joined scalar producers', 
 	const resolve = () => [], inputs = Uint16Array.of(T.Integer);
 	const types = inferSsaValueTypes(rows, { constPool: [{ kind: 'float', word: 0x3fc00000 }, { kind: 'integer', word: 0 }],
 		relocatedConstIndices: new Set(), closureWrittenRegisters: new Set([2]), incomingTypes: inputs, getClosureUpvalues: resolve });
-	const frame = planWordFrame(rows, types, 4, 1, resolve, 0, inputs, true, false, true);
+	const frame = planWordFrame(rows, types, 4, 1, resolve, 0, inputs, true);
+	const roots = planCallRootMaps(rows, frame, types, resolve, [7]);
+	const tags = planWordTagWrites(rows, frame, types, resolve, roots);
 	assert.equal(frame.widths[1], WordValueWidth.Pair);
-	assert.equal(frame.tagWrites![2], 1, 'the Integer arm must publish its tag before the opaque cell copy');
-	assert.equal(frame.tagWrites![4], 1, 'the Float arm must publish its tag before the opaque cell copy');
+	assert.equal(tags[2], 1, 'the Integer arm must publish its tag before the opaque cell copy');
+	assert.equal(tags[4], 1, 'the Float arm must publish its tag before the opaque cell copy');
 });
 
 test('raw ALU results have Integer homes; explicit bitcasts create language Floats', () => {
@@ -158,6 +174,45 @@ test('static calls join reaching argument types before clobbering the call windo
 	collectCallInputs(code, facts, captures, new Map([[2, first], [4, second]]));
 	assert.deepEqual(Array.from(first.inputs), [T.Integer, T.Boolean, T.Nil]);
 	assert.deepEqual(Array.from(second.inputs), [T.Boolean, T.Nil, T.Nil]);
+});
+
+test('sibling paths retain their own call inputs, joined returns and live root types', () => {
+	const rows = [
+		row(OpCode.LOADK, 0), { ...row(OpCode.IEQ, 1, 6), c: -2, rkMask: 2 },
+		row(OpCode.JMP, 0, 0, 8), row(OpCode.KSMI, 0, 17), row(OpCode.MOV, 3, 0),
+		{ ...row(CallOperation.Call, 2, 2), c: 1 }, row(OpCode.JMP, 0, 0, 12),
+		row(OpCode.KFALSE, 0), row(OpCode.MOV, 3, 0),
+		{ ...row(CallOperation.Call, 2, 2), c: 1 }, row(OpCode.JMP, 0, 0, 12),
+		row(OpCode.KTRUE, 0), row(OpCode.MOV, 1, 0), row(CallOperation.Return, 1, 2),
+	];
+	const resolve = () => [], captured = new Set<number>();
+	const types = inferSsaValueTypes(rows, { constPool: ['kept', { kind: 'integer', word: 0 }],
+		relocatedConstIndices: new Set(), closureWrittenRegisters: captured, getClosureUpvalues: resolve });
+	const integer = { inputs: Uint16Array.of(T.Any), changed: false };
+	const string = { inputs: Uint16Array.of(T.Any), changed: false };
+	collectCallInputs(rows, types, captured, new Map([[5, integer], [9, string]]));
+	assert.deepEqual(integer.inputs, Uint16Array.of(T.Integer));
+	assert.deepEqual(string.inputs, Uint16Array.of(T.String));
+	assert.deepEqual(returnTypes(rows, types, 1), Uint16Array.of(T.Integer | T.String));
+	const frame = planWordFrame(rows, types, 7, 0, resolve);
+	const roots = planCallRootMaps(rows, frame, types, resolve, [5, 9]);
+	const stringRoot = frame.bases[0] | ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT;
+	assert.ok(!roots.get(5)!.roots.includes(stringRoot));
+	assert.ok(roots.get(9)!.roots.includes(stringRoot));
+});
+
+test('long control-flow chains retain the final return type without host recursion', () => {
+	const rows: Instruction[] = [];
+	for (let block = 0; block < 6000; ++block) {
+		rows.push(row(OpCode.KSMI, 0, block), row(OpCode.JMP, 0, 0, rows.length + 2));
+	}
+	rows.push(row(OpCode.MOV, 1, 0), row(CallOperation.Return, 1, 2));
+	const resolve = () => [];
+	const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
+		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
+	assert.deepEqual(returnTypes(rows, types, 1), Uint16Array.of(T.Integer));
+	const frame = planWordFrame(rows, types, 2, 0, resolve);
+	assert.deepEqual(frame.widths, Uint8Array.of(WordValueWidth.Single, WordValueWidth.Single));
 });
 
 test('an operand-only fault does not erase the word contract on the successful path', () => {

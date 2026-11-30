@@ -2,7 +2,8 @@ import { boundedReturnCount, constantType, returnTypes, tagMask, SsaValueType, W
 import { wordValueTag, emitDirectTuple, emitWordTuple, emitWordPayloadTuple, emitWordValuePair, emitWordValueTag, emitWordValuePayload } from './word_values';
 import { inferWordHomeTypes, type WordFrame, type WordLanes } from './optimizer/word_frame';
 import { planCallRootMaps, readsIncomingTuple, type CallRootMap } from './optimizer/word_roots';
-import type { inferSsaValueTypes } from './optimizer/value_types';
+import type { inferSsaValueTypes, SsaValueTypeObserver } from './optimizer/value_types';
+import { visitSsaReachingValues } from './optimizer/ssa';
 import type { StackMapContinuation } from './physical_branch_layout';
 import { ValueOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from './ir_opcode';
 import { IndirectCallEmitter } from './indirect_calls';
@@ -28,9 +29,15 @@ import { windowOperandFrontiers, type WindowOperandPlan } from './window_operand
 import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 import { simplifyPhysicalControlFlow, type PhysicalSkipGuard } from './physical_control_flow';
 
-type WordActivation = { frame: WordFrame; tupleLive: Uint8Array | null; inlineExtras: number | undefined; recordEnd: number; rootMaps: (points: number[]) => ReadonlyMap<number, CallRootMap>; types: ReturnType<typeof inferSsaValueTypes> };
+/** Emission facts own no SSA graph; frame planning can release each analysis. */
+type WordActivation = {
+	frame: WordFrame; tupleLive: Uint8Array | null; inlineExtras: number | undefined; recordEnd: number;
+	operandTypes: Uint16Array; reachable: Uint8Array; rootMaps: ReadonlyMap<number, CallRootMap>;
+	/** Per-instruction demand for a scalar definition's software tag. */
+	tagWrites?: Uint8Array;
+};
 
-type Body = { borrowedTypes: () => WordActivation['types']; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
+type Body = { borrowedTypes: () => ReturnType<typeof inferSsaValueTypes>; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
 type CallSite = { caller: number; instruction: number; producer: number; targets: readonly number[]; targetLive: readonly number[];
 	tailDefinition: number };
 type ResultRange = { min: number; max: number };
@@ -106,8 +113,8 @@ function sameWindowResults(left: WindowLayout, right: WindowLayout): boolean {
 /** Certify the scalar value contract independently of whether the body uses
  * tag/payload projections. A pair, open tuple, or ambiguous root needs the
  * ordinary word activation rather than an untyped borrowed view. */
-function proveBorrowedValues(body: Body, analysis: WordActivation['types'], resolveClosure: ClosureUpvalueResolver): BorrowedValues | undefined {
-	const rows = body.instructions, entry = analysis.entryValuesByBlock[0];
+function proveBorrowedValues(body: Body, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver): BorrowedValues | undefined {
+	const rows = body.instructions, entry = analysis.ssa?.initialValues;
 	if (!entry || rows.some(row => row.op === CallOperation.Varargs || row.op === CallOperation.Call && row.b === 0)) return;
 	const count = boundedReturnCount(rows, 'maximum');
 	if (count === undefined) return;
@@ -119,27 +126,23 @@ function proveBorrowedValues(body: Body, analysis: WordActivation['types'], reso
 	const scalar = (type: SsaValueType) => type !== SsaValueType.Unreached && wordValueWidth(type) !== WordValueWidth.Pair;
 	if (!formals.every(scalar) || !results.every(scalar)) return;
 	const callInputs = new Map<number, WordLanes>();
-	const current = new Int32Array(body.proto.maxStack);
 	const points: number[] = [];
-	for (let b = 0; b < analysis.blocks.length; ++b) {
-		const input = analysis.entryValuesByBlock[b];
-		if (!input) continue;
-		current.fill(-1); current.set(input);
-		const { start, end } = analysis.blocks[b];
-		for (let i = start; i < end; ++i) {
-			const row = rows[i];
-			if (row.op === CallOperation.Call) {
-				const types = Uint16Array.from({ length: decodeValueCount(row.b, 0) }, (_, n) => {
-					const id = current[row.a + 1 + n];
-					return id === undefined || id < 0 ? SsaValueType.Any : analysis.useType(i, id);
-				});
-				if (!types.every(scalar)) return;
-				callInputs.set(i, scalarWindowLanes(types, row.a + 1));
-			}
-			if (row.op === CallOperation.Call || row.op === OpCode.SVC) points.push(i);
-			for (const def of analysis.instrDefs[i]) current[def.reg] = def.valueId;
+	let scalarInputs = true;
+	visitSsaReachingValues(analysis.ssa, (i, current) => {
+		if (!scalarInputs) return;
+		const row = rows[i];
+		if (row.op === CallOperation.Call) {
+			const types = Uint16Array.from({ length: decodeValueCount(row.b, 0) }, (_, n) => {
+				const id = current[row.a + 1 + n];
+				return id === undefined || id < 0 ? SsaValueType.Any : analysis.useType(i, id);
+			});
+			if (!types.every(scalar)) { scalarInputs = false; return; }
+			callInputs.set(i, scalarWindowLanes(types, row.a + 1));
 		}
-	}
+		if (row.op === CallOperation.Call || row.op === OpCode.SVC) points.push(i);
+	});
+	if (!scalarInputs) return;
+	points.sort((left, right) => left - right);
 	const home = inferWordHomeTypes(rows, analysis, body.proto.maxStack, body.proto.numParams, resolveClosure, formals);
 	const roots = planCallRootMaps(rows, scalarWindowLanes(home), analysis, resolveClosure, points, null, false);
 	for (const map of roots.values()) if (map.roots.some(root => (root & BLUA32_STACK_MAP_PAIR_BIT) !== 0)) return;
@@ -410,12 +413,12 @@ type CallExtent = StronglyConnectedNode<CallExtent> & {
 	proto: number; dependencies: CallExtent[]; offsets: number[];
 };
 
-function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | undefined, borrowed: BorrowedValues | undefined, functionTag: (target: ProgramCodeFunctionTarget) => ValueTag, activation: WordActivation | undefined, minimumSupplied: number, directFrames: ReadonlyMap<number, WordFrame>, protoIndex: number, functionAddressConstant: (proto: number) => number, entry: WindowLayout | undefined,
+function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, borrowed: BorrowedValues | undefined, functionTag: (target: ProgramCodeFunctionTarget) => ValueTag, activation: WordActivation | undefined, minimumSupplied: number, directFrames: ReadonlyMap<number, WordFrame>, protoIndex: number, functionAddressConstant: (proto: number) => number, entry: WindowLayout | undefined,
 	callees: ReadonlyMap<number, WindowCallSite> | undefined, edges: ReadonlyMap<number, CallEdge> | undefined, returns: BodyReturns | undefined,
 	tailTransfers: ReadonlyMap<number, TailTransfer> | undefined,
 	closeScope: WindowCallSite | undefined, operands: WindowOperandPlan | undefined,
 	indirect: (row: Instruction, instructions: Instruction[]) => number,
-	biosTransfer: (row: Instruction, call: WindowCallSite, name: string) => void, windows: ReadonlyMap<number, WindowLayout>, extents: CallExtent[], captureRead: WindowCallSite | undefined, captureWrite: WindowCallSite | undefined): WindowBodyLowering {
+	biosTransfer: (row: Instruction, call: WindowCallSite, name: string) => void, windows: ReadonlyMap<number, WindowLayout>, extents: CallExtent[], captureRead: WindowCallSite | undefined, captureWrite: WindowCallSite | undefined, observe: SsaValueTypeObserver | undefined): WindowBodyLowering {
 	const instructions: Instruction[] = [], origins: number[] = [], starts = new Array<number>(body.instructions.length + 1);
 	const branches: Instruction[] = [];
 	const skipGuards: PhysicalSkipGuard[] = [];
@@ -593,7 +596,7 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 			branches.push(skip);
 		}
 		const logical = body.instructions[i];
-		const writeTag = activation?.frame.tagWrites?.[i] !== 0;
+		const writeTag = activation?.tagWrites?.[i] !== 0;
 
 		if (instruction.op === MemoryOperation.CopyPair) {
 			if (pairScratch === undefined) {
@@ -862,7 +865,7 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 			else if (activation !== undefined && instruction.op === OpCode.MOV && instruction.c === ValueMoveKind.Copy) {
 				const logical = body.instructions[i], frame = activation.frame;
 				const width = frame.widths[logical.a], from = { slot: instruction.b, width: frame.widths[logical.b] };
-				const type = activation.types.operand(i, 'b');
+				const type = activation.operandTypes[i];
 				if (width === WordValueWidth.Pair) {
 					if (writeTag) emitWordValuePair(instructions, instruction, instruction.a, from, type, scratch.word);
 					else emitWordValuePayload(instructions, instruction, instruction.a, from, type);
@@ -903,7 +906,7 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 					instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, instruction.c));
 			}
 			else if (entry && !activation && instruction.op === OpCode.MOV && (instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload)) {
-				const type = borrowedTypes!.operand(i, 'b');
+				const type = borrowedTypes![i];
 				const from = { slot: instruction.b + registerBias, width: WordValueWidth.Single };
 				const target = instruction.a + registerBias;
 				if (instruction.c === ValueMoveKind.Tag)
@@ -914,7 +917,7 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 				&& (instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload || instruction.c === ValueMoveKind.FloatFromBits)) {
 				const logical = body.instructions[i].b;
 				const from = { slot: instruction.b, width: activation.frame.widths[logical] };
-				const type = activation.types.operand(i, 'b');
+				const type = activation.operandTypes[i];
 				if (instruction.c === ValueMoveKind.Tag) emitWordValueTag(instructions, instruction, instruction.a, from, type, scratch.word);
 				else emitWordValuePayload(instructions, instruction, instruction.a, from, type);
 				if (activation.frame.widths[body.instructions[i].a] === WordValueWidth.Pair && writeTag)
@@ -1073,11 +1076,16 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 			if (!(row.op === OpCode.JAL || row.op === OpCode.JREG && row.c === RegisterJumpMode.Link
 				|| row.op === OpCode.SVC)) continue;
 			const origin = origins[pc];
-			if (activation && !activation.types.entryValuesByBlock[activation.types.ssa!.blockForIndex[origin]]) continue;
+			if (activation && !activation.reachable[origin]) continue;
 			if (points[points.length - 1] !== origin) points.push(origin);
 			continuations.push(pc + 1);
 		}
-		const roots = activation?.rootMaps(points) ?? borrowed?.roots;
+		const roots = activation?.rootMaps ?? borrowed?.roots;
+		if (activation && observe) {
+			const actualRoots = new Map<number, CallRootMap>();
+			for (const point of points) actualRoots.set(point, activation.rootMaps.get(point)!);
+			observe.roots(actualRoots);
+		}
 		let move = 0, linkLane = placement;
 		stackMapContinuations = continuations.map(instruction => {
 			while (move < linkSlots.length && linkSlots[move].instruction < instruction) linkLane = linkSlots[move++].slot;
@@ -1100,7 +1108,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 	allocateWordActivation: (proto: number, direct: boolean, closed: boolean, boundedExtras: number | undefined, wordEntry?: boolean) => WordActivation, resolveSymbol: (target: ProgramCodeFunctionTarget) => number | undefined, resolveClosure: ClosureUpvalueResolver,
 	functionAddressConstant: (proto: number) => number, externalResults: ReadonlyMap<number, number>,
 	biosImports: ReadonlyMap<number, ProgramFunctionSymbol>,
-	closeTarget?: ProgramCodeFunctionTarget, indirectTarget?: ProgramCodeFunctionTarget, captureReadTarget?: ProgramCodeFunctionTarget, captureWriteTarget?: ProgramCodeFunctionTarget): WindowCallLowering {
+	closeTarget?: ProgramCodeFunctionTarget, indirectTarget?: ProgramCodeFunctionTarget, captureReadTarget?: ProgramCodeFunctionTarget, captureWriteTarget?: ProgramCodeFunctionTarget, observe?: SsaValueTypeObserver): WindowCallLowering {
 	const signatures = new Map<number, BodyReturns>();
 	for (const proto of staticProtos) {
 		if (escaped.has(proto)) continue;
@@ -1211,7 +1219,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		}
 	}
 	const wordEntries = new Set<number>();
-	const projections = new Map<number, WordActivation['types']>();
+	const projections = new Map<number, Uint16Array>();
 	const borrowedValues = new Map<number, BorrowedValues>();
 	const candidates = new Map<number, WindowCandidate>();
 	const edges = new Map<number, Map<number, CallEdge>>();
@@ -1221,7 +1229,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			sites.set(protoIndex, []);
 		}
 		const rows = bodies[protoIndex].instructions;
-		let types: WordActivation['types'] | undefined;
+		let types: ReturnType<typeof inferSsaValueTypes> | undefined;
 		if (!externalResults.has(protoIndex)) {
 			types = bodies[protoIndex].borrowedTypes();
 			const values = proveBorrowedValues(bodies[protoIndex], types, resolveClosure);
@@ -1236,12 +1244,20 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		}
 		if (rows.some(row => row.op === OpCode.MOV && (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload))) {
 			types ??= bodies[protoIndex].borrowedTypes();
-			if (rows.some((row, pc) => row.op === OpCode.MOV && (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload)
-				&& wordValueWidth(types!.operand(pc, 'b')) === WordValueWidth.Pair)) {
+			const operands = new Uint16Array(rows.length);
+			let pairs = false;
+			for (let pc = 0; pc < rows.length; ++pc) {
+				const row = rows[pc];
+				if (row.op !== OpCode.MOV || (row.c !== ValueMoveKind.Tag && row.c !== ValueMoveKind.Payload)) continue;
+				const type = types.operand(pc, 'b');
+				operands[pc] = type;
+				pairs ||= wordValueWidth(type) === WordValueWidth.Pair;
+			}
+			if (pairs) {
 				if (!externalResults.has(protoIndex)) continue;
 				wordEntries.add(protoIndex);
 			}
-			projections.set(protoIndex, types);
+			projections.set(protoIndex, operands);
 		}
 		const candidate: WindowCandidate = { protoIndex, returns, dependencies: [], complete: true,
 			index: -1, lowlink: 0, component: -1, active: false };
@@ -1851,7 +1867,9 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, closes, captures) : undefined;
 		const activation = activations.get(protoIndex);
 		rewrites.set(protoIndex, lowerWindowBody(body, projections.get(protoIndex), window?.values ? borrowedValues.get(protoIndex) : undefined, functionTag, activation, directFrames.has(protoIndex) ? body.proto.numParams : inputBounds.get(protoIndex)?.min ?? 0, directFrames, protoIndex, functionAddressConstant, window, lowered, callees, signatures.get(protoIndex),
-				tailTransfers, closeScope, operands, emitIndirectTransfer, emitBiosTransfer, windows, extents, captureRead, captureWrite));
+				tailTransfers, closeScope, operands, emitIndirectTransfer, emitBiosTransfer, windows, extents, captureRead, captureWrite, observe));
+		activations.delete(protoIndex);
+		projections.delete(protoIndex);
 	}
 	for (const [proto, body] of rewrites) {
 		const owner = extents[proto];

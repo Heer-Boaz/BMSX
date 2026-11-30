@@ -4,11 +4,12 @@ import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArit
 import { emitWordValuePayload, emitWordValueTag } from './compiler/word_values';
 import { incomingTupleLifetime, planCallRootMaps } from './compiler/optimizer/word_roots';
 import { inferWordHomeTypes, planWordFrame, type WordFrame } from './compiler/optimizer/word_frame';
+import { planWordTagWrites } from './compiler/optimizer/word_tags';
 import { boundedReturnCount, returnTypes, inferSsaValueTypes, tagMask, SsaValueType, WordValueWidth, wordValueWidth, type SsaValueTypeObserver } from './compiler/optimizer/value_types';
 import { layoutPhysicalBranches, resolveStackMapContinuations, type BranchLayoutBody } from './compiler/physical_branch_layout';
 import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount, encodeFixedValueCount } from './compiler/ir_opcode';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
-import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
+import { RegisterJumpMode, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 import { orderLuaModuleBodies } from './compiler/module_graph';
 // start repeated-sequence-acceptable -- Program codegen keeps opcode/slot emission direct; helper extraction would add dispatch in compile hot paths.
 // start normalized-body-acceptable -- Resolver/emitter specializations share shapes but preserve distinct compiler ownership.
@@ -1201,7 +1202,7 @@ class ProgramBuilder {
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped, (index, direct, closed, boundedExtras, wordEntry) => this.physicalCodeOwners[index].allocateWordActivation(this.activationRecordWords.get(index) ?? 0, formalTypes[index], direct || hardware.has(index), closed, hardware.has(index), boundedExtras, wordEntry),
 			target => this.resolveLocalCodeSymbol(target), proto => this.protos[proto].upvalueDescs, proto => this.functionAddrRelocIndex(proto), externalResults,
-			this.biosSoftwareImports, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), this.softwareFunctionTarget(STOCK_INDIRECT_ENTRY), this.softwareFunctionTarget(STOCK_CAPTURE_READ), this.softwareFunctionTarget(STOCK_CAPTURE_WRITE));
+			this.biosSoftwareImports, this.softwareFunctionTarget(STOCK_SCOPE_CLOSE), this.softwareFunctionTarget(STOCK_INDIRECT_ENTRY), this.softwareFunctionTarget(STOCK_CAPTURE_READ), this.softwareFunctionTarget(STOCK_CAPTURE_WRITE), this.observeValueTypes);
 		for (const { name, instructions, width } of lowered.transfers) {
 			const sectionId = this.protoIds[sectionInit];
 			const semantics = this.protoSemantics.get(sectionId)!;
@@ -2026,15 +2027,29 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		// no transfer or relocation of the incoming pairs is necessary.
 		const inlineExtras = boundedExtras !== undefined && !recordWords && !rows.some(row => row.unknownFunctionBinding);
 		const reserved = inlineExtras ? 2 * boundedExtras : recordWords;
-		const frame = planWordFrame(rows, types, count, this.nextArgumentIndex, resolve, reserved, direct && !recordWords ? incomingTypes : undefined, closed && !recordWords, hardware, this.program.optLevel === 3);
+		const frame = planWordFrame(rows, types, count, this.nextArgumentIndex, resolve, reserved, direct && !recordWords ? incomingTypes : undefined, closed && !recordWords, hardware);
 		this.wordFrame = frame;
 		const recordEnd = reserved || inlineExtras ? (frame.bases[this.nextArgumentIndex] ?? frame.wordCount) : frame.scratch.firstLocal;
 		const tupleLive = incomingTupleLifetime(rows);
-		return { frame, types, recordEnd, inlineExtras: inlineExtras ? boundedExtras : undefined, tupleLive: inlineExtras ? null : tupleLive, rootMaps: (points: number[]) => {
-			const roots = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !wordEntry && !hardware);
-			this.program.observeValueTypes?.(rows, types, frame, roots);
-			return roots;
-		} };
+		// Emission only reads these operand facts and continuation roots. Do
+		// not keep the SSA graph alive while all other frames are planned.
+		const operandTypes = new Uint16Array(rows.length), reachable = new Uint8Array(rows.length);
+		const points: number[] = [];
+		for (let pc = 0; pc < rows.length; ++pc) {
+			const row = rows[pc];
+			if (row.op === OpCode.MOV && (row.c === ValueMoveKind.Copy || row.c === ValueMoveKind.Tag
+				|| row.c === ValueMoveKind.Payload || row.c === ValueMoveKind.FloatFromBits)) operandTypes[pc] = types.operand(pc, 'b');
+			if (!types.ssa!.reachable[types.ssa!.blockForIndex[pc]]) continue;
+			reachable[pc] = 1;
+			if (row.op === CallOperation.Call || row.op === CallOperation.ReadCapture || row.op === CallOperation.WriteCapture
+				|| row.op === CallOperation.Return || row.op === OpCode.JMP && row.a !== 0
+				|| row.op === OpCode.SVC || row.op === OpCode.JAL || row.op === OpCode.JREG && row.c === RegisterJumpMode.Link) points.push(pc);
+		}
+		const rootMaps = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !wordEntry && !hardware);
+		const tagWrites = this.program.optLevel === 3 ? planWordTagWrites(rows, frame, types, resolve, rootMaps) : undefined;
+		this.program.observeValueTypes?.values(rows, types, frame);
+		return { frame, operandTypes, reachable, recordEnd, inlineExtras: inlineExtras ? boundedExtras : undefined,
+			tupleLive: inlineExtras ? null : tupleLive, rootMaps, tagWrites };
 	}
 
 	public encodeWindowBody(lowered: WindowBodyLowering | undefined, encoding: PhysicalCodeEncoding): ProgramSoftwareFrameDebug | undefined {

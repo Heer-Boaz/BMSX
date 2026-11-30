@@ -5,6 +5,7 @@ import type { ProgramCodeFunctionTarget } from '../program_object';
 import type { Instruction } from './index';
 import type { ClosureUpvalueResolver } from './liveness';
 import { SsaValueType, type inferSsaValueTypes } from './value_types';
+import { visitSsaReachingValues } from './ssa';
 
 type InputFact = { inputs: Uint16Array; changed: boolean };
 type InputEdge = InputFact & { caller: Entry; callee: Entry; pc: number };
@@ -108,25 +109,17 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 /** Join the reaching SSA definitions before the call kills its suffix. */
 export function collectCallInputs(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>,
 	captured: ReadonlySet<number>, sites: WordInputSite): void {
-	const current: number[] = [];
-	for (let b = 0; b < analysis.blocks.length; ++b) {
-		const entry = analysis.entryValuesByBlock[b];
-		if (!entry) continue;
-		for (let r = 0; r < entry.length; ++r) current[r] = entry[r];
-		const { start, end } = analysis.blocks[b];
-		for (let i = start; i < end; ++i) {
-			const site = sites.get(i);
-			if (site) {
-				const { a, b: count } = rows[i];
-				for (let n = 0; n < site.inputs.length; ++n) {
-					const reg = a + n + 1, id = current[reg];
-					const type = n >= count - 1 ? SsaValueType.Nil : captured.has(reg) || id === undefined || id < 0
-						? SsaValueType.Any : analysis.useType(i, id) || SsaValueType.Any;
-					const refined = site.inputs[n] & type;
-					if (refined !== site.inputs[n]) { site.inputs[n] = refined; site.changed = true; }
-				}
+	visitSsaReachingValues(analysis.ssa, (i, current) => {
+		const site = sites.get(i);
+		if (site) {
+			const { a, b: count } = rows[i];
+			for (let n = 0; n < site.inputs.length; ++n) {
+				const reg = a + n + 1, id = current[reg];
+				const type = n >= count - 1 ? SsaValueType.Nil : captured.has(reg) || id === undefined || id < 0
+					? SsaValueType.Any : analysis.useType(i, id) || SsaValueType.Any;
+				const refined = site.inputs[n] & type;
+				if (refined !== site.inputs[n]) { site.inputs[n] = refined; site.changed = true; }
 			}
-			for (const def of analysis.instrDefs[i]) current[def.reg] = def.valueId;
 		}
-	}
+	});
 }

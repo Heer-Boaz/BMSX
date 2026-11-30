@@ -12,6 +12,7 @@ import {
 } from './liveness';
 import { SsaValueType, WordValueWidth, wordValueWidth, type inferSsaValueTypes } from './value_types';
 import type { WordLanes } from './word_frame';
+import { visitSsaReachingValues } from './ssa';
 
 const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
 
@@ -87,20 +88,12 @@ export function planCallRootMaps(
 	if (points.length === 0) return maps;
 	const maxRegister = frame.widths.length - 1;
 	const liveOut = computeInstructionLivenessAt(rows, maxRegister, points, resolveClosure, 'out');
-	const reaching = new Int32Array(frame.widths.length);
-	let block = -1, cursor = 0;
-	for (let point = 0; point < points.length; ++point) {
-		const i = points[point], row = rows[i], live = liveOut[point];
-		const b = analysis.ssa!.blockForIndex[i];
-		if (block !== b) {
-			block = b;
-			reaching.fill(-1);
-			reaching.set(analysis.entryValuesByBlock[b]);
-			cursor = analysis.blocks[b].start;
-		}
-		while (cursor < i) {
-			for (const def of analysis.instrDefs[cursor++]) reaching[def.reg] = def.valueId;
-		}
+	const liveByInstruction = new Map<number, Uint8Array>();
+	for (let point = 0; point < points.length; ++point) liveByInstruction.set(points[point], liveOut[point]);
+	visitSsaReachingValues(analysis.ssa, (i, reaching) => {
+		const live = liveByInstruction.get(i);
+		if (live === undefined) return;
+		const row = rows[i];
 		// Results do not exist yet. During closure construction the cell
 		// may not yet be linked, so its source is a frame root here.
 		// Once linked the stopped thread traces the actual open-cell
@@ -121,7 +114,7 @@ export function planCallRootMaps(
 			// a reference later. Classify the value at the stopped PC, not
 			// the union of all definitions ever assigned to the home.
 			const id = reaching[slot];
-			const known = id < 0 ? frame.homeTypes[slot] : (analysis.useType(i, id) || SsaValueType.Any) & frame.homeTypes[slot];
+			const known = id === undefined || id < 0 ? frame.homeTypes[slot] : (analysis.useType(i, id) || SsaValueType.Any) & frame.homeTypes[slot];
 			if (!(known & heapReferences)) continue;
 			const pair = wordValueWidth(known) === WordValueWidth.Pair ? BLUA32_STACK_MAP_PAIR_BIT : 0;
 			const tag = pair ? 0 : wordValueTag(known) << PROGRAM_STACK_ROOT_TAG_SHIFT;
@@ -130,6 +123,6 @@ export function planCallRootMaps(
 		if (openResults) maps.set(i, { roots, tuples: returningTuple });
 		else if (tupleLive?.[i]) maps.set(i, { roots, tuples: incomingTuple });
 		else maps.set(i, { roots });
-	}
+	});
 	return maps;
 }
