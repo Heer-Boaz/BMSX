@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -71,7 +72,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
     if (!little) octets.reverse();
     const [decoded, position, packed] = call(v.valueInteger(2), value, v.valueInteger(byteCount), v.valueBool(little));
     assert.deepEqual([decoded, position], [roundtrip, v.valueInteger(byteCount + 1)]);
-    assert.equal(cpu.stringPool.bytes(v.asStringId(packed)), String.fromCharCode(...octets));
+    assert.equal(new StringPool(cpu.memory).bytes(v.asStringId(packed)), String.fromCharCode(...octets));
    }
   }
   // These are external binary64 fields, not binary64 guest Numbers. Include

@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -80,7 +81,7 @@ end)
 test(`FSM state-created timeline receivers are admitted after entry and replaced on reentry (O${optLevel})`, () => {
 	const cpu = manualRom.run(stateReceivers);
 	const result = materializeCpuCompletionValues(cpu);
-	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : cpu.stringPool.toString(asStringId(result[1])));
+	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : new StringPool(cpu.memory).toString(asStringId(result[1])));
 	assert.equal(result[1], valueBool(true));
 });
 
@@ -123,7 +124,7 @@ end)
 test(`FSM timeline admission uses the constructor-published component before autoplay (O${optLevel})`, () => {
 	const cpu = manualRom.run(constructorReceivers);
 	const result = materializeCpuCompletionValues(cpu);
-	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : cpu.stringPool.toString(asStringId(result[1])));
+	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : new StringPool(cpu.memory).toString(asStringId(result[1])));
 	assert.equal(result[1], valueBool(true));
 });
 

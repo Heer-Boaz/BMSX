@@ -344,21 +344,21 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 			for (const name of ['clean', 'motion', 'compose', 'traverse']) {
 				const kernel = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)!), nativeHeapReference(cpu).gc);
 				const emitted = linked.image.functions.find(fn => fn.address === readStockClosureBinding(cpu.memory, kernel).functionAddress)!;
-				let f64Accesses = 0;
+				let typedWordAccesses = 0;
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);
 					assert.notEqual(instruction.op, OpCode.SVC, 'synthetic kernels do not enter allocating firmware');
 					assert.notEqual(instruction.op, OpCode.CALL, 'synthetic kernels contain no per-coefficient accessor calls');
 					if ((instruction.op === OpCode.LOAD_MEM_D || instruction.op === OpCode.STORE_MEM_D)
-						&& instruction.operands.some(operand => operand.field === 'c' && operand.text === String(MemoryAccessKind.F64LE))) f64Accesses += 1;
+						&& instruction.operands.some(operand => operand.field === 'c' && operand.text === String(MemoryAccessKind.U32LE))) typedWordAccesses += 1;
 				}
-				if (typed) assert.ok(f64Accesses > 0, `${name} must execute actual f64 memory access`);
+				if (typed) assert.ok(typedWordAccesses > 0, `${name} must execute ordinary word accesses to typed memory`);
 				const profile = profileWarmGuestKernel(cpu, kernel, 256);
 				assert.equal(profile.reservations, 0);
 				assert.equal(profile.reservedBytes, 0);
 				assert.equal(profile.retainedAfter, profile.retainedBefore);
 				kernels.push({ name, ...profile, completion: materializeCpuCompletionValues(cpu),
-					kernelCodeBytes: emitted.codeByteCount, maxStackSlots: emitted.maxStack, f64Accesses });
+					kernelCodeBytes: emitted.codeByteCount, maxStackSlots: emitted.maxStack, typedWordAccesses });
 			}
 			rows.push({ representation: typed ? 'typed-f64-BSS' : 'flat-scalar-tables', dimension, optLevel,
 				capacity: 32, admissionCycles, allocatedBytes, retainedBytes, ...objects,

@@ -39,8 +39,6 @@ Value scalarLoad(Memory& memory, MemoryAccessKind kind, u32 address) {
 		case MemoryAccessKind::U8: return valueInteger(memory.readMappedU8(address));
 		case MemoryAccessKind::U16LE: return valueInteger(memory.readMappedU16LE(address));
 		case MemoryAccessKind::U32LE: return valueInteger(memory.readMappedU32LE(address));
-		case MemoryAccessKind::F32LE: return valueFloatBits(memory.readMappedU32LE(address));
-		case MemoryAccessKind::F64LE: return valueFloat(static_cast<float>(memory.readMappedF64LE(address)));
 	}
 	BMSX_UNREACHABLE();
 }
@@ -116,15 +114,15 @@ void directRomLoadsUseCurrentOwners() {
 	DeviceScheduler scheduler(cpu);
 	DmaController dma(memory, cpu, irq, scheduler);
 	memory.cartridgeController().connect(memory, irq, dma);
-	for (int format = 0; format <= 5; ++format) for (const bool displaced : {false, true}) {
+	for (int format = 0; format <= static_cast<int>(MemoryAccessKind::U32LE); ++format) for (const bool displaced : {false, true}) {
 		const auto kind = static_cast<MemoryAccessKind>(format);
 		const u32 width = format == 1 ? 1u : format == 2 ? 2u : format == 5 ? 8u : 4u;
 		DecodedInstruction load;
 		load.op = static_cast<u8>(displaced ? OpCode::LOAD_MEM_D : OpCode::LOAD_MEM);
 		load.a = 0; load.b = 1; load.c = format; load.setBx(displaced ? 255 : 0); load.width = 2; load.baseCycles = BASE_CYCLES[load.op];
 		const std::array source{NativeBlockInstruction{&load, 0x1000}};
-		const int charge = BASE_CYCLES[load.op] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
-		auto block = test::compileNative(source, memory, cpu.stringPool());
+		const int charge = BASE_CYCLES[load.op];
+		auto block = test::compileNative(source, memory);
 		for (const u32 select : {0xfffffffdu, 0x80000000u}) {
 			memory.writeMappedWord(IO_CART_SELECT, select);
 			for (const u32 address : {0u, 4u, 16u, CART_ROM_BASE, CART_ROM_BASE + 4u, CART_ROM_BASE + 24u}) {
@@ -152,7 +150,7 @@ void directRomLoadsUseCurrentOwners() {
 		}
 		load.a = load.b;
 		const std::array aliasSource{NativeBlockInstruction{&load, 0x1000}};
-		auto alias = test::compileNative(aliasSource, memory, cpu.stringPool());
+		auto alias = test::compileNative(aliasSource, memory);
 		ValueSlots registers(2);
 		registers.set(1, valueInteger(CART_ROM_BASE + 4u - load.bx() * 4u));
 		NativeBlockRunState run{};
@@ -226,7 +224,7 @@ void romReplacementAndSelectionKeepRamCode() {
 }
 
 void tailsAndShortBudgetsAgree() {
-	for (int format = 0; format <= 5; ++format) for (const bool displaced : {false, true}) {
+	for (int format = 0; format <= static_cast<int>(MemoryAccessKind::U32LE); ++format) for (const bool displaced : {false, true}) {
 		const auto kind = static_cast<MemoryAccessKind>(format);
 		auto image = loadLoop(kind, displaced);
 		writeInstruction(image.text, 5, static_cast<u8>(OpCode::RFE), 0, 0, 0);
@@ -262,49 +260,6 @@ void tailsAndShortBudgetsAgree() {
 	}
 }
 
-void romDoublesFaultAtTheFirstUnbackedWord() {
-	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, loadLoop(MemoryAccessKind::F64LE), test::RAM_CODE_FIXTURE_BYTES);
-	const u32 data = (static_cast<u32>(rom.bytes.size()) + 3u) & ~3u;
-	rom.bytes.resize(data + 7u);
-	writeLE32(rom.bytes.data() + data, 0x12345678u);
-	const std::array<u8, 7> cartridge{1, 2, 3, 4, 5, 6, 7};
-	const CartridgeSocketMediaPair slots{CartridgeCardMedia{cartridge, 7u, false}, std::nullopt};
-	for (const bool scalar : {false, true}) {
-		struct Read { u32 address, slot, failingWord; };
-		for (const auto [address, slot, failingWord] : std::array<Read, 5>{{
-			{data, 0u, data + 4u},
-			{data + 4u, 0u, data + 4u},
-			{CART_ROM_BASE, 0u, CART_ROM_BASE + 4u},
-			{CART_ROM_BASE, 1u, CART_ROM_BASE},
-			{CART_RAM_BASE, 0u, CART_RAM_BASE + 4u},
-		}}) {
-			CpuMachine machine(rom, slots, scalar);
-			auto& cpu = machine.cpu;
-			auto& frame = *cpu.activeThread()->frameAtDepth(0);
-			frame.registers.set(1, valueInteger(DYNAMIC_RAM_BASE));
-			frame.registers.set(2, valueInteger(1));
-			cpu.runUntilDepth(0, 1000);
-			if (!scalar) {
-				const u32 word = (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				test::waitForNativeEntry(cpu, *frame.decodedPage, word);
-			}
-			machine.memory.writeMappedWord(IO_CART_SELECT, slot);
-			frame.registers.set(0, valueInteger(73));
-			frame.registers.set(1, valueInteger(address));
-
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
-			require(cpu.runUntilDepth(0, 20) == RunResult::Halted && frame.registers.get(0) == valueInteger(73)
-				&&cpu.readEpcWord() == rom.textAddress
-				&& cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR,
-				"F64 faults preserve the destination and top at the WIDE head");
-			require(machine.memory.readBusFaultSequence() == 1u
-				&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
-				&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == failingWord
-				&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS) == (BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F64),
-				"F64 reports the first unbacked word with its full access kind and stops there");
-		}
-	}
-}
 
 void dataSelectionDoesNotSelectInstructionFetch() {
 	auto image = loadLoop(MemoryAccessKind::Word);

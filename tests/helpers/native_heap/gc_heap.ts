@@ -8,7 +8,7 @@ import type { HeapAllocator } from './heap_allocator';
 import { HEAP_GC_CONTROL_OFFSET } from '../firmware_heap_layout';
 import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
 import * as Closure from '../../../toolchain/ts/firmware/stock_closure';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_CLOSED_LINK, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_OPEN_SLOT } from '../../../toolchain/ts/firmware/stock_upvalue';
 import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';
 import { TableRecords, type TableStringProbe } from './table';
 import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
@@ -71,7 +71,7 @@ export const GC_VISIT_MEMBER = 0x40;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-export const enum GcRootBank { None, SystemGlobals, Globals, SystemConstants, Cart0Constants, Cart1Constants, Completion, End }
+export const enum GcRootBank { None, SystemGlobals, Globals, SystemConstants, Cart0Constants, Cart1Constants, End }
 // Two unconnected selector inputs do not clock the collector.
 const GC_PHASE_SELECTOR = [GcPhase.Pause, GcPhase.Mark, GcPhase.MarkAgain, GcPhase.Atomic,
 	GcPhase.Sweep, GcPhase.Strings, GcPhase.Pause, GcPhase.Pause];
@@ -367,7 +367,7 @@ export class GcHeap {
 			this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, 0);
 			return 0;
 		}
-		const link = address + (cell ? UPVALUE_NEXT : GC_RECORD_LINK);
+		const link = address + (cell ? UPVALUE_CLOSED_LINK : GC_RECORD_LINK);
 		const packed = this.memory.readRamRecordWord(link);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, packed & GC_GRAY_INDEX_MASK);
 		this.memory.writeRamRecordWord(link, cell ? 0 : packed & ~GC_GRAY_INDEX_MASK);
@@ -417,7 +417,7 @@ export class GcHeap {
 					const cell = this.openCellAddress(open);
 					// A returned frame's closed cell uses Next for a different queue.
 					if (cell === 0) { open = 0; break; }
-					const slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+					const slot = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 					if (slot < layout.capacity) captureTop = Math.max(captureTop, slot + 1);
 					open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 					work += Math.max(1, this.markCell(cell)) + strings.takeMarkWork();
@@ -568,7 +568,7 @@ export class GcHeap {
 					return work;
 				}
 				const amount = Math.max(1, ((limit - work) / worst) | 0);
-				if (kind >= GcRootBank.SystemConstants && kind < GcRootBank.Completion) {
+				if (kind >= GcRootBank.SystemConstants) {
 					const batch = markLiteralRootBatch(this.cpu, this, kind, next, end, amount);
 					work += batch.marked + strings.takeMarkWork();
 					next = batch.next;

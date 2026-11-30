@@ -26,7 +26,6 @@ local trace_head_offset<const> = 4 -- T:25 H:22
 local trace_record_offset<const> = 0x34 -- T:33 H:31
 local upvalue_kind<const> = 11 -- U:11 V:13
 local upvalue_open_bit<const> = 1 -- U:13 V:15
-local upvalue_next_offset<const> = 12 -- U:17 V:19
 local upvalue_work<const> = 16 >> 2 -- U:9 V:11 T:326,398 C:306,396
 local color_black<const> = 3 -- T:323,394 C:303,392
 local thread_kind<const> = 4 -- I:33 J:18
@@ -36,10 +35,18 @@ struct capture_cell
 	kind: u8 -- U:11,20-21 V:13 W:23-24
 	color: u8 -- O:3 P:6
 	flags: u8 -- U:12 V:14
-	tag: u8 -- U:14 V:16
+	reserved: u8
 	word: u32 -- U:15 V:17
 	owner: addr -- U:16 V:18
 	next: u32 -- U:17 V:19
+end
+
+-- Closed cells reuse the open owner/next words as an aligned software pair.
+struct closed_capture_cell
+	header: u32
+	gray: u32
+	payload: u32
+	tag: u32
 end
 
 struct capture_frontier
@@ -55,12 +62,9 @@ local cell_record_address<const> = function(arena, reference) -- T:148-151,156-1
 	return ram_base + offset -- T:151 C:256
 end
 
-local load_upvalue<const> = function(address) -- U:53 W:56
-	local cell<const>: *capture_cell = ram_base + (address & record_mask) -- U:54 W:57
-	local word<const> = cell.word -- U:55 W:58
-	if (cell.flags & upvalue_open_bit) == 0 then -- U:25-26,56 W:28-29,59
-		return cell.tag, word -- U:56 W:60
-	end
+local load_open_upvalue<const> = function(address)
+	local cell<const>: *capture_cell = address
+	local word<const> = cell.word
 	local owner<const>: *new_thread_record = cell.owner
 	local block<const> = owner.stack_block & word_mask
 	local capacity<const> = owner.stack_capacity
@@ -75,10 +79,13 @@ local mark_cell<const> = function(control, arena, metadata, cell, replace_color_
 	if not mark.internal.unmarked(control, record.color) then return 0, 0 end -- T:322 C:302
 	mark.internal.set_color(cell, color_black, replace_color_byte) -- T:323 C:303
 	if (record.flags & upvalue_open_bit) ~= 0 then -- T:324 U:25-26 C:304 W:28-29
+		-- An open cell names a slot, not a heap value. The owner's stack
+		-- scan traces its contents; a heap-only assist must not read it.
 		mark.mark_record(control, arena, record.owner, thread_kind, trace_head_offset, replace_color_byte) -- T:306-307,324 C:272-273,304
+		return upvalue_work, 0
 	end
-	local tag<const>, word<const> = load_upvalue(cell) -- T:325 C:305
-	local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, tag, word, trace_head_offset, replace_color_byte) -- T:325 C:305
+	local closed<const>: *closed_capture_cell = record
+	local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, closed.tag, closed.payload, trace_head_offset, replace_color_byte) -- T:325 C:305
 	return upvalue_work, string_work -- T:326 C:306; the old String mark latch is returned separately
 end
 
@@ -127,8 +134,7 @@ local resume_captures<const> = function(control, arena, metadata, closure, limit
 end
 
 local pop_admitted<const> = function(control, address, cell, replace_color_byte) -- T:390-394 C:388-392
-	local offset<const> = cell and upvalue_next_offset or record_link -- T:390 C:388
-	local link<const>: *u32 = ram_base + ((address + offset) & word_mask) -- T:390-391 C:388-389
+	local link<const>: *u32 = ram_base + ((address + record_link) & word_mask) -- T:390-391 C:388-389
 	local packed<const> = *link -- T:391 C:389
 	local head<const>: *u32 = ram_base + control + trace_head_offset -- T:392 C:390
 	*head = packed & gray_index_mask -- T:392 C:390
@@ -140,8 +146,8 @@ local trace_admitted<const> = function(control, arena, metadata, address, kind, 
 	local cell<const> = kind == upvalue_kind -- T:381 C:379; only admitted closed cells reach here
 	pop_admitted(control, address, cell, replace_color_byte) -- T:390-394 C:388-392
 	if cell then -- T:396 C:394
-		local tag<const>, word<const> = load_upvalue(address) -- T:397 C:395
-		local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, tag, word, trace_head_offset, replace_color_byte) -- T:397 C:395
+		local closed<const>: *closed_capture_cell = address
+		local _<const>, string_work<const> = mark.mark_value(control, arena, metadata, closed.tag, closed.payload, trace_head_offset, replace_color_byte) -- T:397 C:395
 		return upvalue_work, pending_string_work + string_work -- T:398,535 C:396,553
 	end
 	local count<const> = capture_count(address) -- T:400-401 C:398-399; remaining admitted kind is Closure
@@ -164,7 +170,7 @@ end
 
 return {
 	internal = {
-		cell_record_address = cell_record_address, load_upvalue = load_upvalue,
+		cell_record_address = cell_record_address, load_open_upvalue = load_open_upvalue,
 		capture_count = capture_count, capture_address = capture_address, trace_captures = trace_captures,
 		pop_admitted = pop_admitted,
 	},

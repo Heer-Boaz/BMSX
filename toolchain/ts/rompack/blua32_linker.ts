@@ -1,3 +1,4 @@
+import { encodeBlua32StackMaps } from './blua32_stack_maps';
 import { textToByteString } from '../../../machine/ts/common/byte_string';
 import { integerConstant, type NumberConstant } from '../lua/number';
 import { STOCK_CALLBACK_PENDING_ADDRESS, type LinkedProgramConstant, type Proto } from '../lua/compiler/program';
@@ -31,6 +32,7 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_STATIC,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -621,34 +623,45 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const constantBytes = rodata.constPool.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const globalNameBytes = globalNameLayout.names.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 	const systemGlobalNameBytes = systemGlobalNameLayout.names.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-	const tableBytes = upvalueByteCount + constantBytes + globalNameBytes + systemGlobalNameBytes;
+	const bytesAfterUpvalues = constantBytes + globalNameBytes + systemGlobalNameBytes;
 	offset = strings.endAddress - input.loadAddress;
 	if (cartTableRelocated) {
 		functionTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
 		offset = functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE;
 	}
 	offset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_UPVALUE_RECORD_SIZE);
+	let constantTableOffset = alignBlua32ImageOffset(offset + upvalueByteCount, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
+	const tableEnd = constantTableOffset + bytesAfterUpvalues;
 	const stringBucketCount = strings.bucketCount();
 	const installedHeader = input.previous?.image.header;
 	const stringBucketOffset = installedHeader !== undefined
 		? installedHeader.stringBucketAddress - input.loadAddress
-		: offset + tableBytes;
+		: tableEnd;
 	const bucketEnd = stringBucketOffset + 4 * stringBucketCount;
 	// The installed firmware still addresses this directory. Cross its one
 	// reserved span by moving the relocatable tables, not the directory.
-	if ((cartTableRelocated ? functionTableOffset : offset) < bucketEnd && offset + tableBytes > stringBucketOffset) {
+	if ((cartTableRelocated ? functionTableOffset : offset) < bucketEnd && tableEnd > stringBucketOffset) {
 		offset = bucketEnd;
 		if (cartTableRelocated) {
 			functionTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
 			offset = functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE;
 		}
+		constantTableOffset = alignBlua32ImageOffset(offset + upvalueByteCount, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
 	}
 	const upvalueTableOffset = offset;
-	const constantTableOffset = upvalueTableOffset + upvalueByteCount;
 	const globalNameTableOffset = constantTableOffset + constantBytes;
 	const systemGlobalNameTableOffset = globalNameTableOffset + globalNameBytes;
-	const textOffset = alignBlua32ImageOffset(Math.max(systemGlobalNameTableOffset + systemGlobalNameBytes, bucketEnd),
-		input.loadAddress, INSTRUCTION_BYTES);
+	let afterTables = Math.max(systemGlobalNameTableOffset + systemGlobalNameBytes, bucketEnd);
+	const stackMapTables = new Map<number, { offset: number; data: Uint8Array }>();
+	for (let i = 0; i < text.protos.length; ++i) {
+		const maps = text.protos[i].stackMaps;
+		if (!maps?.length) continue;
+		const data = encodeBlua32StackMaps(maps);
+		const offset = alignBlua32ImageOffset(afterTables, input.loadAddress, 4);
+		stackMapTables.set(i, { offset, data });
+		afterTables = offset + data.byteLength;
+	}
+	const textOffset = alignBlua32ImageOffset(afterTables, input.loadAddress, INSTRUCTION_BYTES);
 	const imageByteCount = textOffset + textByteCount;
 
 	const functionTableAddress = input.loadAddress + functionTableOffset;
@@ -787,6 +800,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + upvalueOffset);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);
+		const stackMap = stackMapTables.get(protoIndex);
+		if (stackMap) {
+			writeLE32(bytes, recordOffset + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET, input.loadAddress + stackMap.offset);
+			bytes.set(stackMap.data, stackMap.offset);
+		}
 		for (let upvalueIndex = 0; upvalueIndex < upvalues.length; upvalueIndex += 1) {
 			const upvalue = upvalues[upvalueIndex];
 			writeLE32(bytes, upvalueOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0) | upvalue.index);

@@ -1,6 +1,9 @@
 module<const>
 
+bss nil_pair: pair
+
 return {
+	nil_pair = nil_pair,
 	nil_tag = 0,
 	false_tag = 1,
 	true_tag = 2,

@@ -12,20 +12,18 @@ local chain_limit<const> = 32
 local absent_mask<const> = 0x00ff0000
 local absent<const> = 0x00010000
 local new_index_address<const> = layout.ram_base + layout.management_offset + layout.remark_head_offset + layout.remark_new_index_offset
-bss result_cell: value
+bss result_cell: pair
 
-local assign<const> = function(receiver, key, value, extra)
-	if blua32.tag(receiver) ~= types.table_tag then
+local assign<const> = function(record, receiver_tag, key_word, key_tag, vw, vt, extra)
+	if receiver_tag ~= types.table_tag then
 		blua32.fault(fault.raised, assignment_to_non_table)
 		return
 	end
-	local kw, kt = blua32.payload(key), blua32.tag(key)
+	local kw, kt = key_word, key_tag
 	local key_fault
 	if kt <= types.true_tag or kt == types.float_tag then
 		kw, kt, key_fault = tables.canonical_key(kw, kt)
 	end
-	local vt<const>, vw<const> = blua32.tag(value), blua32.payload(value)
-	local record = blua32.payload(receiver)
 
 	local selected = tables.unprobed
 	if extra < 0 then
@@ -62,13 +60,16 @@ local assign<const> = function(receiver, key, value, extra)
 					return
 				end
 				local word<const>: *u32 = result_cell
-				local tag<const>: *u8 = result_cell + layout.value_cell_tag_offset
+				local tag<const>: *u32 = result_cell + layout.value_cell_tag_offset
 				local operand<const>: *value = result_cell
 				*word, *tag = mw, mt
 				local method<const> = *operand
 				*word, *tag = record, types.table_tag
 				local target<const> = *operand
-				method(target, key, value)
+				*word, *tag = key_word, key_tag
+				local key<const> = *operand
+				*word, *tag = vw, vt
+				method(target, key, *operand)
 				return
 			end
 			visits = visits + 1

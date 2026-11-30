@@ -13,6 +13,7 @@ local root_inputs<const> = require('kernel/gc_root_inputs') -- X:3996,4007 Y:169
 local allocator<const> = require('kernel/dlmalloc') -- T:179-183,191-193 C:191-193,201-203 A:57-62 B:54-59
 local collector<const> = require('kernel/gc_control') -- T:186-187 C:195-197 U:147-155 V:235-244
 local admission<const> = require('kernel/heap_admission') -- T:42-106,175-176 C:41-116,187-188
+local requests<const> = require('kernel/heap_control_ids')
 local collection<const> = require('kernel/gc_step') -- U:1110-1124 V:1213-1227
 local types<const> = require('kernel/value_type') -- CF:8-11; immutable callable kind
 
@@ -101,7 +102,7 @@ local allocate_coroutine<const> = function(management, entry, source_cycles) -- 
 				root_inputs.publish(management) -- T:95,174 C:106,186 U:1123 V:1226
 				roots_published = true -- X:3996-4005 Y:169-178
 			end
-			local work<const> = collection.finish_epoch(management, collection.step_words, 0, 0, root) -- U:1123 V:1226; only Closure Entry is a heap root
+			local work<const> = blua32.svc_resumable(requests.collect_allocation_epoch, root) -- U:1123 V:1226; only Closure Entry is a heap root
 			source_cycles = admission.spend_assist_allowance(source_cycles, work) -- X:5179-5181 Z:2791-2793; preserve the source grant, not a clock debit
 		until admission.logical_fits(arena, charged) ~= 0 -- T:96 C:107
 	elseif debt > 0 and source_cycles >= admission.internal.work_word_cycles then -- T:77-79 C:87-90 X:5183-5188 Z:2795-2801
@@ -109,7 +110,7 @@ local allocate_coroutine<const> = function(management, entry, source_cycles) -- 
 		local words<const> = admission.limit_assist_allowance(admission.logical_assist_allowance(debt, pressure), source_cycles) -- T:79 C:89-90 X:5183-5187 Z:2795-2799
 		root_inputs.publish(management) -- T:79,174 C:90,186 X:3996 Y:169
 		roots_published = true -- X:3996-4005 Y:169-178
-		local work<const> = collection.step(management, words, 0, 0, root) -- X:5189 Z:2801
+		local work<const> = collection.scoped_mutator_step(management, words, root) -- X:5189 Z:2801
 		source_cycles = admission.spend_assist_allowance(source_cycles, work) -- X:5190 Z:2802
 		admission.credit_logical_assist(arena, charged, debt, pressure, work) -- T:80 C:91
 	end
@@ -119,12 +120,12 @@ local allocate_coroutine<const> = function(management, entry, source_cycles) -- 
 			root_inputs.publish(management) -- T:105,176 C:116,188 X:3996 Y:169
 			roots_published = true -- X:3996-4005 Y:169-178
 		end
-		collection.step(management, words, 0, 0, root) -- X:5189 Z:2801
+		collection.scoped_mutator_step(management, words, root) -- X:5189 Z:2801
 	end
 	while true do -- T:178 C:190
 		local offset<const> = create_thread(management, entry) -- T:179-193 C:191-203
 		if offset ~= 0 then -- T:184-189 C:193-199
-			if roots_published then collection.finish_result(management, thread_tag, layout.ram_base + offset) end -- X:4007-4010 Y:181-184
+			if roots_published then collection.finish_result(management, thread_tag, layout.ram_base + offset, true) end -- X:4007-4010 Y:181-184
 			return offset -- T:189 C:199; physical result remains an arena offset
 		end
 		recovery = admission.begin_allocation_recovery(arena, recovery) -- T:195 C:205 U:1110-1117 V:1213-1224
@@ -133,9 +134,9 @@ local allocate_coroutine<const> = function(management, entry, source_cycles) -- 
 			root_inputs.publish(management) -- T:195 C:205 X:3996 Y:169
 			roots_published = true -- X:3996-4005 Y:169-178
 		end
-		collection.finish_epoch(management, collection.step_words, 0, 0, root) -- U:1123 V:1226; retry starts at raw reservation, not admission
+		local _<const> = blua32.svc_resumable(requests.collect_allocation_epoch, root) -- U:1123 V:1226; retry starts at raw reservation, not admission
 	end
-	if roots_published then collection.finish_operation(management, root) end -- X:4007-4010 Y:181-184
+	if roots_published then collection.finish_operation(management, root, true) end -- X:4007-4010 Y:181-184
 	return 0 -- U:1111 V:1214 D:43
 end
 

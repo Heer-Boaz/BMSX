@@ -15,6 +15,8 @@ namespace {
 u16 fixedRegisterExtent(const DecodedInstruction& row) {
 	const auto op = static_cast<OpCode>(row.op);
 	switch (op) {
+		case OpCode::LOAD_PAIR: case OpCode::STORE_PAIR:
+			return static_cast<u16>(std::max(row.a + 2, row.b + 1));
 		// These owners admit operands after a mode check or as part of a
 		// dynamic placement, and are also reached from native exits.
 		case OpCode::MFC0: case OpCode::MTC0:
@@ -133,8 +135,6 @@ void CPU::decodeInstructionWords(
 				decoded.setSbx(instructionSignedBx(decodedBx, width));
 				break;
 			case OpCode::JMP:
-			case OpCode::JMPIF:
-			case OpCode::JMPIFNOT:
 			case OpCode::JAL:
 				decoded.setBx(instructionBranchTarget(pc, width, decodedBx));
 				break;
@@ -143,13 +143,13 @@ void CPU::decodeInstructionWords(
 				break;
 		}
 		if (isReservedOpcode(static_cast<OpCode>(op))
+			|| (rawC != 0 && (op == static_cast<u8>(OpCode::LOAD_PAIR) || op == static_cast<u8>(OpCode::STORE_PAIR)))
 			|| (op == static_cast<u8>(OpCode::MOV) && isReservedValueMoveKind(rawC))
 			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
-			|| (rawC > static_cast<u32>(MemoryAccessKind::Value)
-				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM
-					|| static_cast<OpCode>(op) == OpCode::STORE_MEM
-					|| static_cast<OpCode>(op) == OpCode::LOAD_MEM_D
-					|| static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {
+			|| ((rawC > static_cast<u32>(MemoryAccessKind::U32LE) && rawC != static_cast<u32>(MemoryAccessKind::Value))
+				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM || static_cast<OpCode>(op) == OpCode::LOAD_MEM_D))
+			|| (rawC > static_cast<u32>(MemoryAccessKind::U32LE)
+				&& (static_cast<OpCode>(op) == OpCode::STORE_MEM || static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {
 			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
 		} else if (invalidImageOperand) {
 			// Fault only on dispatch, retaining the original width and charge.

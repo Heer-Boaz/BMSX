@@ -1,0 +1,7 @@
+// Software tag words used by the BLua dynamic value convention.
+export const enum ValueTag {
+	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
+	DeadKey, // Table retirement metadata, never a language value.
+	CodeFunction = 12, // Immutable ROM Function with no environment.
+	UnboundStringLiteral = 0xff, // Only in a decoded operand bank, never a guest Value.
+}

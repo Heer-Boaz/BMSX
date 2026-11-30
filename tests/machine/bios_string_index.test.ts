@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { GcDiagnosticField, GC_DIAGNOSTIC_OFFSET } from '../helpers/native_heap/gc_heap';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -83,7 +84,7 @@ return protect(function() blua32.svc_value(ids.string_index, 0) end)`;
 	const values = materializeCpuCompletionValues(cpu);
 	assert.equal(values[0], valueBool(false));
 	assert.equal(valueTag(values[1]), ValueTag.String);
-	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'Invalid argument.');
+	assert.equal(new StringPool(cpu.memory).bytes(valuePayload(values[1])), 'Invalid argument.');
 	assert.equal(memory.readRamRecordWord(head + GcDiagnosticField.StringIndexTag), ValueTag.Table);
 	assert.equal(word(), previous);
 });

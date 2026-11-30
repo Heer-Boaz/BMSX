@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -144,7 +145,7 @@ return ok, result, trailing
 	const sentinel = load(memory, captured), diagnostic = active.registers.get(1);
 	assert.equal(valueTag(sentinel), ValueTag.Table);
 	assert.equal(valueTag(diagnostic), ValueTag.String);
-	assert.equal(cpu.stringPool.toString(valuePayload(diagnostic)), 'Out of memory.');
+	assert.equal(new StringPool(cpu.memory).toString(valuePayload(diagnostic)), 'Out of memory.');
 	assert.equal(active.argumentCount, 2);
 	assert.equal(active.registers.get(0), valueClosure(handler));
 	assert.equal(cpu.isUserMode(), true, 'the ordinary handler resumed in the original mode');

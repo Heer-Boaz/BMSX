@@ -13,10 +13,12 @@ enum class OpCode : uint8_t {
 };
 
 constexpr bool isReservedOpcode(OpCode op) {
-	return (op >= OpCode::RESERVED_36 && op <= OpCode::RESERVED_39) || op == OpCode::RESERVED_0A || op == OpCode::RESERVED_1D || op == OpCode::RESERVED_21
-		|| (op >= OpCode::RESERVED_0E && op <= OpCode::RESERVED_0F)
-		|| (op >= OpCode::RESERVED_2C && op <= OpCode::RESERVED_30)
-		|| (op >= OpCode::RESERVED_3A && op <= OpCode::RESERVED_3E);
+	return op == OpCode::RESERVED_14 || op == OpCode::RESERVED_0A || op == OpCode::RESERVED_1D || op == OpCode::RESERVED_1F || op == OpCode::RESERVED_20 || op == OpCode::RESERVED_21 || op == OpCode::RESERVED_23 || op == OpCode::RESERVED_24 || op == OpCode::RESERVED_25 || op == OpCode::RESERVED_29 || op == OpCode::RESERVED_2A;
+}
+
+constexpr bool opcodeCanSkip(OpCode op) {
+	return (op >= OpCode::LTU && op <= OpCode::ILE)
+		|| (op >= OpCode::FEQ && op <= OpCode::FLE);
 }
 
 inline constexpr size_t OPCODE_COUNT = 64U;

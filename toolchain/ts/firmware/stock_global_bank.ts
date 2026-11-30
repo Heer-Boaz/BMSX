@@ -42,7 +42,7 @@ export function findStockGlobalSlot(memory: Memory, descriptor: number, key: Str
 
 export function readStockGlobalSlotValue(memory: Memory, values: number, slot: number): Value {
 	const cell = (values & RAM_RECORD_WORD_MASK) + VALUE_MEMORY_SIZE * slot;
-	return valueFromTag(memory.readRamRecordByte(cell + VALUE_MEMORY_TAG_OFFSET) as ValueTag, memory.readRamRecordWord(cell));
+	return valueFromTag(memory.readRamRecordWord(cell + VALUE_MEMORY_TAG_OFFSET) as ValueTag, memory.readRamRecordWord(cell));
 }
 
 export function readStockGlobalValue(memory: Memory, key: StringId, bank = GLOBAL_BANK_OFFSET): Value {

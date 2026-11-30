@@ -38,7 +38,7 @@ inline void bindOpenUpvalueFixture(Memory& memory, u32 address, u32 owner, u32 s
 	const u32 offset = address & RAM_REFERENCE_MASK;
 	auto* record = memory.ramData() + offset;
 	record[UPVALUE_FLAGS] = UPVALUE_OPEN;
-	writeLE32(record + UPVALUE_VALUE_WORD, slot);
+	writeLE32(record + UPVALUE_OPEN_SLOT, slot);
 	writeLE32(record + UPVALUE_OWNER, owner);
 	writeLE32(record + UPVALUE_NEXT, next);
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);

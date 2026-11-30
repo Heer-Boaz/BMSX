@@ -42,7 +42,7 @@ struct CpuMachine {
 };
 
 void genericPredicatesAndStringChargeAgree() {
-	constexpr std::array operations{OpCode::EQ, OpCode::LT, OpCode::LE};
+	constexpr std::array operations{OpCode::IEQ, OpCode::ILT, OpCode::ILE};
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	for (size_t i = 0; i < operations.size(); ++i) for (bool expected : {false, true}) {
@@ -88,7 +88,7 @@ void genericPredicatesAndStringChargeAgree() {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[function], pc);
 				registers.set(0, comparison.left);
 				registers.set(1, comparison.right);
-				const int expectedDebt = operations[i] == OpCode::EQ ? 0 : -comparison.orderedStringCycles;
+				const int expectedDebt = operations[i] == OpCode::IEQ ? 0 : -comparison.orderedStringCycles;
 				const bool skips = comparison.results[i] != expected;
 				require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(operations[i])]) == RunResult::Yielded
 					&& cpu.readFramePc(0) == pc + (skips ? 2u : 1u) * INSTRUCTION_BYTES
@@ -101,7 +101,7 @@ void genericPredicatesAndStringChargeAgree() {
 }
 
 void compareWithOneIntegerProof() {
-	constexpr std::array ops{OpCode::EQ, OpCode::LT, OpCode::LE};
+	constexpr std::array ops{OpCode::IEQ, OpCode::ILT, OpCode::ILE};
 	test::Blua32TestImage image;
 	image.constants = {i32{16777217}};
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -140,52 +140,8 @@ void compareWithOneIntegerProof() {
 	}
 }
 
-void equalityConsumesOnlyRelevantValuePlanes() {
-	test::Blua32TestImage image;
-	image.constants = {std::monostate{}, false, true, std::string("identity")};
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	for (u8 k = 0; k < 4; ++k) for (bool knownLeft : {false, true}) {
-		const u32 word = image.functions.size() * 4;
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::LOADK), 1, 0, k);
-		writeInstruction(image.text, word + 1, static_cast<u8>(OpCode::EQ), 0, knownLeft, !knownLeft);
-		writeInstruction(image.text, word + 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(image.text, word + 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions.push_back({.firstWord = word, .wordCount = 4, .maxStack = 2});
-	}
-	CpuMachine native(image, false), scalar(image, true);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	native.cpu.prepareSystemNativeCode();
-#endif
-	for (auto* machine : {&native, &scalar}) {
-		auto& cpu = machine->cpu;
-		const Value str = valueString(bmsx::test::StringPoolReference(cpu).intern("identity"));
-		const std::array known{valueNil(), valueBool(false), valueBool(true), str};
-		for (unsigned fn = 0; fn < image.functions.size(); ++fn) {
-			const u32 pc = machine->rom.textAddress + fn * 4 * INSTRUCTION_BYTES;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (machine == &native) {
-				const auto& imageState = *cpu.activeThread()->currentFrame->executionImage;
-				const auto& page = *imageState.nativeCodeLookup->find(pc, 0);
-				require(page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
-					"the equality prefix is resident");
-			}
-#endif
-			for (Value other : {valueFromTag(ValueTag::Nil, 17), valueFromTag(ValueTag::True, 42),
-				valueFromTag(ValueTag::False, 9), str, valueString(bmsx::test::StringPoolReference(cpu).intern("different")),
-				valueInteger(valuePayload(str)), valueFloatBits(BLUA32_FLOAT_NAN)}) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[fn], pc);
-				cpu.activeThread()->currentFrame->registers.set(0, other);
-				const int grant = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::EQ)];
-				require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
-					&& cpu.readFramePc(0) == pc + (valuesEqual(known[fn / 2], other) ? 3u : 2u) * INSTRUCTION_BYTES,
-					"primitive payloads are ignored, but reference equality needs both the tag and identity word");
-			}
-		}
-	}
-}
-
 void stringOrderingKeepsResidentValuesAndExactFrontiers() {
-	for (const auto op : {OpCode::LT, OpCode::LE}) for (const bool expected : {true, false}) {
+	for (const auto op : {OpCode::ILT, OpCode::ILE}) for (const bool expected : {true, false}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 3, 0, 0);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::KSMI), 4, 0, 2);
@@ -247,7 +203,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 
 void numericRkComparisonsBelongToTheirExecutionImage() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 63, 7); // R0 == K0
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 1, 0, 63, 7); // R0 == K0
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
@@ -316,7 +272,7 @@ void changingSkippedBytesRetireResolvedEdges() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::ADD), 3, 6, 6);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::EQ), 1, 0, 1);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::IEQ), 1, 0, 1);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 2, 0, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 5, 2, 0);
@@ -354,7 +310,7 @@ void changingSkippedBytesRetireResolvedEdges() {
 			machine->memory.writeBytes(DYNAMIC_RAM_BASE + 2u * INSTRUCTION_BYTES, replacement.data(), replacement.size());
 			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);frame.registers.set(2, valueInteger(73));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-			machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::EQ)]);
+			machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::IEQ)]);
 			require(frame.readControl(bmsx::FrameField::Pc) == DYNAMIC_RAM_BASE + (wide ? 4u : 3u) * INSTRUCTION_BYTES
 				&& frame.registers.get(2) == valueInteger(73) && frame.registers.get(3) == valueInteger(2),
 				"only a taken comparison skip decodes the current complete successor without executing it");
@@ -387,7 +343,7 @@ void maximumLengthSkipDependencyRetires() {
 		writeInstruction(image.text, instruction * 2 + 1, static_cast<u8>(OpCode::MOV), 3, 3, 0);
 	}
 	writeInstruction(image.text, 126, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 127, static_cast<u8>(OpCode::EQ), 1, 0, 1);
+	writeInstruction(image.text, 127, static_cast<u8>(OpCode::IEQ), 1, 0, 1);
 	writeInstruction(image.text, 128, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 129, static_cast<u8>(OpCode::K1), 2, 0, 0);
 	writeInstruction(image.text, 130, static_cast<u8>(OpCode::JMP), 0, 61, 61, 255);
@@ -421,7 +377,7 @@ void maximumLengthSkipDependencyRetires() {
 
 void resolvedComparisonLinksBothPaths() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 2);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 1, 0, 2);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 3, 3, 1);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
@@ -517,7 +473,7 @@ void resolvedComparisonLinksBothPaths() {
 
 void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 	for (const bool comparisonWide : {false, true}) for (const bool jumpWide : {false, true}) {
-		for (const auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) for (const bool expected : {false, true}) {
+		for (const auto op : {OpCode::IEQ, OpCode::ILT, OpCode::ILE}) for (const bool expected : {false, true}) {
 			test::Blua32TestImage image; image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
 			u32 word = 0;
 			if (comparisonWide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), expected ? 3 : 0, 0, 0);
@@ -629,10 +585,10 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 						auto& r = machine->cpu.activeThread()->frameAtDepth(0)->registers;
 						if (strings) {
 							const auto left = bmsx::test::StringPoolReference(machine->cpu).intern(expected ? "aaaaaa" : "zzzzzz");
-							const auto right = bmsx::test::StringPoolReference(machine->cpu).intern(op == OpCode::EQ && expected ? "aaaaaa" : "mmmmmm");
+							const auto right = bmsx::test::StringPoolReference(machine->cpu).intern(op == OpCode::IEQ && expected ? "aaaaaa" : "mmmmmm");
 							r.set(0, valueString(left)); r.set(2, valueString(right));
 						} else {
-							r.set(0, valueInteger(op == OpCode::EQ ? (expected ? 7 : 6) : (expected ? 6 : 8)));
+							r.set(0, valueInteger(op == OpCode::IEQ ? (expected ? 7 : 6) : (expected ? 6 : 8)));
 							r.set(2, valueInteger(7));
 						}
 						machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
@@ -643,7 +599,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 						&& native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0)
 						&& native.cpu.lastPc == scalar.cpu.lastPc
 						&& native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
-						&& native.cpu.instructionBudgetRemaining == (strings && op != OpCode::EQ ? -6 : 0),
+						&& native.cpu.instructionBudgetRemaining == (strings && op != OpCode::IEQ ? -6 : 0),
 						"an exhausted compare must defer its fused JMP at direct and linked entries");
 				}
 			}
@@ -716,7 +672,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 void pairedJumpLinksAcrossPages() {
 	test::Blua32TestImage image; image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
 	constexpr u32 second = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES;
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 2);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 1, 0, 2);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, (second - 2) >> 6u, (second - 2) & 63u);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 3, 3, 1);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
@@ -787,7 +743,7 @@ void pairedJumpLinksAcrossPages() {
 
 void pairedJumpFaultsOnlyOnTheNextGrant() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 2);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 1, 0, 2);
 	constexpr u32 jumpWords = 2;
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, jumpWords >> 6u, jumpWords & 63u);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 3, 3, 1);
@@ -837,7 +793,7 @@ void skipFetchBoundaries() {
 		std::array<u8, 2 * INSTRUCTION_BYTES> code{};
 		u32 word = 0;
 		if (currentWide) writeInstruction(code, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(code, word++, static_cast<u8>(OpCode::EQ), 1, 0, 1);
+		writeInstruction(code, word++, static_cast<u8>(OpCode::IEQ), 1, 0, 1);
 		if (skippedWide) { writeInstruction(code, word, static_cast<u8>(OpCode::WIDE), 0, 0, 0); ++word; }
 		for (auto* machine : {&native, &scalar}) {
 			machine->memory.writeBytes(pc, code.data(), word * INSTRUCTION_BYTES);
@@ -875,7 +831,6 @@ int main() {
 	try {
 		genericPredicatesAndStringChargeAgree();
 		compareWithOneIntegerProof();
-		equalityConsumesOnlyRelevantValuePlanes();
 		stringOrderingKeepsResidentValuesAndExactFrontiers();
 		numericRkComparisonsBelongToTheirExecutionImage();
 		changingSkippedBytesRetireResolvedEdges(); maximumLengthSkipDependencyRetires(); resolvedComparisonLinksBothPaths();

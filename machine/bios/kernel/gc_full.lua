@@ -8,11 +8,10 @@ local root_inputs<const> = require('kernel/gc_root_inputs') -- C:1274-1277,1300
 local control_layout<const> = require('kernel/gc_control') -- C:1234,1241 T:1136,1142
 local collector<const> = require('kernel/gc_step') -- C:1239-1243 T:1139-1144
 local admission<const> = require('kernel/heap_admission') -- P:1312 Q:4474; budget comes from the owning layout
+local requests<const> = require('kernel/heap_control_ids')
 local cycles_per_word<const> = 3 -- X:2645-2647 Y:2602-2605; allowance only, never a CPU charge
 
 local collect_full<const> = function() -- C:1230-1243 T:1134-1144
-	local current_thread<const>: *addr = layout.current_thread_address
-	local executing_thread<const> = *current_thread
 	local management<const> = layout.management_offset -- P:1307 Q:4468; the BIOS owns this RAM
 	local control<const> = management + layout.control_offset -- C:1234,1241 T:1136,1142
 	local epochs<const>: *u8 = layout.ram_base + control + control_layout.internal.full_epochs_offset -- C:1234,1241 T:1136,1142
@@ -22,8 +21,9 @@ local collect_full<const> = function() -- C:1230-1243 T:1134-1144
 		local words = cop0.event_cycles // cycles_per_word -- X:2645-2647 Y:2602-2605; sampled hardware horizon
 		if words < 1 then words = 1 end -- X:2645-2647 Y:2602-2605
 		if words > collector.step_words then words = collector.step_words end -- X:2645-2647 Y:2602-2605
-		-- A running collector cannot move the stack it is executing on.
-		collector.step(management, words, executing_thread, 1, 0) -- C:1239-1241 T:1139-1141
+		-- Scan while the exception window owns the registers. Return
+		-- between quanta so pending IRQs can still be serviced.
+		local _<const> = blua32.svc_resumable(requests.collect_full_quantum, words)
 		if not control_layout.internal.active(control) then *epochs = *epochs - 1 end -- C:1241 T:1142
 	until *epochs == 0 -- X:2643-2654 Y:2600-2609
 	root_inputs.release_string_work(management) -- C:1284,1312-1314 T:1183,1210-1211

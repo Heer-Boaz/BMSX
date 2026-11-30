@@ -260,6 +260,15 @@ NativeRegisterCache::Operand NativeRegisterCache::write(int guest, ValueTag tag)
 	return operand(slot);
 }
 
+void NativeRegisterCache::writeWord(int guest, sljit_s32 source) {
+	int slot = find(guest);
+	if (slot < 0) slot = allocate(guest, std::nullopt, true);
+	movePayload(slot, source, false);
+	m_state[slot].dirty = true;
+	m_state[slot].lastUse = ++m_clock;
+	m_pinned[slot] = true;
+}
+
 void NativeRegisterCache::discardRange(int first, int end) {
 	for (auto& binding : m_state)
 		if (binding.guest >= first && binding.guest < end)

@@ -48,6 +48,7 @@ local token<const> = {
 	left_brace = 47,
 	right_brace = 48,
 	concat = 49,
+	caret = 50,
 }
 
 token.keyword_by_text = {
@@ -90,6 +91,7 @@ token.single_character_by_code = {
 	[62] = token.greater,
 	[91] = token.left_bracket,
 	[93] = token.right_bracket,
+	[94] = token.caret,
 	[123] = token.left_brace,
 	[125] = token.right_brace,
 }
@@ -104,6 +106,7 @@ token.name = {
 	[token.minus] = '-',
 	[token.plus] = '+',
 	[token.star] = '*',
+	[token.caret] = '^',
 	[token.slash] = '/',
 	[token.floor_divide] = '//',
 	[token.percent] = '%',

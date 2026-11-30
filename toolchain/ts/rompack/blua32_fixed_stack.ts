@@ -79,8 +79,8 @@ export function deriveBlua32FixedStack(
 			return;
 		}
 		if (tag !== Blua32ConstantTag.Nil && tag !== Blua32ConstantTag.False
-			&& tag !== Blua32ConstantTag.True && tag !== Blua32ConstantTag.Integer)
-			reject('constant is not an Integer, nil or Boolean');
+			&& tag !== Blua32ConstantTag.True && tag !== Blua32ConstantTag.Integer && tag !== Blua32ConstantTag.Float)
+			reject('constant is not a scalar word');
 	}
 
 	function measure(index: number, entryLink?: number): FixedStackFootprint {
@@ -207,8 +207,8 @@ export function deriveBlua32FixedStack(
 				reject('operand exceeds the function record');
 			if (rb < 0) admitConstant(-1 - rb, reject);
 			if (rc < 0) admitConstant(-1 - rc, reject);
-			if ((op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D)
-				&& c > MemoryAccessKind.Value)
+			if (((op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D) && (c > MemoryAccessKind.U32LE && c !== MemoryAccessKind.Value))
+				|| ((op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D) && c > MemoryAccessKind.U32LE))
 				reject('not an ordinary CPU memory format');
 			if ((OPCODE_WRITES_REGISTER_A[op] !== 0 && op !== OpCode.MOV && op !== OpCode.JAL)
 				|| (op === OpCode.LOADNIL && b !== 0))
@@ -322,19 +322,22 @@ export function deriveBlua32FixedStack(
 					merge(target, basis);
 					continue;
 				}
-				case OpCode.JMPIF:
-				case OpCode.JMPIFNOT:
-					merge(next + sbx * INSTRUCTION_BYTES, basis);
-					break;
-				case OpCode.EQ:
-				case OpCode.LT:
-				case OpCode.LE:
+				case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE:
+				case OpCode.LTU: case OpCode.LEU: case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
 					if (!instructions.has(next)) reject('no following instruction to skip');
 					merge(instructions.get(next)!.pc + INSTRUCTION_BYTES, basis);
 					break;
 				case OpCode.KSMI:
 					if (a >= width) reject('destination exceeds the function record');
 					branches?.set(basis + a, { words: [sbx >>> 0] });
+					break;
+				case OpCode.LOAD_PAIR:
+					if (a + 1 >= width) reject('pair destination exceeds the function record');
+					branches?.delete(basis + a);
+					branches?.delete(basis + a + 1);
+					break;
+				case OpCode.STORE_PAIR:
+					if (a + 1 >= width) reject('pair source exceeds the function record');
 					break;
 				case OpCode.KNIL:
 				case OpCode.KFALSE:
@@ -349,13 +352,15 @@ export function deriveBlua32FixedStack(
 				case OpCode.SUB:
 				case OpCode.MUL:
 				case OpCode.FLOORDIV:
+				case OpCode.MOD:
+				case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
+				case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 				case OpCode.BAND:
 				case OpCode.BOR:
 				case OpCode.BXOR:
 				case OpCode.SHL:
 				case OpCode.SHR:
-				case OpCode.UNM:
-				case OpCode.NOT:
+
 				case OpCode.BNOT:
 					if (OPCODE_WRITES_REGISTER_A[op] !== 0) {
 						if (a >= width) reject('destination exceeds the function record');

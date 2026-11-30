@@ -1,4 +1,4 @@
-import { TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
@@ -31,9 +31,11 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	callProtoIndex: instruction.callProtoIndex,
 	retainCall: instruction.retainCall,
 	tableConstructor: instruction.tableConstructor,
+	softwarePairSelection: instruction.softwarePairSelection,
 	softwareCall: instruction.softwareCall,
 	borrowedPrefix: instruction.borrowedPrefix,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
+	resumableSupervisorCall: instruction.resumableSupervisorCall,
 	boundFunctionProto: instruction.boundFunctionProto,
 	unknownFunctionBinding: instruction.unknownFunctionBinding,
 	symbolicReloc: instruction.symbolicReloc,
@@ -75,7 +77,7 @@ export function cloneDuplicatedInstruction(
 	return duplicate;
 }
 
-export const computeMaxRegister = (instructions: Instruction[]): number => {
+export const computeMaxRegister = (instructions: readonly Instruction[]): number => {
 	let maxRegister = 0;
 	const updateMax = (register: number): void => {
 		if (register > maxRegister) {
@@ -97,7 +99,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.LOADK:
 			case OpCode.JAL:
 			case CallOperation.ReadCapture:
-			case CallOperation.ArgumentFirst:
 			case CallOperation.ReadLink:
 			case CallOperation.ArgumentCount:
 			case OpCode.MFC0:
@@ -109,8 +110,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				break;
 			case CallOperation.WriteCapture:
 			case OpCode.MTC0:
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT:
 			case OpCode.LOAD_MEM:
 				updateMax(instruction.a);
 				if (instruction.op === OpCode.LOAD_MEM && isRegisterOperand(instruction, RK_B, instruction.b)) {
@@ -121,6 +120,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.a + Math.max(1, instruction.b) - 1);
 				break;
 			case OpCode.LOAD_MEM_D:
+			case MemoryOperation.CopyPair:
 			case OpCode.STORE_MEM_D:
 				updateMax(instruction.a);
 				updateMax(instruction.b);
@@ -141,28 +141,31 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case TableOperation.GetInteger:
 			case TableOperation.GetField:
 			case OpCode.LOADKR:
-			case OpCode.UNM:
-			case OpCode.NOT:
+			case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
-			case OpCode.BNOT:
+
+			case NumericOperation.BitwiseNot: case OpCode.BNOT:
 				updateMax(instruction.a);
 				updateMax(instruction.b);
 				break;
+			case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 			case OpCode.ADD:
 			case OpCode.SUB:
 			case OpCode.MUL:
-			case OpCode.DIV:
+			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.MOD:
 			case OpCode.FLOORDIV:
-			case OpCode.POW:
-			case OpCode.BAND:
-			case OpCode.BOR:
-			case OpCode.BXOR:
-			case OpCode.SHL:
-			case OpCode.SHR:
-			case OpCode.EQ:
-			case OpCode.LT:
-			case OpCode.LE:
+
+			case NumericOperation.BitwiseAnd: case OpCode.BAND:
+			case NumericOperation.BitwiseOr: case OpCode.BOR:
+			case NumericOperation.BitwiseXor: case OpCode.BXOR:
+			case NumericOperation.ShiftLeft: case OpCode.SHL:
+			case NumericOperation.ShiftRight: case OpCode.SHR:
+			case NumericOperation.Equal:
+			case NumericOperation.Less:
+			case NumericOperation.LessEqual:
+			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 			case TableOperation.Get:
 			case TableOperation.Set:
 				updateMax(instruction.a);
@@ -222,9 +225,8 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADK:
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
-		case OpCode.NOT:
+
 		case CallOperation.ReadCapture:
-		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case CallOperation.Varargs:

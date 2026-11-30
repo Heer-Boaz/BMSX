@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_LINK, UPVALUE_RECORD_KIND, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { CPU_FIXED_FRAME_COUNT, CPU_FIXED_VALUE_COUNT, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -139,8 +139,8 @@ for (const optLevel of [0, 3] as const) {
 			const block = mem.readRamRecordWord(owner + ThreadField.StackBlock), capacity = mem.readRamRecordWord(owner + ThreadField.StackCapacity);
 			mem.writeRamRecordWord(block + 4 * slot, table);
 			mem.writeRamRecordByte(block + 4 * capacity + slot, ValueTag.Table);
-			mem.writeRamRecordByte(closed + UPVALUE_VALUE_TAG, ValueTag.String);
-			mem.writeRamRecordWord(closed + UPVALUE_VALUE_WORD, string);
+			mem.writeRamRecordWord(closed + UPVALUE_CLOSED_TAG, ValueTag.String);
+			mem.writeRamRecordWord(closed + UPVALUE_CLOSED_WORD, string);
 			nativeHeapReference(target).stringPool.beginReachabilityEpoch();
 			nativeHeapReference(target).stringPool.markReachable(prior);
 		}
@@ -167,8 +167,8 @@ for (const optLevel of [0, 3] as const) {
 		const string = add(target => nativeHeapReference(target).stringPool.intern('bios-slow-capture-string'));
 		const prior = add(target => nativeHeapReference(target).stringPool.intern('bios-slow-pending-string'));
 		for (const target of [cpu, oracle]) {
-			target.memory.writeRamRecordByte(first + UPVALUE_VALUE_TAG, ValueTag.String);
-			target.memory.writeRamRecordWord(first + UPVALUE_VALUE_WORD, string);
+			target.memory.writeRamRecordWord(first + UPVALUE_CLOSED_TAG, ValueTag.String);
+			target.memory.writeRamRecordWord(first + UPVALUE_CLOSED_WORD, string);
 			nativeHeapReference(target).stringPool.beginReachabilityEpoch();
 			nativeHeapReference(target).stringPool.markReachable(prior);
 		}
@@ -219,24 +219,24 @@ for (const optLevel of [0, 3] as const) {
 		const tail = closure([]), head = cell();
 		const string = add(target => nativeHeapReference(target).stringPool.intern('bios-queued-upvalue-string'));
 		for (const target of [cpu, oracle]) {
-			target.memory.writeRamRecordByte(head + UPVALUE_VALUE_TAG, ValueTag.String);
-			target.memory.writeRamRecordWord(head + UPVALUE_VALUE_WORD, string);
+			target.memory.writeRamRecordWord(head + UPVALUE_CLOSED_TAG, ValueTag.String);
+			target.memory.writeRamRecordWord(head + UPVALUE_CLOSED_WORD, string);
 			nativeHeapReference(target).stringPool.beginReachabilityEpoch();
 		}
 		word(head, memory.readRamRecordWord(head) | 0x9000);
 		enqueue(tail, GC_RECORD_LINK);
-		enqueue(head, UPVALUE_NEXT);
+		enqueue(head, UPVALUE_CLOSED_LINK);
 		begin('queued', head, UPVALUE_RECORD_KIND, 1, 0, 0);
 		for (let i = 0; i < 256 && memory.readRamRecordWord(control + GC_TRACE_HEAD) !== grayIndex(tail); ++i) grant(1);
 		assert.ok(cpu.heapServiceActive());
 		assert.equal(memory.readRamRecordWord(control + GC_TRACE_HEAD), grayIndex(tail));
-		assert.equal(memory.readRamRecordWord(head + UPVALUE_NEXT), grayIndex(tail), 'Next has not cleared yet');
+		assert.equal(memory.readRamRecordWord(head + UPVALUE_CLOSED_LINK), grayIndex(tail), 'Next has not cleared yet');
 		assert.equal(memory.readRamRecordByte(head + GC_COLOR_OFFSET), 0x92, 'recolor follows unlink');
 		const partial = captureCpuCheckpoint(cpu);
 		const work = nativeHeapReference(oracle).gc['trace'](false, 1), stringWork = nativeHeapReference(oracle).stringPool.takeMarkWork();
 		assert.deepEqual([work, stringWork], [4, 1]);
 		assert.deepEqual(finish(), [work, stringWork]);
-		assert.equal(memory.readRamRecordWord(head + UPVALUE_NEXT), 0);
+		assert.equal(memory.readRamRecordWord(head + UPVALUE_CLOSED_LINK), 0);
 		compare();
 		restoreCpuCheckpoint(cpu, partial);
 		assert.deepEqual(finish(), [work, stringWork]);

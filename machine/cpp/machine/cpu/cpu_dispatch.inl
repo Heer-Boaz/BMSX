@@ -112,28 +112,57 @@ DISPATCH_LABEL(KSMI) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(RESERVED_36)
-DISPATCH_LABEL(RESERVED_38)
-DISPATCH_LABEL(RESERVED_37)
-DISPATCH_LABEL(RESERVED_39)
-DISPATCH_LABEL(RESERVED_3A)
-DISPATCH_LABEL(RESERVED_3C)
-DISPATCH_LABEL(RESERVED_3E)
-DISPATCH_LABEL(RESERVED_2F)
-DISPATCH_LABEL(RESERVED_30)
-DISPATCH_LABEL(RESERVED_2C)
-DISPATCH_LABEL(RESERVED_2D)
-DISPATCH_LABEL(RESERVED_2E)
 DISPATCH_LABEL(RESERVED_1D)
-DISPATCH_LABEL(RESERVED_0E)
+DISPATCH_LABEL(RESERVED_1F)
+DISPATCH_LABEL(RESERVED_20)
 DISPATCH_LABEL(RESERVED_21)
-DISPATCH_LABEL(RESERVED_0A)
-DISPATCH_LABEL(RESERVED_3B)
-DISPATCH_LABEL(RESERVED_0F)
-DISPATCH_LABEL(RESERVED_3D) {
+DISPATCH_LABEL(RESERVED_23)
+DISPATCH_LABEL(RESERVED_24)
+DISPATCH_LABEL(RESERVED_25)
+DISPATCH_LABEL(RESERVED_14)
+DISPATCH_LABEL(RESERVED_29)
+DISPATCH_LABEL(RESERVED_2A)
+DISPATCH_LABEL(RESERVED_0A) {
 	PUBLISH_SCALAR_FRONTIER();
 	enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 	DISPATCH_CONTINUE();
+}
+
+#define DISPATCH_FLOAT_BINARY(name, operation) \
+	DISPATCH_LABEL(name) { \
+		const u32 left = readRKPayload(IMAGE, m_registers, decoded->b); \
+		const u32 right = readRKPayload(IMAGE, m_registers, decoded->c); \
+		m_registers.writeWord(decoded->a, operation(left, right)); \
+		DISPATCH_NEXT(); \
+	}
+
+DISPATCH_FLOAT_BINARY(FADD, luaFloatAddBits)
+DISPATCH_FLOAT_BINARY(FDIV, luaFloatDivideBits)
+DISPATCH_FLOAT_BINARY(FSUB, luaFloatSubtractBits)
+DISPATCH_FLOAT_BINARY(FMUL, luaFloatMultiplyBits)
+
+#undef DISPATCH_FLOAT_BINARY
+
+DISPATCH_LABEL(FNEG) {
+	m_registers.writeWord(decoded->a, luaFloatNegateBits(m_registers.payload(decoded->b)));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(ITOF) {
+	const i32 word = static_cast<i32>(m_registers.payload(decoded->b));
+	m_registers.writeWord(decoded->a, numberToF32Bits(static_cast<float>(word)));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(FTOI) {
+	i32 result;
+	if (!luaFloatToInteger(m_registers.payload(decoded->b), result)) {
+		PUBLISH_SCALAR_FRONTIER();
+		enterSynchronousException(CPU_CAUSE_CODE_TRAP);
+		DISPATCH_CONTINUE();
+	}
+	m_registers.writeWord(decoded->a, static_cast<u32>(result));
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(HALT) {
@@ -149,142 +178,100 @@ DISPATCH_LABEL(SVC) {
 }
 
 DISPATCH_LABEL(ADD) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	const Value result = valueAdd(left, right);
-	SET_REGISTER_FAST(decoded->a, result);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	OBSERVE_SCALAR_ARITHMETIC(left, right);
-#endif
+	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
+	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left + right)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SUB) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	const Value result = valueSubtract(left, right);
-	SET_REGISTER_FAST(decoded->a, result);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	OBSERVE_SCALAR_ARITHMETIC(left, right);
-#endif
+	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
+	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left - right)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(MUL) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	const Value result = valueMultiply(left, right);
-	SET_REGISTER_FAST(decoded->a, result);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	OBSERVE_SCALAR_ARITHMETIC(left, right);
-#endif
+	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
+	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(left * right)));
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(DIV) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueDivide(left, right));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(MOD) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueModulo(left, right));
-	DISPATCH_NEXT();
-}
-
+DISPATCH_LABEL(MOD)
 DISPATCH_LABEL(FLOORDIV) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valueFloorDivide(left, right));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(POW) {
-	const Value left = readRK(IMAGE, m_registers, decoded->b);
-	const Value right = readRK(IMAGE, m_registers, decoded->c);
-	SET_REGISTER_FAST(decoded->a, valuePower(left, right));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
+	if (right == 0) throw IntegerDivideByZero{};
+	const i32 result = decoded->op == static_cast<u8>(OpCode::MOD)
+		? luaIntegerModulo(left, right) : luaIntegerFloorDivide(left, right);
+	m_registers.writeWord(decoded->a, static_cast<u32>(result));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BAND) {
-	const i32 left = integerOperand(readRK(IMAGE, m_registers, decoded->b));
-	const i32 right = integerOperand(readRK(IMAGE, m_registers, decoded->c));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
 	SET_REGISTER_FAST(decoded->a, valueInteger(left & right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BOR) {
-	const i32 left = integerOperand(readRK(IMAGE, m_registers, decoded->b));
-	const i32 right = integerOperand(readRK(IMAGE, m_registers, decoded->c));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
 	SET_REGISTER_FAST(decoded->a, valueInteger(left | right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BXOR) {
-	const i32 left = integerOperand(readRK(IMAGE, m_registers, decoded->b));
-	const i32 right = integerOperand(readRK(IMAGE, m_registers, decoded->c));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
 	SET_REGISTER_FAST(decoded->a, valueInteger(left ^ right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHL) {
-	const i32 left = integerOperand(readRK(IMAGE, m_registers, decoded->b));
-	const i32 right = integerOperand(readRK(IMAGE, m_registers, decoded->c));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
 	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftLeft(left, right)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHR) {
-	const i32 left = integerOperand(readRK(IMAGE, m_registers, decoded->b));
-	const i32 right = integerOperand(readRK(IMAGE, m_registers, decoded->c));
+	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
+	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
 	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftRight(left, right)));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(UNM) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	const Value value = REG(b);
-	SET_REGISTER_FAST(a, valueNegate(value));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(NOT) {
-	const int a = decoded->a;
-	const int b = decoded->b;
-	SET_REGISTER_FAST(a, valueBool(!isTruthy(REG(b))));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BNOT) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	const Value value = REG(b);
-	const uint32_t val = integerOperand(value);
+	const u32 val = m_registers.payload(b);
 	const int32_t result = static_cast<int32_t>(~val);
 	SET_REGISTER_FAST(a, valueInteger(result));
 	DISPATCH_NEXT();
 }
 
-#define DISPATCH_COMPARISON(name) \
+#define DISPATCH_WORD_COMPARISON(name, relation, decode) \
 	DISPATCH_LABEL(name) { \
-		const Value operands[]{readRK(IMAGE, m_registers, decoded->b), readRK(IMAGE, m_registers, decoded->c)}; \
-		const auto predicate = testValueComparison<OpCode::name>(operands); \
-		if (predicate != (decoded->a != 0)) { \
-			DISPATCH_SKIP_NEXT(); \
-		} \
+		const auto left = decode(readRKPayload(IMAGE, m_registers, decoded->b)); \
+		const auto right = decode(readRKPayload(IMAGE, m_registers, decoded->c)); \
+		if ((left relation right) != (decoded->a != 0)) DISPATCH_SKIP_NEXT(); \
 		COMPARISON_FALLTHROUGH(); \
 		DISPATCH_NEXT(); \
 	}
 
-DISPATCH_COMPARISON(EQ)
-DISPATCH_COMPARISON(LT)
-DISPATCH_COMPARISON(LE)
+DISPATCH_WORD_COMPARISON(IEQ, ==, u32)
+DISPATCH_WORD_COMPARISON(ILT, <, i32)
+DISPATCH_WORD_COMPARISON(ILE, <=, i32)
+DISPATCH_WORD_COMPARISON(LTU, <, u32)
+DISPATCH_WORD_COMPARISON(LEU, <=, u32)
+DISPATCH_WORD_COMPARISON(FEQ, ==, f32BitsToNumber)
+DISPATCH_WORD_COMPARISON(FLT, <, f32BitsToNumber)
+DISPATCH_WORD_COMPARISON(FLE, <=, f32BitsToNumber)
 
-#undef DISPATCH_COMPARISON
+#undef DISPATCH_WORD_COMPARISON
 
 DISPATCH_LABEL(MFC0) {
 	const int a = decoded->a;
@@ -330,33 +317,26 @@ DISPATCH_LABEL(JREG) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(JMPIF) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	if (isTruthy(REG(a))) {
-		SET_NEXT_PC(bx);
-	}
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(JMPIFNOT) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	if (!isTruthy(REG(a))) {
-		SET_NEXT_PC(bx);
-	}
-	DISPATCH_NEXT();
-}
-
 DISPATCH_LABEL(JAL) {
 	SET_REGISTER_FAST(decoded->a, valueInteger(toSignedWord(nextPc)));
 	SET_NEXT_PC(decoded->bx());
 	DISPATCH_NEXT();
 }
 
+DISPATCH_LABEL(LOAD_PAIR) {
+	PUBLISH_SCALAR_FRONTIER();
+	executeWordPairLoad(decoded->a, readRKPayload(IMAGE, m_registers, decoded->b));
+	DISPATCH_CONTINUE();
+}
+
+DISPATCH_LABEL(STORE_PAIR) {
+	PUBLISH_SCALAR_FRONTIER();
+	if (!executeWordPairStore(readRKPayload(IMAGE, m_registers, decoded->b), decoded->a)) DISPATCH_BLOCKED();
+	DISPATCH_CONTINUE();
+}
+
 DISPATCH_LABEL(LOAD_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
 	const u32 address = m_registers.payload(decoded->b) + (decoded->bx() << 2u);
 	executeMemoryLoad(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
@@ -364,7 +344,6 @@ DISPATCH_LABEL(LOAD_MEM_D) {
 
 DISPATCH_LABEL(STORE_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
 	const u32 address = m_registers.payload(decoded->b) + (decoded->bx() << 2u);
 	if (!executeMemoryStore(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
@@ -379,7 +358,6 @@ DISPATCH_LABEL(STORE_MEM_WORDS_D) {
 
 DISPATCH_LABEL(LOAD_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
 	const u32 address = readRKPayload(IMAGE, m_registers, decoded->b);
 	executeMemoryLoad(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
@@ -387,7 +365,6 @@ DISPATCH_LABEL(LOAD_MEM) {
 
 DISPATCH_LABEL(STORE_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
 	const u32 address = readRKPayload(IMAGE, m_registers, decoded->b);
 	if (!executeMemoryStore(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();

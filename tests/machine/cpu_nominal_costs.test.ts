@@ -11,7 +11,7 @@ import { compiledBlockSupports, CpuExecutionBackend } from '../../machine/ts/mac
 
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { ValueTag, valueInteger, valueFloat, valueNil, valueTable, valueBool } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueInteger, valuePayload, valueFloat, valueNil, valueTable, valueBool } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -21,10 +21,9 @@ import { createTestSystemCpu, linkRawTestSystemBlua32, seedTestCapturedClosure, 
 
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) {
 	test(`nominal work classes retain every admitted effect, prefix and debt (${backend}, WIDE=${wide})`, () => {
-		// Literal contract oracle, independent of BASE_CYCLES. The two POWs also
-		// force the generated segment's accumulated debit beyond one byte.
+		// Literal contract oracle, independent of BASE_CYCLES.
 		const instructions = [
-			[OpCode.K1, 9, 0, 0, 2], [OpCode.POW, 10, 4, 5, 128], [OpCode.POW, 11, 4, 5, 128],
+			[OpCode.K1, 9, 0, 0, 2], [OpCode.FDIV, 10, 4, 5, 32], [OpCode.FDIV, 11, 4, 5, 32],
 			[OpCode.MOD, 12, 6, 7, 34], [OpCode.LEN, 13, 8, 0, 3],
 			[OpCode.GETT, 14, 0, 2, 16], [OpCode.GETI, 15, 0, 1, 8], [OpCode.GETFIELD, 16, 0, 0, 16],
 			[OpCode.SETT, 0, 2, 3, 16], [OpCode.SETI, 0, 1, 3, 8], [OpCode.SETFIELD, 0, 0, 3, 16],
@@ -47,7 +46,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 		const base = frame.pc, key = nativeHeapReference(cpu).stringPool.intern('field'), global = nativeHeapReference(cpu).stringPool.intern('value');
 		const table = createReferenceTable(cpu, 1, 1); nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(11)); nativeHeapReference(cpu).gc.tables.setStringKey(table, key, valueInteger(17));
 		r.setTable(0, table); r.setInteger(1, 1); r.setString(2, key); r.setInteger(3, 23);
-		r.setInteger(4, 2); r.setInteger(5, 3); r.setInteger(6, 7); r.setInteger(7, 3); r.setString(8, nativeHeapReference(cpu).stringPool.intern('abc'));
+		r.setFloat(4, 2); r.setFloat(5, 3); r.setInteger(6, 7); r.setInteger(7, 3); r.setString(8, nativeHeapReference(cpu).stringPool.intern('abc'));
 		const charges = [...instructions.map(row => row[4]), 2], total = charges.reduce((a, b) => a + b, 0);
 		cpu.runUntilDepth(0, total * 32);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
@@ -60,8 +59,10 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			while (remaining > 0) remaining -= charges[completed++];
 			assert.equal(cpu.instructionBudgetRemaining, remaining, `debt at grant ${grant}`);
 			assert.equal(frame.pc, base + (completed === charges.length ? 0 : starts[completed]) * INSTRUCTION_BYTES);
-			for (const [after, slot, value] of [[1, 9, valueInteger(1)], [2, 10, valueFloat(8)], [3, 11, valueFloat(8)], [4, 12, valueInteger(1)], [5, 13, valueInteger(3)], [6, 14, valueInteger(17)], [7, 15, valueInteger(11)], [8, 16, valueInteger(17)], [12, 17, valueInteger(23)], [13, 20, valueInteger(31)], [15, 21, valueInteger(37)]]) {
-				assert.equal(r.get(slot), completed >= after ? value : valueNil(), `R${slot} at grant ${grant}`);
+			for (const [after, slot, value] of [[1, 9, valueInteger(1)], [2, 10, valueFloat(2 / 3)], [3, 11, valueFloat(2 / 3)], [4, 12, valueInteger(1)], [5, 13, valueInteger(3)], [6, 14, valueInteger(17)], [7, 15, valueInteger(11)], [8, 16, valueInteger(17)], [12, 17, valueInteger(23)], [13, 20, valueInteger(31)], [15, 21, valueInteger(37)]]) {
+				if (slot === 10 || slot === 11)
+					assert.equal(r.getPayload(slot), completed >= after ? valuePayload(value) : 0, `R${slot} at grant ${grant}`);
+				else assert.equal(r.get(slot), completed >= after ? value : valueNil(), `R${slot} at grant ${grant}`);
 			}
 			assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(table, key), valueInteger(completed >= 9 ? 23 : 17));
 			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, 1), valueInteger(completed >= 10 ? 23 : 11));
@@ -160,11 +161,11 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 const changed = [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SETT, OpCode.SETI, OpCode.SETFIELD, OpCode.SELF,
 	OpCode.CALL, OpCode.RET, 0x10, OpCode.JAL, OpCode.GETUP, OpCode.SETUP, OpCode.GETSYS, OpCode.GETGL,
-	OpCode.SETSYS, OpCode.SETGL, OpCode.LEN, OpCode.MOD, OpCode.POW];
+	OpCode.SETSYS, OpCode.SETGL, OpCode.LEN, OpCode.MOD];
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) for (const op of changed) {
 	test(`skipping work-class opcode ${op} charges neither body nor WIDE (${backend}, WIDE=${wide})`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.EQ, 0, 4, 4);
+		writeInstruction(text, 0, OpCode.IEQ, 0, 4, 4);
 		let word = 1; if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
 		writeInstruction(text, word++, op, 0, 0, 0);
 		const marker = word; writeInstruction(text, word++, OpCode.KTRUE, 7, 0, 0);

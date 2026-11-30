@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -284,7 +285,7 @@ return assertion_failed
 test(`Visual placement composes physical, attachment and presentation without moving the object (O${optLevel})`, () => {
 	const cpu = rom.run(visualPlacement);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
 });
 
 const gxBatch = rom.add(checks + `
@@ -352,7 +353,7 @@ return assertion_failed
 test(`GX affine batches preserve source records and dense native packets (O${optLevel})`, () => {
 	const cpu = rom.run(gxBatch);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
 });
 
 const tilePackets = rom.add(WORLD_CPU_SETUP + checks + `
@@ -432,7 +433,7 @@ return assertion_failed
 test('GX tile packets track sparse and wrapped rows without changing visible order or drawing state', () => {
 	const cpu = rom.run(tilePackets, 1_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
 });
 
 const tapePackets = rom.add(WORLD_CPU_SETUP + checks + `
@@ -501,7 +502,7 @@ return assertion_failed
 test('fixed room tape preserves tile placement and GPU state across holes, texture pages and draw pages', () => {
 	const cpu = rom.run(tapePackets, 1_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
 });
 
 test('A large image catalog keeps compact source records and both native format draw contracts', () => {
@@ -568,7 +569,7 @@ return {
 	}] });
 	runGuestToHalt(cpu, 20_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
 	const sources = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('sources')!));
 	let sourceBytes = 0;
 	for (let index = 1; index <= 1024; index += 1) sourceBytes += nativeHeapReference(cpu).gc.tables.getTrackedHeapBytes(valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(sources, index)));

@@ -1525,19 +1525,19 @@ void exactStoreGrant() {
 }
 
 void divisionBudget(bool skip) {
-	require(BASE_CYCLES[static_cast<u8>(OpCode::DIV)] == 32
+	require(BASE_CYCLES[static_cast<u8>(OpCode::FDIV)] == 32
 		&& BASE_CYCLES[static_cast<u8>(OpCode::FLOORDIV)] == 33, "division charges include the uniform supply cycle");
 	for (const bool wide : {false, true}) {
 		test::Blua32TestImage image;
 		image.text.resize(7u * INSTRUCTION_BYTES);
 		const int quotient = wide ? 256 : 0, floor = quotient + 1;
 		u32 word = 0;
-		writeInstruction(image.text, word++, static_cast<u8>(skip ? OpCode::EQ : OpCode::MOV), skip ? 0 : 2, skip ? 4 : 3, skip ? 4 : 0);
+		writeInstruction(image.text, word++, static_cast<u8>(skip ? OpCode::IEQ : OpCode::MOV), skip ? 0 : 2, skip ? 4 : 3, skip ? 4 : 0);
 		const u32 divWord = word;
 		if (wide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-		writeInstruction(image.text, word++, static_cast<u8>(OpCode::DIV), 0, 4, 5);
+		writeInstruction(image.text, word++, static_cast<u8>(OpCode::FDIV), 0, 4, 5);
 		const u32 second = word;
-		if (skip) writeInstruction(image.text, word++, static_cast<u8>(OpCode::EQ), 0, 4, 4);
+		if (skip) writeInstruction(image.text, word++, static_cast<u8>(OpCode::IEQ), 0, 4, 4);
 		const u32 floorWord = word;
 		if (wide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
 		writeInstruction(image.text, word++, static_cast<u8>(OpCode::FLOORDIV), 1, 4, 5);

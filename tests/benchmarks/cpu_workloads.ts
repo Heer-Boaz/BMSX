@@ -206,7 +206,7 @@ return t.a, t.b`;
 		writeInstruction(text, 4, OpCode.WIDE, 0, 0, wordCount >> 9);
 		writeInstruction(text, 5, OpCode.STORE_MEM_WORDS, 8, 0, wordCount & 63, (wordCount >> 6) & 7);
 		writeInstruction(text, 6, OpCode.ADD, 2, 2, 3);
-		writeInstruction(text, 7, OpCode.LT, 1, 2, 1);
+		writeInstruction(text, 7, OpCode.ILT, 1, 2, 1);
 		writeInstruction(text, 8, OpCode.JMP, 0, 63, 59, 255); // back to WIDE, not its body
 		writeInstruction(text, 9, OpCode.RET, 2, 1, 0);
 		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(WORD_SPAN_ADDRESS)],

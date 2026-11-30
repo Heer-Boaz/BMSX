@@ -13,7 +13,7 @@ import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_LINK, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GcTraceContextField, GC_TRACE_CONTEXT_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_MARK_WORK_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -76,8 +76,8 @@ function fixture(optLevel: 0 | 3) {
 			const address = nativeHeapReference(target).luaHeap.allocateRecord(UPVALUE_HEAP_BYTES, true, 0, 0);
 			initializeCell(target.memory, address, nativeHeapReference(target).gc.white());
 			nativeHeapReference(target).gc.publishObject(address);
-			target.memory.writeRamRecordByte(address + UPVALUE_VALUE_TAG, ValueTag.String);
-			target.memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, value);
+			target.memory.writeRamRecordWord(address + UPVALUE_CLOSED_TAG, ValueTag.String);
+			target.memory.writeRamRecordWord(address + UPVALUE_CLOSED_WORD, value);
 			return address;
 		});
 	}
@@ -137,7 +137,7 @@ for (const optLevel of [0, 3] as const) {
 		const array = nativeHeapReference(cpu).gc.tables.arrayAddress(table);
 		word(array, string('array'));
 		byte(array + 8, ValueTag.String);
-		queue(thread); queue(table); queue(capturing); queue(queuedCell, UPVALUE_NEXT);
+		queue(thread); queue(table); queue(capturing); queue(queuedCell, UPVALUE_CLOSED_LINK);
 		byte(queuedCell + GC_COLOR_OFFSET, 0xaa);
 		pendingString(string('before queued cell'));
 
@@ -146,7 +146,7 @@ for (const optLevel of [0, 3] as const) {
 		assert.ok(!cpu.isHaltedUntilIrq());
 		assert.equal(head(), indexOfRecord(capturing));
 		assert.equal(memory.readRamRecordByte(queuedCell + GC_COLOR_OFFSET), 0xaa, 'publish popped head before recoloring');
-		assert.equal(memory.readRamRecordWord(queuedCell + UPVALUE_NEXT) & GC_GRAY_INDEX_MASK, indexOfRecord(capturing));
+		assert.equal(memory.readRamRecordWord(queuedCell + UPVALUE_CLOSED_LINK) & GC_GRAY_INDEX_MASK, indexOfRecord(capturing));
 		const checkpoint = captureCpuCheckpoint(cpu);
 		assert.equal(nativeHeapReference(oracle).gc['traceQuantum'](false, 2, 1), 7);
 		assert.deepEqual(finish(), [7, 0]);
@@ -154,7 +154,7 @@ for (const optLevel of [0, 3] as const) {
 		restoreCpuCheckpoint(cpu, checkpoint);
 		assert.deepEqual(finish(), [7, 0]);
 		compare();
-		assert.equal(memory.readRamRecordWord(queuedCell + UPVALUE_NEXT), 0);
+		assert.equal(memory.readRamRecordWord(queuedCell + UPVALUE_CLOSED_LINK), 0);
 		assert.equal(memory.readRamRecordByte(queuedCell + GC_COLOR_OFFSET), 0xab);
 
 		check(2, 0, [3, 0]);

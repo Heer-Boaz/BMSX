@@ -11,7 +11,7 @@ import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memo
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { CLOSURE_CAPTURE_WORDS } from '../../toolchain/ts/firmware/stock_closure';
-import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD, isOpen } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD, UPVALUE_OPEN_SLOT, isOpen } from '../../toolchain/ts/firmware/stock_upvalue';
 import { valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { abortFixtureCompletionCall, allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { test } from 'node:test';
@@ -176,7 +176,7 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	assert.equal(memory.readRamRecordWord(closure + CLOSURE_CAPTURE_WORDS), address);
 	assert.equal(memory.readRamRecordByte(address + UPVALUE_FLAGS), UPVALUE_OPEN);
 	assert.equal(memory.readRamRecordWord(address + UPVALUE_OWNER), frame.thread.address);
-	assert.equal(memory.readRamRecordWord(address + UPVALUE_VALUE_WORD), frame.stackBase);
+	assert.equal(memory.readRamRecordWord(address + UPVALUE_OPEN_SLOT), frame.stackBase);
 	const open = captureCpuCheckpoint(cpu);
 	const oldStack = frame.thread.stackOffset();
 	const oldCapacity = frame.thread.stackRegisters.capacity();
@@ -188,7 +188,7 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	memory.writeRamRecordByte(rawCell, UPVALUE_RECORD_KIND);
 	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, UPVALUE_OPEN);
 	memory.writeRamRecordWord(rawCell + UPVALUE_OWNER, frame.thread.address | 0x80000000);
-	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, frame.stackBase);
+	memory.writeRamRecordWord(rawCell + UPVALUE_OPEN_SLOT, frame.stackBase);
 	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
 	assert.equal(nativeHeapReference(cpu).gc.cellRecordAddress(rawCell), 0, 'a header outside the allocator does not make a live GC cell');
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345), 'a raw open cell needs no host attachment');
@@ -196,14 +196,14 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	resizeThreadStackReference(cpu, frame.thread, oldCapacity);
 	abortFixtureCompletionCall(cpu, 0);
 	assert.equal(isOpen(memory, address), false);
-	assert.equal(memory.readRamRecordWord(address + UPVALUE_VALUE_WORD), 0xffa12345);
-	assert.equal(memory.readRamRecordByte(address + UPVALUE_VALUE_TAG), ValueTag.Float);
+	assert.equal(memory.readRamRecordWord(address + UPVALUE_CLOSED_WORD), 0xffa12345);
+	assert.equal(memory.readRamRecordWord(address + UPVALUE_CLOSED_TAG), ValueTag.Float);
 	const checkpoint = captureCpuCheckpoint(cpu);
-	memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, 0x80000000);
+	memory.writeRamRecordWord(address + UPVALUE_CLOSED_WORD, 0x80000000);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0x80000000));
 	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, 0);
-	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, 55);
-	memory.writeRamRecordByte(rawCell + UPVALUE_VALUE_TAG, ValueTag.Integer);
+	memory.writeRamRecordWord(rawCell + UPVALUE_CLOSED_WORD, 55);
+	memory.writeRamRecordWord(rawCell + UPVALUE_CLOSED_TAG, ValueTag.Integer);
 	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueInteger(55));
 	restoreCpuCheckpoint(cpu, open);

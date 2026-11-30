@@ -48,18 +48,18 @@ end
 struct model_part
 	node: word
 	mesh: word
-	xx: f64
-	xy: f64
-	xz: f64
-	yx: f64
-	yy: f64
-	yz: f64
-	zx: f64
-	zy: f64
-	zz: f64
-	ox: f64
-	oy: f64
-	oz: f64
+	xx: f32
+	xy: f32
+	xz: f32
+	yx: f32
+	yy: f32
+	yz: f32
+	zx: f32
+	zy: f32
+	zz: f32
+	ox: f32
+	oy: f32
+	oz: f32
 end
 
 struct model_material

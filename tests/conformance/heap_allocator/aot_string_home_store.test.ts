@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -319,7 +320,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 			const row = decodeBlua32InstructionAtPc(cartRomBytes, CART_ROM_BASE, pc);
 			if (row.op === OpCode.STORE_MEM && row.c === MemoryAccessKind.U8) ++sparseTagWrites;
 			if (row.op === OpCode.MOV && row.c === ValueMoveKind.Tag) sparseTagRegister = row.a;
-			if (row.op === OpCode.LE) assert.notEqual(row.b, sparseTagRegister, 'scalar list elements need no runtime reference classification');
+			if (row.op === OpCode.ILE) assert.notEqual(row.b, sparseTagRegister, 'scalar list elements need no runtime reference classification');
 			if (row.op === OpCode.LOAD_MEM_D && row.disp === (StockTableField.LengthHint >>> 2)) ++sparseFrontierReads;
 		}
 		if (line === listLine) {
@@ -355,7 +356,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 				arrayTagSources.add(row.b);
 			}
 			if (row.op === OpCode.LOAD_MEM_D && row.disp === StockTableField.Kind && row.c === MemoryAccessKind.Word) ++active.barrierLoads;
-			if (row.op === OpCode.LE) ++active.comparisonsLE;
+			if (row.op === OpCode.ILE) ++active.comparisonsLE;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.Word) ++active.keyLoads;
 			if (row.op === OpCode.LOAD_MEM && row.c === MemoryAccessKind.U8) ++active.tagLoads;
 			if ((row.op === OpCode.STORE_MEM || row.op === OpCode.STORE_MEM_D) && row.c === MemoryAccessKind.Word) ++active.words;
@@ -379,7 +380,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel} AOT overwrites live h
 	assert.equal(edgeCalls, 1, 'a mutable reference written into a black table takes the firmware barrier path');
 	assert.ok(valuePayload(values[0]) >= CART_ROM_BASE, 'the first installed constant is cart ROM identity');
 	assert.ok(isRamStringId(valuePayload(values[1])), 'the second literal binds to the existing RAM String');
-	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'ram_probe');
+	assert.equal(new StringPool(cpu.memory).bytes(valuePayload(values[1])), 'ram_probe');
 	assert.deepEqual(values.slice(2), [...[31, 32, 43, 53, 51].map(valueInteger), ...[true, true].map(valueBool),
 		...[0, 0, 0].map(valueInteger), valueBool(false), valueInteger(42), valueBool(true), valueInteger(97), valueInteger(1), valueInteger(2), valueBool(true), valueBool(true), valueBool(true)]);
 	if (optLevel === 3) {

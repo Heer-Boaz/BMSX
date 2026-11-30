@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { UnitFixture } from './unit_fixture';
 import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
@@ -40,6 +41,7 @@ export class TestExecution implements FixtureOutput {
 	private readonly failures: TestFailureContext[] = [];
 	private inspections: Set<TestTargetInspection> | undefined;
 	private inspectionTarget: string | undefined;
+	private readonly strings: StringPool;
 	private readonly fixture: GuestFixture | UnitFixture;
 	private readonly operations: FixtureOperations;
 	private readonly phaseCycleBudget: number;
@@ -67,6 +69,7 @@ export class TestExecution implements FixtureOutput {
 		mode: TestExecutionMode = 'run',
 	) {
 		this.phaseCycleBudget = program.suite.tests.find(test => test.name === result.test.caseName)!.phaseCycles ?? budgets.phaseCycles;
+		this.strings = new StringPool(target.runtime.machine.memory);
 		this.fixture = program.unitPort ? new UnitFixture(target.runtime, program) : new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, target.input, this, () => this.bindExecutionHook());
 		if (mode === 'debug') this.debugger = new TestDebugger(target.runtime, program, () => this.bindExecutionHook());
@@ -137,7 +140,7 @@ export class TestExecution implements FixtureOutput {
 				return true;
 			}
 			const values = this.fixture.values;
-			const outcome = cpu.stringPool.toString(asStringId(values[0]));
+			const outcome = this.strings.toString(asStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;
 				const unsupported = this.operations.accept(values);
@@ -146,7 +149,7 @@ export class TestExecution implements FixtureOutput {
 			}
 			else {
 				if (outcome === 'failed') {
-					this.results.recordFailure(this.result, this.failure(valuePayload(values[1]), valueToString(values[2], cpu.stringPool)));
+					this.results.recordFailure(this.result, this.failure(valuePayload(values[1]), valueToString(values[2], this.strings)));
 				}
 				if (this.phase === 'setup' && outcome === 'returned') this.nextPhase('body');
 				else if (this.phase !== 'teardown' && this.program.suite.teardown) this.nextPhase('teardown');
@@ -168,7 +171,7 @@ export class TestExecution implements FixtureOutput {
 	}
 
 	public log(tick: number, value: Value): void {
-		this.results.appendLog(this.result, tick, valueToString(value, this.target.runtime.machine.cpu.stringPool));
+		this.results.appendLog(this.result, tick, valueToString(value, this.strings));
 	}
 	public captureRequested(tick: number, label: string): void { this.results.requestCapture(this.result, tick, label); }
 	public captured(sequence: number, label: string): void {
@@ -176,14 +179,14 @@ export class TestExecution implements FixtureOutput {
 		this.capturedFrame?.(this.target, label);
 	}
 	public observeFsm(recorder: number): void {
-		const observation = new FsmTransitionObservation(recorder, this.target.runtime.machine.cpu.stringPool, stockTables(this.target.runtime.machine.cpu.memory),
+		const observation = new FsmTransitionObservation(recorder, this.strings, stockTables(this.target.runtime.machine.cpu.memory),
 			(sequence, time, tick, lane, previous, target, outcome) =>
 				this.results.appendFsmTransition(trace, sequence, time, tick, lane, previous, target, outcome));
 		const trace = this.results.beginFsmTransitionTrace(this.result, observation.instanceId, observation.machineId, this.program.sourceMedia.cartridgeSlots[0]!.sourceContextId);
 		this.fsm = observation;
 	}
 	public observeActionEffects(recorder: number): void {
-		const observation = new ActionEffectObservation(recorder, this.target.runtime.machine.cpu.stringPool, stockTables(this.target.runtime.machine.cpu.memory), {
+		const observation = new ActionEffectObservation(recorder, this.strings, stockTables(this.target.runtime.machine.cpu.memory), {
 			trigger: (sequence, time, tick, effect, outcome) => this.results.appendActionEffectTrigger(trace, sequence, time, tick, effect, outcome),
 			activity: (sequence, time, tick, effect, kind, count) => this.results.appendActionEffectActivity(trace, sequence, time, tick, effect, kind, count),
 		});

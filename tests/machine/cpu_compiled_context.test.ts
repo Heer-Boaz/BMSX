@@ -134,8 +134,8 @@ test('fixed selectors must name an entry of the expected kind in their own image
 		[OpCode.SETGL, 0, 1, 0, 0, 0],
 		[OpCode.GETSYS, 0, 1, 0, 0, 0],
 		[OpCode.SETSYS, 0, 1, 0, 0, 0],
-		[OpCode.DIV, 62, 0, 7 << 3, 63, 0],
-		[OpCode.POW, 0, 62, 7, 0, 63],
+		[OpCode.FDIV, 62, 0, 7 << 3, 63, 0],
+		[OpCode.MUL, 0, 62, 7, 0, 63],
 		[OpCode.GETFIELD, 0, 1, 0, 0, 0],
 		[OpCode.SETFIELD, 1, 0, 0, 0, 0],
 		[OpCode.SELF, 0, 1, 0, 0, 0],
@@ -187,7 +187,7 @@ test('fixed selectors must name an entry of the expected kind in their own image
 
 test('a hot comparison skips a WIDE invalid selector without executing it', () => {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.EQ, 0, 0, 1);
+	writeInstruction(text, 0, OpCode.IEQ, 0, 0, 1);
 	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 2, OpCode.LOADK, 2, 0, 1);
 	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
@@ -203,7 +203,7 @@ test('a hot comparison skips a WIDE invalid selector without executing it', () =
 		registers.setInteger(2, 73);
 	}
 	const pc = image.image.functions[0].codeAddress;
-	const loopCycles = BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.JMP];
+	const loopCycles = BASE_CYCLES[OpCode.IEQ] + BASE_CYCLES[OpCode.JMP];
 	assert.equal(runCpuParity(js, ref, 50 * loopCycles), RunResult.Yielded);
 	assert.equal(js.readCauseWord(), 0);
 	assert.equal(js.readFramePc(0), pc);
@@ -212,7 +212,7 @@ test('a hot comparison skips a WIDE invalid selector without executing it', () =
 	assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry]);
 	assert.equal(frame.decodedPage!.compiledBlocks!.entries[entry + 1], null);
 	for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 10);
-	assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.EQ]), RunResult.Yielded);
+	assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.IEQ]), RunResult.Yielded);
 	assert.equal(js.readFramePc(0), pc + INSTRUCTION_BYTES);
 	assert.equal(js.readCauseWord(), 0);
 	assert.equal(runCpuParity(js, ref, 1), RunResult.Yielded);
@@ -247,7 +247,7 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 		[OpCode.MOV, 0, 3, 0],
 		[OpCode.LOADNIL, 2, 2, 0],
 		[OpCode.SELF, 2, 0, 0],
-		[OpCode.LOAD_MEM_D, 3, 0, MemoryAccessKind.F64LE],
+		[OpCode.LOAD_MEM_D, 3, 0, MemoryAccessKind.U32LE],
 		[OpCode.CALL, 0, 255, 1],
 		[OpCode.RET, 2, 3, 0],
 	] as const;

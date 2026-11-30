@@ -24,6 +24,7 @@ enum class NativeBlockExit : u8 {
 	SupervisorCall,
 	RegisterJump,
 	ReservedInstruction,
+	HardwareTrap,
 	Count,
 };
 
@@ -45,6 +46,7 @@ union NativeExitOperands {
 		MemoryAccessKind format;
 		u8 displacementWords;
 	} memory;
+	u32 trapCause;
 	struct Control { u16 slot, field; } control;
 	struct SupervisorCall { u16 source, width; } supervisorCall;
 	struct RegisterJump { u16 target; i16 link; } registerJump;

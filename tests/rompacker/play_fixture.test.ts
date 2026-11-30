@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
@@ -60,7 +61,7 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3,
 	const target = new OffscreenMachine(media.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
 	const logs: string[] = [], captures: { tick: number; label: string; sequence?: number }[] = [];
 	const output: FixtureOutput = {
-		log(_tick, value) { logs.push(valueToString(value, target.runtime.machine.cpu.stringPool)); },
+		log(_tick, value) { logs.push(valueToString(value, new StringPool(target.runtime.machine.cpu.memory))); },
 		captureRequested(tick, label) { captures.push({ tick, label }); },
 		captured(sequence, label) { assert.equal(captures.at(-1)!.label, label); captures.at(-1)!.sequence = sequence; },
 		observeFsm() { assert.fail('This fixture does not request an FSM observer'); },
@@ -126,7 +127,7 @@ return {kind='integration',
 		const target = new OffscreenMachine(f.media.systemRom, [f.program.layer.bytes, null], PSX_MACHINE_SPEC, input);
 		const logs: string[] = [];
 		const play = new PlayFixture(target, input.fixture, f.program, {
-			log(_tick, value) { logs.push(valueToString(value, target.runtime.machine.cpu.stringPool)); },
+			log(_tick, value) { logs.push(valueToString(value, new StringPool(target.runtime.machine.cpu.memory))); },
 			captureRequested: () => assert.fail('unexpected capture'), captured: () => assert.fail('unexpected publication'),
 			observeFsm: () => assert.fail('unexpected FSM recording'), observeActionEffects: () => assert.fail('unexpected ActionEffect recording'),
 		});

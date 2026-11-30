@@ -13,14 +13,16 @@ local mark<const> = require('kernel/gc_mark') -- T:324-325,345-352 C:77-92,297-2
 -- as Value lanes, not as a second lookup through the mutating table.
 struct table_operand_roots
 	receiver: addr -- A:761,788,793 B:255 V:31 W:42
-	key_tag: u32 -- A:758,788,793 B:249,255 V:10-11,23 W:29
 	key_word: u32 -- A:758,788,793 B:249,255 V:24 W:30
-	value_tag: u32 -- A:758,788,793 B:249,255 V:10-11,23 W:29
+	key_tag: u32 -- A:758,788,793 B:249,255 V:10-11,23 W:29
 	value_word: u32 -- A:758,788,793 B:249,255 V:24 W:30
+	value_tag: u32 -- A:758,788,793 B:249,255 V:10-11,23 W:29
 end
 
 local table_kind<const> = 6 -- V:10-11 W:21-22
 local closure_kind<const> = 7 -- V:10-11 W:21-22 E:173-175 F:253-256 L:174 N:186
+local thread_kind<const> = 4
+local thread_scope_bit<const> = 1 -- Free low bit of an aligned absolute object address.
 local trace_head<const> = control_layout.internal.trace_head_offset -- T:27 H:24
 
 -- Borrowed String basis: e3774a03a44e94be4d9d8be73c7ce2de80a336c2.
@@ -28,8 +30,8 @@ local trace_head<const> = control_layout.internal.trace_head_offset -- T:27 H:24
 -- An operation borrowing one Value publishes its raw tag and payload,
 -- independent of whether that Value is a String, Table or another type.
 struct single_value_roots
-	tag: u32 -- V:23 W:29
 	payload: u32 -- V:24 W:30
+	tag: u32 -- V:23 W:29
 end
 
 local single_value_scope_tag<const> = 2 -- Z:365-368; separate from the existing Table and argument descriptors
@@ -49,11 +51,12 @@ end
 -- after the visits and before the final tail. The caller drains incoming
 -- String work at the original phase boundary.
 local mark_operand_roots<const> = function(control, arena, metadata, scope, atomic) -- T:656-657,710-711,1060-1061 C:677-678,734-735,1136-1137
-	-- Issued Closure references are canonical absolute RAM addresses; the
-	-- published Table tuple is a physical RAM offset. The caller handles
-	-- absent scope (zero). Both are known machine representations.
+	-- An absolute object address is either a Closure or an explicitly
+	-- rooted Thread whose backing is being resized. Offset scopes borrow
+	-- separate operand records; backing growth must not overwrite them.
 	if scope >= layout.ram_base then -- M:6 E:164-168,173-175 F:253-256 L:174 N:186
-		mark.mark_record(control, arena, scope, closure_kind, trace_head, 1) -- T:324-325,348,656,710,1060 C:81-82,100,677,734,1136
+		local kind<const> = (scope & thread_scope_bit) ~= 0 and thread_kind or closure_kind
+		mark.mark_record(control, arena, scope & ~thread_scope_bit, kind, trace_head, 1) -- T:324-325,348,656,710,1060 C:81-82,100,677,734,1136
 		return 0 -- L:174 N:186; Closure root and two nil roots produce no String work
 	end
 	if (scope & single_value_scope_tag) ~= 0 then -- T:656,710,1060 C:677,734,1136
@@ -74,7 +77,7 @@ end
 -- P/Q: Table copy calls admission. No rehash runs in this activation;
 -- borrow the existing planner workspace for its admitted raw root tuple.
 local table_copy_scope<const> = function(management, source) -- P:35-36 Q:71-72
-	local offset<const> = management + layout.table_plan_offset -- P:35-36 Q:71-72; publish the formerly native argument tuple
+	local offset<const> = management + layout.table_plan_offset + sizeof(u32) -- align the key and value pairs
 	local scope<const>: *table_operand_roots = layout.ram_base + offset -- P:35-36 Q:71-72
 	scope.receiver = source -- P:36 Q:72
 	scope.key_tag = 0 -- P:36 Q:72
@@ -86,7 +89,7 @@ end
 
 -- GlobalBank inserts a name with these two explicit admission roots.
 local global_write_scope<const> = function(management, key, tag, payload)
-	local offset<const> = management + layout.table_plan_offset
+	local offset<const> = management + layout.table_plan_offset + sizeof(u32)
 	local scope<const>: *table_operand_roots = layout.ram_base + offset
 	scope.receiver = 0
 	scope.key_tag = 5
@@ -97,6 +100,7 @@ local global_write_scope<const> = function(management, key, tag, payload)
 end
 
 return {
+	thread_scope_bit = thread_scope_bit,
 	mark_operand_roots = mark_operand_roots, -- T:656-657 C:677-678
 	single_value_scope = single_value_scope, -- Z:368
 	global_write_scope = global_write_scope,

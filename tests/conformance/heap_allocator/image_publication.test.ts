@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { setReferenceGlobal } from '../../helpers/global_bank_reference';
@@ -78,7 +79,7 @@ test('replacement ROM execution reads the same firmware-installed operands witho
 	const ram = memory.ramData(), record = ram.slice(binding, binding + EXECUTION_IMAGE_BINDING_SIZE);
 	const owned = ram.slice(backing, backing + FIRMWARE_IMAGE_BACKING_SIZE), operands = ram.slice(base, base + size);
 	const stringId = nativeHeapReference(cpu).stringPool.find(label)!;
-	assert.equal(cpu.stringPool.toString(stringId), label);
+	assert.equal(new StringPool(cpu.memory).toString(stringId), label);
 	const probeClosure = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('publication_probe')!), nativeHeapReference(cpu).gc);
 	assert.equal(readStockClosureBinding(cpu.memory, probeClosure).functionAddress, probe);
 	// Exercise the real published Global slot, not a constant-folded initializer.
@@ -98,7 +99,7 @@ test('replacement ROM execution reads the same firmware-installed operands witho
 		observe('L 256', `${result} ${256 - cpu.instructionBudgetRemaining} ${nativeHeapReference(cpu).gc.fullEpochs()} ${nativeHeapReference(cpu).gc.phase()} ${nativeHeapReference(cpu).luaHeap.usedBytes()}`);
 		const values = runtime.readCompletionValues();
 		assert.deepEqual(values, [valueInteger(marker), valueInteger(59), valueString(stringId)]);
-		assert.equal(cpu.stringPool.toString(valuePayload(values[2])), label);
+		assert.equal(new StringPool(cpu.memory).toString(valuePayload(values[2])), label);
 		observe('c', [values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
 	}
 	function publish(path: string, rom: Uint8Array, admitted: boolean) {

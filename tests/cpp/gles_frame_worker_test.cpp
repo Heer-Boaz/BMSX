@@ -138,7 +138,7 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 		script.constant(1, ResetMarker);
 		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOAD_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
 		script.constant(3, 1u);
-		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::EQ), 1, 2, 3));
+		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::IEQ), 1, 2, 3));
 		resetJump = script.code.size();
 		script.code.push_back(0u);
 	}

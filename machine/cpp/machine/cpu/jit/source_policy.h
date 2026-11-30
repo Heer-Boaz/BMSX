@@ -28,12 +28,10 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::ADD:
 		case OpCode::SUB:
 		case OpCode::MUL:
-		case OpCode::DIV:
 		case OpCode::MOD:
 		case OpCode::FLOORDIV:
-		case OpCode::POW:
-		case OpCode::UNM:
-		case OpCode::NOT:
+		case OpCode::FADD: case OpCode::FSUB: case OpCode::FMUL: case OpCode::FDIV: case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
+
 		case OpCode::BAND:
 		case OpCode::BOR:
 		case OpCode::BXOR:
@@ -43,12 +41,10 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::JMP:
 		case OpCode::JAL:
 		case OpCode::JREG:
-		case OpCode::JMPIF:
-		case OpCode::JMPIFNOT:
-		case OpCode::EQ:
-		case OpCode::LT:
-		case OpCode::LE:
+		case OpCode::IEQ: case OpCode::ILT: case OpCode::ILE: case OpCode::LTU: case OpCode::LEU:
+		case OpCode::FEQ: case OpCode::FLT: case OpCode::FLE:
 		case OpCode::HALT:
+		case OpCode::LOAD_PAIR: case OpCode::STORE_PAIR:
 		case OpCode::LOAD_MEM:
 		case OpCode::LOAD_MEM_D:
 		case OpCode::STORE_MEM:
@@ -81,16 +77,15 @@ inline constexpr bool nativeComparisonPairsJump(const DecodedInstruction& skippe
 }
 
 inline constexpr bool nativeBlockCanSkip(u8 op) {
-	return op == static_cast<u8>(OpCode::EQ) || op == static_cast<u8>(OpCode::LT)
-		|| op == static_cast<u8>(OpCode::LE);
+	return opcodeCanSkip(static_cast<OpCode>(op));
 }
 
 inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
 	std::array<bool, 256> boundaries{};
-	for (const auto op : {OpCode::JMP, OpCode::JAL, OpCode::JREG, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::HALT,
+	for (const auto op : {OpCode::JMP, OpCode::JAL, OpCode::JREG, OpCode::HALT,
 		OpCode::SVC,
-		OpCode::STORE_MEM_WORDS, OpCode::STORE_MEM_WORDS_D, OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE}) {
+		OpCode::STORE_MEM_WORDS, OpCode::STORE_MEM_WORDS_D, OpCode::RFE, OpCode::IEQ, OpCode::ILT, OpCode::ILE, OpCode::LTU, OpCode::LEU, OpCode::FEQ, OpCode::FLT, OpCode::FLE}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
 	return boundaries;

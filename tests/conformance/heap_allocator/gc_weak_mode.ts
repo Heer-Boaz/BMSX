@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -73,10 +74,10 @@ try {
 			assert.equal(memory.readMappedU32LE(socket1), 0);
 			assert.notEqual(memory.readBusFaultSequence(), sequence);
 			for (const id of [...ids, alias]) {
-				const mode = valueFromTag(ValueTag.String, id), length = cpu.stringPool.byteLength(id);
+				const mode = valueFromTag(ValueTag.String, id), length = new StringPool(cpu.memory).byteLength(id);
 				call(WeakModeProbe.Bits, [ValueTag.String, id], nativeHeapReference(cpu).gc['weakModeBits'](mode));
 				call(WeakModeProbe.Length, [id], length >>> 0);
-				for (let i = 0; i < length; ++i) call(WeakModeProbe.Byte, [id, i], cpu.stringPool.byteAt(id, i));
+				for (let i = 0; i < length; ++i) call(WeakModeProbe.Byte, [id, i], new StringPool(cpu.memory).byteAt(id, i));
 			}
 		}
 		call(WeakModeProbe.Bits, [ValueTag.Table, 0xffffffff], 0);

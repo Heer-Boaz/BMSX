@@ -1,5 +1,4 @@
 import { numberConstantValue, type NumberConstant } from '../number';
-import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import type { FileSemanticData } from '../semantic/model';
 import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from '../syntax/ast';
 import { StaticSourceError } from './errors';
@@ -73,7 +72,7 @@ export function visitStaticStorageInitializer(file: FileSemanticData, type: Stru
 		if (value === undefined)
 			throw new StaticSourceError(`${section} primitive initializer must be a compile-time number.`, file.file, initializer.span);
 		const number = numberConstantValue(value);
-		if (access.memoryKind !== MemoryAccessKind.F32LE && access.memoryKind !== MemoryAccessKind.F64LE && !Number.isInteger(number))
+		if (access.memoryKind !== 'binary32' && access.memoryKind !== 'binary64' && !Number.isInteger(number))
 			throw new StaticSourceError(`${section} primitive initializer must be a compile-time integer.`, file.file, initializer.span);
 		visit(byteOffset, scalar, initializer, { kind: 'number', value });
 	});

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { hashBytes } from '../../../machine/ts/common/hash';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { STOCK_FRAME_OPEN_HEAD, load as loadCapture, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { STOCK_FRAME_OPEN_HEAD, load as loadCapture, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_OPEN_SLOT } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -176,7 +176,7 @@ try {
 		const capturedValue = issuer.registers.get(register);
 		for (const [address, word] of [
 			[capture, UPVALUE_RECORD_KIND | (UPVALUE_OPEN << (8 * UPVALUE_FLAGS))],
-			[capture + UPVALUE_VALUE_WORD, issuer.stackBase + register],
+			[capture + UPVALUE_OPEN_SLOT, issuer.stackBase + register],
 			[capture + UPVALUE_OWNER, cpu.activeThread.address],
 			[capture + UPVALUE_NEXT, 0],
 			[openHead, capture],

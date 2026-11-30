@@ -13,7 +13,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	std::span<const NativeImageConstant> constants) {
 	m_assumptions.clear();
 	if (blocks.size() == 1) {
-		specialize(blocks.front(), values, constants, blocks.size());
+		specialize(blocks.front(), values, constants);
 		return;
 	}
 	// The forward meet proves tags, not identities: two branches can
@@ -23,7 +23,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
 		const auto& incoming = ranges[index];
-		specialize(block, values, constants, blocks.size(), incoming.first, incoming.count);
+		specialize(block, values, constants, incoming.first, incoming.count);
 		if (!block.nativeSuccessor) continue;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const size_t target = block.successors[edge];
@@ -93,8 +93,6 @@ void NativeTypePropagation::require(Type type) {
 struct NativeTypePropagation::Transfer {
 	NativeTypePropagation& facts;
 	NativeRowValues values;
-	std::optional<Value> rightConstant;
-	bool invalidOperand = false;
 
 	Type input(size_t ordinal) const { return facts.type(values.inputs[ordinal]); }
 	void result(ValueTag tag) const { facts.define(values.result, tag); }
@@ -102,96 +100,8 @@ struct NativeTypePropagation::Transfer {
 	// The value flow has already bound untyped writes to fresh identities.
 	void operator()(const auto&) const {}
 
-	void operator()(NativeArithmetic& op) {
-		const auto& hint = std::get<NativeArithmeticHint>(op.strategy);
-		const auto left = input(0);
-		const auto right = input(1);
-		const auto tag = [](Type input) { return input ? std::optional(input->tag) : std::nullopt; };
-		auto plan = planNativeNumeric(op.operation, tag(left), tag(right), hint.feedback, values.inputs[0] == values.inputs[1], rightConstant);
-		bool needsLeft = true, needsRight = !op.unary();
-		if (plan.action == NativeNumericAction::Fault) {
-			invalidOperand = true;
-			const auto nonnumeric = [](Type type) {
-				return type && type->tag != ValueTag::Integer && type->tag != ValueTag::Float;
-			};
-			const bool leftInvalid = nonnumeric(left), rightInvalid = nonnumeric(right);
-			needsLeft = leftInvalid && (!rightInvalid || left->assumption == 0 || right->assumption != 0);
-			needsRight = !needsLeft && rightInvalid;
-		} else if (plan.action == NativeNumericAction::Kernel) {
-			if (!plan.resultDependsOnInputs) {
-				needsLeft = needsRight = false;
-			} else if (plan.result == ValueTag::Float) {
-				// A successful generic numeric operation yields Float if
-				// either input is Float. Prefer a local proof to an admission.
-				const auto rank = [](Type input, std::optional<ValueTag> inferred) {
-					return inferred != ValueTag::Float ? 0 : input ? input->assumption == 0 ? 3 : 2 : 1;
-				};
-				needsLeft = op.unary() || rank(left, plan.left) >= rank(right, plan.right);
-				needsRight = !needsLeft;
-			}
-		}
-		if (needsLeft) facts.require(left);
-		if (needsRight) facts.require(right);
-		plan.guardLeft &= needsLeft;
-		plan.guardRight &= needsRight;
-		if (plan.guardLeft || plan.guardRight) plan.feedbackAssumption = hint.feedback;
-		if (plan.guardLeft) facts.define(values.inputs[0], *plan.left);
-		if (plan.guardRight) facts.define(values.inputs[1], *plan.right);
-		if (plan.result) result(*plan.result);
-		op.strategy.emplace<NativeNumericPlan>(plan);
-	}
-
-	void operator()(NativeComparison& op) const {
-		const auto left = input(0), right = input(1);
-		if (op.operation == OpCode::EQ) {
-			const auto nonnumeric = [](const auto& fact) {
-				return fact && fact->tag != ValueTag::Integer && fact->tag != ValueTag::Float;
-			};
-			const bool knownLeft = nonnumeric(left), knownRight = nonnumeric(right);
-			if (left && right && ((left->tag != right->tag && (knownLeft || knownRight))
-				|| left->tag <= ValueTag::True)) {
-				// Unlike numbers, different nonnumeric tags cannot match.
-				// Nil and Booleans have no payload in equality.
-				facts.require(left);
-				facts.require(right);
-				op.strategy = NativeKnownComparison{left->tag == right->tag};
-				return;
-			}
-			if (knownLeft && knownRight) {
-				// Same nonnumeric tag: the payload alone determines equality.
-				facts.require(left);
-				facts.require(right);
-				op.strategy = NativeComparisonStrategy::Word;
-				return;
-			}
-			if (knownLeft || knownRight) {
-				const auto& proof = knownLeft ? left : right;
-				facts.require(proof);
-				op.strategy = NativeTaggedEquality{proof->tag, knownLeft};
-				return;
-			}
-		}
-		if (!left || !right) {
-			if (left && left->tag == ValueTag::Integer) {
-				facts.require(left);
-				op.strategy = NativeComparisonStrategy::LeftInteger;
-			} else if (right && right->tag == ValueTag::Integer) {
-				facts.require(right);
-				op.strategy = NativeComparisonStrategy::RightInteger;
-			}
-			return;
-		}
-		if (left->tag != right->tag) {
-			if (left->tag == ValueTag::Integer && right->tag == ValueTag::Float)
-				op.strategy = NativeComparisonStrategy::IntegerFloat;
-			else if (left->tag == ValueTag::Float && right->tag == ValueTag::Integer)
-				op.strategy = NativeComparisonStrategy::FloatInteger;
-			else return;
-		} else if (left->tag == ValueTag::Integer) op.strategy = NativeComparisonStrategy::Word;
-		else if (left->tag == ValueTag::Float) op.strategy = NativeComparisonStrategy::Float;
-		else return;
-		facts.require(left);
-		facts.require(right);
+	void operator()(const NativeWordArithmetic& op) const {
+		if (op.writesIntegerTag()) result(ValueTag::Integer);
 	}
 
 	void operator()(const NativeLiteral& op) const { result(valueTag(op.value)); }
@@ -235,29 +145,10 @@ struct NativeTypePropagation::Transfer {
 		}
 	}
 
-	std::optional<bool> truth() const {
-		const auto type = input(0);
-		if (!type) return std::nullopt;
-		facts.require(type);
-		return type->tag > ValueTag::False;
-	}
-
-	void operator()(NativeNot& op) const {
-		op.sourceTruthy = truth();
-		if (op.sourceTruthy)
-			result(*op.sourceTruthy ? ValueTag::False : ValueTag::True);
-	}
-
-	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
-
-	void operator()(NativeMemoryAccess& op) const {
-		if (op.format == MemoryAccessKind::Value) return; // The transfer can load or store any tag.
+	void operator()(const NativeMemoryAccess& op) const {
+		if (op.format == MemoryAccessKind::Value) return; // The load can produce any tag.
 		if (op.mode == NativeMemoryMode::Load) {
-			result(op.format == MemoryAccessKind::F32LE || op.format == MemoryAccessKind::F64LE
-				? ValueTag::Float : ValueTag::Integer);
-		} else if (op.mode == NativeMemoryMode::Store
-			&& (op.format == MemoryAccessKind::F32LE || op.format == MemoryAccessKind::F64LE)) {
-			op.store = wordSource(1);
+			result(ValueTag::Integer);
 		}
 	}
 
@@ -269,7 +160,7 @@ struct NativeTypePropagation::Transfer {
 };
 
 void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& values,
-	std::span<const NativeImageConstant> constants, size_t noSuccessor, size_t first, size_t count) {
+	std::span<const NativeImageConstant> constants, size_t first, size_t count) {
 	values.beginScope();
 	m_facts.clear();
 	for (size_t index = first; index < first + count; ++index) {
@@ -279,13 +170,11 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 	for (u16 row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
 		const auto rowValues = values.advance(instruction, row);
-		std::optional<Value> rightConstant;
-		for (size_t operand = 0; operand < instruction.slots.reads.size(); ++operand) {
+			for (size_t operand = 0; operand < instruction.slots.reads.size(); ++operand) {
 			const int selector = instruction.slots.reads[operand];
 			if (selector < 0 && selector != NATIVE_NO_OPERAND) {
 				if (const auto constant = nativeImageConstant(constants, -1 - selector)) {
 					define(rowValues.inputs[operand], valueTag(*constant));
-					if (operand == 1) rightConstant = *constant;
 				}
 			}
 		}
@@ -301,21 +190,9 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 			}
 			if (address) access->fixedAddress = valuePayload(*address) + (u32{access->displacementWords} << 2u);
 		}
-		Transfer transfer{*this, rowValues, rightConstant};
+		Transfer transfer{*this, rowValues};
 		std::visit(transfer, instruction.operation);
-		if (!transfer.invalidOperand) continue;
-		// A proven guest fault pays for the attempted instruction, but no
-		// result or native successor exists. Other public entries stay intact.
-		instruction.operation = NativeInvalidOperand{};
-		instruction.slots = {};
-		block.instructions = block.instructions.first(row + 1u);
-		block.terminal = {.exit = NativeInvalidOperand::terminalExit,
-			.nextPc = instruction.pc + u32{instruction.width} * INSTRUCTION_BYTES};
-		block.nativeSuccessor = false;
-		block.hasFusedJump = false;
-		block.skippedWidth = block.fusedJumpCycles = 0;
-		block.successors = {noSuccessor, noSuccessor};
-		return;
+
 	}
 }
 

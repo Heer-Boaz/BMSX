@@ -1,4 +1,3 @@
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import type { RuntimeStackFrame } from './stack_trace';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
@@ -96,7 +95,7 @@ export class InspectionValues {
 						: binding.kind === 'address' ? { kind: 'address', address: binding.address, display: `0x${binding.address.toString(16).padStart(8, '0')}` }
 						: binding.location !== null
 						? this.describe(binding.location.inStack ? guest.frameRegister(container.frame, binding.location.index)
-							: guest.readCapture(guest.frameRegister(container.frame, GuestCallRegister.Closure), binding.location.index))
+							: guest.readCapture(guest.frameCallable(container.frame), binding.location.index))
 						: { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' } });
 			}
 		}

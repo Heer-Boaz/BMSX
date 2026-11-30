@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -127,7 +128,7 @@ ${TEST_CART_TRANSFER_SOURCE}`;
 				if (scenario === 'oom') {
 					assert.equal(asInteger(values[0]), -9);
 					assert.equal(valueTag(values[1]), ValueTag.String);
-					assert.equal(cpu.stringPool.toString(valuePayload(values[1])), 'Out of memory.');
+					assert.equal(new StringPool(cpu.memory).toString(valuePayload(values[1])), 'Out of memory.');
 					observe('C', -9);
 				} else {
 					assert.equal(nativeHeapReference(cpu).stringPool.find(deadText), undefined);

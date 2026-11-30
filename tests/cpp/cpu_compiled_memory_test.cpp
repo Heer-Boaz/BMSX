@@ -102,7 +102,7 @@ void publishedStoresObserveNewCodeWords() {
 	store.a = 0; store.b = 1; store.c = static_cast<u8>(MemoryAccessKind::U8);
 	store.width = 1; store.baseCycles = BASE_CYCLES[store.op];
 	const std::array source{NativeBlockInstruction{&store, 0x1000u}};
-	auto block = test::compileNative(source, memory, cpu.stringPool());
+	auto block = test::compileNative(source, memory);
 	constexpr u32 address = DYNAMIC_RAM_BASE + 8u;
 	constexpr u32 offset = address - RAM_BASE;
 	auto& watches = memory.ramWriteWatches();
@@ -199,7 +199,7 @@ void ramScalarDatapathsAndGuards() {
 		valueFloat(-0.f), valueFloat(0.25f), valueFloat(-1.75f), valueFloat(0x1p32f),
 		valueFloatBits(1), valueFloatBits(0x7f7fffffu), valueFloatBits(0x7f800000u),
 		valueFloatBits(0xffa12345u), valueNil(), valueBool(false), valueBool(true), valueString(42)};
-	for (int format = 0; format <= 5; ++format) for (const bool displaced : {false, true}) {
+	for (int format = 0; format <= static_cast<int>(MemoryAccessKind::U32LE); ++format) for (const bool displaced : {false, true}) {
 		const auto kind = static_cast<MemoryAccessKind>(format);
 		const u32 width = format == 1 ? 1 : format == 2 ? 2 : format == 5 ? 8 : 4;
 		DecodedInstruction store, load;
@@ -208,21 +208,15 @@ void ramScalarDatapathsAndGuards() {
 		store.width = 2; store.baseCycles = BASE_CYCLES[store.op];
 		load = store; load.op = static_cast<u8>(displaced ? OpCode::LOAD_MEM_D : OpCode::LOAD_MEM); load.a = 2;
 		load.baseCycles = BASE_CYCLES[load.op];
-		const int charge = BASE_CYCLES[store.op] + BASE_CYCLES[load.op] + (kind == MemoryAccessKind::F64LE ? 4 : 0);
+		const int charge = BASE_CYCLES[store.op] + BASE_CYCLES[load.op];
 		const std::array source{NativeBlockInstruction{&store, 0x1000}, NativeBlockInstruction{&load, 0x1008}};
-		auto block = test::compileNative(source, memory, cpu.stringPool());
+		auto block = test::compileNative(source, memory);
 		for (const u32 target : {DYNAMIC_RAM_BASE + 0x204u, DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - 4u,
 			memory.ramBusEnd() - width}) for (const Value value : values) {
 			ValueSlots registers(3); registers.set(0, value); registers.set(1, valueInteger(target - static_cast<u32>(store.bx()) * 4u)); registers.set(2, valueNil());
 			const auto offset = target - RAM_BASE;
 			std::memset(memory.ramData() + offset, 0xb6, width);
 			const auto* exit = block->run(registers.view(), nativeRunState = {.remainingCycles = 20});
-			if (!valueIsInteger(value) && !(format >= 4 && valueIsFloat(value))) {
-				require(exit->exit == NativeBlockExit::WriteMemory && isNil(registers.get(2))
-					&& std::all_of(memory.ramData() + offset, memory.ramData() + offset + width,
-						[](u8 v) { return v == 0xb6; }), "non-native conversions leave before any store or subsequent load");
-				continue;
-			}
 			require(exit->exit == NativeBlockExit::Continue && exit->nextPc == 0x1010
 				&& nativeRunState.remainingCycles == 20 - charge, "ordinary RAM transfers complete both operations and their full charge");
 			Value expected;
@@ -231,15 +225,11 @@ void ramScalarDatapathsAndGuards() {
 				case MemoryAccessKind::U8: reference.writeMappedU8(target, static_cast<u8>(valuePayload(value))); expected = valueInteger(reference.readMappedU8(target)); break;
 				case MemoryAccessKind::U16LE: reference.writeMappedU16LE(target, valuePayload(value)); expected = valueInteger(reference.readMappedU16LE(target)); break;
 				case MemoryAccessKind::U32LE: reference.writeMappedU32LE(target, valuePayload(value)); expected = valueInteger(reference.readMappedU32LE(target)); break;
-				case MemoryAccessKind::F32LE: reference.writeMappedU32LE(target, valueIsFloat(value) ? valuePayload(value) : valuePayload(valueFloat(static_cast<float>(asInteger(value))))); expected = valueFloatBits(reference.readMappedU32LE(target)); break;
-				case MemoryAccessKind::F64LE: reference.writeMappedF64LE(target, valueIsInteger(value) ? static_cast<double>(asInteger(value)) : static_cast<double>(asFloat(value))); expected = valueFloat(static_cast<float>(reference.readMappedF64LE(target))); break;
+				default: BMSX_UNREACHABLE();
 			}
 			require(registers.get(2) == expected, "loads produce the specified guest tag and payload");
-			if (kind == MemoryAccessKind::F64LE && valueIsFloat(value) && (valuePayload(value) & 0x7fffffffu) > 0x7f800000u)
-				require((readLE64(memory.ramData() + offset) & 0x7fffffffffffffffULL) > 0x7ff0000000000000ULL,
-					"widening a NaN stores a binary64 NaN without prescribing its payload");
-			else require(std::memcmp(memory.ramData() + offset, reference.ramData() + offset, width) == 0,
-				"all other scalar stores preserve numeric conversion and little-endian bytes");
+			require(std::memcmp(memory.ramData() + offset, reference.ramData() + offset, width) == 0,
+				"scalar stores preserve the selected payload bytes");
 		}
 		for (u32 address : {0u, RAM_BASE, RAM_BASE + IO_SLOT_COUNT * IO_WORD_SIZE - 1u,
 			RAM_BASE + PSX_MACHINE_SPEC.ramBytes, 0xffffffffu, DYNAMIC_RAM_BASE + 1u}) {
@@ -254,167 +244,28 @@ void ramScalarDatapathsAndGuards() {
 		}
 		load.a = load.b;
 		const std::array aliasSource{NativeBlockInstruction{&load, 0x1000}};
-		auto alias = test::compileNative(aliasSource, memory, cpu.stringPool());
+		auto alias = test::compileNative(aliasSource, memory);
 		ValueSlots registers(2); registers.set(0, valueNil()); registers.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x204u - store.bx() * 4u));
 		require(alias->run(registers.view(), nativeRunState = {.remainingCycles = alias->terminal.cycles}) == &alias->terminal && valueIsNumber(registers.get(1)),
 			"a memory load can replace its own address register");
 	}
-	// A four-byte-aligned double can cross into the next watched page.
-	DecodedInstruction store;
-	store.op = static_cast<u8>(OpCode::STORE_MEM); store.a = 0; store.b = 1; store.c = 5; store.width = 2; store.baseCycles = BASE_CYCLES[store.op];
-	const std::array source{NativeBlockInstruction{&store, 0x1000}};
-	auto block = test::compileNative(source, memory, cpu.stringPool());
+	DecodedInstruction load{};
+	load.op = static_cast<u8>(OpCode::LOAD_MEM);
+	load.a = 2;
+	load.c = static_cast<u8>(MemoryAccessKind::U32LE);
+	load.width = 1;
+	load.baseCycles = BASE_CYCLES[load.op];
 	const u32 target = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - 4u;
-	ValueSlots registers(2); registers.set(0, valueInteger(1));
-	for (const u32 upper : {DYNAMIC_RAM_BASE + 4u, DYNAMIC_RAM_BASE + (1u << MAPPED_WATCH_GROUP_BYTE_SHIFT),
-			target + 4u}) {
-		MappedPageBinding page;
-		memory.bindMappedPage(upper, MAPPED_BUS_MASTER_CPU, page);
-		page.writeWatch.armWord((upper & MAPPED_PAGE_BYTE_MASK) >> 2);
-		registers.set(1, valueInteger(upper - 4u));
-		const auto before = readLE64(memory.ramData() + upper - 4u - RAM_BASE);
-		const auto* exit = block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles});
-		require(exit->exit == NativeBlockExit::WriteMemory && registers.get(1) == valueInteger(upper - 4u)
-			&& readLE64(memory.ramData() + upper - 4u - RAM_BASE) == before,
-			"a watch on the second word preserves both words, within a group or across a group or page");
-		memory.clearMappedPageWriteWatches();
-	}
-	DecodedInstruction load = store;
-	load.op = static_cast<u8>(OpCode::LOAD_MEM); load.a = 2;
-	const std::array numericSource{NativeBlockInstruction{&store, 0x1000}, NativeBlockInstruction{&load, 0x1008}};
-	auto numeric = test::compileNative(numericSource, memory, cpu.stringPool());
-	const u32 publicEnd = memory.ramBusEnd();
-	registers.set(1, valueInteger(target));
-	memory.setRamBusEnd(target + 4u);
-	require(block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles}) == &block->terminal
-		&& memory.readMappedF64LE(target) == 1.0,
-		"a published F64 data transfer crosses the current fetch and DMA aperture");
-	const auto reads = memory.readBusFaultSequence();
-	memory.readMappedBusU32LE(target + 4u, MAPPED_BUS_INSTRUCTION_FETCH);
-	require(memory.readBusFaultSequence() == reads + 1u, "fetch still honors the narrower bus aperture");
-	memory.setRamBusEnd(publicEnd);
-
-	ValueSlots shortRegisters(3);
-	shortRegisters.set(0, valueFloat(4.25f));
-	shortRegisters.set(1, valueInteger(target));
-	shortRegisters.set(2, valueInteger(73));
-	NativeBlockRunState shortGrant{.remainingCycles = BASE_CYCLES[store.op] + 1};
-	const auto* deadline = numeric->run(shortRegisters.view(), shortGrant);
-	require(deadline->exit == NativeBlockExit::Continue && deadline->currentPc == 0x1000
-		&& deadline->lastPc == 0x1004 && deadline->nextPc == 0x1008 && shortGrant.remainingCycles == -1
-		&& memory.readMappedF64LE(target) == 4.25 && shortRegisters.get(2) == valueInteger(73),
-		"the full F64 store charge exhausts the grant before its following load starts");
-
-	// F64LE is a conversion. F32LE above instead preserves the exact input bits.
-	for (u32 high = 0; high <= 0xffffu; ++high) {
-		const auto value = valueFloatBits((high << 16) | 0x9abcu);
-		ValueSlots registers(3); registers.set(0, value); registers.set(1, valueInteger(target));
-		reference.writeMappedF64LE(target, static_cast<double>(asFloat(value)));
-		const auto* completed = numeric->run(registers.view(), nativeRunState = {.remainingCycles = 20});
-		require(completed->exit == NativeBlockExit::Continue && completed->nextPc == 0x1010
-			&& registers.get(2) == valueFloat(static_cast<float>(reference.readMappedF64LE(target))),
-			"widening and narrowing follow the Float rules across both signs and every exponent");
-		if ((valuePayload(value) & 0x7fffffffu) <= 0x7f800000u)
-			require(readLE64(memory.ramData() + target - RAM_BASE) == readLE64(reference.ramData() + target - RAM_BASE),
-				"finite values, zero signs and infinities widen exactly");
-	}
 	load.b = -1;
 	const std::array constantSource{NativeBlockInstruction{&load, 0x1000}};
 	ValueSlots constants(1); constants.set(0, valueInteger(target));
-	auto constant = test::compileNative(constantSource, memory, cpu.stringPool());
+	auto constant = test::compileNative(constantSource, memory);
 	ValueSlots constantRegisters(3); constantRegisters.set(0, valueNil()); constantRegisters.set(1, valueNil()); constantRegisters.set(2, valueNil());
 	require(constant->run(constantRegisters.view(), nativeRunState = {.constants = constants.view(), .remainingCycles = constant->terminal.cycles}) == &constant->terminal
 		&& constant->sideExits[0].operands.memory.address == -1, "a constant memory address retains its signed RK selector");
 }
 
-void generatedMemoryBoundaries() {
-	NativeBlockRunState nativeRunState;
-	for (const auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D}) {
-		const bool displaced = op == OpCode::LOAD_MEM_D || op == OpCode::STORE_MEM_D;
-		const auto image = memoryLoop(op, MemoryAccessKind::F64LE, displaced ? 255 : 0);
-		CpuMachine native(image), scalar(image, true);
-		for (auto* machine : {&native, &scalar}) {
-			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
-			frame.registers.set(0, valueFloat(3.25f));
-			frame.registers.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x404u - (displaced ? 1020u : 0u)));
-			machine->memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x404u, 3.25);
-			machine->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
-		}
-		auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
-		test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-		const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-		require(block && block->sourceWords == 5 && block->sideExits.size() == 1,
-			"RAM accesses compile with their dependent instructions and branch");
-		require(block->run(frame.registers, nativeRunState = {.constants = frame.executionImage->constPool, .remainingCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(op)]
-				+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 2})->nextPc == native.rom.textAddress,
-			"the complete memory loop reaches its final native exit without a bus-owner side exit");
-		for (int grant = 1; grant <= 32; ++grant) {
-			for (auto* machine : {&native, &scalar}) {
-				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
-			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
-			require(native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0) && native.cpu.lastPc == scalar.cpu.lastPc,
-				"short grants retain memory and WIDE boundaries");
-		}
-		for (auto* machine : {&native, &scalar}) {
-			auto& current = *machine->cpu.activeThread()->frameAtDepth(0);
 
-			current.registers.set(1, valueInteger(0xfffffffc - (displaced ? 1020u : 0u)));
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
-			require(machine->cpu.runUntilDepth(0, 20) == RunResult::Halted, "a generated memory fault reaches the ordinary exception owner");
-			require(machine->cpu.readEpcWord() == machine->rom.textAddress + INSTRUCTION_BYTES
-				&&machine->memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == 0xfffffffcu,
-				"failed memory instructions retain prefix EPC, committed register top and first fault address");
-			require(current.registers.get(0) == valueFloat(3.25f), "a fault does not publish a failed load result");
-			require(machine->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR, "memory side exits preserve bus exceptions");
-		}
-	}
-
-}
-
-void wideTransfersRespectTheCpuDataBoundary() {
-	constexpr u32 end = RAM_BASE + MAIN_RAM_SIZE;
-	for (const bool load : {false, true}) {
-		const OpCode op = load ? OpCode::LOAD_MEM_D : OpCode::STORE_MEM_WORDS_D;
-		auto image = memoryLoop(op, MemoryAccessKind::F64LE);
-		if (!load) writeInstruction(image.text, 2, static_cast<u8>(op), 0, 1, 2);
-		CpuMachine native(image), scalar(image, true);
-		const u32 start = native.rom.textAddress;
-		const u32 entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		const int memoryCycles = BASE_CYCLES[static_cast<u8>(op)] + (load ? F64_ACCESS_EXTRA_CYCLES : 2);
-		const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
-		const int loopCycles = prefix + memoryCycles + BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		constexpr u32 warmRam = DYNAMIC_RAM_BASE + 0x1000u;
-		for (auto* machine : {&native, &scalar}) {
-			auto& cpu = machine->cpu;
-			auto user = cpu.captureRuntimeState();
-			user.statusWord |= CPU_STATUS_USER_MODE_CURRENT;
-			cpu.restoreRuntimeState(user);
-			auto& frame = *cpu.activeThread()->frameAtDepth(0);
-			frame.registers.set(0, valueInteger(17));
-			frame.registers.set(1, valueInteger(warmRam));
-			require(cpu.runUntilDepth(0, NATIVE_WARM_SCALE * (NATIVE_BLOCK_COMPILATION_THRESHOLD + 2) * loopCycles) == RunResult::Yielded,
-				"ordinary public transfers warm the loop");
-			if (machine == &native) test::waitForNativeEntry(cpu, *frame.decodedPage, entry);
-			machine->memory.writeMappedU32LE(end - 4u, 29u);
-			frame.registers.set(0, valueInteger(17));
-			frame.registers.set(1, valueInteger(end - 4u));
-			frame.registers.set(4, valueInteger(97));
-			frame.registers.set(6, valueInteger(99));
-		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, prefix + memoryCycles) == RunResult::Yielded,
-			"the charged fault does not execute the handler or following instruction");
-		require(native.cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && native.cpu.readEpcWord() == start + INSTRUCTION_BYTES
-			&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == end, "the uninstalled word faults at the exact WIDE instruction");
-		const auto& interrupted = *native.cpu.rootThread()->frameAtDepth(0);
-		require(native.cpu.fixedInterruptActive() && interrupted.registers.get(0) == valueInteger(17)
-			&& interrupted.registers.get(4) == valueInteger(1) && interrupted.registers.get(6) == valueInteger(99),
-			"only the completed prefix and transfer are observable in the interrupted frame");
-		require(native.memory.readMappedU32LE(end - 4u) == (load ? 29u : 17u),
-			"a counted store commits only the admitted low word");
-	}
-}
 
 void generatedNumericRamUsesLivePrivilege() {
 	constexpr u32 initial = 0xfedc9a58u, source = 0x89abcdefu;
@@ -710,104 +561,10 @@ void generatedQualifiedCartridgeReads() {
 	}
 }
 
-void generatedTaggedValueTransfers() {
-	constexpr u32 destination = CPU_FIXED_STACK_BASE - MAPPED_PAGE_BYTE_SIZE - 4u;
-	constexpr u32 offset = destination - RAM_BASE; // The tag is in the next physical page.
-	constexpr u32 installedTail = RAM_BASE + MAIN_RAM_SIZE - 4u;
-	constexpr u32 previous = 0xbf64f210u;
-	constexpr auto kind = static_cast<u8>(MemoryAccessKind::Value);
-	for (const bool displaced : {false, true}) {
-		const auto store = static_cast<u8>(displaced ? OpCode::STORE_MEM_D : OpCode::STORE_MEM);
-		const auto load = static_cast<u8>(displaced ? OpCode::LOAD_MEM_D : OpCode::LOAD_MEM);
-		const u8 displacement = displaced ? 255u : 0u;
-		bmsx::test::Blua32TestImage image;
-		image.mappedCode = false;
-		image.text.resize(4 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, store, 0, 1, kind, displacement);
-		writeInstruction(image.text, 1, load, 2, 3, kind, displacement);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 2, 2, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::RFE), 0, 0, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}, {.firstWord = 3, .wordCount = 1}};
-		image.exceptionFunctionIndex = 1;
-
-		for (const bool watchTag : {false, true}) {
-			CpuMachine native(image), scalar(image, true);
-			const Value value = displaced ? valueFloatBits(0xff812345u) : valueFromTag(ValueTag::Nil, 0xdecafbad);
-			for (auto* machine : {&native, &scalar}) {
-				auto user = machine->cpu.captureRuntimeState();
-				user.statusWord |= CPU_STATUS_USER_MODE_CURRENT;
-				machine->cpu.restoreRuntimeState(user);
-				auto& registers = machine->cpu.activeThread()->currentFrame->registers;
-				registers.set(0, value);
-				registers.set(1, valueInteger(destination - displacement * INSTRUCTION_BYTES));
-				registers.set(3, valueInteger(destination - displacement * INSTRUCTION_BYTES));
-				std::memset(machine->memory.ramData() + offset, 0xb6, VALUE_MEMORY_SIZE);
-				if (watchTag) {
-					auto& history = machine->memory.ramWriteWatches();
-					history.armHistoryWrites();
-					history.consumeHistoryWrites(offset, VALUE_MEMORY_TAG_OFFSET);
-				}
-			}
-			native.cpu.prepareSystemNativeCode();
-			const int grant = BASE_CYCLES[store] + BASE_CYCLES[load] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
-			require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Halted
-				&& native.cpu.instructionBudgetRemaining == 0, "tagged native transfer consumes exactly its instruction grant");
-			for (auto* machine : {&native, &scalar}) {
-				const auto result = machine->cpu.readCompletionValues();
-				const auto* cell = machine->memory.ramData() + offset;
-				require(result.size() == 1 && result.get(0) == value && readLE32(cell) == valuePayload(value)
-					&& cell[VALUE_MEMORY_TAG_OFFSET] == static_cast<u8>(valueTag(value))
-					&& cell[5] == 0xb6 && cell[6] == 0xb6 && cell[7] == 0xb6,
-					"a User-mode tagged transfer preserves its tag/payload and padding");
-				if (watchTag) {
-					constexpr auto tagPage = (offset + VALUE_MEMORY_TAG_OFFSET) >> MAPPED_PAGE_BYTE_SHIFT;
-					require(machine->memory.ramWriteWatches().historyPageDirty(tagPage, tagPage + 1u),
-						"tag publication dirties its own history page");
-				}
-			}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			const auto& exits = native.cpu.nativeGateProfile().exits;
-			require(exits[static_cast<size_t>(NativeBlockExit::ReadMemory)].entries == 0
-				&& exits[static_cast<size_t>(NativeBlockExit::WriteMemory)].entries == static_cast<u64>(watchTag),
-				"the generated Value store exits when its next-page tag is the first write to that history page");
-			if (!watchTag) require(exits[static_cast<size_t>(NativeBlockExit::Return)].entries == 1
-				&& exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)].entries == 0,
-				"the valid transfer retired in generated code rather than the scalar dispatcher");
-#endif
-		}
-
-		CpuMachine native(image), scalar(image, true);
-		native.cpu.prepareSystemNativeCode();
-		for (auto* machine : {&native, &scalar}) {
-			auto& registers = machine->cpu.activeThread()->currentFrame->registers;
-			registers.set(0, valueFloatBits(0xff812345u));
-			registers.set(1, valueInteger(destination - displacement * INSTRUCTION_BYTES));
-			registers.set(2, valueInteger(57));
-			registers.set(3, valueInteger(installedTail - displacement * INSTRUCTION_BYTES));
-			writeLE32(machine->memory.ramData() + installedTail - RAM_BASE, previous);
-		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[store] + BASE_CYCLES[load]) == RunResult::Yielded,
-			"the unsuccessful generated load consumes only the transfer pair's full charge");
-		for (auto* machine : {&native, &scalar}) {
-			require(machine->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR
-				&& machine->cpu.readEpcWord() == machine->rom.textAddress + INSTRUCTION_BYTES
-				&& machine->memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == installedTail
-				&& machine->memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS) == (BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_VALUE)
-				&& machine->cpu.rootThread()->currentFrame->registers.get(2) == valueInteger(57)
-				&& readLE32(machine->memory.ramData() + offset) == 0xff812345u,
-				"failed whole-span admission preserves the destination and the retired store prefix");
-		}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const auto& reads = native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ReadMemory)];
-		require(reads.entries == 1 && reads.returns == 1,
-			"the native guard exits to the bus exception owner exactly once");
-#endif
-	}
-}
-
 void generatedTransfersAliasRegisterBacking() {
 	for (const auto kind : {MemoryAccessKind::Value, MemoryAccessKind::U32LE}) for (const bool load : {false, true}) {
 		const bool tagged = kind == MemoryAccessKind::Value;
+		if (tagged && !load) continue;
 		constexpr u32 replacement = 0xff812345u;
 		const u32 neighbor = load ? 0x33175504u : 0x3317550du;
 		const auto op = static_cast<u8>(load ? OpCode::LOAD_MEM : OpCode::STORE_MEM);
@@ -869,13 +626,13 @@ void coldExitsPreserveAddressOperands() {
 			if (displaced && constant) continue; // Displaced addressing takes a register.
 			DecodedInstruction instruction{};
 			instruction.op = static_cast<u8>(op); instruction.a = 0; instruction.b = constant ? -1 : 1;
-			instruction.c = static_cast<u8>(MemoryAccessKind::F64LE);
+			instruction.c = static_cast<u8>(MemoryAccessKind::U32LE);
 			instruction.setBx(displaced ? 255 : 0);
 			instruction.width = 1; instruction.baseCycles = BASE_CYCLES[instruction.op];
 			const std::array source{NativeBlockInstruction{&instruction, 0x1000u}};
 			const Value base = valueInteger(address - static_cast<u32>(instruction.bx()) * 4u);
 			ValueSlots constants(1); constants.set(0, constant ? base : valueInteger(DYNAMIC_RAM_BASE));
-			auto block = test::compileNative(source, memory, cpu.stringPool());
+			auto block = test::compileNative(source, memory);
 			ValueSlots registers(2); registers.set(0, valueInteger(17)); registers.set(1, constant ? valueInteger(DYNAMIC_RAM_BASE) : base);
 			NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
@@ -900,7 +657,7 @@ void coldExitsPreserveAddressOperands() {
 			const std::array source{NativeBlockInstruction{&instruction, 0x1000u}};
 			const Value base = valueInteger(address - static_cast<u32>(instruction.bx()) * 4u);
 			ValueSlots constants(1); constants.set(0, constant ? base : valueInteger(DYNAMIC_RAM_BASE));
-			auto block = test::compileNative(source, memory, cpu.stringPool());
+			auto block = test::compileNative(source, memory);
 			ValueSlots registers(4); registers.set(0, valueNil()); registers.set(1, constant ? valueInteger(DYNAMIC_RAM_BASE) : base); registers.set(2, valueInteger(11)); registers.set(3, valueInteger(12));
 			NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
@@ -1067,23 +824,6 @@ frame.registers.set(1, valueInteger(port));
 		require(cpu.runUntilDepth(0, 20) == RunResult::Halted && machine.memory.readBusFaultSequence() == 1u && device.writes == 0,
 			"the resumed U16 IO transfer faults through the ordinary owner");
 	}
-	for (const bool scalar : {false, true}) {
-		CpuMachine machine(memoryLoop(OpCode::STORE_MEM, MemoryAccessKind::F64LE), scalar);
-		auto& cpu = machine.cpu;
-		auto user = cpu.captureRuntimeState();
-		user.statusWord |= CPU_STATUS_USER_MODE_CURRENT;
-		cpu.restoreRuntimeState(user);
-		auto& frame = *cpu.activeThread()->frameAtDepth(0);
-		frame.registers.set(0, valueFloat(3.25f)); frame.registers.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x1004));
-		cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
-		const u32 target = CPU_FIXED_FRAME_ADDRESS - 4u;
-		machine.memory.writeMappedWord(target, 0xaaaaaaaau);
-		frame.registers.set(1, valueInteger(target));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
-		require(cpu.runUntilDepth(0, 20) == RunResult::Halted && machine.memory.readMappedWord(target) == 0u
-			&& machine.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == target + 4u,
-			"an F64 high-half fault retains its already committed low half");
-	}
 }
 
 void generatedMemoryMayRetireExecutingSource() {
@@ -1247,9 +987,9 @@ void cachedValuesReachMemoryAndFaultOwners() {
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 1, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 2, 0, static_cast<u8>(MemoryAccessKind::Word));
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K0), 3, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::DIV), 4, 12, 13);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::FDIV), 4, 12, 13);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 10, 4, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::STORE_MEM), 4, 5, static_cast<u8>(MemoryAccessKind::F64LE));
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::STORE_MEM), 4, 5, static_cast<u8>(MemoryAccessKind::U32LE));
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 6, 0, 0);
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::ADD), 7, 6, 2);
 	writeInstruction(image.text, 8, static_cast<u8>(OpCode::MOV), 8, 0, 0);
@@ -1266,14 +1006,14 @@ void cachedValuesReachMemoryAndFaultOwners() {
 		machine->memory.writeMappedWord(address + 8u, 22u);
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
 		frame.registers.set(1, valueInteger(address + 8u)); frame.registers.set(5, valueInteger(address));
-		frame.registers.set(12, valueFloatBits(0x7f800000)); frame.registers.set(13, valueFloatBits(0x7f800000));
+		frame.registers.set(4, valueFloat(0)); registers.set(12, valueFloatBits(0x7f800000)); frame.registers.set(13, valueFloatBits(0x7f800000));
 		machine->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
 	}
 	auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	int loopCycles = 2; // Second F64LE transfer.
-	for (const auto op : {OpCode::MOV, OpCode::LOAD_MEM, OpCode::K0, OpCode::DIV, OpCode::MOV,
+	int loopCycles = 0;
+	for (const auto op : {OpCode::MOV, OpCode::LOAD_MEM, OpCode::K0, OpCode::FDIV, OpCode::MOV,
 		OpCode::STORE_MEM, OpCode::K1, OpCode::ADD, OpCode::MOV, OpCode::MOV, OpCode::LOAD_MEM, OpCode::MOV, OpCode::JMP})
 		loopCycles += BASE_CYCLES[static_cast<u8>(op)];
 	require(block && block->sourceWords == 13, "cached values occupy one native block");
@@ -1357,7 +1097,7 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 			auto& cpu = machine->cpu;
 			auto& frame = *cpu.activeThread()->currentFrame;
 			frame.registers.set(2, valueInteger(5)); frame.registers.set(6, valueInteger(99));
-			frame.registers.set(12, valueFloat(-1.75f));
+			frame.registers.set(4, valueFloat(0)); registers.set(12, valueFloat(-1.75f));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
 				machine->rom.textAddress + 7 * INSTRUCTION_BYTES);
 		}
@@ -1456,10 +1196,7 @@ int main(int argc, char** argv) {
 		publishedStoresObserveNewCodeWords();
 		ramScalarDatapathsAndGuards();
 		coldExitsPreserveAddressOperands();
-		generatedTaggedValueTransfers();
 		generatedTransfersAliasRegisterBacking();
-		generatedMemoryBoundaries();
-		wideTransfersRespectTheCpuDataBoundary();
 		generatedNumericRamUsesLivePrivilege();
 		generatedProtectedRamFollowsContextWithinGrant();
 		generatedBusOrdering();

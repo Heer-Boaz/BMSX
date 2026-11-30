@@ -56,6 +56,7 @@ local exception_code_data_bus_error<const> = 7
 local exception_code_reserved_instruction<const> = 10
 local exception_code_coprocessor_unusable<const> = 11
 local exception_code_trap<const> = 13
+local exception_code_integer_divide_by_zero<const> = 15
 local exception_nmi<const> = 0xfffffffb
 local exception_unknown<const> = 0xfffffffa
 
@@ -93,6 +94,7 @@ rodata exception_registry: monitor_exception[] = {
 	{ code = exception_code_reserved_instruction, mnemonic = 'RI', description = 'RESERVED INSTRUCTION', has_bad_address = 0 },
 	{ code = exception_code_coprocessor_unusable, mnemonic = 'CPU', description = 'COPROCESSOR UNUSABLE', has_bad_address = 0 },
 	{ code = exception_code_trap, mnemonic = 'TRAP', description = 'LUA RUNTIME FAULT', has_bad_address = 0 },
+	{ code = exception_code_integer_divide_by_zero, mnemonic = 'DIV0', description = 'INTEGER DIVIDE BY ZERO', has_bad_address = 0 },
 }
 
 bss monitor_command_producer: word

@@ -1,4 +1,4 @@
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockThreadError, StockThreadField, STOCK_CURRENT_THREAD_ADDRESS, STOCK_MONITOR_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { isNil } from '../../machine/ts/machine/cpu/value';
@@ -134,7 +134,7 @@ function captureRuntimeCpuFaultFrames(
 ): RuntimeCpuFaultFrame[] {
 	const cpu = runtime.machine.cpu;
 	const frames = new Array<RuntimeCpuFaultFrame>(physical.length);
-	const snapshot = new GuestValueSnapshot(cpu.stringPool, stockTables(cpu.memory));
+	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory));
 	snapshot.begin();
 	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.
@@ -149,7 +149,7 @@ function captureRuntimeCpuFaultFrames(
 			slot.set(0, guest.frameRegister(frame, registerIndex));
 			registers[registerIndex] = snapshot.read(slot, 0);
 		}
-		const closure = guest.frameRegister(frame, GuestCallRegister.Closure);
+		const closure = guest.frameCallable(frame);
 		const binding = guest.functionLocation(closure);
 		const upvalueCount = functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
 			? image.layout.functions[functionIndex].upvalues.length : 0;

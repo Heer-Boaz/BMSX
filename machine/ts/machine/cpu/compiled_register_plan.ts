@@ -87,9 +87,8 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 				if (!cop0WriteRetiresControl(page.b[finalWord])) addSuccessor(nextPc);
 				break;
 			case OpCode.JMP: case OpCode.JAL: addSuccessor(page.bx[finalWord]); break;
-			case OpCode.JMPIF: case OpCode.JMPIFNOT:
-				addSuccessor(page.bx[finalWord]); addSuccessor(nextPc); break;
-			case OpCode.EQ: case OpCode.LT: case OpCode.LE:
+			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
+			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
 				if (plan.skippedInstructionWidth !== 0) {
 					addSuccessor((nextPc + plan.skippedInstructionWidth * INSTRUCTION_BYTES) >>> 0);
 					if (plan.endWord < DECODED_PAGE_WORDS && page.ops[plan.endWord] === OpCode.JMP

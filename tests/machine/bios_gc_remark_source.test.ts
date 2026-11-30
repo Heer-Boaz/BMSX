@@ -40,8 +40,8 @@ test('remark head, visit list, and resume descriptors use the exact raw lane lay
 			['pending_string_work', 0, 4], ['mode', 4, 4], ['index', 8, 4], ['new_index', 12, 4], ['length', 16, 4],
 			['error', 20, 4], ['fault_ids', 24, 4], ['string_index_tag', 28, 4], ['string_index_word', 32, 4],
 			['comparison_remaining', 36, 4], ['comparison_left', 40, 4], ['comparison_right', 44, 4],
-			['has_pending_assignment', 48, 4], ['receiver', 52, 4], ['key_tag', 56, 4], ['key_word', 60, 4],
-			['value_tag', 64, 4], ['value_word', 68, 4],
+			['has_pending_assignment', 48, 4], ['receiver', 52, 4], ['key_word', 56, 4], ['key_tag', 60, 4],
+			['value_word', 64, 4], ['value_tag', 68, 4],
 		]],
 	] as const) {
 		const type = types.resolve(path, { name, arrayLengths: [], span });

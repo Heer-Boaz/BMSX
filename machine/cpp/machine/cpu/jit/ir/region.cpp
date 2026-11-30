@@ -17,7 +17,6 @@ struct OperationFlow {
 	Flow operator()(const auto&) const { return Flow::Linear; }
 	Flow operator()(const auto& op) const requires requires { op.terminalExit; } { return Flow::Terminal; }
 	Flow operator()(const NativeJump&) const { return Flow::Terminal; }
-	Flow operator()(const NativeTruthBranch&) const { return Flow::Terminal; }
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
 	Flow operator()(const NativeReplay&) const { return Flow::LeavesNative; }
 	Flow operator()(const NativeWindowMove& move) const {
@@ -120,9 +119,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const auto& final = block.instructions.back();
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation))
-				alternate = entryForPc(branch->target);
-			else if (block.skippedWidth != 0)
+			if (block.skippedWidth != 0)
 				alternate = entryForPc(final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {
@@ -134,18 +131,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	uses.analyze(m_blocks, m_flow);
 	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, imageConstants);
 	for (auto& block : m_blocks) {
-		auto& final = block.instructions.back();
-		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
-			branch && branch->sourceTruthy) {
-			const bool taken = *branch->sourceTruthy == branch->takeOnTruthy;
-			const auto target = block.successors[taken];
-			const bool proven = block.provesEntryTo(target);
-			if (taken) block.terminal.nextPc = branch->target;
-			final.operation = NativeJump{block.terminal.nextPc};
-			final.slots = {};
-			block.successors = {target, m_blocks.size()};
-			block.provesSuccessorTypes = {proven, false};
-		}
 		finalizeBlockExits(block);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
@@ -165,6 +150,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		auto& next = m_blocks[target];
 		const auto* to = std::get_if<NativeMemoryAccess>(&next.instructions.front().operation);
 		if (!from || !to || from->mode != NativeMemoryMode::Load
+			|| to->mode == NativeMemoryMode::LoadPair || to->mode == NativeMemoryMode::StorePair
 			|| from->address != to->address || to->address < 0 || from->slot == to->address) continue;
 		const auto mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(to->format)];
 		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)])

@@ -1,3 +1,4 @@
+import type { SsaValueTypeObserver } from '../lua/compiler/optimizer/value_types';
 import { bindBlua32CodeFunctions, linkBlua32ResetCode } from './blua32_reset_code';
 import { SYSTEM_STARTUP_MODULE_PATH } from '../lua/compiler/system_boot_symbols';
 import {
@@ -72,6 +73,7 @@ export type Blua32SourceModule = {
 };
 
 type Blua32ImageBuildOptionsBase = {
+	observeValueTypes?: SsaValueTypeObserver;
 	luaModules: ReadonlyArray<Blua32SourceModule>;
 	generatedLuaModules: ReadonlyArray<GeneratedLuaModule>;
 	entryComposition?: ComposedLuaSource;
@@ -275,6 +277,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
 			entryOrigin,
 			optLevel: options.optLevel,
+			observeValueTypes: options.observeValueTypes,
 			entrySource: entry.source,
 			entrySourceMap: entry.sourceMap,
 			biosFunctions: options.biosImports.functions,
@@ -306,6 +309,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
 		entryOrigin,
 		optLevel: options.optLevel,
+		observeValueTypes: options.observeValueTypes,
 		entrySource: entry.source,
 		entrySourceMap: entry.sourceMap,
 		programDomain: 'system',

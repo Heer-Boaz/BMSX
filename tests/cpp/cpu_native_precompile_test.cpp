@@ -270,7 +270,7 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 	writeInstruction(invalid.text, word, static_cast<u8>(OpCode::JMP), 0, 0, 1);
 	rejects(std::move(invalid), "BLua32 branch target is not an instruction in its image.");
 	invalid = image;
-	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::EQ), 0, 0, 0);
+	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::IEQ), 0, 0, 0);
 	rejects(std::move(invalid), "BLua32 comparison skip does not reach an instruction in its image.");
 	invalid = image;
 	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::WIDE), 0, 0, 0);

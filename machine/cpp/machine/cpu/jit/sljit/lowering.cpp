@@ -47,7 +47,6 @@ void NativeLowering::Workspace::clear() {
 	coldExits.clear();
 	coldBranches.clear();
 	for (auto& transfers : coldTransfers) transfers.clear();
-	numericWordMisses.clear();
 	ramMisses.clear();
 	localIoWrites.clear();
 }
@@ -290,21 +289,6 @@ void NativeLowering::lowerOperation(const NativeWindowMove& move, const NativeIn
 	}
 }
 
-void NativeLowering::lowerOperation(const NativeNot& instruction, const NativeInstruction&) {
-	if (instruction.sourceTruthy)
-		emitConstant(instruction.result, valueBool(!*instruction.sourceTruthy));
-	else {
-		emitTag(instruction.source, SLJIT_R1);
-		constexpr auto falseTag = static_cast<u8>(ValueTag::False), trueTag = static_cast<u8>(ValueTag::True);
-		static_assert(trueTag == falseTag + 1);
-		sljit_emit_op2u(m_compiler, SLJIT_SUB32 | SLJIT_SET_LESS, SLJIT_R1, 0, SLJIT_IMM, trueTag);
-		sljit_emit_op_flags(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_LESS);
-		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, falseTag);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, 0);
-		emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
-	}
-}
-
 void NativeLowering::lowerOperation(const NativeReplay&, const NativeInstruction& row) {
 	fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), *sideExit(row.replay), m_cache.state());
 	m_terminal = true;
@@ -319,20 +303,6 @@ void NativeLowering::lowerOperation(const NativeJump& jump, const NativeInstruct
 void NativeLowering::lowerOperation(const NativeLiteral& literal, const NativeInstruction&) {
 	emitConstant(literal.result, literal.value);
 }
-
-void NativeLowering::lowerOperation(const NativeTruthBranch& branch, const NativeInstruction&) {
-	const auto& block = m_ir[m_current];
-	auto& terminal = m_blocks[m_current]->terminal;
-	emitTag(branch.condition, SLJIT_R1);
-	auto* falsey = sljit_emit_cmp(m_compiler, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_IMM, static_cast<u8>(ValueTag::False));
-	const auto state = m_cache.state();
-	emitExit(branch.takeOnTruthy ? *sideExit(block.taken) : terminal, branch.takeOnTruthy, EdgePosition::BeforeAlternate);
-	sljit_set_label(falsey, sljit_emit_label(m_compiler));
-	m_cache.setState(state);
-	emitExit(branch.takeOnTruthy ? terminal : *sideExit(block.taken), !branch.takeOnTruthy);
-}
-
 
 void NativeLowering::lower(const NativeInstruction& source) {
 	++m_instruction;
@@ -395,7 +365,6 @@ void* NativeLowering::finish(size_t& codeBytes) {
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), entry.proven);
 	}
 	emitRamMisses();
-	emitNumericWordMisses();
 	emitLocalIoWrites();
 	// Cold exits carry their descriptor in R0. Share the absolute transfer
 	// to each gate entry; individual stubs only need a local branch.

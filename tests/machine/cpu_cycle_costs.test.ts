@@ -41,7 +41,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			let word = 1;
 			const divWord = word;
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
-			writeInstruction(text, word++, OpCode.DIV, 0, 4, 5);
+			writeInstruction(text, word++, OpCode.FDIV, 0, 4, 5);
 			const floorWord = word;
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
 			writeInstruction(text, word++, OpCode.FLOORDIV, 1, 4, 5);
@@ -90,11 +90,11 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		test(`skipped division bodies pay no execution budget (${backend}, WIDE=${wide})`, () => {
 			const text = new Uint8Array(7 * INSTRUCTION_BYTES);
 			let word = 0;
-			writeInstruction(text, word++, OpCode.EQ, 0, 4, 4);
+			writeInstruction(text, word++, OpCode.IEQ, 0, 4, 4);
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
-			writeInstruction(text, word++, OpCode.DIV, 0, 4, 5);
+			writeInstruction(text, word++, OpCode.FDIV, 0, 4, 5);
 			const second = word;
-			writeInstruction(text, word++, OpCode.EQ, 0, 4, 4);
+			writeInstruction(text, word++, OpCode.IEQ, 0, 4, 4);
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
 			writeInstruction(text, word++, OpCode.FLOORDIV, 1, 4, 5);
 			const jump = word;

@@ -1,4 +1,3 @@
-import { f32BitsToNumber } from '../../common/float32';
 import type { Blua32ExecutionImage } from './execution_image';
 import { ValueTag } from './value';
 
@@ -64,21 +63,6 @@ export class JavaScriptRegisterCache {
 	public wordOperand(selector: number): string {
 		if (selector < 0) return `${this.constants.constWords[-selector - 1]}`;
 		return this.locals.get(selector)?.word ?? (this.residents.has(selector) ? `z${selector}` : this.framePayload(selector));
-	}
-	/** Exact int/f32 value for comparisons; arithmetic rounds Integer inputs separately. */
-	public numberOperand(selector: number): string {
-		if (selector < 0) {
-			const slot = -selector - 1, bits = this.constants.constWords[slot];
-			if (this.constants.constTags[slot] === ValueTag.Integer) return `${bits | 0}`;
-			const number = f32BitsToNumber(bits);
-			return Object.is(number, -0) ? '-0' : `${number}`;
-		}
-		const tag = this.tagOperand(selector), word = this.wordOperand(selector);
-		return `(${tag}===${ValueTag.Integer}?(${word}|0):bf(${word}))`;
-	}
-	public truthy(register: number): string {
-		const tag = this.tagOperand(register);
-		return `(${tag}!==${ValueTag.Nil}&&${tag}!==${ValueTag.False})`;
 	}
 	public writeInteger(register: number, expression: string): string {
 		return this.writeEncoded(register, `${ValueTag.Integer}`, `(${expression})>>>0`);

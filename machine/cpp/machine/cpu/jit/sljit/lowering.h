@@ -49,13 +49,11 @@ private:
 	void lowerOperation(const NativeConstantLoad&, const NativeInstruction&);
 	void lowerOperation(const NativeMove&, const NativeInstruction&);
 	void lowerOperation(const NativeWindowMove&, const NativeInstruction&);
-	void lowerOperation(const NativeNot&, const NativeInstruction&);
 	void lowerOperation(const NativeClearSlots&, const NativeInstruction&);
-	void lowerOperation(const NativeArithmetic&, const NativeInstruction&);
+	void lowerOperation(const NativeWordArithmetic&, const NativeInstruction&);
 	void lowerOperation(const NativePoolRead&, const NativeInstruction&);
 	void lowerOperation(const NativeControlAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeMemoryAccess&, const NativeInstruction&);
-	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
 
 	enum class EdgePosition { Tail, BeforeAlternate };
@@ -84,17 +82,9 @@ private:
 	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending, NativeBlockExitSite* exhausted = nullptr);
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
-	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid);
-	void emitNumericKernel(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
-	void emitDynamicWord(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
-	void emitNumericWordMisses();
-	void emitDynamicNumeric(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
-	sljit_s32 readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch);
-	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
 		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
-	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
 	// R2 is the host address; result is a word in R0 or external binary64 in FR0.
 	void emitBackingLoad(MemoryAccessKind kind, bool unaligned, sljit_s32 address = SLJIT_MEM1(SLJIT_R2));
 	void emitRamGuard(NativeBlockExitSite&, const State&, u32 width, u32 touchedBytes, std::optional<u32> fixedOffset);
@@ -126,13 +116,6 @@ private:
 		sljit_label* coldEntry;
 		NativeBlockExitSite* exit;
 		u32 admittedSlots;
-	};
-	struct NumericWordMiss {
-		const NativeArithmetic* arithmetic;
-		NativeBlockExitSite* invalid;
-		std::array<sljit_jump*, 2> branches;
-		sljit_label* result;
-		State registers;
 	};
 	struct ColdExit {
 		SemanticExit target;
@@ -177,7 +160,6 @@ struct NativeLowering::Workspace {
 	std::vector<Branch> coldBranches;
 	std::vector<NativeWordConstraints> constraints;
 	std::array<std::vector<sljit_jump*>, ColdTransferCount> coldTransfers;
-	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RamMiss> ramMisses;
 	std::vector<LocalIoWrite> localIoWrites;
 

@@ -1,3 +1,6 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
+import { PROGRAM_STACK_ROOT_TAG_SHIFT } from '../../toolchain/ts/lua/compiler/program';
+import { readBlua32StackMap } from '../../toolchain/ts/rompack/blua32_stack_maps';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { LexicalDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
 import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
@@ -29,6 +32,10 @@ import type {
 } from '../../toolchain/ts/lua/compiler/program';
 import {
 	BLUA32_FUNCTION_CODE,
+	BLUA32_STACK_MAP_ENTRIES_OFFSET,
+	BLUA32_STACK_MAP_ENTRY_SIZE,
+	BLUA32_STACK_MAP_PAIR_BIT,
+	BLUA32_STACK_MAP_ROOT_LIST_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_STRING_RECORD_HEADER_SIZE,
@@ -185,6 +192,31 @@ function makeSystemObject(
 		metadata,
 	};
 }
+
+test('BLua32 links exact safe-point PCs and shares identical root lists', () => {
+	const { object, metadata } = makeSystemObject([
+		{ op: OpCode.K0, a: 0, b: 0, c: 0 },
+		{ op: OpCode.K1, a: 1, b: 0, c: 0 },
+		{ op: OpCode.K0, a: 1, b: 0, c: 0 },
+		{ op: OpCode.HALT, a: 0, b: 0, c: 0 },
+	]);
+	const proto = object.sections.text.protos[0];
+	proto.maxStack = 4;
+	proto.stackMaps = [
+		{ pcOffset: 0, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
+		{ pcOffset: 4, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
+		{ pcOffset: 8, roots: [] },
+		{ pcOffset: 12, roots: [ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT], tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] },
+	];
+	const { layout, bytes } = linkSystemBlua32Image(object, metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
+	const table = layout.functions[0].stackMapAddress - layout.address;
+	const firstRootOffset = table + BLUA32_STACK_MAP_ENTRIES_OFFSET + BLUA32_STACK_MAP_ROOT_LIST_OFFSET;
+	assert.equal(readLE32(bytes, firstRootOffset), readLE32(bytes, firstRootOffset + BLUA32_STACK_MAP_ENTRY_SIZE));
+	assert.deepEqual(readBlua32StackMap(bytes, table, 4), { roots: Uint32Array.of(ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2), tuples: [] });
+	assert.deepEqual(readBlua32StackMap(bytes, table, 8), { roots: new Uint32Array(), tuples: [] });
+	assert.deepEqual(readBlua32StackMap(bytes, table, 12), { roots: Uint32Array.of(ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT), tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] });
+	assert.equal(readBlua32StackMap(bytes, table, 16), undefined);
+});
 
 function makeCartObject(
 	words: ReadonlyArray<EncodedWord>,

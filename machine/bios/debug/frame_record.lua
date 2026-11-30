@@ -5,7 +5,7 @@ local fault<const> = require('kernel/fault_control')
 
 local abi<const> = require('bmsx/blua32')
 local captures<const> = require('kernel/gc_capture_trace').internal
-bss inspected_value: value
+bss inspected_value: pair
 
 local tags<const> = require('kernel/value_type')
 
@@ -28,7 +28,7 @@ end
 
 local materialize<const> = function(tag, payload)
 	local word<const>: *u32 = inspected_value
-	local kind<const>: *u8 = inspected_value + layout.value_cell_tag_offset
+	local kind<const>: *u32 = inspected_value + layout.value_cell_tag_offset
 	*word, *kind = payload, tag
 	local result<const>: *value = inspected_value
 	return *result
@@ -41,15 +41,17 @@ local get_register<const> = function(thread, index, ordinal)
 	return materialize(*kind, *word)
 end
 
-local capture_owner<const> = function(thread, index, ordinal)
-	local closure<const> = get_register(thread, index, abi.call_closure)
-	if blua32.tag(closure) ~= tags.closure_tag or ordinal < 0 or ordinal >= captures.capture_count(blua32.payload(closure)) then
+local capture_slot<const> = function(thread, index, ordinal)
+	local address<const> = register_planes(thread, index, abi.call_closure)
+	local callable<const>: *u32 = address
+	local closure<const> = callable[0]
+	if callable[1] ~= tags.closure_tag or ordinal < 0 or ordinal >= captures.capture_count(closure) then
 		blua32.svc_value(fault.raised, fault.invalid_argument)
 	end
-	return closure
+	return captures.capture_address(closure, ordinal)
 end
 
 return {
-	set_register = set_register, get_register = get_register, capture_owner = capture_owner,
+	set_register = set_register, get_register = get_register, capture_slot = capture_slot,
 	internal = { register_planes = register_planes, materialize = materialize },
 }

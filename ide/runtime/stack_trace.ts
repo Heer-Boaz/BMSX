@@ -15,7 +15,6 @@ import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../machine/ts/machine/memory/memory';
 
 export type SourceStackTraceFrame = {
@@ -99,23 +98,23 @@ export function walkSoftwareStack(memory: Memory, media: Blua32InstalledMedia, b
 			link = move.slot;
 		}
 		const slot = basis + link;
-		if (slot < 0 || slot >= capacity || memory.readRamRecordByte(tags + slot) !== ValueTag.Integer) break;
+		if (slot < 0 || slot >= capacity) break;
 		const continuation = memory.readRamRecordWord(backing + slot * 4);
 		if (continuation < INSTRUCTION_BYTES) break;
 		pc = continuation - INSTRUCTION_BYTES;
+		const caller = pc < SYSTEM_ROM_SIZE || bank === -1 ? media.system : media.cartridgeSlots[bank];
+		if (!caller) break;
+		const owner = blua32FunctionIndexAtPc(caller.layout, pc);
+		if (owner < 0) break;
 		if (info?.entry) {
-			const caller = pc < SYSTEM_ROM_SIZE || bank === -1 ? media.system : media.cartridgeSlots[bank];
-			if (!caller) break;
-			const owner = blua32FunctionIndexAtPc(caller.layout, pc);
-			if (owner < 0) break;
 			const next = (continuation - caller.layout.functions[owner].codeAddress) / INSTRUCTION_BYTES;
 			const site = caller.symbols?.metadata.softwareFramesByFunction[owner]?.calls.find(call => call.continuationWordOffset === next);
 			if (!site) break;
 			basis -= site.baseDelta;
 		} else {
-			const parent = basis + GuestCallRegister.ParentBase;
-			if (parent >= capacity || memory.readRamRecordByte(tags + parent) !== ValueTag.Integer) break;
-			const parentBasis = memory.readRamRecordWord(backing + parent * 4);
+			const callerSlot = basis + GuestCallRegister.CallerFunction;
+			if (callerSlot >= capacity || memory.readRamRecordWord(backing + callerSlot * 4) !== caller.layout.functions[owner].address) break;
+			const parentBasis = memory.readRamRecordWord(backing + (basis + GuestCallRegister.ParentBase) * 4);
 			if (parentBasis >= basis) break;
 			basis = parentBasis;
 		}

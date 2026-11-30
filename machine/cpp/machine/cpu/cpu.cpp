@@ -2,8 +2,6 @@
 #include "machine/cpu/decoded_instruction.h"
 
 #include <bit>
-#include "machine/cpu/value_arithmetic.h"
-#include "machine/cpu/value_comparison.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
 #endif
@@ -17,7 +15,6 @@
 #include "common/endian.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/numeric.h"
-#include "spec/blua32/pow.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/blua32/image_format.h"
 #include "machine/memory/memory.h"
@@ -42,8 +39,7 @@ CPU::CPU(
 )
 	: m_memory(memory)
 	, m_irqController(irqController)
-	, m_executionAddressSpace(executionAddressSpace)
-	, m_stringPool(memory) {
+	, m_executionAddressSpace(executionAddressSpace) {
 	m_memory.setRamBusEnd(DYNAMIC_RAM_BASE);
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 
@@ -121,11 +117,12 @@ void CPU::reset() {
 		std::move(activatedSystemImage);
 	m_cop0Words[COP0_SYSTEM_VECTOR] = systemExceptionFunctionAddress;
 	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
-	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress, executionBusSignalsForDomain(SYSTEM_EXECUTION_DOMAIN_ID))) {
+	const auto entryPc = readVectorEntryPc(*m_systemImage, systemResetFunctionAddress, executionBusSignalsForDomain(SYSTEM_EXECUTION_DOMAIN_ID));
+	if (!entryPc) {
 		hardHalt();
 		return;
 	}
-	m_pc = m_functionRecordLatch.codeAddress;
+	m_pc = *entryPc;
 }
 
 void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records) {
@@ -134,32 +131,25 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 	const auto executionDomainId = image.executionDomainId;
 	for (size_t index = 0; index < constPool.size(); ++index) {
 		const u8* record = records.data() + index * BLUA32_CONSTANT_RECORD_SIZE;
-		switch (static_cast<Blua32ConstantTag>(
-			readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)
-		)) {
+		const u32 tag = readLE32(record + BLUA32_CONSTANT_TAG_OFFSET);
+		const u32 payload = readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+		switch (static_cast<Blua32ConstantTag>(tag)) {
 			case Blua32ConstantTag::Nil:
-				constPool.set(index, valueNil());
-				break;
 			case Blua32ConstantTag::False:
-				constPool.set(index, valueBool(false));
-				break;
 			case Blua32ConstantTag::True:
-				constPool.set(index, valueBool(true));
-				break;
 			case Blua32ConstantTag::Integer:
-				constPool.set(index, valueInteger(static_cast<i32>(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET))));
-				break;
 			case Blua32ConstantTag::Float:
-				constPool.set(index, valueFloatBits(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)));
+				storage.tags()[index] = static_cast<u8>(tag);
+				storage.words()[index] = payload;
 				break;
 			case Blua32ConstantTag::CodeFunction: {
-				const u32 address = readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+				const u32 address = payload;
 				const auto domain = address < CART_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : executionDomainId;
 				constPool.set(index, valueFromTag(ValueTag::CodeFunction, codeFunctionWord(address, domain)));
 				break;
 			}
 			case Blua32ConstantTag::String:
-				constPool.set(index, valueFromTag(ValueTag::String, readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)));
+				constPool.set(index, valueFromTag(ValueTag::String, payload));
 				image.constantStringSlots.push_back(static_cast<u32>(index));
 				break;
 			default:
@@ -469,60 +459,30 @@ void CPU::skipNextInstruction() {
 	m_pc = pc + width * INSTRUCTION_BYTES;
 }
 
-bool CPU::readFunctionRecord(
-	Blua32ExecutionImage& image,
+std::optional<u32> CPU::readVectorEntryPc(
+	Blua32ExecutionImage& ambientImage,
 	u32 address,
 	MappedBusSignals busSignals
 ) {
-	m_functionRecordLatch.image = &image;
-	m_functionRecordLatch.address = address;
-	if (!image.romFunctions.mappedCode) {
-		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-		if (const auto* version = image.romFunctions.find(address)) {
-			m_functionRecordLatch.codeAddress = version->codeAddress;
-			m_functionRecordLatch.maxStack = version->maxStack;
-
-			return true;
-		}
-		if (address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE || address - CART_ROM_BASE < CART_ROM_SIZE) return false;
+	const auto domain = m_executionAddressSpace.domainIdOnBus(address, busSignals);
+	const auto* image = domain ? executionImageForDomain(*domain) : &ambientImage;
+	if (!image) return std::nullopt;
+	const auto& directory = image->romFunctions;
+	if (!directory.mappedCode) {
+		if (m_unpublishedRomMask & executionDomainBit(image->executionDomainId)) return std::nullopt;
+		if (const auto* version = directory.find(address)) return version->codeAddress;
+		if (address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE || address - CART_ROM_BASE < CART_ROM_SIZE) return std::nullopt;
 	}
 	Span<const u8> view;
 	if (m_memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) {
-		const u8* record = view.data();
-		m_functionRecordLatch.codeAddress = readLE32(
-			record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET
-		);
-		m_functionRecordLatch.maxStack = readLE32(
-			record + BLUA32_FUNCTION_MAX_STACK_OFFSET
-		);
-
-		return image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
+		const u32 pc = readLE32(view.data() + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		if (image->admitsFunctionPc(address, pc)) return pc;
+		return std::nullopt;
 	}
 	const u32 faultSequence = m_memory.readBusFaultSequence();
-	m_functionRecordLatch.codeAddress = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.maxStack = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_MAX_STACK_OFFSET,
-		busSignals
-	);
-
-	return m_memory.readBusFaultSequence() == faultSequence
-		&& image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
-}
-
-bool CPU::readFunctionRecordOnBus(
-	Blua32ExecutionImage& ambientExecutionImage,
-	u32 address,
-	MappedBusSignals busSignals
-) {
-	const std::optional<ExecutionDomainId> executionDomainId =
-		m_executionAddressSpace.domainIdOnBus(address, busSignals);
-	Blua32ExecutionImage* image = executionDomainId
-		? executionImageForDomain(*executionDomainId)
-		: &ambientExecutionImage;
-	return image && readFunctionRecord(*image, address, busSignals);
+	const u32 pc = m_memory.readMappedBusU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, busSignals);
+	if (m_memory.readBusFaultSequence() == faultSequence && image->admitsFunctionPc(address, pc)) return pc;
+	return std::nullopt;
 }
 
 void CPU::selectRamEnd(u32 address) {
@@ -819,12 +779,13 @@ void CPU::enterException(
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	m_runSignals &= ~RunYield;
 	if (!selectBacking(m_cop0Words[COP0_XBACKING], m_cop0Words[COP0_XCAPACITY], 0u)) return;
-	if (!readFunctionRecordOnBus(vectorImage, functionAddress, executionBusSignalsForDomain(vectorImage.executionDomainId))) {
+	const auto entryPc = readVectorEntryPc(vectorImage, functionAddress, executionBusSignalsForDomain(vectorImage.executionDomainId));
+	if (!entryPc) {
 		hardHalt();
 		return;
 	}
 	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
-	m_pc = m_functionRecordLatch.codeAddress;
+	m_pc = *entryPc;
 }
 
 void CPU::blockMappedWrite(uint32_t address) {
@@ -889,18 +850,6 @@ RunResult CPU::runLoop(
 	const NativeBlock* nativeBlock = nullptr;
 	int nativeFirstDispatchCycles = 0;
 	NativeCpuRunState nativeState(*this);
-#define OBSERVE_SCALAR_ARITHMETIC(left, right) do { \
-	if constexpr (!Instrumented) { \
-		if (nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic) { \
-			const auto assumption = *nativeState.replay->arithmetic; \
-			nativeState.replay.reset(); \
-			observeNativeArithmeticReplay(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES, \
-				assumption, left, right); \
-		} else if (isNativeWarmDispatch(decoded->dispatchOp)) { \
-			decoded->observeNativeNumericTypes(left, right); \
-		} \
-	} \
-} while (0)
 #endif
 	for (;;) {
 		try {
@@ -1084,16 +1033,6 @@ dispatch_admit_word:
 dispatch_instruction:
 			if (decoded->requiredSlots > m_registers.size()) {
 				if (dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) goto dispatch_observe;
-				if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) {
-					switch (static_cast<OpCode>(decoded->op)) {
-					case OpCode::LOAD_MEM: case OpCode::LOAD_MEM_D:
-					case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
-						instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-						break;
-					default:
-						break;
-					}
-				}
 				PUBLISH_SCALAR_FRONTIER();
 				faultRegisterExtent(decoded->requiredSlots);
 				DISPATCH_CONTINUE();
@@ -1189,11 +1128,11 @@ dispatch_instruction:
 					const int a = decoded->a;
 					const int rkB = decoded->b;
 					const int rkC = decoded->c;
-					const Value& shiftLeftValue = readRK(IMAGE, m_registers, rkB);
-					const Value& shiftRightValue = readRK(IMAGE, m_registers, rkC);
+					const u32 shiftLeftValue = readRKPayload(IMAGE, m_registers, rkB);
+					const u32 shiftRightValue = readRKPayload(IMAGE, m_registers, rkC);
 					const i32 shifted = dispatchOp == static_cast<u8>(DecodedDispatchOp::FusedShlBxor)
-						? luaShiftLeft(integerOperand(shiftLeftValue), integerOperand(shiftRightValue))
-						: luaShiftRight(integerOperand(shiftLeftValue), integerOperand(shiftRightValue));
+						? luaShiftLeft(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue))
+						: luaShiftRight(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue));
 					SET_REGISTER_FAST(
 						a,
 						valueInteger(shifted)
@@ -1231,10 +1170,10 @@ dispatch_instruction:
 						faultRegisterExtent(decoded->requiredSlots);
 						DISPATCH_CONTINUE();
 					}
-					const Value& xorLeftValue = readRK(IMAGE, m_registers, decoded->b);
-					const Value& xorRightValue = readRK(IMAGE, m_registers, decoded->c);
+					const u32 xorLeftValue = readRKPayload(IMAGE, m_registers, decoded->b);
+					const u32 xorRightValue = readRKPayload(IMAGE, m_registers, decoded->c);
 					const int32_t xorResult = static_cast<int32_t>(
-						static_cast<u32>(integerOperand(xorLeftValue)) ^ static_cast<u32>(integerOperand(xorRightValue))
+						static_cast<u32>(toSignedWord(xorLeftValue)) ^ static_cast<u32>(toSignedWord(xorRightValue))
 					);
 					SET_REGISTER_FAST(
 						decoded->a,
@@ -1246,12 +1185,9 @@ dispatch_instruction:
 					const int a = decoded->a;
 					const int rkB = decoded->b;
 					const int rkC = decoded->c;
-					const Value& addLeftValue = readRK(IMAGE, m_registers, rkB);
-					const Value& addRightValue = readRK(IMAGE, m_registers, rkC);
-					SET_REGISTER_FAST(
-						a,
-						valueAdd(addLeftValue, addRightValue)
-					);
+					const u32 left = readRKPayload(IMAGE, m_registers, rkB);
+					const u32 right = readRKPayload(IMAGE, m_registers, rkC);
+					SET_REGISTER_FAST(a, valueInteger(toSignedWord(left + right)));
 					if (instructionBudgetRemaining <= 0) {
 						PUBLISH_SCALAR_FRONTIER();
 						DISPATCH_CONTINUE();
@@ -1285,9 +1221,9 @@ dispatch_instruction:
 						faultRegisterExtent(decoded->requiredSlots);
 						DISPATCH_CONTINUE();
 					}
-					const Value& shiftLeftValue = readRK(IMAGE, m_registers, decoded->b);
-					const Value& shiftRightValue = readRK(IMAGE, m_registers, decoded->c);
-					const i32 shifted = luaShiftLeft(integerOperand(shiftLeftValue), integerOperand(shiftRightValue));
+					const u32 shiftLeftValue = readRKPayload(IMAGE, m_registers, decoded->b);
+					const u32 shiftRightValue = readRKPayload(IMAGE, m_registers, decoded->c);
+					const i32 shifted = luaShiftLeft(toSignedWord(shiftLeftValue), toSignedWord(shiftRightValue));
 					SET_REGISTER_FAST(
 						decoded->a,
 						valueInteger(shifted)
@@ -1353,6 +1289,12 @@ dispatch_continue:
 #undef REG
 #undef IMAGE
 			continue;
+		} catch (const IntegerDivideByZero&) {
+			PUBLISH_SCALAR_FRONTIER();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			nativeState.replay.reset();
+#endif
+			enterSynchronousException(CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO);
 		} catch (const OperandTrap&) {
 			PUBLISH_SCALAR_FRONTIER();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1368,7 +1310,6 @@ dispatch_continue:
 
 #undef RESUME_SCALAR_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
-#undef OBSERVE_SCALAR_ARITHMETIC
 
 int CPU::remainingDeviceCycles() const {
 	// Bare CPU execution supplies only an explicit clock horizon.

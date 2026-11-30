@@ -104,7 +104,7 @@ void comparisonCapturesSkippedWideBody() {
 	CPU cpu(memory, irq, addresses);
 	NativeCompilerWorker worker;
 	constexpr u32 pc = 0x1000u;
-	constexpr auto eq = static_cast<u8>(OpCode::EQ);
+	constexpr auto eq = static_cast<u8>(OpCode::IEQ);
 	DecodedInstruction comparison{.op = eq, .width = 1, .baseCycles = BASE_CYCLES[eq]};
 	DecodedInstruction skipped{.op = static_cast<u8>(OpCode::KSMI), .width = 2};
 	const std::array instructions{NativeBlockInstruction{&comparison, pc}};
@@ -404,7 +404,7 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 void imageReplacementRetiresBorrowedConstants() {
 	test::Blua32TestImage image;
 	image.text.resize(24);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 63, 7);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 1, 0, 63, 7);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);

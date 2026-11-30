@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "common/endian.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/jit/runtime/block.h"
@@ -260,7 +261,7 @@ void coldExecPreservesGuestStateAndBanks() {
 				"prepared and ordinary cartridge execution retain exact state, cycles and device reads");
 		}
 		const auto key = bmsx::test::StringPoolReference(prepared.cpu()).intern("cartResult");
-		require(prepared.cpu().stringPool().toString(asStringId(NativeGlobalBankReference::getGlobalByKey(prepared.cpu(), key))) == "chosen-slot",
+		require(bmsx::StringPool(prepared.cpu().memory()).toString(asStringId(NativeGlobalBankReference::getGlobalByKey(prepared.cpu(), key))) == "chosen-slot",
 			"slot-one code and constants cannot be borrowed from the other installed cartridge");
 	}
 }
@@ -319,13 +320,13 @@ void coldExecRecordsNumericFieldFeedback() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 4, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SUB), 3, 2, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::LT), 0, 3, 62, 7); // RK(C) = K[1].
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::ILT), 0, 3, 62, 7); // RK(C) = K[1].
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
 	writeInstruction(image.text, 65, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 
 	const int readCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int compareGrant = readCycles + BASE_CYCLES[static_cast<u8>(OpCode::SUB)] + BASE_CYCLES[static_cast<u8>(OpCode::LT)];
+	const int compareGrant = readCycles + BASE_CYCLES[static_cast<u8>(OpCode::SUB)] + BASE_CYCLES[static_cast<u8>(OpCode::ILT)];
 	const int loopCycles = compareGrant + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (const bool inherited : {false, true}) {
 		Fixture machine(test::encodeBlua32TestRom(RomImageDomain::Cartridge, image));

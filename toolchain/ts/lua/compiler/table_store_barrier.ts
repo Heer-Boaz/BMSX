@@ -16,15 +16,15 @@ export function emitOverwriteBarrier(instructions: Instruction[], origin: Instru
 		instructions.push(controlInstruction(origin, op, test, left, right), jump);
 		edges.push(jump);
 	};
-	if (dynamic) branch(OpCode.LE, 1, kind, float, done);
+	if (dynamic) branch(OpCode.ILE, 1, kind, float, done);
 	instructions.push({ ...controlInstruction(origin, OpCode.LOAD_MEM_D, scratch, record, MemoryAccessKind.Word),
 		disp: StockTableField.Kind >>> 2 }, controlInstruction(origin, OpCode.BAND, scratch, scratch, black));
 	if (dynamic) {
-		branch(OpCode.EQ, 0, scratch, black, done);
-		branch(OpCode.LT, 1, thread, kind, done);
+		branch(OpCode.IEQ, 0, scratch, black, done);
+		branch(OpCode.ILT, 1, thread, kind, done);
 		const miss = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(miss);
 		misses.push(miss);
-	} else branch(OpCode.EQ, 1, scratch, black, misses); // Known String.
+	} else branch(OpCode.IEQ, 1, scratch, black, misses); // Known String.
 	for (const jump of done) jump.target = instructions.length;
 }

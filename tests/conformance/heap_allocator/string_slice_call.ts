@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -112,7 +113,7 @@ try {
 				if (outcome === 'oom') {
 					assert.equal(values[0], valueBool(false));
 					assert.equal(valueTag(values[1]), ValueTag.String);
-					assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'Out of memory.');
+					assert.equal(new StringPool(cpu.memory).bytes(valuePayload(values[1])), 'Out of memory.');
 				} else {
 					assert.equal(values[0], valueBool(true));
 					assert.equal(asInteger(values[1]), 37, 'guest consumed the entire raw byte slice');

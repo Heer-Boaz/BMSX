@@ -4,7 +4,7 @@ import { type Value, type ValueTag, valuePayload, valueTag, valueTagIsStorageRef
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import {
 	UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN,
-	UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD, UPVALUE_VALUE_TAG, load,
+	UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_OPEN_SLOT, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD, UPVALUE_CLOSED_LINK, load,
 } from '../../../toolchain/ts/firmware/stock_upvalue';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 
@@ -17,7 +17,7 @@ export function bindOpen(memory: Memory, address: number, owner: number, slot: n
 	const offset = address & UPVALUE_ADDRESS_MASK;
 	const ram = memory.ramData();
 	ram[offset + UPVALUE_FLAGS] = UPVALUE_OPEN;
-	writeLE32(ram, offset + UPVALUE_VALUE_WORD, slot);
+	writeLE32(ram, offset + UPVALUE_OPEN_SLOT, slot);
 	writeLE32(ram, offset + UPVALUE_OWNER, owner);
 	writeLE32(ram, offset + UPVALUE_NEXT, next);
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
@@ -28,22 +28,21 @@ export function close(memory: Memory, address: number): void {
 	const offset = address & UPVALUE_ADDRESS_MASK;
 	const ram = memory.ramData();
 	ram[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
-	ram[offset + UPVALUE_VALUE_TAG] = valueTag(captured);
-	writeLE32(ram, offset + UPVALUE_VALUE_WORD, valuePayload(captured));
-	writeLE32(ram, offset + UPVALUE_OWNER, 0);
-	writeLE32(ram, offset + UPVALUE_NEXT, 0);
+	writeLE32(ram, offset + UPVALUE_CLOSED_LINK, 0);
+	writeLE32(ram, offset + UPVALUE_CLOSED_WORD, valuePayload(captured));
+	writeLE32(ram, offset + UPVALUE_CLOSED_TAG, valueTag(captured));
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
 }
 
 export function tryStoreDirect(memory: Memory, cell: number, tag: ValueTag, word: number): boolean {
 	if ((memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_OPEN) === 0) {
 		if (valueTagIsStorageReference(tag)) return false;
-		memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, word);
-		memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, tag);
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, word);
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, tag);
 		return true;
 	}
 	const owner = memory.readRamRecordWord(cell + UPVALUE_OWNER);
-	const slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+	const slot = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 	const block = memory.readRamRecordWord(owner + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
 	const capacity = memory.readRamRecordWord(owner + ThreadField.StackCapacity);
 	memory.writeRamRecordWord(block + slot * 4, word);

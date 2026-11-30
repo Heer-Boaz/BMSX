@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { THREAD_INITIAL_FRAMES } from '../../toolchain/ts/firmware/stock_thread';
 import { GcPhase, GC_PACE_PAID, GC_TRACE_RECORD } from '../helpers/native_heap/gc_heap';
 import { FIRMWARE_IMAGE_BACKING_BYTES_OFFSET, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, FIRMWARE_IMAGE_BACKING_SIZE, firmwareImageBackingOffset, HEAP_GC_CONTROL_OFFSET, HEAP_COLLECTION_TARGET_OFFSET, HEAP_STRING_MARK_WORK_OFFSET } from '../helpers/firmware_heap_layout';
@@ -440,8 +441,8 @@ test('absolute ROM String references resolve even when backing and directory own
 	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'socket one does not retag a system-ROM String ID');
 	assert.equal(bank0.constWords[1], local);
 	assert.equal(cpu.readFrameRegister(0, 2), valueString((local | 0x80000000) >>> 0));
-	assert.equal(cpu.stringPool.toString(local), 'slot-zero');
-	assert.equal(cpu.stringPool.toString((local | 0x80000000) >>> 0), 'slot-one!');
+	assert.equal(new StringPool(cpu.memory).toString(local), 'slot-zero');
+	assert.equal(new StringPool(cpu.memory).toString((local | 0x80000000) >>> 0), 'slot-one!');
 
 	const strings = nativeHeapReference(cpu).stringPool;
 	assert.throws(() => strings.activateRomTable(1, RAM_BASE, 1), { message: 'BLua32 String bucket table is invalid.' });
@@ -693,7 +694,7 @@ test('temporary roots survive unbilled admission; unreachable allocations only a
 	nativeHeapReference(cpu).luaHeap.admit(0, valueTable(table), valueString(id));
 	assert.equal(cpu.instructionBudgetRemaining, 1);
 	assert.equal(nativeHeapReference(cpu).gc.isAlive(table), true, 'the first mark actually visited the temporary Table');
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), bootBytes + 32 + 22); assert.equal(cpu.stringPool.toString(id), 'é😀');
+	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), bootBytes + 32 + 22); assert.equal(new StringPool(cpu.memory).toString(id), 'é😀');
 	while (nativeHeapReference(cpu).gc.active()) nativeHeapReference(cpu).gc.step(valueTable(table), valueString(id));
 	assert.equal(nativeHeapReference(cpu).gc.collect(), bootCollectionWork + 2);
 	assert.equal(cpu.instructionBudgetRemaining, 1);

@@ -197,7 +197,8 @@ return not ok and message == 'Out of memory.', next_key > 1,
 
 test('fixed hash insertion does not search a completed collision chain again', () => {
 	const linked = linkManagedTestSystem(`
-local t = require('kernel/bios_create_table').construct(0, 8)
+local result<const>: *value = require('kernel/bios_create_table').construct(0, 8)
+local t = *result
 t[-1] = 1; t[-56] = 2; t[-104] = 3; t[-152] = 4
 halt_until_irq
 local function put(v) t[-255] = v end

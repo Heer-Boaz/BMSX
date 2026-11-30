@@ -52,7 +52,7 @@ const launch = [
 	[OpCode.SVC, 0, 0, 0],
 	[OpCode.MFC0, 0, COP0_EDOMAIN, 0],
 	[OpCode.K0, 1, 0, 0],
-	[OpCode.EQ, 1, 0, 1],
+	[OpCode.IEQ, 1, 0, 1],
 	[OpCode.RFE, 0, 0, 0],
 	[OpCode.LOADK, 0, 0, 0],
 	[OpCode.LOAD_MEM, 0, 0, MemoryAccessKind.U32LE],
@@ -914,45 +914,13 @@ test('instruction fetch faults enter the system exception vector at the physical
 	}
 });
 
-test('CPU mapped memory accepts byte addresses and four-byte-aligned f64 addresses', () => {
-	const byteAddress = DYNAMIC_RAM_BASE + 0x101;
-	const f64Address = DYNAMIC_RAM_BASE + 0x104;
-	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOAD_MEM, 1, 0, MemoryAccessKind.U8, 0);
-	writeInstruction(code, 2, OpCode.LOADK, 0, 0, 1, 0);
-	writeInstruction(code, 3, OpCode.LOAD_MEM, 2, 0, MemoryAccessKind.F64LE, 0);
-	writeInstruction(code, 4, OpCode.HALT, 0, 0, 0, 0);
-	writeInstruction(code, 5, OpCode.HALT, 0, 0, 0, 0);
-
-	const image = linkRawTestSystemBlua32({
-		text: code,
-		constants: [integerConstant(byteAddress), integerConstant(f64Address)],
-		functions: [
-			{ firstWord: 0, wordCount: 5, maxStack: 3 },
-			{ firstWord: 5, wordCount: 1 },
-		],
-		functionIds: ['mapped_memory', 'interrupt_halt'],
-		startupFunctionIndex: 0,
-		irqFunctionIndex: 1,
-		exceptionFunctionIndex: 1,
-	}, RAM_CODE_FIXTURE_BYTES);
-	const { memory, cpu } = createTestSystemCpu(image);
-	memory.writeMappedU8(byteAddress, 0x5a);
-	memory.writeMappedF64LE(f64Address, Math.PI);
-
-	assert.equal(cpu.run(1000), RunResult.Halted);
-	assert.deepEqual([cpu.registers.get(1), cpu.registers.get(2)], [valueInteger(0x5a), valueFloat(Math.PI)]);
-});
 
 test('CPU address errors vector before any mapped-memory bus cycle or destination commit', () => {
 	const alignedAddress = DYNAMIC_RAM_BASE + 0x100;
 	const faultAddress = alignedAddress + 1;
 	const cases = [
 		{ name: 'LOAD_MEM_D u16', op: OpCode.LOAD_MEM_D, operandC: MemoryAccessKind.U16LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },
-		{ name: 'LOAD_MEM f64', op: OpCode.LOAD_MEM, operandC: MemoryAccessKind.F64LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },
 		{ name: 'STORE_MEM_D u32', op: OpCode.STORE_MEM_D, operandC: MemoryAccessKind.U32LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
-		{ name: 'STORE_MEM f64', op: OpCode.STORE_MEM, operandC: MemoryAccessKind.F64LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 		{ name: 'STORE_MEM_WORDS_D', op: OpCode.STORE_MEM_WORDS_D, operandC: 2, valueCount: 2, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 		{ name: 'STORE_MEM_WORDS', op: OpCode.STORE_MEM_WORDS, operandC: 2, valueCount: 2, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 	] as const;

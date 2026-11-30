@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
@@ -659,7 +660,7 @@ test('FSM transition recorder publishes ordered fixed-capacity facts without ste
 	const channel = valuePayload(channelValue);
 	const records = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(channel, 5));
 	const recordSlots = Array.from({ length: 4 }, (_, i) => nativeHeapReference(cpu).gc.tables.getInteger(records, i + 1));
-	const strings = cpu.stringPool;
+	const strings = new StringPool(cpu.memory);
 	const text = (value: Value): string => strings.toString(asStringId(value));
 
 	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(channel, 1)), 'trace_target.trace_machine');

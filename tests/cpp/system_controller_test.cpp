@@ -109,7 +109,7 @@ auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::B
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 1);
 	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::MFC0), 1, bmsx::COP0_CONTEXT, 0);
 	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::K0), 2, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::EQ), 0, 1, 2);
+	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::IEQ), 0, 1, 2);
 	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 2);
 	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 0, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
 	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_CONTEXT, 0);

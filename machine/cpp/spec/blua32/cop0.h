@@ -62,6 +62,7 @@ constexpr uint32_t CPU_CAUSE_CODE_RESERVED_INSTRUCTION = 10u << 2u;
 constexpr uint32_t CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE = 11u << 2u;
 constexpr uint32_t CPU_CAUSE_CODE_TRAP = 13u << 2u;
 constexpr uint32_t CPU_CAUSE_CODE_REGISTER_WINDOW = 14u << 2u;
+constexpr uint32_t CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO = 15u << 2u;
 constexpr uint32_t CPU_CAUSE_CODE_STORAGE_WINDOW = 16u << 2u;
 
 } // namespace bmsx

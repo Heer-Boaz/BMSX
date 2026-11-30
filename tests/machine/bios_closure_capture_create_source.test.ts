@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { CLOSURE_CAPTURE_WORDS, CLOSURE_PROTOTYPE_ADDRESS } from '../../toolchain/ts/firmware/stock_closure';
 import { GC_RECORD_LINK } from '../../toolchain/ts/firmware/stock_object_layout';
-import { STOCK_FRAME_OPEN_HEAD, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { STOCK_FRAME_OPEN_HEAD, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_OPEN_SLOT } from '../../toolchain/ts/firmware/stock_upvalue';
 import { FIRMWARE_DATA_OFFSET } from '../helpers/firmware_heap_layout';
 import { RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
@@ -47,7 +47,7 @@ test('captured Closure storage layout and source mapping cover both native mirro
 	const layouts = [
 		['closure_binding', 4 * bindingFields.length, bindingFields.map((field, index) => [field, 4 * index] as const)],
 		['closure_record', CLOSURE_CAPTURE_WORDS, [['kind', 0], ['gray', GC_RECORD_LINK], ['prototype', CLOSURE_PROTOTYPE_ADDRESS]]],
-		['open_cell', UPVALUE_HEAP_BYTES, [['slot', UPVALUE_VALUE_WORD], ['owner', UPVALUE_OWNER], ['next', UPVALUE_NEXT]]],
+		['open_cell', UPVALUE_HEAP_BYTES, [['slot', UPVALUE_OPEN_SLOT], ['owner', UPVALUE_OWNER], ['next', UPVALUE_NEXT]]],
 		['closure_frame', FRAME_CONTROL_BYTES, [['open_head', STOCK_FRAME_OPEN_HEAD], ['closure', FrameField.Closure],
 			['stack_base', FrameField.StackBase], ['stack_capacity', FrameField.StackCapacity]]],
 		['closure_tail', 24, [['code', 0], ['params', 4], ['stack', 8], ['flags', 12], ['descriptors', 16], ['count', 20]]],

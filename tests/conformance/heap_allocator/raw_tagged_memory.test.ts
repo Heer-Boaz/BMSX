@@ -15,7 +15,7 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_CONTEXT, COP0_EPC, COP0_EXEC, COP0_RAM_END, COP0_STATUS, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
-	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
+	CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	CPU_CAUSE_CODE_SYSCALL, CPU_STATUS_CART_ENTRY, CPU_STATUS_SYSTEM_ENTRY,
 } from '../../../machine/ts/spec/blua32/cop0';
 import { BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
@@ -132,7 +132,7 @@ function paired(t: TestContext, rom: Uint8Array, cart: Uint8Array | null = null)
 	return { runtime, boot, tsState, nativeState, commands, rows, observe, replay, step, inspect, completion };
 }
 
-test('ordinary System tagged Value accesses preserve exact payload, tag and neighboring padding', t => {
+test('ordinary System tagged Value loads preserve exact payload, tag and neighboring padding', t => {
 	const p = new RawProgram();
 	let firstTaggedOp: number, checkpoint: number;
 	p.body(() => {
@@ -147,8 +147,6 @@ test('ordinary System tagged Value accesses preserve exact payload, tag and neig
 		firstTaggedOp = p.code.length;
 		p.emit(OpCode.LOAD_MEM, 0, 2, MemoryAccessKind.Value);
 		p.emit(OpCode.LOAD_MEM_D, 1, 3, MemoryAccessKind.Value, 255);
-		p.emit(OpCode.STORE_MEM, 1, 2, MemoryAccessKind.Value);
-		p.emit(OpCode.STORE_MEM_D, 0, 3, MemoryAccessKind.Value, 255);
 		checkpoint = p.code.length;
 		p.emit(OpCode.K0, 0);
 		p.emit(OpCode.K0, 1);
@@ -165,19 +163,18 @@ test('ordinary System tagged Value accesses preserve exact payload, tag and neig
 	step(); step();
 	assert.equal(runtime.machine.cpu.readFrameRegister(0, 0), nil);
 	assert.equal(runtime.machine.cpu.readFrameRegister(0, 1), float);
-	step(); step();
 	assert.equal(runtime.machine.cpu.readFramePc(0), image.functions[0].codeAddress + checkpoint! * word);
-	inspect(runtime, publicCell, [0x45, 0x23, 0x81, 0xff, 4, 0x10, 0x20, 0x30]);
-	inspect(runtime, protectedCell, [0xad, 0xfb, 0xca, 0xde, 0, 0x40, 0x50, 0x60]);
+	inspect(runtime, publicCell, [0xad, 0xfb, 0xca, 0xde, 0, 0x10, 0x20, 0x30]);
+	inspect(runtime, protectedCell, [0x45, 0x23, 0x81, 0xff, 4, 0x40, 0x50, 0x60]);
 	observe(`x ${nativeState}`);
 	writeFileSync(tsState, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 	const commandCut = commands.length, rowCut = rows.length;
 	function finish(rt: Runtime) {
-		inspect(rt, publicCell, [0x45, 0x23, 0x81, 0xff, 4, 0x10, 0x20, 0x30]);
-		inspect(rt, protectedCell, [0xad, 0xfb, 0xca, 0xde, 0, 0x40, 0x50, 0x60]);
+		inspect(rt, publicCell, [0xad, 0xfb, 0xca, 0xde, 0, 0x10, 0x20, 0x30]);
+		inspect(rt, protectedCell, [0x45, 0x23, 0x81, 0xff, 4, 0x40, 0x50, 0x60]);
 		for (let i = 0; i < 4; ++i) step(rt);
 		step(rt, RunResult.Halted);
-		completion(rt, [nil, float]);
+		completion(rt, [float, nil]);
 	}
 	finish(runtime);
 	replay();
@@ -244,13 +241,14 @@ for (const { name, address, load, displacement, user, check, checkTag } of [
 	if (check !== undefined) inspect(runtime, check, alignedBytes);
 	const start = image.functions[0].codeAddress + access! * word, first = memory.readBusFaultSequence();
 	step();
-	const cause = misaligned ? (load ? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_ADDRESS_ERROR_STORE)
-		: user ? CPU_CAUSE_CODE_RESERVED_INSTRUCTION : CPU_CAUSE_CODE_DATA_BUS_ERROR;
+	const cause = !load || user ? CPU_CAUSE_CODE_RESERVED_INSTRUCTION
+		: misaligned ? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_DATA_BUS_ERROR;
+	const badAddress = cause === CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD ? address : 0;
 	const busFault = cause === CPU_CAUSE_CODE_DATA_BUS_ERROR;
 	const flags = (load ? BUS_FAULT_ACCESS_READ : BUS_FAULT_ACCESS_WRITE) | BUS_FAULT_ACCESS_VALUE;
 	assert.equal(cpu.readCauseWord(), cause);
 	assert.equal(cpu.readEpcWord(), start);
-	assert.equal(cpu.readBadAddressWord(), misaligned ? address : 0);
+	assert.equal(cpu.readBadAddressWord(), badAddress);
 	assert.equal(memory.readBusFaultSequence(), first + +busFault);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), busFault ? BUS_FAULT_UNMAPPED : 0);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), busFault ? address : 0);
@@ -259,7 +257,7 @@ for (const { name, address, load, displacement, user, check, checkTag } of [
 	for (let i = 0; i < 16 && cpu.getFrameDepth() > 1; ++i) step();
 	assert.equal(cpu.getFrameDepth(), 1);
 	assert.equal(cpu.readFramePc(0), start + word);
-	const words = [misaligned ? address : 0, busFault ? address : 0, busFault ? flags : 0];
+	const words = [badAddress, busFault ? address : 0, busFault ? flags : 0];
 	inspect(runtime, report, words.flatMap(value => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, value >>> 24]));
 	if (check !== undefined) inspect(runtime, check, alignedBytes);
 	step(runtime, RunResult.Halted);
@@ -321,7 +319,7 @@ test('ordinary tagged Value requires System ROM authority even in cartridge supe
 	card.body(() => {
 		card.load(0, 0x1234); card.load(1, publicCell);
 		card.emit(OpCode.SVC, 0);
-		card.emit(OpCode.STORE_MEM, 0, 1, MemoryAccessKind.Value);
+		card.emit(OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.Value);
 		card.emit(OpCode.RET, 0, 2);
 	});
 	const pair = link();
@@ -346,101 +344,5 @@ test('ordinary tagged Value requires System ROM authority even in cartridge supe
 	assert.equal(memory.readBusFaultSequence(), before);
 	observe('Z', `${CPU_CAUSE_CODE_RESERVED_INSTRUCTION} 0 ${pc}`);
 	inspect(runtime, publicCell, [0x92, 0x1d, 0x36, 0x83, 0, 0, 0, 0]);
-	replay();
-});
-
-test('a cartridge CALL preserves user privilege across System ROM, while SVC enters supervisor', t => {
-	const denied = 0x1234, allowed = 0x5ac39e17, padding = 0x60504000;
-	const { system, card, link } = rawCartridge([[protectedCell, guard], [protectedCell + word, padding | ValueTag.Float]]);
-	system.body(() => {
-		system.emit(OpCode.MFC0, 1, COP0_CAUSE);
-		system.load(2, CPU_CAUSE_CODE_SYSCALL);
-		system.emit(OpCode.EQ, 1, 1, 2);
-		const syscall = system.code.length;
-		system.emit(OpCode.JMP);
-		system.emit(OpCode.MFC0, 1, COP0_EPC);
-		system.load(2, word);
-		system.emit(OpCode.ADD, 1, 1, 2);
-		system.emit(OpCode.MTC0, 1, COP0_EPC);
-		system.emit(OpCode.RFE);
-		system.code[syscall][3] = system.code.length - syscall - 1;
-		// The same physical function is called from both contexts.
-		system.emit(OpCode.MOV, 1, 0);
-		system.emit(OpCode.WIDE);
-		const constIndex = system.load(0, 0);
-		system.constValueRelocs.push({ constIndex, kind: 'code_function', target: { kind: 'proto', protoIndex: 3 } });
-		system.emit(OpCode.CALL, 0, 2, 2);
-		system.emit(OpCode.RFE);
-	});
-	system.body(() => {
-		system.load(1, protectedCell);
-		system.emit(OpCode.STORE_MEM, 0, 1, MemoryAccessKind.Value);
-		system.emit(OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.Value);
-		system.emit(OpCode.RET, 0, 2);
-	}, 1);
-	let cardCodeSlot: number;
-	card.body(() => {
-		card.emit(OpCode.WIDE);
-		cardCodeSlot = card.load(0, 0);
-		card.load(1, denied);
-		card.emit(OpCode.CALL, 0, 2, 2);
-		card.load(0, allowed);
-		card.emit(OpCode.SVC, 0);
-		card.emit(OpCode.MFC0, 0, COP0_STATUS);
-		card.emit(OpCode.RET, 0, 2);
-	});
-	const pair = link({ constIndex: cardCodeSlot!, systemFunctionIndex: 3 }), callee = pair.systemImage.functions[3];
-
-	const { runtime, step, inspect, observe, completion, replay } = paired(t, pair.systemRomBytes, pair.cartRomBytes);
-	const { cpu, memory } = runtime.machine;
-	const cardPc = pair.cartImage.functions[0].codeAddress;
-	for (let i = 0; i < 100 && cpu.activeCartridgeSlot() !== 0; ++i) step();
-	assert.equal(cpu.readFramePc(0), cardPc);
-	assert.equal(cpu.isUserMode(), true);
-	step();
-	assert.equal(cpu.readFrameRegister(0, 0), valueFromTag(ValueTag.CodeFunction, callee.address));
-	step(); step();
-	assert.equal(cpu.getFrameDepth(), 2);
-	assert.equal(cpu.readFramePc(1), callee.codeAddress);
-	assert.equal(cpu.activeCartridgeSlot(), -1);
-	assert.equal(cpu.isUserMode(), true);
-	step();
-	const before = memory.readBusFaultSequence();
-	const seed = [0x92, 0x1d, 0x36, 0x83, ValueTag.Float, 0x40, 0x50, 0x60];
-	function deny(cause: number, pc: number) {
-		step();
-		assert.equal(cpu.readCauseWord(), cause);
-		assert.equal(cpu.readEpcWord(), pc);
-		assert.equal(memory.readBusFaultSequence(), before);
-		observe('Z', `${cause} 0 ${pc}`);
-		for (let i = 0; i < 8 && cpu.fixedInterruptActive(); ++i) step();
-		assert.equal(cpu.fixedInterruptActive(), false);
-		assert.equal(cpu.isUserMode(), true);
-	}
-	deny(CPU_CAUSE_CODE_RESERVED_INSTRUCTION, callee.codeAddress + word);
-	deny(CPU_CAUSE_CODE_RESERVED_INSTRUCTION, callee.codeAddress + 2 * word);
-	inspect(runtime, protectedCell, seed);
-	assert.equal(cpu.readFrameRegister(1, 0), valueInteger(denied));
-	step();
-	assert.equal(cpu.activeCartridgeSlot(), 0);
-	assert.equal(cpu.readFramePc(0), cardPc + 4 * word);
-	step(); step();
-	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_SYSCALL);
-	assert.equal(cpu.isUserMode(), false);
-	observe('Z', `${CPU_CAUSE_CODE_SYSCALL} 0 ${cardPc + 6 * word}`);
-	for (let i = 0; i < 12 && cpu.getFrameDepth() === 1; ++i) step();
-	assert.equal(cpu.getFrameDepth(), 2);
-	assert.equal(cpu.readFramePc(1), callee.codeAddress);
-	assert.equal(cpu.isUserMode(), false);
-	step(); step(); step();
-	assert.equal(cpu.readFrameRegister(1, 0), valueInteger(allowed));
-	inspect(runtime, protectedCell, [0x17, 0x9e, 0xc3, 0x5a, ValueTag.Integer, 0x40, 0x50, 0x60]);
-	step(); step();
-	assert.equal(cpu.activeCartridgeSlot(), 0);
-	assert.equal(cpu.isUserMode(), true);
-	assert.equal(cpu.readFramePc(0), cardPc + 6 * word);
-	deny(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cardPc + 6 * word);
-	step(runtime, RunResult.Halted);
-	completion(runtime, [valueInteger(allowed)]);
 	replay();
 });

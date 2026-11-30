@@ -48,7 +48,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			}
 			report(backend, `workload=cpu_counted_u32_write words=${count}`, cycles);
 		}
-		for (const op of [OpCode.STORE_MEM, OpCode.LOAD_MEM]) for (const kind of [MemoryAccessKind.U8, MemoryAccessKind.U16LE, MemoryAccessKind.U32LE, MemoryAccessKind.F64LE]) {
+		for (const op of [OpCode.STORE_MEM, OpCode.LOAD_MEM]) for (const kind of [MemoryAccessKind.U8, MemoryAccessKind.U16LE, MemoryAccessKind.U32LE]) {
 			const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 			writeInstruction(text, 0, op, 1, 0, kind);
 			writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
@@ -61,8 +61,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			for (let i = 0; i < 12; ++i) {
 				if (op === OpCode.LOAD_MEM) {
 					registers.setInteger(1, -123);
-					if (kind === MemoryAccessKind.F64LE) memory.writeMappedF64LE(address, 17);
-					else memory.writeMappedU32LE(address, 17);
+					memory.writeMappedU32LE(address, 17);
 				} else {
 					registers.setInteger(1, 17);
 					memory.writeMappedU32LE(address, 0xa5a5a5a5);
@@ -71,12 +70,8 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 				cpu.runUntilDepth(0, 1);
 				cycles = 1 - cpu.instructionBudgetRemaining;
-				if (op === OpCode.LOAD_MEM) assert.equal(registers.get(1), kind === MemoryAccessKind.F64LE ? valueFloat(17) : valueInteger(17));
-				else if (kind === MemoryAccessKind.F64LE) {
-					assert.equal(memory.readMappedF64LE(address), 17);
-					assert.equal(memory.readMappedU32LE(address), 0);
-					assert.equal(memory.readMappedU32LE(address + 4), 0x40310000);
-				} else {
+				if (op === OpCode.LOAD_MEM) assert.equal(registers.get(1), valueInteger(17));
+				else {
 					const expected = kind === MemoryAccessKind.U8 ? 0xa5a5a511 : kind === MemoryAccessKind.U16LE ? 0xa5a50011 : 17;
 					assert.equal(memory.readMappedU32LE(address), expected);
 					assert.equal(memory.readMappedU32LE(address + 4), 0xa5a5a5a5);

@@ -55,11 +55,11 @@ void multipleRegisterDefinitionsSurviveCallAndExit() {
 		if (ops[i] == OpCode::JMP) instruction.setBx(0x12345678);
 		source[i] = {&instruction, 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	}
-	for (const auto op : {OpCode::SHR, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW}) {
+	for (const auto op : {OpCode::SHR, OpCode::MOD, OpCode::FLOORDIV}) {
 		decoded[8].op = static_cast<u8>(op);
-		auto block = test::compileNative(source, memory, cpu.stringPool());
+		auto block = test::compileNative(source, memory);
 		ValueSlots registers(5);
-		const Value result = op == OpCode::POW ? valueFloat(luaPow(66, 72)) : valueInteger(op == OpCode::MOD ? 66 : 0);
+		const Value result = valueInteger(op == OpCode::MOD ? 66 : 0);
 		const std::array expected{valueInteger(83), valueInteger(11), result, valueInteger(66), valueInteger(72)};
 		require(block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles}) == &block->terminal && test::matchesValues(registers.view(), expected),
 			"multiple live native values survive ABI calls, register pressure, alias copies and an actual exit");
@@ -74,7 +74,7 @@ void argumentReadsAndClosingJumpsUseTheActiveFrame() {
 		decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
 		source[i] = {&decoded[i], 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	}
-	auto block = test::compileNative(source, memory, cpu.stringPool());
+	auto block = test::compileNative(source, memory);
 	ValueSlots stack(8);
 	Thread thread(memory);
 	thread.stack = stack.view();
@@ -97,7 +97,7 @@ void argumentReadsAndClosingJumpsUseTheActiveFrame() {
 			"ARGC and fixed VARARG select pending or physical frame fields and charge one placement");
 	}
 	decoded[1].b = 0;
-	auto open = test::compileNative(source, memory, cpu.stringPool());
+	auto open = test::compileNative(source, memory);
 	stack.set(3, valueNil());
 	for (const bool pending : {false, true}) {
 		frame.pendingNativeCall = pending ? &open->terminal : nullptr;
@@ -109,7 +109,7 @@ void argumentReadsAndClosingJumpsUseTheActiveFrame() {
 	decoded[1].op = static_cast<u8>(OpCode::JMP);
 	decoded[1].baseCycles = BASE_CYCLES[decoded[1].op];
 	decoded[1].setBx(0x2000);
-	auto closing = test::compileNative(source, memory, cpu.stringPool());
+	auto closing = test::compileNative(source, memory);
 	for (const bool pending : {false, true}) for (const u32 open : {0u, 0x1234u}) {
 		frame.pendingNativeCall = pending ? &closing->terminal : nullptr;
 		frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, open);
@@ -142,9 +142,9 @@ void independentEntriesBindTheirOwnValueBanks() {
 	const auto constantsBBank = test::valueBank(constantsB);
 	std::weak_ptr<NativeCodeRegion> helperRegion, leafRegion;
 	{
-		auto helper = test::compileNative(source, memory, cpu.stringPool());
+		auto helper = test::compileNative(source, memory);
 		decoded[1].op = static_cast<u8>(OpCode::MUL);
-		auto leaf = test::compileNative(source, memory, cpu.stringPool());
+		auto leaf = test::compileNative(source, memory);
 		helperRegion = helper->region;
 		leafRegion = leaf->region;
 		auto registersA = test::valueBank(std::array{valueInteger(1), valueNil(), valueNil(), valueNil(), valueBool(true)});
@@ -193,7 +193,7 @@ void entryAdmitsOnlyReachableSlots() {
 	const std::array plans{NativeBlockSource{rows.subspan(2, 2)}, NativeBlockSource{rows.subspan(4, 2)},
 		NativeBlockSource{rows.subspan(6, 2)}};
 	auto blocks = NativeCompiler{}.compile(plans, NativeCodeBindings(memory));
-	auto predecessor = test::compileNative(rows.first(2), memory, cpu.stringPool());
+	auto predecessor = test::compileNative(rows.first(2), memory);
 	blocks[0]->linkFrom(predecessor->terminal);
 	for (const bool linked : {false, true}) for (const size_t capacity : {7u, 8u}) {
 		ValueSlots bank(8);
@@ -220,7 +220,7 @@ void entryAdmitsOnlyReachableSlots() {
 	// This predecessor admits a wider slot than the destination needs.
 	// The link may reuse that proof, but must still test the remaining grant.
 	decoded[0].a = 9;
-	auto admitted = test::compileNative(rows.first(2), memory, cpu.stringPool());
+	auto admitted = test::compileNative(rows.first(2), memory);
 	blocks[0]->linkFrom(admitted->terminal);
 	ValueSlots admittedBank(10);
 	NativeBlockRunState shortGrant{.remainingCycles = admitted->terminal.cycles + 1};
@@ -234,7 +234,7 @@ void entryAdmitsOnlyReachableSlots() {
 	decoded[0].a = 8;
 	decoded[0].c = static_cast<u16>(ValueMoveKind::SetTopImmediate);
 	decoded[0].baseCycles = BASE_CYCLES[decoded[0].op];
-	auto topEntry = test::compileNative(rows.first(2), memory, cpu.stringPool());
+	auto topEntry = test::compileNative(rows.first(2), memory);
 	blocks[0]->linkFrom(topEntry->terminal);
 	require(topEntry->terminal.link->admittedSlots == 8, "successful SetTopImmediate proves its extent for the linked successor");
 	for (const size_t capacity : {7u, 8u}) {
@@ -303,7 +303,7 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 			prefix[1].op = static_cast<u8>(OpCode::JMP); prefix[1].setBx(blocks[entry]->firstPc);
 			for (auto& op : prefix) { op.width = 1; op.baseCycles = BASE_CYCLES[op.op]; }
 			const std::array prefixSource{NativeBlockInstruction{&prefix[0], 0x2000}, NativeBlockInstruction{&prefix[1], 0x2004}};
-			auto predecessor = test::compileNative(prefixSource, memory, cpu.stringPool());
+			auto predecessor = test::compileNative(prefixSource, memory);
 			require(predecessor->terminal.link->patchAddress != 0,
 				"an external continuation owns a patchable generated-code edge");
 			blocks[entry]->linkFrom(predecessor->terminal);
@@ -337,7 +337,7 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 
 void residentValuesCrossInternalComparisonBranches() {
 	std::array<DecodedInstruction, 10> decoded{};
-	const std::array ops{OpCode::MOV, OpCode::LT, OpCode::JMP, OpCode::MOV, OpCode::MOV,
+	const std::array ops{OpCode::MOV, OpCode::ILT, OpCode::JMP, OpCode::MOV, OpCode::MOV,
 		OpCode::MOV, OpCode::MOV, OpCode::ADD, OpCode::MOV, OpCode::JMP};
 	std::array<NativeBlockInstruction, 10> source{};
 	for (size_t i = 0; i < ops.size(); ++i) {
@@ -363,20 +363,20 @@ void residentValuesCrossInternalComparisonBranches() {
 	const auto alpha = valueString(bmsx::test::StringPoolReference(cpu).intern("alpha")), omega = valueString(bmsx::test::StringPoolReference(cpu).intern("omega"));
 	const std::array values{valueFromTag(ValueTag::False, 37), valueTable(bmsx::test::allocateTableReference(cpu).address()), valueFloat(-0.0),
 		valueFloatBits(0x7fc0002au)};
-	for (const auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) for (bool expected : {false, true}) {
+	for (const auto op : {OpCode::ILT, OpCode::ILE}) for (bool expected : {false, true}) {
 		decoded[1].op = static_cast<u8>(op); decoded[1].a = expected ? 1 : 0;
 		auto blocks = NativeCompiler{}.compile(plans, NativeCodeBindings(memory));
 		const int throughCompare = decoded[0].baseCycles + decoded[1].baseCycles;
 		for (bool predicate : {false, true}) for (auto value : values) for (int grant : {1, throughCompare, 32, 63, 128, 257}) {
 			ValueSlots registers(11);
-			registers.set(0, op == OpCode::EQ || predicate ? alpha : omega);
-			registers.set(1, op == OpCode::EQ ? (predicate ? alpha : omega) : (predicate ? omega : alpha));
+			registers.set(0, op == OpCode::IEQ || predicate ? alpha : omega);
+			registers.set(1, op == OpCode::IEQ ? (predicate ? alpha : omega) : (predicate ? omega : alpha));
 			registers.set(3, valueInteger(73)); registers.set(4, valueInteger(0)); registers.set(8, value);
 			NativeBlockRunState run{.constants = constantsBank.view(), .remainingCycles = grant};
 			const auto* observedExit = blocks[0]->run(registers.view(), run);
 			if (grant <= throughCompare) {
 				const bool beforeCompare = grant <= decoded[0].baseCycles;
-				const int charged = beforeCompare ? 0 : throughCompare + (op == OpCode::EQ ? 0 : 5);
+				const int charged = beforeCompare ? 0 : throughCompare + (op == OpCode::IEQ ? 0 : 5);
 				require(registers.get(7) == (beforeCompare ? valueNil() : value) && registers.get(8) == value && registers.get(6) == valueNil()
 					&& run.remainingCycles == grant - charged,
 					"both comparison expectations publish live cached raw values at the exact instruction boundary");
@@ -425,7 +425,7 @@ void segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions() {
 	const std::array<std::array<int, 4>, 3> permutations{{{3, 2, 1, 0}, {1, 2, 3, 0}, {2, 0, 3, 1}}};
 	for (const auto& permutation : permutations) for (bool helper : {false, true}) {
 		for (int index = 0; index < 4; ++index) decoded[index + 6].b = permutation[index];
-		decoded[10].op = static_cast<u8>(helper ? OpCode::POW : OpCode::ADD);
+		decoded[10].op = static_cast<u8>(helper ? OpCode::MOD : OpCode::ADD);
 		auto blocks = NativeCompiler{}.compile(plans, NativeCodeBindings(memory));
 		for (int grant : {1, 6, 7, 12, 100}) {
 			ValueSlots registers(10);
@@ -442,7 +442,7 @@ void segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions() {
 					"only admitted instructions execute after parallel register moves");
 			}
 			require(registers.get(8) == (grant >= 6 ? constants[4] : valueNil()), "liveness does not erase a dead but observable register definition");
-			require(registers.get(9) == (grant >= 12 ? (helper ? valueFloat(16) : valueInteger(6)) : valueNil()),
+			require(registers.get(9) == (grant >= 12 ? (helper ? valueInteger(2) : valueInteger(6)) : valueNil()),
 				"both register banks reconcile joins across a native helper");
 		}
 		// An external entry admits its own register tags; it never inherits
@@ -570,7 +570,7 @@ void diamondBackedgesPreserveFullStateFromEveryEntry() {
 		OpCode::MOV, OpCode::MOV, OpCode::LOADK, OpCode::MOV, OpCode::JMP,
 		OpCode::MOV, OpCode::MOV, OpCode::LOADK, OpCode::MOV, OpCode::JMP,
 		OpCode::MOV, OpCode::MOV, OpCode::ADD,
-		OpCode::MOV, OpCode::MOV, OpCode::NOT, OpCode::JMPIF,
+		OpCode::MOV, OpCode::MOV, OpCode::MOV, OpCode::JMPIF,
 		OpCode::LOADK, OpCode::MOV, OpCode::JMP};
 	const std::array<std::array<i16, 3>, 25> operands{{
 		{4, 0, 0}, {5, 1, 0}, {6, 2, 0}, {7, 3, 0}, {10, 0, 0},
@@ -602,7 +602,7 @@ void diamondBackedgesPreserveFullStateFromEveryEntry() {
 		valueTable(bmsx::test::allocateTableReference(cpu).address()), valueFloat(-0.0), valueString(bmsx::test::StringPoolReference(cpu).intern("diamond register"))};
 	const auto constantsBank = test::valueBank(constants);
 	for (const bool helper : {false, true}) for (const bool bypassHelper : {false, true}) {
-		decoded[17].op = static_cast<u8>(helper ? OpCode::POW : OpCode::ADD);
+		decoded[17].op = static_cast<u8>(helper ? OpCode::MOD : OpCode::ADD);
 		// A forward branch directly into the inherited continuation cannot
 		// borrow the values or dirty state of its linear helper predecessor.
 		decoded[9].setBx(instructions[bypassHelper ? 18 : 15].pc);
@@ -633,9 +633,9 @@ void diamondBackedgesPreserveFullStateFromEveryEntry() {
 					switch (static_cast<OpCode>(op.op)) {
 						case OpCode::MOV: expected[op.a] = operand(op.b); break;
 						case OpCode::LOADK: expected[op.a] = constants[op.bx()]; break;
-						case OpCode::ADD: expected[op.a] = valueAdd(operand(op.b), operand(op.c)); break;
-						case OpCode::POW: expected[op.a] = valuePower(operand(op.b), operand(op.c)); break;
-						case OpCode::NOT: expected[op.a] = valueBool(!isTruthy(operand(op.b))); break;
+						case OpCode::ADD: expected[op.a] = valueInteger(toSignedWord(valuePayload(operand(op.b)) + valuePayload(operand(op.c)))); break;
+						case OpCode::MOD: expected[op.a] = valueFromTag(valueTag(expected[op.a]), static_cast<u32>(luaIntegerModulo(toSignedWord(valuePayload(operand(op.b))), toSignedWord(valuePayload(operand(op.c)))))); break;
+
 						case OpCode::JMP: nextPc = op.bx(); continue;
 						case OpCode::JMPIF:
 							taken = isTruthy(expected[op.a]);
@@ -678,8 +678,8 @@ void linkedBodiesShareOneFrameAndRetireTheirEdges() {
 		NativeBlockInstruction{&decoded[4], 0x1088}};
 	const std::array constants{valueInteger(1)};
 	const auto constantsBank = test::valueBank(constants);
-	auto first = test::compileNative(firstSource, memory, cpu.stringPool());
-	auto second = test::compileNative(secondSource, memory, cpu.stringPool());
+	auto first = test::compileNative(firstSource, memory);
+	auto second = test::compileNative(secondSource, memory);
 	const std::weak_ptr<NativeCodeRegion> firstRegion = first->region, secondRegion = second->region;
 	second->linkFrom(first->sideExits.back()); first->linkFrom(second->terminal);
 	for (const int budget : {2, 3, 4, 5, 6, 7, 11, 127, 500002}) {
@@ -693,11 +693,11 @@ void linkedBodiesShareOneFrameAndRetireTheirEdges() {
 		for (;;) {
 			if (remaining <= (inFirst ? first->admissionCycles : second->admissionCycles)) { expectedExit = nullptr; break; }
 			if (inFirst) {
-				expected[7] = valueAdd(expected[0], valueInteger(1)); --remaining;
+				expected[7] = valueInteger(toSignedWord(valuePayload(expected[0]) + 1u)); --remaining;
 				--remaining; expectedExit = &first->sideExits.back();
 			} else {
 				expected[0] = valueInteger(static_cast<i32>(valuePayload(expected[7]) << 1u)); --remaining;
-				expected[3] = valueAdd(expected[0], expected[7]); --remaining;
+				expected[3] = valueInteger(toSignedWord(valuePayload(expected[0]) + valuePayload(expected[7]))); --remaining;
 				--remaining; expectedExit = &second->terminal;
 			}
 			inFirst = !inFirst;
@@ -737,9 +737,9 @@ void linkedAtomicStoreDebitsItsWholeChargeBeforeTestingItsSuccessor() {
 	const std::array prefix{NativeBlockInstruction{&decoded[0], 0x1000}, NativeBlockInstruction{&decoded[1], 0x1004}};
 	const std::array span{NativeBlockInstruction{&decoded[2], 0x1080}};
 	const std::array successor{NativeBlockInstruction{&decoded[3], 0x1088}};
-	auto first = test::compileNative(prefix, memory, cpu.stringPool());
-	auto second = test::compileNative(span, memory, cpu.stringPool());
-	auto third = test::compileNative(successor, memory, cpu.stringPool());
+	auto first = test::compileNative(prefix, memory);
+	auto second = test::compileNative(span, memory);
+	auto third = test::compileNative(successor, memory);
 	require(first->terminal.link->patchAddress && second->terminal.link->patchAddress,
 		"plain spans have a native completion edge for the following segment");
 	second->linkFrom(first->terminal); third->linkFrom(second->terminal);
@@ -780,8 +780,8 @@ void linkedSlowExitPublishesTheWholeExecutedChain() {
 	const std::array firstSource{NativeBlockInstruction{&decoded[0], 0x1000}, NativeBlockInstruction{&decoded[1], 0x1004}};
 	const std::array secondSource{NativeBlockInstruction{&decoded[2], 0x1080}, NativeBlockInstruction{&decoded[3], 0x1084},
 		NativeBlockInstruction{&decoded[4], 0x1088}};
-	auto first = test::compileNative(firstSource, memory, cpu.stringPool());
-	auto second = test::compileNative(secondSource, memory, cpu.stringPool());
+	auto first = test::compileNative(firstSource, memory);
+	auto second = test::compileNative(secondSource, memory);
 	const std::weak_ptr<NativeCodeRegion> firstRegion = first->region, secondRegion = second->region;
 	second->linkFrom(first->terminal);
 	ValueSlots registers(8);
@@ -818,17 +818,17 @@ void comparisonDatapathsRespectEveryValueKind() {
 		valueFromTag(ValueTag::BuiltinFunction, 37), valueFromTag(ValueTag::BuiltinFunction, 0x80000025u),
 		valueThread(cpu.activeThread()->address), valueThread(cpu.activeThread()->address - THREAD_HEAP_BYTES), valueBuiltinFunction(BuiltinFunctionId::StringByte),
 		valueBuiltinFunction(BuiltinFunctionId::Next)};
-	for (const auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) for (const bool expected : {false, true}) {
+	for (const auto op : {OpCode::ILT, OpCode::ILE}) for (const bool expected : {false, true}) {
 		DecodedInstruction compare;
 		compare.op = static_cast<u8>(op); compare.a = expected ? 0x3fffu : 0u; compare.width = 2; compare.baseCycles = 1;
 		for (const Value left : values) for (const Value right : values) for (u32 constants = 0; constants < 4; ++constants) {
 			bool predicate = false;
-			if (op == OpCode::EQ) predicate = valuesEqual(left, right);
-			else if (valueIsNumber(left) && valueIsNumber(right)) predicate = op == OpCode::LT
+			if (op == OpCode::IEQ) predicate = valuePayload(left) == valuePayload(right);
+			else if (valueIsNumber(left) && valueIsNumber(right)) predicate = op == OpCode::ILT
 				? compareNumbers(left, right) == NumericOrder::Less : static_cast<int>(compareNumbers(left, right)) <= 0;
 			else if (valueIsString(left) && valueIsString(right)) {
 				const int order = strings.toString(asStringId(left)).compare(strings.toString(asStringId(right)));
-				predicate = op == OpCode::LT ? order < 0 : order <= 0;
+				predicate = op == OpCode::ILT ? order < 0 : order <= 0;
 			}
 			compare.b = (constants & 1) != 0 ? -1 : 0;
 			compare.c = (constants & 2) != 0 ? -2 : 1;
@@ -836,7 +836,7 @@ void comparisonDatapathsRespectEveryValueKind() {
 			const std::array pool{left, right};
 			const auto poolBank = test::valueBank(pool);
 			auto registers = test::valueBank(pool);
-			auto block = test::compileNative(source, memory, cpu.stringPool());
+			auto block = test::compileNative(source, memory);
 			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 			require((exit->exit == NativeBlockExit::SkipInstruction) == (predicate != expected)
 				&& test::matchesValues(registers.view(), pool) &&exit->cycles == 1
@@ -848,20 +848,17 @@ void comparisonDatapathsRespectEveryValueKind() {
 
 Value evaluate(OpCode op, Value left, Value right) {
 	switch (op) {
-		case OpCode::ADD: return valueAdd(left, right);
-		case OpCode::SUB: return valueSubtract(left, right);
-		case OpCode::MUL: return valueMultiply(left, right);
-		case OpCode::DIV: return valueDivide(left, right);
-		case OpCode::MOD: return valueModulo(left, right);
-		case OpCode::FLOORDIV: return valueFloorDivide(left, right);
-		case OpCode::POW: return valuePower(left, right);
-		case OpCode::UNM: return valueNegate(left);
-		case OpCode::BAND: return valueInteger(integerOperand(left) & integerOperand(right));
-		case OpCode::BOR: return valueInteger(integerOperand(left) | integerOperand(right));
-		case OpCode::BXOR: return valueInteger(integerOperand(left) ^ integerOperand(right));
-		case OpCode::SHL: return valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right)));
-		case OpCode::SHR: return valueInteger(luaShiftRight(integerOperand(left), integerOperand(right)));
-		case OpCode::BNOT: return valueInteger(~integerOperand(left));
+		case OpCode::ADD: return valueInteger(toSignedWord(valuePayload(left) + valuePayload(right)));
+		case OpCode::SUB: return valueInteger(toSignedWord(valuePayload(left) - valuePayload(right)));
+		case OpCode::MUL: return valueInteger(toSignedWord(valuePayload(left) * valuePayload(right)));
+		case OpCode::MOD: return valueInteger(luaIntegerModulo(toSignedWord(valuePayload(left)), toSignedWord(valuePayload(right))));
+		case OpCode::FLOORDIV: return valueInteger(luaIntegerFloorDivide(toSignedWord(valuePayload(left)), toSignedWord(valuePayload(right))));
+		case OpCode::BAND: return valueInteger(toSignedWord(valuePayload(left)) & toSignedWord(valuePayload(right)));
+		case OpCode::BOR: return valueInteger(toSignedWord(valuePayload(left)) | toSignedWord(valuePayload(right)));
+		case OpCode::BXOR: return valueInteger(toSignedWord(valuePayload(left)) ^ toSignedWord(valuePayload(right)));
+		case OpCode::SHL: return valueInteger(luaShiftLeft(toSignedWord(valuePayload(left)), toSignedWord(valuePayload(right))));
+		case OpCode::SHR: return valueInteger(luaShiftRight(toSignedWord(valuePayload(left)), toSignedWord(valuePayload(right))));
+		case OpCode::BNOT: return valueInteger(toSignedWord(~valuePayload(left)));
 		default: BMSX_UNREACHABLE();
 	}
 }
@@ -880,11 +877,11 @@ void arithmeticAndWordDatapaths() {
 		valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(0x7f800001u), valueNil(), valueBool(false),
 		valueBool(true), valueString(0x12345678u), valueFromTag(ValueTag::Table, 0x1234u),
 	};
-	for (const auto op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
-		OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::UNM, OpCode::BNOT}) {
+	for (const auto op : {OpCode::ADD, OpCode::SUB, OpCode::MUL,
+		OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::BNOT}) {
 		for (const Value left : values) for (const Value right : values) {
 			for (const bool constants : {false, true}) for (const u16 destination : {u16{0}, u16{1}, u16{2}}) {
-				const bool unary = op == OpCode::UNM || op == OpCode::BNOT;
+				const bool unary = op == OpCode::BNOT;
 				DecodedInstruction operation;
 				operation.op = static_cast<u8>(op);
 				operation.width = 2;
@@ -902,7 +899,7 @@ void arithmeticAndWordDatapaths() {
 				const std::array pool{left, right};
 				const auto poolBank = test::valueBank(pool);
 				auto registers = test::valueBank(std::array{left, right, valueNil(), valueNil()});
-				auto block = test::compileNative(instructions, memory, cpu.stringPool());
+				auto block = test::compileNative(instructions, memory);
 				const auto* exit = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 				try {
 					const Value expected = evaluate(op, left, right);
@@ -924,7 +921,7 @@ void arithmeticAndWordDatapaths() {
 void immutableIntegerOperandsKeepWordSemantics() {
 	constexpr i32 initial = -0x123456;
 	const std::array wordOps{OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::BAND, OpCode::BOR, OpCode::BXOR,
-		OpCode::SHL, OpCode::SHR, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW};
+		OpCode::SHL, OpCode::SHR, OpCode::MOD, OpCode::FLOORDIV};
 	for (const auto op : wordOps) {
 		for (const auto immediate : {INT32_MIN, -32, -31, -1, 0, 1, 2, 31, 32, INT32_MAX}) {
 			const std::array constants{NativeImageConstant{0, valueInteger(immediate)},
@@ -975,7 +972,7 @@ void provenOperandFaultNeedsOnlyItsOwnGrant() {
 		decoded[1].width = 2;
 		const std::array source{NativeBlockInstruction{&decoded[0], pc},
 			NativeBlockInstruction{&decoded[1], pc + 4}, NativeBlockInstruction{&decoded[2], pc + 12}};
-		const auto block = test::compileNative(source, memory, cpu.stringPool());
+		const auto block = test::compileNative(source, memory);
 		ValueSlots registers(7);
 		registers.set(1, valueInteger(3));
 		registers.set(5, valueInteger(5));
@@ -1022,7 +1019,7 @@ void wordProducerFactsPreserveRawValuesAndOverwrites() {
 	for (const auto constant : inputs) {
 		const std::array constants{constant, valueInteger(-1), valueInteger(7), valueInteger(31)};
 		const auto constantsBank = test::valueBank(constants);
-		auto block = test::compileNative(source, memory, cpu.stringPool());
+		auto block = test::compileNative(source, memory);
 		for (const auto incoming : inputs) for (const int grant : {1, 15, 100}) {
 			std::array<Value, 16> initial; initial.fill(valueFromTag(ValueTag::True, 53)); initial[13] = incoming;
 			auto expected = initial;
@@ -1072,13 +1069,13 @@ void movesAndLiteralsPreserveRawValues() {
 		move.width = move.baseCycles = 1;
 		move.a = 1;
 		const std::array instructions{NativeBlockInstruction{&load, 0x1000}, NativeBlockInstruction{&move, 0x1004}};
-		auto block = test::compileNative(instructions, memory, cpu.stringPool());
+		auto block = test::compileNative(instructions, memory);
 		auto registers = test::valueBank(std::array{Value{0}, Value{0}});
 		block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 		require(registers.get(0) == pool[index] && registers.get(1) == pool[index], "moves preserve every raw tagged and number bit");
 
 		move.c = static_cast<i16>(ValueMoveKind::Tag);
-		auto tagBlock = test::compileNative(instructions, memory, cpu.stringPool());
+		auto tagBlock = test::compileNative(instructions, memory);
 		tagBlock->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = tagBlock->terminal.cycles});
 		require(registers.get(0) == pool[index] && registers.get(1) == valueInteger(static_cast<u8>(valueTag(pool[index]))),
 			"native MOV Tag uses a proven literal tag without moving its payload");
@@ -1088,7 +1085,7 @@ void movesAndLiteralsPreserveRawValues() {
 		const DecodedInstruction move{.a = target, .c = static_cast<i16>(ValueMoveKind::Tag), .op = opcode,
 			.width = 1, .baseCycles = BASE_CYCLES[opcode]};
 		const std::array instructions{NativeBlockInstruction{&move, 0x1000}};
-		auto block = test::compileNative(instructions, memory, cpu.stringPool());
+		auto block = test::compileNative(instructions, memory);
 		for (const Value source : {valueFloatBits(0x7fa12345), valueFromTag(ValueTag::Nil, 91),
 			valueFromTag(static_cast<ValueTag>(255), 0x12345678)}) {
 			auto regs = test::valueBank(std::array{source, valueNil()});
@@ -1105,7 +1102,7 @@ void movesAndLiteralsPreserveRawValues() {
 		load.baseCycles = 1;
 		load.setSbx(-33554432);
 		const std::array instructions{NativeBlockInstruction{&load, 0x1000}};
-		auto block = test::compileNative(instructions, memory, cpu.stringPool());
+		auto block = test::compileNative(instructions, memory);
 		ValueSlots reg(1);
 		block->run(reg.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 		const Value expected = op == OpCode::KNIL ? valueNil() : op == OpCode::KFALSE ? valueBool(false)
@@ -1121,7 +1118,7 @@ void pinnedOperandsSurviveColdReadsAndDestinationReuse() {
 		valueFloat(std::numeric_limits<float>::infinity()), valueFloatBits(BLUA32_FLOAT_NAN),
 		valueString(0x12345678u), valueFloatBits(0xff800001u)};
 	for (const bool helper : {false, true}) for (const bool coldLeft : {false, true}) {
-		for (const auto op : {OpCode::MOV, OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::UNM}) {
+		for (const auto op : {OpCode::MOV, OpCode::ADD, OpCode::SUB, OpCode::MUL}) {
 			for (const u16 destination : {u16{0}, u16{1}, u16{4}, u16{5}}) for (const Value value : values) {
 				const std::array pool{value, valueInteger(2), valueInteger(3), valueInteger(4)};
 				const auto poolBank = test::valueBank(pool);
@@ -1152,7 +1149,7 @@ void pinnedOperandsSurviveColdReadsAndDestinationReuse() {
 					decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
 					source[i] = {&decoded[i], 0x1000u + i * INSTRUCTION_BYTES};
 				}
-				auto block = test::compileNative(source, memory, cpu.stringPool());
+				auto block = test::compileNative(source, memory);
 				NativeBlockRunState state{.constants = poolBank.view(), .remainingCycles = block->terminal.cycles};
 				const auto* exit = block->run(registers.view(), state);
 				require((invalid ? exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == source[4].pc
@@ -1221,7 +1218,7 @@ void nextAccessPressurePreservesEveryRawGuestSlot() {
 				if (op.op == static_cast<u8>(OpCode::LOADNIL)) {
 					if (op.b != 0) top = std::max(top, static_cast<int>(op.a) + op.b);
 				} else if (op.op != static_cast<u8>(OpCode::JMP)) top = std::max(top, static_cast<int>(op.a) + 1);
-				auto block = test::compileNative(std::span(source).first(prefix), memory, cpu.stringPool());
+				auto block = test::compileNative(std::span(source).first(prefix), memory);
 				for (const int grant : {cycles, cycles + 7}) {
 					auto actual = test::valueBank(initial);
 					NativeBlockRunState state{.constants = constantsBank.view(),
@@ -1251,10 +1248,10 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 		valueBool(true), valueString(0x12345678u), valueFromTag(ValueTag::Table, 0x1234u),
 		valueFloatBits(0x7f800001u), valueFloatBits(0xff800001u)};
 	const auto poolBank = test::valueBank(pool);
-	const std::array operations{OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
-		OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::UNM, OpCode::BNOT,
+	const std::array operations{OpCode::ADD, OpCode::SUB, OpCode::MUL,
+		OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::BNOT,
 		OpCode::MOV, OpCode::LOADK, OpCode::KNIL, OpCode::KFALSE, OpCode::KTRUE,
-		OpCode::K0, OpCode::K1, OpCode::KSMI, OpCode::NOT};
+		OpCode::K0, OpCode::K1, OpCode::KSMI};
 	u32 random = 0x915acd38u;
 	auto next = [&]() {
 		random ^= random << 13u; random ^= random >> 17u; random ^= random << 5u;
@@ -1293,7 +1290,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 				case OpCode::K0: expected[instruction.a] = valueInteger(0); break;
 				case OpCode::K1: expected[instruction.a] = valueInteger(1); break;
 				case OpCode::KSMI: expected[instruction.a] = valueInteger(instruction.sbx()); break;
-				case OpCode::NOT: expected[instruction.a] = valueBool(!isTruthy(expected[instruction.b])); break;
+
 				default:
 					try { expected[instruction.a] = evaluate(op, operand(instruction.b), operand(instruction.c)); }
 					catch (const OperandTrap&) {
@@ -1303,7 +1300,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 			}
 			source[index] = {&instruction, index == 0 ? 0x1000u : source[index - 1].pc + decoded[index - 1].width * INSTRUCTION_BYTES};
 			previous = instruction.a;
-			auto block = test::compileNative(std::span(source).first(index + 1), memory, cpu.stringPool());
+			auto block = test::compileNative(std::span(source).first(index + 1), memory);
 			auto registers = test::valueBank(initial);
 			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 			require((invalid ? exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == source[index].pc
@@ -1322,7 +1319,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 			terminal.op = static_cast<u8>(op); terminal.width = 2; terminal.baseCycles = BASE_CYCLES[terminal.op];
 			terminal.a = op == OpCode::JMP ? 0 : previous; terminal.setBx(0x2000u);
 			source.back() = {&terminal, source[31].pc + decoded[31].width * INSTRUCTION_BYTES};
-			auto block = test::compileNative(source, memory, cpu.stringPool());
+			auto block = test::compileNative(source, memory);
 			auto registers = test::valueBank(initial);
 			const auto pc = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles})->nextPc;
 			const bool taken = op == OpCode::JMP || (op == OpCode::JMPIF && isTruthy(expected[previous]))
@@ -1335,32 +1332,27 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 
 void truthinessAndConditionalExits() {
 	NativeBlockRunState nativeRunState;
-	for (const auto op : {OpCode::NOT, OpCode::JMPIF, OpCode::JMPIFNOT}) {
+	for (const auto op : {OpCode::JMPIF, OpCode::JMPIFNOT}) {
 		DecodedInstruction instruction;
 		instruction.op = static_cast<u8>(op);
-		instruction.a = op == OpCode::NOT ? 0 : 1;
+		instruction.a = 1;
 		instruction.b = 1;
 		instruction.width = 2;
 		instruction.baseCycles = 1;
 		instruction.setBx(0xfffffffcu);
 		const std::array source{NativeBlockInstruction{&instruction, 0x1000u}};
-		auto block = test::compileNative(source, memory, cpu.stringPool());
+		auto block = test::compileNative(source, memory);
 		// Exhaust the entire raw Value-header domain, with nonzero payloads:
 		// falsey tags are not compared as floating-point NaNs or whole values.
 		for (u32 header = 0; header != 256u; ++header) {
 			const Value input = valueFromTag(static_cast<ValueTag>(header), 0x89abcdefu);
 			auto registers = test::valueBank(std::array{valueNil(), input});
 			const u32 nextPc = block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles})->nextPc;
-			if (op == OpCode::NOT) {
-				require(registers.get(0) == valueBool(!isTruthy(input)) && nextPc == 0x1008u,
-					"native NOT preserves every representable Value header and boxed Boolean");
-			} else {
-				const bool taken = op == OpCode::JMPIF ? isTruthy(input) : !isTruthy(input);
-				require(nextPc == (taken ? 0xfffffffcu : 0x1008u),
-					"native conditional exits return raw branch or WIDE fallthrough PCs");
-			}
+			const bool taken = op == OpCode::JMPIF ? isTruthy(input) : !isTruthy(input);
+			require(nextPc == (taken ? 0xfffffffcu : 0x1008u),
+				"native conditional exits return raw branch or WIDE fallthrough PCs");
 		}
-		require(block->terminal.registerTop == (op == OpCode::NOT ? 1 : 0),
+		require(block->terminal.registerTop == 0,
 			"conditional branch register reads never extend the open-result top");
 	}
 	DecodedInstruction halt;
@@ -1369,7 +1361,7 @@ void truthinessAndConditionalExits() {
 	halt.width = 2;
 	halt.baseCycles = 1;
 	const std::array source{NativeBlockInstruction{&halt, 0xfffffff8u}};
-	auto block = test::compileNative(source, memory, cpu.stringPool());
+	auto block = test::compileNative(source, memory);
 	require(block->run({}, nativeRunState = {.remainingCycles = block->terminal.cycles})->nextPc == 0u && block->terminal.exit == NativeBlockExit::Halt
 		&&block->terminal.cycles == 1 && block->terminal.lastPc() == 0xfffffffcu,
 		"a standalone native WIDE HALT has an exact wrapped continuation and explicit exit");
@@ -1385,7 +1377,7 @@ void typedCallExitPublishesPrefix() {
 	const std::array source{NativeBlockInstruction{&one, 0x1000u}, NativeBlockInstruction{&shift, 0x1004u},
 		NativeBlockInstruction{&call, 0x1008u}};
 	ValueSlots registers(4);
-	auto block = test::compileNative(source, memory, cpu.stringPool());
+	auto block = test::compileNative(source, memory);
 	NativeBlockRunState state{.remainingCycles = 4};
 	const auto* exit = block->run(registers.view(), state);
 	require(exit->exit == NativeBlockExit::Call && exit->operands.call.callee == 3
@@ -1428,7 +1420,7 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 				decoded[index].width = 1; decoded[index].baseCycles = BASE_CYCLES[decoded[index].op];
 				source[index] = {&decoded[index], 0x1000u + static_cast<u32>(index) * INSTRUCTION_BYTES};
 			}
-			auto block = test::compileNative(std::span(source).first(count), memory, cpu.stringPool());
+			auto block = test::compileNative(std::span(source).first(count), memory);
 			const int grant = block->terminal.cycles;
 			NativeBlockRunState state{.constants = constantsBank.view(), .remainingCycles = grant};
 			const auto* exit = block->run(registers.view(), state);

@@ -71,7 +71,7 @@ auto encodeImage(
 		upvalueCount += static_cast<u32>(function.upvalues.size());
 	}
 	offset = upvalueTableOffset + upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
-	const u32 constantTableOffset = alignOffset(offset, imageAddress, 4u);
+	const u32 constantTableOffset = alignOffset(offset, imageAddress, BLUA32_CONSTANT_RECORD_SIZE);
 	offset = constantTableOffset
 		+ static_cast<u32>(source.constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);

@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -117,7 +118,7 @@ test('dynamic names and values survive growth, collection and exact checkpoint r
 	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), usage, 'restore retains the logical count independently of capacity');
 	assert.deepEqual(cpu.captureRuntimeState(), anchor);
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(tableAddressPayload(readStockGlobalValue(cpu.memory, objectKey)), 1), valueInteger(42));
-	assert.equal(cpu.stringPool.toString(nilKey), 'nil-name');
+	assert.equal(new StringPool(cpu.memory).toString(nilKey), 'nil-name');
 	assert.equal(cpu.globalSlotCount, count + 259);
 });
 

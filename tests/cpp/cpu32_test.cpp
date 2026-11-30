@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/bios_fault_reason.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
@@ -35,7 +36,7 @@ void require(bool condition, const char* text) {
 using test::Number32Machine;
 test::Blua32TestImage operation(OpCode op, u32 selector = 1) {
 	test::Blua32TestImage image;
-	if (op == OpCode::EQ || op == OpCode::LT || op == OpCode::LE) {
+	if (op == OpCode::IEQ || op == OpCode::ILT || op == OpCode::ILE) {
 		image.text.resize(7 * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(op), 1, 0, 1);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
@@ -66,29 +67,21 @@ test::Blua32TestImage operation(OpCode op, u32 selector = 1) {
 Value calculate(OpCode op, Value a, Value b) {
 	switch (op) {
 	case OpCode::ADD:
-		return valueAdd(a, b);
+		return valueInteger(toSignedWord(valuePayload(a) + valuePayload(b)));
 	case OpCode::SUB:
-		return valueSubtract(a, b);
+		return valueInteger(toSignedWord(valuePayload(a) - valuePayload(b)));
 	case OpCode::MUL:
-		return valueMultiply(a, b);
-	case OpCode::DIV:
-		return valueDivide(a, b);
-	case OpCode::MOD:
-		return valueModulo(a, b);
-	case OpCode::FLOORDIV:
-		return valueFloorDivide(a, b);
-	case OpCode::POW:
-		return valuePower(a, b);
+		return valueInteger(toSignedWord(valuePayload(a) * valuePayload(b)));
 	case OpCode::BAND:
-		return valueInteger(integerOperand(a) & integerOperand(b));
+		return valueInteger(toSignedWord(valuePayload(a)) & toSignedWord(valuePayload(b)));
 	case OpCode::BOR:
-		return valueInteger(integerOperand(a) | integerOperand(b));
+		return valueInteger(toSignedWord(valuePayload(a)) | toSignedWord(valuePayload(b)));
 	case OpCode::BXOR:
-		return valueInteger(integerOperand(a) ^ integerOperand(b));
+		return valueInteger(toSignedWord(valuePayload(a)) ^ toSignedWord(valuePayload(b)));
 	case OpCode::SHL:
-		return valueInteger(luaShiftLeft(integerOperand(a), integerOperand(b)));
+		return valueInteger(luaShiftLeft(toSignedWord(valuePayload(a)), toSignedWord(valuePayload(b))));
 	case OpCode::SHR:
-		return valueInteger(luaShiftRight(integerOperand(a), integerOperand(b)));
+		return valueInteger(luaShiftRight(toSignedWord(valuePayload(a)), toSignedWord(valuePayload(b))));
 	default:
 		throw std::runtime_error("test operation");
 	}
@@ -97,7 +90,7 @@ void scalarNumbers() {
 	const Value values[] = {valueInteger(0), valueInteger(1), valueInteger(-1), valueInteger(INT32_MIN),
 		valueInteger(INT32_MAX), valueInteger(16777217), valueFloat(16777216.0f), valueFloat(-2.5f), valueFloatBits(1),
 		valueFloatBits(0x80000000), valueFloatBits(0x7f800000), valueFloatBits(0xff800000), valueFloatBits(0x7fa12345)};
-	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
+	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL,
 			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR}) {
 		Number32Machine m(operation(op));
 		const u32 closure = test::seedTestCapturedClosure(m.cpu, m.rom.functionAddresses[0], {});
@@ -128,54 +121,15 @@ void scalarNumbers() {
 #endif
 	}
 	for (Value bad : {valueNil(), valueBool(true), valueString(0)}) {
-		Number32Machine m(operation(OpCode::ADD));
+		Number32Machine m(operation(OpCode::BAND));
 		auto registers = m.cpu.activeThread()->currentFrame->registers;
 		registers.set(0, bad);
 		registers.set(1, valueInteger(1));
 		registers.set(2, valueInteger(917));
-		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
+		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::BAND)]);
 		require(m.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT,
 			"non-Numbers take the guest operand fault");
 		require(m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed arithmetic leaves destination intact");
-	}
-}
-void unaryAndCompare() {
-	for (auto op : {OpCode::UNM, OpCode::BNOT})
-		for (Value value : {valueInteger(INT32_MIN), valueInteger(1), valueFloatBits(0x7fa12345),
-				 valueFloatBits(0xffc00000), valueFloatBits(0x80000000)}) {
-			if (op == OpCode::BNOT && !valueIsInteger(value))
-				continue;
-			Number32Machine m(operation(op));
-			m.cpu.activeThread()->currentFrame->registers.set(0, value);
-			m.cpu.runUntilDepth(0, 100);
-			const auto expected = op == OpCode::UNM ? valueNegate(value) : valueInteger(~asInteger(value));
-			require(m.cpu.readCompletionValues().get(0) == expected,
-				"unary operations preserve subtype and raw negated NaN payloads");
-		}
-	const Value values[] = {valueInteger(16777217), valueFloat(16777216.0f), valueInteger(INT32_MAX),
-		valueFloatBits(0x4f000000), valueFloatBits(0x7fa12345), valueFloatBits(0x80000000), valueInteger(0),
-		valueFromTag(ValueTag::True, 1), valueFromTag(ValueTag::True, 2), valueNil()};
-	for (auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) {
-		Number32Machine m(operation(op));
-		const u32 closure = test::seedTestCapturedClosure(m.cpu, m.rom.functionAddresses[0], {});
-		bool first = true;
-		for (Value a : values)
-			for (Value b : values) {
-				if (!first)
-					m.cpu.beginCompletionCall(closure);
-				first = false;
-				auto regs = m.cpu.activeThread()->currentFrame->registers;
-				regs.set(0, a);
-				regs.set(1, b);
-				m.cpu.runUntilDepth(0, 100);
-				const bool both = valueIsNumber(a) && valueIsNumber(b);
-				const bool expected = op == OpCode::EQ
-										  ? valuesEqual(a, b)
-										  : both && (op == OpCode::LT ? compareNumbers(a, b) == NumericOrder::Less
-																	  : static_cast<int>(compareNumbers(a, b)) <= 0);
-				require(m.cpu.readCompletionValues().get(0) == valueBool(expected),
-					"mixed comparisons use exact Integer values and their 32-bit skip/jump continuations");
-			}
 	}
 }
 void wordMoves() {
@@ -245,17 +199,16 @@ void typedNativeOperands() {
 			{valueFloat(1.0f), valueFloatBits(0x33800000)}, {valueInteger(16777217), valueFloat(16777216.0f)},
 			{valueFloatBits(0x7fa12345), valueFloat(2.0f)}, {valueFloatBits(0xffc00000), valueInteger(0)},
 			{valueFloatBits(0x80000000), valueInteger(-1)}, {valueFloatBits(1), valueFloatBits(0x7f800000)}}};
-	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
-			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::UNM, OpCode::BNOT}) {
+	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL,
+			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::BNOT}) {
 		for (const auto& pair : pairs)
 			for (int form = 0; form < 4; ++form) {
-				const bool unary = op == OpCode::UNM || op == OpCode::BNOT;
+				const bool unary = op == OpCode::BNOT;
 				if (unary && form != 0)
 					continue;
 				Value expected;
 				try {
-					expected = op == OpCode::UNM	? valueNegate(pair[0])
-							   : op == OpCode::BNOT ? valueInteger(~integerOperand(pair[0]))
+					expected = op == OpCode::BNOT ? valueInteger(toSignedWord(~valuePayload(pair[0])))
 													: calculate(op, pair[0], pair[1]);
 				} catch (const OperandTrap&) {
 					continue;
@@ -303,7 +256,7 @@ void typedNativeComparisons() {
 	const Value values[] = {valueInteger(INT32_MIN), valueInteger(INT32_MAX), valueInteger(16777217),
 		valueFloat(16777216.0f), valueFloatBits(0x4f000000), valueFloatBits(0x7fa12345), valueFloatBits(0xffc00000),
 		valueFloatBits(0x80000000), valueFloatBits(1), valueInteger(0)};
-	for (auto op : {OpCode::EQ, OpCode::LT, OpCode::LE})
+	for (auto op : {OpCode::ILT, OpCode::ILE})
 		for (Value left : values)
 			for (Value right : values) {
 				for (int form = 0; form < 4; ++form) {
@@ -326,10 +279,8 @@ void typedNativeComparisons() {
 						static_cast<u8>(((b >> 6) & 7) << 3) | ((c >> 6) & 7));
 					Number32Machine m(image);
 					m.cpu.runUntilDepth(0, 100);
-					const auto order = compareNumbers(left, right);
-					const bool expected = op == OpCode::EQ	 ? order == NumericOrder::Equal
-										  : op == OpCode::LT ? order == NumericOrder::Less
-															 : static_cast<int>(order) <= 0;
+					const auto a = toSignedWord(valuePayload(left)), bWord = toSignedWord(valuePayload(right));
+					const bool expected = op == OpCode::ILT ? a < bWord : a <= bWord;
 					require(m.cpu.readCompletionValues().get(0) == valueBool(expected),
 						"typed compare/RK operands preserve exact mixed ordering, NaNs and fused jumps");
 					const int cycles =
@@ -375,62 +326,34 @@ void nativeOperandFaultPrefix() {
 
 void memoryWords() {
 	for (auto kind :
-		{MemoryAccessKind::Word, MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
+		{MemoryAccessKind::Word, MemoryAccessKind::U32LE}) {
 		auto image = operation(OpCode::LOAD_MEM);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOAD_MEM), 2, 0, static_cast<u8>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		const u32 address = DYNAMIC_RAM_BASE + 0x200;
-		m.memory.writeMappedU32LE(address, kind == MemoryAccessKind::F32LE ? 0xffa12345u : 0xffffffffu);
-		if (kind == MemoryAccessKind::F64LE)
-			m.memory.writeMappedF64LE(address, 16777217.0);
+		m.memory.writeMappedU32LE(address, 0xffa12345u);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
 		m.cpu.runUntilDepth(0, 1);
-		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
-							   : kind == MemoryAccessKind::F64LE ? valueFloat(16777216.0f)
-																 : valueInteger(-1);
+		const Value expected = valueInteger(static_cast<i32>(0xffa12345u));
 		require(m.cpu.readFrameRegister(0, 2) == expected,
 			"scalar load produces a signed word or raw/rounded Float as specified");
 		require(m.cpu.instructionBudgetRemaining ==
-					1 - BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] - (kind == MemoryAccessKind::F64LE ? 2 : 0),
-			"F64 second-word transfer is charged exactly once");
+					1 - BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)],
+			"scalar load is charged exactly once");
 	}
-	for (auto kind : {MemoryAccessKind::Word, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
+	for (auto kind : {MemoryAccessKind::Word, MemoryAccessKind::U32LE}) {
 		auto image = operation(OpCode::STORE_MEM);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM), 2, 0, static_cast<u8>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		const u32 address = DYNAMIC_RAM_BASE + 0x300;
 		auto regs = m.cpu.activeThread()->currentFrame->registers;
 		regs.set(0, valueInteger(address));
-		regs.set(2, kind == MemoryAccessKind::F32LE ? valueFloatBits(0xffa12345) : valueInteger(-1));
+		regs.set(2, valueFloatBits(0xffa12345));
 		m.cpu.runUntilDepth(0, 1);
-		if (kind == MemoryAccessKind::F64LE)
-			require(m.memory.readMappedF64LE(address) == -1.0, "external binary64 encoding widens Integer exactly");
-		else
-			require(m.memory.readMappedU32LE(address) == (kind == MemoryAccessKind::F32LE ? 0xffa12345u : 0xffffffffu),
-				"word/F32 store preserves all bits");
+			require(m.memory.readMappedU32LE(address) == (0xffa12345u),
+				"word store preserves all bits");
 	}
-	for (auto op : {OpCode::LOAD_MEM, OpCode::STORE_MEM}) {
-		auto image = operation(op);
-		writeInstruction(image.text, 0, static_cast<u8>(op), 2, 0, static_cast<u8>(MemoryAccessKind::F64LE));
-		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
-		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 1));
-		m.cpu.runUntilDepth(0, 1);
-		require(m.cpu.instructionBudgetRemaining == -4, "even alignment faults retain the started F64 format charge");
-	}
-	for (auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D})
-		for (Value address : {valueNil(), valueBool(true), valueFloatBits(0x7fc00000), valueFloatBits(0x7f800000)}) {
-			Number32Machine m(operation(op, static_cast<u32>(MemoryAccessKind::F64LE)));
-			auto regs = m.cpu.activeThread()->currentFrame->registers;
-			regs.set(0, address);
-			regs.set(2, valueInteger(917));
-			m.cpu.runUntilDepth(0, 1);
-			require(m.cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT,
-				"F64 address conversion reports the operand fault");
-			require(m.cpu.instructionBudgetRemaining == -4,
-				"F64 charges its second transfer before even address conversion can fail");
-			require(m.cpu.readFrameRegister(0, 2) == valueInteger(917),
-				"address conversion faults do not touch the value slot");
-		}
+
 }
 
 test::Blua32TestImage constantImage() {
@@ -449,7 +372,7 @@ test::Blua32TestImage regionImage(const std::string& name) {
 	std::vector<Instruction> program;
 	if (name == "chain")
 		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::ADD, 2, 0, 1}, {OpCode::SHL, 3, 2, 4}, {OpCode::BXOR, 2, 3, 5},
-			{OpCode::UNM, 3, 2, 0}, {OpCode::MUL, 2, 3, 1}, {OpCode::DIV, 3, 2, 1}, {OpCode::UNM, 3, 3, 0},
+			{OpCode::BNOT, 3, 2, 0}, {OpCode::MUL, 2, 3, 1}, {OpCode::FDIV, 3, 2, 1}, {OpCode::FNEG, 3, 3, 0},
 			{OpCode::SETGL, 3, 0, 0}, {OpCode::GETGL, 4, 0, 0}, {OpCode::RET, 2, 4, 0}};
 	else if (name == "table")
 		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::SETI, 8, 1, 1}, {OpCode::GETI, 2, 8, 1},
@@ -464,16 +387,16 @@ test::Blua32TestImage regionImage(const std::string& name) {
 		program = {{OpCode::MTC0, 0, COP0_EPC, 0}, {OpCode::MFC0, 2, COP0_EPC, 0}, {OpCode::LOADKR, 3, 1, 0},
 			{OpCode::RET, 2, 3, 0}};
 	else if (name == "loop")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::ADD, 2, 2, 1}, {OpCode::SUB, 0, 0, 1}, {OpCode::LE, 0, 0, 3},
+		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::ADD, 2, 2, 1}, {OpCode::SUB, 0, 0, 1}, {OpCode::ILE, 0, 0, 3},
 			{OpCode::JMP, 0, 63, 60, 255}, {OpCode::RET, 2, 2, 0}};
 	else if (name == "typed-loop")
 		program = {{OpCode::LOADK, 0, 0, 0}, {OpCode::K1, 1, 0, 0}, {OpCode::K0, 2, 0, 0}, {OpCode::LOADK, 3, 0, 1},
 			{OpCode::LOADK, 4, 0, 2}, {OpCode::K0, 5, 0, 0}, {OpCode::ADD, 2, 2, 1}, {OpCode::ADD, 3, 3, 4},
-			{OpCode::SUB, 0, 0, 1}, {OpCode::LE, 0, 0, 5}, {OpCode::JMP, 0, 63, 59, 255}, {OpCode::RET, 2, 3, 0}};
+			{OpCode::SUB, 0, 0, 1}, {OpCode::ILE, 0, 0, 5}, {OpCode::JMP, 0, 63, 59, 255}, {OpCode::RET, 2, 3, 0}};
 	else if (name == "memory")
-		program = {{OpCode::LOAD_MEM, 2, 0, static_cast<u32>(MemoryAccessKind::F64LE)}, {OpCode::MOV, 6, 2, 0},
-			{OpCode::STORE_MEM, 2, 1, static_cast<u32>(MemoryAccessKind::F64LE)},
-			{OpCode::LOAD_MEM, 3, 1, static_cast<u32>(MemoryAccessKind::F32LE)}, {OpCode::RET, 2, 6, 0}};
+		program = {{OpCode::LOAD_MEM, 2, 0, static_cast<u32>(MemoryAccessKind::U32LE)}, {OpCode::MOV, 2, 2, static_cast<u32>(ValueMoveKind::FloatFromBits)}, {OpCode::MOV, 6, 2, 0},
+			{OpCode::STORE_MEM, 2, 1, static_cast<u32>(MemoryAccessKind::U32LE)},
+			{OpCode::LOAD_MEM, 3, 1, static_cast<u32>(MemoryAccessKind::U32LE)}, {OpCode::MOV, 3, 3, static_cast<u32>(ValueMoveKind::FloatFromBits)}, {OpCode::RET, 2, 6, 0}};
 	else
 		throw std::runtime_error("unknown CPU32 region fixture");
 	test::Blua32TestImage image;
@@ -504,7 +427,7 @@ void scalarRegions() {
 		if (std::string(name) == "memory") {
 			r.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x100));
 			r.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x200));
-			m.memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x100, 16777217.0);
+			m.memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x100, 0x4b800000);
 		} else if (std::string(name) == "table") {
 			auto table = bmsx::test::allocateTableReference(m.cpu, 1, 1);
 			r.set(0, valueTable(table.address()));
@@ -535,8 +458,8 @@ void scalarRegions() {
 				"Table opcode chain");
 		if (std::string(name) == "memory")
 			require(results.get(0) == valueFloat(16777216) &&
-						m.memory.readMappedF64LE(DYNAMIC_RAM_BASE + 0x200) == 16777216.0,
-				"external F64 transfer chain");
+						m.memory.readMappedU32LE(DYNAMIC_RAM_BASE + 0x200) == 0x4b800000,
+				"external F32 transfer chain");
 		if (std::string(name) == "words")
 			require(m.memory.readMappedU32LE(DYNAMIC_RAM_BASE + 0x200) == 2, "counted word stores");
 		if (std::string(name) == "control")
@@ -569,7 +492,7 @@ void polymorphicForwardJoin() {
 		NativeBlockSource{code.last(2)}};
 	ValueSlots constants(1);
 	constants.set(0, valueFloatBits(0xffa12345));
-	auto& pool = machine.cpu.stringPool();
+	bmsx::StringPool pool(machine.cpu.memory());
 	auto blocks = NativeCompiler{}.compile(
 		sources, NativeCodeBindings(machine.memory));
 	const std::array expected{valueInteger(1), constants.get(0), valueBool(true)};
@@ -769,7 +692,7 @@ int main(int argc, char** argv) {
 		for (size_t i = 0; i < results.size(); ++i) {
 			const auto value = results.get(i);
 			if (valueIsString(value))
-				std::cout << "S " << cpu.stringPool().toString(asStringId(value)) << "\n";
+				std::cout << "S " << bmsx::StringPool(cpu.memory()).toString(asStringId(value)) << "\n";
 			else
 				std::cout << std::hex << static_cast<unsigned>(valueTag(value)) << ' ' << valuePayload(value) << "\n";
 		}
@@ -798,7 +721,6 @@ int main(int argc, char** argv) {
 	}
 	try {
 		scalarNumbers();
-		unaryAndCompare();
 		wordMoves();
 		typedNativeOperands();
 		typedNativeComparisons();

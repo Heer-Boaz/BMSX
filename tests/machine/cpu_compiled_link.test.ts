@@ -107,7 +107,7 @@ test('helper-success fallthrough does not execute a later store without a grant'
 for (const kind of ['Integer', 'String'] as const) test(`resident Values cross internal ${kind} branches`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MOV, 7, 8, 0);
-	writeInstruction(text, 1, OpCode.LT, 0, 0, 1);
+	writeInstruction(text, 1, OpCode.ILT, 0, 0, 1);
 	writeInstruction(text, 2, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 3, OpCode.MOV, 3, 7, 0);
 	writeInstruction(text, 4, OpCode.MOV, 9, 8, 0);
@@ -188,7 +188,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.ADD, 8, 8, 1);
 	writeInstruction(text, 1, OpCode.JMPIF, 2, 0, 2);
-	writeInstruction(text, 2, OpCode.UNM, 0, 0, 0);
+	writeInstruction(text, 2, OpCode.SUB, 0, 6, 0);
 	writeInstruction(text, 3, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 4, OpCode.SHL, 0, 0, 1);
 	writeInstruction(text, 5, OpCode.MOV, 3, 8, 0);

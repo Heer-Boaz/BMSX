@@ -125,6 +125,28 @@ return *counter, &counter
 	assert.deepEqual(result.values, [0, counter].map(valueInteger));
 });
 
+test('BLua software value pairs retain eight-byte alignment after linking', () => {
+	const source = `
+struct packed_values
+	prefix: u32
+	pair_slot: value
+end
+bss prefix: word
+bss direct: value
+bss record: packed_values
+return &direct, &record.pair_slot
+`;
+	const linked = linkManagedTestSystem(source, 3);
+	const start = linked.layout.header.bssAddress;
+	const entries = linked.object.sections.bss.symbols;
+	const direct = entries.find(symbol => symbol.name === 'module:main/bss:direct')!;
+	const record = entries.find(symbol => symbol.name === 'module:main/bss:record')!;
+	assert.equal((start + direct.offset) & 7, 0);
+	assert.equal((start + record.offset) & 7, 0);
+	assert.equal(record.alignment, 8);
+	assert.equal(record.byteCount, 16);
+});
+
 for (const optLevel of [3] as const) for (const words of [1, 7, 8, 9, 17, 33, 4133]) test(`section initialization clears ${words} BSS words without touching neighbors (O${optLevel})`, () => {
 	const source = `data prefix: word = 305419896\nbss scratch: word[${words}]\nreturn *prefix`;
 	const { memory, values, image } = runCold(source, { optLevel, poison: (memory, linked) => {

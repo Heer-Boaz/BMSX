@@ -253,23 +253,20 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 		case OpCode::ADD:
 		case OpCode::SUB:
 		case OpCode::MUL:
-		case OpCode::DIV:
 		case OpCode::MOD:
 		case OpCode::FLOORDIV:
-		case OpCode::POW:
 		case OpCode::BAND:
 		case OpCode::BOR:
 		case OpCode::BXOR:
 		case OpCode::SHL:
 		case OpCode::SHR:
+		case OpCode::FADD: case OpCode::FSUB: case OpCode::FMUL: case OpCode::FDIV:
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::UNM:
-		case OpCode::NOT:
+
 		case OpCode::BNOT:
+		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
-		case OpCode::EQ:
-		case OpCode::LT:
-		case OpCode::LE:
+		case OpCode::IEQ: case OpCode::ILT: case OpCode::ILE: case OpCode::LTU: case OpCode::LEU: case OpCode::FEQ: case OpCode::FLT: case OpCode::FLE:
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " " + formatBoolLiteral(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
 		case OpCode::JMP:
 			return "JMP " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
@@ -279,10 +276,6 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 				case RegisterJumpMode::Link: return "JREG r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
 			}
 			return "JREG reserved mode " + std::to_string(decoded.c);
-		case OpCode::JMPIF:
-			return "JMPIF r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
-		case OpCode::JMPIFNOT:
-			return "JMPIFNOT r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::JAL:
 			return "JAL r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::SVC:
@@ -300,6 +293,9 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 			return "STORE_MEM_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
 		case OpCode::STORE_MEM_WORDS_D:
 			return "STORE_MEM_WORDS_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
+		case OpCode::LOAD_PAIR: case OpCode::STORE_PAIR:
+			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a)
+				+ ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB);
 		case OpCode::LOAD_MEM:
 			return "LOAD_MEM r" + std::to_string(decoded.a) + ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB);
 		case OpCode::STORE_MEM:
@@ -346,29 +342,23 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::ADD:
 		case OpCode::SUB:
 		case OpCode::MUL:
-		case OpCode::DIV:
 		case OpCode::MOD:
 		case OpCode::FLOORDIV:
-		case OpCode::POW:
 		case OpCode::BAND:
 		case OpCode::BOR:
 		case OpCode::BXOR:
 		case OpCode::SHL:
 		case OpCode::SHR:
+		case OpCode::FADD: case OpCode::FSUB: case OpCode::FMUL: case OpCode::FDIV:
 			return {registerOperand("dst", decoded.a), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
-		case OpCode::UNM:
-		case OpCode::NOT:
+
 		case OpCode::BNOT:
+		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
 			return {registerOperand("dst", decoded.a), registerOperand("value", decoded.b)};
-		case OpCode::EQ:
-		case OpCode::LT:
-		case OpCode::LE:
+		case OpCode::IEQ: case OpCode::ILT: case OpCode::ILE: case OpCode::LTU: case OpCode::LEU: case OpCode::FEQ: case OpCode::FLT: case OpCode::FLE:
 			return {plainOperand("expect", formatBoolLiteral(decoded.a)), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
 		case OpCode::JMP:
 			return {plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
-		case OpCode::JMPIF:
-		case OpCode::JMPIFNOT:
-			return {registerOperand("cond", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
 		case OpCode::JREG:
 			switch (static_cast<RegisterJumpMode>(decoded.c)) {
 				case RegisterJumpMode::Jump: return {registerOperand("target", decoded.a)};
@@ -386,6 +376,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("src", decoded.a), registerOperand("base", decoded.b), plainOperand("kind", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
 		case OpCode::STORE_MEM_WORDS_D:
 			return {registerOperand("src_base", decoded.a), registerOperand("base", decoded.b), plainOperand("count", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
+		case OpCode::LOAD_PAIR:
+			return {registerOperand("dst_pair", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
+		case OpCode::STORE_PAIR:
+			return {registerOperand("src_pair", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
 		case OpCode::LOAD_MEM:
 			return {registerOperand("dst", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
 		case OpCode::STORE_MEM:

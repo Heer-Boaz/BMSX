@@ -7,7 +7,6 @@ module<const>
 -- physical offsets; stored String identities and links remain raw words.
 local allocator<const> = require('kernel/dlmalloc') -- T:291 C:285 L:281-284 B:288-291 A:61 E:59
 local ram_base<const> = 0x08000000 -- S:6
-local cart_rom_base<const> = 0x10000000 -- S:10,12
 local ram_size<const> = 0x00400000 -- S:7
 local ram_byte_mask<const> = ram_size - 1 -- T:27 S:7
 local ram_word_mask<const> = ram_size - 4 -- S:9
@@ -40,11 +39,7 @@ struct string_metadata
 	rehash_ready: u32 -- T:21 C:22
 end
 
-local is_ram_string_id<const> = function(id) -- T:34 H:17
-	-- Both RAM selector endpoints are positive Integers. A String with
-	-- the cartridge-slot high bit set fails the lower bound as well.
-	return id >= ram_base and id < cart_rom_base -- T:34 H:17
-end
+local is_ram_string_id<const> = require('kernel/string_record').is_ram_string_id
 
 local mark<const> = function(metadata, id) -- T:430 C:419
 	if not is_ram_string_id(id) then return 0 end -- T:431 C:420
@@ -270,7 +265,7 @@ local sweep_step<const> = function(metadata, arena, occupied, allowance, exact_s
 end
 
 return {
-	internal = { is_ram_string_id = is_ram_string_id, shrink_step = shrink_step,
+	internal = { shrink_step = shrink_step,
 		rom_tables_offset = 0x18, -- T:20-21 C:21-22
 		ram_bucket_extent_mask = ram_bucket_extent_mask, ram_bucket_rehash = ram_bucket_rehash,
 		ram_bucket_shrink = ram_bucket_shrink, max_ram_records = max_ram_records,

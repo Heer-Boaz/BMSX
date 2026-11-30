@@ -9,7 +9,7 @@ namespace bmsx::test {
 // Keep sibling descriptors resident because emitted branches refer to them.
 inline std::shared_ptr<NativeBlock> compileNative(
 	std::span<const NativeBlockInstruction> instructions,
-	Memory& memory, StringPool& strings
+	Memory& memory
 ) {
 	const std::array runs{NativeBlockSource{instructions}};
 	auto blocks = std::make_shared<std::vector<std::unique_ptr<NativeBlock>>>(

@@ -18,18 +18,12 @@ struct NativeExitPlan {
 struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
-	NativeExitPlan operator()(const NativeArithmetic& op) const {
-		switch (std::get<NativeNumericPlan>(op.strategy).action) {
-		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
-		case NativeNumericAction::Power: {
-			const auto& plan = std::get<NativeNumericPlan>(op.strategy);
-			return plan.left && plan.right ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::InvalidOperand};
-		}
-		case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
-		case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
-		case NativeNumericAction::Word: case NativeNumericAction::Float: return {};
-		}
-		BMSX_UNREACHABLE();
+	NativeExitPlan operator()(const NativeWordArithmetic& op) const {
+		if (op.operation == OpCode::FTOI)
+			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_TRAP}};
+		if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV)
+			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO}};
+		return {};
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
 
@@ -53,8 +47,8 @@ struct NativeCheckedExit {
 	NativeExitPlan operator()(const NativeMemoryAccess& access) const {
 		const NativeExitOperands operands{.memory = {access.slot, access.address, access.wordCount, access.format, access.displacementWords}};
 		switch (access.mode) {
-		case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
-		case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};
+		case NativeMemoryMode::LoadPair: case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
+		case NativeMemoryMode::StorePair: case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};
 		case NativeMemoryMode::StoreWords: return {NativeBlockExit::WriteWords, operands};
 		}
 		BMSX_UNREACHABLE();
@@ -161,8 +155,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
 		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
-		if (memory && memory->format == MemoryAccessKind::F64LE)
-			state.cycles += F64_ACCESS_EXTRA_CYCLES;
 		if (const auto* move = std::get_if<NativeWindowMove>(&instruction.operation); move && move->kind != ValueMoveKind::ReadBase)
 			appendExit(scalarReplay(before), instruction.slow);
 		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
@@ -170,20 +162,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
-
 		}
-		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
-		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
-		if (numeric) {
-			auto& plan = *numeric;
-			if (plan.guardLeft || plan.guardRight)
-				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
-		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
+		if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// The checked exit owns the start charge above. Per-slot and
 		// per-word charges are applied here only for fast completion.
-		if (memory) state.cycles += memory->wordCount;
+		if (memory && memory->mode == NativeMemoryMode::StoreWords) state.cycles += memory->wordCount;
 		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
 			state.cycles += nils->count;
 	}
@@ -207,8 +192,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			state.currentPc = state.nextPc;
 			state.lastPc = taken.nextPc - INSTRUCTION_BYTES;
 		}
-	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {
-		appendExit(state, block.taken).nextPc = branch->target;
 	}
 	block.terminal.cycles = state.cycles;
 	block.terminal.currentPc = state.currentPc;

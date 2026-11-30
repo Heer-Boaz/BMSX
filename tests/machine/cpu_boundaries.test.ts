@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { resizeThreadStackReference } from '../helpers/thread_allocation_reference';
@@ -770,8 +771,8 @@ test('cached sequential, wide, skip and fused dispatch keep PC as a wrapping wor
 				page.ops[255] = page.dispatchOps[255] = OpCode.K1;
 				page.dispatchCycles[255] = BASE_CYCLES[OpCode.K1];
 				page.widths[254] = 1;
-				page.ops[254] = page.dispatchOps[254] = OpCode.EQ;
-				page.dispatchCycles[254] = BASE_CYCLES[OpCode.EQ];
+				page.ops[254] = page.dispatchOps[254] = OpCode.IEQ;
+				page.dispatchCycles[254] = BASE_CYCLES[OpCode.IEQ];
 				cpu.runUntilDepth(0, 1);
 				assert.equal(frame.pc, (width - 1) * INSTRUCTION_BYTES);
 			}
@@ -807,7 +808,7 @@ test('image String records preserve BOM bytes, NUL, and all validated-length byt
 		const results: Value[] = [];
 		cpu.readCompletionValues(results);
 		assert.ok(valueIsString(results[0]));
-		assert.equal(cpu.stringPool.bytes(asStringId(results[0])), bytes);
+		assert.equal(new StringPool(cpu.memory).bytes(asStringId(results[0])), bytes);
 	}
 });
 

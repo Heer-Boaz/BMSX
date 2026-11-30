@@ -12,6 +12,7 @@ local layout<const> = require('kernel/gc_runtime_layout') -- C:71-74 T:843,855-8
 local root_inputs<const> = require('kernel/gc_root_inputs') -- C:154-158 G:1228
 local admission<const> = require('kernel/heap_admission') -- C:9-14,36,43,54-63,174,210-217 T:805-811,827-833,844-849,933,970-976 L:146
 local operand_roots<const> = require('kernel/gc_operand_roots') -- B:35-36 J:71-72
+local requests<const> = require('kernel/heap_control_ids')
 local collector<const> = require('kernel/gc_step') -- C:154-159,181-186 A:238-251 G:1225-1229
 local records<const> = require('kernel/dlmalloc_record') -- C:55-57 L:119-139,145
 local tables<const> = require('kernel/table_create') -- C:7-8,78-83 T:803-804,855-861
@@ -70,7 +71,7 @@ local allocate_record<const> = function(management, kind, operand0, operand1, mo
 						root_inputs.publish(management) -- C:154-158 G:1228; first GC call borrows the already paused mutator
 						roots_published = true -- C:154-158 G:1228
 					end
-					local work<const> = collector.finish_epoch(management, collector.step_words, 0, 0, scope) -- C:181-186 G:1228-1229; exactly one current or fresh epoch
+					local work<const> = blua32.svc_resumable(requests.collect_allocation_epoch, scope) -- C:181-186 G:1228-1229; exactly one current or fresh epoch
 					source_cycles = admission.spend_assist_allowance(source_cycles, work) -- C:210-214 T:970-973; policy cycles, not machine time
 					admitted = admission.logical_fits(state, charged) ~= 0 -- C:218 T:977 L:107
 				until admitted -- L:105-107 C:218-220
@@ -80,7 +81,7 @@ local allocate_record<const> = function(management, kind, operand0, operand1, mo
 			local words<const> = admission.limit_assist_allowance(admission.logical_assist_allowance(debt, pressure), source_cycles) -- C:43 T:832 L:89
 			root_inputs.publish(management) -- C:154-158 G:1228; first GC call in the assist branch
 			roots_published = true -- C:154-158 G:1228
-			local work<const> = collector.assist(management, words, 0, scope) -- C:43,154-158 T:873-874
+			local work<const> = collector.assist(management, words, 0, scope, true) -- C:43,154-158 T:873-874
 			source_cycles = admission.spend_assist_allowance(source_cycles, work) -- C:210-214 T:970-973
 			admission.credit_logical_assist(state, charged, debt, pressure, work) -- C:215-217 T:974-976 L:91
 		end
@@ -91,7 +92,7 @@ local allocate_record<const> = function(management, kind, operand0, operand1, mo
 					root_inputs.publish(management) -- C:154-158 G:1228
 					roots_published = true -- C:154-158 G:1228
 				end
-				collector.assist(management, words, 0, scope) -- C:63,154-159 T:848,873-874
+				collector.assist(management, words, 0, scope, true) -- C:63,154-159 T:848,873-874
 			end
 		end
 	end
@@ -114,11 +115,11 @@ local allocate_record<const> = function(management, kind, operand0, operand1, mo
 			root_inputs.publish(management) -- C:154-158 G:1228
 			roots_published = true -- C:154-158 G:1228
 		end
-		collector.finish_epoch(management, collector.step_words, 0, 0, scope) -- C:181-186 A:238-251 G:1228; the epoch always runs at least one quantum
+		local _<const> = blua32.svc_resumable(requests.collect_allocation_epoch, scope) -- C:181-186 A:238-251 G:1228; the epoch always runs at least one quantum
 		admitted = mode == direct or admission.logical_fits(state, charged) ~= 0 -- C:9-14,206-208 A:299-300 T:807 L:152-153,162; direct physical retries never re-admit
 	end
 	if roots_published then -- C:154-158; settle the collector only with its borrowed roots still published
-		collector.finish_result(management, table and tags.table_tag or tags.closure_tag, offset ~= 0 and layout.ram_base + offset or 0) -- C:154-158 G:1228
+		collector.finish_result(management, table and tags.table_tag or tags.closure_tag, offset ~= 0 and layout.ram_base + offset or 0, true) -- C:154-158 G:1228
 	end
 	return offset -- C:102-142 T:889-920; 0 is the original terminal OOM signal before CPU fault delivery
 end

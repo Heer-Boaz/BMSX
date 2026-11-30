@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -187,10 +188,10 @@ return copied, reused, media, ok, reason
 	assert.ok(valuePayload(canonical) >= CART_ROM_BASE);
 	assert.equal(valuePayload(canonical) >>> 31, 0, 'the selected slot-1 bytes hit the installed slot-0 directory');
 	assert.equal(repeated, copied, 'exact interning works even with no backing left');
-	assert.equal(cpu.stringPool.bytes(id), Buffer.from(input).toString('latin1'));
+	assert.equal(new StringPool(cpu.memory).bytes(id), Buffer.from(input).toString('latin1'));
 	assert.equal(memory.readRamRecordWord(id + BLUA32_STRING_HASH_OFFSET), hashBytes(input, 0, input.length));
 	assert.equal(valueTag(ok), ValueTag.False);
-	assert.equal(cpu.stringPool.bytes(valuePayload(reason)), 'Out of memory.');
+	assert.equal(new StringPool(cpu.memory).bytes(valuePayload(reason)), 'Out of memory.');
 	commands.push('c');
 	expected.push(`${result.length} ${result.map(v => `${valueTag(v)} ${valuePayload(v)}`).join(' ')}`);
 	const first = id - RAM_BASE, length = BLUA32_STRING_RECORD_HEADER_SIZE + size;

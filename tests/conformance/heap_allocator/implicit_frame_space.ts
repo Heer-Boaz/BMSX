@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -203,7 +204,7 @@ return ok, result, trailing
 			if (refusal) {
 				assert.equal(result[0], valueBool(false));
 				assert.equal(valueTag(result[1]), ValueTag.String);
-				assert.equal(cpu.stringPool.toString(valuePayload(result[1])), 'Out of memory.');
+				assert.equal(new StringPool(cpu.memory).toString(valuePayload(result[1])), 'Out of memory.');
 				assert.equal(result[2], valueNil());
 			} else {
 				assert.deepEqual(result, writing ? [valueBool(true), valueInteger(1), valueNil()] : [valueBool(true), valueInteger(73), valueInteger(1)]);

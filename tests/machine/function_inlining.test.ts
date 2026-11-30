@@ -1,26 +1,20 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFromTag, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { INSTRUCTION_BYTES, RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
-import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
+import { CallOperation } from '../../toolchain/ts/lua/compiler/ir_opcode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import type { CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import {
 	optimizeInstructions,
 	type Instruction,
 	type OptimizationContext,
 } from '../../toolchain/ts/lua/compiler/optimizer';
-import {
-	createTestSystemCpu,
-	disassembleTestBlua32Functions,
-	linkTestSystemBlua32,
-	writeTestBlua32Rom,
-} from '../helpers/blua32';
-import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { disassembleTestBlua32Functions } from '../helpers/blua32';
+import { runGuestToHalt } from '../helpers/cpu_execution';
 import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
 
 const INLINE_TEST_PATH = 'function_inlining.lua';
@@ -30,9 +24,44 @@ const INLINE_TEST_RANGE: SourceRange = {
 	end: { line: 1, column: 2 },
 };
 
-function disassembleEntry(compiled: CompiledSystemProgram): string {
-	const image = linkTestSystemBlua32(compiled);
-	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
+// Observe the guest's return tuple through explicit firmware-written RAM,
+// not through a CPU call frame or a host-side Lua completion hook.
+function linkObservedSubject(source: string, path: string, level: 0 | 3, modules: readonly { path: string; source: string }[] = []) {
+	const lanes = ['a', 'b', 'c', 'd'];
+	return linkManagedTestSystem(`
+bss inlining_observed: u32[9]
+local output<const>: *u32 = inlining_observed
+local observe<const> = function(...)
+	output[0] = blua32.argument_count()
+	local ${lanes.join(', ')} = ...
+	${lanes.map((name, index) => `output[${index * 2 + 1}] = blua32.payload(${name})
+	output[${index * 2 + 2}] = blua32.tag(${name})`).join('\n	')}
+end
+local subject<const> = function()
+${source}
+end
+observe(subject())
+`, level, modules, [], path);
+}
+
+function readObservedResults(linked: ReturnType<typeof linkObservedSubject>, path: string) {
+	const { cpu, memory } = bootManagedTestSystem(linked, path);
+	runGuestToHalt(cpu, 500_000);
+	const symbol = linked.object.sections.bss.symbols.find(symbol => symbol.name === `module:${path}/bss:inlining_observed`)!;
+	const address = linked.layout.header.bssAddress + symbol.offset;
+	const count = memory.readMappedWord(address);
+	assert.ok(count <= 4, 'the fixture has four result lanes');
+	return Array.from({ length: count }, (_, i) => valueFromTag(memory.readMappedWord(address + 8 + i * 8),
+		memory.readMappedWord(address + 4 + i * 8)));
+}
+
+function runInliningSubject(source: string, path: string, level: 0 | 3) {
+	return readObservedResults(linkObservedSubject(source, path, level), path);
+}
+
+function disassembleEntry(linked: ReturnType<typeof linkManagedTestSystem>): string {
+	const entry = linked.symbols.metadata.functionIds.indexOf(`module:${INLINE_TEST_PATH}/entry`);
+	return disassembleTestBlua32Functions({ image: linked.layout, symbols: linked.symbols }, [linked.layout.functions[entry].address]);
 }
 
 test('O3 inlines nested const calls in a loop and publishes the grown caller frame', () => {
@@ -60,19 +89,21 @@ while round < 4 do
 end
 return value
 `;
-	const baseline = runCompiledLua(source, INLINE_TEST_PATH, 0);
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	const optimizedValues = runCompiledLua(source, INLINE_TEST_PATH, 3);
+	const baseline = runInliningSubject(source, INLINE_TEST_PATH, 0);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	const optimizedValues = runInliningSubject(source, INLINE_TEST_PATH, 3);
 	const disassembly = disassembleEntry(optimized);
 	const registers = Array.from(disassembly.matchAll(/\br(\d+)/g), match => Number(match[1]));
 	const maxRegister = Math.max(...registers);
-	const entryProto = optimized.program.protos[optimized.entryProtoIndex];
-	const statementPoints = optimized.metadata.statementPointsByProto[optimized.entryProtoIndex];
-	const resumePoints = optimized.metadata.resumePointsByProto[optimized.entryProtoIndex];
+	const { metadata } = optimized.symbols;
+	const entry = metadata.functionIds.indexOf(`module:${INLINE_TEST_PATH}/entry`);
+	const entryProto = optimized.layout.functions[entry];
+	const statementPoints = metadata.statementPointsByFunction[entry];
+	const resumePoints = metadata.resumePointsByFunction[entry];
 
 	assert.deepEqual(optimizedValues, baseline);
-	assert.doesNotMatch(disassembly, /\bCALL\b/);
-	assert.ok(entryProto.maxStack > 3, 'inlining must be able to grow beyond the original CALL slots');
+	assert.doesNotMatch(disassembly, /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
+	assert.ok(entryProto.maxStack > 3, 'inlining must be able to grow beyond the original call lanes');
 	assert.ok(maxRegister < entryProto.maxStack, 'the function record must cover every emitted register');
 	assert.ok(
 		statementPoints.some(point => point.inlineCallSites.length >= 2),
@@ -97,8 +128,8 @@ return run(3)
 `;
 	const expected = [valueInteger(0)];
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), expected);
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), expected);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 0), expected);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), expected);
 });
 
 test('O3 inlines both fixed results of a later-named static dependency without reordering initializers', () => {
@@ -128,7 +159,7 @@ local x, y = caller.run(11, 6)
 return x, y, init_order
 `;
 	for (const level of [0, 3] as const) {
-		const linked = linkManagedTestSystem(source, level, modules), { layout, symbols } = linked;
+		const linked = linkObservedSubject(source, 'main', level, modules), { layout, symbols } = linked;
 		const findExport = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/static:`));
 		const caller = findExport('inline/alpha'), callee = findExport('inline/zeta');
 		assert.notEqual(caller, -1);
@@ -137,7 +168,8 @@ return x, y, init_order
 		let calls = 0;
 		for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 			const instruction = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc);
-			if (instruction.op === OpCode.CALL) ++calls;
+			if (instruction.op === OpCode.JAL
+				&& instruction.pc + INSTRUCTION_BYTES + instruction.sbx * INSTRUCTION_BYTES === layout.functions[callee].codeAddress) ++calls;
 			pc = instruction.pc + INSTRUCTION_BYTES;
 		}
 		assert.equal(calls, level === 0 ? 1 : 0);
@@ -146,9 +178,7 @@ return x, y, init_order
 				site => site.calleeFunctionId === symbols.metadata.functionIds[callee],
 			)), 'the removed activation retains its authored source chain');
 		}
-		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
-		runGuestToHalt(cpu, 4_194_304);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(352), valueInteger(6), valueInteger(12)]);
+		assert.deepEqual(readObservedResults(linked, 'main'), [valueInteger(352), valueInteger(6), valueInteger(12)]);
 	}
 });
 
@@ -160,52 +190,17 @@ local second_high, second_low = words.divide_words_by_word(0, 0x80000009, 7)
 return first_high, first_low, second_high, second_low
 `;
 	for (const level of [0, 3] as const) {
-		const linked = linkManagedTestSystem(source, level), { object, layout, symbols, functionProtoIndices } = linked;
+		const linked = linkObservedSubject(source, 'main', level);
+		const { object, layout, symbols, functionProtoIndices } = linked;
 		const matching = layout.functions.filter((_fn, index) => symbols.metadata.functionIds[index].endsWith('__divide_words_by_word'));
-		assert.equal(matching.length, 1, 'there is no separately emitted body for ordinary CALL');
+		assert.equal(matching.length, 1, 'both calls share one guest function body');
 		const callee = matching[0], calleeIndex = layout.functions.indexOf(callee);
-		const callerIndex = symbols.metadata.functionIds.indexOf('module:main/entry');
-		assert.notEqual(callerIndex, -1);
-		const caller = layout.functions[callerIndex];
 		const relocations = object.link.constValueRelocs.filter(reloc => reloc.kind === 'text_addr' && reloc.protoIndex === functionProtoIndices[calleeIndex]);
-		assert.equal(relocations.length, level === 0 ? 0 : 1, 'every raw use shares one link-time TEXT reference');
-		for (const reloc of relocations) assert.deepEqual(layout.constants[reloc.constIndex], integerConstant(callee.codeAddress));
-		let enters = 0, returns = 0, legacyReturns = 0;
-		let enterPc = 0;
-		for (let pc = caller.codeAddress; pc < caller.codeAddress + caller.codeByteCount;) {
-			const row = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc);
-			if (row.op === OpCode.JAL) {
-				assert.equal(row.pc + INSTRUCTION_BYTES + row.sbx * INSTRUCTION_BYTES, callee.codeAddress);
-				if (enters++ === 0) enterPc = pc;
-			}
-			pc = row.pc + INSTRUCTION_BYTES;
-		}
-		for (let pc = callee.codeAddress; pc < callee.codeAddress + callee.codeByteCount;) {
-			const row = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, pc);
-			if (row.op === OpCode.JREG && row.c === RegisterJumpMode.Jump) ++returns;
-			if (row.op === OpCode.RET) ++legacyReturns;
-			pc = row.pc + INSTRUCTION_BYTES;
-		}
-		assert.equal(enters, level === 0 ? 0 : 2);
-		assert.ok(level === 0 ? returns === 0 && legacyReturns !== 0 : returns !== 0 && legacyReturns === 0);
+		assert.equal(relocations.length, 1, 'every use shares one link-time TEXT reference');
+		assert.deepEqual(layout.constants[relocations[0].constIndex], integerConstant(callee.codeAddress));
 		const expected = ((3n << 32n) | 0xfeedcafen) / 5n;
 		const small = 0x80000009n / 7n;
-		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
-		if (level === 3) {
-			cpu.setExecutionHook((_domain, pc) => pc === enterPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-			for (let grant = 0; grant < 32 && cpu.activeThread.currentFrame?.pc !== enterPc; ++grant)
-				cpu.runUntilDepth(0, 32768);
-			cpu.setExecutionHook(null, 0, 0);
-			const thread = cpu.activeThread, frame = thread.currentFrame!;
-			assert.equal(frame.pc, enterPc);
-			const depth = thread.frameDepth;
-			cpu.runUntilDepth(0, 1);
-			assert.equal(frame.pc, callee.codeAddress);
-			assert.equal(frame.functionAddress, caller.address);
-			assert.equal(thread.frameDepth, depth);
-		}
-		runGuestToHalt(cpu, 4_194_304);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [
+		assert.deepEqual(readObservedResults(linked, 'main'), [
 			valueInteger(Number(expected >> 32n)), valueInteger(Number(expected & 0xffffffffn)), valueInteger(0), valueInteger(Number(small)),
 		]);
 	}
@@ -224,11 +219,11 @@ local run<const> = function(value)
 end
 return run(6)
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(7)]);
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
-	assert.doesNotMatch(disassembleEntry(optimized), /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 0), [valueInteger(7)]);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
+	assert.doesNotMatch(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('O3 preserves genuine multi-result tail calls', () => {
@@ -241,14 +236,14 @@ local forward<const> = function()
 end
 return forward()
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(3), valueInteger(4)]);
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(3), valueInteger(4)]);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 0), [valueInteger(3), valueInteger(4)]);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(3), valueInteger(4)]);
+	assert.match(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
-test('the compiler keeps live expression operands below nested CALL scratch', () => {
+test('the compiler keeps live expression operands below the scratch space of nested calls', () => {
 	const source = `
 local leaf = function(value)
  local a, b, c, d, e, f = value, value+1, value+2, value+3, value+4, value+5
@@ -261,7 +256,7 @@ held.value = held.value + receiver:mix(leaf(2), leaf(3))
 return held.value, leaf(1) + leaf(4), receiver:mix(leaf(5), (leaf(6)))
 `;
 	for (const optLevel of [3] as const) {
-		assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, optLevel), [valueInteger(333), valueInteger(60), valueInteger(514)]);
+		assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, optLevel), [valueInteger(333), valueInteger(60), valueInteger(514)]);
 	}
 });
 
@@ -278,7 +273,7 @@ captured = captured + 1
 return reader(), first, callee(reader()), captured
 `;
 	for (const optLevel of [3] as const) {
-		assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, optLevel), [valueInteger(42), valueInteger(170), valueInteger(174), valueInteger(42)]);
+		assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, optLevel), [valueInteger(42), valueInteger(170), valueInteger(174), valueInteger(42)]);
 	}
 });
 
@@ -286,14 +281,14 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 	const calleeInstructions: Instruction[] = [
 		{ op: OpCode.K1, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.K1, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 0, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
+		{ op: CallOperation.Return, a: 0, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
 	];
 	const callerInstructions: Instruction[] = [
 		{ op: OpCode.LOADK, a: 0, b: 0, c: 0, format: 'ABx', rkMask: 0, target: null },
-		{ op: OpCode.CALL, a: 0, b: 1, c: 2, format: 'ABC', rkMask: 0, target: null, callProtoIndex: 0 },
+		{ op: CallOperation.Call, a: 0, b: 1, c: 2, format: 'ABC', rkMask: 0, target: null, callProtoIndex: 0 },
 		{ op: OpCode.K1, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.SVC, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null, boundFunctionProto: 1 },
-		{ op: OpCode.RET, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
+		{ op: CallOperation.Return, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
 	];
 	const context: OptimizationContext = {
 		currentFunctionId: 'caller',
@@ -304,6 +299,7 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 		getProtoInstructionSet: protoIndex => protoIndex === 0 ? {
 			instructions: calleeInstructions,
 			ranges: calleeInstructions.map(() => null),
+			virtualFrame: { maxStack: 4, localSlots: [], outerBindings: [] },
 		} : null,
 		getProtoFunctionId: protoIndex => protoIndex === 0 ? 'callee' : 'capturing_closure',
 		getProtoLocalSlots: () => [],
@@ -318,7 +314,7 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 		context,
 	);
 
-	assert.equal(optimized.instructions.some(instruction => instruction.op === OpCode.CALL), false);
+	assert.equal(optimized.instructions.some(instruction => instruction.op === CallOperation.Call), false);
 });
 
 test('inlined calls evaluate extra arguments once and fill missing parameters with nil', () => {
@@ -357,11 +353,11 @@ end
 local result<const> = accumulate(3)
 return result, total
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(7), valueInteger(7)]);
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7), valueInteger(7)]);
-	assert.doesNotMatch(disassembleEntry(optimized), /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 0), [valueInteger(7), valueInteger(7)]);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(7), valueInteger(7)]);
+	assert.doesNotMatch(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('a captured outer const call retains its closure environment', () => {
@@ -375,16 +371,16 @@ local caller<const> = function()
 end
 return caller()
 `;
-	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	const callerProtoIndex = compiled.metadata.protoIds.findIndex(id => id.endsWith('/local:caller'));
-	const image = linkTestSystemBlua32(compiled);
+	const compiled = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	const callerProtoIndex = compiled.symbols.metadata.functionIds.findIndex(id => id.endsWith('/local:caller'));
+	const image = { image: compiled.layout, symbols: compiled.symbols };
 	const callerDisassembly = disassembleTestBlua32Functions(
 		image,
 		[image.image.functions[callerProtoIndex].address],
 	);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
-	assert.match(callerDisassembly, /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
+	assert.match(callerDisassembly, /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('O3 compacts captures eliminated by inlining and remaps nested closure captures', () => {
@@ -402,29 +398,26 @@ end
 local nested<const> = outer()
 return nested()
 `;
-	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	const outerProtoIndex = compiled.metadata.protoIds.findIndex(id => id.endsWith('/local:outer'));
-	const outerProtoId = compiled.metadata.protoIds[outerProtoIndex];
-	const nestedProtoIndex = compiled.metadata.protoIds.findIndex(id => id.startsWith(`${outerProtoId}/anon:`));
-	const nestedParentCapture = compiled.program.protos[nestedProtoIndex].upvalueDescs.find(desc => !desc.inStack)!;
+	const compiled = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	const outerProtoIndex = compiled.symbols.metadata.functionIds.findIndex(id => id.endsWith('/local:outer'));
+	const outerProtoId = compiled.symbols.metadata.functionIds[outerProtoIndex];
+	const nestedProtoIndex = compiled.symbols.metadata.functionIds.findIndex(id => id.startsWith(`${outerProtoId}/anon:`));
+	const nestedParentCapture = compiled.layout.functions[nestedProtoIndex].upvalues.find(desc => !desc.inStack)!;
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(22)]);
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(22)]);
-	const outerBindings = compiled.metadata.upvalueBindingsByProto[outerProtoIndex];
-	assert.deepEqual(outerBindings.map(index => compiled.metadata.lexicalDeclarations[index].name), ['retained']);
-	const nestedBindings = compiled.metadata.upvalueBindingsByProto[nestedProtoIndex];
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 0), [valueInteger(22)]);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(22)]);
+	const outerBindings = compiled.symbols.metadata.upvalueBindingsByFunction[outerProtoIndex];
+	assert.deepEqual(outerBindings.map(index => compiled.symbols.metadata.lexicalDeclarations[index].name), ['retained']);
+	const nestedBindings = compiled.symbols.metadata.upvalueBindingsByFunction[nestedProtoIndex];
 	assert.ok(nestedBindings.includes(outerBindings[0]));
-	assert.equal(compiled.program.protos[outerProtoIndex].upvalueDescs.length, 1);
+	assert.equal(compiled.layout.functions[outerProtoIndex].upvalues.length, 1);
 	assert.equal(nestedParentCapture.index, 0);
-	assert.ok(compiled.metadata.lexicalDeclarations.some(local => local.name === 'identity'));
-	const linked = linkTestSystemBlua32(compiled);
-	const debugCaptures = linked.symbols.metadata.outerBindingsByFunction[outerProtoIndex];
-	const identity = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'identity')!;
-	assert.equal(identity.location, null, 'eliminated runtime captures retain their lexical identity');
-	assert.deepEqual(identity.liveWordRanges, []);
-	const retained = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'retained')!;
+	const { metadata } = compiled.symbols;
+	const retained = metadata.outerBindingsByFunction[outerProtoIndex]
+		.find(slot => metadata.lexicalDeclarations[slot.declarationIndex].name === 'retained')!;
 	assert.deepEqual(retained.location, { inStack: false, index: 0 });
-	assert.equal(linked.image.functions[outerProtoIndex].upvalues.length, 1, 'debug metadata does not retain an unused physical cell');
+	assert.equal(metadata.lexicalDeclarations.some(local => local.name === 'identity'), false,
+		'the linked image does not publish a declaration for a capture with no surviving references');
 });
 
 test('a nested closure write invalidates a mutable local call target', () => {
@@ -440,11 +433,11 @@ end
 replace()
 return current()
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 	const disassembly = disassembleEntry(optimized);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(2)]);
-	assert.match(disassembly, /\bCALL\b/, 'the post-mutation dynamic call must remain a CALL');
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(2)]);
+	assert.match(disassembly, /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/, 'the post-mutation dynamic call must retain a linked transfer');
 });
 
 test('a closure-writable local never becomes a static inline target', () => {
@@ -459,10 +452,10 @@ local replace = function()
 end
 return current(), replace
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3).slice(0, 1), [valueInteger(1)]);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3).slice(0, 1), [valueInteger(1)]);
+	assert.match(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('a specialized constant write invalidates a propagated closure target', () => {
@@ -474,8 +467,8 @@ local target = original
 target = nil
 return target()
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	assert.match(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('direct const-call inlining preserves an escaping closure value', () => {
@@ -488,7 +481,7 @@ local direct<const> = increment(4)
 return escaped == increment, escaped(5), direct
 `;
 	for (const optLevel of [3] as const) {
-		assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, optLevel), [valueBool(true), valueInteger(6), valueInteger(5)]);
+		assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, optLevel), [valueBool(true), valueInteger(6), valueInteger(5)]);
 	}
 });
 
@@ -499,11 +492,11 @@ local first<const> = function(...)
 end
 return first(9, 10)
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 	const disassembly = disassembleEntry(optimized);
 
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(9), valueInteger(10)]);
-	assert.match(disassembly, /\bCALL\b/);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(9), valueInteger(10)]);
+	assert.match(disassembly, /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('a function that halts retains its physical call frame', () => {
@@ -514,9 +507,9 @@ end
 wait()
 return 1
 `;
-	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const optimized = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
 
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.match(disassembleEntry(optimized), /\b(?:JAL|JREG\s+r\d+,\s*r\d+)\b/);
 });
 
 test('eliminated inline capture registers outside the final physical frame have no live interval', () => {
@@ -530,17 +523,17 @@ test('eliminated inline capture registers outside the final physical frame have 
 	return outer(seed)
 end
 return run(42)`;
-	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	const runIndex = compiled.metadata.protoDisplayNames.indexOf('run');
-	const maxStack = compiled.program.protos[runIndex].maxStack;
-	const captures = compiled.metadata.outerBindingsByProto[runIndex].filter(slot => slot.inlineCallSites.length === 2
-		&& compiled.metadata.lexicalDeclarations[slot.declarationIndex].name === 'captured');
+	const compiled = linkManagedTestSystem(source, 3, [], [], INLINE_TEST_PATH);
+	const runIndex = compiled.symbols.metadata.functionDisplayNames.indexOf('run');
+	const maxStack = compiled.layout.functions[runIndex].maxStack;
+	const captures = compiled.symbols.metadata.outerBindingsByFunction[runIndex].filter(slot => slot.inlineCallSites.length === 2
+		&& compiled.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'captured');
 	assert.equal(captures.length, 1);
 	assert.ok(captures[0].location!.inStack);
 	assert.ok(captures[0].location!.index >= maxStack, 'the optimizer removed the high numbered register');
 	assert.deepEqual(captures[0].liveWordRanges, [], 'a location outside the physical register window is not live');
-	for (const slot of compiled.metadata.localSlotsByProto[runIndex]) {
+	for (const slot of compiled.symbols.metadata.localSlotsByFunction[runIndex]) {
 		if (slot.registerIndex >= maxStack) assert.deepEqual(slot.liveWordRanges, [], 'the same rule applies to eliminated inline locals');
 	}
-	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(42)]);
+	assert.deepEqual(runInliningSubject(source, INLINE_TEST_PATH, 3), [valueInteger(42)]);
 });

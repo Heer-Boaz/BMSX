@@ -8,7 +8,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { isOpen, load, UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { isOpen, load, UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueInteger, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -111,11 +111,11 @@ return set(incoming)
 
 	// Stop between the guest stores, after the barrier and before the
 	// firmware publishes the new value tag.
-	for (let step = 0; memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) === 73 && step < 4096; ++step)
+	for (let step = 0; memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD) === 73 && step < 4096; ++step)
 		assert.equal(grant(1), RunResult.Yielded);
 	assert.equal(cpu.fixedInterruptActive(), true);
-	assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), child);
-	assert.equal(memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG), ValueTag.Integer);
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD), child);
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_TAG), ValueTag.Integer);
 	assert.equal(gc.isAlive(child), immediate);
 	assert.equal(memory.readRamRecordWord(changed), immediate ? originalChanged : cell >>> GC_RECORD_SHIFT);
 	observeCell();

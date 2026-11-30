@@ -15,7 +15,6 @@ local ram_base<const> = layout.ram_base -- M:6
 local ram_size<const> = 0x00400000 -- M:7
 local byte_mask<const> = ram_size - 1 -- M:7
 local word_mask<const> = ram_size - 4 -- M:9
-local word_count<const> = ram_size >> 2 -- S:78 N:80
 local sign_bit<const> = 0x80000000 -- T:440,485,492 C:440,494,502; unsigned record operands
 local trace_head<const> = 4 -- T:25 H:23
 local thread_visits<const> = 12 -- T:28 H:27
@@ -24,6 +23,7 @@ local cursor_bits<const> = 20 -- T:58 O:12 C:71 P:17
 local cursor_mask<const> = (1 << cursor_bits) - 1 -- T:59 C:72
 local stage_values<const> = 1 -- T:61 C:74
 local thread_kind<const> = 4 -- I:33 J:18
+local dead_thread<const> = 4
 local closure_kind<const> = 7 -- T:328-329 C:280-281
 local thread_bytes<const> = sizeof(new_thread_record)
 local slot_bytes<const> = 5 -- I:29 J:14
@@ -33,29 +33,6 @@ struct thread_frontier
 	record: addr -- T:33 H:32
 	cursor: u32 -- T:34 H:33
 	open: addr -- T:35 H:34
-end
-
-local clear_stack_range<const> = function(offset, capacity, first, stop) -- I:143 C:497 N:75
-	local count<const> = stop - first -- I:144 N:75-76; the caller's extent is strictly positive
-	local words, tags = count, count -- I:145-149 S:78 N:77-81
-	if (capacity ~ sign_bit) > (((ram_size - offset) // slot_bytes) ~ sign_bit) then -- I:145-149 J:43-46 S:76 N:77
-		if words > word_count then words = word_count end -- S:78 N:80
-		if tags > ram_size then tags = ram_size end -- S:78 N:81
-	end
-	local word_base<const> = offset + first * 4 -- I:150 S:75,79 N:78
-	local tag_base<const> = offset + capacity * 4 + first -- I:150 S:75,80 N:79
-	local index = 0 -- I:151 S:79 N:82
-	while index < words do -- I:151 S:79 N:82
-		local port<const>: *u32 = ram_base + ((word_base + index * 4) & word_mask) -- I:151 S:77,79 N:82
-		*port = 0 -- I:151,153 S:79,83-84 N:82,86-87,168-170,172-175,183-187; record stores publish each affected RAM lane
-		index = index + 1 -- I:151 S:79 N:82
-	end
-	index = 0 -- I:152 S:80 N:83
-	while index < tags do -- I:152 S:80 N:83
-		local port<const>: *u8 = ram_base + ((tag_base + index) & byte_mask) -- I:152 S:80 N:83
-		*port = 0 -- I:152,154 S:80,83-84 N:83,86-87,171,174,187
-		index = index + 1 -- I:152 S:80 N:83
-	end
 end
 
 local trace_thread<const> = function(control, arena, metadata, address, atomic, limit, resumed, pending_string_work, replace_color_byte) -- T:410-411 C:410
@@ -79,6 +56,10 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 	local capacity<const> = thread.stack_capacity
 	local stage, next_index = cursor >> cursor_bits, cursor & cursor_mask
 	local complete = false
+	-- A closed/finished coroutine no longer owns any activation roots.
+	-- It may have died while an incremental stack visit was suspended.
+	local dead<const> = thread.status == dead_thread
+	if dead then stage = stage_values end
 	if stage == 0 then
 		while open ~= 0 and work < limit do
 			local cell<const> = captures.internal.cell_record_address(arena, open)
@@ -91,8 +72,8 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		if open == 0 then stage = stage_values end
 	end
 	if stage == stage_values then
-		-- Without an architectural top, every tagged register in the backing is a root.
-		local live_top<const> = capacity
+		-- The remaining legacy scan uses the full backing of a live activation.
+		local live_top<const> = dead and 0 or capacity
 		local tag_base<const> = offset + capacity * 4 -- T:469 C:476 J:43-46 N:43-45
 		while (next_index ~ sign_bit) < (live_top ~ sign_bit) and work < limit do -- T:470 C:477
 			local extent = (limit - work) // 3 -- T:471 C:479
@@ -110,7 +91,7 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 			work = work + words + pending_string_work -- T:475 C:483
 			pending_string_work = 0 -- T:475 C:483
 		end
-		complete = next_index >= capacity
+		complete = next_index >= live_top
 	end
 	if complete then -- T:494 C:504
 		if resumed ~= 0 then -- T:495 C:505
@@ -126,7 +107,4 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 	return work, pending_string_work -- T:503,535 C:513,553
 end
 
-return {
-	trace_thread = trace_thread,
-	internal = { clear_stack_range = clear_stack_range },
-}
+return { trace_thread = trace_thread }

@@ -18,16 +18,16 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // KSMI
 	3u, // STORE_MEM_D
 	3u, // STORE_MEM_WORDS_D
-	2u, // RESERVED_0E
-	2u, // RESERVED_0F
+	5u, // LOAD_PAIR
+	5u, // STORE_PAIR
 	2u, // JREG
 	2u, // ADD
 	2u, // SUB
 	2u, // MUL
-	32u, // DIV
+	2u, // RESERVED_14
 	34u, // MOD
 	33u, // FLOORDIV
-	128u, // POW
+	32u, // FDIV
 	2u, // BAND
 	2u, // BOR
 	2u, // BXOR
@@ -35,38 +35,38 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // SHR
 	2u, // RESERVED_1D
 	2u, // SVC
-	2u, // UNM
-	2u, // NOT
+	2u, // RESERVED_1F
+	2u, // RESERVED_20
 	2u, // RESERVED_21
 	2u, // BNOT
-	2u, // EQ
-	2u, // LT
-	2u, // LE
+	2u, // RESERVED_23
+	2u, // RESERVED_24
+	2u, // RESERVED_25
 	2u, // MFC0
 	2u, // MTC0
 	2u, // JMP
-	2u, // JMPIF
-	2u, // JMPIFNOT
+	2u, // RESERVED_29
+	2u, // RESERVED_2A
 	2u, // JAL
-	2u, // RESERVED_2C
-	2u, // RESERVED_2D
-	2u, // RESERVED_2E
-	2u, // RESERVED_2F
-	2u, // RESERVED_30
+	2u, // LTU
+	2u, // LEU
+	2u, // IEQ
+	2u, // ILT
+	2u, // ILE
 	3u, // LOAD_MEM
 	3u, // STORE_MEM
 	3u, // STORE_MEM_WORDS
 	2u, // RFE
 	2u, // LOADKR
-	2u, // RESERVED_36
-	2u, // RESERVED_37
-	2u, // RESERVED_38
-	2u, // RESERVED_39
-	2u, // RESERVED_3A
-	2u, // RESERVED_3B
-	2u, // RESERVED_3C
-	2u, // RESERVED_3D
-	2u, // RESERVED_3E
+	2u, // FADD
+	2u, // FSUB
+	2u, // FMUL
+	2u, // FNEG
+	2u, // ITOF
+	2u, // FTOI
+	2u, // FEQ
+	2u, // FLT
+	2u, // FLE
 	2u, // HALT
 };
 
@@ -85,16 +85,16 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	1u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	0u, // RESERVED_0E
-	0u, // RESERVED_0F
+	0u, // LOAD_PAIR
+	0u, // STORE_PAIR
 	0u, // JREG
 	0u, // ADD
 	0u, // SUB
 	0u, // MUL
-	0u, // DIV
+	0u, // RESERVED_14
 	0u, // MOD
 	0u, // FLOORDIV
-	0u, // POW
+	0u, // FDIV
 	0u, // BAND
 	0u, // BOR
 	0u, // BXOR
@@ -102,38 +102,38 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // SHR
 	0u, // RESERVED_1D
 	0u, // SVC
-	0u, // UNM
-	0u, // NOT
+	0u, // RESERVED_1F
+	0u, // RESERVED_20
 	0u, // RESERVED_21
 	0u, // BNOT
-	0u, // EQ
-	0u, // LT
-	0u, // LE
+	0u, // RESERVED_23
+	0u, // RESERVED_24
+	0u, // RESERVED_25
 	0u, // MFC0
 	0u, // MTC0
 	1u, // JMP
-	1u, // JMPIF
-	1u, // JMPIFNOT
+	0u, // RESERVED_29
+	0u, // RESERVED_2A
 	1u, // JAL
-	0u, // RESERVED_2C
-	0u, // RESERVED_2D
-	0u, // RESERVED_2E
-	0u, // RESERVED_2F
-	0u, // RESERVED_30
+	0u, // LTU
+	0u, // LEU
+	0u, // IEQ
+	0u, // ILT
+	0u, // ILE
 	0u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // RESERVED_36
-	0u, // RESERVED_37
-	0u, // RESERVED_38
-	0u, // RESERVED_39
-	0u, // RESERVED_3A
-	0u, // RESERVED_3B
-	0u, // RESERVED_3C
-	0u, // RESERVED_3D
-	0u, // RESERVED_3E
+	0u, // FADD
+	0u, // FSUB
+	0u, // FMUL
+	0u, // FNEG
+	0u, // ITOF
+	0u, // FTOI
+	0u, // FEQ
+	0u, // FLT
+	0u, // FLE
 	0u, // HALT
 };
 
@@ -152,16 +152,16 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // KSMI
 	1u, // STORE_MEM_D
 	1u, // STORE_MEM_WORDS_D
-	0u, // RESERVED_0E
-	0u, // RESERVED_0F
+	0u, // LOAD_PAIR
+	0u, // STORE_PAIR
 	0u, // JREG
 	0u, // ADD
 	0u, // SUB
 	0u, // MUL
-	0u, // DIV
+	0u, // RESERVED_14
 	0u, // MOD
 	0u, // FLOORDIV
-	0u, // POW
+	0u, // FDIV
 	0u, // BAND
 	0u, // BOR
 	0u, // BXOR
@@ -169,38 +169,38 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // SHR
 	0u, // RESERVED_1D
 	0u, // SVC
-	0u, // UNM
-	0u, // NOT
+	0u, // RESERVED_1F
+	0u, // RESERVED_20
 	0u, // RESERVED_21
 	0u, // BNOT
-	0u, // EQ
-	0u, // LT
-	0u, // LE
+	0u, // RESERVED_23
+	0u, // RESERVED_24
+	0u, // RESERVED_25
 	0u, // MFC0
 	0u, // MTC0
 	0u, // JMP
-	0u, // JMPIF
-	0u, // JMPIFNOT
+	0u, // RESERVED_29
+	0u, // RESERVED_2A
 	0u, // JAL
-	0u, // RESERVED_2C
-	0u, // RESERVED_2D
-	0u, // RESERVED_2E
-	0u, // RESERVED_2F
-	0u, // RESERVED_30
+	0u, // LTU
+	0u, // LEU
+	0u, // IEQ
+	0u, // ILT
+	0u, // ILE
 	0u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // RESERVED_36
-	0u, // RESERVED_37
-	0u, // RESERVED_38
-	0u, // RESERVED_39
-	0u, // RESERVED_3A
-	0u, // RESERVED_3B
-	0u, // RESERVED_3C
-	0u, // RESERVED_3D
-	0u, // RESERVED_3E
+	0u, // FADD
+	0u, // FSUB
+	0u, // FMUL
+	0u, // FNEG
+	0u, // ITOF
+	0u, // FTOI
+	0u, // FEQ
+	0u, // FLT
+	0u, // FLE
 	0u, // HALT
 };
 
@@ -219,16 +219,16 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	0u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	0u, // RESERVED_0E
-	0u, // RESERVED_0F
+	1u, // LOAD_PAIR
+	1u, // STORE_PAIR
 	0u, // JREG
 	3u, // ADD
 	3u, // SUB
 	3u, // MUL
-	3u, // DIV
+	0u, // RESERVED_14
 	3u, // MOD
 	3u, // FLOORDIV
-	3u, // POW
+	3u, // FDIV
 	3u, // BAND
 	3u, // BOR
 	3u, // BXOR
@@ -236,38 +236,38 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	3u, // SHR
 	0u, // RESERVED_1D
 	0u, // SVC
-	0u, // UNM
-	0u, // NOT
+	0u, // RESERVED_1F
+	0u, // RESERVED_20
 	0u, // RESERVED_21
 	0u, // BNOT
-	3u, // EQ
-	3u, // LT
-	3u, // LE
+	0u, // RESERVED_23
+	0u, // RESERVED_24
+	0u, // RESERVED_25
 	0u, // MFC0
 	0u, // MTC0
 	0u, // JMP
-	0u, // JMPIF
-	0u, // JMPIFNOT
+	0u, // RESERVED_29
+	0u, // RESERVED_2A
 	0u, // JAL
-	0u, // RESERVED_2C
-	0u, // RESERVED_2D
-	0u, // RESERVED_2E
-	0u, // RESERVED_2F
-	0u, // RESERVED_30
+	3u, // LTU
+	3u, // LEU
+	3u, // IEQ
+	3u, // ILT
+	3u, // ILE
 	1u, // LOAD_MEM
 	1u, // STORE_MEM
 	1u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // RESERVED_36
-	0u, // RESERVED_37
-	0u, // RESERVED_38
-	0u, // RESERVED_39
-	0u, // RESERVED_3A
-	0u, // RESERVED_3B
-	0u, // RESERVED_3C
-	0u, // RESERVED_3D
-	0u, // RESERVED_3E
+	3u, // FADD
+	3u, // FSUB
+	3u, // FMUL
+	0u, // FNEG
+	0u, // ITOF
+	0u, // FTOI
+	3u, // FEQ
+	3u, // FLT
+	3u, // FLE
 	0u, // HALT
 };
 
@@ -286,16 +286,16 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	0u, // KSMI
 	3u, // STORE_MEM_D
 	2u, // STORE_MEM_WORDS_D
-	0u, // RESERVED_0E
-	0u, // RESERVED_0F
+	2u, // LOAD_PAIR
+	2u, // STORE_PAIR
 	1u, // JREG
 	6u, // ADD
 	6u, // SUB
 	6u, // MUL
-	6u, // DIV
+	0u, // RESERVED_14
 	6u, // MOD
 	6u, // FLOORDIV
-	6u, // POW
+	6u, // FDIV
 	6u, // BAND
 	6u, // BOR
 	6u, // BXOR
@@ -303,38 +303,38 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	6u, // SHR
 	0u, // RESERVED_1D
 	1u, // SVC
-	2u, // UNM
-	2u, // NOT
+	0u, // RESERVED_1F
+	0u, // RESERVED_20
 	0u, // RESERVED_21
 	2u, // BNOT
-	6u, // EQ
-	6u, // LT
-	6u, // LE
+	0u, // RESERVED_23
+	0u, // RESERVED_24
+	0u, // RESERVED_25
 	0u, // MFC0
 	1u, // MTC0
 	0u, // JMP
-	1u, // JMPIF
-	1u, // JMPIFNOT
+	0u, // RESERVED_29
+	0u, // RESERVED_2A
 	0u, // JAL
-	0u, // RESERVED_2C
-	0u, // RESERVED_2D
-	0u, // RESERVED_2E
-	0u, // RESERVED_2F
-	0u, // RESERVED_30
+	6u, // LTU
+	6u, // LEU
+	6u, // IEQ
+	6u, // ILT
+	6u, // ILE
 	2u, // LOAD_MEM
 	3u, // STORE_MEM
 	2u, // STORE_MEM_WORDS
 	0u, // RFE
 	2u, // LOADKR
-	0u, // RESERVED_36
-	0u, // RESERVED_37
-	0u, // RESERVED_38
-	0u, // RESERVED_39
-	0u, // RESERVED_3A
-	0u, // RESERVED_3B
-	0u, // RESERVED_3C
-	0u, // RESERVED_3D
-	0u, // RESERVED_3E
+	6u, // FADD
+	6u, // FSUB
+	6u, // FMUL
+	2u, // FNEG
+	2u, // ITOF
+	2u, // FTOI
+	6u, // FEQ
+	6u, // FLT
+	6u, // FLE
 	0u, // HALT
 };
 
@@ -353,16 +353,16 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // KSMI
 	0u, // STORE_MEM_D
 	0u, // STORE_MEM_WORDS_D
-	0u, // RESERVED_0E
-	0u, // RESERVED_0F
+	1u, // LOAD_PAIR
+	0u, // STORE_PAIR
 	0u, // JREG
 	1u, // ADD
 	1u, // SUB
 	1u, // MUL
-	1u, // DIV
+	0u, // RESERVED_14
 	1u, // MOD
 	1u, // FLOORDIV
-	1u, // POW
+	1u, // FDIV
 	1u, // BAND
 	1u, // BOR
 	1u, // BXOR
@@ -370,38 +370,38 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // SHR
 	0u, // RESERVED_1D
 	0u, // SVC
-	1u, // UNM
-	1u, // NOT
+	0u, // RESERVED_1F
+	0u, // RESERVED_20
 	0u, // RESERVED_21
 	1u, // BNOT
-	0u, // EQ
-	0u, // LT
-	0u, // LE
+	0u, // RESERVED_23
+	0u, // RESERVED_24
+	0u, // RESERVED_25
 	1u, // MFC0
 	0u, // MTC0
 	0u, // JMP
-	0u, // JMPIF
-	0u, // JMPIFNOT
+	0u, // RESERVED_29
+	0u, // RESERVED_2A
 	1u, // JAL
-	0u, // RESERVED_2C
-	0u, // RESERVED_2D
-	0u, // RESERVED_2E
-	0u, // RESERVED_2F
-	0u, // RESERVED_30
+	0u, // LTU
+	0u, // LEU
+	0u, // IEQ
+	0u, // ILT
+	0u, // ILE
 	1u, // LOAD_MEM
 	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	1u, // LOADKR
-	0u, // RESERVED_36
-	0u, // RESERVED_37
-	0u, // RESERVED_38
-	0u, // RESERVED_39
-	0u, // RESERVED_3A
-	0u, // RESERVED_3B
-	0u, // RESERVED_3C
-	0u, // RESERVED_3D
-	0u, // RESERVED_3E
+	1u, // FADD
+	1u, // FSUB
+	1u, // FMUL
+	1u, // FNEG
+	1u, // ITOF
+	1u, // FTOI
+	0u, // FEQ
+	0u, // FLT
+	0u, // FLE
 	0u, // HALT
 };
 

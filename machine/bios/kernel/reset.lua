@@ -72,7 +72,7 @@ if monitor_offset == 0 then stop_reset() end
 roots.monitor = ram_base + monitor_offset
 -- The reset bank does not use the managed Thread's register backing.
 -- Prepare the startup window before either managed entry can execute.
-if frames.reserve_backing(management, address, start.managed_entry_slots, 0, cop0.event_cycles) ~= 0 then stop_reset() end
+if frames.reserve_backing(management, address, start.managed_entry_slots, cop0.event_cycles, false) ~= 0 then stop_reset() end
 local boot_thread<const>: *new_thread_record = address
 boot_thread.status = 1
 -- The first managed register window can require new backing, before the monitor

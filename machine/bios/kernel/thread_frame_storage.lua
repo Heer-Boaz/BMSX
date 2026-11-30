@@ -5,12 +5,13 @@ module<const>
 -- bindings; F/G: frame extent; M: RAM; X/Y: CPU; P/S: existing projection;
 -- E: faults; V/W: native derived Thread views.
 -- This operation owns reservation through publication, not CPU call entry.
--- The current Thread and the explicit source Closure remain roots; no code
--- runs from those frames until the posting operation retires.
+-- The Thread being grown is an explicit root until its replacement
+-- backing is published. The Thread traces its own entry and arguments.
 local layout<const> = require('kernel/gc_runtime_layout') -- T:24,27-30 C:23-25 X:3983-4016
 local root_inputs<const> = require('kernel/gc_root_inputs') -- X:3997-4016 S:168-188 P:119-122
 local allocator<const> = require('kernel/dlmalloc') -- T:227-229,236 C:234-238,244 A:57-69 B:54-67
 local admission<const> = require('kernel/heap_admission') -- T:73-106,223-226 C:81-116,230-233
+local operands<const> = require('kernel/gc_operand_roots')
 local collector<const> = require('kernel/gc_step') -- L:1109-1124 N:1213-1229
 
 local word_mask<const> = 0x003ffffc -- M:9 I:163,186 J:101,129,132
@@ -110,7 +111,7 @@ local grow_backing<const> = function(management, address, values, root, source_c
 					root_inputs.publish(management) -- T:95,202,224 C:106,211,231 X:3997-4007 S:169-178
 					projected = true -- X:3997-4007 S:169-178
 				end
-				local work<const> = collector.finish_epoch(management, collector.step_words, address, 0, root) -- L:1123 N:1226; explicit Closure and growing Thread address
+				local work<const> = collector.finish_epoch(management, collector.step_words, address, 0, root) -- L:1123 N:1226; retain the Thread and pin its backing
 				source_cycles = admission.spend_assist_allowance(source_cycles, work) -- X:5197-5199 Y:2805-2807; shadow source allowance, not charged twice
 			until admission.logical_fits(arena, charged) ~= 0 -- T:96 C:107
 		elseif debt > 0 and source_cycles >= admission.internal.work_word_cycles then -- T:77-79 C:87-90 X:5201-5207 Y:2809-2815
@@ -148,14 +149,36 @@ local grow_backing<const> = function(management, address, values, root, source_c
 	return out_of_memory + 1 -- L:1111 N:1214 E:43
 end
 
-local reserve_backing<const> = function(management, address, value_end, root, source_cycles)
+-- Only the stopped launcher reuses a backing in place. Reset its complete
+-- allocation before publishing the next program's initial window.
+local reset_backing<const> = function(address)
+	local thread<const>: *new_thread_record = address
+	local base<const> = thread.stack_block
+	local bytes<const> = thread.stack_capacity * value_bytes
+	local count<const> = bytes >> 2
+	local words<const>: *u32 = base
+	for index = 0, count - 1 do words[index] = 0 end
+	local tail<const>: *u8 = base
+	for index = count * 4, bytes - 1 do tail[index] = 0 end
+end
+
+local reserve_backing<const> = function(management, address, value_end, source_cycles, at_safe_point)
 	local thread<const>: *new_thread_record = address
 	if value_end <= thread.stack_capacity then return 0 end
 	local capacity<const> = 1 << (allocator.internal.highest_bit(value_end - 1) + 1)
-	return grow_backing(management, address, capacity, root, source_cycles)
+	-- A window fault can interrupt any instruction. It may grow the backing,
+	-- but only a safe-point admission may run collection to recover space.
+	if not at_safe_point then
+		local arena<const> = management + layout.arena_offset
+		local charge<const> = (capacity - thread.stack_capacity) * value_bytes
+		if admission.logical_fits(arena, charge) ~= 0
+			and resize_value_stack(arena, management + layout.occupied_offset, address, capacity) then return 0 end
+		return out_of_memory + 1
+	end
+	return grow_backing(management, address, capacity, address | operands.thread_scope_bit, source_cycles)
 end
 
 return {
 	internal = { value_planes = value_planes, grow_backing = grow_backing, resize_value_stack = resize_value_stack, update_charge = update_charge },
-	reserve_backing = reserve_backing,
+	reserve_backing = reserve_backing, reset_backing = reset_backing,
 }

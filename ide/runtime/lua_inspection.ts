@@ -2,7 +2,6 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { blua32FunctionIndexAtAddress, type Blua32UpvalueRecord } from '../../toolchain/ts/rompack/blua32_image';
-import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { resolveInlineLocalContextRange } from '../../toolchain/ts/lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
@@ -319,7 +318,7 @@ export function readRuntimeLuaValue(
 			if (location === null || !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
 			if (captured !== undefined) return readCapturedPath(captured,
 				location.inStack ? captured.registers[location.index] : captured.upvalues[location.index], parts);
-			const value = location.inStack ? guest.frameRegister(live![frameIndex], location.index) : guest.readCapture(guest.frameRegister(live![frameIndex], GuestCallRegister.Closure), location.index);
+			const value = location.inStack ? guest.frameRegister(live![frameIndex], location.index) : guest.readCapture(guest.frameCallable(live![frameIndex]), location.index);
 			return guest.readStringPath(value, parts, 1);
 		}
 	}

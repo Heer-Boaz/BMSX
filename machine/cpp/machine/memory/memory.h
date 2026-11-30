@@ -166,7 +166,6 @@ public:
 	void writeMappedF32LE(uint32_t addr, float value);
 	void writeMappedF64LE(uint32_t addr, double value, RamAperture aperture = RamAperture::CpuData);
 	const u8* readMappedValue(u32 addr, RamAperture aperture = RamAperture::CpuData) const;
-	bool writeMappedValue(u32 addr, u32 payload, u8 tag, RamAperture aperture = RamAperture::CpuData);
 
 	void writeBytes(uint32_t addr, const u8* data, size_t length);
 	void readBytes(uint32_t addr, u8* out, size_t length) const;

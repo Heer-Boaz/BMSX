@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -28,15 +29,15 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		const budget = 500_000_000;
 		runGuestToHalt(cpu, budget);
 		const results = materializeCpuCompletionValues(cpu);
-		assert.equal(results[0], v.valueBool(true), v.valueTag(results[1]) === v.ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
+		assert.equal(results[0], v.valueBool(true), v.valueTag(results[1]) === v.ValueTag.String ? new StringPool(cpu.memory).toString(v.asStringId(results[1])) : 'protected corpus failed');
 		assert.equal(results.length, 6);
 		assert.equal(results[2], v.valueInteger(FORMAT32_CASES.length));
 		assert.equal(results[3], v.valueInteger(17));
-		assert.equal(cpu.stringPool.toString(v.asStringId(results[4])), '0xffffffff/-2147483648');
-		assert.equal(cpu.stringPool.toString(v.asStringId(results[5])), formatFloat32(1, 'f', 149));
+		assert.equal(new StringPool(cpu.memory).toString(v.asStringId(results[4])), '0xffffffff/-2147483648');
+		assert.equal(new StringPool(cpu.memory).toString(v.asStringId(results[5])), formatFloat32(1, 'f', 149));
 		if (backend === CpuExecutionBackend.Interpreter && process.env.BMSX_CPU32_RUNNER) {
 			const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value =>
-				v.valueTag(value) === v.ValueTag.String ? `S ${cpu.stringPool.toString(v.asStringId(value))}` :
+				v.valueTag(value) === v.ValueTag.String ? `S ${new StringPool(cpu.memory).toString(v.asStringId(value))}` :
 				`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
 			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,
 				['--execute-rom', String(budget)], { input: romBytes, encoding: 'utf8' }), expected);

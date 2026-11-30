@@ -14,32 +14,33 @@ import { deriveBlua32FixedStack } from '../../toolchain/ts/rompack/blua32_fixed_
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 
 test('fixed stack follows both linked register returns without allocating another frame', () => {
-	const text = new Uint8Array(10 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.JMPIF, 0, 0, 3);
-	writeInstruction(text, 1, OpCode.LOADK, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.JREG, 1, 1, 1);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 63, 255);
-	writeInstruction(text, 4, OpCode.LOADK, 1, 0, 0);
-	writeInstruction(text, 5, OpCode.JREG, 1, 1, 1);
-	writeInstruction(text, 6, OpCode.JMP, 0, 63, 63, 255);
-	writeInstruction(text, 7, OpCode.MOV, 2, 1, ValueMoveKind.Copy);
-	writeInstruction(text, 8, OpCode.JREG, 2, 0, 0);
-	writeInstruction(text, 9, OpCode.JREG, 0, 0, RegisterJumpMode.Jump);
+	const text = new Uint8Array(11 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 0);
+	writeInstruction(text, 1, OpCode.JMP, 0, 0, 3);
+	writeInstruction(text, 2, OpCode.LOADK, 1, 0, 0);
+	writeInstruction(text, 3, OpCode.JREG, 1, 1, 1);
+	writeInstruction(text, 4, OpCode.JMP, 0, 63, 63, 255);
+	writeInstruction(text, 5, OpCode.LOADK, 1, 0, 0);
+	writeInstruction(text, 6, OpCode.JREG, 1, 1, 1);
+	writeInstruction(text, 7, OpCode.JMP, 0, 63, 63, 255);
+	writeInstruction(text, 8, OpCode.MOV, 2, 1, ValueMoveKind.Copy);
+	writeInstruction(text, 9, OpCode.JREG, 2, 0, 0);
+	writeInstruction(text, 10, OpCode.JREG, 0, 0, RegisterJumpMode.Jump);
 	const { image } = linkRawTestSystemBlua32({
 		text, verifiedControlFlow: true, constants: [integerConstant(0)],
-		functions: [{ firstWord: 0, wordCount: 9, numParams: 1, maxStack: 3 }, { firstWord: 9, wordCount: 1, maxStack: 2 }],
+		functions: [{ firstWord: 0, wordCount: 10, numParams: 1, maxStack: 3 }, { firstWord: 10, wordCount: 1, maxStack: 2 }],
 	});
 	const address = image.header.constantTableAddress - image.address + BLUA32_CONSTANT_PAYLOAD_OFFSET;
-	writeLE32(image.bytes, address, image.functions[0].codeAddress + 7 * INSTRUCTION_BYTES);
+	writeLE32(image.bytes, address, image.functions[0].codeAddress + 8 * INSTRUCTION_BYTES);
 	assert.deepEqual(deriveBlua32FixedStack(image, [0]), { valueSlots: 3, frames: 1 });
-	for (const continuation of [3, 6]) {
+	for (const continuation of [4, 7]) {
 		writeInstruction(image.textBytes, continuation, OpCode.K1, 3, 0, 0);
 		assert.throws(() => deriveBlua32FixedStack(image, [0]), /destination exceeds/);
 		writeInstruction(image.textBytes, continuation, OpCode.JMP, 0, 63, 63, 255);
 	}
-	writeInstruction(image.textBytes, 7, OpCode.K0, 2, 0, 0);
+	writeInstruction(image.textBytes, 8, OpCode.K0, 2, 0, 0);
 	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
-	writeInstruction(image.textBytes, 7, OpCode.MOV, 2, 1, ValueMoveKind.Copy);
+	writeInstruction(image.textBytes, 8, OpCode.MOV, 2, 1, ValueMoveKind.Copy);
 	writeLE32(image.bytes, address, image.functions[1].codeAddress);
 	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
 });
@@ -92,31 +93,32 @@ test('fixed TEXT uses high link slots without changing the basis or clobbering t
 });
 
 test('a finite linked register jump uses the same extent for each TEXT target', () => {
-	const text = new Uint8Array(12 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.JMPIF, 0, 0, 2);
-	writeInstruction(text, 1, OpCode.LOADK, 2, 0, 0);
-	writeInstruction(text, 2, OpCode.JMP, 0, 0, 1);
-	writeInstruction(text, 3, OpCode.LOADK, 2, 0, 1);
-	writeInstruction(text, 4, OpCode.MOV, 0, 2, ValueMoveKind.AddBase);
-	writeInstruction(text, 5, OpCode.JREG, 0, 0, RegisterJumpMode.Link);
-	writeInstruction(text, 6, OpCode.MOV, 0, 62, ValueMoveKind.AddBase, 56);
-	writeInstruction(text, 7, OpCode.JMP, 0, 63, 63, 255);
-	for (const entry of [8, 10]) {
+	const text = new Uint8Array(13 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 0);
+	writeInstruction(text, 1, OpCode.JMP, 0, 0, 2);
+	writeInstruction(text, 2, OpCode.LOADK, 2, 0, 0);
+	writeInstruction(text, 3, OpCode.JMP, 0, 0, 1);
+	writeInstruction(text, 4, OpCode.LOADK, 2, 0, 1);
+	writeInstruction(text, 5, OpCode.MOV, 0, 2, ValueMoveKind.AddBase);
+	writeInstruction(text, 6, OpCode.JREG, 0, 0, RegisterJumpMode.Link);
+	writeInstruction(text, 7, OpCode.MOV, 0, 62, ValueMoveKind.AddBase, 56);
+	writeInstruction(text, 8, OpCode.JMP, 0, 63, 63, 255);
+	for (const entry of [9, 11]) {
 		writeInstruction(text, entry, OpCode.MOV, 1, 0, ValueMoveKind.Copy);
 		writeInstruction(text, entry + 1, OpCode.JREG, 1, 0, RegisterJumpMode.Jump);
 	}
 	const { image } = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
 		constants: [integerConstant(0), integerConstant(0)],
 		functions: [
-			{ firstWord: 0, wordCount: 8, numParams: 1, maxStack: 4 },
-			{ firstWord: 8, wordCount: 2, maxStack: 2 },
-			{ firstWord: 10, wordCount: 2, maxStack: 2 },
+			{ firstWord: 0, wordCount: 9, numParams: 1, maxStack: 4 },
+			{ firstWord: 9, wordCount: 2, maxStack: 2 },
+			{ firstWord: 11, wordCount: 2, maxStack: 2 },
 		] });
 	const constants = image.header.constantTableAddress - image.address + BLUA32_CONSTANT_PAYLOAD_OFFSET;
 	for (let i = 0; i < 2; ++i)
 		writeLE32(image.bytes, constants + i * BLUA32_CONSTANT_RECORD_SIZE, image.functions[i + 1].codeAddress);
 	assert.deepEqual(deriveBlua32FixedStack(image, [0]), { valueSlots: 4, frames: 1 });
-	writeInstruction(image.textBytes, 5, OpCode.JREG, 0, 0, RegisterJumpMode.Jump);
+	writeInstruction(image.textBytes, 6, OpCode.JREG, 0, 0, RegisterJumpMode.Jump);
 	assert.throws(() => deriveBlua32FixedStack(image, [0]), /no finite local target/);
 });
 
@@ -140,12 +142,12 @@ function scalarInstruction(op: OpCode, b: number, c: number, ext = 0, constants:
 }
 
 test('fixed stack admits only ordinary bus formats', () => {
-	const ordinary = [MemoryAccessKind.Word, MemoryAccessKind.U8, MemoryAccessKind.U16LE, MemoryAccessKind.U32LE,
-		MemoryAccessKind.F32LE, MemoryAccessKind.F64LE, MemoryAccessKind.Value];
+	const ordinary = [MemoryAccessKind.Word, MemoryAccessKind.U8, MemoryAccessKind.U16LE, MemoryAccessKind.U32LE];
 	for (const op of [OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D]) {
 		for (const kind of ordinary)
 			assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(op, 0, kind), [0]), { valueSlots: 2, frames: 1 });
-		assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, 0, 7), [0]), /not an ordinary CPU memory format/);
+		for (const kind of [MemoryAccessKind.ReservedBinary32, MemoryAccessKind.ReservedBinary64, 7])
+			assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, 0, kind), [0]), /not an ordinary CPU memory format/);
 	}
 });
 
@@ -201,10 +203,9 @@ test('fixed stack checks the linked constant kind for LOADK and both signed RK l
 		[OpCode.FLOORDIV, 0, rk & MAX_LOW_OPERAND, rk >>> MAX_OPERAND_BITS],
 	] as const;
 	for (const [op, b, c, ext] of uses) {
-		for (const constant of [null, false, true, integerConstant(-1)])
+		for (const constant of [null, false, true, integerConstant(-1), numberConstantFromHost(1.5)])
 			assert.deepEqual(deriveBlua32FixedStack(scalarInstruction(op, b, c, ext, [constant]), [0]), { valueSlots: 2, frames: 1 });
-		for (const constant of ['heap', numberConstantFromHost(1.5)])
-			assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, b, c, ext, [constant]), [0]), /constant is not an Integer, nil or Boolean/);
+		assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, b, c, ext, ['heap']), [0]), /constant is not a scalar word/);
 		assert.throws(() => deriveBlua32FixedStack(scalarInstruction(op, b, c, ext), [0]), /constant index exceeds the linked pool/);
 	}
 });
@@ -220,5 +221,5 @@ test('fixed stack checks the constant index selected by a WIDE RK operand', () =
 	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
 		constants: [...Array.from({ length: constantIndex }, (_, index) => integerConstant(index)), 'wide'],
 		functions: [{ firstWord: 0, wordCount: 3, maxStack: 1 }] }).image;
-	assert.throws(() => deriveBlua32FixedStack(image, [0]), /constant is not an Integer, nil or Boolean/);
+	assert.throws(() => deriveBlua32FixedStack(image, [0]), /constant is not a scalar word/);
 });

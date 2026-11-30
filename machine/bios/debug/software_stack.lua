@@ -1,7 +1,6 @@
 -- Installed function recipes describe fixed windows. Indirect calls instead
 -- leave their link and parent basis in the incoming register header.
 local abi<const> = require('bmsx/blua32')
-local types<const> = require('kernel/value_type')
 local cart_select<const>: *word = 0x08010420
 local stack<const> = {}
 local retained
@@ -42,7 +41,6 @@ function stack.count()
 	local thread<const>: *new_thread_record = blua32.payload(owner)
 	retained = {}
 	local words<const>: *u32 = thread.stack_block
-	local tags<const>: *u8 = thread.stack_block + thread.stack_capacity * 4
 	local basis, pc = thread.saved_basis, thread.saved_pc
 	local bank<const> = thread.saved_domain
 	local visited<const> = {}
@@ -68,7 +66,7 @@ function stack.count()
 		if visited[pc] == basis then break end
 		visited[pc] = basis
 		retained[#retained + 1] = { fn = fn, pc = pc, basis = basis, rom = rom }
-		if basis + link >= thread.stack_capacity or tags[basis + link] ~= types.integer_tag then break end
+		if basis + link >= thread.stack_capacity then break end
 		local continuation<const> = words[basis + link]
 		if continuation < 4 then break end
 		pc = continuation - 4
@@ -85,9 +83,13 @@ function stack.count()
 			if delta == nil or delta > basis then break end
 			basis = basis - delta
 		else
-			local parent<const> = basis + abi.call_parent
-			if parent >= thread.stack_capacity or tags[parent] ~= types.integer_tag or words[parent] >= basis then break end
-			basis = words[parent]
+			local caller_slot<const> = basis + abi.call_caller_function
+			if caller_slot >= thread.stack_capacity then break end
+			local caller<const> = locate(pc, bank)
+			if caller == nil or words[caller_slot] ~= caller then break end
+			local parent<const> = words[basis + abi.call_parent]
+			if parent >= basis then break end
+			basis = parent
 		end
 	end
 	return #retained

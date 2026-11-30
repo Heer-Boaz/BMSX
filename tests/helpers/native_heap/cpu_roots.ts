@@ -1,12 +1,13 @@
 import { type CPU, CpuRunKind } from '../../../machine/ts/machine/cpu/cpu';
 import { isRamStringId } from '../../../machine/ts/machine/cpu/string_pool';
-import { FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, firmwareImageBackingOffset } from '../firmware_heap_layout';
+import { GC_ROOT_BANKS_OFFSET, GcRootThreadField, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, firmwareImageBackingOffset } from '../firmware_heap_layout';
 import { valueFromTag, type Value } from '../../../machine/ts/machine/cpu/value';
 import { BIOS_FAULT_EXPLICIT_ERROR, BIOS_FAULT_INDEX_NAN } from '../bios_fault_reason';
-import { executionImageBindingOffset, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, type ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
+import { GLOBAL_BANK_OFFSET, SYSTEM_GLOBAL_BANK_OFFSET, GlobalBankField, executionImageBindingOffset, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, type ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
 import { GcHeap, GcDiagnosticField, GcRootBank, GC_WORK_WORD_CYCLES } from './gc_heap';
 import { nativeHeapReference } from './reference';
-import { readStockGlobalName } from '../../../toolchain/ts/firmware/stock_global_bank';
+import { CPU_FIXED_STACK_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { readStockGlobalName, readStockGlobalSlotValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 
 export function chargeCollectionWork(cpu: CPU, work: number): void {
 	if (nativeHeapReference(cpu).runKind !== CpuRunKind.Idle) cpu['charge'](GC_WORK_WORD_CYCLES * work);
@@ -38,23 +39,25 @@ export function markRootHead(cpu: CPU, heap: GcHeap): void {
 }
 
 export function rootBankSlots(cpu: CPU, bank: GcRootBank): number {
-	if (bank === GcRootBank.SystemGlobals) return cpu['systemGlobalBank'].count;
-	if (bank === GcRootBank.Globals) return cpu['globalBank'].count;
-	if (bank === GcRootBank.Completion) return cpu['completionValueCount'];
-	const backing = firmwareImageBackingOffset(nativeHeapReference(cpu).heapAllocator.managementOffset(), (bank - GcRootBank.Cart0Constants) as ExecutionDomainId);
-	return cpu.memory.readRamRecordWord(backing + FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET);
+	const memory = cpu.memory;
+	if (bank === GcRootBank.None) return 0;
+	if (bank < GcRootBank.SystemConstants) {
+		const descriptor = CPU_FIXED_STACK_BASE + (bank === GcRootBank.SystemGlobals ? SYSTEM_GLOBAL_BANK_OFFSET : GLOBAL_BANK_OFFSET);
+		return memory.readRamRecordWord(descriptor + GlobalBankField.Count);
+	}
+	const management = nativeHeapReference(cpu).heapAllocator.managementOffset();
+	const backing = firmwareImageBackingOffset(management, (bank - GcRootBank.Cart0Constants) as ExecutionDomainId);
+	return memory.readRamRecordWord(backing + FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET);
 }
 
 export function markRootBank(cpu: CPU, heap: GcHeap, bank: GcRootBank, first: number, end: number): void {
-	if (bank < GcRootBank.SystemConstants) {
-		const names = bank === GcRootBank.SystemGlobals ? cpu['systemGlobalBank'] : cpu['globalBank'];
-		const slots = names.slots;
-		for (let slot = first; slot < end; ++slot) {
-			heap.markString(readStockGlobalName(cpu.memory, names['descriptor'], slot)); heap.markSlot(slots, slot);
-		}
-		return;
+	const memory = cpu.memory;
+	const descriptor = CPU_FIXED_STACK_BASE + (bank === GcRootBank.SystemGlobals ? SYSTEM_GLOBAL_BANK_OFFSET : GLOBAL_BANK_OFFSET);
+	const values = memory.readRamRecordWord(descriptor + GlobalBankField.Values);
+	for (let slot = first; slot < end; ++slot) {
+		heap.markString(readStockGlobalName(memory, descriptor, slot));
+		heap.markValue(readStockGlobalSlotValue(memory, values, slot));
 	}
-	for (let slot = first; slot < end; ++slot) heap.markSlot(cpu['completionValueSlots'], slot);
 }
 
 export function markLiteralRootBatch(cpu: CPU, heap: GcHeap, bank: GcRootBank, first: number, end: number, amount: number) {
@@ -72,5 +75,7 @@ export function markLiteralRootBatch(cpu: CPU, heap: GcHeap, bank: GcRootBank, f
 }
 
 export function markRootThreads(cpu: CPU, heap: GcHeap): void {
-	heap.markThread(cpu.rootThread.address); heap.markThread(cpu.activeThread.address); heap.markThread(cpu['completionThread']);
+	const roots = nativeHeapReference(cpu).heapAllocator.managementOffset() + GC_ROOT_BANKS_OFFSET;
+	for (let field = GcRootThreadField.Root; field <= GcRootThreadField.Monitor; field += 4)
+		heap.markThread(cpu.memory.readRamRecordWord(roots + field));
 }

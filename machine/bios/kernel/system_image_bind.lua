@@ -13,7 +13,7 @@ local _bindings<const> = require('kernel/image_string_bindings') -- T:997-1010 C
 local records<const> = require('kernel/dlmalloc_record') -- L:148-152 N:156-166
 local names<const> = require('kernel/global_bank') -- G:71-109 H:59-101
 
-local string_constant_tag<const> = 4 -- F:67-75
+local string_constant_tag<const> = require('kernel/value_type').string_tag
 local image_magic<const> = 0x32334c42
 local cart_base<const> = 0x10000000
 local ram_bytes<const> = 0x400000
@@ -60,9 +60,8 @@ struct immutable_image_operands
 end
 
 struct constant_record
-	tag: u32 -- F:49
-	word: u32 -- F:50
-	reserved: u32 -- F:48
+	word: u32
+	tag: u32
 end
 
 struct rom_string

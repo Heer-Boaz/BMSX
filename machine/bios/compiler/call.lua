@@ -29,7 +29,7 @@ local place<const> = function(code, requested)
 	if requested == 1 then
 		bc.emit_abc(code, isa.op_knil, value, 0, 0)
 		bc.emit_integer(code, index, 0)
-		bc.emit_abc(code, isa.op_lt, 1, index, count)
+		bc.emit_abc(code, isa.op_ilt, 1, index, count)
 		bc.emit_abc(code, isa.op_mov, value, src, isa.move_read_indexed)
 		bc.emit_abc(code, isa.op_mov, dst, value, isa.move_write_indexed)
 		return
@@ -39,12 +39,12 @@ local place<const> = function(code, requested)
 	if requested ~= nil then
 		bc.emit_integer(code, limit, requested)
 		bc.emit_abc(code, isa.op_add, limit, dst, limit)
-		bc.emit_abc(code, isa.op_lt, 1, limit, copy_end)
+		bc.emit_abc(code, isa.op_ilt, 1, limit, copy_end)
 		bc.emit_abc(code, isa.op_mov, copy_end, limit, 0)
 	end
 	bc.emit_integer(code, one, 1)
 	local loop<const> = #code
-	bc.emit_abc(code, isa.op_lt, 0, dst, copy_end)
+	bc.emit_abc(code, isa.op_ilt, 0, dst, copy_end)
 	local done<const> = bc.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bc.emit_abc(code, isa.op_mov, value, src, isa.move_read_indexed)
 	bc.emit_abc(code, isa.op_add, src, src, one)
@@ -56,7 +56,7 @@ local place<const> = function(code, requested)
 	if requested ~= nil then
 		bc.emit_abc(code, isa.op_knil, value, 0, 0)
 		local pad<const> = #code
-		bc.emit_abc(code, isa.op_lt, 0, dst, limit)
+		bc.emit_abc(code, isa.op_ilt, 0, dst, limit)
 		local filled<const> = bc.emit_signed_abx(code, isa.op_jmp, 0, 0)
 		bc.emit_abc(code, isa.op_mov, dst, value, isa.move_write_indexed)
 		bc.emit_abc(code, isa.op_add, dst, dst, one)
@@ -82,7 +82,7 @@ local arguments<const> = function(code, destination, skip, requested)
 		bc.emit_abc(code, isa.op_sub, count, count, index)
 		if requested == nil then
 			bc.emit_integer(code, value, 0)
-			bc.emit_abc(code, isa.op_lt, 1, count, value)
+			bc.emit_abc(code, isa.op_ilt, 1, count, value)
 			bc.emit_integer(code, count, 0)
 		end
 	end
@@ -107,7 +107,7 @@ local invoke<const> = function(state, code, base, supplied, requested)
 	local first<const> = base + 1
 	-- Resolve the callable above the persistent incoming header, where the
 	-- receiver's inputs stay rooted while the firmware routine uses its slots.
-	local resolver<const> = isa.call_parent + 1
+	local resolver<const> = isa.call_caller_function + 1
 	local footprint<const> = first + (supplied or 0) + resolver + width
 	if footprint > state.max_stack then state.max_stack = footprint end
 	if supplied ~= nil then
@@ -115,7 +115,9 @@ local invoke<const> = function(state, code, base, supplied, requested)
 		bc.emit_integer(code, work, base_delta)
 		bc.emit_integer(code, base_delta + isa.call_count, supplied)
 		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_parent, 0, isa.move_read_base)
-		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_closure, base, 0)
+		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_closure, base, isa.move_payload)
+		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_closure_tag, base, isa.move_tag)
+		bc.emit_abc(code, isa.op_mov, base_delta + isa.call_caller_function, state.caller_function_register, 0)
 		bc.emit_add_base(code, base_delta)
 	else
 		bc.emit_abc(code, isa.op_mov, work, limit, 0)
@@ -123,8 +125,12 @@ local invoke<const> = function(state, code, base, supplied, requested)
 		bc.emit_abc(code, isa.op_sub, count, work, index)
 		bc.emit_abc(code, isa.op_mov, dst, 0, isa.move_read_base)
 		store_header(code, isa.call_count, count)
-		store_header(code, isa.call_closure, base)
+		bc.emit_abc(code, isa.op_mov, value, base, isa.move_payload)
+		store_header(code, isa.call_closure, value)
+		bc.emit_abc(code, isa.op_mov, value, base, isa.move_tag)
+		store_header(code, isa.call_closure_tag, value)
 		store_header(code, isa.call_parent, dst)
+		store_header(code, isa.call_caller_function, state.caller_function_register)
 		bc.emit_abc(code, isa.op_add, src, dst, work)
 		bc.emit_abc(code, isa.op_mov, 0, src, isa.move_set_base)
 	end
@@ -145,7 +151,7 @@ local invoke<const> = function(state, code, base, supplied, requested)
 			end
 			if result ~= 1 then bc.emit_integer(code, threshold, result) end
 			bc.emit_abc(code, isa.op_knil, base + result, 0, 0)
-			bc.emit_abc(code, isa.op_lt, 1, threshold, base_delta + isa.call_count)
+			bc.emit_abc(code, isa.op_ilt, 1, threshold, base_delta + isa.call_count)
 			bc.emit_abc(code, isa.op_mov, base + result, source, isa.move_read_indexed)
 		end
 	elseif requested ~= 0 then
@@ -187,36 +193,35 @@ local finish_table_transfer<const> = function(code, transfers, pc, scratch, last
 end
 
 local finish_transfers<const> = function(code, state)
-	finish_table_transfer(code, state.table_read_transfers, startup.index_table_pc, 3)
-	finish_table_transfer(code, state.table_write_transfers, startup.assign_table_pc, 5, 0)
-	finish_table_transfer(code, state.table_fresh_transfers, startup.assign_table_pc, 5, -1)
+	finish_table_transfer(code, state.table_read_transfers, startup.index_table_pc, 5)
+	finish_table_transfer(code, state.table_write_transfers, startup.assign_table_pc, 8, 0)
+	finish_table_transfer(code, state.table_fresh_transfers, startup.assign_table_pc, 8, -1)
 	local transfers<const> = state.indirect_transfers
 	if #transfers == 0 then return end
 	patch_transfers(code, transfers)
-	local scratch<const> = isa.call_parent + 1
+	local scratch<const> = isa.call_caller_function + 1
 	-- Argument slots end exactly at the callee basis.
 	bc.emit_abc(code, isa.op_mov, scratch, 0, isa.move_read_base)
 	bc.emit_abc(code, isa.op_sub, isa.call_first, scratch, isa.call_count)
-	bc.emit_abc(code, isa.op_mov, scratch, isa.call_closure, isa.move_tag)
 	bc.emit_integer(code, scratch + 1, tags.closure_tag)
-	bc.emit_abc(code, isa.op_eq, 0, scratch, scratch + 1)
+	bc.emit_abc(code, isa.op_ieq, 0, isa.call_closure_tag, scratch + 1)
 	local not_closure<const> = bc.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bc.emit_displaced_word(code, isa.op_load_mem_d, scratch, isa.call_closure, offsetof(closure_record.code))
 	bc.emit_abc(code, isa.op_jreg, scratch, 0, 0)
 	bc.patch_branch(code, not_closure, #code - not_closure)
 	local auxiliary<const>, bits<const> = scratch + 1, scratch + 2
 	bc.emit_integer(code, auxiliary, tags.code_tag)
-	bc.emit_abc(code, isa.op_eq, 0, scratch, auxiliary)
+	bc.emit_abc(code, isa.op_ieq, 0, isa.call_closure_tag, auxiliary)
 	local not_function<const> = bc.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	-- Ignore the socket bit when testing the aperture; preserve it in
 	-- the address and set bit 30 only for the cartridge bus read.
-	bc.emit_abc(code, isa.op_mov, scratch, isa.call_closure, isa.move_payload)
+	bc.emit_abc(code, isa.op_mov, scratch, isa.call_closure, 0)
 	bc.emit_integer(code, auxiliary, 1)
 	bc.emit_abc(code, isa.op_shl, bits, scratch, auxiliary)
 	bc.emit_integer(code, auxiliary, 29)
 	bc.emit_abc(code, isa.op_shr, bits, bits, auxiliary)
 	bc.emit_integer(code, auxiliary, 0)
-	bc.emit_abc(code, isa.op_eq, 1, bits, auxiliary)
+	bc.emit_abc(code, isa.op_ieq, 1, bits, auxiliary)
 	local system_function<const> = bc.emit_signed_abx(code, isa.op_jmp, 0, 0)
 	bc.emit_integer(code, auxiliary, 1)
 	bc.emit_integer(code, bits, 30)
@@ -227,6 +232,7 @@ local finish_transfers<const> = function(code, state)
 	bc.emit_abc(code, isa.op_jreg, scratch, 0, 0)
 	bc.patch_branch(code, not_function, #code - not_function)
 	bc.emit_abc(code, isa.op_mov, scratch + 1, isa.call_closure, 0)
+	bc.emit_abc(code, isa.op_mov, scratch + 2, isa.call_closure_tag, 0)
 	bc.emit_add_base(code, scratch)
 	bc.emit_integer(code, 0, startup.indirect_entry_pc)
 	bc.emit_abc(code, isa.op_jreg, 0, 0, isa.register_jump_link)

@@ -35,7 +35,7 @@ function fixture(optLevel: 0 | 3) {
 	}
 	function publish(receiver: number, key: Value, value: Value) {
 		for (const target of [cpu, oracle]) {
-			const words = [receiver, valueTag(key), valuePayload(key), valueTag(value), valuePayload(value)];
+			const words = [receiver, valuePayload(key), valueTag(key), valuePayload(value), valueTag(value)];
 			for (let i = 0; i < words.length; ++i) target.memory.writeRamRecordWord(operands + 4 * i, words[i]);
 		}
 	}

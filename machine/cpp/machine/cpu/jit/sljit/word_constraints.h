@@ -14,12 +14,10 @@ struct NativeWordConstraints {
 // R0 becomes the exit descriptor only after dirty values have been published.
 inline constexpr unsigned nativeEdgeWordUses = (1u << 1) | (1u << 2);
 inline unsigned fixedWordUses(const NativeJump&) { return nativeEdgeWordUses; }
-inline unsigned fixedWordUses(const NativeTruthBranch&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const auto&) { return 0xf; }
 inline unsigned fixedWordUses(const NativeLiteral& op) {
 	return valueTag(op.value) == ValueTag::Float ? 1 : 0;
 }
-inline unsigned fixedWordUses(const NativeNot& op) { return op.sourceTruthy ? 0 : 3; }
 inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
 inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
 inline unsigned fixedWordUses(const NativeMove& op) {
@@ -29,31 +27,14 @@ inline unsigned fixedWordUses(const NativeMove& op) {
 }
 // Helper argument/result registers are distinct from the call clobbers
 // handled by spillCall. The unused argument registers remain allocatable.
-inline unsigned fixedWordUses(const NativeComparison& op) {
-	if (std::holds_alternative<NativeKnownComparison>(op.strategy)) return nativeEdgeWordUses;
-	const auto* strategy = std::get_if<NativeComparisonStrategy>(&op.strategy);
-	if (strategy && (*strategy == NativeComparisonStrategy::Word || *strategy == NativeComparisonStrategy::Float))
-		return nativeEdgeWordUses | unsigned(op.left < 0);
-	return 0x7;
+inline unsigned fixedWordUses(const NativeComparison&) {
+	// An untyped word may already reside in a floating-point host register.
+	return nativeEdgeWordUses | 1u;
 }
 inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
-inline unsigned fixedWordUses(const NativeArithmetic& op) {
-	const auto& plan = std::get<NativeNumericPlan>(op.strategy);
-	if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
-	if (plan.action == NativeNumericAction::Kernel) return 0x3;
-	if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
-	if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
-	if (plan.action == NativeNumericAction::Float) return 1;
-	if (plan.action == NativeNumericAction::DynamicNumber) {
-		if (plan.result == ValueTag::Float) return 0x3;
-		return 0x3 | (!plan.left ? 4u : 0u) | (op.left != op.right && !plan.right ? 8u : 0u);
-	}
-	if (plan.action != NativeNumericAction::Word) return 0xf;
-	if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV) return unsigned(plan.guardLeft || plan.guardRight || op.left < 0);
-	return unsigned(plan.guardLeft || plan.guardRight || op.left < 0)
-		| ((!op.unary() && op.right < 0) ? 2u : 0u);
+inline unsigned fixedWordUses(const NativeWordArithmetic& op) {
+	return op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV ? 0x7 : op.writesIntegerTag() ? 0x3 : 1;
 }
-
 // Include the outgoing transfer, without assuming anything about its successor.
 inline void planWordConstraints(std::span<const NativeInstruction> rows, std::span<NativeWordConstraints> result) {
 	std::array<u16, 4> distance{};

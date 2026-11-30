@@ -11,7 +11,7 @@ import type { MappedBusSignals } from '../../machine/ts/machine/memory/bus_signa
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import type { Blua32FunctionRecordLatch } from '../../machine/ts/machine/cpu/execution_image';
 import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
-import { UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_OPEN_SLOT } from '../../toolchain/ts/firmware/stock_upvalue';
 import { BIOS_FAULT_INVALID_ARGUMENT } from './bios_fault_reason';
 import { BLUA32_UPVALUE_INDEX_MASK, BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_RECORD_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -61,7 +61,7 @@ function findOpenUpvalue(cpu: CPU, frame: CallFrame, index: number): number {
 	for (let remaining = UPVALUE_CHAIN_LIMIT; address !== 0 && remaining !== 0; --remaining) {
 		const cell = gc.openCellAddress(address);
 		if (cell === 0) break;
-		const current = cpu.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+		const current = cpu.memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 		if (current <= slot) return current === slot ? cell : 0;
 		address = cpu.memory.readRamRecordWord(cell + UPVALUE_NEXT);
 	}
@@ -74,7 +74,7 @@ function linkOpenUpvalue(cpu: CPU, frame: CallFrame, cell: number, slot: number)
 	let next = frame.openUpvalueHead;
 	for (let remaining = UPVALUE_CHAIN_LIMIT; next !== 0 && remaining !== 0; --remaining) {
 		const current = gc.openCellAddress(next);
-		if (current === 0 || cpu.memory.readRamRecordWord(current + UPVALUE_VALUE_WORD) <= slot) break;
+		if (current === 0 || cpu.memory.readRamRecordWord(current + UPVALUE_OPEN_SLOT) <= slot) break;
 		previous = current;
 		next = cpu.memory.readRamRecordWord(current + UPVALUE_NEXT);
 	}

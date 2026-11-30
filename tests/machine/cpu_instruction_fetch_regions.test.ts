@@ -145,7 +145,7 @@ test('interpreter skips the current width of a rewritten cartridge RAM instructi
 	const { cpu, memory } = machine(CpuExecutionBackend.Interpreter, CART_RAM_SIZE);
 	const pc = CART_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.EQ, 1, 0, 1);
+	writeInstruction(code, 0, OpCode.IEQ, 1, 0, 1);
 	writeInstruction(code, 2, OpCode.K1, 1, 0, 0);
 	const frame = cpu.rootThread.frameAtDepth(0);
 	frame.registers.setInteger(0, 0);
@@ -165,7 +165,7 @@ test('a warmed native comparison faults before fetching its skipped MMIO success
 	const { cpu, memory } = machine(CpuExecutionBackend.JavaScript, CART_RAM_SIZE);
 	const pc = CART_MMIO_BASE - INSTRUCTION_BYTES;
 	const code = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.EQ, 1, 0, 1);
+	writeInstruction(code, 0, OpCode.IEQ, 1, 0, 1);
 	memory.cartridgeController.writeU32(pc, readLE32(code, 0), mappedBusSignalsForCartridgeSlot(0));
 	const frame = cpu.rootThread.frameAtDepth(0);
 	frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 0);
@@ -246,7 +246,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		}
 	});
 
-	for (const [op, label] of [[OpCode.WIDE, 'WIDE body'], [OpCode.EQ, 'skipped instruction']] as const) test(`${label} cannot be fetched from cartridge MMIO (${backend})`, () => {
+	for (const [op, label] of [[OpCode.WIDE, 'WIDE body'], [OpCode.IEQ, 'skipped instruction']] as const) test(`${label} cannot be fetched from cartridge MMIO (${backend})`, () => {
 		const { cpu, memory } = machine(backend, CART_RAM_SIZE);
 		const pc = CART_MMIO_BASE - INSTRUCTION_BYTES;
 		const code = new Uint8Array(INSTRUCTION_BYTES);

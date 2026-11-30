@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -175,7 +176,7 @@ return run('d', ':', 'r')
 	assert.ok(issued, 'the call was issued by real dynamically generated code in RAM');
 	const [value] = runtime.readCompletionValues();
 	assert.equal(valueTag(value), ValueTag.String);
-	assert.equal(cpu.stringPool.bytes(valuePayload(value)), 'd5:r');
+	assert.equal(new StringPool(cpu.memory).bytes(valuePayload(value)), 'd5:r');
 	const output = mkdtempSync(join(tmpdir(), 'stock-load-concat-'));
 	t.after(() => rmSync(output, { recursive: true, force: true }));
 	const system = join(output, 'system.rom'), cart = join(output, 'cart.rom'), trace = join(output, 'trace');

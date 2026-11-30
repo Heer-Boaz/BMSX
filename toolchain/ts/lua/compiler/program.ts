@@ -187,6 +187,10 @@ export const STOCK_ORDER: ProgramFunctionSymbol = {
 	path: 'kernel/value_order', exportPathKey: 'ordered', softwareResults: 1, softwareLinkSymbol: 'order_values',
 };
 
+export const STOCK_EQUAL: ProgramFunctionSymbol = {
+	path: 'kernel/value_order', exportPathKey: 'equal', softwareResults: 1, softwareLinkSymbol: 'equal_values',
+};
+
 export const STOCK_LENGTH: ProgramFunctionSymbol = {
 	path: 'kernel/value_length', exportPathKey: 'measure', softwareResults: 2, softwareLinkSymbol: 'measure_length',
 };
@@ -194,6 +198,43 @@ export const STOCK_LENGTH: ProgramFunctionSymbol = {
 export const STOCK_CONCAT: ProgramFunctionSymbol = {
 	path: 'kernel/bios_concat', exportPathKey: 'concat', softwareResults: 1, softwareLinkSymbol: 'concat_values',
 };
+
+export const STOCK_POWER: ProgramFunctionSymbol = {
+	path: 'number/power', exportPathKey: 'power', softwareResults: 1, softwareLinkSymbol: 'power_values',
+};
+
+export const STOCK_FLOAT_DECODE: ProgramFunctionSymbol = {
+	path: 'number/binary_decode', exportPathKey: '', softwareResults: 1,
+};
+
+export const STOCK_BINARY32_ENCODE: ProgramFunctionSymbol = {
+	path: 'number/arithmetic', exportPathKey: 'binary32', softwareResults: 1,
+};
+
+export const STOCK_BINARY64_ENCODE: ProgramFunctionSymbol = {
+	path: 'number/binary64_encode', exportPathKey: '', softwareResults: 2,
+};
+
+const stockArithmeticSymbol = (exportPathKey: string, softwareResults = 2): ProgramFunctionSymbol => ({
+	path: 'number/arithmetic', exportPathKey, softwareResults, softwareLinkSymbol: 'arith_' + exportPathKey,
+});
+
+export const STOCK_ADD = stockArithmeticSymbol('add');
+export const STOCK_SUBTRACT = stockArithmeticSymbol('sub');
+export const STOCK_MULTIPLY = stockArithmeticSymbol('mul');
+export const STOCK_NEGATE = stockArithmeticSymbol('neg');
+export const STOCK_DIVIDE = stockArithmeticSymbol('div', 1);
+export const STOCK_FLOOR_DIVIDE = stockArithmeticSymbol('floor_divide');
+export const STOCK_MODULUS = stockArithmeticSymbol('mod');
+
+export const STOCK_REQUIRE_INTEGER: ProgramFunctionSymbol = {
+	path: 'number/arithmetic', exportPathKey: 'require_integer', softwareResults: 1, softwareLinkSymbol: 'require_integer',
+};
+
+export const STOCK_ARITHMETIC_EXPORTS: readonly ProgramFunctionSymbol[] = [
+	STOCK_ADD, STOCK_SUBTRACT, STOCK_MULTIPLY,
+	STOCK_DIVIDE, STOCK_FLOOR_DIVIDE, STOCK_MODULUS, STOCK_NEGATE, STOCK_REQUIRE_INTEGER,
+];
 
 export const STOCK_FUNCTION_BINDING: ProgramFunctionSymbol = {
 	path: 'kernel/function_binding', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'bind_function',
@@ -223,6 +264,18 @@ export function programModuleExportKey(path: string, exportPathKey: string): str
 	return `${path}\0${exportPathKey}`;
 }
 
+/** Caller-relative word lanes containing an absolute tuple address and count. */
+export type ProgramStackMapTuple = { first: number; count: number };
+
+export const PROGRAM_STACK_ROOT_TAG_SHIFT = 16;
+
+export type ProgramStackMap = {
+	pcOffset: number;
+	/** Sorted descriptors: slot and pair bit below bit 16; known software tag above. */
+	roots: readonly number[];
+	tuples?: readonly ProgramStackMapTuple[];
+};
+
 export type Proto = {
 	entryPC: number;
 	codeLen: number;
@@ -231,6 +284,7 @@ export type Proto = {
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
 	staticClosure: boolean;
+	stackMaps?: readonly ProgramStackMap[];
 };
 
 export type UpvalueDesc = {

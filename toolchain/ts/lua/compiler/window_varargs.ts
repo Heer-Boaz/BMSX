@@ -66,7 +66,7 @@ export function lowerWindowVararg(
 		linkSlots.push({ instruction: instructions.length, slot: link });
 	}
 	const copy = instructions.length;
-	instructions.push(controlInstruction(origin, OpCode.LE, 0, input, limit));
+	instructions.push(controlInstruction(origin, OpCode.ILE, 0, input, limit));
 	const endCopy = controlInstruction(origin, OpCode.JMP, 0, 0);
 	instructions.push(endCopy);
 	instructions.push(controlInstruction(origin, OpCode.MOV, value, input, ValueMoveKind.ReadIndexed));
@@ -82,7 +82,7 @@ export function lowerWindowVararg(
 		instructions.push(controlInstruction(origin, OpCode.KSMI, limit, sealedEnd));
 		instructions.push(controlInstruction(origin, OpCode.KNIL, value, 0));
 		const clear = instructions.length;
-		instructions.push(controlInstruction(origin, OpCode.LT, 0, input, limit));
+		instructions.push(controlInstruction(origin, OpCode.ILT, 0, input, limit));
 		const endClear = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(endClear);
 		instructions.push(controlInstruction(origin, OpCode.MOV, input, value, ValueMoveKind.WriteIndexed));

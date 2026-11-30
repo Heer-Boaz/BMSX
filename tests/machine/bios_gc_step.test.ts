@@ -92,8 +92,8 @@ function fixture(optLevel: 0 | 3) {
 		const operands = management + GC_DIAGNOSTIC_OFFSET + 52;
 		same(target => {
 			target.memory.writeRamRecordWord(operands, receiver);
-			target.memory.writeRamRecordPair(operands + 4, valueTag(key), valuePayload(key));
-			target.memory.writeRamRecordPair(operands + 12, valueTag(value), valuePayload(value));
+			target.memory.writeRamRecordPair(operands + 4, valuePayload(key), valueTag(key));
+			target.memory.writeRamRecordPair(operands + 12, valuePayload(value), valueTag(value));
 		});
 		return operands;
 	}

@@ -176,6 +176,26 @@ export class ValueSlots implements ValueWriteTarget {
 		this.words[wordIndex] = word; this.tags[tagIndex] = tag;
 		this.reportWrite(index, 1);
 	}
+	public writeWord(index: number, word: number): void {
+		const slot = this.wordBase + index;
+		if (this.mirrored) {
+			this.ram!.writeRamRecordWord(slot * 4, word);
+			return;
+		}
+		this.words[slot] = word;
+		this.reportWrite(index, 1);
+	}
+	public writeWordPair(index: number, first: number, second: number): void {
+		const slot = this.wordBase + index;
+		if (this.mirrored) {
+			this.ram!.writeRamRecordWord(slot * 4, first);
+			this.ram!.writeRamRecordWord((slot + 1) * 4, second);
+			return;
+		}
+		this.words[slot] = first;
+		this.words[slot + 1] = second;
+		this.reportWrite(index, 2);
+	}
 	public setNil(index: number): void { this.setEncoded(index, ValueTag.Nil, 0); }
 	public setBoolean(index: number, value: boolean): void { this.setEncoded(index, value ? ValueTag.True : ValueTag.False, 0); }
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }

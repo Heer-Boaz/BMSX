@@ -9,7 +9,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 import { FRAME_CONTROL_BYTES, FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { STOCK_FRAME_OPEN_HEAD, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { STOCK_FRAME_OPEN_HEAD, UPVALUE_FLAGS, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD, UPVALUE_OPEN_SLOT } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { type Value, valueFloatBits, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -103,7 +103,7 @@ function assemble(status: number, payload: Value, source: number, edit: ReturnEd
 			// headers or allocator-issued objects behind the physical links.
 			for (const [index, cell] of captures.entries()) {
 				store(cell, UPVALUE_RECORD_KIND | (UPVALUE_OPEN << (UPVALUE_FLAGS * 8)));
-				store(cell + UPVALUE_VALUE_WORD, captureRegisters[index]);
+				store(cell + UPVALUE_OPEN_SLOT, captureRegisters[index]);
 				store(cell + UPVALUE_OWNER, CPU_RESET_BANK_ADDRESS);
 				store(cell + UPVALUE_NEXT, index === 0 ? captures[1] : 0);
 			}
@@ -228,7 +228,7 @@ for (const { name, status, source, payload, edit } of [
 			assert.equal(memory.readRamRecordWord(CPU_FIXED_FRAME_ADDRESS + STOCK_FRAME_OPEN_HEAD), captures[0]);
 			for (const [index, cell] of captures.entries()) {
 				assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS), UPVALUE_OPEN);
-				assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), captureRegisters[index]);
+				assert.equal(memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT), captureRegisters[index]);
 				assert.equal(memory.readRamRecordWord(cell + UPVALUE_OWNER), CPU_RESET_BANK_ADDRESS);
 			}
 			hash(rt, captures[0] - RAM_BASE, captures.length * UPVALUE_HEAP_BYTES);
@@ -308,8 +308,8 @@ for (const { name, status, source, payload, edit } of [
 			for (const [index, value] of [payload, valueInteger(1)].entries()) {
 				const cell = captures[index];
 				assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS), 0);
-				assert.equal(memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG), valueTag(value));
-				assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), valuePayload(value));
+				assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_TAG), valueTag(value));
+				assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD), valuePayload(value));
 				assert.equal(memory.readRamRecordWord(cell + UPVALUE_OWNER), 0);
 				assert.equal(memory.readRamRecordWord(cell + UPVALUE_NEXT), 0);
 			}

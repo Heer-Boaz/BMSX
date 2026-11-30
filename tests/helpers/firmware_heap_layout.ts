@@ -18,10 +18,7 @@ export function firmwareImageBackingOffset(management: number, domain: Execution
 
 export const HEAP_GC_CONTROL_OFFSET = 0x344;
 export const GC_ROOT_BANKS_OFFSET = 0x600;
-export const GC_ROOT_BANKS_HEADER_SIZE = 16;
-export const GC_ROOT_BANK_SIZE = 16;
-export const GC_ROOT_BANKS_SIZE = GC_ROOT_BANKS_HEADER_SIZE + GC_ROOT_BANK_SIZE;
-export const enum GcRootBankField { Count = 0, Payloads = 4, Tags = 8 }
+export const enum GcRootThreadField { Root = 0, Active = 4, Monitor = 8 }
 export const GC_DIAGNOSTIC_FAULTS_OFFSET = 0x6c8;
 export const GC_TRACE_CONTEXT_OFFSET = 0x740;
 export const enum GcTraceContextField { Work = 0, Limit = 4, Atomic = 8, PendingStringWork = 12, MirrorPolicy = 16 }

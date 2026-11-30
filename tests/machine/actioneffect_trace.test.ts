@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -259,7 +260,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const [channelValue, resultsValue, tagChecks, stateChecks,
 		customGateCalls, cooldownCalculations, innerRuns, finalActiveCount] = materializeCpuCompletionValues(cpu);
 	const channel = valuePayload(channelValue), results = valuePayload(resultsValue);
-	const strings = cpu.stringPool;
+	const strings = new StringPool(cpu.memory);
 	const readString = (table: number, index: number): string =>
 		strings.toString(asStringId(nativeHeapReference(cpu).gc.tables.getInteger(table, index)));
 
@@ -375,7 +376,7 @@ test('ActionEffect activity facts observe the committed count and periodic lane'
 	runGuestToHalt(commitCpu, 10_000_000);
 	const [observationList] = materializeCpuCompletionValues(commitCpu);
 	const observations = valuePayload(observationList);
-	const strings = commitCpu.stringPool;
+	const strings = new StringPool(commitCpu.memory);
 	const readString = (table: number, index: number): string =>
 		strings.toString(asStringId(nativeHeapReference(commitCpu).gc.tables.getInteger(table, index)));
 	const expected = [

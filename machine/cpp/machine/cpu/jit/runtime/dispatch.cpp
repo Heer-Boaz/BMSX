@@ -1,7 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "machine/cpu/value_arithmetic.h"
 
 #include <algorithm>
 
@@ -132,6 +131,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			cpu.enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 			transition = NativeBlockTransition::Redispatch;
 			break;
+		case NativeBlockExit::HardwareTrap:
+			cpu.enterSynchronousException(exit->operands.trapCause);
+			transition = NativeBlockTransition::Redispatch;
+			break;
 		case NativeBlockExit::Halt:
 			cpu.haltUntilIrq();
 			transition = NativeBlockTransition::Redispatch;
@@ -165,11 +168,13 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::WriteWords: {
 			const auto& access = exit->operands.memory;
 			const u32 address = readRKPayload(codeImage, cpu.m_registers, access.address) + (u32{access.displacementWords} << 2u);
-			if (exit->exit == NativeBlockExit::ReadMemory)
-				cpu.executeMemoryLoad(access.slot, access.format, address);
-			else if (exit->exit == NativeBlockExit::WriteMemory)
-				cpu.executeMemoryStore(access.slot, access.format, address);
-			else
+			if (exit->exit == NativeBlockExit::ReadMemory) {
+				if (access.wordCount == 2) cpu.executeWordPairLoad(access.slot, address);
+				else cpu.executeMemoryLoad(access.slot, access.format, address);
+			} else if (exit->exit == NativeBlockExit::WriteMemory) {
+				if (access.wordCount == 2) cpu.executeWordPairStore(address, access.slot);
+				else cpu.executeMemoryStore(access.slot, access.format, address);
+			} else
 				cpu.executeWordStores(address, access.slot, access.wordCount);
 			transition = NativeBlockTransition::Redispatch;
 			break;

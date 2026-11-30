@@ -12,7 +12,7 @@ import { CLOSURE_CAPTURE_WORDS, CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD, CLOSURE
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_RECORD_KIND, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { valueInteger, valueNil, valuePayload, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { COP0_CONTEXT } from '../../../machine/ts/spec/blua32/cop0';
@@ -159,15 +159,16 @@ test('bare System ROM enters closures from its own private arena, including a ca
 	store(captured + CLOSURE_COUNT_WORD, privateCountWord);
 	bind(captured + CLOSURE_PROTOTYPE_ADDRESS, 3);
 	store(captured + CLOSURE_CAPTURE_WORDS, cell);
-	store(cell, UPVALUE_RECORD_KIND | (ValueTag.Integer << (UPVALUE_VALUE_TAG * 8)));
-	store(cell + UPVALUE_VALUE_WORD, capturedValue);
+	store(cell, UPVALUE_RECORD_KIND);
+	store(cell + UPVALUE_CLOSED_TAG, ValueTag.Integer);
+	store(cell + UPVALUE_CLOSED_WORD, capturedValue);
 	load(0, context);
 	instructions.push([OpCode.MTC0, 0, COP0_CONTEXT, 0], [OpCode.RET, 0, 1, 0]);
 	const caller = instructions.length;
 	instructions.push([OpCode.CALL, 0, 1, 2], [OpCode.KSMI, 4, repetitions >>> 6, repetitions & 63], [OpCode.K1, 5, 0, 0], [OpCode.K0, 7, 0, 0]);
 	// Warm the same guest CALL edge without any host completion-call inputs.
 	instructions.push([OpCode.MOV, 2, 6, 0], [OpCode.CALL, 2, 1, 2], [OpCode.SUB, 4, 4, 5],
-		[OpCode.EQ, 0, 4, 7], [OpCode.JMP, 0, 63, 59, 255]); // repeat while R4 != 0; displacement -5
+		[OpCode.IEQ, 0, 4, 7], [OpCode.JMP, 0, 63, 59, 255]); // repeat while R4 != 0; displacement -5
 	instructions.push([OpCode.MOV, 1, 2, 0], [OpCode.RET, 0, 3, 0]);
 	const plainBody = instructions.length;
 	instructions.push([OpCode.KSMI, 0, 0, 37], [OpCode.RET, 0, 2, 0]);

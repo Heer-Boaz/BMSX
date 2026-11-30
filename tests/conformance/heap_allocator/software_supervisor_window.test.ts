@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -95,7 +96,7 @@ return saved, string, table`, 3);
 	assert.equal(values.length, 3);
 	assert.equal(values[0], valueInteger(901));
 	assert.equal(valueTag(values[1]), ValueTag.String);
-	assert.equal(cpu.stringPool.bytes(valuePayload(values[1])), 'part:2557');
+	assert.equal(new StringPool(cpu.memory).bytes(valuePayload(values[1])), 'part:2557');
 	assert.equal(valueTag(values[2]), ValueTag.Table);
 	commands.push('c');
 	rows.push([values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));

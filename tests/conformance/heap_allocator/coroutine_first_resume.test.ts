@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { THREAD_INITIAL_VALUES, StockThreadField, ThreadStatus } from '../../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import { createReferenceTable } from '../../helpers/cpu_heap_reference';
@@ -149,7 +150,7 @@ for (const opt of [0, 3] as const) for (const refuse of [false, true]) {
 		const result = runtime.readCompletionValues();
 		if (refuse) {
 			assert.deepEqual(result, [valueBool(true), valueBool(false), valueString(read(StockThreadField.ErrorWord)), valueNil(), valueNil()]);
-			assert.equal(cpu.stringPool.toString(valuePayload(result[2])), 'Out of memory.');
+			assert.equal(new StringPool(cpu.memory).toString(valuePayload(result[2])), 'Out of memory.');
 		} else assert.deepEqual(result, [valueBool(true), valueBool(true), valueInteger(165), valueInteger(17), valueInteger(23)]);
 		commands.push('c');
 		expected.push([result.length, ...result.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));

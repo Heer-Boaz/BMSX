@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 import { asStringId, valuePayload, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
@@ -26,6 +27,7 @@ type Phase = 'bind' | 'setup' | 'teardown' | 'cancel';
 export class PlayFixture {
 	public state: PlayFixtureState = 'initializing';
 	public readonly failures: TestFailureContext[] = [];
+	private readonly strings: StringPool;
 	private readonly fixture: GuestFixture;
 	private readonly operations: FixtureOperations;
 	private readonly args: Value[] = [];
@@ -42,6 +44,7 @@ export class PlayFixture {
 		output: FixtureOutput,
 		private readonly budgets: PlayFixtureBudgets = DEFAULT_PLAY_FIXTURE_BUDGETS) {
 		if (program.suite.kind !== 'integration') throw new Error('Play requires an integration fixture.');
+		this.strings = new StringPool(target.runtime.machine.memory);
 		this.fixture = new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, input, output, () => this.bindHook());
 		this.bindHook();
@@ -95,7 +98,7 @@ export class PlayFixture {
 			return;
 		}
 		const values = this.fixture.values;
-		const outcome = cpu.stringPool.toString(asStringId(values[0]));
+		const outcome = this.strings.toString(asStringId(values[0]));
 		if (outcome === 'yielded') {
 			this.args.length = 1;
 			const unsupported = this.operations.accept(values);
@@ -103,7 +106,7 @@ export class PlayFixture {
 			if (unsupported !== undefined) this.quarantine(`Unsupported fixture operation '${unsupported}'`);
 			return;
 		}
-		if (outcome === 'failed') this.recordFailure(valuePayload(values[1]), valueToString(values[2], cpu.stringPool), 'failed-thread');
+		if (outcome === 'failed') this.recordFailure(valuePayload(values[1]), valueToString(values[2], this.strings), 'failed-thread');
 		if (this.phase === 'setup' && outcome === 'returned') this.ready();
 		else if (this.phase !== 'teardown') this.beginCleanup();
 		else this.finish();

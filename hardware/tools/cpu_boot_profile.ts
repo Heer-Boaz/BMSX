@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
 import { CPU_FIXED_STACK_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
@@ -29,6 +30,7 @@ function main(): void {
 	const gpu = runtime.machine.gxGpu;
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const cpu = runtime.machine.cpu;
+	const strings = new StringPool(cpu.memory);
 	// Instrument the physical producer in this process only. Include temporary
 	// blocks present while a record is resized or a multi-block request runs.
 	const arena = cpu.heapAllocator;
@@ -103,7 +105,7 @@ function main(): void {
 					}
 					case BLUA32_STRING_RECORD_KIND:
 						++objects.ramStrings;
-						ramStringBytes += cpu.stringPool.byteLength(record);
+						ramStringBytes += strings.byteLength(record);
 						break;
 				}
 				return 1;

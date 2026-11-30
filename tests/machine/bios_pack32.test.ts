@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -23,7 +24,7 @@ const source=readFileSync('tests/fixtures/compiler32/packet.lua','utf8');
 for(const opt of [0,3] as const)for(const backend of [CpuExecutionBackend.Interpreter])test(`packet32 O${opt} ${backend}: formats use Integer words, Float payloads and exact f64 interchange`,()=>{
  const {cpu,results}=run(source,opt,backend);
  assert.deepEqual(results.slice(0,7),[v.valueInteger(-2147483648),v.valueInteger(-1),v.valueInteger(0x40000000),v.valueInteger(-1),v.valueInteger(-1),v.valueInteger(33),v.valueInteger(12)]);
- const strings=results.slice(7,11).map(x=>cpu.stringPool.bytes(v.asStringId(x)));
+ const strings=results.slice(7,11).map(x=>new StringPool(cpu.memory).bytes(v.asStringId(x)));
  const bytes=(x:string)=>Array.from(x,c=>c.codePointAt(0)!);
  assert.deepEqual(bytes(strings[0]),[0,0,0,128,255,255,255,255,0,0,0,64,0,0,0,0,255,255,255,255,255,255,255,255,255,255,255,255,0,0,0,0]);
  assert.deepEqual(bytes(strings[1]),[0x41,0x70,0,0,0x10,0,0,0]);
@@ -52,6 +53,6 @@ return a,b,c,d,e,f,g,h,p.packsize('c2147483647')`,3,backend);
 const native=process.env.BMSX_CPU32_RUNNER;
 for(const opt of [0,3] as const)test(`packet32 O${opt}: C++ executes the same BIOS with identical String bytes and cycles`,{skip:!native},()=>{
  const {image,cpu,results}=run(source,opt,CpuExecutionBackend.Interpreter);
- const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(x=>v.valueIsString(x)?'S '+cpu.stringPool.bytes(v.asStringId(x)):`${v.valueTag(x).toString(16)} ${v.valuePayload(x).toString(16)}`)].join('\n')+'\n';
+ const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(x=>v.valueIsString(x)?'S '+new StringPool(cpu.memory).bytes(v.asStringId(x)):`${v.valueTag(x).toString(16)} ${v.valuePayload(x).toString(16)}`)].join('\n')+'\n';
  assert.deepEqual(execFileSync(native!,['--execute-rom',String(budget)],{input:image.romBytes}),Buffer.from(expected,'latin1'));
 });

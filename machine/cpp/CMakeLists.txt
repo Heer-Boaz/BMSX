@@ -393,7 +393,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
 		machine/cpu/jit/ir/liveness.cpp
-		machine/cpu/jit/ir/numeric_plan.cpp
 		machine/cpu/jit/ir/region.cpp
 		machine/cpu/jit/ir/translate.cpp
 		machine/cpu/jit/ir/type_propagation.cpp
@@ -414,7 +413,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/runtime/execution.cpp
 		machine/cpu/jit/runtime/dispatch.cpp
 		machine/cpu/jit/runtime/feedback.cpp
-		machine/cpu/jit/runtime/numeric_kernel.cpp
 		machine/cpu/jit/runtime/publication.cpp
 	)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)

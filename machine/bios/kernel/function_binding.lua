@@ -29,7 +29,7 @@ local boot_image_byte_count<const> = 36
 local image_magic<const> = 0x32334c42
 local function_alignment_mask<const> = 15
 
-bss binding_result: value
+bss binding_result: pair
 
 -- Sample the Function once before reserving storage. RAM builds retain the
 -- sampled entry; an admitted ROM prototype keeps its ordinary image binding.
@@ -124,29 +124,23 @@ local bind<const> = function(owner, prototype, kind, deadline, local_base, paren
 	return layout.ram_base + offset, closure_tag
 end
 
-local construct<const> = function(prototype, local_base, parent)
+local construct<const> = function(prototype, prototype_kind, local_base, parent)
 	local current_thread<const>: *addr = layout.current_thread_address
 	local deadline<const> = cop0.event_cycles
 	-- The raw call changes the working register basis, not the lexical frame
 	-- from which the new Closure selects its cells.
 	local owner<const> = *current_thread
-	local payload<const>, tag<const> = bind(owner, blua32.payload(prototype), blua32.tag(prototype), deadline, local_base, blua32.payload(parent))
-	local result
-	if payload ~= 0 then
-		local word<const>: *u32 = binding_result
-		local kind<const>: *u8 = binding_result + layout.value_cell_tag_offset
-		*word, *kind = payload, tag
-		local value<const>: *value = binding_result
-		result = *value
-	end
+	local payload<const>, tag<const> = bind(owner, prototype, prototype_kind, deadline, local_base, parent)
 	if payload == 0 then blua32.fault(fault.raised, tag, deadline) end
-	return result
+	local word<const>: *u32 = binding_result
+	local kind<const>: *u32 = binding_result + layout.value_cell_tag_offset
+	*word, *kind = payload, tag
+	return binding_result
 end
 
 -- Indirect entries carry either a socket-qualified ROM Function or a Closure.
 -- For a RAM Function use the entry sampled when the Closure was constructed.
-local entry_pc<const> = function(callable)
-	local kind<const>, payload<const> = blua32.tag(callable), blua32.payload(callable)
+local entry_pc<const> = function(payload, kind)
 	if kind == tags.closure_tag then
 		local closure<const>: *closure_record = payload
 		return closure.code

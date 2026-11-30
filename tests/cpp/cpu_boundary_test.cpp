@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/bios_fault_reason.h"
 #include "common/endian.h"
 #include "support/string_pool_reference.h"
@@ -67,7 +68,7 @@ struct CpuMachine {
 void equalityUsesValueKindsInsteadOfUnusedPayloads() {
 	test::Blua32TestImage image;
 	image.text.resize(3 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 0, 0, 1);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 0, 0, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 2, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 3}};
@@ -96,7 +97,7 @@ void registerRunsPublishAtBudgetBoundaries() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 1, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 2, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::UNM), 3, 2, 0);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SUB), 3, 5, 2);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::BNOT), 4, 3, 0);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}};
@@ -278,7 +279,7 @@ void nativeHaltCommitsItsThreadAndFrameLatch() {
 		test::Blua32TestImage image;
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::NOT), 1, 0, 0);
+		writeInstruction(image.text, 1, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
 		writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 		writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 63, 63, 63, 255);
 		writeInstruction(image.text, 4, static_cast<u8>(OpCode::KSMI), 2, 0, 7);
@@ -298,7 +299,7 @@ void nativeHaltCommitsItsThreadAndFrameLatch() {
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], startPc);
 			const int charge = BASE_CYCLES[static_cast<u8>(OpCode::HALT)] + (standalone ? 0
-				: BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::NOT)]);
+				: BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::KFALSE)]);
 			require(cpu.runUntilDepth(0, charge) == RunResult::Halted,
 				"native HALT wins over an exactly exhausted slice");
 			require(cpu.instructionBudgetRemaining == 0 && cpu.isHaltedUntilIrq()
@@ -314,7 +315,7 @@ void nativeHaltCommitsItsThreadAndFrameLatch() {
 		test::waitForNativeEntry(cpu, page, (startPc & MAPPED_PAGE_BYTE_MASK) >> 2u);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], startPc);
 		const int nativeCharge = BASE_CYCLES[static_cast<u8>(OpCode::HALT)] + (standalone ? 0
-			: BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::NOT)]);
+			: BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::KFALSE)]);
 		require(cpu.runUntilDepth(0, nativeCharge) == RunResult::Halted && cpu.instructionBudgetRemaining == 0
 			&& cpu.isHaltedUntilIrq() && cpu.readFramePc(0) == entry + 4u * INSTRUCTION_BYTES,
 			"published native HALT commits its exact charge and latch");
@@ -747,7 +748,7 @@ void invalidImageOperandsTrapAtExecution() {
 void skippedImageOperandRemainsUnobserved() {
 	auto image = returnImage();
 	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 0, 0, 0);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
@@ -760,7 +761,7 @@ void skippedImageOperandRemainsUnobserved() {
 		if (!scalar) cpu.prepareSystemNativeCode();
 #endif
 		const u32 pc = cpu.readFramePc(0);
-		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::EQ)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
+		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::IEQ)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0,
 			"a skipped absent operand incurs no cycles");
 		require(cpu.readCauseWord() == 0u && cpu.readFramePc(0) == pc + 4 * INSTRUCTION_BYTES
@@ -804,7 +805,7 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 		{OpCode::RET, 1, 2, 0},
 		{OpCode::GETUP, 0, 0, 0},
 		{OpCode::SETUP, 0, 0, 0},
-		{OpCode::LOAD_MEM_D, 1, 0, static_cast<u8>(MemoryAccessKind::F64LE)},
+		{OpCode::LOAD_MEM_D, 1, 0, static_cast<u8>(MemoryAccessKind::U32LE)},
 	};
 	for (const auto [op, a, b, c] : cases) for (const bool scalar : {false, true}) {
 		auto image = returnImage();
@@ -829,8 +830,7 @@ void fixedWindowAndCaptureOperandsTrapBeforeEffects() {
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the current grant stops on the rejected operand");
 		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == BIOS_FAULT_INVALID_ARGUMENT
 			&& cpu.readEpcWord() == pc + INSTRUCTION_BYTES, "nonempty operands must fit their window regardless of larger backing");
-		const int cycles = BASE_CYCLES[static_cast<u8>(op)]
-			+ (op == OpCode::LOAD_MEM_D ? F64_ACCESS_EXTRA_CYCLES : 0);
+		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
 		require(cpu.instructionBudgetRemaining == 1 - cycles && frame.registers.get(0) == valueInteger(1)
 			&& bmsx::HeapAllocator(cpu.memory()).occupiedBytes() == allocationBefore, "the fault follows its charged prefix and precedes other effects");
 	}
@@ -1162,7 +1162,7 @@ void instructionFetchRejectsCartridgeMmio() {
 		if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 		constexpr u32 pc = CART_MMIO_BASE - INSTRUCTION_BYTES;
 		std::array<u8, INSTRUCTION_BYTES> instruction{};
-		writeInstruction(instruction, 0, static_cast<u8>(wide ? OpCode::WIDE : OpCode::EQ), wide ? 0 : 1, 0, wide ? 0 : 1);
+		writeInstruction(instruction, 0, static_cast<u8>(wide ? OpCode::WIDE : OpCode::IEQ), wide ? 0 : 1, 0, wide ? 0 : 1);
 		memory.cartridgeController().writeU32(pc, readLE32(instruction.data()), mappedBusSignalsForCartridgeSlot(0));
 		if (!wide) {
 			auto* frame = cpu.activeThread()->frameAtDepth(0);
@@ -1780,8 +1780,8 @@ void cachedPcWrapping() {
 				page.words[255].op = page.words[255].dispatchOp = static_cast<u8>(OpCode::K1);
 				page.words[255].baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
 				page.words[254].width = 1;
-				page.words[254].op = page.words[254].dispatchOp = static_cast<u8>(OpCode::EQ);
-				page.words[254].baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::EQ)];
+				page.words[254].op = page.words[254].dispatchOp = static_cast<u8>(OpCode::IEQ);
+				page.words[254].baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::IEQ)];
 				cpu.runUntilDepth(0, 1);
 				require(frame.readControl(bmsx::FrameField::Pc) == (width - 1u) * INSTRUCTION_BYTES, "sequential/wide/skip PC wraps to a word");
 			}
@@ -1813,13 +1813,13 @@ void imageTextImport() {
 	image.constants = {std::string("\xef\xbb\xbf" "A")};
 	CpuMachine machine(image);
 	machine.cpu.runUntilDepth(0, 100);
-	require(machine.cpu.stringPool().toString(asStringId(machine.cpu.readCompletionValues().get(0))) == "\xef\xbb\xbf" "A", "initial U+FEFF is preserved");
+	require(bmsx::StringPool(machine.cpu.memory()).toString(asStringId(machine.cpu.readCompletionValues().get(0))) == "\xef\xbb\xbf" "A", "initial U+FEFF is preserved");
 	for (const std::vector<u8>& bytes : {std::vector<u8>{0xc0, 0x80}, {0xed, 0xa0, 0x80}, {0xf4, 0x90, 0x80, 0x80}, {0xe2, 0x82}, {0x80}, {0xe2, 0x28, 0xa1}}) {
 		const auto expected = std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 		image.constants[0] = std::string(expected);
 		CpuMachine binary(image);
 		binary.cpu.runUntilDepth(0, 100);
-		const auto& value = binary.cpu.stringPool().toString(asStringId(binary.cpu.readCompletionValues().get(0)));
+		const auto& value = bmsx::StringPool(binary.cpu.memory()).toString(asStringId(binary.cpu.readCompletionValues().get(0)));
 		require(value == expected, "the activated image preserves bytes that are not valid UTF-8");
 	}
 }

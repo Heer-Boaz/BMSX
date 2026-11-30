@@ -6,38 +6,41 @@ local strings<const> = require('kernel/string_record')
 local fault<const> = require('kernel/fault_control')
 local layout<const> = require('kernel/gc_runtime_layout')
 local max_key<const> = 0x7fffffff
-local read_own<const> = require('kernel/table_read').read_own
+local lookup<const> = require('kernel/table_read')
 
 local present<const> = function(record, key)
 	local _<const>, found<const> = tables.probe_own(record, types.integer_tag, key)
 	return found
 end
 
-local measure<const> = function(target)
-	local kind<const>, record<const> = blua32.tag(target), blua32.payload(target)
-	if kind == types.string_tag then return strings.byte_length(record), false end
+-- Return two words: the length or an address of the metamethod pair,
+-- followed by 0 for a primitive result or 1 for a metamethod.
+local measure<const> = function(record, kind)
+	if kind == types.string_tag then return strings.byte_length(record), 0 end
 	if kind ~= types.table_tag then
 		blua32.fault(fault.raised, 0)
-		return nil, false
+		return 0, 0
 	end
 	local header<const>: *table_creation_header = record
 	if header.metatable ~= 0 then
 		local head<const>: *root_head_input = layout.ram_base + layout.management_offset + layout.remark_head_offset
-		local method<const> = read_own(header.metatable, types.string_tag, head.length)
-		if method ~= nil then return method, true end
+		local word<const>, tag<const> = lookup.read_own(header.metatable, types.string_tag, head.length)
+		if tag ~= types.nil_tag then
+			return lookup.result_pair(word, tag), 1
+		end
 	end
 	local low = header.length
 	-- At the end of an array-only table there is no successor to probe.
 	if low == header.array_capacity and header.hash_capacity == 0 then
-		if low == 0 then return 0, false end
+		if low == 0 then return 0, 0 end
 		local tags<const>: *u8 = header.array_storage + 4 * low
-		if low > 0 and tags[low - 1] ~= types.nil_tag then return low, false end
+		if low > 0 and tags[low - 1] ~= types.nil_tag then return low, 0 end
 	end
 	local high
 	if low ~= 0 and not present(record, low) then
 		high, low = low, 0
 	else
-		if low == max_key or not present(record, low + 1) then return low, false end
+		if low == max_key or not present(record, low + 1) then return low, 0 end
 		low = low + 1
 		while true do
 			high = low > 0x3fffffff and max_key or low * 2
@@ -50,7 +53,7 @@ local measure<const> = function(target)
 		if present(record, middle) then low = middle else high = middle end
 	end
 	header.length = low
-	return low, false
+	return low, 0
 end
 
 return { measure = measure, internal = { present = present } }

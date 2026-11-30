@@ -35,9 +35,9 @@ assert(string.sub(s,255.75,258.9) == span)
 assert(string.sub(s,256,256) == string.char(0))
 assert(string.sub(s,0,1000) == s and string.sub(s,nil) == s)
 assert(string.sub(s,258,255) == '' and string.sub(s,1,0) == '')
-local loaded<const> = assert(load('return function(a,b) return a < b, blua32.numeric_le(a,b) end'))()
-local ordered, scalar = loaded(s, s .. 'a')
-assert(ordered and not scalar)
+local loaded<const> = assert(load('return function(a,b) return a < b, b <= a, a .. b end'))()
+local ordered, reverse_ordered, joined = loaded(s, s .. 'a')
+assert(ordered and not reverse_ordered and joined == s .. s .. 'a')
 local done<const>: *u32 = completed
 *done = 1
 halt_until_irq

@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -130,7 +131,7 @@ return exercise(42)
 	cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('discover_stopped_scope')!), nativeHeapReference(cpu).gc), [valueInteger(depth - 1)]);
 	runGuestToHalt(cpu, 30_000_000, depth);
 	const values = materializeCpuCompletionValues(cpu);
-	assert.deepEqual(values, [valueBool(true), valueBool(true)], values.map(value => valueToString(value, cpu.stringPool)).join('\t'));
+	assert.deepEqual(values, [valueBool(true), valueBool(true)], values.map(value => valueToString(value, new StringPool(cpu.memory))).join('\t'));
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc);
 	assert.equal(cpu.isHaltedUntilIrq(), true);

@@ -8,7 +8,7 @@ import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_RESERVED_OFFSET, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { StructTypes } from '../../toolchain/ts/lua/static/struct_types';
@@ -24,7 +24,7 @@ test('authored System root uses the physical Function, Frame and Thread fields',
 			code: BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, code_size: BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 			formals: BLUA32_FUNCTION_NUM_PARAMS_OFFSET, maximum: BLUA32_FUNCTION_MAX_STACK_OFFSET,
 			flags: BLUA32_FUNCTION_FLAGS_OFFSET, captures: BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-			capture_count: BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, reserved: BLUA32_FUNCTION_RESERVED_OFFSET,
+			capture_count: BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, reserved: BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET,
 		}],
 		['initial_frame', FRAME_CONTROL_BYTES, {
 			fn: FrameField.Function, call_site: FrameField.CallSite, open_head: STOCK_FRAME_OPEN_HEAD, flags: FrameField.Flags, pc: FrameField.Pc,

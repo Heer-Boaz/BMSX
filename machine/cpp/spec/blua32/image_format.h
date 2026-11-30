@@ -41,7 +41,23 @@ constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
 constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
-constexpr uint32_t BLUA32_FUNCTION_RESERVED_OFFSET = 28u;
+constexpr uint32_t BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28u;
+
+constexpr uint32_t BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET = 0u;
+constexpr uint32_t BLUA32_STACK_MAP_ENTRIES_OFFSET = 4u;
+constexpr uint32_t BLUA32_STACK_MAP_ENTRY_SIZE = 8u;
+constexpr uint32_t BLUA32_STACK_MAP_PC_OFFSET = 0u;
+constexpr uint32_t BLUA32_STACK_MAP_ROOT_LIST_OFFSET = 4u;
+constexpr uint32_t BLUA32_STACK_MAP_ROOT_COUNT_OFFSET = 0u;
+constexpr uint32_t BLUA32_STACK_MAP_ROOT_SLOTS_OFFSET = 2u;
+constexpr uint32_t BLUA32_STACK_MAP_ROOT_SLOT_SIZE = 2u;
+constexpr uint32_t BLUA32_STACK_MAP_ROOT_COUNT_MASK = 0x7fffu;
+constexpr uint32_t BLUA32_STACK_MAP_HAS_TUPLES = 0x8000u;
+constexpr uint32_t BLUA32_STACK_MAP_TUPLE_COUNT_SIZE = 2u;
+constexpr uint32_t BLUA32_STACK_MAP_TUPLE_SIZE = 4u;
+constexpr uint32_t BLUA32_STACK_MAP_TUPLE_FIRST_OFFSET = 0u;
+constexpr uint32_t BLUA32_STACK_MAP_TUPLE_COUNT_OFFSET = 2u;
+constexpr uint32_t BLUA32_STACK_MAP_PAIR_BIT = 0x8000u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
@@ -51,9 +67,9 @@ constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000u;
 constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x7fffffffu;
 
-constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 12u;
-constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 0u;
-constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 4u;
+constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 8u;
+constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 4u;
+constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 0u;
 
 constexpr uint32_t BLUA32_GLOBAL_NAME_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0u;
@@ -75,9 +91,9 @@ enum class Blua32ConstantTag : uint32_t {
 	False = 1u,
 	True = 2u,
 	Integer = 3u,
-	String = 4u,
-	Float = 5u,
-	CodeFunction = 7u,
+	String = 5u,
+	Float = 4u,
+	CodeFunction = 12u,
 };
 
 } // namespace bmsx

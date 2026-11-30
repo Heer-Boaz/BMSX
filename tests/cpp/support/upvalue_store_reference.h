@@ -22,13 +22,13 @@ inline void storeUpvalueReference(CPU& cpu, u32 address, Value value) {
 			}
 		} else {
 			const u32 queue = heap.changedHeadOffset();
-			memory.writeRamRecordWord(cell + UPVALUE_NEXT, memory.readRamRecordWord(queue) & GC_GRAY_INDEX_MASK);
+			memory.writeRamRecordWord(cell + UPVALUE_CLOSED_LINK, memory.readRamRecordWord(queue) & GC_GRAY_INDEX_MASK);
 			memory.writeRamRecordByte(cell + GC_COLOR_OFFSET, 2);
 			memory.writeRamRecordWord(queue, (cell & GC_RECORD_MASK) >> GC_RECORD_SHIFT);
 		}
 	}
-	memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, valuePayload(value));
-	memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, static_cast<u8>(valueTag(value)));
+	memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, valuePayload(value));
+	memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, static_cast<u8>(valueTag(value)));
 }
 
 } // namespace bmsx::test

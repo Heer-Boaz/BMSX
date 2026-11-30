@@ -44,6 +44,7 @@ const SYSTEM_MODULE_FILES = [
 	['compiler/compiler', 'machine/bios/compiler/compiler.lua'],
 	['compiler/lexer', 'machine/bios/compiler/lexer.lua'],
 	['compiler/linker', 'machine/bios/compiler/linker.lua'],
+	['compiler/stack_maps', 'machine/bios/compiler/stack_maps.lua'],
 	['compiler/load', 'machine/bios/compiler/load.lua'],
 	['compiler/parser', 'machine/bios/compiler/parser.lua'],
 	['compiler/semantic', 'machine/bios/compiler/semantic.lua'],
@@ -239,7 +240,8 @@ export function createCartlibProgramHarness(cartEntrySource: string, options: Ca
 	// Observe the first managed instruction after firmware's RFE, before the
 	// program initializes its modules or transfers to the mounted cartridge.
 	cpu.setExecutionHook((_domain, pc) => pc === managedStartupPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.ExecutionStopped);
+	// Bound startup by its readiness hook, not by the cost of the old tagged ISA.
+	assert.equal(runCpuWithinBudget(cpu, 2_000_000), RunResult.ExecutionStopped);
 	cpu.setExecutionHook(null, 0, 0);
 	return { cpu, images, cart };
 }

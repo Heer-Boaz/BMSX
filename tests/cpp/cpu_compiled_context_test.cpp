@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/bios_fault_reason.h"
 #include "support/firmware_heap_layout.h"
 #include "support/string_pool_reference.h"
@@ -565,7 +566,7 @@ struct ContextBlock {
 			source[i] = {&d, pc + static_cast<u32>(i) * INSTRUCTION_BYTES}; ++i;
 		}
 		const std::array runs{NativeBlockSource{source}};
-		auto& strings = machine.cpu.stringPool();
+		bmsx::StringPool strings(machine.cpu.memory());
 		blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory));
 	}
 };

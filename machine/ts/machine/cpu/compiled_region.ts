@@ -1,11 +1,10 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
-import { luaFloatResultBits, luaFloatToInteger, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
+import { luaFloatResultBits, luaIntegerModulo, luaIntegerFloorDivide, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import { ValueSlots } from './value_slots';
 import { Memory } from '../memory/memory';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
-import { luaPow } from '../../spec/blua32/pow';
 import { MAIN_RAM_SIZE, RAM_BASE, THREAD_STACK_SLOT_BYTES } from '../../spec/bmsx/memory_map';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
@@ -117,12 +116,12 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'kt',
-		'bf', 'fb', 'fr', 'fi', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', functionSource)(
+		'bf', 'fb', 'fr', 'imod', 'idiv', 'shl', 'shr', 'cp', 'h', 'x', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1), image.constTags,
-		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger,
-		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
-		luaShiftLeft, luaShiftRight, luaPow, cop0Words, memory, exits) as RegionBody;
+		f32BitsToNumber, numberToF32Bits, luaFloatResultBits,
+		luaIntegerModulo, luaIntegerFloorDivide,
+		luaShiftLeft, luaShiftRight, cop0Words, memory, exits) as RegionBody;
 	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots);
 	for (let entry = 0; entry < blocks.length; ++entry) {
 		const block = blocks[entry];

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GC_COLOR_OFFSET } from '../../toolchain/ts/firmware/stock_object_layout';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_HEAP_BYTES, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueFromTag } from '../../machine/ts/machine/cpu/value';
 import { CPU_CAUSE_CODE_MASK, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -54,8 +54,8 @@ for (const optLevel of [0, 3] as const) test(`an ordinary cartridge CALL cannot 
 	initialize(memory, cell, nativeHeapReference(cpu).gc.white());
 	nativeHeapReference(cpu).gc.publishObject(cell);
 	memory.writeRamRecordByte(cell + GC_COLOR_OFFSET, 3);
-	memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, 73);
-	memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, ValueTag.Integer);
+	memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, 73);
+	memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, ValueTag.Integer);
 	caller.registers.setInteger(1, cell);
 	caller.registers.setString(2, nativeHeapReference(cpu).stringPool.intern('must not overwrite'));
 	cpu.clearHaltUntilIrq();
@@ -79,6 +79,6 @@ for (const optLevel of [0, 3] as const) test(`an ordinary cartridge CALL cannot 
 	assert.ok(faulting.op === OpCode.STORE_MEM || faulting.op === OpCode.STORE_MEM_D);
 	assert.equal(memory.readRamRecordWord(thread.address + ThreadField.StackCapacity), valueCapacity);
 	assert.equal(memory.readRamRecordWord(thread.address + ThreadField.FrameCapacity), frameCapacity);
-	assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), 73);
-	assert.equal(memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG), ValueTag.Integer);
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD), 73);
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_TAG), ValueTag.Integer);
 });

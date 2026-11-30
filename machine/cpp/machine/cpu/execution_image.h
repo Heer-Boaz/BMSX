@@ -44,7 +44,7 @@ constexpr ExecutionDomainId codeFunctionDomain(u32 word) {
 // The directory is scoped to one mounted execution image. A version names a
 // checked ROM span, not a latched copy of physical RAM or MMIO code.
 struct Blua32RomFunctionVersion {
-	u32 codeAddress, endPc, maxStack;
+	u32 codeAddress, endPc;
 	bool contains(u32 pc) const { return pc >= codeAddress && pc < endPc; }
 };
 
@@ -63,13 +63,6 @@ struct Blua32RomFunctionDirectory {
 	const Blua32RomFunctionVersion* find(u32 record) const;
 	const Blua32RomFunctionVersion* atPc(u32 pc) const;
 	bool instructionHead(u32 pc) const;
-};
-
-struct Blua32FunctionRecordLatch {
-	Blua32ExecutionImage* image = nullptr;
-	u32 address = 0;
-	u32 codeAddress = 0;
-	u32 maxStack = 0;
 };
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

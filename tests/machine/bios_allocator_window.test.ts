@@ -5,7 +5,7 @@ import { CPU_CAUSE_CODE_REGISTER_WINDOW } from '../../machine/ts/spec/blua32/cop
 import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
 import { runGuestToHalt } from '../helpers/cpu_execution';
 
-for (const level of [0, 3] as const) test(`O${level}: grow the backing before entering the heap allocator`, () => {
+for (const level of [0, 3] as const) test(`O${level}: grow the backing without scanning the faulting activation`, () => {
 	const system = linkManagedTestSystem(`
 bss completed: word
 local function descend(depth)
@@ -23,9 +23,14 @@ halt_until_irq
 	const grow = metadata.functionIds.indexOf('module:kernel/thread_frame_storage/module/static:kernel__thread_frame_storage__reserve_backing');
 	assert.notEqual(grow, -1);
 	const growPc = system.layout.functions[grow].codeAddress;
+	const scan = metadata.functionIds.findIndex(id => id.startsWith('module:kernel/gc_thread_trace/') && id.endsWith('trace_thread'));
+	assert.notEqual(scan, -1);
+	const scanPc = system.layout.functions[scan].codeAddress;
 	let grows = 0;
 	cpu.setExecutionHook((_domain, pc) => {
-		if (pc !== growPc || !cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_REGISTER_WINDOW) return false;
+		if (!cpu.fixedInterruptActive() || cpu.readCauseWord() !== CPU_CAUSE_CODE_REGISTER_WINDOW) return false;
+		assert.notEqual(pc, scanPc, 'a register-window exception has no compiler safe point');
+		if (pc !== growPc) return false;
 		++grows;
 		const epc = cpu.readEpcWord();
 		const caller = ranges[(epc - textAddress) >>> 2];

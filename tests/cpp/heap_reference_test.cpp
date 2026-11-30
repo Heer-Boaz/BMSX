@@ -206,7 +206,7 @@ void closedCellLivesInRam() {
 		"closure owns the physical capture word");
 	require(memory.readRamRecordByte(address + UPVALUE_FLAGS) == UPVALUE_OPEN
 		&& memory.readRamRecordWord(address + UPVALUE_OWNER) == frame.thread->address
-		&& memory.readRamRecordWord(address + UPVALUE_VALUE_WORD) == static_cast<u32>(frame.stackBase()),
+		&& memory.readRamRecordWord(address + UPVALUE_OPEN_SLOT) == static_cast<u32>(frame.stackBase()),
 		"the open variant records the owning Thread and absolute stack slot in RAM");
 	const auto openSnapshot = cpu.captureRuntimeState();
 	const auto openRam = memory.captureSaveState();
@@ -219,12 +219,12 @@ void closedCellLivesInRam() {
 		"the open record follows the new stack block without being rewritten");
 	test::resizeReferenceThreadStack(bmsx::test::GcHeap(cpu), *frame.thread, oldCapacity);
 	bmsx::test::GcHeap::abortCompletionCall(cpu, 0);
-	require(!Upvalue::isOpen(memory, address) && memory.readRamRecordWord(address + UPVALUE_VALUE_WORD) == 0xffa12345u
-		&& memory.readRamRecordByte(address + UPVALUE_VALUE_TAG) == static_cast<u8>(ValueTag::Float),
+	require(!Upvalue::isOpen(memory, address) && memory.readRamRecordWord(address + UPVALUE_CLOSED_WORD) == 0xffa12345u
+		&& memory.readRamRecordWord(address + UPVALUE_CLOSED_TAG) == static_cast<u8>(ValueTag::Float),
 		"closing a capture writes the exact value to the allocated cell");
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
-	memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, 0x80000000u);
+	memory.writeRamRecordWord(address + UPVALUE_CLOSED_WORD, 0x80000000u);
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0x80000000u), "closed capture reads the physical word");
 	// Restoring the closed checkpoint must not close the discarded frame
 	// into the same cell of the already-installed RAM image.

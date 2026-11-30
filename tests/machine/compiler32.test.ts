@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { compileHeapServiceSystem, compileTestSystemWithHeap } from '../helpers/heap_service_system';
@@ -88,7 +89,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 	test(`O${opt} backend ${backend}: real source, linker and CPU retain subtype, rounding and word arithmetic`, () => {
 		const { results, cpu, image } = execute(source, opt, backend);
 		assert.deepEqual(results.slice(0, -1), expected);
-		assert.equal(cpu.stringPool.toString(v.asStringId(results.at(-1)!)), '3.0/3');
+		assert.equal(new StringPool(cpu.memory).toString(v.asStringId(results.at(-1)!)), '3.0/3');
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'integer' && c.word === 100000000));
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'float' && c.word === v.valuePayload(v.valueFloat(100000000))));
 	});
@@ -98,7 +99,7 @@ const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
 for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: native scalar CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
 	const { image, cpu, results } = execute(program, opt, CpuExecutionBackend.Interpreter);
-	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + new StringPool(cpu.memory).toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });
 

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_BITS, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from '../../toolchain/ts/firmware/stock_object_layout';
 import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
-import { UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_ADDRESS_MASK, UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_LINK, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueFromTag } from '../../machine/ts/machine/cpu/value';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_WORKSPACE_END, HEAP_GC_CONTROL_OFFSET, HEAP_STRING_MARK_WORK_OFFSET, HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
@@ -190,19 +190,19 @@ for (const optLevel of [0, 3] as const) {
 
 		phase(GcPhase.MarkAgain);
 		byte(cell + GC_COLOR_OFFSET, 3);
-		word(cell + UPVALUE_NEXT, 0x819ab2ef);
+		word(cell + UPVALUE_CLOSED_LINK, 0x0002b2ef);
 		writeClosedValueReference(oracle, cell, ValueTag.Table, value);
 		invoke('write_closed_value', arena, metadata, cell, ValueTag.Table, value, 0);
-		assert.equal(memory.readRamRecordWord(cell + UPVALUE_NEXT), 0x819ab2ef);
+		assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_LINK), 0x0002b2ef);
 		phase(GcPhase.Mark);
 		writeBlackClosedValueReference(oracle, cell, ValueTag.Table, value);
 		invoke('write_black_closed_value', arena, metadata, cell, ValueTag.Table, value, 0);
-		assert.equal(memory.readRamRecordWord(cell + UPVALUE_NEXT), 0x311);
-		nativeHeapReference(oracle).gc.writeBarrier(cell, UPVALUE_NEXT);
-		invoke('write_barrier', cell, UPVALUE_NEXT, 0);
+		assert.equal(memory.readRamRecordWord(cell + UPVALUE_CLOSED_LINK), 0x311);
+		nativeHeapReference(oracle).gc.writeBarrier(cell, UPVALUE_CLOSED_LINK);
+		invoke('write_barrier', cell, UPVALUE_CLOSED_LINK, 0);
 		byte(cell + GC_COLOR_OFFSET, 0x8b);
-		nativeHeapReference(oracle).gc.writeBarrier(cell, UPVALUE_NEXT);
-		invoke('write_barrier', cell, UPVALUE_NEXT, 0);
+		nativeHeapReference(oracle).gc.writeBarrier(cell, UPVALUE_CLOSED_LINK);
+		invoke('write_barrier', cell, UPVALUE_CLOSED_LINK, 0);
 		assert.equal(memory.readRamRecordByte(cell + GC_COLOR_OFFSET), 0x8a);
 	});
 
@@ -217,15 +217,15 @@ for (const optLevel of [0, 3] as const) {
 		const value = add(target => nativeHeapReference(target).stringPool.intern('new closed-cell String'));
 		const mark = (value + 1) & (MAIN_RAM_SIZE - 1);
 		const latch = management + HEAP_STRING_MARK_WORK_OFFSET, work = control + EPOCH_WORK;
-		const next = cell + UPVALUE_NEXT, color = cell + GC_COLOR_OFFSET, changed = control + GC_CHANGED_HEAD;
-		const wordLane = cell + UPVALUE_VALUE_WORD, tagLane = cell + UPVALUE_VALUE_TAG;
+		const next = cell + UPVALUE_CLOSED_LINK, color = cell + GC_COLOR_OFFSET, changed = control + GC_CHANGED_HEAD;
+		const wordLane = cell + UPVALUE_CLOSED_WORD, tagLane = cell + UPVALUE_CLOSED_TAG;
 		const addresses = new Set([mark, latch, work, next, color, changed, wordLane, tagLane]);
 		type Write = [offset: number, width: number, value: number];
 		function watch(mem: typeof memory): Write[] {
 			const trace: Write[] = [];
 			for (const address of addresses) mem.watchRamByte(address);
 			const disconnect = mem.onRamWrite(offset => {
-				const byte = offset === mark || offset === color || offset === tagLane;
+				const byte = offset === mark || offset === color;
 				trace.push([offset, byte ? 1 : 4, byte ? mem.readRamRecordByte(offset) : mem.readRamRecordWord(offset)]);
 			});
 			t.after(() => {
@@ -235,7 +235,7 @@ for (const optLevel of [0, 3] as const) {
 			return trace;
 		}
 		const actual = watch(memory), expected = watch(oracle.memory);
-		const valueWrites: Write[] = [[wordLane, 4, value], [tagLane, 1, ValueTag.String]];
+		const valueWrites: Write[] = [[wordLane, 4, value], [tagLane, 4, ValueTag.String]];
 		const cases: { phase: GcPhase; pending: number; barrier: Write[]; stop: number }[] = [
 			{ phase: GcPhase.Mark, pending: 2, barrier: [[next, 4, 0x311], [color, 1, 2], [changed, 4, indexOfRecord(cell)]], stop: 1 },
 			{ phase: GcPhase.MarkAgain, pending: 2, barrier: [[mark, 1, 1], [latch, 4, 3], [latch, 4, 0], [work, 4, 20]], stop: 2 },
@@ -244,12 +244,12 @@ for (const optLevel of [0, 3] as const) {
 		for (const { phase: current, pending, barrier, stop } of cases) {
 			phase(current);
 			byte(color, 3);
-			word(next, 0x819ab2ef);
+			word(next, 0x0002b2ef);
 			word(latch, pending);
 			word(work, 17);
 			byte(mark, 0x74);
 			word(wordLane, 73);
-			byte(tagLane, ValueTag.Integer);
+			word(tagLane, ValueTag.Integer);
 			actual.length = expected.length = 0;
 			storeUpvalueReference(oracle, cell, ValueTag.String, value);
 			assert.deepEqual(expected, [...barrier, ...valueWrites]);
@@ -259,7 +259,7 @@ for (const optLevel of [0, 3] as const) {
 			assert.ok(!cpu.isHaltedUntilIrq(), 'the accepted activation can stop between its writes');
 			assert.deepEqual(actual, expected.slice(0, stop));
 			assert.equal(memory.readRamRecordWord(wordLane), 73);
-			assert.equal(memory.readRamRecordByte(tagLane), ValueTag.Integer);
+			assert.equal(memory.readRamRecordWord(tagLane), ValueTag.Integer);
 			const saved = captureCpuCheckpoint(cpu);
 			const finished = finish(1);
 			assert.deepEqual(actual, expected);

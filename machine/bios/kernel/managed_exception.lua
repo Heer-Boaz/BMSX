@@ -4,7 +4,8 @@ local layout<const> = require('kernel/gc_runtime_layout')
 
 return function()
 	local bank<const> = layout.ram_base + layout.management_offset + layout.system_global_bank_offset
-	local handler<const> = globals.read_name(bank, blua32.payload('exception'))
+	local cell<const>: *value = globals.read_name(bank, blua32.payload('exception'))
+	local handler<const> = *cell
 	handler()
 	blua32.svc(firmware_ids.leave_monitor)
 end

@@ -24,7 +24,6 @@
 #include "machine/cpu/run_result.h"
 #include "machine/execution_address_space.h"
 #include "machine/cpu/errors.h"
-#include "machine/cpu/string_pool.h"
 #include "spec/blua32/instruction_format.h"
 #include "machine/cpu/execution_image.h"
 #include "spec/blua32/cop0.h"
@@ -159,8 +158,6 @@ public:
 	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
 	ExecutionDomainId activeCartridgeSlot() const { return m_activeExecutionDomainId; }
 	MappedBusSignals readExecutionBusSignals() const { return m_executionBusSignals; }
-	StringPool& stringPool() { return m_stringPool; }
-	const StringPool& stringPool() const { return m_stringPool; }
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	const DiagnosticExecutionProfile& diagnosticExecutionProfile() const { return m_diagnosticExecutionProfile; }
 #endif
@@ -251,20 +248,13 @@ private:
 	bool decodeBackedInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset,
 		u32 pc, MappedBusSignals busSignals, NativeWarmupPages* requested = nullptr);
 #endif
-	bool readFunctionRecord(
-		Blua32ExecutionImage& image,
-		u32 address,
-		MappedBusSignals busSignals
-	);
-	bool readFunctionRecordOnBus(
-		Blua32ExecutionImage& ambientExecutionImage,
-		u32 address,
-		MappedBusSignals busSignals
-	);
+	std::optional<u32> readVectorEntryPc(Blua32ExecutionImage& ambientImage, u32 address, MappedBusSignals busSignals);
 	void executeControlWrite(int source, int field);
+	bool executeWordPairStore(u32 address, int source);
 	bool executeWordStores(u32 address, int source, int count);
-	bool continueWordStores(u32 address, int source, int count);
+	bool continueWordStores(u32 address, int source, int count, PendingMemoryKind kind);
 	RamAperture dataAperture(u32 address, u32 bytes) const;
+	void executeWordPairLoad(int destination, u32 address);
 	void executeMemoryLoad(int destination, MemoryAccessKind kind, u32 address);
 	bool executeMemoryStore(int source, MemoryAccessKind kind, u32 address);
 	bool continueMemoryStore(int source, MemoryAccessKind kind, u32 address);
@@ -380,8 +370,6 @@ private:
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;
 	Span<const u8> m_executionReadView;
-	Blua32FunctionRecordLatch m_functionRecordLatch;
-	StringPool m_stringPool;
 
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

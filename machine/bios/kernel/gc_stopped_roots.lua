@@ -19,11 +19,9 @@ local publish<const> = function(management, previous_root) -- T:858-880,893-929,
 	local roots<const>: *root_descriptors = state + layout.root_banks_offset -- T:5384 C:3275
 	roots.root = previous_root -- T:5472 C:3368
 	roots.active = previous_root -- T:876,5472 C:3187,3369 F:337; stack cleanup has already returned the active root
-	roots.completion_thread = previous_root -- T:879,5472 C:3190,3370
 	-- Both namespace records are already retired by warm_bindings.
 	-- Literal roots are still visible in the installed operand records.
 
-	roots.banks[0].count = 0 -- T:893,5440 C:187,3336; no prior completion values
 	root_inputs.borrow_string_work(management) -- T:4153 F:332 S:452-455 R:442-445
 end
 

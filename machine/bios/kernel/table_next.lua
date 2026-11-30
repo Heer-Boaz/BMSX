@@ -3,12 +3,12 @@ local tables<const> = require('kernel/table_grow').internal
 local types<const> = require('kernel/value_type')
 local fault<const> = require('kernel/fault_control')
 local layout<const> = require('kernel/gc_runtime_layout')
-bss result_cell: value
+bss result_cell: pair
 
 local slot_value<const> = function(word_address, slot, value_tag)
 	local words<const>: *u32 = word_address
 	local payload<const>: *u32 = result_cell
-	local tag<const>: *u8 = result_cell + layout.value_cell_tag_offset
+	local tag<const>: *u32 = result_cell + layout.value_cell_tag_offset
 	local cell<const>: *value = result_cell
 	*payload, *tag = words[slot], value_tag
 	return *cell

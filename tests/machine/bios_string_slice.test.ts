@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -183,7 +184,7 @@ for (const optLevel of [0, 3] as const) {
 		assert.ok((hash & (count - 1)) < memory.readRamRecordWord(metadata + rehashReady), 'the result belongs to the prepared prefix');
 		const bucket = destination + 4 * (hash & (2 * count - 1));
 		const previousHead = memory.readRamRecordWord(bucket);
-		const sourceBytes = cpu.stringPool.bytes(source);
+		const sourceBytes = new StringPool(cpu.memory).bytes(source);
 		begin('publish', metadata, arena, occupied, source, 2, text.length, hash);
 		for (let i = 0; i < 4096 && memory.readRamRecordWord(expectedId + BLUA32_STRING_HASH_OFFSET) !== hash; ++i) grant(1);
 		assert.equal(memory.readRamRecordWord(expectedId + BLUA32_STRING_HASH_OFFSET), hash);
@@ -195,8 +196,8 @@ for (const optLevel of [0, 3] as const) {
 		restoreCpuCheckpoint(cpu, checkpoint);
 		assert.equal(finish(), expectedId);
 		equalArena();
-		assert.equal(cpu.stringPool.bytes(expectedId), text);
-		assert.equal(cpu.stringPool.bytes(source), sourceBytes);
+		assert.equal(new StringPool(cpu.memory).bytes(expectedId), text);
+		assert.equal(new StringPool(cpu.memory).bytes(source), sourceBytes);
 	});
 
 	test(`the reference retries a refused slice after reclaim while retaining its source at O${optLevel}`, () => {

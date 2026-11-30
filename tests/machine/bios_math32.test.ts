@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -84,7 +85,7 @@ v.valueFloat(0), v.valueFloatBits(0x80000000), v.valueFloatBits(0x80000000), v.v
 for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`BIOS math O${opt} ${backend}: stored subtypes, signed limits and elementary Number32 operations`, () => {
 		const { cpu, results } = run(numericSource, opt, backend);
-		assert.deepEqual(results.map(value => v.valueIsString(value) ? cpu.stringPool.toString(v.asStringId(value)) : value), numericExpected);
+		assert.deepEqual(results.map(value => v.valueIsString(value) ? new StringPool(cpu.memory).toString(v.asStringId(value)) : value), numericExpected);
 	});
 	test(`BIOS math O${opt} ${backend}: exact unsigned RNG mapping, whole interval and explicit nil return`, () => {
 		const source = readFileSync('tests/fixtures/compiler32/random.lua', 'utf8');
@@ -131,6 +132,6 @@ for (const fixture of ['math', 'random']) for (const opt of [3] as const) test(`
 	const source = readFileSync(`tests/fixtures/compiler32/${fixture}.lua`, 'utf8');
 	const { romBytes, cpu, results } = run(source, opt, CpuExecutionBackend.Interpreter);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value => v.valueIsString(value)
-		? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+		? 'S ' + new StringPool(cpu.memory).toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(native!, ['--execute-rom', '1000000'], { input: romBytes, encoding: 'utf8' }), expected);
 });

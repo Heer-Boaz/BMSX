@@ -47,7 +47,7 @@ void exactTable() {
 	constexpr std::array<u8, 64> expected{
 		0, 2, 2, 2, 3, 2, 2, 2,
 		2, 2, 8, 2, 3, 3, 16, 16,
-		2, 2, 2, 2, 32, 34, 33, 128,
+		2, 2, 2, 2, 32, 34, 33, 2,
 		2, 2, 2, 2, 2, 2, 2, 2,
 		2, 3, 2, 2, 2, 2, 2, 2,
 		2, 2, 2, 2, 3, 4, 3, 32,
@@ -59,8 +59,8 @@ void exactTable() {
 
 void expensiveInstructionDebtAndSkip() {
 	for (bool wide : {false, true}) for (const auto [op, price] : {
-		std::pair{OpCode::POW, 128}, std::pair{OpCode::MOD, 34},
-		std::pair{OpCode::DIV, 32}, std::pair{OpCode::FLOORDIV, 33}}) {
+		std::pair{OpCode::MOD, 34},
+		std::pair{OpCode::FLOORDIV, 33}}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		if (wide) writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 		writeInstruction(image.text, wide ? 1 : 0, static_cast<u8>(op), 0, 1, 2);
@@ -74,7 +74,7 @@ void expensiveInstructionDebtAndSkip() {
 		require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == RunResult::Yielded
 			&& generated.cpu.instructionBudgetRemaining == 1 - price
 			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + (wide ? 8u : 4u)
-			&& generated.cpu.readFrameRegister(0, 0) == (op == OpCode::POW ? valueFloat(8) : op == OpCode::DIV ? valueFloat(2.0f / 3.0f) : valueInteger(op == OpCode::MOD ? 2 : 0)),
+			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(op == OpCode::MOD ? 2 : 0),
 			"one positive grant executes one complete narrow/WIDE arithmetic instruction and retains literal negative debt");
 		const auto pc = generated.cpu.readFramePc(0);
 		test::runCpuParity(generated.cpu, scalar.cpu, 0);
@@ -82,7 +82,7 @@ void expensiveInstructionDebtAndSkip() {
 
 		// EQ expects false, so equal operands skip the complete narrow/WIDE body.
 		image.text.assign(MAPPED_PAGE_BYTE_SIZE, 0);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 0, 1, 1);
+		writeInstruction(image.text, 0, static_cast<u8>(OpCode::IEQ), 0, 1, 1);
 		if (wide) writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 		writeInstruction(image.text, wide ? 2 : 1, static_cast<u8>(op), 0, 1, 2);
 		writeInstruction(image.text, wide ? 3 : 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -92,37 +92,6 @@ void expensiveInstructionDebtAndSkip() {
 		require(test::runCpuParity(skipped.cpu, skippedScalar.cpu, 3) == RunResult::Halted
 			&& skipped.cpu.instructionBudgetRemaining == -1 && skipped.cpu.readFrameRegister(0, 0) == valueInteger(17),
 			"skipped expensive bodies add no price, including their WIDE prefix, and never write their destination");
-	}
-}
-
-void middlePowAdmission() {
-	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::POW), 1, 2, 3);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::POW), 4, 2, 3);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 5, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=6}};
-	for (const int grant : {0, 1, 2, 3, 127, 128, 129, 130, 131, 257, 258, 259, 260, 261, 262}) {
-		Machine generated(image, false), scalar(image, true);
-		for (auto* m : {&generated, &scalar}) {
-			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(2, valueInteger(2)); r.set(3, valueInteger(3));
-		}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		const auto* frame = generated.cpu.activeThread()->currentFrame;
-		const auto* page = frame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
-		const auto entry = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && page->nativeBlocks->entry(entry)
-			&& page->nativeBlocks->entry(entry)->admissionCycles == 260,
-			"the prepared native middle-POW prefix keeps its actual260-cycle aggregate, not a truncated byte");
-#endif
-		test::runCpuParity(generated.cpu, scalar.cpu, grant);
-		const int consumed = grant == 0 ? 0 : grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
-		require(generated.cpu.instructionBudgetRemaining == grant - consumed
-			&& isNil(generated.cpu.readFrameRegister(0, 1)) == (grant <= 2)
-			&& isNil(generated.cpu.readFrameRegister(0, 4)) == (grant <= 130)
-			&& isNil(generated.cpu.readFrameRegister(0, 5)) == (grant <= 258),
-			"partial grants never execute the next middle-POW or suffix before its positive instruction boundary");
 	}
 }
 
@@ -241,7 +210,7 @@ void countedStoreReadinessAndPartialFault() {
 
 int main() {
 	try {
-		exactTable(); expensiveInstructionDebtAndSkip(); middlePowAdmission(); reservedOpcode10ChargesBeforeDispatch(); callWorkOnce(); countedStoreReadinessAndPartialFault();
+		exactTable(); expensiveInstructionDebtAndSkip(); reservedOpcode10ChargesBeforeDispatch(); callWorkOnce(); countedStoreReadinessAndPartialFault();
 		std::cout << "Nominal work-class cycle tests passed\n";
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -34,8 +34,8 @@ void GcHeap::abortCompletionCall(CPU& cpu, int frameIndex) {
 				if (cpu.m_memory.readRamRecordByte(cell) != UPVALUE_RECORD_KIND || !Upvalue::isOpen(cpu.m_memory, cell)) break;
 				address = cpu.m_memory.readRamRecordWord(cell + UPVALUE_NEXT);
 				Upvalue::close(cpu.m_memory, cell);
-				const auto tag = static_cast<ValueTag>(cpu.m_memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG));
-				if (valueTagIsStorageReference(tag)) heap.writeBarrier(cell, UPVALUE_NEXT);
+				const auto tag = static_cast<ValueTag>(cpu.m_memory.readRamRecordWord(cell + UPVALUE_CLOSED_TAG));
+				if (valueTagIsStorageReference(tag)) heap.writeBarrier(cell, UPVALUE_CLOSED_LINK);
 			}
 			frame.controlMemory->writeRamRecordWord(frame.controlOffset + bmsx::STOCK_FRAME_OPEN_HEAD, 0u);
 			cpu.m_activeThread->leaveFrame();
@@ -334,7 +334,7 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 		memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, 0u);
 		return 0;
 	}
-	const u32 link = address + (cell ? UPVALUE_NEXT : GC_RECORD_LINK);
+	const u32 link = address + (cell ? UPVALUE_CLOSED_LINK : GC_RECORD_LINK);
 	const u32 packed = memory.readRamRecordWord(link);
 	memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, packed & GC_GRAY_INDEX_MASK);
 	memory.writeRamRecordWord(link, cell ? 0u : packed & ~GC_GRAY_INDEX_MASK);
@@ -387,7 +387,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 				// A returning frame may have closed the saved cell while the
 				// collector was paused. Its Next lane is no longer a stack link.
 				if (cell == 0u) { open = 0u; break; }
-				const u32 slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+				const u32 slot = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 				if (slot < layout.valueCapacity) captureTop = std::max(captureTop, slot + 1u);
 				open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 				work += std::max(size_t{1}, markCell(cell));

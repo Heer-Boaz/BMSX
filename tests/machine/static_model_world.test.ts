@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { GLTFModel } from '../../toolchain/ts/rompack/gltf';
 import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { createCartlibCaseRom, createCartlibProgramHarness, readCartlibCaseResults } from '../helpers/cartlib_cpu';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { WORLD_CPU_MODULES, WORLD_CPU_SETUP } from '../helpers/world_cpu';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -37,6 +37,21 @@ const modules = [
 	})),
 	{ path: 'cartlib/rom_dir', source: directory },
 ];
+
+test('guest model reader consumes packed binary32 part affines', () => {
+	const rom = createCartlibCaseRom('', { optLevel: 3, modules });
+	const index = rom.add(`
+local assets<const> = require('cartlib/gx/model_asset')
+local asset<const> = assets.resolve('fixture')
+local parts<const>: *model_part = asset.parts
+return blua32.payload(parts[0].xx), blua32.payload(parts[0].ox), parts[1].mesh,
+       blua32.payload(parts[1].ox)
+`);
+	const cpu = rom.run(index, 10_000_000);
+	assert.deepEqual(readCartlibCaseResults(cpu), [
+		valueInteger(0x3f800000), valueInteger(0x3e800000), valueInteger(1), valueInteger(0),
+	]);
+});
 
 const source = WORLD_CPU_SETUP + `
 world:start()

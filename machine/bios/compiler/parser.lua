@@ -297,7 +297,16 @@ parse_unary_expression = function(state)
 	elseif kind == token.hash then
 		operator = syntax.unary_length
 	else
-		return parse_prefix_expression(state)
+		local left<const> = parse_prefix_expression(state)
+		if not match(state, token.caret) then return left end
+		return {
+			kind = syntax.binary_expression,
+			operator = syntax.binary_exponent,
+			left = left,
+			right = parse_unary_expression(state),
+			line = left.line,
+			column = left.column,
+		}
 	end
 	local line<const> = state.token_line
 	local column<const> = state.token_column

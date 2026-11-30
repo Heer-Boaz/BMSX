@@ -1,3 +1,4 @@
+import { integerConstant } from '../../number';
 import { TableOperation } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
@@ -16,6 +17,7 @@ import {
 	readImmediateValue,
 	loadKConstValueForOptimization,
 	replaceWithConst,
+	replaceWithConstantTag,
 	replaceWithMov,
 } from './values';
 
@@ -136,7 +138,8 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 					}
 				} else {
 					const value = (op === TableOperation.GetInteger ? table.elements : table.fields).get(instruction.c) ?? nil;
-					if (value.kind === 'register' && state.versions[value.index] !== value.version) {
+					if (instruction.softwarePairSelection === 'address' || (value.kind === 'register' ? state.versions[value.index] !== value.version
+						: instruction.softwarePairSelection === 0 && typeof value.value === 'string')) {
 						table.escaped = true;
 					} else {
 						table.loads.push({ index, value });
@@ -169,8 +172,18 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 			for (const index of table.stores) keep[index] = false;
 			for (const { index, value } of table.loads) {
 				const instruction = instructions[index];
-				if (value.kind === 'register') replaceWithMov(instruction, instruction.a, value.index);
-				else replaceWithConst(instruction, instruction.a, value.value, context);
+				const pairOffset = instruction.softwarePairSelection;
+				instruction.softwarePairSelection = undefined;
+				if (value.kind === 'register') {
+					replaceWithMov(instruction, instruction.a, value.index);
+					if (pairOffset !== undefined) instruction.c = pairOffset === 0 ? ValueMoveKind.Payload : ValueMoveKind.Tag;
+				} else if (pairOffset === 0) {
+					const constant = value.value;
+					const word = constant === null || typeof constant === 'boolean' ? 0 : (constant as Exclude<ProgramConstant, null | boolean | string>).word;
+					replaceWithConst(instruction, instruction.a, integerConstant(word), context);
+				} else if (pairOffset !== undefined) {
+					replaceWithConstantTag(instruction, instruction.a, value.value, context);
+				} else replaceWithConst(instruction, instruction.a, value.value, context);
 			}
 		}
 	}

@@ -48,8 +48,8 @@ test::Blua32TestImage program(Workload workload) {
 		writeInstruction(text, 2, static_cast<u8>(OpCode::BXOR), 5, 4, 2);
 		writeInstruction(text, 3, static_cast<u8>(OpCode::BAND), 0, 0, 3);
 		writeInstruction(text, 4, static_cast<u8>(OpCode::SUB), 6, 5, 1);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::NOT), 7, 6, 0);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMPIFNOT), 7, 63, 57, 255);
+		writeInstruction(text, 5, static_cast<u8>(OpCode::MOV), 7, 6, 0);
+		writeInstruction(text, 6, static_cast<u8>(OpCode::JMPIF), 7, 63, 57, 255);
 		break;
 	case Workload::FieldMiss:
 		image.text.resize(4 * INSTRUCTION_BYTES);
@@ -136,7 +136,7 @@ test::Blua32TestImage program(Workload workload) {
 		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 1);
 		writeInstruction(text, 2, static_cast<u8>(OpCode::MUL), 0, 0, 2);
 		writeInstruction(text, 3, static_cast<u8>(OpCode::SUB), 5, 4, 3);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::DIV), 6, 5, 2);
+		writeInstruction(text, 4, static_cast<u8>(OpCode::FDIV), 6, 5, 2);
 		writeInstruction(text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
 		break;
 	case Workload::Comparisons:
@@ -144,13 +144,13 @@ test::Blua32TestImage program(Workload workload) {
 		image.functions[0].wordCount = 12;
 		writeInstruction(text, 0, static_cast<u8>(OpCode::ADD), 0, 0, 1);
 		writeInstruction(text, 1, static_cast<u8>(OpCode::BAND), 0, 0, 3);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::LT), 0, 0, 2);
+		writeInstruction(text, 2, static_cast<u8>(OpCode::ILT), 0, 0, 2);
 		writeInstruction(text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
 		writeInstruction(text, 4, static_cast<u8>(OpCode::MOV), 5, 0, 0);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::LE), 1, 0, 2);
+		writeInstruction(text, 5, static_cast<u8>(OpCode::ILE), 1, 0, 2);
 		writeInstruction(text, 6, static_cast<u8>(OpCode::JMP), 0, 0, 1);
 		writeInstruction(text, 7, static_cast<u8>(OpCode::MOV), 6, 0, 0);
-		writeInstruction(text, 8, static_cast<u8>(OpCode::EQ), 0, 0, 2);
+		writeInstruction(text, 8, static_cast<u8>(OpCode::IEQ), 0, 0, 2);
 		writeInstruction(text, 9, static_cast<u8>(OpCode::JMP), 0, 0, 1);
 		writeInstruction(text, 10, static_cast<u8>(OpCode::MOV), 7, 0, 0);
 		writeInstruction(text, 11, static_cast<u8>(OpCode::JMP), 0, 63, 52, 255);

@@ -10,6 +10,8 @@ local control_layout<const> = require('kernel/gc_control') -- T:198,203,222,233 
 local layout<const> = require('kernel/gc_runtime_layout') -- L:67-70 R:41-43 A:8,10
 local mark<const> = require('kernel/gc_mark') -- T:192,213-214,223-224,226,234,236,246 C:122,127-130,138-142,148-151,163 H:127
 
+local _capture_layout<const> = require('kernel/gc_capture_trace')
+
 local ram_base<const> = 0x08000000 -- S:6
 local ram_word_mask<const> = 0x003ffffc -- S:7-9
 local ram_byte_mask<const> = 0x003fffff -- S:7
@@ -17,9 +19,6 @@ local color_offset<const> = 1 -- O:3 P:6
 local color_mask<const> = 3 -- O:4 P:7
 local black<const> = 3 -- T:192,221,229,246 C:135,163 H:127,130,135
 local record_link<const> = 4 -- O:8 P:15
-local upvalue_next<const> = 12 -- U:17 J:19
-local upvalue_value_tag<const> = 3 -- U:14 J:16
-local upvalue_value_word<const> = 4 -- U:15 J:17
 local gray_index_bits<const> = 19 -- O:12 P:17
 local trace_head<const> = 4 -- T:25 H:23
 local changed_head<const> = 8 -- T:26 H:24
@@ -118,7 +117,7 @@ local write_black_closed_value<const> = function(control, arena, metadata, cell,
 			control_layout.account_epoch_work(control, work) -- T:197-198,235 C:107,149
 		end
 	else -- T:236 C:150
-		mark.enqueue(control, cell, upvalue_next, changed_head, cpp_mirror) -- T:236 C:151
+		mark.enqueue(control, cell, record_link, changed_head, cpp_mirror) -- T:236 C:151
 	end
 end
 
@@ -130,17 +129,15 @@ end
 -- The cell is closed; firmware owns the color test and any barrier.
 local store_closed_value<const> = function(control, arena, metadata, cell_offset, tag, payload, cpp_mirror) -- U:63-67 N:65-72
 	write_closed_value(control, arena, metadata, cell_offset, tag, payload, cpp_mirror) -- U:63-67 N:65-72
-	local value<const>: *u32 = ram_base + cell_offset + upvalue_value_word -- U:68 N:68,74
-	*value = payload -- U:68 N:74
-	local tag_lane<const>: *u8 = ram_base + cell_offset + upvalue_value_tag -- U:69 N:68,75
-	*tag_lane = tag -- U:69-70 N:75
+	local value<const>: *closed_capture_cell = ram_base + cell_offset
+	value.payload, value.tag = payload, tag
 end
 
--- The exception supplies the addressed cell and sampled tagged operand.
-local store_closed_upvalue<const> = function(cell, value) -- U:63-69 N:65-75
+-- The caller supplies the cell address and the sampled software pair.
+local store_closed_upvalue<const> = function(cell, payload, tag) -- U:63-69 N:65-75
 	local management<const> = layout.management_offset -- A:8,10
 	store_closed_value(management + layout.control_offset, management + layout.arena_offset, -- T:232-236 N:72; canonical collector association
-		management + layout.metadata_offset, cell - ram_base, blua32.tag(value), blua32.payload(value), 1) -- U:63,67-69 N:65,72-75 C:146-153
+		management + layout.metadata_offset, cell - ram_base, tag, payload, 1) -- U:63,67-69 N:65,72-75 C:146-153
 end
 
 local table_entries_moved<const> = function(control, address, cpp_mirror) -- T:238 C:155 H:141

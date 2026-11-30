@@ -5,7 +5,7 @@ local raise_error<const> = require('kernel/raise')
 local tointeger<const> = require('number/tointeger')
 local out_of_memory<const> = 9
 
-bss byte_string_result: value
+bss byte_string_result: pair
 
 return function(address, count)
 	local address<const>, count<const> = tointeger(address), tointeger(count)
@@ -16,7 +16,7 @@ return function(address, count)
 		raise_error(reason == out_of_memory and 'Out of memory.' or 'Invalid argument.')
 	end
 	local payload<const>: *u32 = byte_string_result
-	local tag<const>: *u8 = byte_string_result + layout.value_cell_tag_offset
+	local tag<const>: *u32 = byte_string_result + layout.value_cell_tag_offset
 	*payload, *tag = id, tags.string_tag
 	local slot<const>: *value = byte_string_result
 	local result<const> = *slot

@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
@@ -12,7 +13,7 @@ import { FrameField } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { TableHeader } from '../../../toolchain/ts/firmware/stock_tables';
 import { THREAD_HEAP_BYTES, ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { STOCK_FRAME_OPEN_HEAD, isOpen, UPVALUE_HEAP_BYTES, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { STOCK_FRAME_OPEN_HEAD, isOpen, UPVALUE_HEAP_BYTES, UPVALUE_OPEN_SLOT } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { asInteger, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -485,7 +486,7 @@ function verifyExceptionBridge(rom: string, native: string, dir: string, optLeve
 	const thrown = valuePayload(argument);
 	assert.equal(memory.readRamRecordByte(owner + StockThreadField.ErrorKind), ValueTag.Nil,
 		'the CPU put the error in the exception argument, not the interrupted Thread record');
-	assert.match(cpu.stringPool.toString(thrown), /^detached trap: \d+$/);
+	assert.match(new StringPool(cpu.memory).toString(thrown), /^detached trap: \d+$/);
 	const checkpoint = join(dir, 'detached-trap.state');
 	writeFileSync(checkpoint, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));
 	const trace = new Trace(native, join(dir, 'detached-trap.trace'), cartPath);
@@ -619,11 +620,11 @@ function verifyWarmReset(rom: string, native: string, dir: string, optLevel: Opt
 	assert.equal(memory.readRamRecordWord(indexWord), index, 'hardware reset does not clear the firmware String binding');
 	fingerprint(indexTag, 8);
 	assert.deepEqual(preserved.map(([base, len]) => fingerprint(base, len)), beforeReset, 'hardware reset must not run the language cleanup');
-	const oldSlot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+	const oldSlot = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 	trace.observe('l');
 	for (let i = 0; i < 4096 && memory.readRamRecordWord(indexWord) !== 0; ++i) rawGrant(1);
 	assert.equal(isOpen(memory, cell), true, 'reset does not traverse the abandoned coroutine to close captures');
-	assert.equal(memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD), oldSlot, 'old capture storage is untouched at the checkpoint');
+	assert.equal(memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT), oldSlot, 'old capture storage is untouched at the checkpoint');
 	assert.equal(cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
 	assert.equal(cpu.captureRuntimeState().previousRootContextWord, root);
 	assert.equal(memory.readRamRecordWord(indexTag), ValueTag.Nil);
@@ -908,7 +909,7 @@ halt_until_irq`;
 	assert.equal(memory.readRamRecordWord(cartBacking + FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET), 2, 'stop immediately after the last RAM literal, not at the end of the pool');
 	const beforeAlias = memory.readRamRecordWord(outgoingStrings), afterAlias = memory.readRamRecordWord(outgoingStrings + 8);
 	assert.ok(beforeAlias >= CART_ROM_BASE && afterAlias >= CART_ROM_BASE);
-	assert.deepEqual([beforeAlias, afterAlias].map(id => cpu.stringPool.toString(id)), [leadingRom, trailingRom]);
+	assert.deepEqual([beforeAlias, afterAlias].map(id => new StringPool(cpu.memory).toString(id)), [leadingRom, trailingRom]);
 	assert.equal(memory.readRamRecordWord(outgoingStrings + 4), alias, 'the outgoing binding directly names its canonical RAM literal');
 	assert.equal(memory.readRamRecordWord(cartBacking + FIRMWARE_IMAGE_BACKING_BYTES_OFFSET), 4 * (linked.layout.header.globalNameCount + linked.layout.header.systemGlobalNameCount + 3));
 	if (!retainsBlocker) {

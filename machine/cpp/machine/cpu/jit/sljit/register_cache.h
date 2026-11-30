@@ -56,6 +56,7 @@ public:
 	// Acquire after all inputs: with a full bank the destination may reuse an
 	// input register. The old guest value is published before that overwrite.
 	Operand write(int guest, ValueTag tag);
+	void writeWord(int guest, sljit_s32 source);
 	template<class NextUse> void beginInstruction(NextUse nextUse) {
 		beginInstruction();
 		const size_t count = m_integers.size() + m_floats.size();

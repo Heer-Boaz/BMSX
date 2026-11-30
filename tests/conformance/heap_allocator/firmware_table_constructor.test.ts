@@ -309,7 +309,7 @@ test('stock load lowers constructors and captured functions with TS/native parit
 		for (const fn of image.functions) {
 			for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 				const op = decodeBlua32InstructionAtPc(image.textBytes, image.header.textAddress, pc);
-				assert.ok(op.op !== OpCode.GETT && op.op !== OpCode.GETI && op.op !== OpCode.GETFIELD && op.op !== OpCode.RESERVED_3E && op.op !== OpCode.RESERVED_21);
+				assert.ok(op.op !== OpCode.GETT && op.op !== OpCode.GETI && op.op !== OpCode.GETFIELD && op.op !== OpCode.RESERVED_21);
 				pc = op.pc + INSTRUCTION_BYTES;
 			}
 		}

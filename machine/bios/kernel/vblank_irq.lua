@@ -1,7 +1,6 @@
 module<const>
 
-local gc<const> = require('kernel/gc_maintenance')
-local layout<const> = require('kernel/gc_runtime_layout')
+local requests<const> = require('kernel/heap_control_ids')
 local events<const> = require('kernel/interrupts')
 
 struct irq_deliveries
@@ -52,7 +51,10 @@ local dispatch<const> = function(waiting)
 			flags = flags | (1 << index)
 		end
 	end
-	if (flags & events.vblank) ~= 0 then gc.vblank_maintenance(layout.management_offset, waiting, 0) end
+	if (flags & events.vblank) ~= 0 then
+		-- Unlike the physical IRQ, the callback poll is a compiler safe point.
+		blua32.svc_resumable(waiting ~= 0 and requests.collect_vblank_idle or requests.collect_vblank)
+	end
 	if flags ~= 0 then return flags end
 	return nil
 end

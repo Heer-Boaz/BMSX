@@ -1,3 +1,4 @@
+import { ValueTypeCensus } from './value_type_census';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
@@ -956,6 +957,7 @@ export function buildRomBlua32Tail(
 	options: BuildRomBlua32TailOptions,
 ): RomBlua32Tail {
 	const luaModules = parseBlua32SourceModules(assetList);
+	const census = process.env.BMSX_VALUE_TYPE_CENSUS === '1' ? new ValueTypeCensus() : undefined;
 	if (options.domain === 'system') {
 		const imageOffset = SYSTEM_BLUA32_IMAGE_OFFSET;
 		const compileAssets = layoutRomAssetPayloads(assetList, options.includeSources, imageOffset);
@@ -966,6 +968,7 @@ export function buildRomBlua32Tail(
 			loadAddress: SYSTEM_ROM_BASE + imageOffset,
 			ramByteCount: options.ramByteCount,
 			optLevel: options.optLevel,
+			observeValueTypes: census?.observe,
 			traceStatements: options.traceStatements ?? 'erase',
 			preloadModules: options.preloadModules,
 			domain: 'system',
@@ -978,6 +981,7 @@ export function buildRomBlua32Tail(
 			managedEntries: options.managedEntries,
 			biosExports: options.biosExports,
 		});
+		census?.print(options.domain);
 		const linked = built.linked;
 		const imageEndOffset = imageOffset + linked.bytes.byteLength;
 		assertSystemBlua32ImageFits(imageEndOffset);
@@ -1045,11 +1049,13 @@ export function buildRomBlua32Tail(
 		loadAddress: CART_ROM_BASE + options.imageOffset,
 		ramByteCount: options.ramByteCount,
 		optLevel: options.optLevel,
+		observeValueTypes: census?.observe,
 		traceStatements: options.traceStatements ?? 'erase',
 		preloadModules: options.preloadModules,
 		domain: 'cart',
 		biosImports: options.biosImports,
 	});
+	census?.print(options.domain);
 	const linked = built.linked;
 	const executableAssets: RomAsset[] = [{
 		resid: BLUA32_IMAGE_ID,

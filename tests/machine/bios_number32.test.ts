@@ -15,7 +15,7 @@ import * as v from '../../machine/ts/machine/cpu/value';
 
 const paths = ['base', 'number/decimal', 'number/parse', 'table', 'string/base',
 	'compiler/api', 'compiler/arena', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
-	'compiler/linker', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
+	'compiler/linker', 'compiler/stack_maps', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
 const modules = paths.map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 // Console output is outside this CPU/loader fixture, as in firmware_call_results.
 modules.push({ path: 'tty/console', source: 'return {write=function() end,end_line=function() end}' },

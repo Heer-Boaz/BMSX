@@ -1,11 +1,11 @@
 import { RegisterJumpMode, ValueMoveKind, INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
-import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../spec/blua32/opcode';
+import { BASE_CYCLES, opcodeCanSkip, OPCODE_COUNT, OpCode } from '../../spec/blua32/opcode';
 import { DECODED_PAGE_WORDS, DecodedDispatchOp, type Blua32ExecutionImage, type DecodedInstructionPage } from './execution_image';
 import { ValueTag } from './value';
 import type { Memory } from '../memory/memory';
 import { compiledArithmeticSupports, emitArithmetic } from './compiled_block_arithmetic';
 import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { emitMemoryAccess, emitValueMemoryAccess, emitWordStores } from './compiled_block_memory';
+import { emitMemoryAccess, emitValueMemoryLoad, emitWordStores } from './compiled_block_memory';
 import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled_block_registers';
 import { emitComparison } from './compiled_block_compare';
 import type { CompiledRegion } from './compiled_region';
@@ -35,6 +35,7 @@ export const enum CompiledBlockExit {
 	ExceptionReturn,
 	WriteWords,
 	InvalidOperand,
+	IntegerDivideByZero,
 	IndirectJump,
 	InstructionAddressFault,
 	ReservedInstruction,
@@ -108,18 +109,13 @@ emitters[OpCode.LOADK] = (p, w, r) => r.copy(p.a[w], -p.bx[w] - 1);
 emitters[OpCode.KNIL] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.Nil}`, '0');
 emitters[OpCode.KFALSE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.False}`, '0');
 emitters[OpCode.KTRUE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.True}`, '0');
-emitters[OpCode.NOT] = (p, w, r) => r.writeEncoded(p.a[w], `${r.truthy(p.b[w])}?${ValueTag.False}:${ValueTag.True}`, '0');
 emitters[OpCode.K0] = (p, w, r) => r.writeInteger(p.a[w], '0');
 emitters[OpCode.K1] = (p, w, r) => r.writeInteger(p.a[w], '1');
 emitters[OpCode.KSMI] = (p, w, r) => r.writeInteger(p.a[w], `${p.sbx[w]}`);
 emitters[OpCode.JMP] = () => '';
 emitters[OpCode.JAL] = emitters[OpCode.JMP];
 emitters[OpCode.JREG] = emitters[OpCode.JMP];
-emitters[OpCode.JMPIF] = emitters[OpCode.JMP];
-emitters[OpCode.JMPIFNOT] = emitters[OpCode.JMP];
-emitters[OpCode.EQ] = emitters[OpCode.JMP];
-emitters[OpCode.LT] = emitters[OpCode.JMP];
-emitters[OpCode.LE] = emitters[OpCode.JMP];
+for (let op = 0; op < OPCODE_COUNT; ++op) if (opcodeCanSkip(op)) emitters[op] = emitters[OpCode.JMP];
 emitters[OpCode.HALT] = emitters[OpCode.JMP];
 emitters[OpCode.SVC] = emitters[OpCode.JMP];
 emitters[OpCode.RFE] = emitters[OpCode.JMP];
@@ -135,14 +131,14 @@ export function compiledBlockSupports(op: number, c: number): boolean {
 }
 
 const blockBoundaryOps = new Uint8Array(256);
-for (const op of [OpCode.JMP, OpCode.JAL, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.JREG, OpCode.HALT,
+for (const op of [OpCode.JMP, OpCode.JAL, OpCode.JREG, OpCode.HALT,
 	OpCode.SVC,
-	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE]) {
+	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.RFE]) {
 	blockBoundaryOps[op] = 1;
 }
 
 export function compiledBlockEndsBlock(op: number, field: number): boolean {
-	return blockBoundaryOps[op] !== 0
+	return opcodeCanSkip(op) || blockBoundaryOps[op] !== 0
 		|| (op === OpCode.MTC0 && (cop0WriteRetiresControl(field) || !cop0FieldImplemented(field)));
 }
 
@@ -157,7 +153,7 @@ export function compiledBlockHasContinuation(op: number, field: number): boolean
 }
 
 export function compiledBlockComparison(op: number): boolean {
-	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE;
+	return opcodeCanSkip(op);
 }
 
 export type CompiledBlockSource = {
@@ -237,17 +233,7 @@ export function emitJavaScriptBlock(
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 		}
 		const arithmetic = compiledArithmeticSupports(op);
-		const needsOperandFault = arithmetic || (store && (page.c[word] === MemoryAccessKind.F32LE || page.c[word] === MemoryAccessKind.F64LE));
-		let numericFault = '';
-		if (needsOperandFault) {
-			const faultIndex = exits.length;
-			exits.push({ exit: CompiledBlockExit.InvalidOperand,
-				exitA: page.a[word], exitB: page.b[word], exitC: page.c[word], exitBx: page.bx[word], exitWord: word, page,
-				skippedInstructionWidth: 0,
-				cycles, nextPc, currentPc, lastPc,
-				linkedBlock: null, previousIncoming: null, nextIncoming: null });
-			numericFault = registers.exit(faultIndex);
-		}
+
 		if (windowMove) {
 			source.push(emitWindowMove(moveKind, page.a[word], page.b[word], registers, exitIndex));
 		} else if (control) {
@@ -262,23 +248,26 @@ export function emitJavaScriptBlock(
 			source.push(`S.effectiveAddress=${registers.wordOperand(page.a[word])};if(S.effectiveAddress&${INSTRUCTION_BYTES - 1}) ${registers.exit(exitIndex)}`);
 			if (page.c[word] === RegisterJumpMode.Link) source.push(registers.writeInteger(page.b[word], `${pc}`));
 		} else if (load || store || words) {
-			if (!words && page.c[word] === MemoryAccessKind.F64LE) source.push('B-=2;');
 			const base = registers.wordOperand(page.b[word]);
 			const address = displaced ? `(${base}+${page.operandByte[word] * 4})>>>0` : base;
 			const memoryExit = `{S.effectiveAddress=a;${registers.exit(exitIndex)}}`;
 			memoryAccesses = true;
 			if (words) source.push(emitWordStores(page, word, address, memoryExit, registers));
 			else if (page.c[word] === MemoryAccessKind.Value)
-				source.push(emitValueMemoryAccess(load, page.a[word], address, memoryExit, registers));
-			else source.push(emitMemoryAccess(page, word, address, memoryExit, numericFault, memory, registers));
+				source.push(emitValueMemoryLoad(page.a[word], address, memoryExit, registers));
+			else source.push(emitMemoryAccess(page, word, address, memoryExit, memory, registers));
 		} else if (arithmetic) {
-			source.push(emitArithmetic(page, word, registers, numericFault));
+			let divideByZero = '';
+			if (op === OpCode.FLOORDIV || op === OpCode.MOD) {
+				divideByZero = registers.exit(exits.length);
+				exits.push({ ...exits[exits.length - 1], exit: CompiledBlockExit.IntegerDivideByZero });
+			}
+			source.push(emitArithmetic(page, word, registers, divideByZero));
 		} else {
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}
 		// The checked exit precedes this instruction's readiness surcharge.
 		if (words) formatCycles += page.c[word];
-		if ((load || store) && page.c[word] === MemoryAccessKind.F64LE) formatCycles += 2;
 		if (op === OpCode.LOADNIL) cycles += page.b[word];
 	}
 	source.push(registers.writeBack());
@@ -312,7 +301,7 @@ export function emitJavaScriptBlock(
 		sourceWords += skippedInstructionWidth;
 		if (skippedInstructionWidth !== 0 && endWord < DECODED_PAGE_WORDS && page.ops[endWord] === OpCode.JMP
 			&& page.dispatchOps[endWord] !== DecodedDispatchOp.Observe) {
-			// A comparison can exhaust its grant, including a string surcharge.
+			// A comparison can exhaust its grant.
 			// Preserve the boundary before executing the fused JMP.
 			deferredJumpIndex = exits.length;
 			exits.push({ ...terminal });
@@ -321,9 +310,6 @@ export function emitJavaScriptBlock(
 				nextPc: page.bx[endWord], exitWord: endWord,
 				exitA: page.a[endWord], exitB: page.b[endWord], exitC: page.c[endWord], exitBx: page.bx[endWord] };
 		}
-	} else if (finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
-		takenIndex = exits.length;
-		exits.push({ ...terminal, nextPc: page.bx[finalWord] });
 	}
 	return { firstWord, terminal: exits[terminalIndex], exits: exits.slice(firstExit), sourceWords,
 		body: source.join('\n'), registers, finalWord, terminalIndex, takenIndex, deferredJumpIndex,
@@ -341,10 +327,6 @@ export function finishJavaScriptBlock(page: DecodedInstructionPage, block: Emitt
 			return block.deferredJumpIndex < 0 ? terminal
 				: `if(B>${block.terminal.cycles - BASE_CYCLES[OpCode.JMP]}){${terminal}}else{${transfer(block.deferredJumpIndex)}}`;
 		});
-	}
-	if (finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
-		const truth = `${finalOp === OpCode.JMPIFNOT ? '!' : ''}${block.registers.truthy(page.a[block.finalWord])}`;
-		return `if(${truth}){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;
 	}
 	return transfer(block.terminalIndex);
 }

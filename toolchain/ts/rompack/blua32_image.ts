@@ -14,6 +14,7 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_STATIC,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -143,6 +144,7 @@ export type Blua32FunctionRecord = {
 	maxStack: number;
 	flags: number;
 	upvalueTableAddress: number;
+	stackMapAddress: number;
 	isVararg: boolean;
 	staticClosure: boolean;
 	upvalues: Blua32UpvalueRecord[];
@@ -287,6 +289,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			numParams: view.getUint32(offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, true),
 			maxStack: view.getUint32(offset + BLUA32_FUNCTION_MAX_STACK_OFFSET, true),
 			flags,
+			stackMapAddress: view.getUint32(offset + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET, true),
 			upvalueTableAddress,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
 			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,

@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -306,7 +307,7 @@ test('stock firmware binds staged System and cartridge operands together without
 	commands.push(`[ 0 ${newCartPath}`);
 	const values = complete(`T c ${probe}`, () => cpu.beginCompletionCall(probe));
 	assert.deepEqual(values.slice(0, 5), [valueInteger(43), valueString(oldString), valueString(alias), valueString(alias), valueInteger(79)]);
-	assert.equal(cpu.stringPool.toString(valuePayload(values[5])), freshLiteral);
+	assert.equal(new StringPool(cpu.memory).toString(valuePayload(values[5])), freshLiteral);
 	assert.equal(values[5], valueString(canonical), 'both images bind the new literal to the same canonical record');
 	assert.deepEqual(values.slice(6), [valueInteger(73), valueInteger(0)],
 		'the replacement reads the same escaped address and only the appended storage is zeroed');

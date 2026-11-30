@@ -296,41 +296,6 @@ test('ROM replacement, data selection, reset and restore keep a generated RAM en
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
-test('F64 on physical storage reports the first unbacked word without committing the load', () => {
-	const image = linkRawTestSystemBlua32(loadSource(MemoryAccessKind.F64LE), RAM_CODE_FIXTURE_BYTES);
-	const data = (image.romBytes.length + 3) & ~3;
-	const bytes = new Uint8Array(data + 7); bytes.set(image.romBytes); writeLE32(bytes, data, 0x12345678);
-	const card = Uint8Array.of(1, 2, 3, 4, 5, 6, 7);
-	const slots: CartridgeSocketMediaPair = [{ rom: card, ramByteCount: 7, mailboxPresent: false }, null];
-	const pc = image.image.functions[0].codeAddress;
-	for (const [address, slot, failingWord] of [
-		[data, 0, data + 4], [data + 4, 0, data + 4],
-		[CART_ROM_BASE, 0, CART_ROM_BASE + 4], [CART_ROM_BASE, 1, CART_ROM_BASE],
-		[CART_RAM_BASE, 0, CART_RAM_BASE + 4],
-	]) {
-		const machines = [machine(bytes, slots, CpuExecutionBackend.JavaScript), machine(bytes, slots, CpuExecutionBackend.Interpreter)];
-		for (const [index, { cpu, memory }] of machines.entries()) {
-			const frame = cpu.rootThread.frameAtDepth(0);
-			frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
-			frame.registers.setInteger(2, 1);
-			cpu.runUntilDepth(0, 1000);
-			if (index === 0) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]);
-			memory.writeMappedWord(IO_CART_SELECT, slot);
-			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			runGuestToHalt(cpu, 20);
-			assert.equal(frame.registers.get(0), valueInteger(73));
-
-			assert.equal(cpu.readEpcWord(), pc);
-			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
-			assert.equal(memory.readBusFaultSequence(), 1);
-			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
-			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), failingWord);
-			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F64);
-		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
-});
 
 test('data SELECT does not change the physical socket supplying executable instructions', () => {
 	const source0 = loadSource(MemoryAccessKind.Word), source1 = loadSource(MemoryAccessKind.Word);

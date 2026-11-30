@@ -1,4 +1,5 @@
-import { BASE_BX_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX } from '../../../../machine/ts/spec/blua32/instruction_format';
+import type { ProgramStackMap } from './program';
+import { INSTRUCTION_BYTES, BASE_BX_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX } from '../../../../machine/ts/spec/blua32/instruction_format';
 import type { Instruction } from './optimizer';
 
 export type BranchLayoutBody = {
@@ -46,4 +47,13 @@ export function layoutPhysicalBranches(bodies: readonly BranchLayoutBody[]): voi
 			}
 		}
 	} while (changed);
+}
+
+export type StackMapContinuation = Omit<ProgramStackMap, 'pcOffset'> & { instruction: number };
+
+/** Resolve after branch widening; a link addresses the next complete instruction. */
+export function resolveStackMapContinuations(
+	starts: Uint32Array, continuations: readonly StackMapContinuation[],
+): ProgramStackMap[] {
+	return continuations.map(({ instruction, ...map }) => ({ pcOffset: starts[instruction] * INSTRUCTION_BYTES, ...map }));
 }

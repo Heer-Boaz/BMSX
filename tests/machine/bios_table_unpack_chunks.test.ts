@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
@@ -135,7 +136,7 @@ unpack_ok,unpack_error=pcall(table.unpack,faulting,1,12)
 		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('unpack_ok')), valueBool(false));
 		const error = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('unpack_error'));
 		assert.ok(valueIsString(error));
-		assert.equal(cpu.stringPool.toString(asStringId(error)), 'Metatable index chain too long.');
+		assert.equal(new StringPool(cpu.memory).toString(asStringId(error)), 'Metatable index chain too long.');
 	});
 
 	test(`BIOS mapped byte spans preserve raw bytes and stop at the supplied length (O${optLevel})`, () => {

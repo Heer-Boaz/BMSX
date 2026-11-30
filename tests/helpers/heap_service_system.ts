@@ -16,7 +16,7 @@ import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BIOS_FAULT_EXPLICIT_ERROR } from './bios_fault_reason';
 import { FIRMWARE_IMAGE_BACKING_BYTES_OFFSET, FIRMWARE_IMAGE_BACKING_RAM_STRING_END_OFFSET, GC_DIAGNOSTIC_FAULTS_OFFSET, firmwareImageBackingOffset } from './firmware_heap_layout';
 import { registerReferenceGlobalName } from './global_bank_reference';
-import { EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, executionImageBindingOffset } from '../../machine/ts/spec/blua32/execution_domain';
+import { GLOBAL_BANK_OFFSET, SYSTEM_GLOBAL_BANK_OFFSET, EXECUTION_IMAGE_BINDING_ORDINARY_OFFSET, EXECUTION_IMAGE_BINDING_STRINGS_OFFSET, executionImageBindingOffset } from '../../machine/ts/spec/blua32/execution_domain';
 import {
 	BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
@@ -27,7 +27,7 @@ import {
 	BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, Blua32ConstantTag,
 } from '../../machine/ts/spec/blua32/image_format';
-import { CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CPU_FIXED_STACK_BASE, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram, type SystemCompileOptions } from '../../toolchain/ts/lua/compiler';
 import type { ProgramModule } from '../../toolchain/ts/lua/compiler/passes/module_contract';
@@ -187,8 +187,8 @@ export function bindReferenceImageOperands(cpu: CPU, executionAddressSpace: Exec
 		const base = luaHeap.allocateRecord(bytes, false, 0, 0);
 		let output = base;
 		for (const [count, tableOffset, bank] of [
-			[globalCount, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, cpu['globalBank']],
-			[systemCount, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, cpu['systemGlobalBank']],
+			[globalCount, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET],
+			[systemCount, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, CPU_FIXED_STACK_BASE + SYSTEM_GLOBAL_BANK_OFFSET],
 		] as const) {
 			if (count === 0) continue;
 			executionAddressSpace.bindReadOnlyView(domain, readLE32(header, h + tableOffset), count * BLUA32_GLOBAL_NAME_RECORD_SIZE, view);

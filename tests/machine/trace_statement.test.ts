@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { asStringId, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -106,7 +107,7 @@ return sink.count, sink.outcome
 	const cpu = runCompiledTestSystem(compileTraceSource(source, 'emit'), 100_000);
 	const result = materializeCpuCompletionValues(cpu);
 	assert.equal(result[0], valueInteger(3));
-	assert.equal(cpu.stringPool.toString(asStringId(result[1])), 'accepted');
+	assert.equal(new StringPool(cpu.memory).toString(asStringId(result[1])), 'accepted');
 });
 
 test('erased trace statements do not evaluate subject, sink or payload expressions', () => {

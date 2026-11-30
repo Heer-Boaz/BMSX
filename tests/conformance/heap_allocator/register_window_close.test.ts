@@ -101,8 +101,8 @@ for (const optLevel of [0, 3] as const) test(`scope exits close only their own c
 	const low = memory.readRamRecordWord(high + cell.UPVALUE_NEXT) & GC_RECORD_MASK;
 	assert.ok(cell.isOpen(memory, high) && cell.isOpen(memory, low));
 	assert.equal(memory.readRamRecordWord(low + cell.UPVALUE_NEXT), 0);
-	const highSlot = memory.readRamRecordWord(high + cell.UPVALUE_VALUE_WORD);
-	const lowSlot = memory.readRamRecordWord(low + cell.UPVALUE_VALUE_WORD);
+	const highSlot = memory.readRamRecordWord(high + cell.UPVALUE_OPEN_SLOT);
+	const lowSlot = memory.readRamRecordWord(low + cell.UPVALUE_OPEN_SLOT);
 	const highValue = cell.load(memory, high), lowValue = cell.load(memory, low);
 	assert.equal(valueTag(highValue), ValueTag.Table);
 	assert.equal(valueTag(lowValue), ValueTag.Table);
@@ -117,8 +117,8 @@ for (const optLevel of [0, 3] as const) test(`scope exits close only their own c
 	function closed(address: number, value: Value, previous: number) {
 		assert.equal(cell.isOpen(memory, address), false);
 		assert.equal(memory.readRamRecordWord(address + cell.UPVALUE_OWNER), 0);
-		assert.equal(memory.readRamRecordByte(address + cell.UPVALUE_VALUE_TAG), valueTag(value));
-		assert.equal(memory.readRamRecordWord(address + cell.UPVALUE_VALUE_WORD), valuePayload(value));
+		assert.equal(memory.readRamRecordWord(address + cell.UPVALUE_CLOSED_TAG), valueTag(value));
+		assert.equal(memory.readRamRecordWord(address + cell.UPVALUE_CLOSED_WORD), valuePayload(value));
 		assert.equal(memory.readRamRecordByte(address + GC_COLOR_OFFSET), 2);
 		assert.equal(memory.readRamRecordWord(address + cell.UPVALUE_NEXT), previous);
 		hash(address, cell.UPVALUE_HEAP_BYTES);
@@ -160,7 +160,7 @@ for (const optLevel of [0, 3] as const) test(`scope exits close only their own c
 	}
 	assert.equal(cell.isOpen(memory, high), false);
 	assert.notEqual(cpu.readFramePc(depth - 1), branch.transferPc);
-	assert.equal(memory.readRamRecordWord(high + cell.UPVALUE_VALUE_WORD), highSlot, 'suspended before copying the closed Value word');
+	assert.equal(memory.readRamRecordWord(high + cell.UPVALUE_OPEN_SLOT), highSlot, 'suspended before copying the closed Value word');
 	assert.equal(memory.readRamRecordWord(frameHead) & GC_RECORD_MASK, high, 'the open-cell head has not been published');
 	assert.equal(memory.readRamRecordWord(changed) & GC_GRAY_INDEX_MASK, prior);
 	writeFileSync(tsState, encodeRuntimeSaveState(captureRuntimeSaveState(runtime)));

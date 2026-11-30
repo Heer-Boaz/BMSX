@@ -10,11 +10,17 @@ local exception_report<const> = require('kernel/exception_report')
 local protected<const> = require('kernel/protected_return')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
 local retire<const> = require('kernel/thread_retire')
+local capture_access<const> = require('kernel/capture_access')
+local capture_cells<const> = require('kernel/gc_capture_trace').internal
 local events<const> = require('kernel/interrupts')
 local firmware_ids<const> = require('kernel/heap_control_ids')
 local fault_control<const> = require('kernel/fault_control')
 local thread_ids<const> = require('kernel/coroutine_control_ids')
-local value_tags<const> = require('kernel/value_type')
+local argument_strings<const> = require('kernel/allocate_string_slice')
+local slices<const> = require('kernel/string_slice')
+local gc_step<const> = require('kernel/gc_step')
+local gc_explicit<const> = require('kernel/gc_collect_step')
+local gc_maintenance<const> = require('kernel/gc_maintenance')
 local image_control<const> = require('kernel/image_control_call')
 local syscall<const> = 8 << 2
 local trap<const> = 13 << 2
@@ -53,20 +59,75 @@ local trap_value<const> = function()
 	return *error
 end
 
+-- Collectors and coroutine transfers run on the exception backing. Publish
+-- the issuing activation, not the kernel's own PC and register basis.
+local park_continuation<const> = function(address)
+	if address ~= 0 then
+		local thread<const>: *new_thread_record = address
+		thread.saved_basis = cop0.ebasis
+		thread.saved_status = cop0.status
+		thread.saved_pc = cop0.epc
+		thread.saved_domain = cop0.edomain
+	end
+end
+
 local enter<const> = function()
 	local current_thread<const>: *addr = layout.current_thread_address
-	local values, depth, instruction
+	local request, slot, width = 0, 0, 0
 	local cause = cop0.cause
 	local owner_address<const> = *current_thread
 	if cause == syscall then
 		local operands<const> = cop0.svc_operands
-		local slot<const> = cop0.ebasis + (operands & 0xffff)
+		slot = cop0.ebasis + (operands & 0xffff)
 		local words<const>: *u32 = cop0.ebacking + 4 * slot
-		local tags<const>: *u8 = cop0.ebacking + 4 * cop0.ecapacity + slot
-		if tags[0] == value_tags.integer_tag then values = words[0] end
-		local width<const> = operands >> 16
-		if width ~= 0 then depth, instruction = slot, width - 1 end
-		if values == firmware_ids.leave_monitor and width == 0 then
+		request = words[0]
+		width = operands >> 16
+		if width == 0 and (request == firmware_ids.collect_vblank or request == firmware_ids.collect_vblank_idle)
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			park_continuation(owner_address)
+			gc_maintenance.vblank_maintenance(layout.management_offset, request == firmware_ids.collect_vblank_idle and 1 or 0, 0)
+			blua32.rfe()
+		end
+		if ((width == 2 and request == firmware_ids.collect_allocation_epoch)
+			or ((width == 2 or width == 3) and request == firmware_ids.finish_allocation_mark))
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			park_continuation(owner_address)
+			if width == 3 then
+				words[0] = gc_step.assist(layout.management_offset, words[2], 0, words[1])
+			elseif request == firmware_ids.finish_allocation_mark then
+				words[0] = gc_step.finish_atomic(layout.management_offset, words[1], false)
+			else
+				words[0] = gc_step.finish_epoch(layout.management_offset, gc_step.step_words, 0, 0, words[1])
+			end
+			blua32.rfe()
+		end
+		if ((width == 1 and request == firmware_ids.collect_explicit_step)
+			or (width == 2 and request == firmware_ids.collect_full_quantum))
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			park_continuation(owner_address)
+			if request == firmware_ids.collect_explicit_step then
+				words[0] = gc_explicit.collect_step() and 1 or 0
+			else
+				gc_step.step(layout.management_offset, words[1], owner_address, 1, 0)
+			end
+			blua32.rfe()
+		end
+		if (width == 2 or width == 4) and request == firmware_ids.intern_string_arguments
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			park_continuation(owner_address)
+			local first, count, mode, deadline
+			if width == 2 then
+				local call<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
+				first, count, mode, deadline = call[abi.call_first], call[abi.call_count], slices.chars_source, words[1]
+			else
+				first, count, mode, deadline = words[1], words[2], slices.concat_source, words[3]
+			end
+			local id<const>, fault<const> = argument_strings.intern_value_window(layout.management_offset,
+				owner_address, first, count, mode, deadline)
+			words[0], words[1] = id, fault
+			blua32.rfe()
+		end
+		if request == firmware_ids.leave_monitor and width == 0 then
 			local roots<const>: *root_descriptors = layout.ram_base + layout.management_offset + layout.root_banks_offset
 			if owner_address == roots.monitor then
 				local monitor<const>: *new_thread_record = owner_address
@@ -84,12 +145,38 @@ local enter<const> = function()
 				blua32.rfe()
 			end
 		end
-		if values == firmware_ids.start_program and width == 3 and cop0.edomain == -1 and (cop0.status & 8) == 0 then
+		if request == firmware_ids.start_program and width == 3 and cop0.edomain == -1 and (cop0.status & 8) == 0 then
+			park_continuation(owner_address)
 			local domain<const> = words[2]
 			if activation.start(owner_address, words[1], domain) then
 				if domain ~= -1 then retire.retire_program(layout.management_offset, owner_address) end
 				blua32.rfe()
 			end
+		end
+		if request == firmware_ids.admit_cartridge and width == 7 and cop0.edomain == -1 and (cop0.status & 8) == 0 then
+			park_continuation(owner_address)
+			words[0] = image_control.admit_cartridge(cop0.ebacking + 4 * (slot + 1))
+			blua32.rfe()
+		end
+		if request == firmware_ids.close_capture_scope and width == 2
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			retire.retire_open_cells(layout.management_offset + layout.control_offset,
+				layout.management_offset + layout.arena_offset, owner_address, words[1])
+			blua32.rfe()
+		end
+		if ((request == firmware_ids.read_open_capture and width == 3)
+			or (request == firmware_ids.write_open_capture and width == 4))
+			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
+			if request == firmware_ids.read_open_capture then
+				local tag<const>, word<const> = capture_cells.load_open_upvalue(words[1])
+				local result<const> = words[2]
+				local payload<const>: *u32 = result
+				local kind<const>: *u32 = result + layout.value_cell_tag_offset
+				*payload, *kind = word, tag
+			else
+				capture_access.write_open(words[1], words[2], words[3])
+			end
+			blua32.rfe()
 		end
 	end
 	local pending<const>: *word = events.monitor_pending
@@ -100,7 +187,7 @@ local enter<const> = function()
 		*pending = 1
 		*wake = 1
 		blua32.rfe()
-	elseif cause == syscall and values == events.monitor_request and depth == nil and *pending ~= 0 then
+	elseif cause == syscall and request == events.monitor_request and width == 0 and *pending ~= 0 then
 		-- The monitor needs supervisor control registers, but the physical
 		-- NMI never enters it on top of the interrupted software operation.
 		*pending = 0
@@ -113,47 +200,43 @@ local enter<const> = function()
 	local fault_deadline
 	if cause == syscall and owner_address ~= 0 then
 		local handled, fault = false, nil
-		if blua32.tag(values) == value_tags.integer_tag then
-			if (values == fault_control.raised or values == fault_control.raise_value) and depth ~= nil then
-				local words<const>: *u32 = cop0.ebacking + (depth + 1) * 4
-				local tag_address<const> = cop0.ebacking + cop0.ecapacity * 4 + depth + 1
-				handled = true
-				if values == fault_control.raise_value then
-					local kinds<const>: *u8 = tag_address
-					payload, tag = words[0], kinds[0]
-					fault = explicit_error
-					fault_site = cop0.epc
-				else
-					fault = words[0]
-					-- Attribute a linked fault to its jump; a direct SVC to its issuing word.
-					fault_site = instruction >= 2 and words[1] - 4 or cop0.epc - 4
-					if instruction == 3 then fault_deadline = words[2] end
-				end
-			elseif values == fault_control.protect then
-				handled = true
-				protected.install(owner_address, depth, cop0.epc)
-			elseif values == firmware_ids.bind_live_image then
-				handled = true
-				fault = image_control.receive(owner_address, depth, instruction)
+		if (request == fault_control.raised or request == fault_control.raise_value) and width ~= 0 then
+			local words<const>: *u32 = cop0.ebacking + (slot + 1) * 4
+			handled = true
+			if request == fault_control.raise_value then
+				payload, tag = words[0], words[1]
+				fault = explicit_error
+				fault_site = cop0.epc
+			else
+				fault = words[0]
+				-- Attribute a linked fault to its jump; a direct SVC to its issuing word.
+				fault_site = width >= 3 and words[1] - 4 or cop0.epc - 4
+				if width == 4 then fault_deadline = words[2] end
 			end
+		elseif request == fault_control.protect and width == 2 then
+			handled = true
+			protected.install(owner_address, slot, cop0.epc)
+		elseif request == firmware_ids.bind_live_image then
+			handled = true
+			park_continuation(owner_address)
+			fault = image_control.receive(owner_address, slot, width - 1)
 		end
 		if handled then
 			if fault == nil then blua32.rfe() end
 			transfer_fault = fault
 		else
-			local source<const>: *new_thread_record = owner_address
-			source.saved_basis = cop0.ebasis
-			source.saved_status = cop0.status
-			source.saved_pc = cop0.epc
-			source.saved_domain = cop0.edomain
-			local header<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
 			local pc, target, reason
-			if values == thread_ids.resume then
-				pc, target, reason = coroutine_transfer.resume(owner_address, header[abi.call_first], header[abi.call_count])
-			elseif values == thread_ids.yield then
-				pc, target, reason = coroutine_transfer.yield(owner_address, header[abi.call_first], header[abi.call_count])
-			elseif values == thread_ids.finish then
-				pc, target, reason = coroutine_transfer.finish(owner_address, header[abi.call_first], header[abi.call_count])
+			if width == 1 and (request == thread_ids.resume or request == thread_ids.yield or request == thread_ids.finish) then
+				park_continuation(owner_address)
+				local call<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
+				local first<const>, count<const> = call[abi.call_first], call[abi.call_count]
+				if request == thread_ids.resume then
+					pc, target, reason = coroutine_transfer.resume(owner_address, first, count)
+				elseif request == thread_ids.yield then
+					pc, target, reason = coroutine_transfer.yield(owner_address, first, count)
+				else
+					pc, target, reason = coroutine_transfer.finish(owner_address, first, count)
+				end
 			end
 			if pc then
 				local destination<const>: *new_thread_record = target
@@ -170,7 +253,7 @@ local enter<const> = function()
 		end
 	end
 	if denied_window then
-		local reservation<const> = frames.reserve_backing(layout.management_offset, owner_address, cop0.bad_address, 0, cop0.event_cycles)
+		local reservation<const> = frames.reserve_backing(layout.management_offset, owner_address, cop0.bad_address, cop0.event_cycles, false)
 		if reservation == 0 then
 			local context<const>: *new_thread_record = owner_address
 			cop0.ebacking = context.stack_block
@@ -251,6 +334,6 @@ local enter<const> = function()
 end
 
 return {
-	enter = enter,
+	enter = enter, internal = { park_continuation = park_continuation },
 	monitor_ready = monitor_ready, monitor_entry = monitor_entry, monitor_nmi_epc = monitor_nmi_epc, trap_value = trap_value,
 }

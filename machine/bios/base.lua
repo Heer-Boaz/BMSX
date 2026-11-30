@@ -6,7 +6,7 @@ local raw_store<const> = require('kernel/table_grow').raw_set
 
 local numeric_parse<const> = require('number/parse')
 local heap<const> = require('kernel/gc_full')
-local collector_step<const> = require('kernel/gc_collect_step')
+local heap_requests<const> = require('kernel/heap_control_ids')
 local types<const> = require('kernel/value_type')
 
 local select_arguments<const> = function(selector, ...)
@@ -144,7 +144,8 @@ collectgarbage = function(option)
 		local used<const>, capacity<const> = heap.heap_bytes()
 		return capacity / 1024
 	elseif option == 'step' then
-		return collector_step.collect_step()
+		local finished<const> = blua32.svc_resumable(heap_requests.collect_explicit_step)
+		return blua32.word_lt(0, finished)
 	end
 	raise_error('invalid collectgarbage option')
 end

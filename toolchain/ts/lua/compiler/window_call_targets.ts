@@ -34,9 +34,6 @@ export function createWindowCallTargetProof(
 			case OpCode.JMP:
 				outgoing.push(getJumpTarget(row));
 				break;
-			case OpCode.JMPIF: case OpCode.JMPIFNOT:
-				outgoing.push(getJumpTarget(row), next);
-				break;
 			default:
 				outgoing.push(next);
 				if (isSkipInstruction(row)) outgoing.push(next + 1);

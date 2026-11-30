@@ -1,4 +1,4 @@
-import { TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph, type Block } from '../control_flow';
 import type { UpvalueDesc } from '../program';
@@ -58,15 +58,13 @@ export function visitInstructionUses<T>(
 			visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.MOV:
-		case OpCode.UNM:
-		case OpCode.NOT:
+		case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
-		case OpCode.BNOT:
+
+		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 			visitRegister(state, visitor, instruction.b);
 			break;
 		case CallOperation.WriteCapture:
-		case OpCode.JMPIF:
-		case OpCode.JMPIFNOT:
 		case OpCode.MTC0:
 			visitRegister(state, visitor, instruction.a);
 			break;
@@ -111,21 +109,24 @@ export function visitInstructionUses<T>(
 				visitRegister(state, visitor, instruction.c);
 			}
 			break;
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.EQ:
-		case OpCode.LT:
-		case OpCode.LE:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Equal:
+		case NumericOperation.Less:
+		case NumericOperation.LessEqual:
+		case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 			if (isRegisterOperand(instruction, RK_B, instruction.b)) {
 				visitRegister(state, visitor, instruction.b);
 			}
@@ -136,6 +137,7 @@ export function visitInstructionUses<T>(
 		case OpCode.LOAD_MEM:
 			visitRegister(state, visitor, instruction.b);
 			break;
+		case MemoryOperation.CopyPair:
 		case OpCode.STORE_MEM:
 			visitRegister(state, visitor, instruction.a);
 			visitRegister(state, visitor, instruction.b);
@@ -184,27 +186,27 @@ export function visitInstructionDefs<T>(
 		case TableOperation.GetInteger:
 		case TableOperation.GetField:
 		case TableOperation.Get:
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.UNM:
-		case OpCode.NOT:
 
-		case OpCode.BNOT:
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+
+
+		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 		case OpCode.JAL:
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
-		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
@@ -275,7 +277,7 @@ function markLiveRegister(live: Uint8Array, register: number): void {
 }
 
 export function computeBlockLiveOut(
-	instructions: Instruction[],
+	instructions: readonly Instruction[],
 	blocks: Block[],
 	successors: number[][],
 	maxRegister: number,
@@ -351,7 +353,7 @@ export function computeBlockLiveOut(
 }
 
 export function computeBlockOpenUpvaluesIn(
-	instructions: Instruction[],
+	instructions: readonly Instruction[],
 	blocks: Block[],
 	predecessors: number[][],
 	maxRegister: number,
@@ -413,7 +415,7 @@ export function computeBlockOpenUpvaluesIn(
 
 /** The optional visitor borrows each live set in descending instruction order. */
 export function computeInstructionLivenessAt(
-	instructions: Instruction[],
+	instructions: readonly Instruction[],
 	maxRegister: number,
 	instructionIndices: ReadonlyArray<number>,
 	resolveClosureUpvalues: ClosureUpvalueResolver,

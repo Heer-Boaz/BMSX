@@ -73,10 +73,10 @@ struct root_head_input
 	comparison_right: addr -- U:5057 P:3127
 	has_pending_assignment: u32 -- U:5058,758-759 P:3128 B:201-203
 	receiver: addr -- U:760 B:204
-	key_tag: u32 -- U:761 B:205
 	key_word: u32 -- U:761 B:205
-	value_tag: u32 -- U:762 B:206
+	key_tag: u32 -- U:761 B:205
 	value_word: u32 -- U:762 B:206
+	value_tag: u32 -- U:762 B:206
 end
 
 local mark_root_head<const> = function(control, arena, metadata, input, mark_mode, replace_color_byte) -- U:5048 P:3119; mark_mode selects the calling path

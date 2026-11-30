@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
@@ -218,7 +219,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 			else {
 				const key = page.c[offset];
 				if (key < 0) field = images.cartImage.constants[-1 - key];
-				else if (registers.getTag(key) === ValueTag.String) field = cpu.stringPool.toString(registers.getStringId(key));
+				else if (registers.getTag(key) === ValueTag.String) field = new StringPool(cpu.memory).toString(registers.getStringId(key));
 			}
 			if (coefficientFields.has(field as string)) {
 				assert.equal(registers.getTag(read.tableSlot), ValueTag.Table);

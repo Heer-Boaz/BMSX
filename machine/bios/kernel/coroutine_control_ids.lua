@@ -1,7 +1,7 @@
 module<const>
 
 local finish_results<const> = function(...)
-	blua32.svc(0x10035)
+	blua32.svc_values(0x10035)
 end
 
 return { finish_results = finish_results,

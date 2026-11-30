@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/string_pool_reference.h"
 #include "support/lua_heap_reference.h"
 #include "support/heap_allocator_reference.h"
@@ -532,7 +533,7 @@ void preserveDynamicGlobalRegisters() {
 			"growth and restore preserve every global register");
 	}
 	require(bmsx::TableRecord(cpu.memory(), bmsx::valuePayload(NativeGlobalBankReference::getGlobalByKey(cpu, key))).getInteger(1) == bmsx::valueInteger(42), "dynamic global is a heap root");
-	require(cpu.stringPool().toString(nilKey) == "nil-name", "nil-valued registers retain their names");
+	require(bmsx::StringPool(cpu.memory()).toString(nilKey) == "nil-name", "nil-valued registers retain their names");
 	const auto after = cpu.captureRuntimeState();
 	require(after == state, "dynamic roots retain exact snapshot words");
 }

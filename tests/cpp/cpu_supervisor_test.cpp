@@ -436,10 +436,10 @@ void testStringOrderingMatchesUtf8CodepointOrder() {
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
 	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::KFALSE), 2, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 0, 1);
+	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::ILT), 1, 0, 1);
 	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::KTRUE), 2, 0, 0);
 	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::KFALSE), 3, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 1, 0);
+	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::ILT), 1, 1, 0);
 	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::KTRUE), 3, 0, 0);
 	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::RET), 2, 3, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 9u, .maxStack = 4u}};
@@ -1463,38 +1463,6 @@ void testInstructionFetchExceptionsEnterTheSystemVector() {
 	}
 }
 
-void testMappedMemoryAlignmentContract() {
-	constexpr bmsx::u32 BYTE_ADDRESS = bmsx::RAM_BASE + bmsx::MIN_RAM_SIZE + 0x101u;
-	constexpr bmsx::u32 F64_ADDRESS = bmsx::RAM_BASE + bmsx::MIN_RAM_SIZE + 0x104u;
-	constexpr bmsx::f64 F64_VALUE = 3.141592653589793;
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(6u * bmsx::INSTRUCTION_BYTES);
-	image.constants = {
-		static_cast<bmsx::i32>(BYTE_ADDRESS),
-		static_cast<bmsx::i32>(F64_ADDRESS),
-	};
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U8));
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 1);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 2, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE));
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 1, 3, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 5u, .maxStack = 3u},
-		{.firstWord = 5u, .wordCount = 1u},
-	};
-	image.irqFunctionIndex = 1u;
-	image.exceptionFunctionIndex = 1u;
-	CpuTestMachine machine(std::move(image));
-
-	machine.memory.writeMappedU8(BYTE_ADDRESS, 0x5au);
-	machine.memory.writeMappedF64LE(F64_ADDRESS, F64_VALUE);
-	require(machine.cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "aligned mapped loads complete");
-	require(machine.cpu.readCompletionValues().size() == 2u, "aligned mapped loads return both values");
-	require(machine.cpu.readCompletionValues().get(0) == bmsx::valueInteger(0x5a), "byte access accepts an odd address");
-	require(machine.cpu.readCompletionValues().get(1) == bmsx::valueFloat(static_cast<float>(F64_VALUE)), "f64 access accepts four-byte alignment");
-}
 
 void testAddressErrorsPrecedeMappedMemoryBusCycles() {
 	struct AddressErrorCase {
@@ -1506,9 +1474,7 @@ void testAddressErrorsPrecedeMappedMemoryBusCycles() {
 	};
 	constexpr std::array<AddressErrorCase, 6> CASES{{
 		{bmsx::OpCode::LOAD_MEM_D, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U16LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, "LOAD_MEM_D u16"},
-		{bmsx::OpCode::LOAD_MEM, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, "LOAD_MEM f64"},
 		{bmsx::OpCode::STORE_MEM_D, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_D u32"},
-		{bmsx::OpCode::STORE_MEM, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM f64"},
 		{bmsx::OpCode::STORE_MEM_WORDS_D, 2u, 2u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_WORDS_D"},
 		{bmsx::OpCode::STORE_MEM_WORDS, 2u, 2u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_WORDS"},
 	}};
@@ -1640,7 +1606,6 @@ int main() {
 	testRfeResumesAtAnyMappedInstructionAddress();
 	testMappedBusErrorsEnterTheSystemExceptionVector();
 	testInstructionFetchExceptionsEnterTheSystemVector();
-	testMappedMemoryAlignmentContract();
 	testAddressErrorsPrecedeMappedMemoryBusCycles();
 
 	return 0;

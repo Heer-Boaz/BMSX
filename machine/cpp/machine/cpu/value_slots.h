@@ -62,6 +62,20 @@ public:
 		*byte = static_cast<u8>(tag);
 		if (m_ram) m_ram->invalidateRamValueSlot(word, byte);
 	}
+	void writeWord(size_t index, u32 word) requires (!Constant) {
+		if (m_ram) m_ram->writeRamRecordWord(wordAddress() + static_cast<u32>(index) * sizeof(u32), word);
+		else m_words[index] = word;
+	}
+	void writeWordPair(size_t index, u32 first, u32 second) requires (!Constant) {
+		if (m_ram) {
+			const u32 address = wordAddress() + static_cast<u32>(index) * sizeof(u32);
+			m_ram->writeRamRecordWord(address, first);
+			m_ram->writeRamRecordWord(address + sizeof(u32), second);
+		} else {
+			m_words[index] = first;
+			m_words[index + 1] = second;
+		}
+	}
 	ValueTag tag(size_t index) const {
 		return static_cast<ValueTag>(m_mirrored ? m_ram->readRamRecordByte(tagAddress() + static_cast<u32>(index)) : m_tags[index]);
 	}

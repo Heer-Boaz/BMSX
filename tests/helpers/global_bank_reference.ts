@@ -1,15 +1,17 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
 import { nativeHeapReference } from './native_heap/reference';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { GC_CHANGED_HEAD, GC_TRACE_HEAD, GcPhase, RemarkStage, type GcHeap } from './native_heap/gc_heap';
-import type { GlobalBank } from '../../machine/ts/machine/cpu/global_bank';
 import type { StringId } from '../../machine/ts/machine/cpu/string_pool';
 import { valueNil, valuePayload, valueString, valueTag, valueTagIsStorageReference, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
-import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
-import { GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
+import { CPU_FIXED_STACK_BASE, RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
+import { GlobalBankField, GLOBAL_BANK_OFFSET, SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
 import { findStockGlobalName, findStockGlobalSlot, stockGlobalNameBucket, STOCK_GLOBAL_NAME_BYTES_PER_SLOT } from '../../toolchain/ts/firmware/stock_global_bank';
 
-const GLOBAL_NAME_BUDGET_BYTES = 9;
+import { VALUE_MEMORY_SIZE } from '../../machine/ts/spec/blua32/memory_access_kind';
+
+const GLOBAL_NAME_BUDGET_BYTES = 4 + VALUE_MEMORY_SIZE;
 
 // A GlobalBank has no weak lanes. Admission already classified this
 // pair as a collector edge; only a marking epoch needs the insertion.
@@ -28,60 +30,59 @@ export function writeReferenceGlobalRoot(gc: GcHeap, tag: ValueTag, word: number
 		beforeDetach ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 }
 
-// Frozen native registration, mutation and retirement for fixtures and BIOS parity.
-export function writeReferenceGlobalSlot(gc: GcHeap, bank: GlobalBank, slot: number, value: Value): void {
+// The fixture publishes the same name index and payload/tag words as BIOS.
+export function writeReferenceGlobalSlot(gc: GcHeap, descriptor: number, slot: number, value: Value): void {
+	const memory = gc.memory;
 	const tag = valueTag(value), word = valuePayload(value);
-	bank.slots.setEncoded(slot, tag, word);
+	const values = memory.readRamRecordWord(descriptor + GlobalBankField.Values);
+	memory.writeRamRecordPair(values + VALUE_MEMORY_SIZE * slot, word, tag);
 	if (valueTagIsStorageReference(tag)) writeReferenceGlobalRoot(gc, tag, word);
 }
 
-export function clearReferenceGlobalBank(gc: GcHeap, bank: GlobalBank): void {
-	const memory = bank['memory'], descriptor = bank['descriptor'];
+export function clearReferenceGlobalBank(gc: GcHeap, descriptor: number): void {
+	const memory = gc.memory;
 	const base = memory.readRamRecordWord(descriptor + GlobalBankField.Values)
 		- STOCK_GLOBAL_NAME_BYTES_PER_SLOT * memory.readRamRecordWord(descriptor + GlobalBankField.Capacity);
-	if (base !== 0) gc.budget.releaseRecord(base, GLOBAL_NAME_BUDGET_BYTES * bank.count);
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Values, 0);
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Capacity, 0);
+	if (base !== 0) gc.budget.releaseRecord(base, GLOBAL_NAME_BUDGET_BYTES * memory.readRamRecordWord(descriptor + GlobalBankField.Count));
+	memory.writeRamRecordPair(descriptor + GlobalBankField.Values, 0, 0);
 	memory.writeRamRecordWord(descriptor + GlobalBankField.Count, 0);
-	bank.slots.unbind();
 }
 
-function growReferenceBank(bank: GlobalBank, oldBase: number, base: number, capacity: number, count: number): void {
-	const memory = bank['memory'], descriptor = bank['descriptor'];
-	const offset = base & RAM_RECORD_WORD_MASK, source = oldBase & RAM_RECORD_WORD_MASK;
-	const ram = memory.ramData();
-	ram.fill(0, offset, offset + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
-	ram.copyWithin(offset, source, source + 4 * count);
-	memory.invalidateRamWrite(offset, STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
-	bank.slots.bindRam(memory, offset + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity, capacity, true);
-	for (let slot = 0; slot < count; ++slot) {
-		const key = memory.readRamRecordWord(base + 4 * slot);
-		memory.writeRamRecordWord(base + 4 * (capacity + stockGlobalNameBucket(memory, base, capacity, key)), slot + 1);
-	}
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Values, base + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity);
-	memory.writeRamRecordWord(descriptor + GlobalBankField.Capacity, capacity);
-}
-
-export function registerReferenceGlobalName(gc: GcHeap, bank: GlobalBank, key: StringId, pending: Value = valueNil()): number {
-	const memory = bank['memory'], descriptor = bank['descriptor'];
+export function registerReferenceGlobalName(gc: GcHeap, descriptor: number, key: StringId, pending: Value = valueNil()): number {
+	const memory = gc.memory;
 	let capacity = memory.readRamRecordWord(descriptor + GlobalBankField.Capacity);
-	let base = memory.readRamRecordWord(descriptor + GlobalBankField.Values) - STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity;
+	let values = memory.readRamRecordWord(descriptor + GlobalBankField.Values);
+	let base = values - STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity;
 	const prior = findStockGlobalName(memory, base, capacity, key);
 	if (prior !== undefined) return prior;
-	const slot = bank.count;
+	const slot = memory.readRamRecordWord(descriptor + GlobalBankField.Count);
 	let oldBase = 0;
 	if (slot === capacity) {
 		capacity = capacity === 0 ? 8 : 2 * capacity;
-		const backing = gc.budget.reserveBacking(17 * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+		const size = (STOCK_GLOBAL_NAME_BYTES_PER_SLOT + VALUE_MEMORY_SIZE) * capacity;
+		const backing = gc.budget.reserveBacking(size, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
 		oldBase = base;
-		growReferenceBank(bank, oldBase, backing, capacity, slot);
+		const offset = backing & RAM_RECORD_WORD_MASK, source = oldBase & RAM_RECORD_WORD_MASK;
+		const newValues = backing + STOCK_GLOBAL_NAME_BYTES_PER_SLOT * capacity;
+		const oldValues = values & RAM_RECORD_WORD_MASK, newOffset = newValues & RAM_RECORD_WORD_MASK;
+		const ram = memory.ramData();
+		ram.fill(0, offset, offset + size);
+		ram.copyWithin(offset, source, source + 4 * slot);
+		ram.copyWithin(newOffset, oldValues, oldValues + VALUE_MEMORY_SIZE * slot);
+		memory.invalidateRamWrite(offset, size);
+		for (let i = 0; i < slot; ++i) {
+			const name = memory.readRamRecordWord(backing + 4 * i);
+			memory.writeRamRecordWord(backing + 4 * (capacity + stockGlobalNameBucket(memory, backing, capacity, name)), i + 1);
+		}
+		memory.writeRamRecordPair(descriptor + GlobalBankField.Values, newValues, capacity);
 		base = backing;
+		values = newValues;
 	} else {
 		gc.budget.admit(GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
 	}
 	const bucket = stockGlobalNameBucket(memory, base, capacity, key);
 	memory.writeRamRecordWord(base + 4 * slot, key);
-	bank.slots.setNil(slot);
+	memory.writeRamRecordPair(values + VALUE_MEMORY_SIZE * slot, 0, 0);
 	memory.writeRamRecordWord(base + 4 * (capacity + bucket), slot + 1);
 	memory.writeRamRecordWord(descriptor + GlobalBankField.Count, slot + 1);
 	gc.budget.replaceRecord(oldBase, 0, GLOBAL_NAME_BUDGET_BYTES);
@@ -90,14 +91,16 @@ export function registerReferenceGlobalName(gc: GcHeap, bank: GlobalBank, key: S
 }
 
 export function setReferenceGlobal(cpu: CPU, key: StringId, value: Value): void {
-	const bank = cpu['globalBank'];
-	const slot = registerReferenceGlobalName(nativeHeapReference(cpu).gc, bank, key, value);
-	writeReferenceGlobalSlot(nativeHeapReference(cpu).gc, bank, slot, value);
+	const descriptor = CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET;
+	const { gc } = nativeHeapReference(cpu);
+	const slot = registerReferenceGlobalName(gc, descriptor, key, value);
+	writeReferenceGlobalSlot(gc, descriptor, slot, value);
 }
 
 export function setReferenceSystemGlobal(cpu: CPU, key: StringId, value: Value): void {
-	const bank = cpu['systemGlobalBank'], slot = findStockGlobalSlot(cpu.memory, bank['descriptor'], key);
+	const descriptor = CPU_FIXED_STACK_BASE + SYSTEM_GLOBAL_BANK_OFFSET;
+	const slot = findStockGlobalSlot(cpu.memory, descriptor, key);
 	if (slot === undefined)
-		throw new Error(`System global '${cpu.stringPool.toString(key)}' has no register slot.`);
-	writeReferenceGlobalSlot(nativeHeapReference(cpu).gc, bank, slot, value);
+		throw new Error(`System global '${new StringPool(cpu.memory).toString(key)}' has no register slot.`);
+	writeReferenceGlobalSlot(nativeHeapReference(cpu).gc, descriptor, slot, value);
 }

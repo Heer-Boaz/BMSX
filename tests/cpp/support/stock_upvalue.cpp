@@ -28,31 +28,31 @@ void Upvalue::close(Memory& memory, u32 address) {
 	const u32 offset = address & RAM_REFERENCE_MASK;
 	auto* record = memory.ramData() + offset;
 	record[UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
-	record[UPVALUE_VALUE_TAG] = static_cast<u8>(valueTag(captured));
-	writeLE32(record + UPVALUE_VALUE_WORD, valuePayload(captured));
-	writeLE32(record + UPVALUE_OWNER, 0);
-	writeLE32(record + UPVALUE_NEXT, 0);
+	writeLE32(record + UPVALUE_CLOSED_LINK, 0);
+	writeLE32(record + UPVALUE_CLOSED_WORD, valuePayload(captured));
+	writeLE32(record + UPVALUE_CLOSED_TAG, static_cast<u32>(valueTag(captured)));
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
 }
 
 Value Upvalue::load(const Memory& memory, u32 address) {
 	const u32 cell = address & RAM_REFERENCE_MASK;
-	const u32 word = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+	const u32 word = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
 	if (!isOpen(memory, cell))
-		return valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(cell + UPVALUE_VALUE_TAG)), word);
-	const auto ports = openCapturePorts(memory, cell, word);
+		return valueFromTag(static_cast<ValueTag>(memory.readRamRecordWord(cell + UPVALUE_CLOSED_TAG)), memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD));
+	const auto const auto ports = openCapturePorts(memory, cell, word);
 	return valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(ports.tag)), memory.readRamRecordWord(ports.word));
 }
 
 bool Upvalue::tryStoreDirect(Memory& memory, u32 cell, Value value) {
-	CapturePorts ports{cell + UPVALUE_VALUE_WORD, cell + UPVALUE_VALUE_TAG};
 	if ((memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_OPEN) != 0u) {
-		ports = openCapturePorts(memory, cell, memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD));
-	} else if (valueTagIsStorageReference(valueTag(value))) {
-		return false;
+		const auto ports = openCapturePorts(memory, cell, memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT));
+		memory.writeRamRecordWord(ports.word, valuePayload(value));
+		memory.writeRamRecordByte(ports.tag, static_cast<u8>(valueTag(value)));
+	} else {
+		if (valueTagIsStorageReference(valueTag(value))) return false;
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, valuePayload(value));
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, static_cast<u32>(valueTag(value)));
 	}
-	memory.writeRamRecordWord(ports.word, valuePayload(value));
-	memory.writeRamRecordByte(ports.tag, static_cast<u8>(valueTag(value)));
 	return true;
 }
 } // namespace bmsx

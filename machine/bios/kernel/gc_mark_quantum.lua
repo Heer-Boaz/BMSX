@@ -4,6 +4,7 @@ module<const>
 -- C/H: C++ collector; S: StringPool; O: object layout; R: CPU roots;
 -- M: RAM. The caller publishes the ordinary roots, limit and pending String
 -- work once. Only a resolved Table operation supplies explicit operands.
+local layout<const> = require('kernel/gc_runtime_layout')
 local allocator<const> = require('kernel/dlmalloc') -- C:1008,1257
 local control_layout<const> = require('kernel/gc_control') -- H:93,213-229
 local epoch<const> = require('kernel/gc_epoch') -- C:1008,1045,1072-1082,1116-1117,1252-1258
@@ -21,7 +22,7 @@ local mark_again<const> = 2 -- H:20
 local atomic<const> = 3 -- H:20
 local threads<const> = 1 -- H:157
 local root_stage<const> = 3 -- H:157
-local end_bank<const> = 7 -- H:21 C:681,1135
+local end_bank<const> = layout.root_bank_end -- H:21 C:681,1135
 -- This common entry fixes the C++ issuance/read/recolor order; no
 -- mutable policy selector is part of the ABI.
 local cpp_policy<const> = 1 -- C:1266 H:160-163
@@ -63,16 +64,16 @@ local visit_and_remark_roots<const> = function(control, arena, metadata, head, d
 	return work -- C:686
 end
 
-local mark_quantum<const> = function(control, arena, metadata, head, descriptor, quantum, mode_key, capacity, scope) -- C:1006-1008,1015,1085-1087
+local mark_quantum<const> = function(control, arena, metadata, head, descriptor, quantum, mode_key, capacity, scope, heap_only) -- C:1006-1008,1015,1085-1087
 	local occupied<const> = allocator.bmsx_dlmalloc_occupied_bytes(arena) -- C:1008
 	local state<const>: *mark_context = ram_base + quantum -- C:1262
 	local limit<const> = state.limit -- C:1086
-	local work = 0 -- C:1092
+	local work, stack_pending = 0, false -- C:1092
 	if remark_stage(control) ~= 0 then -- C:1093
 		work = visit_and_remark_roots(control, arena, metadata, head, descriptor, quantum, work, limit, scope) -- C:1104-1106
 		if control_layout.internal.phase(control) == mark then -- C:1105,1107
 			local accounted<const> = epoch.finish_step(control, arena, occupied, work) -- C:1045,1072-1082
-			return accounted -- C:1105,1107
+			return accounted, false -- C:1105,1107
 		end
 	else -- C:1108; only Pause, Mark and MarkAgain enter this operation
 		if epoch.begin_mark(control, metadata) ~= 0 then -- C:1112,1116-1117
@@ -98,8 +99,9 @@ local mark_quantum<const> = function(control, arena, metadata, head, descriptor,
 	while work < limit do -- C:1141,1157
 		state.work = work -- C:546,1154,1272
 		state.atomic = 0 -- C:1154; this entry stops at Atomic admission
-		work = trace.trace_quantum(control, arena, metadata, quantum, mode_key, cpp_policy) -- C:1154
-		if work >= limit then break end -- C:1157,1185-1187
+		work, stack_pending = trace.trace_quantum(control, arena, metadata, quantum, mode_key, cpp_policy, heap_only) -- C:1154
+		-- A deferred thread is unfinished work, not an exhausted gray queue.
+		if stack_pending or work >= limit then break end -- C:1157,1185-1187
 		if control_layout.internal.phase(control) == mark_again then -- C:1188
 			local phase<const>: *u8 = ram_base + control + phase_offset -- C:1189 H:229
 			*phase = atomic -- C:1189
@@ -113,7 +115,7 @@ local mark_quantum<const> = function(control, arena, metadata, head, descriptor,
 		if control_layout.internal.phase(control) ~= mark_again then break end -- C:1157-1158
 	end
 	epoch.finish_step(control, arena, occupied, work) -- C:1045,1072-1082
-	return work -- C:1045
+	return work, stack_pending -- C:1045
 end
 
 return {

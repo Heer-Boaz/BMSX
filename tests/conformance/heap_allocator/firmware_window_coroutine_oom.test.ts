@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { THREAD_RECORD_KIND, StockThreadField, ThreadStatus, readStockThreadError } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -126,7 +127,7 @@ return ok, err, close_ok, close_error, escaped_cell()
 
 	const error = cpu.readThreadRegister(cpu.rootThread.address, resumeFrame, resumeBase + 1), captured = valueInteger(marker);
 	assert.equal(valueTag(error), ValueTag.String);
-	assert.equal(cpu.stringPool.toString(valuePayload(error)), 'Out of memory.');
+	assert.equal(new StringPool(cpu.memory).toString(valuePayload(error)), 'Out of memory.');
 
 	function inspectFailed(rt: Runtime) {
 		const { cpu, memory } = rt.machine;

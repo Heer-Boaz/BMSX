@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
@@ -48,7 +49,7 @@ export class RuntimeEventHistory {
 	) {
 		this.buffer = new Array(capacity);
 		this.checkpoints = new Array(capacity);
-		this.snapshot = new GuestValueSnapshot(runtime.machine.cpu.stringPool, stockTables(runtime.machine.cpu.memory));
+		this.snapshot = new GuestValueSnapshot(new StringPool(runtime.machine.memory), stockTables(runtime.machine.cpu.memory));
 		this.bindSources();
 	}
 

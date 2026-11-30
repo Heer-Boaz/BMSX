@@ -35,7 +35,7 @@ export class FixtureOperations {
 
 	/** The compiled context owns this protocol. Unknown operations are errors, not no-ops. */
 	public accept(values: readonly Value[]): string | undefined {
-		const runtime = this.target.runtime, cpu = runtime.machine.cpu, pool = cpu.stringPool;
+		const runtime = this.target.runtime, pool = this.stringIndex;
 		const operation = pool.toString(asStringId(values[1]));
 		const tick = runtime.frameScheduler.lastTickSequence;
 		switch (operation) {

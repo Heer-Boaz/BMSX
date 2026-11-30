@@ -1,4 +1,4 @@
-import { TableOperation, ReturnSource, CallOperation, type InstructionOperation } from '../ir_opcode';
+import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { evaluateNumberBinary, numberConstantValue } from '../../number';
 import { LuaBinaryOperator } from '../../syntax/ast';
@@ -69,21 +69,24 @@ const SCCP_OVERDEFINED = 2;
 
 const supportsRkB = (op: InstructionOperation): boolean => {
 	switch (op) {
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.EQ:
-		case OpCode.LT:
-		case OpCode.LE:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Equal:
+		case NumericOperation.Less:
+		case NumericOperation.LessEqual:
+		case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 		case TableOperation.Set:
 		case OpCode.STORE_MEM_WORDS:
 			return true;
@@ -94,21 +97,24 @@ const supportsRkB = (op: InstructionOperation): boolean => {
 
 const supportsRkC = (op: InstructionOperation): boolean => {
 	switch (op) {
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.EQ:
-		case OpCode.LT:
-		case OpCode.LE:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Equal:
+		case NumericOperation.Less:
+		case NumericOperation.LessEqual:
+		case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 		case TableOperation.Get:
 		case TableOperation.Set:
 		case TableOperation.SetInteger:
@@ -125,25 +131,24 @@ const isCommutative = (op: InstructionOperation): boolean =>
 		|| op === OpCode.BAND
 		|| op === OpCode.BOR
 		|| op === OpCode.BXOR
-		|| op === OpCode.EQ;
+		|| op === NumericOperation.Equal;
 
 const isValueNumberable = (op: InstructionOperation): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.UNM:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Negate:
 		case OpCode.BNOT:
-		case OpCode.NOT:
+
 
 			return true;
 		default:
@@ -188,37 +193,13 @@ const simplifyBranches = (
 		}
 		return null;
 	};
-	const getRegisterConst = (slot: UseSlot | null): ConstValue | null => {
-		if (!slot) {
-			throw new Error('[ProgramOptimizer] Missing SSA register operand.');
-		}
-		return resolveConst(slot.valueId, valueConst, valueCopy);
-	};
 	for (let i = 0; i < count; i += 1) {
 		const instruction = instructions[i];
 		const uses = instrUses[i];
 		switch (instruction.op) {
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT: {
-				const slot = getSlot(uses, 'a');
-				const value = getRegisterConst(slot);
-				if (!value) {
-					break;
-				}
-				const truthy = value.kind !== ConstValueKind.Nil
-					&& !(value.kind === ConstValueKind.Boolean && !value.value);
-				const shouldJump = instruction.op === OpCode.JMPIF ? truthy : !truthy;
-				if (shouldJump) {
-					replaceWithJump(instruction, getJumpTarget(instruction));
-				} else {
-					replaceWithNop(instruction);
-				}
-				instrUses[i] = [];
-				break;
-			}
-			case OpCode.EQ:
-			case OpCode.LT:
-			case OpCode.LE: {
+			case NumericOperation.Equal:
+			case NumericOperation.Less:
+			case NumericOperation.LessEqual: {
 				const slotB = getSlot(uses, 'b');
 				const slotC = getSlot(uses, 'c');
 				const left = getOperandConst(instruction, 'b', slotB, context, valueConst, valueCopy);
@@ -404,9 +385,8 @@ const evaluateSccpDef = (
 			}
 			return { kind, constVal: null };
 		}
-		case OpCode.UNM:
-		case OpCode.BNOT:
-		case OpCode.NOT: {
+		case NumericOperation.Negate:
+		case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 			if (!uses || uses.length === 0) {
 				throw new Error('[ProgramOptimizer] Missing unary operand.');
 			}
@@ -423,18 +403,18 @@ const evaluateSccpDef = (
 			}
 			return { kind: operand.kind, constVal: null };
 		}
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR: {
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR: {
 			const slots = uses ?? EMPTY_USE_SLOTS;
 			let slotB: UseSlot | null = null;
 			let slotC: UseSlot | null = null;
@@ -456,7 +436,7 @@ const evaluateSccpDef = (
 			if (!left.constVal || !right.constVal) {
 				throw new Error('[ProgramOptimizer] Missing SCCP constants.');
 			}
-			const result = evaluateBinary(instruction.op, left.constVal, right.constVal);
+			const result = evaluateBinary(instruction, left.constVal, right.constVal);
 			if (result !== undefined) {
 				return {
 					kind: SCCP_CONST,
@@ -610,32 +590,14 @@ const runSccp = (
 				case OpCode.JMP:
 					markReachable(jumpBlock);
 					break;
-				case OpCode.JMPIF:
-				case OpCode.JMPIFNOT: {
-					const slot = lastUses.find(entry => entry.field === 'a');
-					if (!slot) {
-						throw new Error('[ProgramOptimizer] Missing JMPIF operand.');
-					}
-					const kind = valueKind[slot.valueId];
-					if (kind === SCCP_CONST) {
-						const constVal = requireSccpConstValue(valueConst, slot);
-						const truthy = constVal.kind !== ConstValueKind.Nil
-							&& !(constVal.kind === ConstValueKind.Boolean && !constVal.value);
-						const takeJump = last.op === OpCode.JMPIF ? truthy : !truthy;
-						if (takeJump) {
-							markReachable(jumpBlock);
-						} else {
-							markReachable(nextBlock);
-						}
-					} else {
-						markReachable(nextBlock);
-						markReachable(jumpBlock);
-					}
+				case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+				case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
+					markReachable(nextBlock);
+					markReachable(nextNextBlock);
 					break;
-				}
-				case OpCode.EQ:
-				case OpCode.LT:
-				case OpCode.LE: {
+				case NumericOperation.Equal:
+				case NumericOperation.Less:
+				case NumericOperation.LessEqual: {
 					let slotB: UseSlot | null = null;
 					let slotC: UseSlot | null = null;
 					for (let s = 0; s < lastUses.length; s += 1) {
@@ -704,38 +666,40 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
 			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.EQ:
-		case OpCode.LT:
-		case OpCode.LE:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Equal:
+		case NumericOperation.Less:
+		case NumericOperation.LessEqual:
+		case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
 			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
-		case OpCode.UNM:
-		case OpCode.NOT:
+		case NumericOperation.Negate:
 
-		case OpCode.BNOT:
+
+		case NumericOperation.BitwiseNot: case OpCode.BNOT: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 			add('b', instruction.b, null, false);
 			break;
-		case OpCode.JMPIF:
-		case OpCode.JMPIFNOT:
 		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
 			add('a', instruction.a, null, false);
 			break;
 		case OpCode.SVC:
-			if (instruction.b === 0) add('a', instruction.a, null, false);
+			for (let offset = 0; offset < Math.max(1, instruction.b); ++offset)
+				add('a', instruction.a + offset, null, false);
 			break;
 		case CallOperation.Return:
 			if (instruction.c === ReturnSource.ExtraArguments) add('a', instruction.a, null, false);
@@ -746,6 +710,7 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.LOAD_MEM_D:
 			add('b', instruction.b, null, false);
 			break;
+		case MemoryOperation.CopyPair:
 		case OpCode.STORE_MEM:
 			add('a', instruction.a, null, false);
 			add('b', instruction.b, null, false);
@@ -877,9 +842,8 @@ const computeValueNumbers = (
 						next = valueNumber[root];
 						break;
 					}
-					case OpCode.UNM:
-					case OpCode.BNOT:
-					case OpCode.NOT: {
+					case NumericOperation.Negate:
+					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 						const uses = usesForInstruction(def.index);
 						if (uses.length === 0) {
 							throw new Error('[ProgramOptimizer] Missing unary operand.');
@@ -1037,17 +1001,16 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.UNM:
-		case OpCode.NOT:
+
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Negate:
+
 		case OpCode.BNOT:
 			return true;
 		default:
@@ -1156,15 +1119,11 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			}
 		}
 		switch (instruction.op) {
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT:
-				if (hasNext) {
-					pinnedTargets.add(nextIndex);
-				}
-				break;
-			case OpCode.EQ:
-			case OpCode.LT:
-			case OpCode.LE:
+			case NumericOperation.Equal:
+			case NumericOperation.Less:
+			case NumericOperation.LessEqual:
+			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 				if (hasNext) {
 					pinnedTargets.add(nextIndex);
 				}
@@ -1463,14 +1422,14 @@ const unrollNumericForLoops = (set: InstructionSet, context: OptimizationContext
 			const jumpToBody = instructions[loopStart + 4];
 			const ltNeg = instructions[loopStart + 5];
 			const jumpOutNeg = instructions[loopStart + 6];
-			if (lt0.op !== OpCode.LT || lt0.a !== 0) {
+			if (lt0.op !== NumericOperation.Less || lt0.a !== 0) {
 				continue;
 			}
 			if (jumpToNeg.op !== OpCode.JMP || jumpToNeg.a !== 0 || jumpToBody.op !== OpCode.JMP || jumpToBody.a !== 0
 				|| jumpOutPos.op !== OpCode.JMP || jumpOutPos.a !== 0 || jumpOutNeg.op !== OpCode.JMP || jumpOutNeg.a !== 0) {
 				continue;
 			}
-			if (ltPos.op !== OpCode.LT || ltNeg.op !== OpCode.LT || ltPos.a !== 1 || ltNeg.a !== 1) {
+			if (ltPos.op !== NumericOperation.Less || ltNeg.op !== NumericOperation.Less || ltPos.a !== 1 || ltNeg.a !== 1) {
 				continue;
 			}
 			if (jumpToNeg.target !== loopStart + 5) {
@@ -1680,20 +1639,9 @@ const applyLoopOptimizations = (set: InstructionSet, context: OptimizationContex
 	return current;
 };
 
-export const applyGlobalOptimizations = (
-	set: InstructionSet,
-	context: OptimizationContext,
-): InstructionSet => {
-	const { instructions, ranges } = set;
-	const count = instructions.length;
-	if (count === 0) {
-		return set;
-	}
+export function buildRegisterSsa(instructions: readonly Instruction[], context: Pick<OptimizationContext, 'closureWrittenRegisters'>) {
 	const maxRegister = computeMaxRegister(instructions);
 	const blocks = buildBasicBlocks(instructions);
-	if (blocks.length === 0) {
-		return set;
-	}
 	const { blockForIndex, predecessors, successors } = buildBlockGraph(instructions, blocks);
 
 	const { rpo, idom } = computeDominators(blocks, predecessors, successors);
@@ -1751,7 +1699,7 @@ export const applyGlobalOptimizations = (
 			continue;
 		}
 		const defBlocks = Array.from(defBlocksByReg[reg]);
-		if (defBlocks.length < 2) {
+		if (defBlocks.length === 0) {
 			continue;
 		}
 		const worklist = defBlocks.slice();
@@ -1900,6 +1848,22 @@ export const applyGlobalOptimizations = (
 
 	renameBlock(0);
 
+	return { blocks, blockForIndex, predecessors, successors, rpo, domChildren, phiByBlock,
+		valueReg, valueDef, instrUses, instrDefs, instrPrimaryDef, entryValuesByBlock };
+}
+
+export const applyGlobalOptimizations = (
+	set: InstructionSet,
+	context: OptimizationContext,
+): InstructionSet => {
+	const { instructions, ranges } = set;
+	const count = instructions.length;
+	if (count === 0) {
+		return set;
+	}
+	const { blocks, blockForIndex, predecessors, rpo, domChildren, phiByBlock, valueReg, valueDef,
+		instrUses, instrDefs, instrPrimaryDef, entryValuesByBlock } = buildRegisterSsa(instructions, context);
+
 	const enableSccp = true;
 	const sccp = enableSccp
 		? runSccp(
@@ -2014,9 +1978,8 @@ export const applyGlobalOptimizations = (
 				}
 				return `v${resolveCopyRoot(slot.valueId, valueCopy)}`;
 			};
-			if (instruction.op === OpCode.UNM
-				|| instruction.op === OpCode.BNOT
-				|| instruction.op === OpCode.NOT) {
+			if (instruction.op === NumericOperation.Negate
+				|| instruction.op === NumericOperation.BitwiseNot || instruction.op === OpCode.BNOT) {
 				if (uses.length === 0) {
 					throw new Error('[ProgramOptimizer] Missing unary operand.');
 				}

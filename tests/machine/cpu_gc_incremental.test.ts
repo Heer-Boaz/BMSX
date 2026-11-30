@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { THREAD_INITIAL_VALUES, StockThreadField, ThreadStatus } from '../../toolchain/ts/firmware/stock_thread';
 import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
@@ -154,7 +155,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 		assert.equal(gc.closureRecordAddress(onlyClosure), onlyClosure);
 		assert.equal(tables.getInteger(strong, 1), valueClosure(onlyClosure));
 		assert.equal(tables.getInteger(strong, 2), valueString(stringValue));
-		assert.equal(cpu.stringPool.byteLength(stringValue), text.length);
+		assert.equal(new StringPool(cpu.memory).byteLength(stringValue), text.length);
 		assert.equal(tables.getStringKey(strong, field), valueTable(fieldValue));
 		assert.equal(tables.get(strong, valueTable(key)), valueInteger(71));
 		assert.equal(Upvalue.load(memory, cells[0]), valueTable(cellValue));

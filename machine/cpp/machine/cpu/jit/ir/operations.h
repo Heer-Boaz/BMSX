@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spec/blua32/opcode.h"
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -7,7 +8,6 @@
 #include <variant>
 
 #include "machine/cpu/jit/exit_contract.h"
-#include "machine/cpu/jit/ir/numeric_plan.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/memory_access_kind.h"
 
@@ -75,10 +75,6 @@ struct NativeHalt {
 	static constexpr auto terminalExit = NativeBlockExit::Halt;
 	constexpr NativeSlotAccess slots() const { return {}; }
 };
-struct NativeInvalidOperand {
-	static constexpr auto terminalExit = NativeBlockExit::InvalidOperand;
-	constexpr NativeSlotAccess slots() const { return {}; }
-};
 struct NativeSupervisorCall : NativeExitOperands::SupervisorCall {
 	static constexpr auto terminalExit = NativeBlockExit::SupervisorCall;
 	constexpr NativeSlotAccess slots() const {
@@ -122,12 +118,6 @@ struct NativeWindowMove {
 		}
 	}
 };
-struct NativeNot {
-	NativeSlot result;
-	NativeValueRef source;
-	std::optional<bool> sourceTruthy{};
-	constexpr NativeSlotAccess slots() const { return {{source, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
-};
 struct NativeClearSlots {
 	NativeSlot first;
 	u16 count;
@@ -158,7 +148,7 @@ struct NativeControlAccess {
 	}
 };
 
-enum class NativeMemoryMode : u8 { Load, Store, StoreWords };
+enum class NativeMemoryMode : u8 { Load, LoadPair, Store, StorePair, StoreWords };
 struct NativeMemoryAccess {
 	NativeSlot slot;
 	NativeValueRef address;
@@ -166,13 +156,14 @@ struct NativeMemoryAccess {
 	MemoryAccessKind format;
 	NativeMemoryMode mode;
 	u16 wordCount;
-	NativeWordSource store = NativeWordSource::Dynamic;
 	std::optional<u32> fixedAddress{};
 
 	constexpr NativeSlotAccess slots() const {
 		switch (mode) {
+		case NativeMemoryMode::LoadPair: return {{address, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {slot, 2}};
 		case NativeMemoryMode::Load: return {{address, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {slot, 1}};
 		case NativeMemoryMode::Store: return {.reads = {address, static_cast<i16>(slot), NATIVE_NO_OPERAND}};
+		case NativeMemoryMode::StorePair:
 		case NativeMemoryMode::StoreWords:
 			return {.reads = {address, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, .readsRange = {slot, wordCount}};
 		}
@@ -180,46 +171,30 @@ struct NativeMemoryAccess {
 	}
 };
 
-struct NativeArithmeticHint {
-	std::optional<NativeArithmeticFeedback> feedback;
-};
-struct NativeArithmetic {
+struct NativeWordArithmetic {
 	NativeSlot result;
 	NativeValueRef left, right;
 	OpCode operation;
-	std::variant<NativeArithmeticHint, NativeNumericPlan> strategy;
-
-	constexpr bool unary() const { return operation == OpCode::UNM || operation == OpCode::BNOT; }
-	constexpr NativeSlotAccess slots() const { return {{left, unary() ? NATIVE_NO_OPERAND : right, NATIVE_NO_OPERAND}, {result, 1}}; }
+	constexpr bool writesIntegerTag() const {
+		return operation == OpCode::ADD || operation == OpCode::SUB || operation == OpCode::MUL || operation == OpCode::BNOT
+			|| (operation >= OpCode::BAND && operation <= OpCode::SHR);
+	}
+	constexpr NativeSlotAccess slots() const { return {{left, right, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 
-struct NativeTruthBranch {
-	u32 target;
-	NativeValueRef condition;
-	bool takeOnTruthy;
-	std::optional<bool> sourceTruthy{};
-	constexpr NativeSlotAccess slots() const { return {.reads = {condition, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}}; }
-};
-enum class NativeComparisonStrategy : u8 { Word, Float, Kernel, LeftInteger, RightInteger, IntegerFloat, FloatInteger };
-struct NativeKnownComparison { bool matches; };
-struct NativeTaggedEquality {
-	ValueTag tag;
-	bool knownLeft;
-};
 struct NativeComparison {
 	NativeValueRef left, right;
 	OpCode operation;
 	bool skipOnMatch;
-	std::variant<NativeComparisonStrategy, NativeTaggedEquality, NativeKnownComparison> strategy{NativeComparisonStrategy::Kernel};
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 
 
 using NativeOperation = std::variant<
-	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeInvalidOperand, NativeSupervisorCall, NativeExceptionReturn,
-	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeNot, NativeClearSlots, NativePoolRead,
+	NativeReplay, NativeJump, NativeRegisterJump, NativeHalt, NativeSupervisorCall, NativeExceptionReturn,
+	NativeLiteral, NativeConstantLoad, NativeMove, NativeWindowMove, NativeClearSlots, NativePoolRead,
 	NativeControlAccess, NativeMemoryAccess,
-	NativeArithmetic, NativeTruthBranch, NativeComparison>;
+	NativeWordArithmetic, NativeComparison>;
 
 struct NativeSlotType {
 	NativeSlot slot;

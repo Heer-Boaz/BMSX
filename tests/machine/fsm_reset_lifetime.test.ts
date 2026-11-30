@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -68,7 +69,7 @@ end
 		let childFields = 0;
 		nativeHeapReference(cpu).gc.tables.forEachStoredEntry(childData, () => childFields++);
 		assert.equal(childFields, 1, 'tree reset must remove every undeclared child field');
-		assert.equal(cpu.stringPool.toString(asStringId(nativeHeapReference(cpu).gc.tables.getStringKey(childData, nativeHeapReference(cpu).stringPool.find('status')!))), 'idle');
+		assert.equal(new StringPool(cpu.memory).toString(asStringId(nativeHeapReference(cpu).gc.tables.getStringKey(childData, nativeHeapReference(cpu).stringPool.find('status')!))), 'idle');
 		nativeHeapReference(cpu).gc.collect();
 		for (let index = 1; index <= 32; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil(), `stale data reference ${index} survived reset`);
 		assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(weak, 33), valueNil(), 'declared object defaults must retain their identity');

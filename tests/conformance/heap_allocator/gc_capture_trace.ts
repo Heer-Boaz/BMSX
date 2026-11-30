@@ -12,7 +12,7 @@ import { hashBytes } from '../../../machine/ts/common/hash';
 
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { UPVALUE_HEAP_BYTES, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -86,8 +86,8 @@ try {
 		nativeHeapReference(cpu).gc.publishObject(closure);
 		const id = nativeHeapReference(cpu).stringPool.intern('native captured string');
 		nativeHeapReference(cpu).stringPool.beginReachabilityEpoch();
-		memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, ValueTag.String);
-		memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, id);
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, ValueTag.String);
+		memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, id);
 		memory.writeRamRecordByte(cell + GC_COLOR_OFFSET, 0xa1);
 		nativeHeapReference(cpu).gc['enqueue'](closure, GC_RECORD_LINK, GC_TRACE_HEAD);
 		memory.writeRamRecordByte(closure + GC_COLOR_OFFSET, 0x92);

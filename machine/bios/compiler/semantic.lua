@@ -2,7 +2,7 @@ local syntax<const> = require('compiler/syntax')
 
 local semantic<const> = {}
 -- Statement-only operations use the complement of their argument count.
-local intrinsic_arity<const> = { numeric_lt = 2, numeric_le = 2, float_bits = 1, float_from_bits = 1, payload = 1, argument_count = 0, argument_first = 0, register_basis = 0, argument_suffix = 1, svc = -2, rfe = -1 }
+local intrinsic_arity<const> = { float_bits = 1, float_from_bits = 1, payload = 1, tag = 1, argument_count = 0, register_basis = 0, argument_suffix = 1, svc = -2, rfe = -1 }
 
 local fail<const> = function(chunk_name, message, node)
 	error('[load:' .. chunk_name .. '] ' .. message .. ' at '

@@ -12,7 +12,7 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_GRAY_INDEX_MASK, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../../toolchain/ts/firmware/stock_object_layout';
-import { UPVALUE_NEXT, UPVALUE_RECORD_KIND } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_CLOSED_LINK, UPVALUE_RECORD_KIND } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { GC_LAST_EPOCH_WORK, GC_ROOT_CURSOR, GC_TRACE_HEAD, GC_TRACE_RECORD, GcPhase } from '../../helpers/native_heap/gc_heap';
 import { HEAP_GC_CONTROL_OFFSET } from '../../helpers/firmware_heap_layout';
@@ -69,7 +69,7 @@ try {
 		driver.reach(() => memory.readRamRecordWord(control + GC_ROOT_CURSOR) === 0, 'root banks complete');
 		driver.reach(() => index() !== 0, 'first gray head');
 		const oldIndex = index(), record = RAM_BASE + (oldIndex << GC_RECORD_SHIFT);
-		const link = record + (memory.readRamRecordByte(record) === UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK);
+		const link = record + (memory.readRamRecordByte(record) === UPVALUE_RECORD_KIND ? UPVALUE_CLOSED_LINK : GC_RECORD_LINK);
 		const initial = () => memory.readRamRecordWord(link);
 		const color = () => memory.readRamRecordByte(record + GC_COLOR_OFFSET);
 		driver.reach(() => (color() & GC_COLOR_MASK) === 2 && index() === oldIndex, 'first gray color');

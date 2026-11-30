@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -108,7 +109,7 @@ try {
 					const romId = readLE32(bytes, start + BLUA32_GLOBAL_NAME_RECORD_SIZE * index + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET);
 					const actualOrdinal = memory.readRamRecordWord(operands + 4 * index);
 					const actualId = memory.readRamRecordWord(bank.base + 4 * actualOrdinal);
-					assert.equal(cpu.stringPool.toString(actualId), cpu.stringPool.toString(romId));
+					assert.equal(new StringPool(cpu.memory).toString(actualId), new StringPool(cpu.memory).toString(romId));
 					assert.equal(actualOrdinal, index, 'ROM operands retain registration order');
 				}
 				range(descriptor, 12);
@@ -123,7 +124,7 @@ try {
 			const [index, romString, oom, number] = runtime.readCompletionValues();
 			assert.deepEqual([asStringId(index), asStringId(oom)], diagnostics);
 			assert.ok(asStringId(romString) < RAM_BASE);
-			assert.equal(cpu.stringPool.toString(asStringId(romString)), 'resident-only-literal');
+			assert.equal(new StringPool(cpu.memory).toString(asStringId(romString)), 'resident-only-literal');
 			assert.equal(number, valueInteger(917));
 		}
 		function replay(seed: string) {

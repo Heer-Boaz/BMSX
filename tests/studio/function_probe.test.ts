@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindFunctionProbe } from '../../ide/runtime/function_probe';
@@ -113,7 +114,7 @@ return definitions`;
 		const range = blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, callerPc);
 		assert.ok(range !== null && range.path === 'registrations.lua');
 		assert.equal(range.start.line, range.end.line);
-		observed.push({ id: cpu.stringPool.toString(registers.getStringId(locations.get(pc)![0])),
+		observed.push({ id: new StringPool(cpu.memory).toString(registers.getStringId(locations.get(pc)![0])),
 			call: lines[range.start.line - 1].slice(range.start.column - 1, range.end.column) });
 	} });
 	try { runGuestToHalt(cpu, 100_000); }

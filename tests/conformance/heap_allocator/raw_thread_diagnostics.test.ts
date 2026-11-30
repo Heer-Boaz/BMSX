@@ -12,7 +12,7 @@ import { CLOSURE_CAPTURE_WORDS, CLOSURE_PROTOTYPE_ADDRESS } from '../../../toolc
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CLOSURE_COUNT_SHIFT, CLOSURE_COUNT_WORD } from '../../../toolchain/ts/firmware/stock_closure';
 import { ThreadField } from '../../../machine/ts/machine/cpu/thread_record';
-import { UPVALUE_RECORD_KIND, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_RECORD_KIND, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../../toolchain/ts/firmware/stock_upvalue';
 import { ValueTag, valueBool, valueFloatBits, valueInteger, valuePayload, valueTag, valueThread } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
@@ -67,8 +67,8 @@ test('Thread diagnostics use independent firmware RAM, not allocator ownership',
 	const pendingPrototype = store(closure + CLOSURE_PROTOTYPE_ADDRESS, 0);
 	store(closure + CLOSURE_CAPTURE_WORDS, cell);
 	store(cell, UPVALUE_RECORD_KIND);
-	store(cell + UPVALUE_VALUE_TAG, valueTag(captured), MemoryAccessKind.U8);
-	store(cell + UPVALUE_VALUE_WORD, valuePayload(captured));
+	store(cell + UPVALUE_CLOSED_TAG, valueTag(captured));
+	store(cell + UPVALUE_CLOSED_WORD, valuePayload(captured));
 	store(values + 4 * slot, valuePayload(prior));
 	store(tags + slot, valueTag(prior), MemoryAccessKind.U8);
 	store(values + 4 * input, valuePayload(replacement));

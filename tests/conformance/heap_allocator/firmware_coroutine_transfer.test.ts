@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { StockThreadField } from '../../../toolchain/ts/firmware/stock_thread';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -141,7 +142,7 @@ test(`ordinary coroutine transfers resume a ${codeEntry ? 'CodeFunction' : 'Clos
 		assert.equal(rt.machine.cpu.captureRuntimeState().hardHalted, false);
 		const values = rt.readCompletionValues(), diagnostic = values[10];
 		assert.equal(valueTag(diagnostic), ValueTag.String);
-		assert.equal(rt.machine.cpu.stringPool.toString(valuePayload(diagnostic)), 'cannot resume non-suspended coroutine');
+		assert.equal(new StringPool(rt.machine.cpu.memory).toString(valuePayload(diagnostic)), 'cannot resume non-suspended coroutine');
 		assert.deepEqual(values, [
 			valueBool(true), valueInteger(42), valueNil(), valueInteger(55),
 			valueBool(true), valueInteger(77), valueBool(false), valueNil(), valueInteger(88),

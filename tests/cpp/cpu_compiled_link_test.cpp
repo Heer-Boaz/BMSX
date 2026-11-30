@@ -56,7 +56,7 @@ void grantsAndTargetRetirement(bool inRam) {
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::ADD), 8, 8, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMPIF), 2, 0, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::UNM), 0, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SUB), 0, 6, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 2);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SHL), 0, 0, 1);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::MOV), 3, 8, 0);

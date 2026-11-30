@@ -64,7 +64,7 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 		if (start < text || offset >= textBytes || size == 0u || size > textBytes - offset
 			|| ((start | size) & (INSTRUCTION_BYTES - 1u)) != 0u)
 			throw BMSX_RUNTIME_ERROR("BLua32 published function has an invalid TEXT extent.");
-		result.versions.push_back({start, start + size, readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET)});
+		result.versions.push_back({start, start + size});
 	}
 	if (result.mappedCode) return result;
 
@@ -112,7 +112,7 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			const u32 body = wide ? read(pc + INSTRUCTION_BYTES) : source;
 			const auto op = static_cast<OpCode>(instructionOpcode(body));
 			const u32 next = pc + width * INSTRUCTION_BYTES;
-			if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT || op == OpCode::JAL) {
+			if (op == OpCode::JMP || op == OpCode::JAL) {
 				const u32 target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(source) : 0u, true));
 				if (!result.instructionHead(target))
 					throw BMSX_RUNTIME_ERROR("BLua32 branch target is not an instruction in its image.");
@@ -120,7 +120,7 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			if (op != OpCode::JMP && op != OpCode::JAL && op != OpCode::JREG && op != OpCode::RFE && !isReservedOpcode(op)) {
 				if (!result.instructionHead(next))
 					throw BMSX_RUNTIME_ERROR("BLua32 fallthrough does not reach an instruction in its image.");
-				if (op == OpCode::EQ || op == OpCode::LT || op == OpCode::LE) {
+				if (opcodeCanSkip(op)) {
 					const u32 skipped = instructionOpcode(read(next)) == static_cast<u8>(OpCode::WIDE) ? 2 : 1;
 					if (!result.instructionHead(next + skipped * INSTRUCTION_BYTES))
 						throw BMSX_RUNTIME_ERROR("BLua32 comparison skip does not reach an instruction in its image.");

@@ -5,12 +5,12 @@ import {
 	SYSTEM_EXECUTION_DOMAIN_ID, executionImageBindingOffset, type ExecutionDomainId,
 } from '../../spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG,
+	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG,
 	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET } from '../../spec/blua32/image_format';
 import {
 	BASE_CYCLES, OPCODE_COUNT, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
-	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, isReservedOpcode, OpCode,
+	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, isReservedOpcode, opcodeCanSkip, OpCode,
 } from '../../spec/blua32/opcode';
 import { cop0FieldImplemented } from '../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES,
@@ -65,14 +65,14 @@ export const enum DecodedDispatchOp {
 export const SCALAR_LOCAL_PC = new Uint8Array(1 << 8);
 for (const opcode of [
 	OpCode.LOADK, OpCode.LOADKR, OpCode.LOADNIL, OpCode.KNIL, OpCode.KFALSE, OpCode.KTRUE,
-	OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT,
-	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.FLOORDIV, OpCode.MOD, OpCode.POW, OpCode.UNM,
+	OpCode.K0, OpCode.K1, OpCode.KSMI,
+	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.FLOORDIV, OpCode.MOD,
 	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.BNOT, OpCode.SHL, OpCode.SHR,
-	OpCode.JAL, OpCode.JMPIF, OpCode.JMPIFNOT,
+	OpCode.JAL,
 ]) SCALAR_LOCAL_PC[opcode] = 1;
 
 export const enum RomFunctionLane {
-	FirstPc, EndPc, MaxStack, Count,
+	FirstPc, EndPc, Count,
 }
 
 export type Blua32RomFunctionDirectory = {
@@ -135,14 +135,14 @@ function verifyRomControlFlow(directory: Blua32RomFunctionDirectory, code: Uint8
 			const body = wide ? readLE32(code, offset + INSTRUCTION_BYTES) : head;
 			const op = instructionOpcode(body);
 			const next = pc + width * INSTRUCTION_BYTES;
-			if (op === OpCode.JMP || op === OpCode.JAL || op === OpCode.JMPIF || op === OpCode.JMPIFNOT) {
+			if (op === OpCode.JMP || op === OpCode.JAL) {
 				const target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(head) : 0));
 				if (!isRomInstructionHead(directory, target))
 					throw new Error('BLua32 branch target is not an instruction in its image.');
 			}
 			if (op !== OpCode.JMP && op !== OpCode.JAL && op !== OpCode.JREG && op !== OpCode.RFE && !isReservedOpcode(op)) {
 				if (!isRomInstructionHead(directory, next)) throw new Error('BLua32 fallthrough does not reach an instruction in its image.');
-				if (op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE) {
+				if (opcodeCanSkip(op)) {
 					const skippedWide = instructionOpcode(readLE32(code, codeOffset + next - textAddress)) === OpCode.WIDE;
 					if (!isRomInstructionHead(directory, next + (skippedWide ? 2 : 1) * INSTRUCTION_BYTES))
 						throw new Error('BLua32 comparison skip does not reach an instruction in its image.');
@@ -189,7 +189,6 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		versions[lane + RomFunctionLane.FirstPc] = firstPc;
 		versions[lane + RomFunctionLane.EndPc] = firstPc + size;
 
-		versions[lane + RomFunctionLane.MaxStack] = readLE32(view.bytes, record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
 
 
 
@@ -252,6 +251,8 @@ export function decodedDispatchCanFuse(op: number): boolean {
 /** End of the fixed register footprint, independent of the bound frame. */
 export function fixedRegisterExtent(op: number, a: number, b: number, c: number): number {
 	switch (op) {
+		case OpCode.LOAD_PAIR: case OpCode.STORE_PAIR:
+			return Math.max(a + 2, b + 1);
 		case OpCode.JREG:
 			return c === RegisterJumpMode.Jump ? a + 1 : c === RegisterJumpMode.Link ? Math.max(a, b) + 1 : 0;
 		case OpCode.SVC:
@@ -319,14 +320,6 @@ export function admitsFunctionPc(directory: Blua32RomFunctionDirectory, record: 
 		&& pc < directory.versions[lane + RomFunctionLane.EndPc] && isRomInstructionHead(directory, pc);
 	return ((pc - SYSTEM_ROM_BASE) >>> 0) >= SYSTEM_ROM_SIZE && ((pc - CART_ROM_BASE) >>> 0) >= CART_ROM_SIZE;
 }
-
-export type Blua32FunctionRecordLatch = {
-	functionAddress: number;
-	executionDomainId: ExecutionDomainId;
-	codeAddress: number;
-	maxStack: number;
-	image: Blua32ExecutionImage;
-};
 
 export function createDecodedInstructionPage(
 	binding: MappedPageBinding,

@@ -7,8 +7,7 @@ import {
 	type LuaUnaryExpression,
 } from '../syntax/ast';
 import type { LuaBoundReference, LuaSemanticFrontendFile } from '../semantic/frontend';
-import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
-import { getMemoryAccessKindForName } from '../memory_access_syntax';
+import { getMemoryAccessKindForName, type SourceMemoryAccessKind } from '../memory_access_syntax';
 import {
 	getBoundIdentifierReference,
 	getReferenceSymbolHandle,
@@ -30,7 +29,7 @@ export type AssignmentTargetPreparation =
 	| {
 		readonly kind: 'memory';
 		readonly baseReference: LuaBoundReference;
-		readonly accessKind: MemoryAccessKind;
+		readonly accessKind: SourceMemoryAccessKind;
 		readonly index: LuaExpression;
 	}
 	| {

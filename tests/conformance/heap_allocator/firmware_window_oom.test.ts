@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -114,7 +115,7 @@ return protect(descend)
 	const head = nativeHeapReference(cpu).heapAllocator.managementOffset() + GC_DIAGNOSTIC_OFFSET;
 	const faults = memory.readRamRecordWord(head + GcDiagnosticField.FaultIds);
 	const diagnostic = memory.readRamRecordWord(faults + INSTRUCTION_BYTES * BIOS_FAULT_OUT_OF_MEMORY);
-	assert.equal(cpu.stringPool.toString(diagnostic), 'Out of memory.');
+	assert.equal(new StringPool(cpu.memory).toString(diagnostic), 'Out of memory.');
 	const landing = cpu.activeThread.currentFrame!;
 	assert.equal(landing.pc, failure.codeAddress);
 	assert.equal(landing.argumentCount, 1);

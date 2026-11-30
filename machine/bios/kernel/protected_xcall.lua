@@ -11,7 +11,7 @@ return function(target, handler, ...)
 	end
 	local tag<const> = blua32.tag(handler)
 	if tag ~= types.closure_tag and tag ~= types.code_tag then
-		blua32.svc_value(fault.raise_value, 'xpcall error handler must be a function.')
+		blua32.svc(fault.raise_value, blua32.payload('xpcall error handler must be a function.'), types.string_tag)
 	end
 	return handle(run, handler, run(0, 0, 0, 0, 0, 0, target, ...))
 end

@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -236,7 +237,7 @@ return protect(caller${weak ? ', weak_owner()' : ''})
 			assert.equal(values.length, 2);
 			assert.equal(values[0], valueBool(false));
 			assert.equal(valueTag(values[1]), ValueTag.String);
-			assert.equal(cpu.stringPool.toString(valuePayload(values[1])), 'Out of memory.');
+			assert.equal(new StringPool(cpu.memory).toString(valuePayload(values[1])), 'Out of memory.');
 		} else assert.deepEqual(values, [valueBool(true), ...output, ...Array.from({ length: selected - output.length }, () => valueNil())]);
 		observe('c', [values.length, ...values.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
 	}

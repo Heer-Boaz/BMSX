@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "common/endian.h"
 #include "support/string_pool_reference.h"
 #include "machine/cpu/cpu.h"
@@ -100,8 +101,8 @@ void romStringsUseAbsoluteBackingAndDirectorySocket() {
 	const auto& image1 = *cpu.activeThread()->currentFrame->executionImage;
 	require(image1.constPool.get(0) == valueString(shared), "socket-one constants retain absolute system String identity");
 	require(bank0.get(1) == valueString(local) && image1.constPool.get(1) == valueString(local | 0x80000000u)
-		&& cpu.stringPool().toString(asStringId(bank0.get(1))) == "slot-zero"
-		&& cpu.stringPool().toString(asStringId(image1.constPool.get(1))) == "slot-one!",
+		&& bmsx::StringPool(cpu.memory()).toString(asStringId(bank0.get(1))) == "slot-zero"
+		&& bmsx::StringPool(cpu.memory()).toString(asStringId(image1.constPool.get(1))) == "slot-one!",
 		"a directory and link in system ROM do not change the cartridge owner");
 	cpu.runUntilDepth(0, 1);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(19),
@@ -117,8 +118,8 @@ void romStringsUseAbsoluteBackingAndDirectorySocket() {
 	const StringId slotOneId = asStringId(restoredString);
 	bmsx::test::StringPoolReference strings(cpu);
 	const auto slice = bmsx::test::StringSliceReference::intern(strings, slotOneId, 5u, 4u);
-	require(cpu.stringPool().toString(slice) == "one!" && strings.find("one!") == slice
-		&& cpu.stringPool().byteAt(slotOneId, 8u) == '!',
+	require(bmsx::StringPool(cpu.memory()).toString(slice) == "one!" && strings.find("one!") == slice
+		&& bmsx::StringPool(cpu.memory()).byteAt(slotOneId, 8u) == '!',
 		"same-media restore preserves the exact published String and its physically backed final byte");
 
 	const auto rejects = [&](auto&& admission, std::string_view message) {

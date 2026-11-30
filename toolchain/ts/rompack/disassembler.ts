@@ -225,24 +225,21 @@ const buildInstructionOperands = (
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
 		case OpCode.BAND:
 		case OpCode.BOR:
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'left', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'right', source, c, decoded.rkBitsC, options)];
-		case OpCode.UNM:
-		case OpCode.NOT:
+
 
 		case OpCode.BNOT:
+		case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'value', b)];
-		case OpCode.EQ:
-		case OpCode.LT:
-		case OpCode.LE:
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
 			return [plainOperand('a', 'expect', formatBool(a)), sourceRkOperand('b', 'left', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'right', source, c, decoded.rkBitsC, options)];
 		case OpCode.MFC0:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'cp0', `c${b}`)];
@@ -252,9 +249,6 @@ const buildInstructionOperands = (
 			return [];
 		case OpCode.JMP:
 			return [plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
-		case OpCode.JMPIF:
-		case OpCode.JMPIFNOT:
-			return [registerOperand('a', 'cond', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
 		case OpCode.JREG:
 			switch (c) {
 				case RegisterJumpMode.Jump: return [registerOperand('a', 'target', a)];
@@ -272,6 +266,10 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'src', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
 		case OpCode.STORE_MEM_WORDS_D:
 			return [registerOperand('a', 'src_base', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
+		case OpCode.LOAD_PAIR:
+			return [registerOperand('a', 'dst_pair', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
+		case OpCode.STORE_PAIR:
+			return [registerOperand('a', 'src_pair', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
 		case OpCode.LOAD_MEM:
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
 		case OpCode.STORE_MEM:
@@ -396,14 +394,10 @@ const formatInstruction = (
 			return `SUB r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.MUL:
 			return `MUL r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.DIV:
-			return `DIV r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.MOD:
 			return `MOD r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.FLOORDIV:
 			return `FLOORDIV r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.POW:
-			return `POW r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.BAND:
 			return `BAND r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.BOR:
@@ -412,26 +406,21 @@ const formatInstruction = (
 			return `BXOR r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.SHL:
 			return `SHL r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
+			return `${OPCODE_NAMES[op]} r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+			return `${OPCODE_NAMES[op]} r${a}, r${b}`;
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+			return `${OPCODE_NAMES[op]} ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.LOAD_PAIR: case OpCode.STORE_PAIR:
+			return `${OPCODE_NAMES[op]} r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}`;
 		case OpCode.SHR:
 			return `SHR r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.UNM:
-			return `UNM r${a}, r${b}`;
-		case OpCode.NOT:
-			return `NOT r${a}, r${b}`;
 		case OpCode.BNOT:
 			return `BNOT r${a}, r${b}`;
-		case OpCode.EQ:
 			return `EQ ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.LT:
-			return `LT ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.LE:
-			return `LE ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.JMP:
 			return `JMP ${formatJump(pc, sbx, pcWidth, options)}`;
-		case OpCode.JMPIF:
-			return `JMPIF r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
-		case OpCode.JMPIFNOT:
-			return `JMPIFNOT r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JREG:
 			switch (c) {
 				case RegisterJumpMode.Jump: return `JREG r${a}`;

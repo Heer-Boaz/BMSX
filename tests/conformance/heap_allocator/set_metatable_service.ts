@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -199,7 +200,7 @@ try {
 			const values = completion();
 			assert.equal(values[0], valueBool(!invalidArgument));
 			if (invalidArgument) {
-				assert.equal(cpu.stringPool.toString(asStringId(values[1])), 'Invalid argument.');
+				assert.equal(new StringPool(cpu.memory).toString(asStringId(values[1])), 'Invalid argument.');
 				assert.equal(memory.readRamRecordWord(metatable), newAddress);
 				assert.equal(memory.readRamRecordWord(changed), priorGray);
 				assert.equal(memory.readRamRecordByte(color), 3);

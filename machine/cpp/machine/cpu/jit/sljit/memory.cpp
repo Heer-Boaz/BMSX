@@ -42,50 +42,15 @@ void NativeLowering::emitRamWordWriteWatch(NativeBlockExitSite& slow, sljit_s32 
 	sljit_set_label(clear, sljit_emit_label(c));
 }
 
-void NativeLowering::emitRamPairWriteWatch(NativeBlockExitSite& slow) {
-	// Shift the group's exact watch bits once for both words. At its last
-	// word the second bit shifts out, so probe the successor independently
-	// (including its history flag if it is on another page).
-	emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 3u);
-	constexpr auto lastWord = (1u << MAPPED_WATCH_GROUP_BYTE_SHIFT) - sizeof(u32);
-	sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, lastWord);
-	auto* sameGroup = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, lastWord);
-	sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, sizeof(u32));
-	emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2, 1u);
-	sljit_set_label(sameGroup, sljit_emit_label(m_compiler));
-}
-
 void NativeLowering::emitBackingLoad(MemoryAccessKind kind, bool unaligned, sljit_s32 address) {
 	const auto move = kind == MemoryAccessKind::U8 ? SLJIT_MOV32_U8 : kind == MemoryAccessKind::U16LE ? SLJIT_MOV32_U16 : SLJIT_MOV32;
-	if (kind != MemoryAccessKind::F64LE) {
-		if (unaligned && kind != MemoryAccessKind::U8)
-			sljit_emit_mem(m_compiler, move | SLJIT_MEM_UNALIGNED, SLJIT_R0, address, 0);
-		else
-			sljit_emit_op1(m_compiler, move, SLJIT_R0, 0, address, 0);
-		if constexpr (std::endian::native == std::endian::big)
-			if (kind != MemoryAccessKind::U8)
-				sljit_emit_op1(m_compiler, kind == MemoryAccessKind::U16LE ? SLJIT_REV32_U16 : SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		return;
-	}
-	const auto alignment = unaligned ? SLJIT_MEM_UNALIGNED : SLJIT_MEM_ALIGNED_32;
-	if constexpr (std::endian::native == std::endian::little)
-		sljit_emit_fmem(m_compiler, SLJIT_MOV_F64 | alignment, SLJIT_FR0, SLJIT_MEM1(SLJIT_R2), 0);
-	else {
-		for (int i = 0; i < 2; ++i) {
-			const auto reg = i == 0 ? SLJIT_R0 : SLJIT_R1;
-			if (unaligned) sljit_emit_mem(m_compiler, SLJIT_MOV32 | SLJIT_MEM_UNALIGNED, reg, SLJIT_MEM1(SLJIT_R2), i * 4);
-			else sljit_emit_op1(m_compiler, SLJIT_MOV32, reg, 0, SLJIT_MEM1(SLJIT_R2), i * 4);
-			sljit_emit_op1(m_compiler, SLJIT_REV32, reg, 0, reg, 0);
-		}
-#if defined(SLJIT_64BIT_ARCHITECTURE)
-		sljit_emit_op2(m_compiler, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 32);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op2(m_compiler, SLJIT_OR, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R1, 0);
-		sljit_emit_fcopy(m_compiler, SLJIT_COPY_TO_F64, SLJIT_FR0, SLJIT_R0);
-#else
-		sljit_emit_fcopy(m_compiler, SLJIT_COPY_TO_F64, SLJIT_FR0, SLJIT_REG_PAIR(SLJIT_R1, SLJIT_R0));
-#endif
-	}
+	if (unaligned && kind != MemoryAccessKind::U8)
+		sljit_emit_mem(m_compiler, move | SLJIT_MEM_UNALIGNED, SLJIT_R0, address, 0);
+	else
+		sljit_emit_op1(m_compiler, move, SLJIT_R0, 0, address, 0);
+	if constexpr (std::endian::native == std::endian::big)
+		if (kind != MemoryAccessKind::U8)
+			sljit_emit_op1(m_compiler, kind == MemoryAccessKind::U16LE ? SLJIT_REV32_U16 : SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
 }
 
 void NativeLowering::emitLocalIoWrites() {
@@ -174,16 +139,12 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 	const auto kind = access.format;
 	const bool tagged = kind == MemoryAccessKind::Value;
 	const bool words = access.mode == NativeMemoryMode::StoreWords;
-	const bool load = access.mode == NativeMemoryMode::Load;
-	const u32 width = words ? static_cast<u32>(access.wordCount) * sizeof(u32)
+	const bool pair = access.mode == NativeMemoryMode::LoadPair || access.mode == NativeMemoryMode::StorePair;
+	const bool load = access.mode == NativeMemoryMode::LoadPair || access.mode == NativeMemoryMode::Load;
+	const u32 width = pair ? 8u : words ? static_cast<u32>(access.wordCount) * sizeof(u32)
 		: kind == MemoryAccessKind::U8 ? 1u : kind == MemoryAccessKind::U16LE ? 2u
-		: kind == MemoryAccessKind::F64LE ? 8u : tagged ? VALUE_MEMORY_SIZE : 4u;
-	const bool floatStore = kind == MemoryAccessKind::F32LE || kind == MemoryAccessKind::F64LE;
-	if (!load && floatStore && access.store == NativeWordSource::Invalid) {
-		emitLeave(slow, Charge::Pending);
-		return;
-	}
-	const auto alignment = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)];
+		: tagged ? VALUE_MEMORY_SIZE : 4u;
+	const auto alignment = pair ? 7u : MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)];
 	constexpr u32 ioBytes = IO_SLOT_COUNT * IO_WORD_SIZE;
 	if ((access.fixedAddress && (*access.fixedAddress & alignment) != 0u) || width + ioBytes > m_bindings.ramBytes) {
 		emitLeave(slow, Charge::Pending);
@@ -218,7 +179,7 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 	// path. Other transfers admit ordinary RAM with one unsigned interval.
 	sljit_jump* io = nullptr;
 	sljit_jump* ramMiss = nullptr;
-	const bool localIo = !fixedRam && m_bindings.cpu && !load && !words
+	const bool localIo = !fixedRam && m_bindings.cpu && !load && !words && !pair
 		&& (kind == MemoryAccessKind::Word || kind == MemoryAccessKind::U32LE);
 	if (!fixedRam) {
 		if (localIo) {
@@ -230,35 +191,48 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 			sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_BASE + ioBytes);
 			auto* outside = sljit_emit_cmp(m_compiler, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0,
 				SLJIT_IMM, m_bindings.ramBytes - ioBytes - width);
-			if (load && !tagged) ramMiss = outside;
+			if (load && !tagged && !pair) ramMiss = outside;
 			else fault(outside, slow, m_cache.state());
 			sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, ioBytes);
 		}
 	}
 	if (tagged) {
 		auto* c = m_compiler;
-		emitRamGuard(slow, m_cache.state(), width, VALUE_MEMORY_TAG_OFFSET + 1u, fixedOffset);
+		emitRamGuard(slow, m_cache.state(), width, width, fixedOffset);
 
-		if (!load) emitRamPairWriteWatch(slow);
 		if constexpr (sizeof(void*) > sizeof(u32))
 			if (!fixedRam) sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_R1, 0);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R1);
-		if (load) {
-			emitBackingLoad(kind, false);
-			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), VALUE_MEMORY_TAG_OFFSET);
-			emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
-		} else {
-			emitRawLoad(access.slot, SLJIT_R0, SLJIT_R1);
-			if constexpr (std::endian::native == std::endian::big)
-				sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
-			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R2), VALUE_MEMORY_TAG_OFFSET, SLJIT_R1, 0);
-		}
+		emitBackingLoad(kind, false);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), VALUE_MEMORY_TAG_OFFSET);
+		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
 		return;
 	}
 	emitRamGuard(slow, m_cache.state(), width, width, fixedOffset);
 	if constexpr (sizeof(void*) > sizeof(u32))
 		if (!fixedRam) sljit_emit_op1(m_compiler, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_R1, 0);
+	if (pair) {
+		auto* c = m_compiler;
+		// Eight-byte alignment keeps both words in the same watch group.
+		static_assert(MAPPED_WATCH_GROUP_BYTE_SHIFT >= 3u);
+		if (!load) emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 3u);
+		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R1);
+		for (int word = 0; word < 2; ++word) {
+			const auto displacement = word * sizeof(u32);
+			if (load) {
+				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), displacement);
+				if constexpr (std::endian::native == std::endian::big)
+					sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+				m_cache.writeWord(access.slot + word, SLJIT_R0);
+			} else {
+				emitPayload(access.slot + word, SLJIT_R0);
+				if constexpr (std::endian::native == std::endian::big)
+					sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), displacement, SLJIT_R0, 0);
+			}
+		}
+		return;
+	}
 	// A one-word RAM transfer uses the ordinary word store below. Keep its
 	// WriteWords exit and count charge; only the inline transfer is shared.
 	if (words && access.wordCount > 1) {
@@ -287,82 +261,22 @@ void NativeLowering::lowerOperation(const NativeMemoryAccess& access, const Nati
 		return;
 	}
 	if (!load) {
-		if (width == 8) emitRamPairWriteWatch(slow);
-		else emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 1u);
-	}
-	if (!load || kind == MemoryAccessKind::F64LE)
+		emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 1u);
 		NativeBlockAbi::emitRamAddress(m_compiler, SLJIT_R2, SLJIT_R1);
+	}
 	const auto move = kind == MemoryAccessKind::U8 ? SLJIT_MOV32_U8 : kind == MemoryAccessKind::U16LE ? SLJIT_MOV32_U16 : SLJIT_MOV32;
 	if (load) {
-		const auto address = kind == MemoryAccessKind::F64LE ? SLJIT_MEM1(SLJIT_R2)
-			: NativeBlockAbi::ramOperand(m_compiler, SLJIT_R2, SLJIT_R1);
-		emitBackingLoad(kind, false, address);
+		emitBackingLoad(kind, false, NativeBlockAbi::ramOperand(m_compiler, SLJIT_R2, SLJIT_R1));
 		if (ramMiss) m_workspace.ramMisses.push_back({ramMiss, sljit_emit_label(m_compiler), &slow, m_cache.state(), width, kind});
-		if (kind != MemoryAccessKind::F64LE) {
-			const auto target = m_cache.write(access.slot, kind == MemoryAccessKind::F32LE ? ValueTag::Float : ValueTag::Integer);
-			if (target.tag == ValueTag::Float)
-				sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target.reg, SLJIT_R0);
-			else
-				sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
-		} else {
-			sljit_emit_fop1(m_compiler, SLJIT_CONV_F32_FROM_F64, SLJIT_FR0, 0, SLJIT_FR0, 0);
-			emitFloatCanonicalization(SLJIT_FR0);
-			const auto target = m_cache.write(access.slot, ValueTag::Float);
-			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, SLJIT_FR0, 0);
-		}
+		const auto target = m_cache.write(access.slot, ValueTag::Integer);
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_R0, 0);
 		return;
 	}
-	if (floatStore) {
-		const auto conversion = kind == MemoryAccessKind::F32LE ? SLJIT_CONV_F32_FROM_S32 : SLJIT_CONV_F64_FROM_S32;
-		if (access.store == NativeWordSource::Integer) {
-			const auto source = readTyped(access.slot, ValueTag::Integer);
-			sljit_emit_fop1(m_compiler, conversion, SLJIT_FR0, 0, source.reg, 0);
-		} else if (access.store == NativeWordSource::Float) {
-			const auto source = readTyped(access.slot, ValueTag::Float);
-			sljit_emit_fop1(m_compiler, kind == MemoryAccessKind::F32LE ? SLJIT_MOV_F32 : SLJIT_CONV_F64_FROM_F32,
-				SLJIT_FR0, 0, source.reg, 0);
-		} else {
-			emitRawLoad(access.slot, SLJIT_R0, SLJIT_R1);
-			auto* integer = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer));
-			fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM,
-				static_cast<u8>(ValueTag::Float)), slow, m_cache.state());
-			sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, SLJIT_FR0, SLJIT_R0);
-			if (kind == MemoryAccessKind::F64LE)
-				sljit_emit_fop1(m_compiler, SLJIT_CONV_F64_FROM_F32, SLJIT_FR0, 0, SLJIT_FR0, 0);
-			auto* ready = sljit_emit_jump(m_compiler, SLJIT_JUMP);
-			sljit_set_label(integer, sljit_emit_label(m_compiler));
-			sljit_emit_fop1(m_compiler, conversion, SLJIT_FR0, 0, SLJIT_R0, 0);
-			sljit_set_label(ready, sljit_emit_label(m_compiler));
-		}
-		if constexpr (std::endian::native == std::endian::little) {
-			// Four-byte alignment is natural for F32, but not for F64.
-			if (kind == MemoryAccessKind::F32LE)
-				sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_FR0, 0);
-			else
-				sljit_emit_fmem(m_compiler, SLJIT_MOV_F64 | SLJIT_MEM_ALIGNED_32 | SLJIT_MEM_STORE, SLJIT_FR0, SLJIT_MEM1(SLJIT_R2), 0);
-		} else if (kind == MemoryAccessKind::F32LE) {
-			sljit_emit_fcopy(m_compiler, SLJIT_COPY32_FROM_F32, SLJIT_FR0, SLJIT_R0);
-			sljit_emit_op1(m_compiler, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
-		} else {
-#if defined(SLJIT_64BIT_ARCHITECTURE)
-			sljit_emit_fcopy(m_compiler, SLJIT_COPY_FROM_F64, SLJIT_FR0, SLJIT_R0);
-			sljit_emit_op2(m_compiler, SLJIT_LSHR, SLJIT_R1, 0, SLJIT_R0, 0, SLJIT_IMM, 32);
-#else
-			sljit_emit_fcopy(m_compiler, SLJIT_COPY_FROM_F64, SLJIT_FR0, SLJIT_REG_PAIR(SLJIT_R1, SLJIT_R0));
-#endif
-			sljit_emit_op1(m_compiler, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-			sljit_emit_op1(m_compiler, SLJIT_REV32, SLJIT_R1, 0, SLJIT_R1, 0);
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), 4, SLJIT_R1, 0);
-		}
-	} else {
-		emitPayload(access.slot, SLJIT_R0);
-		if constexpr (std::endian::native == std::endian::big)
-			if (width != 1)
-				sljit_emit_op1(m_compiler, width == 2 ? SLJIT_REV32_U16 : SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op1(m_compiler, move, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
-	}
+	emitPayload(access.slot, SLJIT_R0);
+	if constexpr (std::endian::native == std::endian::big)
+		if (width != 1)
+			sljit_emit_op1(m_compiler, width == 2 ? SLJIT_REV32_U16 : SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+	sljit_emit_op1(m_compiler, move, SLJIT_MEM1(SLJIT_R2), 0, SLJIT_R0, 0);
 	if (localIo) m_workspace.localIoWrites.push_back({io, sljit_emit_label(m_compiler), &slow, m_cache.state(),
 		access.slot});
 }

@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/stock_thread.h"
 #include "support/table_key_reference.h"
 #include "support/firmware_heap_layout.h"
@@ -719,7 +720,7 @@ void temporaryRootsAndUnreachablePool() {
 	cpu.instructionBudgetRemaining = 1;
 	bmsx::LuaHeap(cpu).admit(0, valueTable(table.address()), valueString(id));
 	require(cpu.instructionBudgetRemaining == 1 && bmsx::LuaHeap(cpu).usedBytes() == bootBytes + 32 + 22
-		&& bmsx::test::GcHeap(cpu).isAlive(table.address()) && cpu.stringPool().toString(id) == "é😀",
+		&& bmsx::test::GcHeap(cpu).isAlive(table.address()) && bmsx::StringPool(cpu.memory()).toString(id) == "é😀",
 		"all reserve temporary roots survive the first unbilled incremental pass");
 	while (bmsx::test::GcHeap(cpu).active()) bmsx::test::GcHeap(cpu).step(valueTable(table.address()), valueString(id), valueNil());
 	require(bmsx::test::GcHeap(cpu).collect() == bootCollectionWork + 2 && cpu.instructionBudgetRemaining == 1

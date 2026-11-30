@@ -1,3 +1,4 @@
+import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { textToByteString } from '../../machine/ts/common/byte_string';
@@ -57,7 +58,7 @@ end, fixture_bytes`;
 		assert.equal(read(encodeBinary(value)), expected);
 	}
 	for (const value of ['', 'ASCII', '雪🙂', 'x'.repeat(128), '雪'.repeat(5500)]) {
-		assert.equal(cpu.stringPool.toString(v.asStringId(read(encodeBinary(value)))), value);
+		assert.equal(new StringPool(cpu.memory).toString(v.asStringId(read(encodeBinary(value)))), value);
 	}
 	for (const id of [0, 127, 128, 0x7fffffff, 0x80000000, 0xffffffff]) {
 		assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(tableAddressPayload(read(encodeBinary({ r: id }))), nativeHeapReference(cpu).stringPool.intern('r')), v.valueInteger(id));
@@ -66,7 +67,7 @@ end, fixture_bytes`;
 	assert.deepEqual([1, 2, 3, 4, 5].map(index => nativeHeapReference(cpu).gc.tables.getInteger(binary, index)), [0, 1, 127, 128, 255].map(v.valueInteger));
 	const set = v.valuePayload(read(encodeBinary(new Set([3, 'set value', false]))));
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(set, 1), v.valueInteger(3));
-	assert.equal(cpu.stringPool.toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(set, 2))), 'set value');
+	assert.equal(new StringPool(cpu.memory).toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(set, 2))), 'set value');
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(set, 3), v.valueBool(false));
 	const mixedRoot = v.valuePayload(read(encodeBinary({
 		values: [0, -1, 63, -64, 64, -65, false, 3, null, -4, [5, 8192, -6], 7,
@@ -83,7 +84,7 @@ end, fixture_bytes`;
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 9), v.valueNil());
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 17), v.valueFloat(0.25));
 	assert.deepEqual([1, 2, 3].map(index => nativeHeapReference(cpu).gc.tables.getInteger(v.valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 11)), index)), [5, 8192, -6].map(v.valueInteger));
-	assert.equal(cpu.stringPool.toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 13))), '雪🙂');
+	assert.equal(new StringPool(cpu.memory).toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 13))), '雪🙂');
 	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(v.valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(mixed, 15)), nativeHeapReference(cpu).stringPool.intern('value')), v.valueInteger(9));
 	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(mixedRoot, nativeHeapReference(cpu).stringPool.intern('after')), v.valueInteger(77),
 		'batched scalar runs publish the cursor before a following object field');
@@ -103,6 +104,6 @@ end, fixture_bytes`;
 	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(object, nativeHeapReference(cpu).stringPool.intern('count')), v.valueInteger(0x7fffffff));
 	const nested = v.valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(object, nativeHeapReference(cpu).stringPool.intern('nested')));
 	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(nested, 1), v.valueBool(true));
-	assert.equal(cpu.stringPool.toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(nested, 2))), 'name');
+	assert.equal(new StringPool(cpu.memory).toString(v.asStringId(nativeHeapReference(cpu).gc.tables.getInteger(nested, 2))), 'name');
 	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(v.valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(nested, 3)), nativeHeapReference(cpu).stringPool.intern('r')), v.valueInteger(128));
 });

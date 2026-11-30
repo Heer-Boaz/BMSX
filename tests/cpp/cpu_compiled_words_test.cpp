@@ -563,7 +563,7 @@ void characterizeRamCharges() {
 		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=" << mode << " workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << 1 - native.cpu.instructionBudgetRemaining << '\n';
 		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=cpp_instrumented_interpreter workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << 1 - scalar.cpu.instructionBudgetRemaining << '\n';
 	}
-	for (OpCode op : {OpCode::STORE_MEM, OpCode::LOAD_MEM}) for (MemoryAccessKind kind : {MemoryAccessKind::U8, MemoryAccessKind::U16LE, MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
+	for (OpCode op : {OpCode::STORE_MEM, OpCode::LOAD_MEM}) for (MemoryAccessKind kind : {MemoryAccessKind::U8, MemoryAccessKind::U16LE, MemoryAccessKind::U32LE}) {
 		test::Blua32TestImage image; image.text.resize(2 * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(op), 1, 0, static_cast<u8>(kind));
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -575,9 +575,7 @@ void characterizeRamCharges() {
 			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 				if (op == OpCode::LOAD_MEM) {
 					frame.registers.set(1, valueInteger(-123));
-					if (kind == MemoryAccessKind::F64LE) m->memory.writeMappedF64LE(DYNAMIC_RAM_BASE, 17);
-					else if (kind == MemoryAccessKind::F32LE) m->memory.writeMappedF32LE(DYNAMIC_RAM_BASE, 17.f);
-					else m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 17);
+					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 17);
 				} else {
 					frame.registers.set(1, valueInteger(17));
 					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0xa5a5a5a5);
@@ -585,12 +583,9 @@ void characterizeRamCharges() {
 				}
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				m->cpu.runUntilDepth(0, 1);
-				if (op == OpCode::LOAD_MEM) require(frame.registers.get(1) == (kind == MemoryAccessKind::F32LE || kind == MemoryAccessKind::F64LE ? valueFloat(17.f) : valueInteger(17)), "scalar RAM load replaces the sentinel register");
-				else if (kind == MemoryAccessKind::F64LE) {
-					require(m->memory.readMappedF64LE(DYNAMIC_RAM_BASE) == 17 && m->memory.readMappedU32LE(DYNAMIC_RAM_BASE) == 0
-						&& m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4) == 0x40310000u, "F64 RAM store replaces both sentinel words");
-				} else {
-					const u32 expected = kind == MemoryAccessKind::U8 ? 0xa5a5a511u : kind == MemoryAccessKind::U16LE ? 0xa5a50011u : kind == MemoryAccessKind::F32LE ? 0x41880000u : 17u;
+				if (op == OpCode::LOAD_MEM) require(frame.registers.get(1) == valueInteger(17), "scalar RAM load replaces the sentinel register");
+				else {
+					const u32 expected = kind == MemoryAccessKind::U8 ? 0xa5a5a511u : kind == MemoryAccessKind::U16LE ? 0xa5a50011u : 17u;
 					require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE) == expected && m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4) == 0xa5a5a5a5u,
 						"scalar RAM store replaces only the addressed bytes");
 				}

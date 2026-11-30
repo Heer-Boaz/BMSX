@@ -4,11 +4,9 @@ module<const>
 -- T/C/H refer to the two GcHeap owners and the C++ header. A/B/D are
 -- the Table record owners, O/P are GC object constants, V/W are Value tags,
 -- I/J are Thread record kinds, U/Z are Upvalue records, and M is RAM decode.
--- L/K/E are the Closure owners, F/G frame sizing,
--- and Q/R define stack compaction's retained-word charge.
+-- L/K/E are the Closure owners.
 local control_layout<const> = require('kernel/gc_control') -- T:740,744,762 C:802,806,824
 local allocator<const> = require('kernel/dlmalloc_record') -- T:789,792,799-802 C:849,852,859-862 A:167-168,172 B:510-511,516
-local thread_compact<const> = require('kernel/gc_thread_compact') -- T:774-776 C:836-837
 local closures<const> = require('kernel/canonical_closure_index') -- T:790-792 C:850-852 L:35 K:54; weak membership is retired by its RAM owner
 local ram_base<const> = 0x08000000 -- M:6
 local ram_word_mask<const> = 0x003ffffc -- M:9
@@ -19,6 +17,7 @@ local object_link_before<const> = 4 -- O:10 P:14
 local table_kind<const> = 6 -- V:9-11 W:21-23
 local closure_kind<const> = 7 -- V:9-11 W:21-22
 local thread_kind<const> = 4 -- I:33 J:18
+local dead_thread<const> = 4
 local upvalue_kind<const> = 11 -- U:11 Z:13
 local upvalue_bytes<const> = 16 -- U:9 Z:11
 local table_header_charge<const> = 32 -- A:53 D:43
@@ -61,14 +60,17 @@ local free_closure<const> = function(arena, occupied, address, header) -- T:789-
 	allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, bytes, occupied) -- T:792 C:852
 end
 
-local free_thread<const> = function(arena, occupied, address) -- T:796-797,799-800,802 C:857,859-860,862
-	-- Capture the original descriptors before releasing any backing. No
-	-- cache or view is part of the firmware-owned record lifetime.
-	local thread<const>: *new_thread_record = ram_base + (address & ram_word_mask) -- T:796-797 C:857 I:118-119 J:57
-	local value_block<const> = thread.stack_block -- I:120 J:59
-	local value_capacity<const> = thread.stack_capacity -- I:122 J:60
-	allocator.bmsx_dlmalloc_release_record(arena, value_block - ram_base, value_capacity * value_slot_bytes, occupied) -- T:799 C:859 J:38
+local release_thread_backing<const> = function(arena, occupied, address)
+	local thread<const>: *new_thread_record = address
+	local block<const> = thread.stack_block
+	if block ~= 0 then
+		allocator.bmsx_dlmalloc_release_record(arena, block - ram_base, thread.stack_capacity * value_slot_bytes, occupied)
+		thread.stack_block, thread.stack_capacity = 0, 0
+	end
+end
 
+local free_thread<const> = function(arena, occupied, address) -- T:796-797,799-800,802 C:857,859-860,862
+	release_thread_backing(arena, occupied, address)
 	allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, thread_bytes, occupied) -- T:802 C:862
 end
 
@@ -109,11 +111,10 @@ local sweep_objects<const> = function(control, arena, occupied, growing_thread, 
 			link_word = next_word -- T:755,757 C:817,819
 			local color<const>: *u8 = ram_base + ((address + color_offset) & ram_byte_mask) -- T:772 C:834
 			*color = white -- T:772 C:834
-			if kind == thread_kind and compact_threads ~= 0 and address ~= growing_thread then -- T:773 C:835
-				local retained<const> = thread_compact.shrink_stack(arena, occupied, address) -- T:774-776 C:836-837
-				if retained ~= 0 then -- T:778 C:838; native view attachment is owned at CPU consumption
-					work = work + 2 * ((retained + 3) >> 2) -- T:779 C:839 Q:66-68 R:69-71; policy work, not a second CPU charge
-				end
+			if kind == thread_kind and compact_threads ~= 0 and address ~= growing_thread then
+				local thread<const>: *new_thread_record = address
+				-- Dead threads retain their identity, but have no live register window.
+				if thread.status == dead_thread then release_thread_backing(arena, occupied, address) end
 			end
 		end
 		work = work + 1 -- T:758,773,779,784,794,804 C:820,835,839,843,853,863
@@ -128,6 +129,6 @@ local sweep_objects<const> = function(control, arena, occupied, growing_thread, 
 end
 
 return {
-	internal = { free_table = free_table, free_closure = free_closure, free_thread = free_thread },
+	internal = { release_thread_backing = release_thread_backing, free_table = free_table, free_closure = free_closure, free_thread = free_thread },
 	sweep_objects = sweep_objects,
 }

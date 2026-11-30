@@ -11,7 +11,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_CONTROL_BYTES, FrameField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import { CLOSURE_CAPTURE_WORDS } from '../../toolchain/ts/firmware/stock_closure';
-import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
+import { UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { BIOS_FAULT_OUT_OF_MEMORY } from '../helpers/bios_fault_reason';
@@ -263,8 +263,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			memory.writeRamRecordByte(record + 3, 1);
 			memory.writeRamRecordWord(record + CLOSURE_COUNT_WORD, (1 << CLOSURE_COUNT_SHIFT) | 0x2345);
 			memory.writeRamRecordWord(record + CLOSURE_CAPTURE_WORDS, cell | 0x80000000);
-			memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, word);
-			memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, ValueTag.Integer);
+			memory.writeRamRecordWord(cell + UPVALUE_CLOSED_WORD, word);
+			memory.writeRamRecordWord(cell + UPVALUE_CLOSED_TAG, ValueTag.Integer);
 		}
 		memory.writeRamRecordWord(address, first | 0x80000000);
 		cpu.runUntilDepth(0, 1200);

@@ -1,3 +1,4 @@
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -138,8 +139,8 @@ return nil_ok, nil_value, invalid_ok, invalid_message, handled_ok, exact, unused
 		const invalid = result[3], handlerFailure = result[8];
 		assert.equal(valueTag(invalid), ValueTag.String);
 		assert.equal(valueTag(handlerFailure), ValueTag.String);
-		assert.equal(cpu.stringPool.toString(valuePayload(invalid)), 'Attempted to call a non-function value.');
-		assert.equal(cpu.stringPool.toString(valuePayload(handlerFailure)), 'error in error handling');
+		assert.equal(new StringPool(cpu.memory).toString(valuePayload(invalid)), 'Attempted to call a non-function value.');
+		assert.equal(new StringPool(cpu.memory).toString(valuePayload(handlerFailure)), 'error in error handling');
 		const values = [
 			valueBool(false), valueNil(),
 			valueBool(false), invalid,

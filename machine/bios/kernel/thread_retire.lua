@@ -7,31 +7,16 @@ module<const>
 -- Keep each frame's guest storage live until its open cells are closed.
 -- Retirement does not alter the CPU latches or any derived host frame view.
 local layout<const> = require('kernel/gc_runtime_layout') -- A:8,11 B:13 K:21
-local allocator<const> = require('kernel/dlmalloc') -- H:140-143 K:253-256
 local captures<const> = require('kernel/gc_capture_trace') -- T:4303,4307 C:2982,2986 H:154-156 K:292-294 U:39-60 V:42-62
 local barrier<const> = require('kernel/gc_barrier') -- U:50 V:53
-local values<const> = require('kernel/gc_thread_trace') -- T:869 C:3204
+local frames<const> = require('kernel/thread_frame_storage')
+local requests<const> = require('kernel/heap_control_ids')
 local ram_base<const> = layout.ram_base -- M:6
-local word_mask<const> = 0x003ffffc -- M:9
 local record_mask<const> = 0x003ffff8 -- P:5-7
-local object_prefix<const> = 8 -- P:9 H:140-143 K:253-256
 local chain_limit<const> = 0x00400000 // 16 -- W:11,20 U:9,18 M:7
 local open<const> = 1 -- U:13 W:15
-local change_link<const> = 12 -- U:17 W:19
-local thread_kind<const> = 4 -- R:33 S:18
-local dead<const> = 4 -- R:27 S:12 T:872 C:3207
-local running<const> = 1 -- R:27 S:12 T:880 C:3215
+local change_link<const> = offsetof(closed_capture_cell.gray)
 local sign_bit<const> = 0x80000000 -- C:2984; raw unsigned slot comparison
-
-struct closing_cell
-	kind: u8 -- U:11 W:13
-	color: u8 -- P:3
-	flags: u8 -- U:12 W:14
-	tag: u8 -- U:14 W:16
-	word: u32 -- U:15 W:17
-	owner: addr -- U:16 W:18
-	next: addr -- U:17 W:19
-end
 
 local retire_open_cells<const> = function(control, arena, owner, first_slot) -- T:4298 C:2977
 	local thread<const>: *new_thread_record = owner -- T:4299 C:2978
@@ -41,16 +26,14 @@ local retire_open_cells<const> = function(control, arena, owner, first_slot) -- 
 	while address ~= 0 and closed < chain_limit do -- T:4302 C:2981
 		local cell_address<const> = captures.internal.cell_record_address(arena, address) -- T:4303 H:140-144,148-149,154-155 C:2982 K:253-256,288-293
 		if cell_address == 0 then break end -- T:4303-4304 H:156 C:2982-2983 K:294
-		local cell<const>: *closing_cell = cell_address -- T:4303 H:155-156 C:2982 K:293-294
+		local cell<const>: *capture_cell = cell_address -- T:4303 H:155-156 C:2982 K:293-294
 		if (cell.flags & open) == 0 then break end -- T:4303-4304 H:156 U:25-26 C:2982-2983 K:294 V:27-28
 		if first_slot ~= 0 and (cell.word ~ sign_bit) < (first_slot ~ sign_bit) then break end -- T:4305 C:2984
 		address = cell.next -- T:4306 C:2985
-		local tag<const>, word<const> = captures.internal.load_upvalue(cell_address) -- T:4307 U:39-43,53-60 C:2986 V:42-46,56-62
-		cell.flags = cell.flags & ~open -- T:4307 U:44 C:2986 V:47
-		cell.tag = tag -- T:4307 U:45 C:2986 V:48
-		cell.word = word -- T:4307 U:46 C:2986 V:49
-		cell.owner = 0 -- T:4307 U:47 C:2986 V:50
-		cell.next = 0 -- T:4307 U:48-49 C:2986 V:51-52; ordinary stores own RAM history
+		local tag<const>, word<const> = captures.internal.load_open_upvalue(cell_address) -- T:4307 U:39-43,53-60 C:2986 V:42-46,56-62
+		local value<const>: *closed_capture_cell = cell_address
+		value.gray, value.payload, value.tag = 0, word, tag
+		cell.flags = cell.flags & ~open
 		if barrier.internal.has_edge(tag) then barrier.write_barrier(control, cell_address & record_mask, change_link, 1) end -- T:4307 U:50 C:2986 V:53; canonical C++ color store
 		closed = closed + 1 -- T:4308 C:2987
 	end
@@ -61,8 +44,9 @@ end
 
 local close_scope<const> = function(first)
 	local current_thread<const>: *addr = layout.current_thread_address
-	local management<const> = layout.management_offset
-	retire_open_cells(management + layout.control_offset, management + layout.arena_offset, *current_thread, first)
+	local thread<const>: *new_thread_record = *current_thread
+	if thread.open_head == 0 then return end
+	local _<const> = blua32.svc_resumable(requests.close_capture_scope, first)
 end
 
 -- The launcher runs on the exception backing. No outgoing slot is live
@@ -72,44 +56,15 @@ local retire_program<const> = function(management, address)
 	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
 	local thread<const>: *new_thread_record = address -- T:871 I:42-43 C:3206 J:31
 	retire_open_cells(control, arena, address, 0)
-	values.internal.clear_stack_range(thread.stack_block & word_mask, thread.stack_capacity, 0, thread.stack_capacity)
+	frames.reset_backing(address)
 	thread.protected_scope = 0
 	thread.entry = 0 -- T:873 I:53 C:3208
 	thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49
 	thread.error_kind = 0 -- T:874 I:60-61 C:3209 J:48-49
 end
 
-local retire_threads<const> = function(management, root, active) -- T:860-862 C:3195-3197; the stopped bank supplies raw root and active addresses
-	local control<const> = management + layout.control_offset -- U:50 V:53
-	local arena<const> = management + layout.arena_offset -- H:140-143 K:253-256
-	while true do -- T:862 C:3197
-		local thread<const>: *new_thread_record = active -- T:863,871 I:42-43 C:3198,3206 J:31
-		retire_open_cells(control, arena, active, 0) -- T:864-867 C:3199-3202
-		local capacity<const> = thread.stack_capacity -- T:869 I:141 C:3204 J:141 S:63-64
-		values.internal.clear_stack_range(thread.stack_block & word_mask, capacity, 0, capacity) -- T:869 I:141 C:3204 J:135-150 S:37,43-46
-
-		thread.protected_scope = 0
-		thread.status = dead -- T:872 I:46 C:3207 J:34
-		thread.entry = 0 -- T:873 I:53 C:3208
-		thread.error_word = 0 -- T:874 I:60-61 C:3209 J:48-49; Nil payload before kind
-		thread.error_kind = 0 -- T:874 I:60-61 C:3209 J:48-49
-		if active == root then break end -- T:875 C:3210
-		local resumer = thread.resumer -- T:876 I:47-49 C:3211 J:35-37
-		if resumer ~= 0 then -- T:876 I:49 C:3211 J:37
-			local offset<const> = resumer & record_mask -- T:876 H:140-141 C:3211 K:253-256,267-269
-			local kind<const>: *u8 = ram_base + offset -- T:876 H:140 C:3211 K:255
-			if *kind == thread_kind and allocator.bmsx_dlmalloc_is_object(arena, offset - object_prefix) ~= 0 then -- T:876 H:140-143,158-159 C:3211 K:255-256,267-269
-				resumer = ram_base + offset -- T:876 H:140 C:3211 K:256
-			else -- T:876 H:140 C:3211 K:256
-				resumer = 0 -- T:876 H:140 C:3211 K:256
-			end
-		end
-		thread.resumer = 0 -- T:877 I:51 C:3212 J:39
-		active = resumer == 0 and root or resumer -- T:878 C:3213
-	end
-	local root_thread<const>: *new_thread_record = root -- T:880 I:42-46 C:3215 J:31-34
-	root_thread.status = running -- T:880 I:46 C:3215 J:34
-end
-
-return { retire_threads = retire_threads, retire_open_cells = retire_open_cells,
-	close_scope = close_scope, retire_program = retire_program }
+return {
+	retire_open_cells = retire_open_cells,
+	close_scope = close_scope,
+	retire_program = retire_program,
+}

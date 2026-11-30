@@ -1,3 +1,4 @@
+#include "machine/cpu/string_pool.h"
 #include "support/string_pool_reference.h"
 #include "support/lua_heap_reference.h"
 #include "support/heap_allocator_reference.h"
@@ -584,7 +585,7 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the admitted callee returns normally");
 		const auto result = cpu.readCompletionValues();
 		require(result.size() == 1 && valueIsString(result.get(0)) && asStringId(result.get(0)) == id, "the real call preserves the original string ID");
-		require(cpu.stringPool().toString(id) == text, "the result owns its original payload");
+		require(bmsx::StringPool(cpu.memory()).toString(id) == text, "the result owns its original payload");
 		const ArgumentSpan forwarded(result);
 		cpu.beginCompletionCall(closure, forwarded);
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "completion-latch arguments can be admitted as the next call's input");

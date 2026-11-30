@@ -1,4 +1,5 @@
 import type { RuntimeStackFrame } from './stack_trace';
+import { GuestCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
 import { load as loadUpvalue } from '../../toolchain/ts/firmware/stock_upvalue';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
@@ -6,7 +7,7 @@ import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/executio
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, captureAddress, executionDomain } from '../../toolchain/ts/firmware/stock_closure';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import type { StringId, StringPool } from '../../machine/ts/machine/cpu/string_pool';
+import type { StringId } from '../../machine/ts/machine/cpu/string_pool';
 import {
 	TABLE_INDEX_CHAIN_LIMIT,
 	TableLookupStatus, type TableRecords,
@@ -65,7 +66,6 @@ export class SuspendedGuestSession {
 	/** Borrowed Values are decoded only through this physical CPU's heap. */
 	public readonly cpu: CPU;
 	public readonly tables: TableRecords;
-	private readonly stringPool: StringPool;
 	public readonly stringIndex: StockStringIndex;
 	private readonly lookupResult: TableLookupResult = {
 		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
@@ -83,7 +83,6 @@ export class SuspendedGuestSession {
 	public constructor(runtime: Runtime) {
 		this.cpu = runtime.machine.cpu;
 		this.tables = stockTables(this.cpu.memory);
-		this.stringPool = this.cpu.stringPool;
 		this.stringIndex = new StockStringIndex(this.cpu.memory);
 	}
 
@@ -97,7 +96,7 @@ export class SuspendedGuestSession {
 
 	/** Decode semantic String data, without invoking value presentation. */
 	public stringText(value: Value): string {
-		return this.stringPool.toString(asStringId(value));
+		return this.stringIndex.toString(asStringId(value));
 	}
 
 	/** UI borrowers end before execution and when restore replaces the inspected heap. */
@@ -124,7 +123,7 @@ export class SuspendedGuestSession {
 	public identity(value: Value): SuspendedValueIdentity {
 		const tag = valueTag(value);
 		return tag === ValueTag.String
-			? { tag, scalar: this.stringPool.bytes(asStringId(value)) }
+			? { tag, scalar: this.stringIndex.bytes(asStringId(value)) }
 			: { tag, scalar: this.observedIdentityScalar(value, tag) };
 	}
 	public matchesIdentity(value: Value, identity: SuspendedValueIdentity): boolean {
@@ -138,7 +137,7 @@ export class SuspendedGuestSession {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
 			case ValueTag.Integer: return asInteger(value);
 			case ValueTag.Float: return valuePayload(value);
-			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
+			case ValueTag.String: return this.stringIndex.bytes(asStringId(value));
 			case ValueTag.Table: case ValueTag.Closure: case ValueTag.CodeFunction: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
@@ -180,7 +179,7 @@ export class SuspendedGuestSession {
 	}
 
 	public formatValue(value: SuspendedGuestValue): string {
-		return valueToString(value, this.stringPool);
+		return valueToString(value, this.stringIndex);
 	}
 
 	/** Stored keys and holes are preserved; nested entries use the bounded debugger preview. */
@@ -201,6 +200,12 @@ export class SuspendedGuestSession {
 	public frameRegister(frame: RuntimeStackFrame, index: number): Value {
 		const memory = this.cpu.memory;
 		return valueFromTag(memory.readRamRecordByte(frame.tags + index), memory.readRamRecordWord(frame.words + index * 4));
+	}
+
+	public frameCallable(frame: RuntimeStackFrame): Value {
+		const memory = this.cpu.memory;
+		return valueFromTag(memory.readRamRecordWord(frame.words + GuestCallRegister.ClosureTag * 4),
+			memory.readRamRecordWord(frame.words + GuestCallRegister.Closure * 4));
 	}
 
 	public readCapture(closure: Value, index: number): Value {
@@ -272,7 +277,7 @@ export class SuspendedGuestSession {
 				// Lua lookup stops at the first stored value, including false and
 				// non-callable shadows. Consumers filter the resolved members only.
 				seen.add(id);
-				visitor(this.stringPool.toString(id), entry);
+				visitor(this.stringIndex.toString(id), entry);
 			}
 		};
 		let current = valuePayload(value);
@@ -305,7 +310,7 @@ export class SuspendedGuestSession {
 		maxEntries: number,
 	): string {
 		if (!valueIsTable(value)) {
-			return valueToString(value, this.stringPool);
+			return valueToString(value, this.stringIndex);
 		}
 		const table = valuePayload(value);
 		if (depth >= maxDepth || this.previewVisited.has(table)) {

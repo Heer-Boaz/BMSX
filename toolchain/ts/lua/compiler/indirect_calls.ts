@@ -3,7 +3,7 @@ import { OpCode as O } from '../../../../machine/ts/spec/blua32/opcode';
 import { ReturnSource, decodeValueCount } from './ir_opcode';
 import { GuestCallRegister as R } from './call_abi';
 import type { Instruction } from './optimizer';
-import { controlInstruction } from './window_instructions';
+import { controlInstruction, emitPhysicalOperand } from './window_instructions';
 import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 
 // The resolver borrows slots above the incoming header. Its width and target
@@ -32,7 +32,7 @@ export class IndirectCallEmitter {
 		if (requested === 1) {
 			this.op(O.KNIL, R.Word, 0);
 			this.op(O.K0, R.Index, 0);
-			this.op(O.LT, 1, R.Index, R.Remaining);
+			this.op(O.ILT, 1, R.Index, R.Remaining);
 			this.op(O.MOV, R.Word, R.Source, M.ReadIndexed);
 			this.op(O.MOV, R.Destination, R.Word, M.WriteIndexed);
 			return;
@@ -42,12 +42,12 @@ export class IndirectCallEmitter {
 		if (requested >= 0) {
 			this.op(O.KSMI, R.Limit, requested);
 			this.op(O.ADD, R.Limit, R.Destination, R.Limit);
-			this.op(O.LT, 1, R.Limit, copyEnd);
+			this.op(O.ILT, 1, R.Limit, copyEnd);
 			this.op(O.MOV, copyEnd, R.Limit);
 		}
 		this.op(O.K1, R.One, 0);
 		const loop = this.rows.length;
-		this.op(O.LT, 0, R.Destination, copyEnd);
+		this.op(O.ILT, 0, R.Destination, copyEnd);
 		const done = this.op(O.JMP, 0, 0);
 		this.op(O.MOV, R.Word, R.Source, M.ReadIndexed);
 		this.op(O.ADD, R.Source, R.Source, R.One);
@@ -58,7 +58,7 @@ export class IndirectCallEmitter {
 		if (requested >= 0) {
 			this.op(O.KNIL, R.Word, 0);
 			const pad = this.rows.length;
-			this.op(O.LT, 0, R.Destination, R.Limit);
+			this.op(O.ILT, 0, R.Destination, R.Limit);
 			const filled = this.op(O.JMP, 0, 0);
 			this.op(O.MOV, R.Destination, R.Word, M.WriteIndexed);
 			this.op(O.ADD, R.Destination, R.Destination, R.One);
@@ -75,7 +75,7 @@ export class IndirectCallEmitter {
 			this.op(O.SUB, R.Remaining, R.Remaining, R.Index);
 			if (requested < 0) {
 				this.op(O.K0, R.Word, 0);
-				this.op(O.LT, 1, R.Remaining, R.Word);
+				this.op(O.ILT, 1, R.Remaining, R.Word);
 				this.op(O.K0, R.Remaining, 0);
 			}
 		}
@@ -105,9 +105,9 @@ export class IndirectCallEmitter {
 				this.op(O.ADD, R.First, R.First, R.Index);
 			}
 			this.op(O.K0, R.Index, 0);
-			this.op(O.LT, 1, row.a, R.Index);
+			this.op(O.ILT, 1, row.a, R.Index);
 			const negative = this.op(O.JMP, 0, 0);
-			this.op(O.LE, 1, R.Count, row.a);
+			this.op(O.ILE, 1, R.Count, row.a);
 			const empty = this.op(O.JMP, 0, 0);
 			this.op(O.ADD, R.First, R.First, row.a);
 			this.op(O.SUB, R.Count, R.Count, row.a);
@@ -128,20 +128,23 @@ export class IndirectCallEmitter {
 		}
 		this.op(O.JREG, R.Link, 0);
 	}
-	invoke(base: number, supplied: number, requested: number, transfer: () => number, direct: boolean, readsIncoming: boolean, openEnd?: OpenTupleEnd): number {
+	invoke(base: number, supplied: number, requested: number, transfer: () => number, direct: boolean, readsIncoming: boolean, callerConstant: number, openEnd?: OpenTupleEnd): number {
 		const first = base + 1, delta = first + Math.max(supplied, 0);
 		if (supplied >= 0) {
 			if (readsIncoming) {
 				this.op(O.KSMI, R.OutgoingWork, delta);
 				this.op(O.KSMI, delta + R.Count, supplied);
 			}
-			if (readsIncoming || requested !== 0)
-				this.op(O.MOV, delta + R.ParentBase, 0, M.ReadBase);
+			this.op(O.MOV, delta + R.ParentBase, 0, M.ReadBase);
 			if (direct && readsIncoming) {
 				this.op(O.KSMI, R.Index, first);
 				this.op(O.ADD, delta + R.First, delta + R.ParentBase, R.Index);
 			}
-			this.op(O.MOV, delta + R.Closure, base);
+			// The callable expression below the child basis remains the strong
+			// root for the activation; the header itself carries words.
+			this.op(O.MOV, delta + R.Closure, base, M.Payload);
+			this.op(O.MOV, delta + R.ClosureTag, base, M.Tag);
+			emitPhysicalOperand(this.rows, this.origin, delta + R.CallerFunction, -1 - callerConstant);
 			this.op(O.MOV, 0, delta, M.AddBase);
 		} else {
 			emitOpenTupleEnd(this.rows, this.origin, R.OutgoingWork, openEnd);
@@ -151,8 +154,13 @@ export class IndirectCallEmitter {
 			if (direct) this.op(O.ADD, R.Limit, R.Index, R.Destination);
 			this.header(R.Count, R.Remaining, true);
 			if (direct) this.header(R.First, R.Limit, true);
-			this.header(R.Closure, base, true);
+			this.op(O.MOV, R.Word, base, M.Payload);
+			this.header(R.Closure, R.Word, true);
+			this.op(O.MOV, R.Word, base, M.Tag);
+			this.header(R.ClosureTag, R.Word, true);
 			this.header(R.ParentBase, R.Destination, true);
+			emitPhysicalOperand(this.rows, this.origin, R.Word, -1 - callerConstant);
+			this.header(R.CallerFunction, R.Word, true);
 			this.op(O.ADD, R.Source, R.Destination, R.OutgoingWork);
 			this.op(O.MOV, 0, R.Source, M.SetBase);
 		}
@@ -173,7 +181,7 @@ export class IndirectCallEmitter {
 				if (result === 0) this.op(O.K0, threshold, 0);
 				else if (result !== 1) this.op(O.KSMI, threshold, result);
 				this.op(O.KNIL, base + result, 0);
-				this.op(O.LT, 1, threshold, delta + R.Count);
+				this.op(O.ILT, 1, threshold, delta + R.Count);
 				this.op(O.MOV, base + result, source, M.ReadIndexed);
 			}
 		} else if (requested !== 0) {

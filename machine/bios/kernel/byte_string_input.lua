@@ -77,15 +77,15 @@ local intern<const> = function(address, count)
 		return id, nil
 	end
 
-	local offset<const>, published<const> = allocation.reserve_string_record(management, metadata, count, 0, cop0.event_cycles)
+	local offset<const>, published<const> = allocation.reserve_string_record(management, metadata, count, 0, cop0.event_cycles, true)
 	if offset == 0 then
-		if published then collector.finish_operation(management, 0) end
+		if published then collector.finish_operation(management, 0, true) end
 		return nil, out_of_memory
 	end
 	local address<const> = layout.ram_base + offset
 	if not mutable then
 		id = slices.publish(metadata, address, source, count, count, hash)
-		if published then collector.finish_result(management, tags.string_tag, id) end
+		if published then collector.finish_result(management, tags.string_tag, id, true) end
 		return id, nil
 	end
 
@@ -104,7 +104,7 @@ local intern<const> = function(address, count)
 	if fault ~= 0 or id ~= 0 then
 		records.bmsx_dlmalloc_release_record(arena, offset, header_bytes + count, occupied)
 		if fault ~= 0 then
-			if published then collector.finish_operation(management, 0) end
+			if published then collector.finish_operation(management, 0, true) end
 			return nil, invalid_argument
 		end
 		strings.mark(metadata, id)
@@ -112,7 +112,7 @@ local intern<const> = function(address, count)
 		local bucket<const> = slices.internal.begin_record(metadata, address, count, hash)
 		id = slices.internal.finish_record(metadata, bucket, address)
 	end
-	if published then collector.finish_result(management, tags.string_tag, id) end
+	if published then collector.finish_result(management, tags.string_tag, id, true) end
 	return id, nil
 end
 

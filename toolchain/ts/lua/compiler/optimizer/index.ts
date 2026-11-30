@@ -1,4 +1,5 @@
-import { TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
+import { VALUE_MEMORY_TAG_OFFSET } from '../../../../../machine/ts/spec/blua32/memory_access_kind';
+import { NumericOperation, IR_WRITES_A, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
@@ -51,6 +52,9 @@ export type Instruction = {
 	b: number;
 	c: number;
 	disp?: number;
+	binary32Store?: true;
+	languageArithmetic?: true;
+	numericOrderOnly?: true;
 	fieldGrowthSlots?: number;
 	freshReceiver?: true | 'distinctField';
 	scalarLiteralList?: boolean;
@@ -65,11 +69,14 @@ export type Instruction = {
 	/** This call is an externally observed instruction boundary. */
 	retainCall?: boolean;
 	tableConstructor?: true;
+	softwarePairSelection?: 'address' | 0 | typeof VALUE_MEMORY_TAG_OFFSET;
 	softwareCall?: ProgramCodeFunctionTarget;
 	/** Earlier contiguous slots read by this software callee in the same frame. */
 	borrowedPrefix?: number;
 	/** Only the explicit window is observed; the issuer frame identity is immaterial. */
 	inlineSupervisorWindow?: true;
+	/** The exception return may resume this instruction's continuation. */
+	resumableSupervisorCall?: true;
 	/** A runtime descriptor may capture any existing register or upvalue. */
 	unknownFunctionBinding?: true;
 	/** Static capture descriptors read by a firmware binding on this frame. */
@@ -255,15 +262,11 @@ export const removeUnreachable = (set: InstructionSet): InstructionSet => {
 			case OpCode.JREG:
 				for (const target of instruction.branchTargets!) pushWorklistCandidate(worklist, target, count);
 				break;
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT: {
-				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
-				pushWorklistCandidate(worklist, index + 1, count);
-				break;
-			}
-			case OpCode.EQ:
-			case OpCode.LT:
-			case OpCode.LE: {
+			case NumericOperation.Equal:
+			case NumericOperation.Less:
+			case NumericOperation.LessEqual:
+			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: {
 				if (index + 1 < count) {
 					worklist.push(index + 1);
 				}
@@ -320,7 +323,7 @@ const simplifyCompareBool = (set: InstructionSet): InstructionSet => {
 		if (loadTrue.a !== loadFalse.a) {
 			continue;
 		}
-		if (compare.op !== OpCode.EQ && compare.op !== OpCode.LT && compare.op !== OpCode.LE) {
+		if (compare.op !== NumericOperation.Equal && compare.op !== NumericOperation.Less && compare.op !== NumericOperation.LessEqual) {
 			continue;
 		}
 		if (compare.format !== 'ABC') {
@@ -460,9 +463,8 @@ const computeBlockConstantIn = (
 						}
 						break;
 					}
-					case OpCode.UNM:
-					case OpCode.BNOT:
-					case OpCode.NOT: {
+					case NumericOperation.Negate:
+					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 						const operand = constants.get(instruction.b);
 						if (operand) {
 							const result = evaluateUnary(instruction.op, operand);
@@ -479,22 +481,22 @@ const computeBlockConstantIn = (
 						constants.delete(instruction.a);
 						break;
 					}
+					case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 					case OpCode.ADD:
 					case OpCode.SUB:
 					case OpCode.MUL:
-					case OpCode.DIV:
 					case OpCode.MOD:
 					case OpCode.FLOORDIV:
-					case OpCode.POW:
-					case OpCode.BAND:
-					case OpCode.BOR:
-					case OpCode.BXOR:
-					case OpCode.SHL:
-					case OpCode.SHR: {
+
+					case NumericOperation.BitwiseAnd: case OpCode.BAND:
+					case NumericOperation.BitwiseOr: case OpCode.BOR:
+					case NumericOperation.BitwiseXor: case OpCode.BXOR:
+					case NumericOperation.ShiftLeft: case OpCode.SHL:
+					case NumericOperation.ShiftRight: case OpCode.SHR: {
 						const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 						const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 						if (left && right) {
-							const result = evaluateBinary(instruction.op, left, right);
+							const result = evaluateBinary(instruction, left, right);
 							if (result !== undefined) {
 								recordRegisterConstant(
 									constants,
@@ -516,7 +518,6 @@ const computeBlockConstantIn = (
 					case CallOperation.ReadCapture:
 					case OpCode.LOAD_MEM:
 					case OpCode.LOAD_MEM_D:
-					case CallOperation.ArgumentFirst:
 					case CallOperation.ReadLink:
 					case CallOperation.ArgumentCount:
 					case OpCode.MFC0:
@@ -535,6 +536,7 @@ const computeBlockConstantIn = (
 						break;
 					}
 					default:
+						if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
 						break;
 				}
 			}
@@ -570,22 +572,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				continue;
 			}
 
-			if (instruction.op === OpCode.JMPIF || instruction.op === OpCode.JMPIFNOT) {
-				const value = constants.get(instruction.a);
-				if (value) {
-					const truthy = value.kind !== ConstValueKind.Nil
-						&& !(value.kind === ConstValueKind.Boolean && !value.value);
-					const shouldJump = instruction.op === OpCode.JMPIF ? truthy : !truthy;
-					if (shouldJump) {
-						replaceWithJump(instruction, getJumpTarget(instruction));
-					} else {
-						keep[i] = false;
-						removed += 1;
-						continue;
-					}
-				}
-			}
-			if (instruction.op === OpCode.EQ || instruction.op === OpCode.LT || instruction.op === OpCode.LE) {
+			if (instruction.op === NumericOperation.Equal || instruction.op === NumericOperation.Less || instruction.op === NumericOperation.LessEqual) {
 				const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 				const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 				if (left && right) {
@@ -604,7 +591,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				}
 			}
 
-			if (instruction.op === OpCode.UNM || instruction.op === OpCode.BNOT || instruction.op === OpCode.NOT) {
+			if (instruction.op === NumericOperation.Negate || instruction.op === OpCode.BNOT) {
 				const operand = constants.get(instruction.b);
 				if (operand) {
 					const result = evaluateUnary(instruction.op, operand);
@@ -620,10 +607,9 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				instruction.op === OpCode.ADD
 				|| instruction.op === OpCode.SUB
 				|| instruction.op === OpCode.MUL
-				|| instruction.op === OpCode.DIV
 				|| instruction.op === OpCode.MOD
 				|| instruction.op === OpCode.FLOORDIV
-				|| instruction.op === OpCode.POW
+
 				|| instruction.op === OpCode.BAND
 				|| instruction.op === OpCode.BOR
 				|| instruction.op === OpCode.BXOR
@@ -633,7 +619,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 				const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 				if (left && right) {
-					const result = evaluateBinary(instruction.op, left, right);
+					const result = evaluateBinary(instruction, left, right);
 					if (result !== undefined) {
 						const folded = replaceWithConst(instruction, instruction.a, result, context);
 						recordRegisterConstant(constants, context, instruction.a, folded);
@@ -690,29 +676,29 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ArgumentFirst:
 				case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
-				case OpCode.UNM:
-				case OpCode.NOT:
+				case NumericOperation.Negate:
 
-				case OpCode.BNOT:
+
+				case NumericOperation.BitwiseNot: case OpCode.BNOT:
+				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
-				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-				case OpCode.POW:
-				case OpCode.BAND:
-				case OpCode.BOR:
-				case OpCode.BXOR:
-				case OpCode.SHL:
-				case OpCode.SHR:
+
+				case NumericOperation.BitwiseAnd: case OpCode.BAND:
+				case NumericOperation.BitwiseOr: case OpCode.BOR:
+				case NumericOperation.BitwiseXor: case OpCode.BXOR:
+				case NumericOperation.ShiftLeft: case OpCode.SHL:
+				case NumericOperation.ShiftRight: case OpCode.SHR:
 					constants.delete(instruction.a);
 					break;
 				default:
+					if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
 					break;
 			}
 		}
@@ -899,35 +885,30 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
+				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
-				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-				case OpCode.POW:
-				case OpCode.BAND:
-				case OpCode.BOR:
-				case OpCode.BXOR:
-				case OpCode.SHL:
-				case OpCode.SHR:
-					case OpCode.EQ:
-					case OpCode.LT:
-					case OpCode.LE: {
+
+				case NumericOperation.BitwiseAnd: case OpCode.BAND:
+				case NumericOperation.BitwiseOr: case OpCode.BOR:
+				case NumericOperation.BitwiseXor: case OpCode.BXOR:
+				case NumericOperation.ShiftLeft: case OpCode.SHL:
+				case NumericOperation.ShiftRight: case OpCode.SHR:
+					case NumericOperation.Equal:
+					case NumericOperation.Less:
+					case NumericOperation.LessEqual: {
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
-				case OpCode.UNM:
-				case OpCode.NOT:
+				case NumericOperation.Negate:
 
-					case OpCode.BNOT: {
+
+					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
-						break;
-					}
-					case OpCode.JMPIF:
-					case OpCode.JMPIFNOT: {
-						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						break;
 					}
 				case CallOperation.WriteCapture:
@@ -996,9 +977,8 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 					break;
 				}
-				case OpCode.UNM:
-				case OpCode.BNOT:
-				case OpCode.NOT: {
+				case NumericOperation.Negate:
+				case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 					const operand = constants.get(instruction.b);
 					if (operand) {
 						const result = evaluateUnary(instruction.op, operand);
@@ -1015,22 +995,22 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					killRegister(constants, copies, instruction.a);
 					break;
 				}
+				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
-				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-				case OpCode.POW:
-				case OpCode.BAND:
-				case OpCode.BOR:
-				case OpCode.BXOR:
-				case OpCode.SHL:
-				case OpCode.SHR: {
+
+				case NumericOperation.BitwiseAnd: case OpCode.BAND:
+				case NumericOperation.BitwiseOr: case OpCode.BOR:
+				case NumericOperation.BitwiseXor: case OpCode.BXOR:
+				case NumericOperation.ShiftLeft: case OpCode.SHL:
+				case NumericOperation.ShiftRight: case OpCode.SHR: {
 					const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 					const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 					if (left && right) {
-						const result = evaluateBinary(instruction.op, left, right);
+						const result = evaluateBinary(instruction, left, right);
 						if (result !== undefined) {
 							setConst(
 								constants,
@@ -1052,7 +1032,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ArgumentFirst:
 				case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
@@ -1076,6 +1055,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					break;
 				}
 				default:
+					if (IR_WRITES_A[instruction.op]) killRegister(constants, copies, instruction.a);
 					break;
 			}
 		}
@@ -1397,26 +1377,25 @@ const applyClosureTransferForInlining = (
 		case TableOperation.GetInteger:
 		case TableOperation.GetField:
 		case TableOperation.Get:
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
-		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.UNM:
-		case OpCode.NOT:
 
-		case OpCode.BNOT:
+		case NumericOperation.BitwiseAnd: case OpCode.BAND:
+		case NumericOperation.BitwiseOr: case OpCode.BOR:
+		case NumericOperation.BitwiseXor: case OpCode.BXOR:
+		case NumericOperation.ShiftLeft: case OpCode.SHL:
+		case NumericOperation.ShiftRight: case OpCode.SHR:
+		case NumericOperation.Negate:
+
+
+		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
-		case CallOperation.ArgumentFirst:
 		case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
@@ -1429,6 +1408,7 @@ const applyClosureTransferForInlining = (
 			if (instruction.c !== 0) closures.delete(instruction.b);
 			return;
 		default:
+			if (IR_WRITES_A[instruction.op]) closures.delete(instruction.a);
 			return;
 	}
 };
@@ -1683,10 +1663,10 @@ const buildInlineExpansion = (
 		switch (mapped.op) {
 			case OpCode.MOV:
 			case OpCode.LOADKR:
-			case OpCode.UNM:
-			case OpCode.NOT:
+			case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
-			case OpCode.BNOT:
+
+			case NumericOperation.BitwiseNot: case OpCode.BNOT:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;
@@ -1705,6 +1685,7 @@ const buildInlineExpansion = (
 					mapped.b = mapRegister(mapped.b);
 				}
 				break;
+			case MemoryOperation.CopyPair:
 			case OpCode.LOAD_MEM_D:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
@@ -1727,33 +1708,32 @@ const buildInlineExpansion = (
 				mapped.a = mapRegister(mapped.a);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
+			case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 			case OpCode.ADD:
 			case OpCode.SUB:
 			case OpCode.MUL:
-			case OpCode.DIV:
+			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.MOD:
 			case OpCode.FLOORDIV:
-			case OpCode.POW:
-			case OpCode.BAND:
-			case OpCode.BOR:
-			case OpCode.BXOR:
-			case OpCode.SHL:
-			case OpCode.SHR:
+
+			case NumericOperation.BitwiseAnd: case OpCode.BAND:
+			case NumericOperation.BitwiseOr: case OpCode.BOR:
+			case NumericOperation.BitwiseXor: case OpCode.BXOR:
+			case NumericOperation.ShiftLeft: case OpCode.SHL:
+			case NumericOperation.ShiftRight: case OpCode.SHR:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = remapRkOperand(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-			case OpCode.EQ:
-			case OpCode.LT:
-			case OpCode.LE:
+			case NumericOperation.Equal:
+			case NumericOperation.Less:
+			case NumericOperation.LessEqual:
+			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 				mapped.b = remapRkOperand(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
 
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT:
-				mapped.a = mapRegister(mapped.a);
-				break;
 			case OpCode.MTC0:
 				mapped.a = mapRegister(mapped.a);
 				break;
@@ -1979,7 +1959,6 @@ const inlineFunctionCalls = (
 				|| instruction.op === CallOperation.ArgumentCount
 				|| instruction.boundFunctionProto !== undefined
 				|| instruction.unknownFunctionBinding
-				|| instruction.op === CallOperation.ArgumentFirst
 				|| instruction.op === CallOperation.ReadLink
 				|| instruction.op === OpCode.HALT
 				|| (instruction.op === OpCode.SVC && !instruction.inlineSupervisorWindow)

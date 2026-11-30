@@ -47,10 +47,10 @@ end
 -- possible second span is the first byte of the installed RAM bank.
 local slice_head<const> = function(source, first, count) -- T:352-355 C:347-348,72-82
 	local start<const> = source + header_bytes + first -- T:353 C:74,80
-	if strings.internal.is_ram_string_id(source) then -- T:352,354 C:73
+	if string_record.is_ram_string_id(source) then -- T:352,354 C:73
 		local offset<const> = start & byte_mask -- T:354 C:74-75
 		local until_wrap<const> = ram_size - offset -- T:355 C:76
-		return ram_base + offset, (blua32.numeric_lt(count, until_wrap) and count or until_wrap) -- T:354-355 C:76-77
+		return ram_base + offset, (blua32.word_lt(count, until_wrap) and count or until_wrap) -- T:354-355 C:76-77
 	end
 	return string_record.rom_read_address(start), count -- T:353-355 C:79-81
 end
@@ -120,12 +120,16 @@ local concat_part<const> = function(tag, word, workspace) -- V:130-137 W:17-19,1
 	return &scalar_spelling[0] + offsets[tag], length, length -- V:9-15,131-141
 end
 
-local hash_concat<const> = function(words_address, tags_address, count, workspace) -- W:16-19,135-136
-	local words<const>: *u32 = words_address -- W:16-19,135-136
-	local tags<const>: *u8 = tags_address -- W:16-19,135-136
+struct concat_operand
+	payload: u32
+	tag: u32
+end
+
+local hash_concat<const> = function(pairs_address, count, workspace) -- W:16-19,135-136
+	local pairs<const>: *concat_operand = pairs_address
 	local length, hash = 0, 0x811c9dc5 -- C:335-337 W:131
 	for i = 0, count - 1 do -- W:16-19 C:333-337
-		local start<const>, head<const>, size<const> = concat_part(tags[i], words[i], workspace) -- W:16-19 C:333-337
+		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- W:16-19 C:333-337
 		if size >= ram_size - length then return ram_size, 0 end -- W:20-24 P:3059-3063
 		length = length + size -- W:26 P:3065
 		hash = fnv_segment(hash, start, head) -- C:333-337 W:48
@@ -134,11 +138,10 @@ local hash_concat<const> = function(words_address, tags_address, count, workspac
 	return length, hash -- C:335-337 W:48-54
 end
 
-local matches_concat<const> = function(bank, offset, mask, words_address, tags_address, count, workspace) -- C:332-338
-	local words<const>: *u32 = words_address -- C:332-338
-	local tags<const>: *u8 = tags_address -- C:332-338
+local matches_concat<const> = function(bank, offset, mask, pairs_address, count, workspace) -- C:332-338
+	local pairs<const>: *concat_operand = pairs_address
 	for i = 0, count - 1 do -- C:333-337 W:16-19
-		local start<const>, head<const>, size<const> = concat_part(tags[i], words[i], workspace) -- C:333-337 W:16-19
+		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- C:333-337 W:16-19
 		if not matches_slice(bank, offset, mask, start, head, size) then return false end -- C:84-101,338
 		offset = offset + size -- C:84-101,338
 	end
@@ -153,21 +156,19 @@ local copy_span<const> = function(target_address, start, head, length) -- T:414-
 	for i = head, length - 1 do target[i] = tail[i - head] end -- T:420,424 C:410-411
 end
 
-local copy_concat<const> = function(target, words_address, tags_address, count, workspace) -- W:35-43,109 C:332-335,342-343
-	local words<const>: *u32 = words_address -- W:35-43,109 C:332-335,342-343
-	local tags<const>: *u8 = tags_address -- W:35-43,109 C:332-335,342-343
+local copy_concat<const> = function(target, pairs_address, count, workspace) -- W:35-43,109 C:332-335,342-343
+	local pairs<const>: *concat_operand = pairs_address
 	for i = 0, count - 1 do -- W:35-43,109 C:332-335,342-343
-		local start<const>, head<const>, size<const> = concat_part(tags[i], words[i], workspace) -- W:35-43,109 C:332-335,342-343
+		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- W:35-43,109 C:332-335,342-343
 		copy_span(target, start, head, size) -- C:342-344,407-411 T:414-424
 		target = target + size -- C:342-344,407-411 T:414-424
 	end
 end
 
-local retain_concat_sources<const> = function(metadata, words_address, tags_address, count) -- C:339-344 W:16-27
-	local words<const>: *u32 = words_address -- C:339-344 W:16-27
-	local tags<const>: *u8 = tags_address -- C:339-344 W:16-27
+local retain_concat_sources<const> = function(metadata, pairs_address, count) -- C:339-344 W:16-27
+	local pairs<const>: *concat_operand = pairs_address
 	for i = 0, count - 1 do -- C:339-344 W:16-27
-		if tags[i] == string_tag then strings.mark(metadata, words[i]) end -- T:430-436 C:339-344
+		if pairs[i].tag == string_tag then strings.mark(metadata, pairs[i].payload) end -- T:430-436 C:339-344
 	end
 end
 
@@ -187,7 +188,7 @@ local lookup_ram_chain<const> = function(metadata, bucket, hash, start, head, le
 				local offset<const> = (id + header_bytes) & byte_mask -- T:170 C:74,183
 				local mask<const> = length > ram_size - offset and byte_mask or -1 -- T:171 C:74-77,183
 				if source_kind == concat_source then -- C:176-187,338
-					if matches_concat(ram_base, offset, mask, start, head, source_count, workspace) then return id end -- C:176-187,338
+					if matches_concat(ram_base, offset, mask, start, source_count, workspace) then return id end -- C:176-187,338
 				elseif source_kind == chars_source then -- J:1739 K:5080 C:176-187,228-235
 					if chars.matches_chars(ram_base, offset, mask, start, head, source_count) then return id end -- J:1739 K:5080 C:176-187,228-235
 				elseif matches_slice(ram_base, offset, mask, start, head, length) then return id end -- T:172 C:183
@@ -264,7 +265,7 @@ local lookup_rom<const> = function(metadata, directory, hash, start, head, lengt
 				return 0, truncated_payload -- T:154 C:171
 			end
 			if source_kind == concat_source then -- C:228-239,338
-					if matches_concat(0, mapped + header_bytes, -1, start, head, source_count, workspace) then return address, 0 end -- C:228-239,338
+					if matches_concat(0, mapped + header_bytes, -1, start, source_count, workspace) then return address, 0 end -- C:228-239,338
 				elseif source_kind == chars_source then -- J:1739 K:5080 C:176-187,228-235
 					if chars.matches_chars(0, mapped + header_bytes, -1, start, head, source_count) then return address, 0 end -- J:1739 K:5080 C:176-187,228-235
 				elseif matches_slice(0, mapped + header_bytes, -1, start, head, length) then return address, 0 end -- T:222-224 C:232
@@ -355,9 +356,9 @@ local publish<const> = function(metadata, id, start, head, length, hash) -- T:39
 	return (finish_record(metadata, bucket, id)) -- T:426-428 C:413-415
 end
 
-local publish_concat<const> = function(metadata, id, words, tags, count, length, hash, workspace) -- C:328-344 T:409-412
+local publish_concat<const> = function(metadata, id, pairs, count, length, hash, workspace) -- C:328-344 T:409-412
 	local bucket<const> = begin_record(metadata, id, length, hash) -- C:328-344 T:409-412
-	copy_concat(ram_base + ((id + header_bytes) & byte_mask), words, tags, count, workspace) -- C:342-344,407-411 T:414-424
+	copy_concat(ram_base + ((id + header_bytes) & byte_mask), pairs, count, workspace) -- C:342-344,407-411 T:414-424
 	return (finish_record(metadata, bucket, id)) -- T:426-428 C:413-415
 end
 

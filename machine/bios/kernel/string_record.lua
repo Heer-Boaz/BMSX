@@ -12,13 +12,13 @@ local length_offset<const> = 8 -- T:86 C:61 I:60 J:66
 local header_bytes<const> = 16 -- T:90-91 C:66,69 I:56 J:62
 
 local rom_read_address<const> = function(id) -- T:35-38,75-78 C:34-36,49-51; form a bus address instead of a host storage view
-	if (id & 0x7fffffff) >= cart_rom_base then return id | 0x40000000 end -- T:32,38,78 C:33,36,51 A:25 B:31; preserve the String ID's socket bit
+	if blua32.word_le(cart_rom_base, id & 0x7fffffff) then return id | 0x40000000 end -- T:32,38,78 C:33,36,51 A:25 B:31; preserve the String ID's socket bit
 	return id -- T:36,76 C:35,50; unqualified System ROM address
 end
 
 local is_ram_string_id<const> = function(id) -- T:34 H:17
 	-- A negative Integer is an unsigned address carrying socket bit 31.
-	return id >= ram_base and id < cart_rom_base -- T:34 H:17
+	return blua32.word_le(ram_base, id) and blua32.word_lt(id, cart_rom_base) -- T:34 H:17
 end
 
 local byte_length<const> = function(id) -- T:85 C:60

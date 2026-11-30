@@ -1,3 +1,4 @@
+import type { SourceMemoryAccessKind } from '../memory_access_syntax';
 import { numberConstantValue } from '../number';
 import { MemoryAccessKind, VALUE_MEMORY_SIZE } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { LuaSyntaxKind, type LuaOffsetOfExpression, type LuaTypeReference } from '../syntax/ast';
@@ -7,10 +8,10 @@ import { StaticConstants, type StaticBindings } from './constants';
 import { StaticSourceError } from './errors';
 
 export type StructScalarAccess =
-	| { kind: 'memory'; memoryKind: MemoryAccessKind }
+	| { kind: 'memory'; memoryKind: SourceMemoryAccessKind }
 	| { kind: 'const_pool' };
 
-type PrimitiveStructType = { size: number; alignment: number; access: StructScalarAccess };
+type PrimitiveStructType = { size: number; alignment: number; access: StructScalarAccess | null };
 
 export type StructResolvedType = {
 	name: string;
@@ -48,11 +49,12 @@ const PRIMITIVE_STRUCT_TYPES: ReadonlyMap<string, PrimitiveStructType> = new Map
 	['i16', { size: 2, alignment: 2, access: { kind: 'memory', memoryKind: MemoryAccessKind.U16LE } }],
 	['u32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
 	['i32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
-	['f32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.F32LE } }],
-	['f64', { size: 8, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.F64LE } }],
+	['f32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: 'binary32' } }],
+	['f64', { size: 8, alignment: 4, access: { kind: 'memory', memoryKind: 'binary64' } }],
 	['addr', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
 	['word', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.Word } }],
-	['value', { size: VALUE_MEMORY_SIZE, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.Value } }],
+	['pair', { size: 8, alignment: 8, access: null }],
+	['value', { size: VALUE_MEMORY_SIZE, alignment: VALUE_MEMORY_SIZE, access: { kind: 'memory', memoryKind: MemoryAccessKind.Value } }],
 	['string', { size: 4, alignment: 4, access: { kind: 'const_pool' } }],
 ]);
 

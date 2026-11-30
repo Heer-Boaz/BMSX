@@ -22,7 +22,6 @@ struct OperationName {
 	const char* operator()(const NativeJump& op) const { return op.link < 0 ? "jump" : "jump-link"; }
 	const char* operator()(const NativeRegisterJump&) const { return "register-jump"; }
 	const char* operator()(const NativeHalt&) const { return "halt"; }
-	const char* operator()(const NativeInvalidOperand&) const { return "invalid-operand"; }
 	const char* operator()(const NativeSupervisorCall&) const { return "supervisor-call"; }
 	const char* operator()(const NativeExceptionReturn&) const { return "exception-return"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }
@@ -38,13 +37,11 @@ struct OperationName {
 		default: BMSX_UNREACHABLE();
 		}
 	}
-	const char* operator()(const NativeNot&) const { return "not"; }
 	const char* operator()(const NativeClearSlots&) const { return "clear-slots"; }
 	const char* operator()(const NativePoolRead&) const { return "read-pool"; }
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
-	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
-	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
+	const char* operator()(const NativeWordArithmetic&) const { return "word-arithmetic"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
 };
 
@@ -59,34 +56,10 @@ void writeSlotRange(std::ostream& out, NativeSlotRange range) {
 	else if (range.count > 1) out << "..R" << range.end() - 1;
 }
 
-void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
-	out << " op=" << unsigned(arithmetic.operation);
-	const auto& plan = std::get<NativeNumericPlan>(arithmetic.strategy);
-	switch (plan.action) {
-	case NativeNumericAction::Fault: out << " invalid"; break;
-	case NativeNumericAction::Power: out << " power"; break;
-	case NativeNumericAction::Kernel: out << " kernel"; break;
-	case NativeNumericAction::IntegerDivMod: out << " integer-divmod"; break;
-	case NativeNumericAction::Word: out << " word"; break;
-	case NativeNumericAction::Float: out << " float"; break;
-	case NativeNumericAction::DynamicNumber: out << " dynamic-number"; break;
-	case NativeNumericAction::DynamicWord: out << " dynamic-word"; break;
-	}
-	if (plan.left) out << " left-tag=" << unsigned(*plan.left);
-	if (plan.right && !arithmetic.unary()) out << " right-tag=" << unsigned(*plan.right);
-	if (plan.result) out << " result-tag=" << unsigned(*plan.result);
-	if (plan.guardLeft) out << " guard-left=" << unsigned(*plan.left);
-	if (plan.guardRight) out << " guard-right=" << unsigned(*plan.right);
-}
-
-constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
-
-// Render the decisions in the finalized plan, without re-deriving them
-// from the opcode, speculation feedback or the emitted instructions.
 struct OperationPlan {
 	std::ostream& out;
 	void operator()(const auto&) const {}
-	void operator()(const NativeArithmetic& op) const { writeNumericPlan(out, op); }
+	void operator()(const NativeWordArithmetic& op) const { out << " op=" << unsigned(op.operation); }
 	void operator()(const NativeJump& op) const {
 		out << " target=" << op.target;
 		if (op.link >= 0) out << " link=R" << op.link;
@@ -103,28 +76,15 @@ struct OperationPlan {
 			if (op.sourceTag) out << " constant=" << unsigned(*op.sourceTag);
 		} else out << " conversion=" << unsigned(op.conversion);
 	}
-	void operator()(const NativeNot& op) const {
-		if (op.sourceTruthy) out << " constant=" << (*op.sourceTruthy ? "false" : "true");
-	}
-	void operator()(const NativeTruthBranch& op) const {
-		out << " target=" << op.target << (op.takeOnTruthy ? " when-truthy" : " when-false");
-	}
 	void operator()(const NativeComparison& op) const {
-		constexpr std::array strategies{"word", "float", "kernel", "left-integer", "right-integer", "integer-float", "float-integer"};
-		out << " op=" << unsigned(op.operation) << " strategy=";
-		if (const auto* known = std::get_if<NativeKnownComparison>(&op.strategy))
-			out << (known->matches ? "always-match" : "always-miss");
-		else if (const auto* eq = std::get_if<NativeTaggedEquality>(&op.strategy))
-			out << "tagged-equality " << (eq->knownLeft ? "left=" : "right=") << unsigned(eq->tag);
-		else out << strategies[unsigned(std::get<NativeComparisonStrategy>(op.strategy))];
+		out << " op=" << unsigned(op.operation);
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}
 	void operator()(const NativeMemoryAccess& op) const {
-		constexpr std::array modes{"load", "store", "store-words"};
+		constexpr std::array modes{"load", "load-pair", "store", "store-pair", "store-words"};
 		out << ' ' << modes[unsigned(op.mode)]
 			<< " displacement=" << (u32{op.displacementWords} << 2u)
 			<< " format=" << unsigned(op.format);
-		if (op.mode == NativeMemoryMode::Store) out << " source-word=" << wordSources[unsigned(op.store)];
 		if (op.mode == NativeMemoryMode::StoreWords) out << " words=" << op.wordCount;
 	}
 	void operator()(const NativeControlAccess& op) const {

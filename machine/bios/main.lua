@@ -26,8 +26,6 @@ local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local terminal_layout<const> = require('tty/layout')
 local vblank<const> = require('kernel/vblank')
-local heap_floor<const> = require('kernel/heap_floor')
-local image_bind<const> = require('kernel/system_image_bind')
 local exception_bridge<const> = require('kernel/exception_bridge')
 local vectors<const> = require('bmsx/startup')
 
@@ -138,13 +136,9 @@ local update_boot_screen<const> = function()
 		local data_end<const> = sections.data_target + sections.data_size
 		local bss_end<const> = sections.bss_target + sections.bss_size
 		local static_end<const> = data_end > bss_end and data_end or bss_end
-		local end_address<const> = heap_floor.admit_static_end(static_end)
-		local admitted = false
-		if end_address ~= 0 then
-			cop0.ram_end = end_address
-			admitted = image_bind.bind_cartridge(slot, image, *system_rom_bytes, *cart0_rom_bytes, *cart1_rom_bytes) == 0
-		end
-		if not admitted then
+		local admitted<const> = blua32.svc_resumable(launch.admit_cartridge,
+			static_end, slot, image, *system_rom_bytes, *cart0_rom_bytes, *cart1_rom_bytes)
+		if blua32.word_lt(admitted, 1) then
 			*sys_control = 8
 			while true do halt_until_irq end
 		end

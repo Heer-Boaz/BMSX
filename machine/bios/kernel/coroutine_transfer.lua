@@ -35,7 +35,8 @@ end
 
 -- A suspended software call retains its incoming header. Publish the outgoing
 -- tuple in that same header; its caller performs fixed/open result placement.
-local deliver<const> = function(destination, source, first, supplied, status, payload, tag, deadline)
+-- Count and First are already word fields in the suspended call header.
+local deliver<const> = function(destination, source, first, supplied, status, payload, tag, deadline, at_safe_point)
 	local context<const>: *new_thread_record = destination
 	local basis<const> = context.saved_basis
 	local result<const> = basis + abi.call_first_local
@@ -44,7 +45,7 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 	local stop<const> = result + count
 	if stop > context.stack_capacity then
 		if stop > maximum_values then return nil end
-		if frames.reserve_backing(layout.management_offset, destination, stop, 0, deadline) ~= 0 then return nil end
+		if frames.reserve_backing(layout.management_offset, destination, stop, deadline, at_safe_point) ~= 0 then return nil end
 	end
 	local word_address<const>, tag_address<const> = frames.internal.value_planes(destination, basis)
 	local words<const>: *u32 = word_address
@@ -56,7 +57,6 @@ local deliver<const> = function(destination, source, first, supplied, status, pa
 		else copy_values(source, first, word_address + 4 * out, tag_address + out, supplied) end
 	end
 	words[abi.call_count], words[abi.call_first] = count, result
-	tags[abi.call_count], tags[abi.call_first] = types.integer_tag, types.integer_tag
 	return words[abi.call_link]
 end
 
@@ -72,9 +72,9 @@ local fail<const> = function(interrupted, raised, tag, deadline) -- protected_re
 	source.saved_domain = cop0.edomain
 	source.status = failed
 	source.error_word, source.error_kind = raised, tag
-	context.status = running
-	local pc<const> = deliver(destination, 0, 0, 1, false_tag, raised, tag, deadline)
+	local pc<const> = deliver(destination, 0, 0, 1, false_tag, raised, tag, deadline, false)
 	if not pc then return nil, nil end
+	context.status = running
 	source.resumer = 0
 	return pc, destination
 end
@@ -91,7 +91,7 @@ local first_resume<const> = function(interrupted, target, first, count, domain) 
 	local extent<const> = basis + prototype.maximum
 	if extent > maximum_values then return nil end
 	if extent > context.stack_capacity then
-		if frames.reserve_backing(layout.management_offset, target, extent, code and 0 or entry, 0) ~= 0 then return nil end
+		if frames.reserve_backing(layout.management_offset, target, extent, 0, true) ~= 0 then return nil end
 	end
 	local word_address<const>, tag_address<const> = frames.internal.value_planes(target, 0)
 	local words<const>: *u32 = word_address
@@ -102,6 +102,7 @@ local first_resume<const> = function(interrupted, target, first, count, domain) 
 	words[basis + abi.call_count], tags[basis + abi.call_count] = argc, types.integer_tag
 	words[basis + abi.call_first], tags[basis + abi.call_first] = first_slot, types.integer_tag
 	words[basis + abi.call_parent], tags[basis + abi.call_parent] = 0, types.integer_tag
+	words[basis + abi.call_caller_function] = 0
 	context.saved_pc = prototype.code
 	context.saved_status = cop0.status
 	context.saved_domain = domain
@@ -110,11 +111,15 @@ local first_resume<const> = function(interrupted, target, first, count, domain) 
 	return prototype.code
 end
 
-local resume<const> = function(interrupted, arguments, argc) -- TS:4676–4711 C++:1412–1449
+local resume<const> = function(interrupted, first, count)
+	if count == 0 then return nil, interrupted, invalid_argument end
+	local target_word<const>, target_kind<const> = frames.internal.value_planes(interrupted, first)
+	local word<const>: *u32 = target_word
+	local kind<const>: *u8 = target_kind
+	if *kind ~= types.thread_tag then return nil, interrupted, invalid_argument end
+	local target<const> = *word
+	first, count = first + 1, count - 1
 	local source<const>: *new_thread_record = interrupted
-	local target_address<const> = frames.internal.value_planes(interrupted, arguments)
-	local target_word<const>: *u32 = target_address
-	local target<const> = *target_word
 	local destination<const>: *new_thread_record = target
 	local status<const> = destination.status
 	if status ~= new and status ~= suspended then
@@ -122,18 +127,22 @@ local resume<const> = function(interrupted, arguments, argc) -- TS:4676–4711 C
 		local image<const>: *boot_image = *header
 		local constants<const>: *constant_record = image.constants
 		local ordinal<const>: *u32 = &resume_refusal[0]
-		local pc<const> = deliver(interrupted, 0, 0, 1, false_tag, constants[*ordinal].word, string_tag, 0)
+		local pc<const> = deliver(interrupted, 0, 0, 1, false_tag, constants[*ordinal].word, string_tag, 0, true)
 		if not pc then return nil, interrupted, out_of_memory end
 		return pc, interrupted, nil
 	end
-	local first<const>, count<const> = arguments + 1, argc - 1
-	source.status = normal
-	destination.resumer, destination.status = interrupted, running
+	-- Backing admission can collect. Keep both saved activations in their
+	-- original states until the destination tuple has been installed.
+	destination.resumer = interrupted
 	local pc
 	if status == new then
 		pc = first_resume(interrupted, target, first, count, cop0.edomain)
-	else pc = deliver(target, interrupted, first, count, 0, 0, 0, 0) end
-	if pc then return pc, target, nil end
+	else pc = deliver(target, interrupted, first, count, 0, 0, 0, 0, true) end
+	if pc then
+		source.status = normal
+		destination.status = running
+		return pc, target, nil
+	end
 	local diagnostics<const>: *startup_root_head = layout.ram_base + layout.management_offset + layout.remark_head_offset
 	local faults<const>: *u32 = diagnostics.fault_ids
 	local resume_pc<const>, owner<const> = fail(target, faults[out_of_memory], string_tag, 0)
@@ -144,10 +153,11 @@ end
 local return_to_resumer<const> = function(interrupted, destination, first, count, finished)
 	local source<const>: *new_thread_record = interrupted
 	local context<const>: *new_thread_record = destination
-	source.status = finished and dead or suspended
-	context.status = running
-	local pc<const> = deliver(destination, interrupted, first, count, true_tag, 0, 0, 0)
+	local pc<const> = deliver(destination, interrupted, first, count, true_tag, 0, 0, 0, true)
 	if not pc then return nil, destination, out_of_memory end
+	context.status = running
+	-- Delivery may allocate while it still borrows the source tuple.
+	source.status = finished and dead or suspended
 	source.resumer = 0
 	return pc, destination, nil
 end

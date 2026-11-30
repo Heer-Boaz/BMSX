@@ -20,7 +20,7 @@ local weak_visits<const> = 2 -- H:157
 local roots<const> = 3 -- H:157
 local gray<const> = 4 -- H:157
 local clear_weak<const> = 5 -- H:157
-local end_bank<const> = 7 -- H:21 C:681,748
+local end_bank<const> = layout.root_bank_end -- H:21 C:681,748
 local trace_head<const> = 4 -- C:765 H:23
 local cpp_policy<const> = 1 -- C:740,1266 H:160-163
 

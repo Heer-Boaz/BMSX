@@ -19,7 +19,7 @@ import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
 const MODULE = 'kernel/gc_sweep_quantum';
 const basis = '027fe97a6495926028a4cea6ef8cd15af8f5d191';
 const modules = ['kernel/dlmalloc', 'kernel/dlmalloc_record', 'kernel/gc_control', 'kernel/gc_pace', 'kernel/word_arithmetic',
-	'kernel/gc_strings', 'kernel/gc_thread_compact', 'kernel/gc_objects', 'kernel/heap_admission', 'kernel/gc_epoch',
+	'kernel/gc_strings', 'kernel/gc_objects', 'kernel/heap_admission', 'kernel/gc_epoch',
 	'kernel/gc_runtime_layout', MODULE].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8').replaceAll('\r\n', '\n');
 	return { path, source, chunk: parseLuaChunk(source, path) };

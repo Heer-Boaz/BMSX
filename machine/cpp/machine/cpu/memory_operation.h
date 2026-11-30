@@ -5,7 +5,7 @@
 
 namespace bmsx {
 
-enum class PendingMemoryKind : u32 { None, Store, WordStores };
+enum class PendingMemoryKind : u32 { None, Store, WordStores, StorePair };
 
 // The decoded instruction stays latched while an endpoint is not ready.
 struct PendingMemoryOperation {

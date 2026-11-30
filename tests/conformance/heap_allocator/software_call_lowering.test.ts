@@ -4,10 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FRAME_WINDOW_MASK } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuRunKind, RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import { THREAD_CONTROL_COUNT_MASK } from '../../../machine/ts/machine/cpu/thread_record';
 import { valueBool, valueInteger, valueNil, valuePayload, valueTag } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
@@ -16,7 +14,6 @@ import { COP0_EVENT_CYCLES, CPU_CAUSE_CODE_REGISTER_WINDOW } from '../../../mach
 import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { IO_CART_SELECT, IO_IRQ_ACK, IO_IRQ_MASK, IRQ_VBLANK } from '../../../machine/ts/spec/bmsx/io';
-import { CPU_INTERRUPTED_CONTEXT_ADDRESS, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
@@ -241,16 +238,9 @@ halt_until_irq
 	}
 });
 
-const clearSuffixOnVBlank = `
-local trace<const> = require('kernel/gc_thread_trace').internal
-bss cleared_suffix: word
-local interrupted<const>: *addr = ${CPU_INTERRUPTED_CONTEXT_ADDRESS}
-local owner<const>: *new_thread_record = *interrupted
-local depth<const> = owner.frame_depth & ${THREAD_CONTROL_COUNT_MASK}
-local frame<const>: *stopped_frame = ${RAM_BASE} + ((owner.frame_block + (depth - 1) * sizeof(stopped_frame)) & ${RAM_RECORD_WORD_MASK})
-local first<const> = (frame.top + frame.stack_base) & ${FRAME_WINDOW_MASK}
-trace.clear_stack_range(owner.stack_block & ${RAM_RECORD_WORD_MASK}, owner.stack_capacity, first, owner.stack_capacity)
-*cleared_suffix = 1
+const observeVBlank = `
+bss observed_irq: word
+*observed_irq = 1
 mem[${IO_IRQ_ACK}] = ${IRQ_VBLANK}
 mem[${IO_IRQ_MASK}] = 0
 `;
@@ -299,7 +289,7 @@ return sum, a, b, c, d, e, f, g, h, i, j, k, trial.count(), trial.relay(1, 8)
 	const { cpu: oracle } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(original) });
 	runGuestToHalt(oracle, 4_194_304);
 	assert.deepEqual(materializeCpuCompletionValues(oracle), output);
-	const linked = linkManagedTestSystem(main, 3, [{ path, source: program }], [], 'main', { irqSource: clearSuffixOnVBlank });
+	const linked = linkManagedTestSystem(main, 3, [{ path, source: program }], [], 'main', { irqSource: observeVBlank });
 	const modes = new Set<number>();
 	const forwardedLeaves = new Map<number, number>();
 	for (const name of ['choose', 'relay']) {
@@ -364,9 +354,9 @@ return sum, a, b, c, d, e, f, g, h, i, j, k, trial.count(), trial.relay(1, 8)
 	}
 	assert.notEqual(continuation, -1, 'a grant stops immediately before the computed return');
 	assert.deepEqual(runtime.readCompletionValues(), output);
-	const cleared = linked.symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'cleared_suffix')!.address!;
-	assert.equal(memory.readMappedU32LE(cleared), 1);
-	commands.push(`M ${cleared}`);
+	const irqObservation = linked.symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'observed_irq')!.address!;
+	assert.equal(memory.readMappedU32LE(irqObservation), 1);
+	commands.push(`M ${irqObservation}`);
 	observations.push('1 0');
 	commands.push('c');
 	observations.push([output.length, ...output.flatMap(value => [valueTag(value), valuePayload(value)])].join(' '));
@@ -537,7 +527,7 @@ end
 local left, right, absent = walk(901, {value = 41}, {value = 52}, 3)
 return left.value, right.value, absent, *visits, walk(0, 7, 8, 9)
 `;
-	const linked = linkManagedTestSystem(source, 3, [], [], 'main', { irqSource: clearSuffixOnVBlank });
+	const linked = linkManagedTestSystem(source, 3, [], [], 'main', { irqSource: observeVBlank });
 	const { layout, symbols } = linked;
 	const index = symbols.metadata.functionIds.indexOf('module:main/entry/local:walk');
 	const caller = symbols.metadata.functionIds.indexOf('module:main/entry');
@@ -595,9 +585,9 @@ return left.value, right.value, absent, *visits, walk(0, 7, 8, 9)
 		}
 	}
 	assert.notEqual(continuation, -1);
-	const cleared = symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'cleared_suffix')!.address!;
-	assert.equal(memory.readMappedU32LE(cleared), 1);
-	commands.push(`M ${cleared}`);
+	const irqObservation = symbols.metadata.staticScopes.declarations.find(symbol => symbol.name === 'observed_irq')!.address!;
+	assert.equal(memory.readMappedU32LE(irqObservation), 1);
+	commands.push(`M ${irqObservation}`);
 	observations.push('1 0');
 	const output = [valueInteger(52), valueInteger(41), valueNil(), valueInteger(901), valueInteger(7), valueInteger(8), valueInteger(9)];
 	assert.deepEqual(runtime.readCompletionValues(), output);
@@ -629,7 +619,7 @@ local a, b = left(600, 11)
 local c, d, e = left(601, 22)
 return a, b, c, d, e, *mutual_steps
 `;
-	const linked = linkManagedTestSystem(source, 3, [], [], 'main', { irqSource: clearSuffixOnVBlank });
+	const linked = linkManagedTestSystem(source, 3, [], [], 'main', { irqSource: observeVBlank });
 	const { layout, symbols } = linked;
 	const { functionIds, softwareFramesByFunction } = symbols.metadata;
 	const caller = functionIds.indexOf('module:main/entry');
@@ -693,8 +683,8 @@ return a, b, c, d, e, *mutual_steps
 		grantSize = 127;
 	}
 	assert.notEqual(checkpoint, -1);
-	const cleared = symbols.metadata.staticScopes.declarations.find(item => item.name === 'cleared_suffix')!.address!;
-	assert.equal(memory.readMappedU32LE(cleared), 1);
+	const irqObservation = symbols.metadata.staticScopes.declarations.find(item => item.name === 'observed_irq')!.address!;
+	assert.equal(memory.readMappedU32LE(irqObservation), 1);
 	const output = [valueInteger(611), valueNil(), valueInteger(623), valueInteger(88), valueNil(), valueInteger(1201)];
 	assert.deepEqual(runtime.readCompletionValues(), output);
 	commands.push('c');

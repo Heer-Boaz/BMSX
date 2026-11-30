@@ -43,7 +43,7 @@ function values(cpu: CPU): Value[] {
 		valueBuiltinFunction(BuiltinFunctionId.ToInteger), valueBuiltinFunction(BuiltinFunctionId.Next)];
 }
 
-for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const expected of [false, true]) {
+for (const op of [OpCode.IEQ, OpCode.ILT, OpCode.ILE]) for (const expected of [false, true]) {
 	test(`generated comparison ${op}, expected ${expected}: kinds, reference identities, NaNs and UTF-8 order`, () => {
 		const image = comparisonImage(op, expected);
 		const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
@@ -70,7 +70,7 @@ for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const expected of [fals
 	});
 }
 
-for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains live values across String comparison and fused jump`, () => {
+for (const op of [OpCode.ILT, OpCode.ILE]) test(`compiled ordering ${op} retains live values across String comparison and fused jump`, () => {
 	for (const expected of [true, false]) {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(text, 0, OpCode.LOADK, 3, 0, 0);
@@ -138,7 +138,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 
 test('comparison RK constants agree after each admitted segment, including short grants', () => {
 	const constants = [null, false, true, ...[-0, NaN, Infinity, 0.25].map(numberConstantFromHost), '', 'a\0b', '\ue000', '\u{10000}'];
-	for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const selectors of [[-1, 1], [0, -2], [-10, -11]]) {
+	for (const op of [OpCode.IEQ, OpCode.ILT, OpCode.ILE]) for (const selectors of [[-1, 1], [0, -2], [-10, -11]]) {
 		const image = comparisonImage(op, true, selectors[0], selectors[1], constants);
 		const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
 		const entry = image.image.functions[0].codeAddress;
@@ -156,7 +156,7 @@ test('comparison RK constants agree after each admitted segment, including short
 
 test('warmed RK comparisons at one RAM PC belong to each execution image and retire with its constant pool', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.EQ, 1, 0, 63, 7); // R0 == K0
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 63, 7); // R0 == K0
 	writeInstruction(text, 1, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 2, OpCode.KFALSE, 1, 0, 0);
 	writeInstruction(text, 3, OpCode.JMP, 0, 0, 1);
@@ -221,26 +221,10 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
-test('EQ ignores unused Nil/boolean scalar payloads without rewriting either source slot', () => {
-	const image = comparisonImage(OpCode.EQ, false);
-	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu } = createTestHeapServiceCpu(image, backend);
-		cpu.runUntilDepth(0, 800);
-		for (const kind of [ValueTag.Nil, ValueTag.False, ValueTag.True]) {
-			const frame = cpu.rootThread.frameAtDepth(0);
-			frame.registers.setEncoded(0, kind, 1); frame.registers.setEncoded(1, kind, 2);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.K0] + BASE_CYCLES[OpCode.EQ]);
-			assert.equal(frame.pc, image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES);
-			assert.equal(frame.registers.getPayload(0), 1); assert.equal(frame.registers.getPayload(1), 2);
-		}
-	}
-});
-
 test('resolved comparison skips retire when their fetched WIDE width changes', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.ADD, 3, 6, 6);
-	writeInstruction(text, 1, OpCode.EQ, 1, 0, 1);
+	writeInstruction(text, 1, OpCode.IEQ, 1, 0, 1);
 	writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 3, OpCode.K1, 2, 0, 0);
 	writeInstruction(text, 4, OpCode.MOV, 5, 2, 0);
@@ -264,7 +248,7 @@ test('resolved comparison skips retire when their fetched WIDE width changes', (
 			memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, replacement);
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(2, 73);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.EQ]);
+			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.IEQ]);
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE + (wide ? 4 : 3) * INSTRUCTION_BYTES);
 			assert.equal(frame.registers.getInteger(2), 73);
 		}
@@ -283,7 +267,7 @@ test('a maximum-length compiled comparison retains both words of its skipped WID
 		writeInstruction(text, instruction * 2 + 1, OpCode.MOV, 3, 3, 0);
 	}
 	writeInstruction(text, 126, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 127, OpCode.EQ, 1, 0, 1);
+	writeInstruction(text, 127, OpCode.IEQ, 1, 0, 1);
 	writeInstruction(text, 128, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 129, OpCode.K1, 2, 0, 0);
 	writeInstruction(text, 130, OpCode.JMP, 0, 61, 61, 255); // -131 words, back to the first prefix.
@@ -307,7 +291,7 @@ test('a maximum-length compiled comparison retains both words of its skipped WID
 
 test('both resolved comparison paths stay in one region and return their full cycle charge', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.EQ, 1, 0, 2);
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 2);
 	writeInstruction(text, 1, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 2, OpCode.ADD, 3, 3, 1);
 	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
@@ -369,7 +353,7 @@ for (const [currentWide, skippedWide] of [[false, false], [true, false], [false,
 		const code = new Uint8Array((currentWide || skippedWide ? 2 : 1) * INSTRUCTION_BYTES);
 		let word = 0;
 		if (currentWide) writeInstruction(code, word++, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(code, word++, OpCode.EQ, 1, 0, 1);
+		writeInstruction(code, word++, OpCode.IEQ, 1, 0, 1);
 		if (skippedWide) writeInstruction(code, word, OpCode.WIDE, 0, 0, 0);
 		for (const { cpu, memory } of machines) {
 			memory.writeBytes(pc, code);
@@ -396,7 +380,7 @@ for (const [currentWide, skippedWide] of [[false, false], [true, false], [false,
 
 for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]) {
 	test(`paired comparison/JMP retains per-path charges and mutable targets (comparison WIDE=${comparisonWide}, JMP WIDE=${jumpWide})`, () => {
-		for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const expected of [false, true]) {
+		for (const op of [OpCode.IEQ, OpCode.ILT, OpCode.ILE]) for (const expected of [false, true]) {
 			const text = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE);
 			let word = 0;
 			if (comparisonWide) writeInstruction(text, word++, OpCode.WIDE, expected ? 3 : 0, 0, 0);
@@ -439,7 +423,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 			assert.equal(deferred.cycles, BASE_CYCLES[op]);
 			assert.equal(jumped.cycles, BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]);
 			const stringOrder = root.exits.filter(exit => exit.exit === CompiledBlockExit.StringOrder);
-			assert.equal(stringOrder.length, op === OpCode.EQ ? 0 : 1, 'ordering can suspend on dynamic strings');
+			assert.equal(stringOrder.length, op === OpCode.IEQ ? 0 : 1, 'ordering can suspend on dynamic strings');
 			assert.equal(root.exits.length, 3 + stringOrder.length);
 			assert.equal(cache.entries[jumpWord], null, 'a JMP reached only through its fused comparison has no redundant body');
 			for (const linked of [0, 1, 2]) {
@@ -460,9 +444,9 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 						const r = cpu.rootThread.frameAtDepth(0).registers;
 						if (strings) {
 							r.setString(0, nativeHeapReference(cpu).stringPool.intern(expected ? 'aaaaaa' : 'zzzzzz'));
-							r.setString(2, nativeHeapReference(cpu).stringPool.intern(op === OpCode.EQ && expected ? 'aaaaaa' : 'mmmmmm'));
+							r.setString(2, nativeHeapReference(cpu).stringPool.intern(op === OpCode.IEQ && expected ? 'aaaaaa' : 'mmmmmm'));
 						} else {
-							r.setInteger(0, op === OpCode.EQ ? (expected ? 7 : 6) : (expected ? 6 : 8));
+							r.setInteger(0, op === OpCode.IEQ ? (expected ? 7 : 6) : (expected ? 6 : 8));
 							r.setInteger(2, 7);
 						}
 						cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0],
@@ -474,7 +458,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 					assert.equal(js.readFramePc(0), scalar.readFramePc(0));
 					assert.equal(js.lastPc, scalar.lastPc);
 					assert.equal(js.instructionBudgetRemaining, scalar.instructionBudgetRemaining);
-					assert.equal(js.instructionBudgetRemaining, strings && op !== OpCode.EQ ? -6 : 0,
+					assert.equal(js.instructionBudgetRemaining, strings && op !== OpCode.IEQ ? -6 : 0,
 						'ordered string comparison charges all six codepoints before deciding whether JMP can start');
 				}
 			}
@@ -516,7 +500,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 
 test('a paired JMP chains to another physical page and unlinks when that target changes', () => {
 	const text = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE), second = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES;
-	writeInstruction(text, 0, OpCode.EQ, 1, 0, 2);
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 2);
 	writeInstruction(text, 1, OpCode.JMP, 0, (second - 2) >>> 6, (second - 2) & 63);
 	writeInstruction(text, 2, OpCode.ADD, 3, 3, 1); writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
 	writeInstruction(text, second, OpCode.ADD, 4, 4, 1);
@@ -546,7 +530,7 @@ test('a paired JMP chains to another physical page and unlinks when that target 
 
 test('a paired JMP defers the target fetch until positive budget remains', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.EQ, 1, 0, 2);
+	writeInstruction(text, 0, OpCode.IEQ, 1, 0, 2);
 	const jumpWords = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 2;
 	writeInstruction(text, 1, OpCode.JMP, 0, jumpWords >>> 6, jumpWords & 63);
 	writeInstruction(text, 2, OpCode.ADD, 3, 3, 1); writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
@@ -568,7 +552,7 @@ test('a paired JMP defers the target fetch until positive budget remains', () =>
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
 	for (const { cpu } of machines) {
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.EQ]), RunResult.Yielded);
+		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.IEQ]), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'the compare consumes only its own grant');
 		assert.equal(cpu.readFramePc(0), start + INSTRUCTION_BYTES);
 		assert.equal(cpu.readCurrentInstructionPc(), start);

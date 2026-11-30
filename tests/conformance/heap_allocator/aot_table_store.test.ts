@@ -85,7 +85,7 @@ for (const optLevel of [0, 3] as const) test(`AOT table stores keep the original
 					`${name} emitted a hardware table store at ${pc.toString(16)}`);
 				if (row.op === OpCode.STORE_MEM_D && row.disp === 255) ++lastDisplacementStores;
 				if (predicate && row.op === OpCode.STORE_MEM_D && row.disp === StockTableField.LengthHint >>> 2) ++predicatedFrontiers;
-				predicate = row.op === OpCode.EQ && row.a === 1;
+				predicate = row.op === OpCode.IEQ && row.a === 1;
 				if (row.op === OpCode.JREG && row.c === RegisterJumpMode.Link) ++jumps;
 				pc = row.pc + INSTRUCTION_BYTES;
 			}

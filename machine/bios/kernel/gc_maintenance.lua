@@ -2,8 +2,8 @@ module<const>
 
 -- Source basis: 027fe97a6495926028a4cea6ef8cd15af8f5d191.
 -- C/H: gc_heap.cpp/.h; E: cpu_executor.cpp; V: vblank.cpp.
--- VBlank admission and an admitted stopped final mark are one BIOS
--- activation. The mutator is still paused when this routine returns.
+-- The physical VBlank vector only posts an event. At a callback poll the
+-- dispatcher enters the supervisor on XBACKING before scanning stacks.
 local layout<const> = require('kernel/gc_runtime_layout') -- C:1261-1262,1270,1300
 local root_inputs<const> = require('kernel/gc_root_inputs') -- C:1274-1277,1300
 local gc<const> = require('kernel/gc_control') -- C:689,701,936
@@ -17,7 +17,7 @@ local vblank_maintenance<const> = function(management, waiting, rebuilding) -- C
 
 	local control<const> = management + layout.control_offset -- C:933,936
 	local borrows_roots<const> = gc.internal.phase(control) < atomic_phase -- C:937,1093-1158
-	if borrows_roots then root_inputs.publish(management) end -- C:1124,1261-1277,1300-1313; fixed IRQ reads the interrupted context
+	if borrows_roots then root_inputs.publish(management) end -- C:1124,1261-1277,1300-1313; the suspended dispatcher is at a safe point
 	local work = collector.step(management, limit, 0, 0, 0) -- C:952-953
 	while gc.internal.phase(control) == atomic_phase do -- C:689,701 E:155,201
 		work = work + collector.step(management, collector.step_words, 0, 0, 0) -- C:697-701; final mark still uses its original policy quanta

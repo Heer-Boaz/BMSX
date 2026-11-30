@@ -25,12 +25,6 @@ rodata source_text: string[17] = { -- T:445-448,455-467 C:96,101-112 G:20
 
 local faults_offset<const> = 0x6c8 -- T:471 C:116 P:105
 
-struct constant_record
-	tag: u32 -- F:49
-	word: u32 -- F:50
-	reserved: u32 -- F:48
-end
-
 struct startup_root_head
 	pending_string_work: u32 -- P:107
 	mode: addr -- T:472 C:117 P:107

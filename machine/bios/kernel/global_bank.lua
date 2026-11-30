@@ -5,6 +5,7 @@ module<const>
 -- K: tags; G/J: collector; S/R: StringPool.
 -- The namespace owns this descriptor in RAM. The allocating caller supplies
 -- admitted backing before publication. Use C++ plane-copy and barrier order.
+local types<const> = require('kernel/value_type')
 local layout<const> = require('kernel/gc_runtime_layout') -- L:24-29,283-286 N:20-24,302-310
 local arena<const> = require('kernel/dlmalloc') -- T:106 C:99 N:302-304
 local barrier<const> = require('kernel/gc_barrier') -- T:107 C:98
@@ -18,6 +19,11 @@ local backing_slot_bytes<const> = 20 -- name-index storage plus one value cell
 local integer_tag<const> = 3 -- T:61 C:48 K:9
 local mark_phase<const> = 1 -- G:68
 local atomic_phase<const> = 3 -- G:68
+
+struct namespace_value_pair
+	payload: u32
+	tag: u32
+end
 
 struct namespace_bank
 	values: addr -- T:9,15 H:10; address of the first value cell
@@ -52,12 +58,13 @@ local find_name<const> = function(address, key) -- T:71-76 C:59-64
 	return stored ~= 0 and names[slot] == key and slot or -1 -- T:75 C:63
 end
 
+-- An absent name resolves to the immutable nil pair. No result cell is
+-- manufactured for a hit: the caller borrows the bank slot directly.
 local read_name<const> = function(address, key)
 	local slot<const> = find_name(address, key)
-	if slot < 0 then return nil end
+	if slot < 0 then return types.nil_pair end
 	local bank<const>: *namespace_bank = address
-	local cells<const>: *value = bank.values
-	return cells[slot]
+	return bank.values + slot * sizeof(namespace_value_pair)
 end
 
 local grow<const> = function(address, backing, capacity) -- T:78-87 C:66-79
@@ -72,8 +79,8 @@ local grow<const> = function(address, backing, capacity) -- T:78-87 C:66-79
 	local values<const> = backing + name_index_slot_bytes * capacity
 	bank.values = values -- T:84 C:75,13
 	bank.capacity = capacity -- T:84 C:75,13
-	local cells<const>: *value = values
-	local old_cells<const>: *value = old_values
+	local cells<const>: *pair = values
+	local old_cells<const>: *pair = old_values
 	for index = 0, count - 1 do cells[index] = old_cells[index] end
 	local slots<const>: *u32 = backing + 4 * capacity -- T:57 C:41-42
 	for slot = 0, count - 1 do -- T:86 C:78
@@ -101,8 +108,9 @@ local commit_name<const> = function(management, address, key, backing, capacity)
 	local bucket<const> = bucket_for(base, size, key) -- T:101 C:93
 	local names<const>: *u32 = base -- T:102 C:94
 	names[slot] = key -- T:102 C:94
-	local cells<const>: *value = values
-	cells[slot] = nil
+	local cells<const>: *namespace_value_pair = values
+	cells[slot].payload = 0
+	cells[slot].tag = 0
 	local slots<const>: *u32 = base + 4 * size -- T:57,104 C:42,96
 	slots[bucket] = slot + 1 -- T:57,104 C:42,96
 	bank.count = slot + 1 -- T:105 C:97
@@ -136,12 +144,12 @@ local mark_written_reference<const> = function(management, tag, payload) -- T:30
 end
 
 -- Publish the Value in the same order as the register store, then mark its edge.
-local write_slot<const> = function(management, address, slot, item)
+local write_slot<const> = function(management, address, slot, payload, tag)
 	local bank<const>: *namespace_bank = address
-	local cells<const>: *value = bank.values
-	cells[slot] = item
-	local tag<const> = blua32.tag(item)
-	if barrier.internal.has_edge(tag) then mark_written_reference(management, tag, blua32.payload(item)) end
+	local cells<const>: *namespace_value_pair = bank.values
+	cells[slot].payload = payload
+	cells[slot].tag = tag
+	if barrier.internal.has_edge(tag) then mark_written_reference(management, tag, payload) end
 end
 
 -- A nonnegative operand indexes the system image's name map. A
@@ -161,24 +169,22 @@ end
 
 local read_global<const> = function(operand)
 	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.ordinary_global_bank_offset
-	local cells<const>: *value = bank.values
-	return cells[resolve_slot(operand, false)]
+	return bank.values + resolve_slot(operand, false) * sizeof(namespace_value_pair)
 end
 
 local read_system_global<const> = function(operand)
 	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.system_global_bank_offset
-	local cells<const>: *value = bank.values
-	return cells[resolve_slot(operand, true)]
+	return bank.values + resolve_slot(operand, true) * sizeof(namespace_value_pair)
 end
 
-local write_global<const> = function(slot, value)
+local write_global<const> = function(slot, payload, tag)
 	write_slot(layout.management_offset, layout.ram_base + layout.management_offset + layout.ordinary_global_bank_offset,
-		resolve_slot(slot, false), value)
+		resolve_slot(slot, false), payload, tag)
 end
 
-local write_system_global<const> = function(slot, value)
+local write_system_global<const> = function(slot, payload, tag)
 	write_slot(layout.management_offset, layout.ram_base + layout.management_offset + layout.system_global_bank_offset,
-		resolve_slot(slot, true), value)
+		resolve_slot(slot, true), payload, tag)
 end
 
 return {

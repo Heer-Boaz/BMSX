@@ -17,6 +17,7 @@ local weak_entries<const> = require('kernel/gc_weak_table')
 local word_arithmetic<const> = require('kernel/word_arithmetic')
 local allocator<const> = require('kernel/dlmalloc') -- T:101-104 C:834; Integer bands
 local admission<const> = require('kernel/heap_admission') -- T:785-793 C:252-256,349-356
+local requests<const> = require('kernel/heap_control_ids')
 local collection<const> = require('kernel/gc_step') -- P:828-837 Q:207-223
 local gc<const> = require('kernel/gc_control').internal
 local atomic<const> = 3
@@ -39,14 +40,6 @@ local out_of_memory<const> = 9 -- P:867 Q:267
 local cpp_policy<const> = 1 -- K:95-102; use the existing C++ color-write policy
 local array_store<const> = -2
 local unprobed<const> = -3
-
-struct growth_operands
-	receiver: addr -- P:806-809,853 Q:197-198,248-249
-	key_tag: u32 -- P:806-809,853 Q:197-198,248-249
-	key_word: u32 -- P:806-809,853 Q:197-198,248-249
-	value_tag: u32 -- P:806-809,853 Q:197-198,248-249
-	value_word: u32 -- P:806-809,853 Q:197-198,248-249
-end
 
 struct growth_density
 	cursor: u32 -- T:40,685 C:166,326
@@ -181,7 +174,7 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 	local state<const> = management + layout.arena_offset -- T:792 C:252
 	local head<const> = management + layout.remark_head_offset -- P:5245 Y:3252
 	local operands_offset<const> = head + layout.remark_receiver_offset -- P:5254-5256 Y:3260-3262
-	local operands<const>: *growth_operands = ram_base + operands_offset -- P:806 Q:197-199
+	local operands<const>: *table_operand_roots = ram_base + operands_offset -- P:806 Q:197-199
 	local parked<const>: *u32 = ram_base + head + layout.remark_parked_assignment_offset -- P:5257-5259 Y:3263-3265
 	local record<const>, kt<const>, kw<const> = operands.receiver, operands.key_tag, operands.key_word -- P:845-853 Q:240-249
 	local vt<const>, vw<const> = operands.value_tag, operands.value_word -- P:853 Q:249
@@ -228,7 +221,7 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 							borrow_collection_roots(management, projected) -- P:4043-4053 X:165-177
 							projected, borrowed = true, true -- P:4043-4053 X:165-177
 						end
-						local work<const> = collection.step(management, words, 0, 0, operands_offset) -- H:89 N:89; explicit receiver/key/value scope
+						local work<const> = collection.scoped_mutator_step(management, words, operands_offset) -- H:89 N:89; explicit receiver/key/value scope
 						source_cycles = admission.spend_assist_allowance(source_cycles, work) -- T:785,792 C:350,355; source policy only
 						admission.credit_logical_assist(state, charged, debt, pressure, work) -- H:90 N:90
 					end
@@ -241,7 +234,7 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 						borrow_collection_roots(management, projected) -- P:4043-4053 X:165-177
 						projected, borrowed = true, true -- P:4043-4053 X:165-177
 					end
-					local work<const> = collection.step(management, words, 0, 0, operands_offset) -- T:793 C:255
+					local work<const> = collection.scoped_mutator_step(management, words, operands_offset) -- T:793 C:255
 					source_cycles = admission.spend_assist_allowance(source_cycles, work) -- P:700,757-759 Q:115-116,178-179; latch budget before any preferred replan
 				end
 			end
@@ -267,7 +260,7 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 				if result ~= 0 then -- T:796 C:358; operation and epilogue already completed
 					if projected and gc.phase(management + layout.control_offset) == atomic then
 						root_inputs.borrow_string_work(management) -- include marks made by the resize publication
-						collection.finish_operation(management, 0)
+						collection.finish_operation(management, 0, true)
 					end
 					return true
 				end
@@ -281,14 +274,14 @@ local grow_table<const> = function(management, source_cycles, preferred_extra, m
 		projected = true -- P:4043-4053 X:165-177
 		if scheduled then -- T:802 C:364-366; Scheduled owns its stopped, parked recovery
 			*parked = 1 -- P:5252-5259 Y:3258-3265; native parked root, not an explicit assist triple
-			collection.finish_epoch(management, collection.step_words, 0, 0, 0) -- P:828-838 Q:211-225
+			local _<const> = blua32.svc_resumable(requests.collect_allocation_epoch, 0) -- P:828-838 Q:211-225
 			*parked = 0 -- P:853-863 Q:251-268
 			root_inputs.release_string_work(management) -- P:4055-4058 X:179-182
 			source_cycles = cop0.event_cycles -- P:849-854 Q:245-250; a resumed instruction's allowance
 			if store_hash(management, record, old_hash, kt, kw, vt, vw, unprobed) then return true end -- P:852-858 Q:249-257
 			resume = true -- T:510,770,786,791 C:740,323,351
 		else -- T:803-809 C:367-373; General does not park or repeat the own-key probe
-			local work<const> = collection.finish_epoch(management, collection.step_words, 0, 0, operands_offset) -- T:803 C:367 G:1119-1124 K:1223-1227; scoped operands, original fixed epoch quantum
+			local work<const> = blua32.svc_resumable(requests.collect_allocation_epoch, operands_offset) -- T:803 C:367 G:1119-1124 K:1223-1227; scoped operands, original fixed epoch quantum
 			root_inputs.release_string_work(management) -- P:4055-4058 X:179-182; insertion consumes the owning latch
 			source_cycles = admission.spend_assist_allowance(source_cycles, work) -- T:781,793,803 C:334,367 G:1123 K:1226; shadow policy credit, not CPU time
 			if old_hash ~= 0 then -- T:805 C:369
@@ -334,7 +327,7 @@ local store_own<const> = function(record, kt, kw, vt, vw, extra, cycles, selecte
 		-- publish the integer length hint. Only array stores and erasures
 		-- still owe that update below.
 		if store_hash(management, record, header.hash_capacity, kt, kw, vt, vw, selected) then return true end
-		local operands<const>: *growth_operands = ram_base + management + layout.remark_head_offset + layout.remark_receiver_offset
+		local operands<const>: *table_operand_roots = ram_base + management + layout.remark_head_offset + layout.remark_receiver_offset
 		operands.receiver, operands.key_tag, operands.key_word = record, kt, kw
 		operands.value_tag, operands.value_word = vt, vw
 		return (grow_table(management, cycles or cop0.event_cycles, extra, mode))

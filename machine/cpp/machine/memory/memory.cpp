@@ -826,19 +826,6 @@ const u8* Memory::readMappedValue(u32 addr, RamAperture aperture) const {
 	return m_ram.data() + (addr - RAM_BASE);
 }
 
-bool Memory::writeMappedValue(u32 addr, u32 payload, u8 tag, RamAperture aperture) {
-	if (!admitsMappedValue(addr, aperture)) {
-		raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_VALUE);
-		return false;
-	}
-	const u32 offset = addr - RAM_BASE;
-	u8* slot = m_ram.data() + offset;
-	writeLE32(slot, payload);
-	slot[VALUE_MEMORY_TAG_OFFSET] = tag;
-	invalidateRamWrite(offset, VALUE_MEMORY_TAG_OFFSET + 1u);
-	return true;
-}
-
 MemoryRegionKind Memory::mappedRegion(uint32_t addr) const {
 	if (isIoRegionRange(addr, IO_WORD_SIZE)) {
 		return MemoryRegionKind::Io;

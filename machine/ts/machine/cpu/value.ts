@@ -3,12 +3,8 @@ import { f32BitsToNumber } from '../../common/float32';
 import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../spec/blua32/numeric';
 import type { StringId, StringPool } from './string_pool';
 
-export const enum ValueTag {
-	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
-	DeadKey, // Table retirement metadata, never a language value.
-	CodeFunction = 12, // Immutable ROM Function with no environment.
-	UnboundStringLiteral = 0xff, // Only in a decoded operand bank, never a guest Value.
-}
+import { ValueTag } from '../../spec/blua32/value_tag';
+export { ValueTag } from '../../spec/blua32/value_tag';
 declare const valueBrand: unique symbol;
 // Complete transient transport: all supported tag/word pairs fit exactly in a
 // JS Number. Guest Numbers themselves remain int32 or binary32, not binary64.

@@ -214,30 +214,14 @@ NativeOperandDemand NativeRegisterUses::nextOperandDemand(size_t nextInstruction
 	const auto& row = m_instructions[nextInstruction + distance];
 	const auto& reads = row.slots.reads;
 	if (std::ranges::find(reads, guest) == reads.end()) return NativeOperandDemand::None;
-	if (std::holds_alternative<NativeTruthBranch>(row.operation)) return NativeOperandDemand::Tag;
-	if (const auto* op = std::get_if<NativeNot>(&row.operation))
-		return op->sourceTruthy ? NativeOperandDemand::None : NativeOperandDemand::Tag;
 	if (const auto* move = std::get_if<NativeMove>(&row.operation)) {
 		if (move->conversion == ValueMoveKind::Tag)
 			return move->sourceTag ? NativeOperandDemand::None : NativeOperandDemand::Tag;
 		if (move->conversion != ValueMoveKind::Copy || move->sourceTag.has_value())
 			return NativeOperandDemand::Payload;
 	}
-	if (const auto* cmp = std::get_if<NativeComparison>(&row.operation)) {
-		if (std::holds_alternative<NativeKnownComparison>(cmp->strategy)) return NativeOperandDemand::None;
-		if (const auto* eq = std::get_if<NativeTaggedEquality>(&cmp->strategy)) {
-			const bool dynamic = guest == (eq->knownLeft ? cmp->right : cmp->left);
-			if (eq->tag <= ValueTag::True) return dynamic ? NativeOperandDemand::Tag : NativeOperandDemand::None;
-			if (!dynamic) return NativeOperandDemand::Payload;
-		} else {
-			const auto strategy = std::get<NativeComparisonStrategy>(cmp->strategy);
-			if (strategy == NativeComparisonStrategy::Word || strategy == NativeComparisonStrategy::Float
-				|| strategy == NativeComparisonStrategy::IntegerFloat || strategy == NativeComparisonStrategy::FloatInteger
-				|| (strategy == NativeComparisonStrategy::LeftInteger && guest != cmp->right)
-				|| (strategy == NativeComparisonStrategy::RightInteger && guest != cmp->left))
-				return NativeOperandDemand::Payload;
-		}
-	}
+	if (std::holds_alternative<NativeWordArithmetic>(row.operation)) return NativeOperandDemand::Payload;
+	if (std::holds_alternative<NativeComparison>(row.operation)) return NativeOperandDemand::Payload;
 	return NativeOperandDemand::Value;
 }
 

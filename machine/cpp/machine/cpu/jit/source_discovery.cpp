@@ -60,9 +60,9 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 				}
 			}
 			enqueue(successorPc, true);
-		} else if (op == OpCode::JMP || op == OpCode::JAL || op == OpCode::JMPIF || op == OpCode::JMPIFNOT) {
+		} else if (op == OpCode::JMP || op == OpCode::JAL) {
 			enqueue(instruction.bx(), true);
-			if (op == OpCode::JMPIF || op == OpCode::JMPIFNOT || (op == OpCode::JAL && source.verifiedRom))
+			if (op == OpCode::JAL && source.verifiedRom)
 				enqueue(successorPc, true);
 		} else if (op == OpCode::JREG && source.verifiedRom && instruction.c == static_cast<int>(RegisterJumpMode::Link)) {
 			enqueue(successorPc, true);

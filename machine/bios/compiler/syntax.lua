@@ -44,6 +44,7 @@ local syntax<const> = {
 	binary_or = 14,
 	binary_bitwise_and = 15,
 	binary_concat = 16,
+	binary_exponent = 17,
 }
 
 return syntax
