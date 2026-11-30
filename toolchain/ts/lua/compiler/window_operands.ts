@@ -20,10 +20,10 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 	resolveClosure: ClosureUpvalueResolver, closes: boolean, captures: boolean): WindowOperandPlan {
 	const rows = instructions.slice();
 	const blocks = buildBasicBlocks(rows);
-	const { predecessors, successors } = buildBlockGraph(rows, blocks);
+	const graph = buildBlockGraph(rows, blocks);
 	const maxRegister = maxStack - 1;
-	const liveOut = computeBlockLiveOut(rows, blocks, successors, maxRegister, resolveClosure);
-	const openIn = computeBlockOpenUpvaluesIn(rows, blocks, predecessors, maxRegister, resolveClosure);
+	const liveOut = computeBlockLiveOut(rows, blocks, graph, maxRegister, resolveClosure);
+	const openIn = computeBlockOpenUpvaluesIn(rows, blocks, graph, maxRegister, resolveClosure);
 	const frontiers = new Map<number, number>();
 	for (let blockIndex = 0; blockIndex < blocks.length; ++blockIndex) {
 		const { start, end } = blocks[blockIndex];

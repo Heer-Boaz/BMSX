@@ -36,14 +36,11 @@ type Phi = {
 	dest: number;
 };
 
-type UseOperand = {
+type UseSlot = {
 	field: 'a' | 'b' | 'c';
 	reg: number;
 	rkMaskBit: number | null;
 	allowRk: boolean;
-};
-
-type UseSlot = UseOperand & {
 	valueId: number;
 };
 
@@ -635,35 +632,54 @@ const runSccp = (
 	return { reachable, valueKind, valueConst };
 };
 
-const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
-	const uses: UseOperand[] = [];
-	const add = (field: 'a' | 'b' | 'c', reg: number, rkMaskBit: number | null, allowRk: boolean): void => {
-		if (reg < 0) {
-			return;
-		}
-		uses.push({ field, reg, rkMaskBit, allowRk });
-	};
+type SsaUseState = {
+	current: Int32Array;
+	closureWrittenRegisters: ReadonlySet<number>;
+	valueReg: number[];
+	valueDef: ValueDef[];
+	uses: UseSlot[] | undefined;
+};
+
+// Resolve operands directly into the final graph. The instruction walk borrows
+// one state; no per-row closure, temporary operand objects or spread copies.
+function appendSsaUse(state: SsaUseState, field: 'a' | 'b' | 'c', reg: number,
+	rkMaskBit: number | null, allowRk: boolean): void {
+	if (reg < 0) return;
+	let valueId: number;
+	if (state.closureWrittenRegisters.has(reg)) {
+		// An IRQ closure may rewrite this open upvalue between any two instructions.
+		valueId = state.valueReg.length;
+		state.valueReg.push(reg);
+		state.valueDef.push({ kind: 'instr', index: -1 });
+	} else {
+		valueId = state.current[reg];
+	}
+	(state.uses ??= []).push({ field, reg, rkMaskBit, allowRk, valueId });
+}
+
+function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
+	state.uses = undefined;
 	switch (instruction.op) {
 		case OpCode.MOV:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case TableOperation.GetInteger:
 		case TableOperation.GetField:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case TableOperation.Get:
-			add('b', instruction.b, null, false);
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'b', instruction.b, null, false);
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case TableOperation.SetInteger:
 		case TableOperation.SetField:
-			add('a', instruction.a, null, false);
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case TableOperation.Set:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, RK_B, supportsRkB(instruction.op));
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
@@ -683,63 +699,62 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
 		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
-			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'b', instruction.b, RK_B, supportsRkB(instruction.op));
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case NumericOperation.Negate:
 
 
 		case NumericOperation.BitwiseNot: case OpCode.BNOT: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case ValueOperation.FromWords:
-			add('b', instruction.b, null, false);
-			add('c', instruction.c, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
+			appendSsaUse(state, 'c', instruction.c, null, false);
 			break;
 		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
-			add('a', instruction.a, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
 			break;
 		case OpCode.SVC:
 			for (let offset = 0; offset < Math.max(1, instruction.b); ++offset)
-				add('a', instruction.a + offset, null, false);
+				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			break;
 		case CallOperation.Return:
-			if (instruction.c === ReturnSource.ExtraArguments) add('a', instruction.a, null, false);
+			if (instruction.c === ReturnSource.ExtraArguments) appendSsaUse(state, 'a', instruction.a, null, false);
 			break;
 		case OpCode.LOAD_MEM:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case MemoryOperation.CopyPair:
 		case OpCode.STORE_MEM:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM_D:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM_WORDS:
 			for (let offset = 0; offset < instruction.c; offset += 1) {
-				add('a', instruction.a + offset, null, false);
+				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			}
-			add('b', instruction.b, RK_B, true);
+			appendSsaUse(state, 'b', instruction.b, RK_B, true);
 			break;
 		case OpCode.STORE_MEM_WORDS_D:
 			for (let offset = 0; offset < instruction.c; offset += 1) {
-				add('a', instruction.a + offset, null, false);
+				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			}
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		default:
 			break;
 	}
-	return uses;
-};
+}
 
 const computeValueNumbers = (
 	instructions: Instruction[],
@@ -1135,13 +1150,14 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 	if (blocks.length === 0) {
 		return set;
 	}
-	const { predecessors, successors } = buildBlockGraph(instructions, blocks);
+	const graph = buildBlockGraph(instructions, blocks);
+	const { predecessors, successors } = graph;
 	const { idom } = computeDominators(blocks, predecessors, successors);
 	const resolveClosureUpvalues = context.getClosureUpvalues;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
-		successors,
+		graph,
 		maxRegister,
 		resolveClosureUpvalues,
 	);
@@ -1799,39 +1815,22 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 		return valueId;
 	};
 
-	const addUseSlot = (instructionIndex: number, slot: UseSlot): void => {
-		if (!instrUses[instructionIndex]) {
-			instrUses[instructionIndex] = [];
-		}
-		instrUses[instructionIndex].push(slot);
-	};
+	const useState: SsaUseState = { current, closureWrittenRegisters: context.closureWrittenRegisters,
+		valueReg, valueDef, uses: undefined };
 
 	visitDominatorTree(domChildren, blockIndex => {
 		reachable[blockIndex] = 1;
 		checkpoints.push(undoRegisters.length);
 		const phiMap = phiByBlock[blockIndex];
-		phiMap.forEach((phi, reg) => {
-			const valueId = pushValue(reg, { kind: 'phi', index: blockIndex });
-			phi.dest = valueId;
-		});
+		for (const phi of phiMap.values()) {
+			phi.dest = pushValue(phi.reg, { kind: 'phi', index: blockIndex });
+		}
 
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
 			const instruction = instructions[i];
-			const uses = collectUsesForSsa(instruction);
-			for (let u = 0; u < uses.length; u += 1) {
-				const operand = uses[u];
-				let valueId: number;
-				if (context.closureWrittenRegisters.has(operand.reg)) {
-					// An IRQ closure may rewrite this open upvalue between any two instructions.
-					valueId = valueReg.length;
-					valueReg.push(operand.reg);
-					valueDef.push({ kind: 'instr', index: -1 });
-				} else {
-					valueId = current[operand.reg];
-				}
-				addUseSlot(i, { ...operand, valueId });
-			}
+			collectUsesForSsa(instruction, useState);
+			if (useState.uses !== undefined) instrUses[i] = useState.uses;
 			const defs = defsFor(instruction, maxRegister);
 			if (defs.length > 0) {
 				const slots: DefSlot[] = [];
@@ -1859,9 +1858,7 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 			if (predIndex === undefined) {
 				throw new Error('[ProgramOptimizer] Missing predecessor index.');
 			}
-			phiByBlock[succ].forEach((phi, reg) => {
-				phi.args[predIndex] = current[reg];
-			});
+			for (const phi of phiByBlock[succ].values()) phi.args[predIndex] = current[phi.reg];
 		}
 	}, () => {
 		const checkpoint = checkpoints.pop()!;
