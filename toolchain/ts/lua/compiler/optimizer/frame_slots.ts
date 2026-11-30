@@ -43,72 +43,51 @@ export function allocateFrameSlots(
 ): FrameSlotAllocation | undefined {
 	if (maxStack <= numParams || maxStack < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
-	// ABI operands cannot move, but a dead ABI slot can hold an ordinary
-	// value. An open window or a captured cell cannot lend out its slot.
-	const fixed = new Uint8Array(maxStack);
-	// A formal has a prescribed incoming home, not a function-long
-	// lifetime. Open cells still pin the underlying home independently.
-	fixed.fill(1, 0, numParams);
-	const bands = new Uint8Array(maxStack);
-	const discardCalls = new Uint8Array(maxStack);
+	// A set boundary requires this slot to follow its predecessor. Overlapping
+	// operand vectors therefore form one ordered run, not fixed absolute slots.
+	const joined = new Uint8Array(maxStack);
 	let openBase = maxStack;
 	for (const instruction of instructions) {
 		if (instruction.unknownFunctionBinding) return undefined;
 		const { op, a, b, c } = instruction;
 		switch (op) {
 			case CallOperation.Call:
-				bands[a] = 1;
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
-				if (b === 1 && c === 1) discardCalls[a] = 1;
-				else fixed.fill(1, a - (instruction.borrowedPairs ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
+				if (b !== 1 || c !== 1) joined.fill(1, a + 1 - (instruction.borrowedPairs ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
 				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.SVC:
 				// The saved context exposes the contiguous operand window.
-				if (b > 1) fixed.fill(1, a, a + b);
+				if (b > 1) joined.fill(1, a + 1, a + b);
 				break;
 			case CallOperation.Varargs:
-				bands[a] = 1;
 				if (b === 0) openBase = Math.min(openBase, a);
-				fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
+				joined.fill(1, a + 1, a + Math.max(1, decodeValueCount(b, 0)));
 				break;
 			case CallOperation.Return:
 				if (c === ReturnSource.ExtraArguments) break;
 				if (b === 0) openBase = Math.min(openBase, a);
-				if (b !== 2) fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
+				if (b !== 2) joined.fill(1, a + 1, a + Math.max(1, decodeValueCount(b, 0)));
 				break;
 			case OpCode.LOADNIL:
-				fixed.fill(1, a, a + Math.max(1, b));
+				joined.fill(1, a + 1, a + Math.max(1, b));
 				break;
 			case OpCode.STORE_MEM_WORDS:
 			case OpCode.STORE_MEM_WORDS_D:
-				fixed.fill(1, a, a + Math.max(1, c));
+				joined.fill(1, a + 1, a + Math.max(1, c));
 				break;
 		}
 	}
 	// An open input or result uses the current top; neither a slot's position
 	// above that base nor the size of the populated tail can be changed.
 	pinned.fill(1, openBase);
-	let available = 0;
-	let canShare = false;
-	for (let slot = 0; slot < openBase; slot += 1) {
-		const earlier = available;
-		if (bands[slot] !== 0) available = 0;
-		if (pinned[slot] !== 0) continue;
-		if (fixed[slot] === 0 && (discardCalls[slot] !== 0 ? earlier : available) !== 0) {
-			canShare = true;
-			break;
-		}
-		available += 1;
-	}
-	if (!canShare) return undefined;
 
 	const ends: IntervalEnds = {
 		start: new Int32Array(maxStack).fill(instructions.length * 2),
 		end: new Int32Array(maxStack).fill(-1),
 		at: 0,
 	};
-	const liveAcrossDiscard = new Map<number, Set<number>>();
+	const liveAcrossCall = new Map<number, Set<number>>();
 	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', (index, live) => {
 		// The outgoing call window tail is a liveness kill rather than a set of actual writes.
 		// Only fixed results write actual slots; open windows are pinned.
@@ -118,12 +97,11 @@ export function allocateFrameSlots(
 			const length = decodeValueCount(instruction.c, 0);
 			for (let offset = 0; offset < length; offset += 1) markInterval(ends, instruction.a + offset);
 			const base = instruction.a;
-			if (instruction.b === 1 && instruction.c === 1 && base < openBase
-				&& pinned[base] === 0 && fixed[base] === 0) {
-				let kept = liveAcrossDiscard.get(base);
+			if (base < openBase && pinned[base] === 0) {
+				let kept = liveAcrossCall.get(base);
 				if (kept === undefined) {
 					kept = new Set<number>();
-					liveAcrossDiscard.set(base, kept);
+					liveAcrossCall.set(base, kept);
 				}
 				for (let register = 0; register < base; register += 1)
 					if (live[register] !== 0 || pinned[register] !== 0) kept.add(register);
@@ -139,45 +117,41 @@ export function allocateFrameSlots(
 
 	const slots = new Int32Array(maxStack);
 	const occupants: Array<number[] | undefined> = new Array(maxStack);
-	let bandBase = 0;
 	let changed = false;
 	let reservation = 1;
-	for (let register = 0; register < maxStack; register += 1) {
-		const previousBand = bandBase;
-		if (bands[register] !== 0) bandBase = register;
-		slots[register] = register;
-		if (pinned[register] !== 0) {
-			reservation = register + 1;
-			continue;
+	for (let first = 0; first < maxStack;) {
+		let end = first + 1;
+		while (end < maxStack && joined[end]) ++end;
+		let minimum = 0;
+		for (let r = first; r < end; ++r) {
+			if (pinned[r] || r < numParams) { minimum = first; break; }
+			// The result kills the suffix starting at r. Anything still live
+			// below it must stay below the relocated call, even if the result
+			// is discarded. Earlier members of this run stay ordered by design.
+			const kept = liveAcrossCall.get(r);
+			if (kept) for (const live of kept) if (live < first)
+				minimum = Math.max(minimum, slots[live] + 1 - (r - first));
 		}
-		const start = ends.start[register], end = ends.end[register];
-		if (fixed[register] !== 0) {
-			if (end >= 0) occupants[register] = [register];
-			reservation = register + 1;
-			continue;
-		}
-		if (end < 0) continue;
-		// Fixed calls truncate the top at their base. An empty-input,
-		// discard-result call can also lower its base past dead scratch.
-		let minimum = bandBase;
-		const kept = liveAcrossDiscard.get(register);
-		if (kept !== undefined) {
-			minimum = previousBand;
-			for (const live of kept) minimum = Math.max(minimum, slots[live] + 1);
-		}
-		placement: for (let slot = minimum; slot <= register; slot += 1) {
-			if (pinned[slot] !== 0) continue;
-			const held = occupants[slot];
-			if (held !== undefined) {
-				for (const other of held)
-					if (start <= ends.end[other] && ends.start[other] <= end) continue placement;
-				held.push(register);
-			} else occupants[slot] = [register];
-			slots[register] = slot;
-			reservation = Math.max(reservation, slot + 1);
-			changed ||= slot !== register;
+		let target = first;
+		placement: for (let base = minimum; base < first; ++base) {
+			for (let r = first; r < end; ++r) {
+				const slot = base + r - first;
+				if (pinned[slot]) continue placement;
+				const held = occupants[slot];
+				if (held) for (const other of held)
+					if (ends.start[r] <= ends.end[other] && ends.start[other] <= ends.end[r]) continue placement;
+			}
+			target = base;
 			break;
 		}
+		for (let r = first; r < end; ++r) {
+			const slot = slots[r] = target + r - first;
+			if (ends.end[r] >= 0) (occupants[slot] ??= []).push(r);
+			if (ends.end[r] >= 0 || end - first > 1 || pinned[r] || r < numParams)
+				reservation = Math.max(reservation, slot + 1);
+		}
+		changed ||= target !== first;
+		first = end;
 	}
 	if (!changed) return undefined;
 
