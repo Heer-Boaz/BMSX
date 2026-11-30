@@ -20,15 +20,19 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 // that those accesses never enter the generic BIOS get/set services.
 const source = `module<entry>
 bss phase: word
-bss result: word[18]
-bss published: word[6]
+bss result: word[28]
+bss published: word[11]
 data array_key: word = 1
 data wide_word: word = 0x80000001
 local key<const> = *array_key
 local function select_word(word, enabled) return enabled and word or 0 end
 local function above_limit(word) return word > 64 end
 local hot<const> = {7, x = 11, flag = false}
+local joined<const> = {x = 7}
+local fraction<const> = {x = 1.5}
+local outside<const> = {x = 0}
 local fields, indexed, flags, scaled, selected = 0, 0, 0, 0, 0
+local branch_integers, branch_booleans, branch_floats, outside_sum = 0, 0, 0, 0
 *phase = 1
 for i = 1, 128 do
 	hot.x = i
@@ -41,6 +45,21 @@ for i = 1, 128 do
 	selected = selected + ((i & 1) == 0 and 0 or i)
 end
 *phase = 2
+for i = 1, 128 do
+	if (i & 1) == 0 then
+		joined.x = false
+		fraction.x = 2.5
+	else
+		joined.x = i
+		fraction.x = 1.5
+	end
+	local value<const> = joined.x
+	if value == false then branch_booleans = branch_booleans + 1
+	else branch_integers = branch_integers + value end
+	branch_floats = branch_floats + fraction.x
+	outside.x = i
+	outside_sum = outside_sum + outside.x
+end
 local fresh<const> = {21, x = 19}
 fresh.x = 42
 fresh[1] = 43
@@ -73,12 +92,35 @@ local function receiver() method_count = method_count + 1; return method_object 
 local method_result = receiver():add(11)
 if method_count == 1 then result[16] = method_result end
 result[17] = method_count
+result[18], result[19] = branch_integers, branch_booleans
+result[20] = branch_floats == 256 and fraction.x == 2.5 and 1 or 0
+result[21] = outside_sum
+local original<const> = {x = 0}
+local previous = original
+local old_sum, old_booleans, initial_sum, current_sum = 0, 0, 0, 0
+for i = 1, 8 do
+	local current<const> = {x = i}
+	local older<const> = previous
+	previous = current
+	if (i & 1) == 0 then older.x = false else older.x = i + 100 end
+	initial_sum = initial_sum + current.x
+	current.x = 2 * i
+	current_sum = current_sum + current.x
+	local old_value<const> = older.x
+	if old_value == false then old_booleans = old_booleans + 1
+	else old_sum = old_sum + old_value end
+end
+result[22], result[23], result[24], result[25] = old_sum, old_booleans, initial_sum, current_sum
+result[26], result[27] = previous.x, original.x
 published[0], published[1], published[2] = blua32.payload(hot), blua32.payload(fresh), blua32.payload(child)
 published[3], published[4], published[5] = blua32.payload(dense), blua32.payload(mixed), blua32.payload(strings)
+published[6], published[7], published[8] = blua32.payload(joined), blua32.payload(fraction), blua32.payload(outside)
+published[9], published[10] = blua32.payload(previous), blua32.payload(original)
 halt_until_irq
 `;
 
-const expected = [8256, 8384, 64, 77, 0, 1, 91, 129, 33, 1, 1, 16512, 4096, 2, 23, 1, 18, 1];
+const expected = [8256, 8384, 64, 77, 0, 1, 91, 129, 33, 1, 1, 16512, 4096, 2, 23, 1, 18, 1,
+	4096, 64, 1, 8256, 416, 4, 36, 72, 16, 101];
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 
 for (const optLevel of [0, 3] as const) {

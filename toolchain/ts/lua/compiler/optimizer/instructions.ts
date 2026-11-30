@@ -36,6 +36,7 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	softwarePairSelection: instruction.softwarePairSelection,
 	softwareCall: instruction.softwareCall,
 	softwareResultTag: instruction.softwareResultTag,
+	valueResultType: instruction.valueResultType,
 	callResultTypes: instruction.callResultTypes,
 	directResultTypes: instruction.directResultTypes,
 	borrowedPairs: instruction.borrowedPairs,

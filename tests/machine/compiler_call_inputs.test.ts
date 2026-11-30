@@ -29,7 +29,7 @@ function inferInputs(escaped: ReadonlySet<number>, referenced = false, deadEscap
 	const inputs: Uint16Array[] = [], results: ReadonlyMap<number, Uint16Array>[] = [];
 	const context = { constPool: [], relocatedConstIndices: new Set<number>(), closureWrittenRegisters: new Set<number>(),
 		getClosureUpvalues: () => [] };
-	allocateCallInputs(protos, code, new Set([0, 1, 2, 3]), escaped, new Set([0]),
+	allocateCallInputs(protos, code, () => new Map(), new Set([0, 1, 2, 3]), escaped, new Set([0]),
 		symbol => symbol.kind === 'proto' ? symbol.protoIndex : undefined, () => [],
 		(index, incomingTypes, sites, callResults, needsResult) => {
 			const rows = code[index].instructions;

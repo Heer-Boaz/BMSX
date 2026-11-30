@@ -893,12 +893,22 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 					instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, ValueTag.Integer));
 			}
 			else if (instruction.op === ValueOperation.FromWords) {
-				// The destination can reuse either input home. Consume a tag
-				// in the destination payload lane before overwriting that lane.
 				const { a, b, c } = instruction;
-				if (a === c) instructions.push(controlInstruction(instruction, OpCode.MOV, a + 1, c));
-				if (a !== b) instructions.push(controlInstruction(instruction, OpCode.MOV, a, b));
-				if (a !== c && a + 1 !== c) instructions.push(controlInstruction(instruction, OpCode.MOV, a + 1, c));
+				const frame = activation!.frame, width = frame.widths[logical.a];
+				if (width === WordValueWidth.Single) {
+					// A proved Boolean occupies its truth word in a compact home;
+					// the table representation has a zero payload and tag 1 or 2.
+					if (frame.homeTypes[logical.a] === SsaValueType.Boolean)
+						instructions.push(controlInstruction(instruction, OpCode.K1, scratch.word, 0),
+							controlInstruction(instruction, OpCode.SUB, a, c, scratch.word));
+					else if (a !== b) instructions.push(controlInstruction(instruction, OpCode.MOV, a, b));
+				} else if (width === WordValueWidth.Pair) {
+					// The destination can reuse either input home. Consume a tag
+					// in the destination payload lane before overwriting that lane.
+					if (a === c) instructions.push(controlInstruction(instruction, OpCode.MOV, a + 1, c));
+					if (a !== b) instructions.push(controlInstruction(instruction, OpCode.MOV, a, b));
+					if (a !== c && a + 1 !== c) instructions.push(controlInstruction(instruction, OpCode.MOV, a + 1, c));
+				}
 			}
 			else if (instruction.op === ValueOperation.FromPayload) {
 				if (instruction.a !== instruction.b) instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, instruction.b));

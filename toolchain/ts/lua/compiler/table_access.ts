@@ -8,23 +8,17 @@ import { integerConstant } from '../number';
 import { applyInstructionExpansions } from './control_flow';
 import { CallOperation, TableOperation, ValueOperation } from './ir_opcode';
 import type { Instruction, InstructionSet, OptimizationLevel } from './optimizer';
-import { SsaValueType, type inferSsaValueTypes } from './optimizer/value_types';
+import { SsaValueType } from './optimizer/value_types';
 import type { ProgramConstant } from './program';
-import type { ProgramCodeFunctionTarget } from './program_object';
-import type { FixedTableSlot, FreshTableStore } from './table_access_facts';
+import type { TableAccessPlan, TableOperand } from './table_operations';
 import { emitOverwriteBarrier } from './table_store_barrier';
 import { controlInstruction, emitOperand } from './window_instructions';
 
 type TableAccessContext = {
-	types: ReturnType<typeof inferSsaValueTypes> | undefined;
-	constants: readonly ProgramConstant[];
+	plans: ReadonlyMap<number, TableAccessPlan>;
 	maxStack: number;
 	optLevel: OptimizationLevel;
-	indexTable: ProgramCodeFunctionTarget | undefined;
-	assignment: ProgramCodeFunctionTarget | undefined;
 	constIndex: (value: ProgramConstant) => number;
-	fixedSlots?: ReadonlyMap<number, FixedTableSlot>;
-	freshStores?: ReadonlyMap<number, FreshTableStore>;
 };
 
 const referenceTypes = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
@@ -38,35 +32,12 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 	for (let pc = 0; pc < set.instructions.length; ++pc) {
 		const row = set.instructions[pc];
 		if (row.op < TableOperation.Get || row.op > TableOperation.SetField) continue;
-		const read = row.op === TableOperation.Get || row.op === TableOperation.GetInteger || row.op === TableOperation.GetField;
-		const integerKey = row.op === TableOperation.GetInteger || row.op === TableOperation.SetInteger;
-		const fieldKey = row.op === TableOperation.GetField || row.op === TableOperation.SetField;
-		const receiver = read ? row.b : row.a;
-		const key = read ? row.c : row.b;
-		const keyOperand = fieldKey ? -1 - key : key;
-		const type = (field: 'a' | 'b' | 'c'): SsaValueType => {
-			const types = context.types;
-			if (types === undefined) return SsaValueType.Any;
-			if (field !== 'a') return types.operand(pc, field);
-			const use = types.instrUses[pc]?.find(use => use.field === field);
-			return use === undefined ? SsaValueType.Any : types.useType(pc, use.valueId);
-		};
-		const receiverType = type(read ? 'b' : 'a');
-		const keyType = integerKey ? SsaValueType.Integer : fieldKey ? SsaValueType.String : type(read ? 'c' : 'b');
-		const valueType = read ? SsaValueType.Any : type('c');
-		const freshStore = context.freshStores?.get(pc);
-		const freshReceiver = row.freshReceiver || freshStore !== undefined;
+		const plan = context.plans.get(pc)!;
+		const { read, receiver, receiverType, keyType, valueType, freshStore, freshReceiver,
+			arrayCapacity, literalSequence, stringKey, inline } = plan;
+		const keyOperand = plan.key.kind === 'register' ? plan.key.register : plan.key.kind === 'constant' ? -1 - plan.key.index : 0;
 		const freshArray = !read && !!freshReceiver && keyType === SsaValueType.Integer;
-		// The constructor owns a pure list's complete, reserved array lane.
-		// Its keys are the authored sequence, including the literal ROM loop.
-		const arrayCapacity = freshArray ? row.literalArrayCapacity ?? freshStore?.arrayCapacity : undefined;
-		const literalSequence = arrayCapacity !== undefined
-			&& (row.literalKeyLane === 'sequence' || row.literalKeyLane === 'denseSequence');
-		const stringKey = !integerKey && keyOperand < 0 ? context.constants[-1 - keyOperand] : undefined;
 		const freshString = !read && !!freshReceiver && typeof stringKey === 'string';
-		const inline = context.optLevel === 3 && (receiverType & SsaValueType.Table) !== 0
-			&& (keyType & (SsaValueType.Integer | SsaValueType.String)) !== 0
-			&& (read || valueType !== SsaValueType.Nil || freshArray);
 		const words: Instruction[] = [];
 		const base = context.maxStack;
 		// Word temporaries never share a logical home with the cold call's
@@ -77,6 +48,14 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 			const instruction = controlInstruction(row, op, a, b, c);
 			words.push(instruction);
 			return instruction;
+		};
+		const pairResult = (payload: number, tag: number): void => {
+			words.push({ ...controlInstruction(row, OpCode.MOV, row.a, payload, tag), op: ValueOperation.FromWords,
+				rkMask: 0, valueResultType: plan.resultType === SsaValueType.Any ? undefined : plan.resultType });
+		};
+		const emitArgument = (destination: number, operand: TableOperand): void => {
+			if (operand.kind === 'integer') emit(OpCode.KSMI, destination, operand.word);
+			else emitOperand(words, row, destination, operand.kind === 'register' ? operand.register : -1 - operand.index);
 		};
 		const immediate = (value: number) => -1 - context.constIndex(integerConstant(value));
 		const branch = (op: OpCode, when: boolean, left: number, right: number, targets: Instruction[]) => {
@@ -90,51 +69,71 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 		const store = (source: number, address: number, kind: MemoryAccessKind, offset = 0) => {
 			emit(OpCode.STORE_MEM_D, source, address, kind).disp = offset;
 		};
-		const fixed = context.fixedSlots?.get(pc);
+		const fixed = plan.fixedSlot;
 		if (fixed !== undefined) {
-			// A local constructor proof owns the backing and exact value tag.
-			// Scalar writes also carry the statically computed length frontier.
-			const record = receiver, storage = base + 6, value = base + 11, address = base + 8, input = base + 13;
+			// Location and presence survive joins independently of the value
+			// tag. A mixed-tag slot still needs only its payload and tag loads.
+			const record = receiver, storage = base + 6, value = base + 11, tag = base + 12, address = base + 8, input = base + 13;
 			const offset = fixed.index + (fixed.kind === 'hash' ? fixed.capacity : 0);
 			const access = (op: OpCode.LOAD_MEM_D | OpCode.STORE_MEM_D, data: number, kind: MemoryAccessKind, bytes: number) => {
-				if ((bytes & 3) === 0 && (bytes >>> 2) <= MAX_DISPLACED_MEMORY_WORD_OFFSET)
-					emit(op, data, storage, kind).disp = bytes >>> 2;
-				else {
-					emit(OpCode.ADD, address, storage, immediate(bytes));
-					emit(op, data, address, kind).disp = 0;
-				}
+				const displaced = (bytes & 3) === 0 && (bytes >>> 2) <= MAX_DISPLACED_MEMORY_WORD_OFFSET;
+				if (!displaced) emit(OpCode.ADD, address, storage, immediate(bytes));
+				const instruction = emit(op, data, displaced ? storage : address, kind);
+				instruction.disp = displaced ? bytes >>> 2 : 0;
+				return instruction;
 			};
-			if (read && row.softwarePairSelection === VALUE_MEMORY_TAG_OFFSET) emit(OpCode.KSMI, row.a, fixed.valueTag);
+			const tagOffset = (fixed.kind === 'array' ? 4 : 9) * fixed.capacity + fixed.index;
+			if (read && row.softwarePairSelection === VALUE_MEMORY_TAG_OFFSET && fixed.valueTag !== undefined)
+				emit(OpCode.KSMI, row.a, fixed.valueTag);
 			else if (read && (fixed.valueTag === ValueTag.True || fixed.valueTag === ValueTag.False))
 				emit(row.softwarePairSelection === 0 ? OpCode.K0 : fixed.valueTag === ValueTag.True ? OpCode.KTRUE : OpCode.KFALSE, row.a, 0);
 			else {
 				load(storage, record, MemoryAccessKind.Word,
 					(fixed.kind === 'array' ? StockTableField.ArrayStorage : StockTableField.HashStorage) >>> 2);
 				if (read) {
-					if (row.softwarePairSelection === 0 || fixed.valueTag === ValueTag.Integer)
+					if (row.softwarePairSelection === VALUE_MEMORY_TAG_OFFSET)
+						access(OpCode.LOAD_MEM_D, row.a, MemoryAccessKind.U8, tagOffset);
+					else if (row.softwarePairSelection === 0 || fixed.valueTag === ValueTag.Integer)
 						access(OpCode.LOAD_MEM_D, row.a, MemoryAccessKind.Word, offset * 4);
 					else {
 						access(OpCode.LOAD_MEM_D, value, MemoryAccessKind.Word, offset * 4);
-						words.push({ ...controlInstruction(row, OpCode.MOV, row.a, value, fixed.valueTag),
+						if (fixed.valueTag === undefined) {
+							access(OpCode.LOAD_MEM_D, tag, MemoryAccessKind.U8, tagOffset);
+							pairResult(value, tag);
+						} else words.push({ ...controlInstruction(row, OpCode.MOV, row.a, value, fixed.valueTag),
 							op: ValueOperation.FromPayload, rkMask: 0 });
 					}
 				} else {
 					const boolean = fixed.valueTag === ValueTag.True || fixed.valueTag === ValueTag.False;
-					const source = boolean ? value : row.c >= 0 ? row.c : input;
-					if (boolean) emit(OpCode.K0, source, 0);
-					else if (row.c < 0) emitOperand(words, row, source, row.c);
+					let source = row.c >= 0 ? row.c : input;
+					if (boolean) {
+						source = value;
+						emit(OpCode.K0, source, 0);
+					} else {
+						if (row.c < 0) emitOperand(words, row, source, row.c);
+						if (fixed.valueTag === undefined) {
+							if (fixed.storeTag) emit(OpCode.MOV, tag, source, ValueMoveKind.Tag);
+							emit(OpCode.MOV, value, source, ValueMoveKind.Payload);
+							source = value;
+						}
+					}
 					access(OpCode.STORE_MEM_D, source, MemoryAccessKind.Word, offset * 4);
 					if (fixed.storeTag) {
-						emit(OpCode.KSMI, value, fixed.valueTag);
-						access(OpCode.STORE_MEM_D, value, MemoryAccessKind.U8,
-							(fixed.kind === 'array' ? 4 : 9) * fixed.capacity + fixed.index);
+						if (fixed.valueTag !== undefined) emit(OpCode.KSMI, tag, fixed.valueTag);
+						access(OpCode.STORE_MEM_D, tag, MemoryAccessKind.U8, tagOffset);
 					}
 					if (fixed.lengthAfter !== undefined) {
 						emit(OpCode.KSMI, value, fixed.lengthAfter);
 						store(value, record, MemoryAccessKind.Word, StockTableField.LengthHint >>> 2);
+					} else if (fixed.checkLength) {
+						load(value, record, MemoryAccessKind.Word, StockTableField.LengthHint >>> 2);
+						branch(OpCode.IEQ, false, value, immediate(fixed.index), exits);
+						emit(OpCode.KSMI, value, fixed.index + 1);
+						store(value, record, MemoryAccessKind.Word, StockTableField.LengthHint >>> 2);
 					}
 				}
 			}
+			patch(exits);
 			Object.assign(words[0], { statementRange: row.statementRange, resumeRange: row.resumeRange, resumeId: row.resumeId });
 			expansions.set(row, words);
 			maxStack = Math.max(maxStack, base + 14);
@@ -150,7 +149,7 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 				branch(OpCode.IEQ, false, scratch, immediate(ValueTag.Table), misses);
 			}
 			emit(OpCode.MOV, record, receiver, ValueMoveKind.Payload);
-			if (integerKey) emit(OpCode.KSMI, keyWord, key);
+			if (plan.key.kind === 'integer') emit(OpCode.KSMI, keyWord, plan.key.word);
 			else {
 				const source = keyOperand >= 0 ? keyOperand : keyValue;
 				if (keyOperand < 0) emitOperand(words, row, source, keyOperand);
@@ -169,8 +168,7 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 			const finish = (array: boolean) => {
 				if (read) {
 					if (row.softwarePairSelection !== VALUE_MEMORY_TAG_OFFSET) load(valueWord, payloadAddress, MemoryAccessKind.Word);
-					if (row.softwarePairSelection === undefined)
-						words.push({ ...controlInstruction(row, OpCode.MOV, row.a, valueWord, prior), op: ValueOperation.FromWords, rkMask: 0 });
+					if (row.softwarePairSelection === undefined) pairResult(valueWord, prior);
 					else emit(OpCode.MOV, row.a, row.softwarePairSelection === 0 ? valueWord : prior);
 				} else {
 					if (!row.scalarLiteralList && (valueType & referenceTypes) !== 0)
@@ -282,22 +280,26 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 			maxStack = Math.max(maxStack, base + 14);
 		}
 		patch(misses);
-		const entry = read ? context.indexTable : context.assignment;
-		if (entry === undefined) throw new Error('Table access requires a linked BIOS table entry.');
-		words.push({ ...controlInstruction(row, OpCode.LOADK, callBase, 0), symbolicReloc: entry });
-		emit(OpCode.MOV, callBase + 1, receiver);
-		if (integerKey) emit(OpCode.KSMI, callBase + 2, key);
-		else emitOperand(words, row, callBase + 2, keyOperand);
-		if (!read) {
-			emitOperand(words, row, callBase + 3, row.c);
-			const growth = row.fieldGrowthSlots ?? 0;
-			emit(OpCode.KSMI, callBase + 4, freshReceiver ? ~growth : growth);
+		if (plan.mayCall) {
+			const fallback = plan.fallback;
+			if (fallback.target === undefined) throw new Error('Table access requires a linked BIOS table entry.');
+			words.push({ ...controlInstruction(row, OpCode.LOADK, callBase, 0), symbolicReloc: fallback.target });
+			for (let index = 0; index < fallback.operands.length; ++index)
+				emitArgument(callBase + index + 1, fallback.operands[index]);
+			words.push({ ...controlInstruction(row, OpCode.MOV, callBase, 0), op: CallOperation.Call,
+				b: fallback.operands.length + 1, c: fallback.resultCount + 1, callResultTypes: fallback.resultTypes });
+			if (read && row.softwarePairSelection === undefined && plan.resultType !== SsaValueType.Any) {
+				// A proved result is an explicit value construction, not a
+				// narrowed copy that copy propagation could silently erase.
+				emit(OpCode.MOV, base + 11, callBase, ValueMoveKind.Payload);
+				emit(OpCode.MOV, base + 12, callBase, ValueMoveKind.Tag);
+				pairResult(base + 11, base + 12);
+				maxStack = Math.max(maxStack, base + 14);
+			} else if (read) emit(OpCode.MOV, row.a, callBase, row.softwarePairSelection === undefined ? ValueMoveKind.Copy
+				: row.softwarePairSelection === 0 ? ValueMoveKind.Payload : ValueMoveKind.Tag);
+			maxStack = Math.max(maxStack, callBase + fallback.operands.length + 1);
 		}
-		words.push({ ...controlInstruction(row, OpCode.MOV, callBase, 0), op: CallOperation.Call, b: read ? 3 : 5, c: read ? 2 : 1 });
-		if (read) emit(OpCode.MOV, row.a, callBase, row.softwarePairSelection === undefined ? ValueMoveKind.Copy
-			: row.softwarePairSelection === 0 ? ValueMoveKind.Payload : ValueMoveKind.Tag);
 		patch(exits);
-		maxStack = Math.max(maxStack, callBase + (read ? 3 : 5));
 		// Keep authored locations at the operation's entrance. The source
 		// range of every expanded instruction is supplied by the remapper.
 		Object.assign(words[0], { statementRange: row.statementRange, resumeRange: row.resumeRange, resumeId: row.resumeId });

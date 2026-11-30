@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../../machine/ts/spec/blua32/image_format';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { writeTestBlua32Rom } from '../../helpers/blua32';
@@ -316,6 +317,279 @@ return t.x == false and t[1] == false
 `,
 	},
 	{
+		name: 'disjoint static writes and same-tag branch joins preserve private values',
+		body: `
+local sum = 0
+for flag = 0, 1 do
+	local t<const> = {7, x = 11}
+	local before<const> = t.x
+	if flag == 0 then
+		t.x = 17
+		t[1] = 19
+	else
+		t.x = 23
+		t[1] = 29
+	end
+	local first<const>, element<const> = t.x, t[1]
+	if flag == 0 then *table_test_result = 97 end
+	local after<const> = t.x
+	t.x = first + 1
+	local final<const> = t.x
+	sum = sum + before + first + element + after + final
+end
+return sum == 192
+`,
+	},
+	{
+		name: 'mixed-tag joins load the selected slot tag and payload',
+		body: `
+local ok = true
+for flag = 0, 3 do
+	local t<const> = {13, x = 17}
+	if flag == 0 then
+		t.x, t[1] = false, true
+	elseif flag == 1 then
+		t.x, t[1] = true, false
+	elseif flag == 2 then
+		t.x, t[1] = 3.5, 4.5
+	end
+	local field<const>, element<const> = t.x, t[1]
+	local field_tag<const>, field_word<const> = blua32.tag(t.x), blua32.payload(t.x)
+	if flag == 0 then
+		ok = ok and field == false and element == true and field_tag == 1 and field_word == 0
+	elseif flag == 1 then
+		ok = ok and field == true and element == false and field_tag == 2 and field_word == 0
+	elseif flag == 2 then
+		ok = ok and field == 3.5 and element == 4.5 and field_tag == 4
+	else
+		ok = ok and field == 17 and element == 13 and field_tag == 3 and field_word == 17
+	end
+end
+return ok
+`,
+	},
+	{
+		name: 'Boolean-only joins normalize table tags into compact truth values',
+		body: `
+local ok = true
+for flag = 0, 1 do
+	local t<const> = {x = false}
+	if flag ~= 0 then t.x = true end
+	local field<const> = t.x
+	local tag<const>, payload<const> = blua32.tag(field), blua32.payload(field)
+	table_access_escaped = t
+	ok = ok and field == (flag ~= 0) and tag == flag + 1 and payload == 0
+		and table_access_escaped.x == field
+end
+return ok
+`,
+	},
+	{
+		name: 'a private Boolean result crosses a real call and a colliding hash fallback',
+		body: `
+local function choose(flag, value)
+	${Array.from({ length: 64 }, (_, index) => `table_test_trace[${index}] = flag + ${index}`).join('\n\t')}
+	local a<const> = (blua32.payload('a') >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & 1
+	local b<const> = (blua32.payload('b') >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & 1
+	local c<const> = (blua32.payload('c') >> ${BLUA32_STRING_RECORD_ALIGNMENT_SHIFT}) & 1
+	-- Two of the three keys share a home in a two-slot hash. The second
+	-- insertion then needs the cold lookup, while its Boolean tag is known.
+	if a == b then
+		local t<const> = {a = value, b = value}
+		if flag ~= 0 then *table_test_result = 97 end
+		return t.b
+	elseif a == c then
+		local t<const> = {a = value, c = value}
+		if flag ~= 0 then *table_test_result = 97 end
+		return t.c
+	else
+		local t<const> = {b = value, c = value}
+		if flag ~= 0 then *table_test_result = 97 end
+		return t.c
+	end
+end
+local yes<const>, no<const> = choose(1, true), choose(0, false)
+return yes == true and no == false and blua32.tag(yes) == 2 and blua32.tag(no) == 1
+	and blua32.payload(yes) == 0 and blua32.payload(no) == 0
+	and table_test_trace[63] == 63
+`,
+	},
+	{
+		name: 'table reads keep scalar and mixed reference roots through collection',
+		body: `
+local total = 0
+for flag = 0, 1 do
+	local t<const> = {x = 17}
+	if flag ~= 0 then t.x = {value = 23} end
+	local value<const> = t.x
+	collectgarbage('collect')
+	if flag == 0 then total = total + value else total = total + value.value end
+	if t.x ~= value then return false end
+end
+return total == 40
+`,
+	},
+	{
+		name: 'an alias overwrite on one branch updates the joined slot facts',
+		body: `
+local ok = true
+for flag = 0, 1 do
+	local t<const> = {13, x = 17}
+	local alias = t
+	if flag == 0 then
+		alias.x = false
+		alias[1] = 3.5
+	else
+		alias = {x = 71}
+		alias.x = 73
+	end
+	local field<const>, element<const> = t.x, t[1]
+	local other<const> = alias.x
+	ok = ok and (flag == 0 and field == false and element == 3.5 and other == false
+		or flag == 1 and field == 17 and element == 13 and other == 73)
+end
+return ok
+`,
+	},
+	{
+		name: 'loop-carried aliases do not conflate repeated constructor instances',
+		body: `
+local previous
+local sum, old_sum = 0, 0
+for i = 1, 6 do
+	local current<const> = {i, x = i}
+	if previous ~= nil then
+		previous.x = 100 + i
+		previous[1] = false
+		old_sum = old_sum + previous.x
+	end
+	local field<const>, element<const> = current.x, current[1]
+	sum = sum + field + element
+	previous = current
+end
+return sum == 42 and old_sum == 520 and previous.x == 6 and previous[1] == 6
+`,
+	},
+	{
+		name: 'an invariant constructor and alias keep their current values across a loop',
+		body: `
+local t<const> = {1, x = 2}
+local alias<const> = t
+local sum = 0
+for i = 1, 8 do
+	if (i & 1) == 0 then alias.x = i else t.x = i + 10 end
+	t[1] = i * 2
+	sum = sum + t.x + alias[1]
+end
+return sum == 148 and t.x == 8 and t[1] == 16
+`,
+	},
+	{
+		name: 'an impossible tag branch preserves a private read across a real return',
+		body: `
+local function choose_integer(value)
+	${Array.from({ length: 64 }, (_, index) => `table_test_trace[${index}] = value + ${index}`).join('\n\t')}
+	local source<const> = {false}
+	local destination<const> = {value}
+	local candidate<const> = source[1]
+	if blua32.tag(candidate) == 3 then destination[1] = candidate end
+	local result<const> = destination[1]
+	table_test_trace[0] = blua32.payload(source)
+	table_test_trace[1] = blua32.payload(destination)
+	return result
+end
+local result<const> = choose_integer(41)
+return result == 41 and blua32.tag(result) == 3
+`,
+	},
+	{
+		name: 'fresh tables after an escaped lookup retain their values on every loop iteration',
+		body: `
+local out<const>: *u32 = table_test_trace
+local outer<const> = {17}
+local good = true
+for i = 1, 4 do
+	local before<const> = {true}
+	*out = blua32.payload(outer)
+	local a<const> = outer[1]
+	local b<const> = before[1]
+	*out = blua32.payload(before)
+	local after<const> = {false}
+	local c<const> = after[1]
+	*out = blua32.payload(after)
+	good = good and a == 17 and b == true and c == false
+end
+return good
+`,
+	},
+	{
+		name: 'dependent array reads and arithmetic writes preserve their values and length',
+		body: `
+local t<const> = {17, nil, nil, nil, nil, nil, nil, nil}
+t[2] = t[1] + 17
+t[3] = t[2] + 17
+t[4] = t[3] + 17
+t[5] = t[4] + 17
+t[6] = t[5] + 17
+t[7] = t[6] + 17
+t[8] = t[7] + 17
+local last<const> = t[8]
+local third<const> = t[3]
+local hint<const>: *u32 = blua32.payload(t) + 24
+table_access_escaped = t
+return last == 136 and third == 51 and blua32.tag(last) == 3
+	and *hint == 8 and #t == 8 and table_access_escaped[6] == 102
+`,
+	},
+	{
+		name: 'an existing array slot updates a length frontier that differs across branches',
+		body: `
+local ok = true
+for flag = 0, 1 do
+	local t<const> = {[2] = 22, [1] = 11}
+	if flag ~= 0 then t[2] = 23 end
+	t[2] = 24
+	local hint<const>: *u32 = blua32.payload(t) + 24
+	ok = ok and *hint == 2 and t[1] == 11 and t[2] == 24 and #t == 2
+end
+return ok
+`,
+	},
+	{
+		name: 'publication on one incoming path ends private ownership at the join',
+		body: `
+local ok = true
+for flag = 0, 1 do
+	local t<const> = {x = 17}
+	if flag == 0 then table_access_escaped = t else table_access_escaped = {x = 71} end
+	table_access_put_field(table_access_escaped, false)
+	local field<const> = t.x
+	ok = ok and (flag == 0 and field == false or flag == 1 and field == 17)
+end
+return ok
+`,
+	},
+	{
+		name: 'branch-local growth deletion and metatables invalidate only valid proofs',
+		body: `
+local ok = true
+for flag = 0, 2 do
+	local t<const> = {x = 17}
+	if flag == 0 then
+		t.y, t.z, t.w = 19, 23, 29
+	elseif flag == 1 then
+		t.x = nil
+		setmetatable(t, {__index = {x = false}})
+	else
+		t.x = nil
+	end
+	local field<const> = t.x
+	ok = ok and (flag == 0 and field == 17 or flag == 1 and field == false or flag == 2 and field == nil)
+end
+return ok
+`,
+	},
+	{
 		name: 'an exposed payload allows raw memory to replace a field tag',
 		body: `
 local t<const> = {x = 11}
@@ -344,6 +618,26 @@ local after<const> = t.x
 local same_record<const> = header == blua32.payload(t)
 table_access_escaped = t
 return same_record and after == false and table_access_escaped.x == false
+`,
+	},
+	{
+		name: 'a raw heap write on one branch invalidates the joined value tag',
+		body: `
+local object_head<const>: *u32 = 0x083fc3b0
+local ok = true
+for flag = 0, 1 do
+	local t<const> = {x = 11}
+	if flag == 0 then
+		local header<const>: *u32 = *object_head
+		local values<const>: *u32 = header[3]
+		values[1] = 0
+		local value_tag<const>: *u8 = header[3] + 9
+		*value_tag = 1
+	end
+	local field<const> = t.x
+	ok = ok and (flag == 0 and field == false or flag == 1 and field == 11)
+end
+return ok
 `,
 	},
 	{
@@ -388,6 +682,7 @@ function createTableCaseRom(optLevel: 0 | 3) {
 bss table_test_selector: u32
 bss table_test_result: u32
 bss table_test_pair_source: pair
+bss table_test_trace: u32[64]
 require('base')
 string = require('string/base')
 local layout<const> = require('kernel/gc_runtime_layout')

@@ -79,6 +79,9 @@ export type Instruction = {
 	/** Language-level result ordinals, nil-padded across shorter RETs. This
 	 * proof does not imply a fixed count or a compact transfer. */
 	callResultTypes?: Uint16Array;
+	/** Proven language type and word representation constructed by FromWords.
+	 * The explicit value constructor preserves this proof through copy cleanup. */
+	valueResultType?: SsaValueType;
 	/** Result wire of a physically allocated fixed direct callee. */
 	directResultTypes?: Uint16Array;
 	/** Lua operands immediately below A, borrowed as a dense physical pair vector. */

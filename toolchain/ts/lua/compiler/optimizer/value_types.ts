@@ -3,11 +3,13 @@ import type { WordFrame } from './word_frame';
 import type { CallRootMap } from './word_roots';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
-import { ValueOperation, NumericOperation, CallOperation, ReturnSource, decodeValueCount } from '../ir_opcode';
+import { ValueOperation, NumericOperation, CallOperation, TableOperation, ReturnSource, decodeValueCount } from '../ir_opcode';
 import type { ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
 import { buildRegisterSsa, visitSsaReachingValues } from './ssa';
 import { collectInstructionDefs } from './liveness';
+import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../../collections/strongly_connected_components';
+import { IndexWorklist } from '../../../collections/index_worklist';
 
 export const enum SsaValueType {
 	Unreached = 0,
@@ -107,6 +109,8 @@ function collectTagFacts(rows: readonly Instruction[], graph: ReturnType<typeof 
 }
 
 const unknownOperand = (): SsaValueType => SsaValueType.Any;
+const noChangedValues: readonly number[] = [];
+const unchangedTableResults = (_results: ReadonlyMap<number, SsaValueType>): readonly number[] => noChangedValues;
 
 // A plain supervisor transfer can replace the stopped context. Its unknown
 // post-state is an SSA definition, not a reason to forget definitions that
@@ -120,9 +124,144 @@ function typeDefs(row: Instruction, maxRegister: number): number[] {
 		: collectInstructionDefs(row, maxRegister);
 }
 
+type TypeGraph = ReturnType<typeof buildRegisterSsa>;
+type TypeTransfer = (id: number) => SsaValueType;
+
+function typeDependencies(graph: TypeGraph) {
+	const { valueDef, valueReg, phiByBlock, instrUses, instrPrimaryDef } = graph;
+	const offsets = new Uint32Array(valueDef.length + 1);
+	for (let id = 0; id < valueDef.length; ++id) {
+		const { kind, index } = valueDef[id];
+		if (kind === 'phi') {
+			const inputs = phiByBlock[index].get(valueReg[id])!.args;
+			for (let i = 0; i < inputs.length; ++i) {
+				const input = inputs[i];
+				if (input >= 0) ++offsets[input + 1];
+			}
+		} else if (index >= 0 && instrPrimaryDef[index] === id) {
+			const inputs = instrUses[index];
+			if (inputs === undefined) continue;
+			for (let i = 0; i < inputs.length; ++i) {
+				const input = inputs[i].valueId;
+				if (input >= 0) ++offsets[input + 1];
+			}
+		}
+	}
+	for (let i = 1; i < offsets.length; ++i) offsets[i] += offsets[i - 1];
+	const targets = new Int32Array(offsets[valueDef.length]);
+	// Fill backward within each input's range, preserving the reverse-user
+	// order without linked indices or dynamically growing edge arrays.
+	for (let id = 0; id < valueDef.length; ++id) {
+		const { kind, index } = valueDef[id];
+		if (kind === 'phi') {
+			const inputs = phiByBlock[index].get(valueReg[id])!.args;
+			for (let i = 0; i < inputs.length; ++i) {
+				const input = inputs[i];
+				if (input >= 0) targets[--offsets[input + 1]] = id;
+			}
+		} else if (index >= 0 && instrPrimaryDef[index] === id) {
+			const inputs = instrUses[index];
+			if (inputs === undefined) continue;
+			for (let i = 0; i < inputs.length; ++i) {
+				const input = inputs[i].valueId;
+				if (input >= 0) targets[--offsets[input + 1]] = id;
+			}
+		}
+	}
+	for (let id = 0; id < valueDef.length; ++id) offsets[id] = offsets[id + 1];
+	offsets[valueDef.length] = targets.length;
+	return { offsets, targets };
+}
+
+/** Ordinary type queries keep the solved graph, not its work buffers. This
+ * scope must not be captured by the returned operand/refinement queries. */
+function solveInitialValueTypes(graph: TypeGraph, types: Uint16Array, infer: TypeTransfer): void {
+	const { offsets, targets } = typeDependencies(graph);
+	const pending = new Uint8Array(types.length);
+	const queue: number[] = [];
+	for (let id = types.length; id-- > 0;) queue.push(id);
+	pending.fill(1);
+	while (queue.length) {
+		const id = queue.pop()!;
+		pending[id] = 0;
+		const joined = types[id] | infer(id);
+		if (types[id] === joined) continue;
+		types[id] = joined;
+		for (let edge = offsets[id]; edge < offsets[id + 1]; ++edge) {
+			const successor = targets[edge];
+			if (pending[successor]) continue;
+			pending[successor] = 1;
+			queue.push(successor);
+		}
+	}
+}
+
+/** Only a changing table proof needs a persistent type-solving workspace.
+ * Reverse edges are rebuilt once here; the register SSA remains shared. */
+function createTypeRefinement(graph: TypeGraph, types: Uint16Array, infer: TypeTransfer) {
+	const { offsets, targets } = typeDependencies(graph);
+	type TypeNode = StronglyConnectedNode<TypeNode> & { id: number; dependencies: TypeNode[] };
+	const nodes: TypeNode[] = Array.from({ length: types.length }, (_, id) =>
+		({ id, dependencies: [], index: -1, lowlink: 0, component: -1, active: false }));
+	for (let input = 0; input < types.length; ++input)
+		for (let edge = offsets[input]; edge < offsets[input + 1]; ++edge) nodes[targets[edge]].dependencies.push(nodes[input]);
+	const components = stronglyConnectedComponents(nodes);
+	const members = components.map(component => component.map(node => node.id));
+	const component = Int32Array.from(nodes, node => node.component);
+	const cyclic = Uint8Array.from(components, members => +(members.length > 1 || members[0].dependencies.includes(members[0])));
+	const dirty = new IndexWorklist(members.length);
+	const pending = new Uint8Array(types.length), queue: number[] = [];
+	const changed: number[] = [], previousTypes: number[] = [];
+	const publish = (id: number, owner: number): void => {
+		changed.push(id);
+		for (let edge = offsets[id]; edge < offsets[id + 1]; ++edge) {
+			const target = component[targets[edge]];
+			if (target !== owner) dirty.add(target);
+		}
+	};
+	return {
+		add(id: number): void { dirty.add(component[id]); },
+		solve(): readonly number[] {
+			changed.length = 0;
+			// Component ordinals are dependency-first. Unchanged transfers
+			// stop propagation; only dirty cycles restart from bottom.
+			while (dirty.length !== 0) {
+				const owner = dirty.take(), values = members[owner];
+				if (!cyclic[owner]) {
+					const id = values[0], next = infer(id);
+					if (next === types[id]) continue;
+					types[id] = next;
+					publish(id, owner);
+					continue;
+				}
+				previousTypes.length = 0;
+				for (const id of values) {
+					previousTypes.push(types[id]); types[id] = SsaValueType.Unreached;
+					pending[id] = 1; queue.push(id);
+				}
+				while (queue.length !== 0) {
+					const id = queue.pop()!; pending[id] = 0;
+					const next = types[id] | infer(id);
+					if (next === types[id]) continue;
+					types[id] = next;
+					for (let edge = offsets[id]; edge < offsets[id + 1]; ++edge) {
+						const target = targets[edge];
+						if (component[target] !== owner || pending[target]) continue;
+						pending[target] = 1; queue.push(target);
+					}
+				}
+				for (let i = 0; i < values.length; ++i)
+					if (types[values[i]] !== previousTypes[i]) publish(values[i], owner);
+			}
+			return changed;
+		},
+	};
+}
+
 export function inferSsaValueTypes(instructions: readonly Instruction[], context: TypeContext) {
 	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, context, typeDefs);
-	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks: [] };
+	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand,
+		constant: unknownOperand, refineTableResults: unchangedTableResults, ssa: graph, blocks: [] };
 	const { valueDef, valueReg, phiByBlock, instrUses, instrDefs, instrPrimaryDef, predecessors, blocks, initialValues } = graph;
 	const types = new Uint16Array(valueDef.length);
 	// This SSA graph models logical BLua registers, not hardware code that
@@ -132,8 +271,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 	if (predecessors[0]?.length || instructions.some(row => row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
 		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed))) {
 		types.fill(SsaValueType.Any);
-		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks };
+		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand,
+			constant: unknownOperand, refineTableResults: unchangedTableResults, ssa: graph, blocks };
 	}
+	let tableResults: Map<number, SsaValueType> | undefined;
 	const facts = collectTagFacts(instructions, graph, context);
 	const pool = (index: number) => context.relocatedConstIndices.has(index)
 		? context.wordAddressConstants?.has(index) ? SsaValueType.Integer : SsaValueType.Any
@@ -177,6 +318,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		const row = instructions[index];
 		if (row.softwarePairSelection !== undefined) return SsaValueType.Integer;
 		switch (row.op) {
+			case TableOperation.Get: case TableOperation.GetInteger: case TableOperation.GetField:
+				return tableResults?.get(index) ?? SsaValueType.Any;
+			case ValueOperation.FromWords:
+				return row.valueResultType ?? SsaValueType.Any;
 			case OpCode.KNIL: case OpCode.LOADNIL: return SsaValueType.Nil;
 			case OpCode.KTRUE: case OpCode.KFALSE: return SsaValueType.Boolean;
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
@@ -244,44 +389,28 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		}
 	};
 
-	// Each mask only gains bits. Revisit just the definitions whose inputs
-	// changed, including loop-carried phi inputs.
-	const heads = new Int32Array(valueDef.length).fill(-1);
-	const targets: number[] = [], links: number[] = [];
-	const add = (input: number, target: number) => {
-		if (input < 0) return;
-		const link = links.length;
-		links.push(heads[input]);
-		targets.push(target);
-		heads[input] = link;
+	// Each initial mask only gains bits. Revisit just the definitions whose
+	// inputs changed, then release that one-shot solver's reverse edges.
+	solveInitialValueTypes(graph, types, infer);
+	// Table shape and value inference refine each other on this immutable IR.
+	// Other type consumers retain no refinement workspace or work queues.
+	let refinement: ReturnType<typeof createTypeRefinement> | undefined;
+	/** Return final changed SSA value IDs, borrowed until the next refinement.
+	 * Starting with unknown table results prevents store/read self-proofs. */
+	const refineTableResults = (results: ReadonlyMap<number, SsaValueType>): readonly number[] => {
+		for (const [pc, result] of results) {
+			const previous = tableResults?.get(pc) ?? SsaValueType.Any;
+			const refined = previous & result;
+			if (refined === previous) continue;
+			(tableResults ??= new Map()).set(pc, refined);
+			const id = instrPrimaryDef[pc];
+			if (id === null || id === undefined || types[id] === infer(id)) continue;
+			refinement ??= createTypeRefinement(graph, types, infer);
+			refinement.add(id);
+		}
+		return refinement?.solve() ?? noChangedValues;
 	};
-	for (let id = 0; id < valueDef.length; ++id) {
-		const { kind, index } = valueDef[id];
-		if (kind === 'phi') {
-			for (const input of phiByBlock[index].get(valueReg[id])!.args) add(input, id);
-		} else if (index >= 0 && instrPrimaryDef[index] === id) {
-			for (const operand of instrUses[index] ?? []) add(operand.valueId, id);
-		}
-	}
-
-	const pending = new Uint8Array(valueDef.length);
-	const queue: number[] = [];
-	for (let id = valueDef.length; id-- > 0;) queue.push(id);
-	pending.fill(1);
-	while (queue.length) {
-		const id = queue.pop()!;
-		pending[id] = 0;
-		const joined = types[id] | infer(id);
-		if (types[id] === joined) continue;
-		types[id] = joined;
-		for (let link = heads[id]; link !== -1; link = links[link]) {
-			const successor = targets[link];
-			if (pending[successor]) continue;
-			pending[successor] = 1;
-			queue.push(successor);
-		}
-	}
-	return { types, instrUses, instrDefs, operand, useType, ssa: graph, blocks };
+	return { types, instrUses, instrDefs, operand, useType, constant: pool, refineTableResults, ssa: graph, blocks };
 }
 
 /** A frame-observing supervisor transfer can deliver its own tuple

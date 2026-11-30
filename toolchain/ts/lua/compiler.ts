@@ -100,7 +100,8 @@ import { StockTableField } from '../firmware/stock_object_layout';
 import { staticLuaTableFieldName } from './syntax/table_fields';
 import { predictTableShapes, type TableShapes } from './compiler/table_shapes';
 import { lowerTableAccesses } from './compiler/table_access';
-import { proveTableAccesses } from './compiler/table_access_facts';
+import { analyzeTableAccesses } from './compiler/table_access_facts';
+import { planTableAccesses, type TableAccessPlan } from './compiler/table_operations';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -1148,14 +1149,6 @@ class ProgramBuilder {
 					storageExtents.set(reloc.constIndex, symbol.byteCount - reloc.addend);
 			}
 		}
-		// Table operations still carry language values here. Expand their
-		// guest code before call inference and physical lane allocation, so
-		// probes, fallback calls and their roots use the ordinary compiler.
-		for (const [index, owner] of this.physicalCodeOwners.entries()) {
-			owner.lowerTableOperations(indexTable, assignment, storageExtents);
-			this.protos[index].maxStack = owner.getMaxStack();
-			this.protoInstructionSets[index].virtualFrame.maxStack = owner.getMaxStack();
-		}
 		const escaped = new Set<number>(), staticProtos = new Set([sectionInit, ...this.lexicalFunctionProtos]);
 		const externalResults = new Map<number, number>();
 		for (const id of Object.values(this.exportProtoIdBySlot)) {
@@ -1183,13 +1176,20 @@ class ProgramBuilder {
 		// identity can its ABI constrain numeric lowering and lane allocation.
 		const formalTypes: Uint16Array[] = [];
 		const wordEntries = new Set([...externalResults.keys(), ...hardware]);
-		allocateCallInputs(this.protos, this.protoInstructionSets, staticProtos, escaped, wordEntries,
+		// Conditional table calls participate in the logical call graph.
+		// Each function owns its plans until incoming and result types settle;
+		// probe blocks and scratch values belong to per-function codegen.
+		allocateCallInputs(this.protos, this.protoInstructionSets,
+			index => this.physicalCodeOwners[index].prepareTableOperations(indexTable, assignment, storageExtents),
+			staticProtos, escaped, wordEntries,
 			target => this.resolveLocalCodeSymbol(target), target => this.protos[target].upvalueDescs,
 			(index, inputs, sites, results, needsResult) => this.physicalCodeOwners[index].analyzeCallValues(inputs, sites, results, needsResult),
 			(index, inputs, results) => {
 				formalTypes[index] = inputs;
 				const owner = this.physicalCodeOwners[index];
-				owner.allocatePhysicalRegisters(inputs, results);
+				owner.applyCallResultTypes(results);
+				owner.lowerTableOperations(inputs, results);
+				owner.allocatePhysicalRegisters(inputs);
 				this.protos[index].maxStack = owner.getMaxStack();
 			});
 		const relocationBySlot = new Map(this.constValueRelocs.map(reloc => [reloc.constIndex, reloc]));
@@ -1477,6 +1477,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private finalizedCode: Uint8Array | null = null;
 	private allocatedFrame: FrameSlotAllocation | undefined;
 	private wordFrame: WordFrame | undefined;
+	private tableAccessState: {
+		plans: ReadonlyMap<number, TableAccessPlan>;
+		indexTable: ProgramCodeFunctionTarget | undefined;
+		assignment: ProgramCodeFunctionTarget | undefined;
+		storageExtents: ReadonlyMap<number, number>;
+		settled: boolean;
+	} | undefined;
 	private virtualMaxStack = 0;
 	private debugOuterBindings: readonly OuterBindingDebug[] = [];
 	private finalizedRanges: Array<SourceRange | null> | null = null;
@@ -2158,25 +2165,57 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
-	public lowerTableOperations(indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined,
-		storageExtents: ReadonlyMap<number, number>): void {
-		if (!this.code.some(row => row.op >= TableOperation.Get && row.op <= TableOperation.SetField)) return;
-		const types = this.program.optLevel === 3 ? this.callValueTypes(undefined, new Map()) : undefined;
-		const context = this.optimizationContext();
+	public prepareTableOperations(indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined,
+		storageExtents: ReadonlyMap<number, number>): ReadonlyMap<number, TableAccessPlan> {
+		const plans = planTableAccesses(this.code, { constants: this.program.constPool, optLevel: this.program.optLevel, indexTable, assignment });
+		if (plans.size !== 0) this.tableAccessState = { plans, indexTable, assignment, storageExtents, settled: false };
+		return plans;
+	}
+
+	private refineTableOperations(types: ReturnType<typeof inferSsaValueTypes>, callResults: ReadonlyMap<number, Uint16Array>): void {
+		const state = this.tableAccessState;
+		if (state === undefined) return;
+		const proof = this.program.optLevel === 3
+			? analyzeTableAccesses(this.code, types, this.optimizationContext(), state.storageExtents) : undefined;
+		let facts = proof?.solve();
+		while (facts !== undefined) {
+			const changed = types.refineTableResults(facts.deltaResultTypes);
+			if (changed.length === 0) break;
+			facts = proof!.solve(changed);
+		}
+		state.plans = planTableAccesses(this.code, {
+			constants: this.program.constPool, optLevel: this.program.optLevel,
+			indexTable: state.indexTable, assignment: state.assignment, types, facts, callResults,
+		});
+		state.settled = true;
+	}
+
+	/** Attach settled signatures before any lowering changes instruction PCs.
+	 * Semantic table calls retain theirs on the plan consumed by the emitter. */
+	public applyCallResultTypes(results: ReadonlyMap<number, Uint16Array>): void {
+		for (const [pc, signature] of results) {
+			const row = this.code[pc];
+			if (row.op === CallOperation.Call) row.callResultTypes = signature;
+			else this.tableAccessState!.plans.get(pc)!.fallback.resultTypes = signature;
+		}
+	}
+
+	public lowerTableOperations(incomingTypes: Uint16Array, results: ReadonlyMap<number, Uint16Array>): void {
+		const state = this.tableAccessState;
+		if (state === undefined) return;
+		if (!state.settled && this.program.optLevel === 3)
+			this.refineTableOperations(this.callValueTypes(incomingTypes, results), results);
 		const lowered = lowerTableAccesses({ instructions: this.code, ranges: this.ranges }, {
-			types,
-			constants: this.program.constPool,
+			plans: state.plans,
 			maxStack: this.maxStack,
 			optLevel: this.program.optLevel,
-			indexTable,
-			assignment,
 			constIndex: value => this.program.constIndex(value),
-			...(types === undefined ? undefined : proveTableAccesses(this.code, types, context, storageExtents)),
 		});
+		this.tableAccessState = undefined;
 		// Inlining has already consumed the language IR. Clean the emitted
 		// word paths without expanding the cold firmware fallback into them.
 		const optimized = optimizeInstructions(lowered.instructions, lowered.ranges,
-			this.program.optLevel > 2 ? 2 : this.program.optLevel, context);
+			this.program.optLevel > 2 ? 2 : this.program.optLevel, this.optimizationContext());
 		this.code.length = this.ranges.length = 0;
 		this.code.push(...optimized.instructions);
 		this.ranges.push(...optimized.ranges);
@@ -2188,15 +2227,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const count = needsResult ? boundedReturnCount(this.code, 'maximum') : undefined;
 		if (!sites.size && count === undefined) return;
 		const types = this.callValueTypes(inputs, results);
+		this.refineTableOperations(types, results);
 		if (sites.size) collectCallInputs(this.code, types, this.closureWrittenRegisters, sites);
 		if (count !== undefined) return returnTypes(this.code, types, count);
 	}
 
-	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>) {
-		// Attach proofs to the call itself before lowering changes instruction
-		// indices. Logical lowering and physical stackmaps must see the same
-		// result ordinals even when the transfer still uses the dynamic wire.
-		for (const [pc, signature] of callResults) this.code[pc].callResultTypes = signature;
+	public allocatePhysicalRegisters(incomingTypes: Uint16Array) {
+		// All authored and intrinsic call signatures now live on the actual
+		// call rows. The logical call graph's earlier PCs are no longer valid.
+		const callResults = new Map<number, Uint16Array>();
 		let virtualMaxStack = this.maxStack;
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		const readsRepresentation = this.code.some(row => row.op === OpCode.MOV
