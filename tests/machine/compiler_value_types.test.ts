@@ -23,6 +23,77 @@ import { boundedReturnCount, returnTypes, inferSsaValueTypes, SsaValueType as T,
 const row = (op: Instruction["op"], a: number, b = 0, target: number | null = null): Instruction =>
 	({ op, a, b, c: 0, format: target === null ? 'ABC' : 'AsBx', rkMask: 0, target });
 
+test('word tag demand drops unread integer tags but retains Boolean unboxing and capture writes', () => {
+	const rows = [row(OpCode.KSMI, 0, 17), { ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Tag },
+		row(OpCode.KTRUE, 0), row(OpCode.MOV, 2, 0), row(CallOperation.Return, 2, 2)];
+	const resolve = () => [];
+	const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
+		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
+	const frame = planWordFrame(rows, types, 3, 0, resolve, 0, undefined, false, false, true);
+	assert.equal(frame.widths[0], WordValueWidth.Pair);
+	assert.equal(frame.tagWrites![0], 0);
+	assert.equal(frame.tagWrites![2], 1);
+	rows[3].boundFunctionProto = 0;
+	const captured = planWordFrame(rows, types, 3, 0, () => [{ inStack: true, index: 0 }], 0, undefined, false, false, true);
+	assert.equal(captured.tagWrites![0], 1);
+	assert.equal(captured.tagWrites![2], 1);
+});
+
+test('pair roots demand both incoming tags even when only the payload is read after collection', () => {
+	const rows = [row(OpCode.IEQ, 0, 2), row(OpCode.JMP, 0, 0, 4), row(OpCode.LOADK, 0),
+		row(OpCode.JMP, 0, 0, 5), row(OpCode.KSMI, 0, 9), { ...row(CallOperation.Call, 4, 1), c: 1 },
+		{ ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Payload }, row(CallOperation.Return, 1, 2)];
+	const resolve = () => [];
+	const types = inferSsaValueTypes(rows, { constPool: ['retained'], relocatedConstIndices: new Set(),
+		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
+	const frame = planWordFrame(rows, types, 5, 0, resolve, 0, undefined, false, false, true);
+	assert.equal(frame.tagWrites![2], 1);
+	assert.equal(frame.tagWrites![4], 1);
+	assert.ok(planCallRootMaps(rows, frame, types, resolve, [5]).get(5)!.roots.includes(frame.bases[0] | BLUA32_STACK_MAP_PAIR_BIT));
+});
+
+test('tag demand follows loop phis back to scalar definitions', () => {
+	const rows = [row(OpCode.KSMI, 0, 5), row(OpCode.IEQ, 0, 2), row(OpCode.JMP, 0, 0, 5),
+		row(OpCode.KTRUE, 0), row(OpCode.JMP, 0, 0, 1),
+		{ ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Tag }, row(CallOperation.Return, 1, 2)];
+	const resolve = () => [];
+	const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(),
+		closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
+	const frame = planWordFrame(rows, types, 3, 0, resolve, 0, undefined, false, false, true);
+	assert.equal(frame.tagWrites![0], 1);
+	assert.equal(frame.tagWrites![3], 1);
+});
+
+test('copies into writable cells preserve the tags of joined scalar producers', () => {
+	const rows = [{ ...row(OpCode.IEQ, 1, 0), c: -2, rkMask: 2 }, row(OpCode.JMP, 0, 0, 4),
+		row(OpCode.KSMI, 1, 17), row(OpCode.JMP, 0, 0, 5), row(OpCode.LOADK, 1, 0),
+		row(OpCode.MOV, 2, 1), { ...row(OpCode.MOV, 3, 2), c: ValueMoveKind.Tag }, row(CallOperation.Return, 3, 2)];
+	const resolve = () => [], inputs = Uint16Array.of(T.Integer);
+	const types = inferSsaValueTypes(rows, { constPool: [{ kind: 'float', word: 0x3fc00000 }, { kind: 'integer', word: 0 }],
+		relocatedConstIndices: new Set(), closureWrittenRegisters: new Set([2]), incomingTypes: inputs, getClosureUpvalues: resolve });
+	const frame = planWordFrame(rows, types, 4, 1, resolve, 0, inputs, true, false, true);
+	assert.equal(frame.widths[1], WordValueWidth.Pair);
+	assert.equal(frame.tagWrites![2], 1, 'the Integer arm must publish its tag before the opaque cell copy');
+	assert.equal(frame.tagWrites![4], 1, 'the Float arm must publish its tag before the opaque cell copy');
+});
+
+test('raw ALU results have Integer homes; explicit bitcasts create language Floats', () => {
+	const inputs = Uint16Array.of(T.Integer, T.Integer);
+	for (const op of [OpCode.FADD, OpCode.FSUB, OpCode.FMUL, OpCode.FDIV, OpCode.FNEG,
+		OpCode.ITOF, OpCode.FTOI, OpCode.MOD, OpCode.FLOORDIV]) {
+		const rows = [{ ...row(op, 2, 0), c: 1 },
+			{ ...row(OpCode.MOV, 3, 2), c: ValueMoveKind.FloatFromBits }, row(CallOperation.Return, 2, 3)];
+		const resolve = () => [];
+		const types = inferSsaValueTypes(rows, { constPool: [], relocatedConstIndices: new Set(), incomingTypes: inputs,
+			closureWrittenRegisters: new Set(), getClosureUpvalues: resolve });
+		const frame = planWordFrame(rows, types, 4, 2, resolve, 0, inputs, true);
+		assert.equal(frame.homeTypes[2], T.Integer);
+		assert.equal(frame.homeTypes[3], T.Float);
+		assert.deepEqual([...frame.widths], [1, 1, 1, 1]);
+		assert.deepEqual([...frame.resultTypes!], [T.Integer, T.Float]);
+	}
+});
+
 test('fixed firmware formals are raw words, not a type guarantee after an open capture writes them', () => {
 	const code = [row(OpCode.MOV, 3, 0), row(OpCode.MOV, 4, 1), row(OpCode.MOV, 5, 2)];
 	const facts = inferSsaValueTypes(code, {
@@ -240,10 +311,10 @@ test('SSA proves captured bindings are closures without assuming ROM flags for c
 	assert.equal(graph.types[graph.instrDefs[2].find(def => def.reg === 2)!.valueId], T.Closure | T.CodeFunction);
 });
 
-test('a tag test narrows only the dominated edge and never a writable capture', () => {
+for (const comparison of [NumericOperation.Equal, OpCode.IEQ]) test(`tag comparison ${comparison} narrows only the dominated edge and never a writable capture`, () => {
 	const rows: Instruction[] = [
 		{ ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Tag },
-		{ ...row(NumericOperation.Equal, 1, 1), c: -1, rkMask: 2 },
+		{ ...row(comparison, 1, 1), c: -1, rkMask: 2 },
 		row(OpCode.JMP, 0, 0, 4),
 		row(OpCode.JMP, 0, 0, 6),
 		{ ...row(OpCode.ADD, 2, 0), c: -2, rkMask: 2 },
@@ -265,10 +336,10 @@ test('a tag test narrows only the dominated edge and never a writable capture', 
 	assert.equal(captured.operand(4, 'b'), T.Any);
 });
 
-test('a phi joins the tag proof on its incoming path with the replacement on the other path', () => {
+for (const comparison of [NumericOperation.Equal, OpCode.IEQ]) test(`a phi joins tag comparison ${comparison} with the replacement on the other path`, () => {
 	const rows: Instruction[] = [
 		{ ...row(OpCode.MOV, 1, 0), c: ValueMoveKind.Tag },
-		{ ...row(NumericOperation.Equal, 1, 1), c: -1, rkMask: 2 },
+		{ ...row(comparison, 1, 1), c: -1, rkMask: 2 },
 		row(OpCode.JMP, 0, 0, 5),
 		row(OpCode.K0, 0),
 		row(OpCode.JMP, 0, 0, 5),

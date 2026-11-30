@@ -19,6 +19,31 @@ table_access_put_index = function(t, key, value) t[key] = value end
 
 const cases = [
 	{
+		name: 'preallocated private field stores remain visible after aliases and publication',
+		body: `
+local record<const> = {}
+record.a = 11
+record.b = false
+record.c = 3.5
+record.d = true
+record.e = 'five'
+record.f = 16
+record.g = 17
+record.h = 18
+local alias<const> = record
+alias.a = 21
+alias.b = true
+assert(record.a == 21 and record.b == true and record.c == 3.5 and record.d == true)
+assert(record.e == 'five' and record.f == 16 and record.g == 17 and record.h == 18)
+table_access_escaped = record
+table_access_put_index(table_access_escaped, 'a', 31)
+table_access_put_index(table_access_escaped, 'h', nil)
+assert(alias.a == 31 and alias.h == nil)
+setmetatable(record, {__index = function(_, key) return key == 'h' and 99 or nil end})
+return alias.h == 99 and record.b == true and record.g == 17
+`,
+	},
+	{
 		name: 'fresh constructor writes are visible through escaped aliases',
 		body: `
 local t<const> = {7, x = 11}

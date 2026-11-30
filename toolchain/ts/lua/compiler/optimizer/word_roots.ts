@@ -11,7 +11,7 @@ import {
 	visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver,
 } from './liveness';
 import { SsaValueType, WordValueWidth, wordValueWidth, type inferSsaValueTypes } from './value_types';
-import type { WordFrame } from './word_frame';
+import type { WordLanes } from './word_frame';
 
 const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
 
@@ -80,7 +80,7 @@ export function incomingTupleLifetime(rows: readonly Instruction[]): Uint8Array 
  * Lowering supplies the final continuation PC and outgoing arguments from
  * the actual ABI placement. The current callable belongs to this frame. */
 export function planCallRootMaps(
-	rows: readonly Instruction[], frame: WordFrame, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver, points: number[],
+	rows: readonly Instruction[], frame: WordLanes, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver, points: number[],
 	tupleLive = incomingTupleLifetime(rows), hasCallable = true,
 ): ReadonlyMap<number, CallRootMap> {
 	const maps = new Map<number, CallRootMap>();

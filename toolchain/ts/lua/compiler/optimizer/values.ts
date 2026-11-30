@@ -199,6 +199,14 @@ export const evaluateBinary = ({ op, languageArithmetic }: Pick<Instruction, 'op
 
 export const evaluateComparison = (op: OpCode | NumericOperation, left: ConstValue, right: ConstValue): boolean | null => {
 	switch (op) {
+		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: {
+			if (left.kind !== ConstValueKind.Number || right.kind !== ConstValueKind.Number) return null;
+			const a = left.value.word, b = right.value.word;
+			if (op === OpCode.IEQ) return (a >>> 0) === (b >>> 0);
+			if (op === OpCode.ILT) return (a | 0) < (b | 0);
+			if (op === OpCode.ILE) return (a | 0) <= (b | 0);
+			return op === OpCode.LTU ? (a >>> 0) < (b >>> 0) : (a >>> 0) <= (b >>> 0);
+		}
 		case NumericOperation.Equal:
 			return left.kind === ConstValueKind.Number && right.kind === ConstValueKind.Number
 				? numberConstantValue(left.value) === numberConstantValue(right.value) : left.value === right.value;

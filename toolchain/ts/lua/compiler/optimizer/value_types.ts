@@ -66,7 +66,9 @@ function collectTagFacts(rows: readonly Instruction[], graph: ReturnType<typeof 
 	for (let block = 0; block < blocks.length; ++block) {
 		const at = blocks[block].end - 1;
 		const guard = rows[at];
-		if (guard.op !== NumericOperation.Equal) continue;
+		// Word lowering preserves the equality of a projected tag. Keep
+		// the same dominated fact after that comparison becomes raw IEQ.
+		if (guard.op !== NumericOperation.Equal && guard.op !== OpCode.IEQ) continue;
 		const constantField = guard.b < 0 && (guard.rkMask & 1) ? 'b'
 			: guard.c < 0 && (guard.rkMask & 2) ? 'c' : undefined;
 		if (constantField === undefined) continue;
@@ -137,9 +139,15 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		? context.wordAddressConstants?.has(index) ? SsaValueType.Integer : SsaValueType.Any
 		: constantType(context.constPool[index]);
 	const typeInBlock = (block: number, valueId: number): SsaValueType => {
-		let known = types[valueId];
+		const original = types[valueId];
+		let known = original;
 		for (let fact = facts[block]; fact !== undefined; fact = fact.parent)
 			if (fact.value === valueId) known &= fact.allowed;
+		// These masks also prove the wire representation of copies, phis,
+		// arguments and results. A tag guard on a pair does not prove the
+		// zero payload required by a compact Boolean or an elided nil.
+		if ((known === SsaValueType.Boolean || known === SsaValueType.Nil)
+			&& wordValueWidth(original) === WordValueWidth.Pair) return original;
 		return known;
 	};
 	const useType = (index: number, valueId: number) => typeInBlock(graph.blockForIndex[index], valueId);
@@ -174,8 +182,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 			case OpCode.MOD: case OpCode.FLOORDIV:
-				// The word ALU does not define a language tag.
-				return SsaValueType.Any;
+				// Logical raw producers expose their result bits as an Integer.
+				// Language Float results use a separate FloatFromBits move;
+				// physical pair homes synthesize the same Integer tag here.
+				return SsaValueType.Integer;
 			case OpCode.K0: case OpCode.K1: case OpCode.KSMI: case OpCode.MFC0:
 			case CallOperation.ArgumentCount: case CallOperation.ReadLink:
 			case NumericOperation.BitwiseAnd: case NumericOperation.BitwiseOr: case NumericOperation.BitwiseXor: case NumericOperation.ShiftLeft: case NumericOperation.ShiftRight:

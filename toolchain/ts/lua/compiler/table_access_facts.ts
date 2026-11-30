@@ -27,9 +27,10 @@ type LocalTable = {
 	hashCapacity: number;
 	length: number;
 	elements: Map<number, ValueTag>;
-	field?: string;
-	fieldTag?: ValueTag;
+	fields: Map<string, ValueTag>;
 };
+
+export type FreshTableStore = { arrayCapacity: number; hashCapacity: number };
 
 type Scan = {
 	tables: (LocalTable | undefined)[];
@@ -76,20 +77,22 @@ function typeTag(type: SsaValueType): ValueTag | undefined {
 	}
 }
 
-/** Prove slots while a constructor remains private in one basic block.
+/** Prove reserved capacity and slots while a constructor remains private in one basic block.
  * Local copies share the same object fact. Calls, captures, pointer exposure,
  * unknown keys and structural writes end the proof; no fact crosses a join or
  * a back edge. String identities are bound at image installation, so only a
  * one-slot hash has a compile-time slot independent of its interned address. */
-export function proveFixedTableSlots(instructions: readonly Instruction[], types: ReturnType<typeof inferSsaValueTypes>,
-	context: OptimizationContext, storageExtents: ReadonlyMap<number, number>): ReadonlyMap<number, FixedTableSlot> {
+export function proveTableAccesses(instructions: readonly Instruction[], types: ReturnType<typeof inferSsaValueTypes>,
+	context: OptimizationContext, storageExtents: ReadonlyMap<number, number>) {
 	const fixed = new Map<number, FixedTableSlot>();
-	if (!instructions.some(createsTable)) return fixed;
+	const freshStores = new Map<number, FreshTableStore>();
+	const result = { fixedSlots: fixed, freshStores };
+	if (!instructions.some(createsTable)) return result;
 	const maxRegister = computeMaxRegister(instructions);
 	const captured = new Uint8Array(maxRegister + 1);
 	for (const row of instructions) {
 		if (row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
-			|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed)) return fixed;
+			|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed)) return result;
 		visitInstructionOpenUpvalueRegisters(row, maxRegister, context.getClosureUpvalues, captured, markCaptured);
 	}
 	const state: Scan = { tables: new Array(maxRegister + 1), constants: new Array(maxRegister + 1),
@@ -139,11 +142,10 @@ export function proveFixedTableSlots(instructions: readonly Instruction[], types
 							? undefined : constant(key);
 					const index = op === TableOperation.GetInteger || op === TableOperation.SetInteger ? key : integer(keyValue);
 					const array = index !== undefined && index > 0 && index <= table.arrayCapacity;
-					const hash = typeof keyValue === 'string' && table.hashCapacity === 1
-						&& (table.field === undefined || table.field === keyValue);
-					const prior = array ? table.elements.get(index!) : hash && table.field === keyValue ? table.fieldTag : undefined;
+					const hash = typeof keyValue === 'string' && (table.fields.has(keyValue) || table.fields.size < table.hashCapacity);
+					const prior = array ? table.elements.get(index!) : hash ? table.fields.get(keyValue as string) : undefined;
 					if (read) {
-						if (prior !== undefined) {
+						if (prior !== undefined && (array || table.hashCapacity === 1)) {
 							fixed.set(pc, { kind: array ? 'array' : 'hash', index: array ? index! - 1 : 0,
 								capacity: array ? table.arrayCapacity : 1, valueTag: prior });
 							resultTag = row.softwarePairSelection === undefined ? prior : ValueTag.Integer;
@@ -155,9 +157,13 @@ export function proveFixedTableSlots(instructions: readonly Instruction[], types
 						if ((!array && !hash) || tag === undefined || tag === ValueTag.Nil || (row.fieldGrowthSlots ?? 0) !== 0) {
 							table.escaped = true;
 						} else {
+							// Every alias is still local, no call has observed the
+							// receiver, and the reserved lane covers this insertion.
+							// The slot may be dynamic, but no metatable can intervene.
+							freshStores.set(pc, table);
 							// An own scalar overwrite has no collector edge. Array
 							// holes also have no key edge and this owner has no meta.
-							if (tag <= ValueTag.Float && (array || prior !== undefined)) {
+							if (tag <= ValueTag.Float && (array || table.hashCapacity === 1 && prior !== undefined)) {
 								fixed.set(pc, { kind: array ? 'array' : 'hash', index: array ? index! - 1 : 0,
 									capacity: array ? table.arrayCapacity : 1, valueTag: tag,
 									storeTag: tag !== prior ? true : undefined,
@@ -167,8 +173,7 @@ export function proveFixedTableSlots(instructions: readonly Instruction[], types
 								table.elements.set(index!, tag);
 								if (index! - 1 === table.length) table.length = index!;
 							} else {
-								table.field = keyValue as string;
-								table.fieldTag = tag;
+								table.fields.set(keyValue as string, tag);
 							}
 						}
 					}
@@ -185,7 +190,7 @@ export function proveFixedTableSlots(instructions: readonly Instruction[], types
 			if (arrayCapacity !== undefined && hashSize !== undefined && arrayCapacity >= 0 && hashSize >= 0) {
 				let hashCapacity = hashSize === 0 ? 0 : 1;
 				while (hashCapacity < hashSize) hashCapacity *= 2;
-				state.tables[a] = { escaped: false, arrayCapacity, hashCapacity, length: 0, elements: new Map() };
+				state.tables[a] = { escaped: false, arrayCapacity, hashCapacity, length: 0, elements: new Map(), fields: new Map() };
 			} else if (copy) {
 				state.tables[a] = table;
 				state.constants[a] = copiedConstant;
@@ -203,5 +208,5 @@ export function proveFixedTableSlots(instructions: readonly Instruction[], types
 			}
 		}
 	}
-	return fixed;
+	return result;
 }

@@ -20,12 +20,15 @@ import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 // that those accesses never enter the generic BIOS get/set services.
 const source = `module<entry>
 bss phase: word
-bss result: word[8]
-bss published: word[3]
+bss result: word[18]
+bss published: word[6]
 data array_key: word = 1
+data wide_word: word = 0x80000001
 local key<const> = *array_key
+local function select_word(word, enabled) return enabled and word or 0 end
+local function above_limit(word) return word > 64 end
 local hot<const> = {7, x = 11, flag = false}
-local fields, indexed, flags = 0, 0, 0
+local fields, indexed, flags, scaled, selected = 0, 0, 0, 0, 0
 *phase = 1
 for i = 1, 128 do
 	hot.x = i
@@ -34,6 +37,8 @@ for i = 1, 128 do
 	fields = fields + hot.x
 	indexed = indexed + hot[key]
 	if hot.flag then flags = flags + 1 end
+	scaled = scaled + 2 * i
+	selected = selected + ((i & 1) == 0 and 0 or i)
 end
 *phase = 2
 local fresh<const> = {21, x = 19}
@@ -46,18 +51,38 @@ result[4] = #fresh
 fresh[1] = false
 local child<const> = {x = 91}
 hot.x = child
+local dense<const> = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+local mixed<const> = {1, false, nil, 3.5, 5, true, nil, 8, 9, false, 11.5, 12, 13, 14, 15, 16}
+local strings<const> = {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p'}
 result[0], result[1], result[2] = fields, indexed, flags
 result[3], result[5] = fresh.x, fresh[1] == false and 1 or 0
 result[6], result[7] = hot.x.x, hot[key]
+result[8] = dense[1] + dense[16] + #dense
+result[9] = mixed[2] == false and mixed[3] == nil and mixed[4] == 3.5
+	and mixed[6] == true and mixed[8] == 8 and mixed[11] == 11.5 and mixed[16] == 16 and #mixed == 2 and 1 or 0
+result[10] = strings[1] == 'a' and strings[16] == 'p' and #strings == 16 and 1 or 0
+result[11], result[12] = scaled, selected
+result[13] = 2 * (*wide_word)
+local below, above = 17, 19
+result[14] = select_word(below + 6, key == 1) + select_word(above + 10, key ~= 1)
+below, above = above_limit(key), above_limit(key + 128)
+result[15] = below == false and above == true and blua32.tag(below) == 1 and blua32.tag(above) == 2 and 1 or 0
+local method_count = 0
+local method_object = { bias = 7, add = function(self, n) return self.bias + n end }
+local function receiver() method_count = method_count + 1; return method_object end
+local method_result = receiver():add(11)
+if method_count == 1 then result[16] = method_result end
+result[17] = method_count
 published[0], published[1], published[2] = blua32.payload(hot), blua32.payload(fresh), blua32.payload(child)
+published[3], published[4], published[5] = blua32.payload(dense), blua32.payload(mixed), blua32.payload(strings)
 halt_until_irq
 `;
 
-const expected = [8256, 8384, 64, 77, 0, 1, 91, 129];
+const expected = [8256, 8384, 64, 77, 0, 1, 91, 129, 33, 1, 1, 16512, 4096, 2, 23, 1, 18, 1];
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 
 for (const optLevel of [0, 3] as const) {
-	test(`compiled table accesses execute natively and preserve results at O${optLevel}`, t => {
+	test(`compiled tables and scalar expressions execute natively and preserve results at O${optLevel}`, t => {
 		const linked = linkManagedTestSystem(source, optLevel);
 		const bytes = writeTestBlua32Rom(linked);
 		const resultSymbol = linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result');

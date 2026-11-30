@@ -87,6 +87,20 @@ export function emitWordTuple(
 	emitOrderedMoves(count, i => target + 2 * (i + 1) <= sourceBase + frame.bases[first + i] + frame.widths[first + i], write);
 }
 
+/** A declared firmware word parameter observes the payload, independent of
+ * whether its language caller keeps that value in one lane or a pair. */
+export function emitWordPayloadTuple(
+	rows: Instruction[], origin: Instruction, frame: WordLanes, first: number,
+	target: number, count: number, sourceBase = 0,
+): void {
+	const write = (i: number) => {
+		const slot = first + i;
+		emitWordValuePayload(rows, origin, target + i,
+			{ slot: sourceBase + frame.bases[slot], width: frame.widths[slot] }, frame.homeTypes[slot]);
+	};
+	emitOrderedMoves(count, i => target + i + 1 <= sourceBase + frame.bases[first + i] + frame.widths[first + i], write);
+}
+
 export function emitDirectTuple(rows: Instruction[], origin: Instruction, caller: WordLanes, first: number,
 	callee: WordLanes, base: number, supplied: number, wanted: number, scratch: number, sourceBase = 0, targetFirst = 0): void {
 	const copied = Math.min(supplied, wanted);
@@ -95,7 +109,9 @@ export function emitDirectTuple(rows: Instruction[], origin: Instruction, caller
 		if (callee.widths[targetFirst + n] === WordValueWidth.Pair)
 			emitWordValuePair(rows, origin, target, { slot: source, width: caller.widths[slot] }, caller.homeTypes[slot], scratch);
 		else if (callee.widths[targetFirst + n] === WordValueWidth.Single) {
-			if (callee.homeTypes[targetFirst + n] === SsaValueType.Boolean && caller.widths[slot] === WordValueWidth.Pair)
+			if (caller.widths[slot] === WordValueWidth.NoWord)
+				rows.push(controlInstruction(origin, OpCode.K0, target, 0));
+			else if (callee.homeTypes[targetFirst + n] === SsaValueType.Boolean && caller.widths[slot] === WordValueWidth.Pair)
 				rows.push(controlInstruction(origin, OpCode.K1, scratch, 0),
 					controlInstruction(origin, OpCode.SUB, target, source + 1, scratch));
 			else if (target !== source) rows.push(controlInstruction(origin, OpCode.MOV, target, source));

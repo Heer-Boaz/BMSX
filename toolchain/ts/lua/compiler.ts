@@ -3,7 +3,7 @@ import { computeInstructionLivenessAt, visitInstructionOpenUpvalueRegisters } fr
 import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArithmetic, lowerWordBitwise, isWordBitwise, lowerWordComparison, selectRawFloatProducer, selectWordNumericOperation } from './compiler/word_numeric';
 import { emitWordValuePayload, emitWordValueTag } from './compiler/word_values';
 import { incomingTupleLifetime, planCallRootMaps } from './compiler/optimizer/word_roots';
-import { planWordFrame, type WordFrame } from './compiler/optimizer/word_frame';
+import { inferWordHomeTypes, planWordFrame, type WordFrame } from './compiler/optimizer/word_frame';
 import { boundedReturnCount, returnTypes, inferSsaValueTypes, tagMask, SsaValueType, WordValueWidth, wordValueWidth, type SsaValueTypeObserver } from './compiler/optimizer/value_types';
 import { layoutPhysicalBranches, resolveStackMapContinuations, type BranchLayoutBody } from './compiler/physical_branch_layout';
 import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount, encodeFixedValueCount } from './compiler/ir_opcode';
@@ -86,7 +86,7 @@ import type {
 } from './compiler/program';
 import { buildInitParticipantSlotName, programModuleExportKey, STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_LENGTH, STOCK_POWER, STOCK_NEGATE, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_TABLE_INDEX, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
-import { optimizeInstructions, removeUnreachable, type Instruction, type PreparedInstructionSet, type OptimizationContext, type OptimizationLevel } from './compiler/optimizer';
+import { optimizeInstructions, optimizeWordInstructions, removeUnreachable, type Instruction, type PreparedInstructionSet, type OptimizationContext, type OptimizationLevel } from './compiler/optimizer';
 import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { allocateFrameSlots, type FrameSlotAllocation } from './compiler/optimizer/frame_slots';
 import { lowerWindowCalls, type WindowBodyLowering } from './compiler/window_calls';
@@ -95,10 +95,11 @@ import { applyInstructionExpansions, isSkipInstruction } from './compiler/contro
 import { encodeWideIntegerLoad, MAX_ABX_REGISTER_A } from './compiler/wide_integer';
 import { encodeWideConstantLoad } from './compiler/wide_constant';
 import { tableLiteralData } from './compiler/table_literal_data';
+import { StockTableField } from '../firmware/stock_object_layout';
 import { staticLuaTableFieldName } from './syntax/table_fields';
 import { predictTableShapes, type TableShapes } from './compiler/table_shapes';
 import { lowerTableAccesses } from './compiler/table_access';
-import { proveFixedTableSlots } from './compiler/table_access_facts';
+import { proveTableAccesses } from './compiler/table_access_facts';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -2025,7 +2026,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		// no transfer or relocation of the incoming pairs is necessary.
 		const inlineExtras = boundedExtras !== undefined && !recordWords && !rows.some(row => row.unknownFunctionBinding);
 		const reserved = inlineExtras ? 2 * boundedExtras : recordWords;
-		const frame = planWordFrame(rows, types, count, this.nextArgumentIndex, resolve, reserved, direct && !recordWords ? incomingTypes : undefined, closed && !recordWords, hardware);
+		const frame = planWordFrame(rows, types, count, this.nextArgumentIndex, resolve, reserved, direct && !recordWords ? incomingTypes : undefined, closed && !recordWords, hardware, this.program.optLevel === 3);
 		this.wordFrame = frame;
 		const recordEnd = reserved || inlineExtras ? (frame.bases[this.nextArgumentIndex] ?? frame.wordCount) : frame.scratch.firstLocal;
 		const tupleLive = incomingTupleLifetime(rows);
@@ -2155,7 +2156,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			indexTable,
 			assignment,
 			constIndex: value => this.program.constIndex(value),
-			fixedSlots: types === undefined ? undefined : proveFixedTableSlots(this.code, types, context, storageExtents),
+			...(types === undefined ? undefined : proveTableAccesses(this.code, types, context, storageExtents)),
 		});
 		// Inlining has already consumed the language IR. Clean the emitted
 		// word paths without expanding the cold firmware fallback into them.
@@ -2389,8 +2390,24 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			if (wordExpansions !== undefined) virtualMaxStack = this.maxStack;
 		}
-		const allocation = this.program.optLevel === 3 && this.reuseScopedRegisters
-			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure)
+		if (this.program.optLevel === 3) {
+			const optimized = optimizeWordInstructions(this.code, this.ranges, this.optimizationContext(), incomingTypes, this.program.wordAddressConstants);
+			if (optimized.instructions !== this.code) {
+				this.code.length = 0;
+				this.code.push(...optimized.instructions);
+			}
+			if (optimized.ranges !== this.ranges) {
+				this.ranges.length = 0;
+				this.ranges.push(...optimized.ranges);
+			}
+		}
+		const compact = this.program.optLevel === 3 && this.reuseScopedRegisters;
+		// Lowering changes instruction indices; result proofs now belong to
+		// the call rows, not to the earlier call-graph analysis's PC map.
+		const homeTypes = compact ? inferWordHomeTypes(this.code, this.callValueTypes(incomingTypes, new Map()),
+			virtualMaxStack, this.nextArgumentIndex, resolveClosure, incomingTypes) : undefined;
+		const allocation = compact
+			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure, homeTypes)
 			: undefined;
 		if (allocation !== undefined) {
 			this.maxStack = allocation.maxStack;
@@ -5778,7 +5795,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(TableOperation.Set, receiver, key, element, RK_B | RK_C);
 			this.code[this.code.length - 1].scalarLiteralList = literal.scalarList;
 			if (!keyed) this.code[this.code.length - 1].literalArrayCapacity = arrayCount;
-			if (!keyed && !literal.denseList) this.code[this.code.length - 1].literalListPrefix = literal.prefix;
 			this.code[this.code.length - 1].literalKeyLane = keyed ? 'string' : literal.denseList ? 'denseSequence' : 'sequence';
 			this.code[this.code.length - 1].freshReceiver = true;
 			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(literal.stride))), RK_B | RK_C);
@@ -5788,6 +5804,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.LEU, 1, control, this.encodeConstOperand(this.program.constIndex(integerConstant(arrayCount))), RK_B | RK_C);
 			}
 			this.emitAsBx(OpCode.JMP, 0, loop - (this.code.length + 1));
+			if (!keyed) {
+				// Literal list initialization has no authored calls or aliases.
+				// Its length frontier is known even when false or nil occurs;
+				// publish it once after the payload and tag planes are filled.
+				this.emitABC(OpCode.MOV, address, receiver, ValueMoveKind.Payload);
+				this.emitLoadConst(control, integerConstant(literal.prefix));
+				this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, address, StockTableField.LengthHint, control);
+			}
 			if (receiver !== target) this.emitABC(OpCode.MOV, target, receiver, ValueMoveKind.Copy);
 			this.tempTop = tempBase;
 			return;
@@ -6407,10 +6431,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		switch (expression.operator) {
 			case LuaBinaryOperator.And:
-				this.compileAndExpression(expression, target);
-				return;
 			case LuaBinaryOperator.Or:
-				this.compileOrExpression(expression, target);
+				this.compileLogicalExpression(expression, target);
 				return;
 			case LuaBinaryOperator.Equal:
 				this.compileComparisonValue(NumericOperation.Equal, expression.left, expression.right, target, true);
@@ -6529,12 +6551,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (const jump of matches) this.patchJump(jump, this.code.length);
 	}
 
-	private compileConditionJumps(expression: LuaExpression, jumpOnTruthy: boolean, jumps: number[]): void {
+	/** A short-circuit value keeps its operand only on an exit that returns it.
+	 * Known Boolean exits share a final value block; continuing paths stay branches. */
+	private compileConditionJumps(expression: LuaExpression, jumpOnTruthy: boolean, jumps: number[], result?: { target: number; booleans: number[] }): void {
 		const tempBase = this.tempTop;
+		const booleanJumps = result?.booleans ?? jumps;
 		this.withRange(this.semantics.locations.range(expression.span), () => {
 			if (this.evaluateCompileTimeExpression(expression)) {
 				if ((!this.compileTimeValueIsFalsey()) === jumpOnTruthy) {
-					jumps.push(this.emitJumpPlaceholder());
+					if (result === undefined || this.compileTimeHasBooleanValue) booleanJumps.push(this.emitJumpPlaceholder());
+					else {
+						if (this.compileTimeRelocValue !== null) this.emitLoadConstExportValue(result.target, this.compileTimeRelocValue);
+						else this.emitLoadConst(result.target, this.compileTimeValue);
+						jumps.push(this.emitJumpPlaceholder());
+					}
 				}
 				return;
 			}
@@ -6542,7 +6572,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (expression.kind === LuaSyntaxKind.UnaryExpression) {
 				const unary = expression as LuaUnaryExpression;
 				if (unary.operator === LuaUnaryOperator.Not) {
-					this.compileConditionJumps(unary.operand, !jumpOnTruthy, jumps);
+					this.compileConditionJumps(unary.operand, !jumpOnTruthy, booleanJumps);
 					return;
 				}
 			}
@@ -6554,64 +6584,58 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 						if (jumpOnTruthy) {
 							const falseJumps: number[] = [];
 							this.compileConditionJumps(binary.left, false, falseJumps);
-							this.compileConditionJumps(binary.right, true, jumps);
+							this.compileConditionJumps(binary.right, true, jumps, result);
 							for (let i = 0; i < falseJumps.length; i += 1) {
 								this.patchJump(falseJumps[i], this.code.length);
 							}
 							return;
 						}
-						this.compileConditionJumps(binary.left, false, jumps);
-						this.compileConditionJumps(binary.right, false, jumps);
+						this.compileConditionJumps(binary.left, false, jumps, result);
+						this.compileConditionJumps(binary.right, false, jumps, result);
 						return;
 					case LuaBinaryOperator.Or:
 						if (jumpOnTruthy) {
-							this.compileConditionJumps(binary.left, true, jumps);
-							this.compileConditionJumps(binary.right, true, jumps);
+							this.compileConditionJumps(binary.left, true, jumps, result);
+							this.compileConditionJumps(binary.right, true, jumps, result);
 							return;
 						}
 						const trueJumps: number[] = [];
 						this.compileConditionJumps(binary.left, true, trueJumps);
-						this.compileConditionJumps(binary.right, false, jumps);
+						this.compileConditionJumps(binary.right, false, jumps, result);
 						for (let i = 0; i < trueJumps.length; i += 1) {
 							this.patchJump(trueJumps[i], this.code.length);
 						}
 						return;
 					case LuaBinaryOperator.Equal:
-						this.emitComparisonBranches(NumericOperation.Equal, binary.left, binary.right, jumpOnTruthy, jumps);
+						this.emitComparisonBranches(NumericOperation.Equal, binary.left, binary.right, jumpOnTruthy, booleanJumps);
 						return;
 					case LuaBinaryOperator.NotEqual:
-						this.emitComparisonBranches(NumericOperation.Equal, binary.left, binary.right, !jumpOnTruthy, jumps);
+						this.emitComparisonBranches(NumericOperation.Equal, binary.left, binary.right, !jumpOnTruthy, booleanJumps);
 						return;
 					case LuaBinaryOperator.LessThan:
-						this.emitComparisonBranches(NumericOperation.Less, binary.left, binary.right, jumpOnTruthy, jumps);
+						this.emitComparisonBranches(NumericOperation.Less, binary.left, binary.right, jumpOnTruthy, booleanJumps);
 						return;
 					case LuaBinaryOperator.LessEqual:
-						this.emitComparisonBranches(NumericOperation.LessEqual, binary.left, binary.right, jumpOnTruthy, jumps);
+						this.emitComparisonBranches(NumericOperation.LessEqual, binary.left, binary.right, jumpOnTruthy, booleanJumps);
 						return;
 					case LuaBinaryOperator.GreaterThan:
-						this.emitComparisonBranches(NumericOperation.Less, binary.left, binary.right, jumpOnTruthy, jumps, true);
+						this.emitComparisonBranches(NumericOperation.Less, binary.left, binary.right, jumpOnTruthy, booleanJumps, true);
 						return;
 					case LuaBinaryOperator.GreaterEqual:
-						this.emitComparisonBranches(NumericOperation.LessEqual, binary.left, binary.right, jumpOnTruthy, jumps, true);
+						this.emitComparisonBranches(NumericOperation.LessEqual, binary.left, binary.right, jumpOnTruthy, booleanJumps, true);
 						return;
-					default: {
-						const conditionReg = this.allocTemp();
-						this.compileExpressionInto(expression, conditionReg, 1);
-						jumps.push(this.emitTruthJump(conditionReg, jumpOnTruthy));
-						return;
-					}
 				}
 			}
 
-			const conditionReg = this.allocTemp();
+			const conditionReg = result?.target ?? this.allocTemp();
 			let tagOnly: true | void = undefined;
-			if (expression.kind === LuaSyntaxKind.IdentifierExpression) {
+			if (result === undefined && expression.kind === LuaSyntaxKind.IdentifierExpression) {
 				const reference = getResolvedIdentifierReference(this.semantics, expression);
 				tagOnly = this.emitReferenceLoad(reference, conditionReg, VALUE_MEMORY_TAG_OFFSET);
 			} else {
 				const first = this.code.length;
 				this.compileExpressionInto(expression, conditionReg, 1);
-				if (expression.kind === LuaSyntaxKind.MemberExpression || expression.kind === LuaSyntaxKind.IndexExpression)
+				if (result === undefined && (expression.kind === LuaSyntaxKind.MemberExpression || expression.kind === LuaSyntaxKind.IndexExpression))
 					tagOnly = this.projectTableRead(conditionReg, first, VALUE_MEMORY_TAG_OFFSET);
 			}
 			jumps.push(this.emitTruthJump(conditionReg, jumpOnTruthy, tagOnly === true));
@@ -6619,18 +6643,18 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.tempTop = tempBase;
 	}
 
-	private compileAndExpression(expression: LuaBinaryExpression, target: number): void {
-		this.compileExpressionInto(expression.left, target, 1);
-		const jump = this.emitTruthJump(target, false);
+	private compileLogicalExpression(expression: LuaBinaryExpression, target: number): void {
+		const truthy = expression.operator === LuaBinaryOperator.Or;
+		const values: number[] = [], booleans: number[] = [];
+		this.compileConditionJumps(expression.left, truthy, values, { target, booleans });
 		this.compileExpressionInto(expression.right, target, 1);
-		this.patchJump(jump, this.code.length);
-	}
-
-	private compileOrExpression(expression: LuaBinaryExpression, target: number): void {
-		this.compileExpressionInto(expression.left, target, 1);
-		const jumpEnd = this.emitTruthJump(target, true);
-		this.compileExpressionInto(expression.right, target, 1);
-		this.patchJump(jumpEnd, this.code.length);
+		if (booleans.length !== 0) {
+			const done = this.emitJumpPlaceholder();
+			for (const jump of booleans) this.patchJump(jump, this.code.length);
+			this.emitLoadBool(target, truthy);
+			this.patchJump(done, this.code.length);
+		}
+		for (const jump of values) this.patchJump(jump, this.code.length);
 	}
 
 	private collectConcatOperands(expression: LuaExpression, out: LuaExpression[]): void {

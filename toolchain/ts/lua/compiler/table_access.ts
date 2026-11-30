@@ -11,7 +11,7 @@ import type { Instruction, InstructionSet, OptimizationLevel } from './optimizer
 import { SsaValueType, type inferSsaValueTypes } from './optimizer/value_types';
 import type { ProgramConstant } from './program';
 import type { ProgramCodeFunctionTarget } from './program_object';
-import type { FixedTableSlot } from './table_access_facts';
+import type { FixedTableSlot, FreshTableStore } from './table_access_facts';
 import { emitOverwriteBarrier } from './table_store_barrier';
 import { controlInstruction, emitOperand } from './window_instructions';
 
@@ -24,6 +24,7 @@ type TableAccessContext = {
 	assignment: ProgramCodeFunctionTarget | undefined;
 	constIndex: (value: ProgramConstant) => number;
 	fixedSlots?: ReadonlyMap<number, FixedTableSlot>;
+	freshStores?: ReadonlyMap<number, FreshTableStore>;
 };
 
 const referenceTypes = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
@@ -53,9 +54,16 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 		const receiverType = type(read ? 'b' : 'a');
 		const keyType = integerKey ? SsaValueType.Integer : fieldKey ? SsaValueType.String : type(read ? 'c' : 'b');
 		const valueType = read ? SsaValueType.Any : type('c');
-		const freshArray = !read && !!row.freshReceiver && keyType === SsaValueType.Integer;
+		const freshStore = context.freshStores?.get(pc);
+		const freshReceiver = row.freshReceiver || freshStore !== undefined;
+		const freshArray = !read && !!freshReceiver && keyType === SsaValueType.Integer;
+		// The constructor owns a pure list's complete, reserved array lane.
+		// Its keys are the authored sequence, including the literal ROM loop.
+		const arrayCapacity = freshArray ? row.literalArrayCapacity ?? freshStore?.arrayCapacity : undefined;
+		const literalSequence = arrayCapacity !== undefined
+			&& (row.literalKeyLane === 'sequence' || row.literalKeyLane === 'denseSequence');
 		const stringKey = !integerKey && keyOperand < 0 ? context.constants[-1 - keyOperand] : undefined;
-		const freshString = !read && !!row.freshReceiver && typeof stringKey === 'string';
+		const freshString = !read && !!freshReceiver && typeof stringKey === 'string';
 		const inline = context.optLevel === 3 && (receiverType & SsaValueType.Table) !== 0
 			&& (keyType & (SsaValueType.Integer | SsaValueType.String)) !== 0
 			&& (read || valueType !== SsaValueType.Nil || freshArray);
@@ -165,12 +173,12 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 						words.push({ ...controlInstruction(row, OpCode.MOV, row.a, valueWord, prior), op: ValueOperation.FromWords, rkMask: 0 });
 					else emit(OpCode.MOV, row.a, row.softwarePairSelection === 0 ? valueWord : prior);
 				} else {
-					if ((valueType & referenceTypes) !== 0)
+					if (!row.scalarLiteralList && (valueType & referenceTypes) !== 0)
 						emitOverwriteBarrier(words, row, misses, record, valueTag, scratch,
 							(valueType & ~referenceTypes) !== 0, immediate(ValueTag.Float), immediate(GC_BLACK_HEADER_MASK), immediate(ValueTag.Thread));
 					store(valueWord, payloadAddress, MemoryAccessKind.Word);
 					store(valueTag, tagAddress, MemoryAccessKind.U8);
-					if (array) {
+					if (array && !literalSequence) {
 						load(scratch, record, MemoryAccessKind.Word, StockTableField.LengthHint >>> 2);
 						const nil: Instruction[] = [];
 						if (freshArray && (valueType & SsaValueType.Nil) !== 0)
@@ -188,10 +196,11 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 				exits.push(emit(OpCode.JMP, 0, 0));
 			};
 			const array = () => {
-				load(count, record, MemoryAccessKind.Word, StockTableField.ArrayCapacity >>> 2);
+				if (arrayCapacity === undefined) load(count, record, MemoryAccessKind.Word, StockTableField.ArrayCapacity >>> 2);
+				else emit(OpCode.KSMI, count, arrayCapacity);
 				emit(OpCode.SUB, slot, keyWord, immediate(1));
 				// Unsigned bounds also reject zero and negative integer keys.
-				branch(OpCode.LTU, false, slot, count, misses);
+				if (arrayCapacity === undefined) branch(OpCode.LTU, false, slot, count, misses);
 				load(storage, record, MemoryAccessKind.Word, StockTableField.ArrayStorage >>> 2);
 				emit(OpCode.SHL, scratch, count, immediate(2));
 				emit(OpCode.ADD, tagAddress, storage, scratch);
@@ -205,8 +214,10 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 				finish(true);
 			};
 			const hash = () => {
-				load(count, record, MemoryAccessKind.Word, StockTableField.HashCapacity >>> 2);
-				branch(OpCode.IEQ, true, count, immediate(0), misses);
+				if (freshStore === undefined) {
+					load(count, record, MemoryAccessKind.Word, StockTableField.HashCapacity >>> 2);
+					branch(OpCode.IEQ, true, count, immediate(0), misses);
+				} else emit(OpCode.KSMI, count, freshStore.hashCapacity);
 				load(storage, record, MemoryAccessKind.Word, StockTableField.HashStorage >>> 2);
 				emit(OpCode.SHR, slot, keyWord, immediate(BLUA32_STRING_RECORD_ALIGNMENT_SHIFT));
 				emit(OpCode.SUB, scratch, count, immediate(1));
@@ -280,7 +291,7 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 		if (!read) {
 			emitOperand(words, row, callBase + 3, row.c);
 			const growth = row.fieldGrowthSlots ?? 0;
-			emit(OpCode.KSMI, callBase + 4, row.freshReceiver ? ~growth : growth);
+			emit(OpCode.KSMI, callBase + 4, freshReceiver ? ~growth : growth);
 		}
 		words.push({ ...controlInstruction(row, OpCode.MOV, callBase, 0), op: CallOperation.Call, b: read ? 3 : 5, c: read ? 2 : 1 });
 		if (read) emit(OpCode.MOV, row.a, callBase, row.softwarePairSelection === undefined ? ValueMoveKind.Copy

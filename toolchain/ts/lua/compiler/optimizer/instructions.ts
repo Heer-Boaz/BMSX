@@ -18,12 +18,14 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	b: instruction.b,
 	c: instruction.c,
 	disp: instruction.disp,
+	binary32Store: instruction.binary32Store,
+	languageArithmetic: instruction.languageArithmetic,
+	numericOrderOnly: instruction.numericOrderOnly,
 	fieldGrowthSlots: instruction.fieldGrowthSlots,
 	freshReceiver: instruction.freshReceiver,
 	literalKeyLane: instruction.literalKeyLane,
 	scalarLiteralList: instruction.scalarLiteralList,
 	literalArrayCapacity: instruction.literalArrayCapacity,
-	literalListPrefix: instruction.literalListPrefix,
 	format: instruction.format,
 	rkMask: instruction.rkMask,
 	target: instruction.target,
@@ -34,6 +36,8 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	softwarePairSelection: instruction.softwarePairSelection,
 	softwareCall: instruction.softwareCall,
 	softwareResultTag: instruction.softwareResultTag,
+	callResultTypes: instruction.callResultTypes,
+	directResultTypes: instruction.directResultTypes,
 	borrowedPairs: instruction.borrowedPairs,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
 	resumableSupervisorCall: instruction.resumableSupervisorCall,
@@ -216,9 +220,15 @@ export const createsTable = (instruction: Instruction): boolean =>
 	instruction.op === CallOperation.Call && instruction.tableConstructor === true;
 
 export const isPureInstruction = (instruction: Instruction): boolean => {
-	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
+	if (instruction.op === OpCode.MOV) return instruction.c === ValueMoveKind.Copy
+		|| instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload
+		|| instruction.c === ValueMoveKind.FloatFromBits;
 	switch (instruction.op) {
-		case OpCode.MOV:
+		case OpCode.ADD: case OpCode.SUB: case OpCode.MUL:
+			return !instruction.languageArithmetic;
+		case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR:
+		case OpCode.SHL: case OpCode.SHR: case OpCode.BNOT:
+			return true;
 		case OpCode.KNIL:
 		case OpCode.KFALSE:
 		case OpCode.KTRUE:

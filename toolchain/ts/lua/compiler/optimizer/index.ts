@@ -29,6 +29,9 @@ import {
 } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
 import { scalarReplacePrivateTables } from './table_scalar_replacement';
+import { inferSsaValueTypes, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
+import { wordValueTag } from '../word_values';
+import { integerConstant } from '../../number';
 import {
 	ConstValueKind,
 	constValueForOptimization,
@@ -60,7 +63,6 @@ export type Instruction = {
 	freshReceiver?: true | 'distinctField';
 	scalarLiteralList?: boolean;
 	literalArrayCapacity?: number;
-	literalListPrefix?: number;
 	literalKeyLane?: 'string' | 'sequence' | 'denseSequence';
 	format: InstructionFormat;
 	rkMask: number;
@@ -581,7 +583,9 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				continue;
 			}
 
-			if (instruction.op === NumericOperation.Equal || instruction.op === NumericOperation.Less || instruction.op === NumericOperation.LessEqual) {
+			if (instruction.op === NumericOperation.Equal || instruction.op === NumericOperation.Less || instruction.op === NumericOperation.LessEqual
+				|| instruction.op === OpCode.IEQ || instruction.op === OpCode.ILT || instruction.op === OpCode.ILE
+				|| instruction.op === OpCode.LTU || instruction.op === OpCode.LEU) {
 				const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 				const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 				if (left && right) {
@@ -591,6 +595,8 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 						const shouldSkip = result !== expected;
 						if (shouldSkip) {
 							replaceWithJump(instruction, Math.min(i + 2, count));
+						} else if (i > 0 && isSkipInstruction(instructions[i - 1])) {
+							replaceWithJump(instruction, i + 1);
 						} else {
 							keep[i] = false;
 							removed += 1;
@@ -859,7 +865,8 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 
 				switch (instruction.op) {
 					case OpCode.MOV: {
-						rewriteCopyInstructionOperand(instruction, 'b', copies);
+						if (instruction.c !== ValueMoveKind.ReadBase && instruction.c !== ValueMoveKind.AddBase)
+							rewriteCopyInstructionOperand(instruction, 'b', copies);
 						if (instruction.c !== ValueMoveKind.Copy) break;
 						const constant = constants.get(instruction.b);
 						if (constant && constant.kind !== ConstValueKind.String) {
@@ -901,6 +908,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case OpCode.MUL:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
+				case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 
 				case NumericOperation.BitwiseAnd: case OpCode.BAND:
 				case NumericOperation.BitwiseOr: case OpCode.BOR:
@@ -909,18 +917,27 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case NumericOperation.ShiftRight: case OpCode.SHR:
 					case NumericOperation.Equal:
 					case NumericOperation.Less:
-					case NumericOperation.LessEqual: {
+					case NumericOperation.LessEqual:
+					case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
+					case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE: {
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
 				case NumericOperation.Negate:
-
-
+				case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					}
+					case ValueOperation.FromWords:
+						rewriteCopyInstructionOperand(instruction, 'b', copies);
+						rewriteCopyInstructionOperand(instruction, 'c', copies);
+						break;
+					case CallOperation.Return:
+						if (instruction.b === 2 && instruction.c === ReturnSource.Registers)
+							rewriteCopyInstructionOperand(instruction, 'a', copies);
+						break;
 				case CallOperation.WriteCapture:
 				case OpCode.MTC0:
 					case OpCode.STORE_MEM: {
@@ -935,10 +952,12 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						break;
 					}
 					case MemoryOperation.ReadPair:
+					case OpCode.LOADKR:
 					case OpCode.LOAD_MEM_D:
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					case OpCode.STORE_MEM_D:
+					case MemoryOperation.CopyPair:
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
@@ -2092,6 +2111,64 @@ const runMidLevelOptimizations = (
 	current = cleanupControlFlow(current);
 	return current;
 };
+
+/** Revisit the word IR after type-directed lowering exposes payload copies,
+ * constant tags and raw arithmetic. No inlining or language-level rewrite
+ * runs here: call signatures and their result ordinals are already fixed. */
+export function optimizeWordInstructions(
+	instructions: Instruction[], ranges: Array<SourceRange | null>, context: OptimizationContext,
+	incomingTypes: Uint16Array, wordAddressConstants: ReadonlySet<number>,
+): InstructionSet {
+	let current: InstructionSet = { instructions, ranges };
+	// Register-file switches and arbitrary subroutine effects are not in the
+	// logical SSA model. Keep their authored transfers intact.
+	if (instructions.some(row => row.unknownFunctionBinding || replacesSupervisorContext(row)
+		|| row.op === OpCode.JAL || row.op === OpCode.JREG
+		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase
+			|| row.c === ValueMoveKind.WriteIndexed || row.c === ValueMoveKind.ReadIndexed))) return current;
+	current = propagateValues(current, context);
+	if (current.instructions.some(row => row.op === OpCode.MUL || row.op === OpCode.MOV
+		&& (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload))) {
+		const types = inferSsaValueTypes(current.instructions, { ...context, incomingTypes, wordAddressConstants });
+		for (let i = 0; i < current.instructions.length; ++i) {
+			const row = current.instructions[i];
+			if (row.op === OpCode.MOV) {
+				const type = types.operand(i, 'b');
+				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && wordValueWidth(type) !== WordValueWidth.Pair)
+					replaceWithConst(row, row.a, integerConstant(wordValueTag(type)), context);
+				// A tag guard does not canonicalize a raw Boolean/nil payload.
+				// Only Integer projection is also a language-value copy.
+				else if (row.c === ValueMoveKind.Payload && type === SsaValueType.Integer) row.c = ValueMoveKind.Copy;
+				continue;
+			}
+			if (row.op !== OpCode.MUL || row.languageArithmetic
+				&& (types.operand(i, 'b') !== SsaValueType.Integer || types.operand(i, 'c') !== SsaValueType.Integer)) continue;
+			for (const field of ['b', 'c'] as const) {
+				if (row[field] >= 0 || !(row.rkMask & (field === 'b' ? RK_B : RK_C))) continue;
+				const index = -1 - row[field];
+				if (context.relocatedConstIndices.has(index)) continue;
+				const factor = context.constPool[index];
+				if (!factor || typeof factor !== 'object' || factor.kind !== 'integer') continue;
+				const word = factor.word >>> 0;
+				if (!word || (word & (word - 1)) !== 0) continue;
+				const shift = context.constIndex(integerConstant(31 - Math.clz32(word)));
+				if (shift > MAX_EXT_CONST) continue;
+				const source = field === 'b' ? row.c : row.b;
+				const sourceIsRk = (row.rkMask & (field === 'b' ? RK_C : RK_B)) !== 0;
+				current.instructions[i] = { ...row, op: OpCode.SHL, b: source, c: -1 - shift,
+					rkMask: (sourceIsRk ? RK_B : 0) | RK_C, languageArithmetic: undefined };
+				break;
+			}
+		}
+	}
+	current = eliminateDeadStores(current, context);
+	current = cleanupControlFlow(current);
+	current = foldConstants(current, context);
+	current = cleanupControlFlow(current);
+	current = propagateValues(current, context);
+	current = eliminateDeadStores(current, context);
+	return cleanupControlFlow(current);
+}
 
 export const optimizeInstructions = (
 	instructions: Instruction[],

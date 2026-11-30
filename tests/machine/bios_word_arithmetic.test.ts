@@ -148,18 +148,25 @@ words[71] = blua32.float_bits(mixed_remainder + 1)
 	for (const op of [OpCode.FADD, OpCode.FSUB, OpCode.FMUL, OpCode.FDIV, OpCode.FLT, OpCode.ITOF])
 		assert.ok(powerOps.has(op));
 	const entry = image.layout.functions[image.symbols.metadata.functionIds.indexOf(`module:${path}/entry`)];
-	let divideOps = 0;
 	const lines = source.split('\n');
+	const floatingOperations = new Set([
+		'words[28] = blua32.payload(numerator / denominator)', 'quotient /= 2',
+		'words[63] = blua32.float_bits(dynamic[1] / divisors[1])',
+		'words[64] = blua32.float_bits(dynamic[1] / divisors[2])',
+		'words[65] = blua32.float_bits(dynamic[2] / divisors[1])',
+		'words[66] = blua32.float_bits(dynamic[2] / divisors[2])',
+	].map(line => lines.indexOf(line) + 2));
 	const integerOperations = new Map(([
 		['residue %= divisor', OpCode.MOD],
 		['words[68] = signed_words[0] // divisor', OpCode.FLOORDIV],
 		['words[69] = signed_words[0] % divisor', OpCode.MOD],
 	] as const).map(([line, op]) => [lines.indexOf(line) + 2, op] as const));
 	const proven = new Set<number>();
+	const provenFloat = new Set<number>();
 	for (let pc = entry.codeAddress; pc < entry.codeAddress + entry.codeByteCount;) {
 		const row = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, pc);
-		divideOps += +(row.op === OpCode.FDIV);
 		const range = image.symbols.metadata.debugRanges[(row.pc - image.layout.header.textAddress) / INSTRUCTION_BYTES];
+		if (range && floatingOperations.has(range.start.line) && row.op === OpCode.FDIV) provenFloat.add(range.start.line);
 		if (range && integerOperations.has(range.start.line)) {
 			assert.notEqual(row.op, OpCode.JAL, 'a proven integer source expression does not call the BIOS');
 			if (row.op === integerOperations.get(range.start.line)) proven.add(range.start.line);
@@ -169,7 +176,9 @@ words[71] = blua32.float_bits(mixed_remainder + 1)
 			assert.notEqual(row.c, MemoryAccessKind.ReservedBinary32, 'typed F32 uses the word bus access');
 		pc = row.pc + INSTRUCTION_BYTES;
 	}
-	assert.equal(divideOps, 6);
+	// Helpers can contribute additional inlined divisions. Each authored
+	// division still has to reach the native binary32 datapath itself.
+	assert.deepEqual(provenFloat, floatingOperations);
 	assert.equal(proven.size, integerOperations.size);
 	const { cpu, memory } = bootManagedTestSystem(image, path);
 	const symbol = image.object.sections.bss.symbols.find(symbol => symbol.name === `module:${path}/bss:observed`)!;

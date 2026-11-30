@@ -3,6 +3,7 @@ import { CallOperation, MemoryOperation, ReturnSource, decodeValueCount } from '
 import type { Instruction } from './index';
 import { visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver } from './liveness';
 import { type inferSsaValueTypes, boundedReturnCount, replacesSupervisorContext, returnTypes, SsaValueType, WordValueWidth, wordValueWidth } from './value_types';
+import { planWordTagWrites } from './word_tags';
 
 function pinPair(home: Uint16Array, register: number): void {
 	home[register] = SsaValueType.Any;
@@ -28,22 +29,23 @@ export type WordFrame = {
 	resultCount?: number;
 	resultTypes?: Uint16Array;
 	resultWire?: WordLanes;
+	/** Per-instruction demand for a scalar definition's software tag. */
+	tagWrites?: Uint8Array;
 	scratch: typeof tupleCallScratch | typeof closedCallScratch | typeof closedUncountedScratch | typeof closedScalarScratch | typeof hardwareCallScratch;
 };
 
 /** Stable home layout for logical registers. Definitions sharing a Lua slot
  * must agree on their physical home, including across a phi or open cell.
  * The ABI prefix remains disjoint from the SSA homes. */
-export function planWordFrame(
+export function inferWordHomeTypes(
 	rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, registerCount: number,
-	formalCount: number, resolveClosure: ClosureUpvalueResolver, recordWords = 0, formalTypes?: Uint16Array, closed = false, hardware = false,
-): WordFrame {
+	formalCount: number, resolveClosure: ClosureUpvalueResolver, formalTypes?: Uint16Array,
+): Uint16Array {
 	const home = new Uint16Array(registerCount);
 	if (formalTypes) home.set(formalTypes);
 	else home.fill(SsaValueType.Any, 0, formalCount);
 	const current = new Int32Array(registerCount);
 	const state = { home, current, types: analysis.types };
-	const resultCount = boundedReturnCount(rows, 'fixed');
 	for (const row of rows) {
 		visitInstructionOpenUpvalueRegisters(row, registerCount - 1, resolveClosure, home, pinPair);
 		if ((row.op === CallOperation.Call && row.b === 0) || (row.op === CallOperation.Return && row.b === 0 && row.c === ReturnSource.Registers)) {
@@ -77,6 +79,16 @@ export function planWordFrame(
 			}
 		}
 	}
+	return home;
+}
+
+export function planWordFrame(
+	rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, registerCount: number,
+	formalCount: number, resolveClosure: ClosureUpvalueResolver, recordWords = 0, formalTypes?: Uint16Array, closed = false, hardware = false,
+	optimizeTags = false,
+): WordFrame {
+	const home = inferWordHomeTypes(rows, analysis, registerCount, formalCount, resolveClosure, formalTypes);
+	const resultCount = boundedReturnCount(rows, 'fixed');
 	const bases = new Uint32Array(registerCount);
 	const widths = new Uint8Array(registerCount);
 	// A descriptor supplied at runtime can capture any binding by its
@@ -112,5 +124,7 @@ export function planWordFrame(
 		resultWire = { bases, widths, homeTypes: results };
 	}
 	const scalarResult = wordValueWidth(result) === WordValueWidth.Pair ? undefined : result;
-	return { bases, widths, homeTypes: home, formalCount, wordCount, scratch, scalarResult, resultCount, resultWire, resultTypes: results };
+	const frame: WordFrame = { bases, widths, homeTypes: home, formalCount, wordCount, scratch, scalarResult, resultCount, resultWire, resultTypes: results };
+	if (optimizeTags) frame.tagWrites = planWordTagWrites(rows, frame, analysis, resolveClosure);
+	return frame;
 }

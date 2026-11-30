@@ -252,7 +252,7 @@ export function lowerWordComparison(
 		const entry = lookup(equality ? STOCK_EQUAL : STOCK_ORDER);
 		if (entry === undefined) throw new Error('Dynamic comparison requires the linked BIOS comparison routine.');
 		const inclusive = row.op === NumericOperation.LessEqual;
-		let done: Instruction | undefined;
+		let matched: Instruction | undefined, skipped: Instruction | undefined;
 		if ((left & SsaValueType.Integer) !== 0 && (right & SsaValueType.Integer) !== 0) {
 			const misses: Instruction[] = [];
 			const integer = tagOperand(ValueTag.Integer);
@@ -264,10 +264,10 @@ export function lowerWordComparison(
 					abc(OpCode.IEQ, 0, base, integer, RK_B | RK_C), miss);
 				misses.push(miss);
 			}
-			done = { ...abc(OpCode.JMP, 0, 0, 0), format: 'AsBx' as const };
-			words.push(abc(OpCode.K0, base, 0, 0),
-				abc(equality ? OpCode.IEQ : inclusive ? OpCode.ILE : OpCode.ILT, 1, row.b, row.c, row.rkMask),
-				abc(OpCode.K1, base, 0, 0), done);
+			matched = { ...abc(OpCode.JMP, 0, 0, 0), format: 'AsBx' as const };
+			skipped = { ...matched };
+			words.push(abc(equality ? OpCode.IEQ : inclusive ? OpCode.ILE : OpCode.ILT, row.a, row.b, row.c, row.rkMask),
+				matched, skipped);
 			for (const miss of misses) miss.target = words.length;
 		}
 		for (const [register, operand] of [[base + 1, row.b], [base + 3, row.c]]) {
@@ -278,8 +278,17 @@ export function lowerWordComparison(
 		// The shared ordering entry owns String, float and mixed comparison.
 		words.push({ ...abc(OpCode.KSMI, base + 5, +inclusive | (row.numericOrderOnly ? 2 : 0), 0), format: 'ABx' },
 			{ ...abc(CallOperation.Call, base, encodeFixedValueCount(5), encodeFixedValueCount(1)), softwareCall: entry });
-		if (done !== undefined) done.target = words.length;
 		words.push(abc(OpCode.IEQ, +(row.a === 0), base, zero, RK_B | RK_C));
+		if (matched !== undefined) {
+			const slowMatch = { ...matched };
+			words.push(slowMatch);
+			skipped!.target = words.length;
+			// The comparison's only observable result is whether its next
+			// instruction runs. Keep that skip at the expansion's boundary,
+			// where the ordinary expansion pass guards a wider successor.
+			words.push(abc(OpCode.IEQ, 0, zero, zero, RK_B | RK_C));
+			matched.target = slowMatch.target = words.length;
+		}
 		return { words, stackEnd: base + 6 };
 	}
 }

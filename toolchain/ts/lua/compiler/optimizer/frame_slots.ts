@@ -4,6 +4,7 @@ import {
 	OpCode,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './index';
+import { SsaValueType, WordValueWidth, wordValueWidth } from './value_types';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,
 	type ClosureUpvalueResolver,
@@ -41,6 +42,7 @@ export function allocateFrameSlots(
 	maxStack: number,
 	numParams: number,
 	resolveClosure: ClosureUpvalueResolver,
+	homeTypes?: Uint16Array,
 ): FrameSlotAllocation | undefined {
 	if (maxStack <= numParams || maxStack < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
@@ -118,6 +120,8 @@ export function allocateFrameSlots(
 
 	const slots = new Int32Array(maxStack);
 	const occupants: Array<number[] | undefined> = new Array(maxStack);
+	const slotTypes = homeTypes === undefined ? undefined : new Uint16Array(maxStack);
+	if (slotTypes) slotTypes.set(homeTypes!.subarray(0, numParams));
 	let changed = false;
 	let reservation = 1;
 	for (let first = 0; first < maxStack;) {
@@ -138,6 +142,15 @@ export function allocateFrameSlots(
 			for (let r = first; r < end; ++r) {
 				const slot = base + r - first;
 				if (pinned[slot]) continue placement;
+				if (slotTypes) {
+					const incoming = homeTypes![r], existing = slotTypes[slot];
+					// Reusing a logical slot must not turn either scalar lifetime
+					// into a pair. Different scalar types would otherwise pay a
+					// tag write at every definition for no physical-word saving.
+					if (incoming !== SsaValueType.Unreached && existing !== SsaValueType.Unreached
+						&& incoming !== existing && (wordValueWidth(incoming) !== WordValueWidth.Pair
+							|| wordValueWidth(existing) !== WordValueWidth.Pair)) continue placement;
+				}
 				const held = occupants[slot];
 				if (held) for (const other of held)
 					if (ends.start[r] <= ends.end[other] && ends.start[other] <= ends.end[r]) continue placement;
@@ -147,6 +160,7 @@ export function allocateFrameSlots(
 		}
 		for (let r = first; r < end; ++r) {
 			const slot = slots[r] = target + r - first;
+			if (slotTypes) slotTypes[slot] |= homeTypes![r];
 			if (ends.end[r] >= 0) (occupants[slot] ??= []).push(r);
 			if (ends.end[r] >= 0 || end - first > 1 || pinned[r] || r < numParams)
 				reservation = Math.max(reservation, slot + 1);
