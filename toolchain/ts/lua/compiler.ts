@@ -1,4 +1,3 @@
-import { controlInstruction, emitPhysicalOperand } from './compiler/window_instructions';
 import { allocateCallInputs, collectCallInputs, type WordInputSite } from './compiler/optimizer/call_inputs';
 import { computeInstructionLivenessAt, visitInstructionOpenUpvalueRegisters } from './compiler/optimizer/liveness';
 import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArithmetic, lowerWordBitwise, isWordBitwise, lowerWordComparison, selectRawFloatProducer, selectWordNumericOperation } from './compiler/word_numeric';
@@ -87,16 +86,19 @@ import type {
 } from './compiler/program';
 import { buildInitParticipantSlotName, programModuleExportKey, STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CALLBACK_PENDING_ADDRESS, STOCK_CONCAT, STOCK_LENGTH, STOCK_POWER, STOCK_NEGATE, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_TABLE_INDEX, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
-import { optimizeInstructions, removeUnreachable, type Instruction, type PreparedInstructionSet, type OptimizationLevel } from './compiler/optimizer';
+import { optimizeInstructions, removeUnreachable, type Instruction, type PreparedInstructionSet, type OptimizationContext, type OptimizationLevel } from './compiler/optimizer';
 import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { allocateFrameSlots, type FrameSlotAllocation } from './compiler/optimizer/frame_slots';
 import { lowerWindowCalls, type WindowBodyLowering } from './compiler/window_calls';
 import { appendProgramWordRange, type ProgramWordRange } from './compiler/word_range';
 import { applyInstructionExpansions, isSkipInstruction } from './compiler/control_flow';
 import { encodeWideIntegerLoad, MAX_ABX_REGISTER_A } from './compiler/wide_integer';
+import { encodeWideConstantLoad } from './compiler/wide_constant';
 import { tableLiteralData } from './compiler/table_literal_data';
 import { staticLuaTableFieldName } from './syntax/table_fields';
 import { predictTableShapes, type TableShapes } from './compiler/table_shapes';
+import { lowerTableAccesses } from './compiler/table_access';
+import { proveFixedTableSlots } from './compiler/table_access_facts';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -1133,6 +1135,25 @@ class ProgramBuilder {
 	}
 
 	private lowerPhysicalWindowCalls(frontend: LuaSemanticFrontend, sectionInit: number, hardware: ReadonlySet<number>, assignment: ProgramCodeFunctionTarget | undefined, indexTable: ProgramCodeFunctionTarget | undefined): void {
+		const storageExtents = new Map<number, number>();
+		const bssSymbols = Array.from(this.bssBindingsBySymbolHandle.values());
+		const dataSymbols = Array.from(this.dataBindingsBySymbolHandle.values());
+		for (const reloc of this.constValueRelocs) {
+			if (reloc.kind !== 'code_function' && reloc.kind !== 'link_value') this.wordAddressConstants.add(reloc.constIndex);
+			if (reloc.kind === 'bss_addr' || reloc.kind === 'data_addr') {
+				const symbol = (reloc.kind === 'bss_addr' ? bssSymbols : dataSymbols)[reloc.symbolIndex];
+				if (reloc.addend >= 0 && reloc.addend < symbol.byteCount)
+					storageExtents.set(reloc.constIndex, symbol.byteCount - reloc.addend);
+			}
+		}
+		// Table operations still carry language values here. Expand their
+		// guest code before call inference and physical lane allocation, so
+		// probes, fallback calls and their roots use the ordinary compiler.
+		for (const [index, owner] of this.physicalCodeOwners.entries()) {
+			owner.lowerTableOperations(indexTable, assignment, storageExtents);
+			this.protos[index].maxStack = owner.getMaxStack();
+			this.protoInstructionSets[index].virtualFrame.maxStack = owner.getMaxStack();
+		}
 		const escaped = new Set<number>(), staticProtos = new Set([sectionInit, ...this.lexicalFunctionProtos]);
 		const externalResults = new Map<number, number>();
 		for (const id of Object.values(this.exportProtoIdBySlot)) {
@@ -1159,8 +1180,6 @@ class ProgramBuilder {
 		// Inlining consumes logical IR. Only after every export has a linked
 		// identity can its ABI constrain numeric lowering and lane allocation.
 		const formalTypes: Uint16Array[] = [];
-		for (const reloc of this.constValueRelocs)
-			if (reloc.kind !== 'code_function' && reloc.kind !== 'link_value') this.wordAddressConstants.add(reloc.constIndex);
 		const wordEntries = new Set([...externalResults.keys(), ...hardware]);
 		allocateCallInputs(this.protos, this.protoInstructionSets, staticProtos, escaped, wordEntries,
 			target => this.resolveLocalCodeSymbol(target), target => this.protos[target].upvalueDescs,
@@ -1168,7 +1187,7 @@ class ProgramBuilder {
 			(index, inputs, results) => {
 				formalTypes[index] = inputs;
 				const owner = this.physicalCodeOwners[index];
-				owner.allocatePhysicalRegisters(inputs, results, indexTable, assignment);
+				owner.allocatePhysicalRegisters(inputs, results);
 				this.protos[index].maxStack = owner.getMaxStack();
 			});
 		const relocationBySlot = new Map(this.constValueRelocs.map(reloc => [reloc.constIndex, reloc]));
@@ -1432,7 +1451,7 @@ const buildProtoId = (parentId: string, hint: string): string => {
 
 type PhysicalCodeEncoding = BranchLayoutBody & {
 	instructions: readonly (Instruction & { op: OpCode })[];
-	wideIntegers: Map<number, Uint8Array> | undefined;
+	wideLoads: Map<number, Uint8Array> | undefined;
 };
 
 class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue> {
@@ -2024,6 +2043,35 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return this.encodePhysicalCode(encoding, ranges, lowered);
 	}
 
+	private optimizationContext(): OptimizationContext {
+		return {
+			currentFunctionId: this.protoId,
+			constPool: this.program.constPool,
+			relocatedConstIndices: this.program.relocatedConstIndexSet(),
+			constIndex: (value: ProgramConstant) => this.program.constIndex(value),
+			getClosureUpvalues: (protoIndex: number) => {
+				const proto = this.program.protos[protoIndex];
+				if (!proto) {
+					throw new Error(`[ProgramCompiler] Missing proto for index ${protoIndex}.`);
+				}
+				return proto.upvalueDescs;
+			},
+			getProtoMeta: (protoIndex: number) => {
+				const proto = this.program.protos[protoIndex];
+				if (!proto) {
+					throw new Error(`[ProgramCompiler] Missing proto for index ${protoIndex}.`);
+				}
+				return proto;
+			},
+			getProtoInstructionSet: (protoIndex: number) => {
+				const instructionSet = this.program.protoInstructionSets[protoIndex];
+				return instructionSet === undefined ? null : instructionSet;
+			},
+			getProtoFunctionId: (protoIndex: number) => this.program.protoIds[protoIndex],
+			closureWrittenRegisters: this.closureWrittenRegisters,
+		};
+	}
+
 	private optimizeLogicalRegisters(): void {
 		const outerBindings: OuterBindingDebug[] = [];
 		for (const [symbolHandle, declarationIndex] of this.outerDeclarations) {
@@ -2033,35 +2081,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				inlineCallSites: ROOT_INLINE_CALL_SITES });
 		}
 		if (this.program.optLevel > 0) {
-			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, {
-				currentFunctionId: this.protoId,
-				constPool: this.program.constPool,
-				relocatedConstIndices: this.program.relocatedConstIndexSet(),
-				constIndex: (value: ProgramConstant) => this.program.constIndex(value),
-				getClosureUpvalues: (protoIndex: number) => {
-					const proto = this.program.protos[protoIndex];
-					if (!proto) {
-						throw new Error(`[ProgramCompiler] Missing proto for index ${protoIndex}.`);
-					}
-					return proto.upvalueDescs;
-				},
-				getProtoMeta: (protoIndex: number) => {
-					const proto = this.program.protos[protoIndex];
-					if (!proto) {
-						throw new Error(`[ProgramCompiler] Missing proto for index ${protoIndex}.`);
-					}
-					return proto;
-				},
-				getProtoInstructionSet: (protoIndex: number) => {
-					const instructionSet = this.program.protoInstructionSets[protoIndex];
-					if (instructionSet === undefined) {
-						return null;
-					}
-					return instructionSet;
-				},
-				getProtoFunctionId: (protoIndex: number) => this.program.protoIds[protoIndex],
-				closureWrittenRegisters: this.closureWrittenRegisters,
-			});
+			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, this.optimizationContext());
 			if (optimized.instructions !== this.code) {
 				this.code.length = 0;
 				this.code.push(...optimized.instructions);
@@ -2122,6 +2142,32 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
+	public lowerTableOperations(indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined,
+		storageExtents: ReadonlyMap<number, number>): void {
+		if (!this.code.some(row => row.op >= TableOperation.Get && row.op <= TableOperation.SetField)) return;
+		const types = this.program.optLevel === 3 ? this.callValueTypes(undefined, new Map()) : undefined;
+		const context = this.optimizationContext();
+		const lowered = lowerTableAccesses({ instructions: this.code, ranges: this.ranges }, {
+			types,
+			constants: this.program.constPool,
+			maxStack: this.maxStack,
+			optLevel: this.program.optLevel,
+			indexTable,
+			assignment,
+			constIndex: value => this.program.constIndex(value),
+			fixedSlots: types === undefined ? undefined : proveFixedTableSlots(this.code, types, context, storageExtents),
+		});
+		// Inlining has already consumed the language IR. Clean the emitted
+		// word paths without expanding the cold firmware fallback into them.
+		const optimized = optimizeInstructions(lowered.instructions, lowered.ranges,
+			this.program.optLevel > 2 ? 2 : this.program.optLevel, context);
+		this.code.length = this.ranges.length = 0;
+		this.code.push(...optimized.instructions);
+		this.ranges.push(...optimized.ranges);
+		this.ensureMaxStack(lowered.maxStack);
+		this.virtualMaxStack = this.maxStack;
+	}
+
 	public analyzeCallValues(inputs: Uint16Array, sites: WordInputSite, results: ReadonlyMap<number, Uint16Array>, needsResult: boolean) {
 		const count = needsResult ? boundedReturnCount(this.code, 'maximum') : undefined;
 		if (!sites.size && count === undefined) return;
@@ -2130,7 +2176,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (count !== undefined) return returnTypes(this.code, types, count);
 	}
 
-	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>, indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined) {
+	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>) {
 		// Attach proofs to the call itself before lowering changes instruction
 		// indices. Logical lowering and physical stackmaps must see the same
 		// result ordinals even when the transfer still uses the dynamic wire.
@@ -2343,42 +2389,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			if (wordExpansions !== undefined) virtualMaxStack = this.maxStack;
 		}
-		let tableCalls: Map<Instruction, Instruction[]> | undefined;
-		let tableScratch = 0;
-		for (const row of this.code) {
-			if (row.op < TableOperation.Get || row.op > TableOperation.SetField) continue;
-			const read = row.op === TableOperation.Get || row.op === TableOperation.GetField || row.op === TableOperation.GetInteger;
-			const entry = read ? indexTable : assignment;
-			if (!entry) throw new Error('Table access requires a linked BIOS table entry.');
-			const base = virtualMaxStack;
-			const words: Instruction[] = [];
-			if (base <= MAX_ABX_REGISTER_A)
-				words.push({ ...controlInstruction(row, OpCode.LOADK, base, 0), symbolicReloc: entry });
-			else emitPhysicalOperand(words, row, base, -1 - this.program.indirectCodeConstantIndex(entry));
-			words.push(controlInstruction(row, OpCode.MOV, base + 1, read ? row.b : row.a));
-			const key = read ? row.c : row.b;
-			if (row.op === TableOperation.GetInteger || row.op === TableOperation.SetInteger)
-				words.push(controlInstruction(row, OpCode.KSMI, base + 2, key));
-			else emitPhysicalOperand(words, row, base + 2, row.op === TableOperation.GetField || row.op === TableOperation.SetField ? -1 - key : key);
-			if (!read) {
-				emitPhysicalOperand(words, row, base + 3, row.c);
-				const growth = row.fieldGrowthSlots ?? 0;
-				words.push(controlInstruction(row, OpCode.KSMI, base + 4, row.freshReceiver ? ~growth : growth));
-			}
-			words.push({ ...controlInstruction(row, OpCode.MOV, base, 0), op: CallOperation.Call, b: read ? 3 : 5, c: read ? 2 : 1 });
-			if (read) words.push(controlInstruction(row, OpCode.MOV, row.a, base, row.softwarePairSelection === undefined ? ValueMoveKind.Copy
-				: row.softwarePairSelection === 0 ? ValueMoveKind.Payload : ValueMoveKind.Tag));
-			(tableCalls ??= new Map()).set(row, words);
-			tableScratch = Math.max(tableScratch, read ? 3 : 5);
-		}
-		if (tableCalls) {
-			const expanded = applyInstructionExpansions(this.code, this.ranges, undefined, tableCalls);
-			this.code.length = this.ranges.length = 0;
-			this.code.push(...expanded.instructions);
-			this.ranges.push(...expanded.ranges);
-			virtualMaxStack += tableScratch;
-			this.ensureMaxStack(virtualMaxStack);
-		}
 		const allocation = this.program.optLevel === 3 && this.reuseScopedRegisters
 			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure)
 			: undefined;
@@ -2397,17 +2407,22 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const instructions = body;
 		const wordWidths = new Uint8Array(instructions.length);
-		let wideIntegers: Map<number, Uint8Array> | undefined;
+		let wideLoads: Map<number, Uint8Array> | undefined;
 		for (let index = 0; index < instructions.length; index += 1) {
 			const instr = instructions[index];
 
-			if (instr.op === OpCode.KSMI && instr.a > MAX_ABX_REGISTER_A) {
-				// The optimizer and slot allocator keep one known Integer
-				// definition. Only the narrow ABx encoding needs expansion.
-				const integer = encodeWideIntegerLoad(instr.a, instr.b,
-					index !== 0 && isSkipInstruction(instructions[index - 1]));
-				(wideIntegers ??= new Map()).set(index, integer);
-				wordWidths[index] = integer.byteLength / INSTRUCTION_BYTES;
+			if ((instr.op === OpCode.KSMI || instr.op === OpCode.LOADK) && instr.a > MAX_ABX_REGISTER_A) {
+				// Keep logical constants intact through register and tag selection.
+				// Only the final, narrow ABx encoding needs materialization.
+				if (instr.symbolicReloc !== undefined) {
+					instr.b = this.program.codeFunctionRelocIndex(instr.symbolicReloc);
+					instr.symbolicReloc = undefined;
+				}
+				const skip = index !== 0 && isSkipInstruction(instructions[index - 1]);
+				const load = instr.op === OpCode.LOADK ? encodeWideConstantLoad(instr.a, instr.b, skip)
+					: encodeWideIntegerLoad(instr.a, instr.b, skip);
+				(wideLoads ??= new Map()).set(index, load);
+				wordWidths[index] = load.byteLength / INSTRUCTION_BYTES;
 				continue;
 			}
 			if (instr.format === 'ABC') {
@@ -2447,10 +2462,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			wordWidths[index] = needsWideUnsigned(instr.a, MAX_OPERAND_BITS, 0) ? 2 : 1;
 		}
-		return { instructions, wordWidths, wideIntegers, starts: new Uint32Array(instructions.length + 1) };
+		return { instructions, wordWidths, wideLoads, starts: new Uint32Array(instructions.length + 1) };
 	}
 
-	private encodePhysicalCode({ instructions, wordWidths, wideIntegers, starts: instrStartIndex }: PhysicalCodeEncoding,
+	private encodePhysicalCode({ instructions, wordWidths, wideLoads, starts: instrStartIndex }: PhysicalCodeEncoding,
 		ranges: ReadonlyArray<SourceRange | null>, lowered?: WindowBodyLowering): ProgramSoftwareFrameDebug | undefined {
 		const endIndex = instrStartIndex[instructions.length];
 		const code = new Uint8Array(endIndex * INSTRUCTION_BYTES);
@@ -2463,9 +2478,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const instr = instructions[index];
 			const width = wordWidths[index];
 			const range = ranges[index];
-			const integer = wideIntegers?.get(index);
-			if (integer !== undefined) {
-				code.set(integer, cursor * INSTRUCTION_BYTES);
+			const load = wideLoads?.get(index);
+			if (load !== undefined) {
+				code.set(load, cursor * INSTRUCTION_BYTES);
 				finalRanges.fill(range, cursor, cursor + width);
 				cursor += width;
 				continue;

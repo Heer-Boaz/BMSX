@@ -718,6 +718,8 @@ endif()
 # ======================================================================
 if(BMSX_BUILD_TESTS)
 	enable_testing()
+	add_executable(bmsx_word_rom_runner ../../tests/cpp/word_rom_runner.cpp)
+	target_link_libraries(bmsx_word_rom_runner PRIVATE bmsx_host_support bmsx_rom_image)
 	# Architectural replay links only the same core as the production hosts.
 	add_executable(bmsx_cart_play_runner
 		../../tests/cpp/cart_play_runner.cpp

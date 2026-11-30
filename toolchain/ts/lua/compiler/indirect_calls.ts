@@ -6,7 +6,7 @@ import { emitDirectTuple, emitWordTuple, emitWordValuePair } from './word_values
 import { ReturnSource, decodeValueCount } from './ir_opcode';
 import { WordCallRegister as R } from './call_abi';
 import type { Instruction } from './optimizer';
-import { controlInstruction, emitPhysicalOperand } from './window_instructions';
+import { controlInstruction, emitOperand } from './window_instructions';
 import { emitOpenTupleEnd, type OpenTupleEnd } from './open_tuple';
 
 // The resolver borrows slots above the incoming header. Its width and target
@@ -247,7 +247,7 @@ export class IndirectCallEmitter {
 		at(R.Count); write(R.Remaining);
 		at(R.FrameDelta); write(R.OutgoingWork);
 		at(R.CallerFunction);
-		emitPhysicalOperand(this.rows, this.origin, R.Word, -1 - callerConstant);
+		emitOperand(this.rows, this.origin, R.Word, -1 - callerConstant);
 		write(R.Word);
 		this.op(O.K1, R.One, 0);
 		this.op(O.KSMI, R.Index, R.Callable);
@@ -355,7 +355,7 @@ export class IndirectCallEmitter {
 			this.op(O.SHR, base + R.Count, R.Remaining, R.One);
 		}
 		this.op(O.KSMI, base + R.FrameDelta, base);
-		emitPhysicalOperand(this.rows, this.origin, base + R.CallerFunction, -1 - callerConstant);
+		emitOperand(this.rows, this.origin, base + R.CallerFunction, -1 - callerConstant);
 		this.op(O.MOV, 0, base, M.AddBase);
 		const transferWidth = transfer();
 		this.op(O.MOV, 0, -base, M.AddBase);

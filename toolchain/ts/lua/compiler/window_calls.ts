@@ -645,13 +645,17 @@ function lowerWindowBody(body: Body, borrowedTypes: WordActivation['types'] | un
 				instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, ValueTag.Integer));
 		} else if (entry !== undefined && (instruction.op === CallOperation.ArgumentCount || instruction.op === CallOperation.Varargs)) {
 			openEnd = lowerWindowVararg(instructions, instruction, entry, linkSlots);
-		} else if (entry && activation && instruction.op === CallOperation.Return && instruction.b !== 0) {
-			const count = decodeValueCount(instruction.b, 0), frame = activation.frame;
-			const link = count ? Math.max(count, frame.wordCount) : 0;
+		} else if (entry && activation && instruction.op === CallOperation.Return) {
+			const open = instruction.b === 0;
+			const count = open ? entry.max : decodeValueCount(instruction.b, 0), frame = activation.frame;
+			// A declared word entry owns its fixed output count even when its
+			// final language call returns an open, densely packed pair vector.
+			const link = count ? Math.max(count, frame.wordCount, open ? instruction.a + 2 * count : 0) : 0;
 			if (count) instructions.push(controlInstruction(instruction, OpCode.MOV, link, placement));
 			for (let n = 0; n < count; ++n) {
 				const slot = logical.a + n;
-				if (frame.widths[slot]) instructions.push(controlInstruction(instruction, OpCode.MOV, n, frame.bases[slot]));
+				if (open) instructions.push(controlInstruction(instruction, OpCode.MOV, n, instruction.a + 2 * n));
+				else if (frame.widths[slot]) instructions.push(controlInstruction(instruction, OpCode.MOV, n, frame.bases[slot]));
 				else instructions.push(controlInstruction(instruction, OpCode.K0, n, 0));
 			}
 			maxStack = Math.max(maxStack, link + 1);
