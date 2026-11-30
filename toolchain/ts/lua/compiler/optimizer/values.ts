@@ -2,10 +2,9 @@ import { NumericOperation } from '../ir_opcode';
 import { integerConstant, evaluateNumberUnary, evaluateNumberBinary, numberConstantValue, type NumberConstant } from '../../number';
 import { LuaUnaryOperator, LuaBinaryOperator } from '../../syntax/ast';
 // start normalized-body-acceptable -- Value-folding helpers mirror opcode cases; sharing them would hide the rewrite intent.
-import { ValueTag } from '../../../../../machine/ts/spec/blua32/value_tag';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { MAX_SIGNED_BX, MIN_SIGNED_BX } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import type { ProgramConstant } from '../program';
+import { constantValueTag, type ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
 
 export const enum ConstValueKind {
@@ -87,9 +86,7 @@ export const replaceWithMov = (instruction: Instruction, dst: number, src: numbe
 };
 
 export function replaceWithConstantTag(instruction: Instruction, target: number, value: ProgramConstant, context: OptimizationContext): void {
-	const tag = value === null ? ValueTag.Nil : value === false ? ValueTag.False : value === true ? ValueTag.True
-		: typeof value === 'string' ? ValueTag.String : value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float;
-	replaceWithConst(instruction, target, integerConstant(tag), context);
+	replaceWithConst(instruction, target, integerConstant(constantValueTag(value)), context);
 }
 
 export const replaceWithConst = (instruction: Instruction, target: number, value: ProgramConstant, context: OptimizationContext): ConstValue => {

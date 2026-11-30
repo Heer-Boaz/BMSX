@@ -5739,6 +5739,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const binding = this.program.recordRodata(name, this.moduleId, name, type, literal);
 			const address = this.allocTemp(), control = this.allocTemp(), element = this.allocTemp();
 			const key = keyed ? this.allocTemp() : control;
+			const tag = this.allocTemp();
 			this.emitLoadRodataAddress(address, binding, 0);
 			if (keyed) this.emitLoadRodataAddress(control, binding, literal.bytes.length);
 			else this.emitLoadConst(control, integerConstant(1));
@@ -5746,16 +5747,19 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (keyed) {
 				this.emitMemoryLoad(key, MemoryAccessKind.U32LE, undefined, address, 0);
 				this.emitABC(OpCode.LOADKR, key, key, 0);
+				this.emitABC(ValueOperation.FromPayload, key, key, ValueTag.String);
 			}
 			this.emitMemoryLoad(element, MemoryAccessKind.U32LE, undefined, address, keyed ? 4 : 0);
 			this.emitABC(OpCode.LOADKR, element, element, 0);
+			this.emitMemoryLoad(tag, MemoryAccessKind.U32LE, undefined, address, literal.stride - 4);
+			this.emitABC(ValueOperation.FromWords, element, element, tag);
 			this.emitABC(TableOperation.Set, receiver, key, element, RK_B | RK_C);
 			this.code[this.code.length - 1].scalarLiteralList = literal.scalarList;
 			if (!keyed) this.code[this.code.length - 1].literalArrayCapacity = arrayCount;
 			if (!keyed && !literal.denseList) this.code[this.code.length - 1].literalListPrefix = literal.prefix;
 			this.code[this.code.length - 1].literalKeyLane = keyed ? 'string' : literal.denseList ? 'denseSequence' : 'sequence';
 			this.code[this.code.length - 1].freshReceiver = true;
-			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(keyed ? 8 : 4))), RK_B | RK_C);
+			this.emitABC(OpCode.ADD, address, address, this.encodeConstOperand(this.program.constIndex(integerConstant(literal.stride))), RK_B | RK_C);
 			if (keyed) this.emitABC(OpCode.LTU, 1, address, control, RK_B | RK_C);
 			else {
 				this.emitABC(OpCode.ADD, control, control, this.encodeConstOperand(this.program.constIndex(integerConstant(1))), RK_B | RK_C);

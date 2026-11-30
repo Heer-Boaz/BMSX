@@ -1,6 +1,6 @@
 import { LuaSyntaxKind, type LuaExpression, type LuaTableConstructorExpression } from '../syntax/ast';
 import { staticLuaTableFieldName } from '../syntax/table_fields';
-import type { ProgramConstant } from './program';
+import { constantValueTag, type ProgramConstant } from './program';
 import type { ProgramRodataConstReloc } from './program_object';
 
 // Only literal operands may be replayed from ROM. Preserve authored order,
@@ -25,18 +25,23 @@ export function tableLiteralData(expression: LuaTableConstructorExpression, keye
 		else if (denseList) ++prefix;
 		if (typeof value === 'string') scalarList = false;
 	}
-	const length = fields.length * (keyed ? 2 : 1);
-	const bytes = new Uint8Array(length * 4);
+	const stride = keyed ? 12 : 8;
+	const bytes = new Uint8Array(fields.length * stride);
 	const words = new DataView(bytes.buffer);
 	const rodataConstRelocs: ProgramRodataConstReloc[] = [];
+	let byteOffset = 0;
 	const append = (value: ProgramConstant) => {
-		const byteOffset = rodataConstRelocs.length * 4, constIndex = constant(value);
+		const constIndex = constant(value);
 		words.setUint32(byteOffset, constIndex, true);
 		rodataConstRelocs.push({ byteOffset, constIndex });
+		byteOffset += 4;
 	};
 	for (const field of fields) {
 		if (keyed) append(staticLuaTableFieldName(field)!);
-		append(literalValue(field.value)!);
+		const value = literalValue(field.value)!;
+		append(value);
+		words.setUint32(byteOffset, constantValueTag(value), true);
+		byteOffset += 4;
 	}
-	return { bytes, rodataConstRelocs, denseList, scalarList, prefix };
+	return { bytes, stride, rodataConstRelocs, denseList, scalarList, prefix };
 }

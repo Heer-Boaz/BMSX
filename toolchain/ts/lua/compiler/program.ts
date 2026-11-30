@@ -1,3 +1,4 @@
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value_tag';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
 import type { LexicalDeclarationKind } from './declaration_kind';
@@ -8,6 +9,11 @@ import type { TraceStatementSelection } from './trace_statement';
 import type { ProgramStaticScopes } from './static_debug';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
+export function constantValueTag(value: ProgramConstant): ValueTag {
+	return value === null ? ValueTag.Nil : value === false ? ValueTag.False : value === true ? ValueTag.True
+		: typeof value === 'string' ? ValueTag.String : value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float;
+}
+
 /** An immutable physical Function reference is introduced by the executable linker. */
 export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number };
 
