@@ -1,3 +1,4 @@
+import { IndexWorklist } from '../../../collections/index_worklist';
 import type { ValueTag } from '../../../../../machine/ts/spec/blua32/value_tag';
 import { VALUE_MEMORY_TAG_OFFSET } from '../../../../../machine/ts/spec/blua32/memory_access_kind';
 import { ValueOperation, NumericOperation, IR_WRITES_A, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
@@ -388,34 +389,44 @@ const equalConstMaps = (left: Map<number, ConstValue>, right: Map<number, ConstV
 	return true;
 };
 
-const intersectConstMaps = (maps: Map<number, ConstValue>[]): Map<number, ConstValue> => {
-	if (maps.length === 0) {
-		return new Map<number, ConstValue>();
+/** Update the block's owned input map without allocating a map per predecessor
+ * join. Start from the smallest output; only facts present on every edge survive. */
+const mergeBlockConstants = (
+	input: Map<number, ConstValue>, predecessors: readonly number[], outputs: readonly Map<number, ConstValue>[],
+): boolean => {
+	let smallest = outputs[predecessors[0]];
+	for (let index = 1; index < predecessors.length; ++index) {
+		const candidate = outputs[predecessors[index]];
+		if (candidate.size < smallest.size) smallest = candidate;
 	}
-	const [first, ...rest] = maps;
-	const result = new Map<number, ConstValue>();
-	for (const [reg, value] of first) {
-		let same = true;
-		for (let i = 0; i < rest.length; i += 1) {
-			const other = rest[i].get(reg);
-			if (!other || other.constIndex !== value.constIndex) {
-				same = false;
-				break;
-			}
+	let changed = false, shared = 0;
+	entries: for (const [register, value] of smallest) {
+		for (const predecessor of predecessors) {
+			if (outputs[predecessor].get(register)?.constIndex !== value.constIndex) continue entries;
 		}
-		if (same) {
-			result.set(reg, value);
+		++shared;
+		if (input.get(register)?.constIndex !== value.constIndex) {
+			input.set(register, value);
+			changed = true;
 		}
 	}
-	return result;
+	if (shared !== input.size) for (const [register, value] of input) {
+		for (const predecessor of predecessors) {
+			if (outputs[predecessor].get(register)?.constIndex === value.constIndex) continue;
+			input.delete(register);
+			changed = true;
+			break;
+		}
+	}
+	return changed;
 };
 
 const computeBlockConstantIn = (
 	instructions: Instruction[],
+	blocks: Block[],
 	context: OptimizationContext,
 ): Array<Map<number, ConstValue>> => {
-	const blocks = buildBasicBlocks(instructions);
-	const { predecessors } = buildBlockGraph(instructions, blocks);
+	const { predecessors, successors } = buildBlockGraph(instructions, blocks);
 	const blockCount = blocks.length;
 	const inMaps: Array<Map<number, ConstValue>> = new Array(blockCount);
 	const outMaps: Array<Map<number, ConstValue>> = new Array(blockCount);
@@ -424,140 +435,140 @@ const computeBlockConstantIn = (
 		outMaps[i] = new Map();
 	}
 	const nilConst = constValueForOptimization(null, context.constIndex(null));
+	const initialized = new Uint8Array(blockCount);
+	let pending = new IndexWorklist(blockCount), nextRound = new IndexWorklist(blockCount);
+	for (let block = 0; block < blockCount; ++block) pending.add(block);
+	while (pending.length !== 0 || nextRound.length !== 0) {
+		// Keep the original forward-round order: transfers intern constants,
+		// so changing their first discovery order would change pool indices.
+		if (pending.length === 0) { const finished = pending; pending = nextRound; nextRound = finished; }
+		const blockIndex = pending.take();
+		const preds = predecessors[blockIndex];
+		// The function-entry edge supplies unknown argument values even
+		// when instruction zero is also the target of a loop backedge.
+		const changed = blockIndex !== 0 && preds.length !== 0
+			&& mergeBlockConstants(inMaps[blockIndex], preds, outMaps);
+		if (initialized[blockIndex] && !changed) continue;
+		initialized[blockIndex] = 1;
+		const constants = new Map(inMaps[blockIndex]);
+		const block = blocks[blockIndex];
+		for (let i = block.start; i < block.end; i += 1) {
+			const instruction = instructions[i];
+			const immediate = getImmediateConstValue(instruction, context);
+			if (immediate) {
+				recordRegisterConstant(constants, context, instruction.a, immediate);
+				continue;
+			}
+			switch (instruction.op) {
+				case OpCode.JREG:
+					if (instruction.c !== 0) constants.delete(instruction.b);
+					break;
+				case OpCode.MOV: {
+					const source = instruction.c === ValueMoveKind.Copy ? constants.get(instruction.b) : undefined;
+					if (source) {
+						recordRegisterConstant(constants, context, instruction.a, source);
+					} else {
+						constants.delete(instruction.a);
+					}
+					break;
+				}
+				case OpCode.LOADK: {
+					const value = loadKConstValueForOptimization(instruction, context);
+					if (value) {
+						recordRegisterConstant(constants, context, instruction.a, value);
+					} else {
+						constants.delete(instruction.a);
+					}
+					break;
+				}
+				case OpCode.LOADNIL: {
+					for (let offset = 0; offset < instruction.b; offset += 1) {
+						recordRegisterConstant(constants, context, instruction.a + offset, nilConst);
+					}
+					break;
+				}
+				case NumericOperation.Negate:
+				case NumericOperation.BitwiseNot: case OpCode.BNOT: {
+					const operand = constants.get(instruction.b);
+					if (operand) {
+						const result = evaluateUnary(instruction.op, operand);
+						if (result !== undefined) {
+							recordRegisterConstant(
+								constants,
+								context,
+								instruction.a,
+								constValueForOptimization(result, context.constIndex(result)),
+							);
+							break;
+						}
+					}
+					constants.delete(instruction.a);
+					break;
+				}
+				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
+				case OpCode.ADD:
+				case OpCode.SUB:
+				case OpCode.MUL:
+				case OpCode.MOD:
+				case OpCode.FLOORDIV:
 
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (let blockIndex = 0; blockIndex < blockCount; blockIndex += 1) {
-			const preds = predecessors[blockIndex];
-			// The function-entry edge supplies unknown argument values even
-			// when instruction zero is also the target of a loop backedge.
-			if (blockIndex !== 0 && preds.length !== 0) {
-				const nextIn = intersectConstMaps(preds.map(pred => outMaps[pred]));
-				if (!equalConstMaps(nextIn, inMaps[blockIndex])) {
-					inMaps[blockIndex] = nextIn;
-					changed = true;
+				case NumericOperation.BitwiseAnd: case OpCode.BAND:
+				case NumericOperation.BitwiseOr: case OpCode.BOR:
+				case NumericOperation.BitwiseXor: case OpCode.BXOR:
+				case NumericOperation.ShiftLeft: case OpCode.SHL:
+				case NumericOperation.ShiftRight: case OpCode.SHR: {
+					const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
+					const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
+					if (left && right) {
+						const result = evaluateBinary(instruction, left, right);
+						if (result !== undefined) {
+							recordRegisterConstant(
+								constants,
+								context,
+								instruction.a,
+								constValueForOptimization(result, context.constIndex(result)),
+							);
+							break;
+						}
+					}
+					constants.delete(instruction.a);
+					break;
 				}
-			}
-			const constants = new Map(inMaps[blockIndex]);
-			const block = blocks[blockIndex];
-			for (let i = block.start; i < block.end; i += 1) {
-				const instruction = instructions[i];
-				const immediate = getImmediateConstValue(instruction, context);
-				if (immediate) {
-					recordRegisterConstant(constants, context, instruction.a, immediate);
-					continue;
+				case OpCode.LOADKR:
+				case TableOperation.Get:
+				case TableOperation.GetInteger:
+				case TableOperation.GetField:
+				case OpCode.JAL:
+				case CallOperation.ReadCapture:
+				case OpCode.LOAD_MEM:
+				case MemoryOperation.ReadPair:
+				case OpCode.LOAD_MEM_D:
+				case CallOperation.ReadCallable: case CallOperation.ReadLink:
+				case CallOperation.ArgumentCount:
+				case OpCode.MFC0:
+					constants.delete(instruction.a);
+					break;
+				case CallOperation.Varargs: {
+					const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
+					clearRegisterRange(constants, instruction.a, countValue);
+					break;
 				}
-				switch (instruction.op) {
-					case OpCode.JREG:
-						if (instruction.c !== 0) constants.delete(instruction.b);
-						break;
-					case OpCode.MOV: {
-						const source = instruction.c === ValueMoveKind.Copy ? constants.get(instruction.b) : undefined;
-						if (source) {
-							recordRegisterConstant(constants, context, instruction.a, source);
-						} else {
-							constants.delete(instruction.a);
-						}
-						break;
-					}
-					case OpCode.LOADK: {
-						const value = loadKConstValueForOptimization(instruction, context);
-						if (value) {
-							recordRegisterConstant(constants, context, instruction.a, value);
-						} else {
-							constants.delete(instruction.a);
-						}
-						break;
-					}
-					case OpCode.LOADNIL: {
-						for (let offset = 0; offset < instruction.b; offset += 1) {
-							recordRegisterConstant(constants, context, instruction.a + offset, nilConst);
-						}
-						break;
-					}
-					case NumericOperation.Negate:
-					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
-						const operand = constants.get(instruction.b);
-						if (operand) {
-							const result = evaluateUnary(instruction.op, operand);
-							if (result !== undefined) {
-								recordRegisterConstant(
-									constants,
-									context,
-									instruction.a,
-									constValueForOptimization(result, context.constIndex(result)),
-								);
-								break;
-							}
-						}
-						constants.delete(instruction.a);
-						break;
-					}
-					case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
-					case OpCode.ADD:
-					case OpCode.SUB:
-					case OpCode.MUL:
-					case OpCode.MOD:
-					case OpCode.FLOORDIV:
-
-					case NumericOperation.BitwiseAnd: case OpCode.BAND:
-					case NumericOperation.BitwiseOr: case OpCode.BOR:
-					case NumericOperation.BitwiseXor: case OpCode.BXOR:
-					case NumericOperation.ShiftLeft: case OpCode.SHL:
-					case NumericOperation.ShiftRight: case OpCode.SHR: {
-						const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
-						const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
-						if (left && right) {
-							const result = evaluateBinary(instruction, left, right);
-							if (result !== undefined) {
-								recordRegisterConstant(
-									constants,
-									context,
-									instruction.a,
-									constValueForOptimization(result, context.constIndex(result)),
-								);
-								break;
-							}
-						}
-						constants.delete(instruction.a);
-						break;
-					}
-					case OpCode.LOADKR:
-					case TableOperation.Get:
-					case TableOperation.GetInteger:
-					case TableOperation.GetField:
-					case OpCode.JAL:
-					case CallOperation.ReadCapture:
-					case OpCode.LOAD_MEM:
-					case MemoryOperation.ReadPair:
-					case OpCode.LOAD_MEM_D:
-					case CallOperation.ReadCallable: case CallOperation.ReadLink:
-					case CallOperation.ArgumentCount:
-					case OpCode.MFC0:
-						constants.delete(instruction.a);
-						break;
-					case CallOperation.Varargs: {
-						const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
-						clearRegisterRange(constants, instruction.a, countValue);
-						break;
-					}
-					case OpCode.SVC:
-						clearRegisterRange(constants, instruction.a, instruction.b);
-						break;
-					case CallOperation.Call: {
-						clearRegisterRange(constants, instruction.a, null);
-						break;
-					}
-					default:
-						if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
-						break;
+				case OpCode.SVC:
+					clearRegisterRange(constants, instruction.a, instruction.b);
+					break;
+				case CallOperation.Call: {
+					clearRegisterRange(constants, instruction.a, null);
+					break;
 				}
+				default:
+					if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
+					break;
 			}
-			if (!equalConstMaps(constants, outMaps[blockIndex])) {
-				outMaps[blockIndex] = constants;
-				changed = true;
-			}
+		}
+		if (!equalConstMaps(constants, outMaps[blockIndex])) {
+			outMaps[blockIndex] = constants;
+			for (const successor of successors[blockIndex])
+				(successor > blockIndex ? pending : nextRound).add(successor);
 		}
 	}
 	return inMaps;
@@ -573,7 +584,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 	let removed = 0;
 	const blocks = buildBasicBlocks(instructions);
 	const nilConst = constValueForOptimization(null, context.constIndex(null));
-	const blockConstIn = computeBlockConstantIn(instructions, context);
+	const blockConstIn = computeBlockConstantIn(instructions, blocks, context);
 
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
@@ -752,7 +763,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 		return set;
 	}
 	const blocks = buildBasicBlocks(instructions);
-	const blockConstIn = computeBlockConstantIn(instructions, context);
+	const blockConstIn = computeBlockConstantIn(instructions, blocks, context);
 	const nilConst = constValueForOptimization(null, context.constIndex(null));
 
 	const invalidateCopiesUsing = (copies: Map<number, number>, register: number): void => {
@@ -1459,7 +1470,8 @@ const computeClosureInForInlining = (
 	loopDepth: Uint16Array;
 } => {
 	const blocks = buildBasicBlocks(instructions);
-	const { predecessors } = buildBlockGraph(instructions, blocks);
+	const graph = buildBlockGraph(instructions, blocks);
+	const { predecessors } = graph;
 	const blockCount = blocks.length;
 	const inMaps: Array<Map<number, number>> = new Array(blockCount);
 	const outMaps: Array<Map<number, number>> = new Array(blockCount);
@@ -1481,7 +1493,7 @@ const computeClosureInForInlining = (
 	const openUpvaluesIn = computeBlockOpenUpvaluesIn(
 		instructions,
 		blocks,
-		predecessors,
+		graph,
 		maxRegister,
 		context.getClosureUpvalues,
 	);

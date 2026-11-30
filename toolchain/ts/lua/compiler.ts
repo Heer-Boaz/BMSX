@@ -332,6 +332,7 @@ type CompileOptions =
 	| CartCompileOptions;
 
 const EMPTY_PROGRAM_MODULES: ReadonlyArray<ProgramModule> = [];
+const EMPTY_SYMBOL_FLOW_STATE: SymbolFlowState = new Map();
 
 type ScopedJump = {
 	index: number;
@@ -1519,7 +1520,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private maxStack = 1;
 	private localFunctionCounters = new Map<string, number>();
 	private flowAnalysis: ValueKindFlowAnalyzer | null = null;
-	private currentFlowState: SymbolFlowState = new Map();
+	private currentFlowState: SymbolFlowState = EMPTY_SYMBOL_FLOW_STATE;
 	private exportRootSymbolHandleResolved = false;
 	private exportRootSymbolHandleCache: string | null = null;
 	private compileTimeValue: ProgramConstant = null;
@@ -1994,6 +1995,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public prepareInstructions(): PreparedInstructionSet {
+		// Source emission is complete. Per-statement flow snapshots must not
+		// remain owned by every function throughout physical lowering.
+		this.flowAnalysis = null;
+		this.currentFlowState = EMPTY_SYMBOL_FLOW_STATE;
 		this.optimizeLogicalRegisters();
 		return {
 			instructions: this.code,

@@ -20,6 +20,37 @@ function wordImage(source: string, optLevel: 0 | 3) {
 		traceStatements: 'erase', resetModule: 'words', irqModule: 'irq', exceptionModule: 'exception', biosExports: [] });
 }
 
+for (const optLevel of [0, 3] as const) test(`constant flow joins diamonds and revisits loop backedges at O${optLevel}`, () => {
+	const built = wordImage(`
+bss input: word[2]
+bss observed: word[4]
+local selected, shared
+if input[0] == 0 then selected, shared = 11, 17
+else selected, shared = 13, 17 end
+observed[0] = selected + shared
+local counter = input[1]
+local total = 0
+repeat
+	total = total + selected + 5
+	if (counter & 1) == 0 then selected = 3 else selected = 7 end
+	if counter == 0 then break end
+	counter = counter - 1
+until false
+observed[1], observed[2], observed[3] = total, selected, shared + 1
+halt_until_irq
+`, optLevel);
+	const address = (name: string) => built.linked.layout.header.bssAddress
+		+ built.object.sections.bss.symbols.find(row => row.name === `module:words/bss:${name}`)!.offset;
+	for (const [counter, total] of [[0, 16], [1, 28], [4, 56]]) for (const branch of [0, 1]) {
+		const { cpu, memory } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(built.linked) });
+		memory.writeMappedWord(address('input'), branch);
+		memory.writeMappedWord(address('input') + 4, counter);
+		runGuestToHalt(cpu, 100_000);
+		assert.deepEqual(Array.from({ length: 4 }, (_, index) => memory.readMappedWord(address('observed') + index * 4)),
+			[28 + branch * 2, total + branch * 2, 3, 18]);
+	}
+});
+
 for (const optLevel of [0, 3] as const) test(`available expressions preserve sibling paths and loop-carried words at O${optLevel}`, () => {
 	const built = wordImage(`
 bss input: word[3]

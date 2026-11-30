@@ -184,11 +184,13 @@ export const buildBasicBlocks = (instructions: readonly Instruction[]): Block[] 
 	return blocks;
 };
 
-export const buildBlockGraph = (instructions: readonly Instruction[], blocks: Block[]): {
+export type BlockGraph = {
 	blockForIndex: number[];
 	predecessors: number[][];
 	successors: number[][];
-} => {
+};
+
+export const buildBlockGraph = (instructions: readonly Instruction[], blocks: Block[]): BlockGraph => {
 	const count = instructions.length;
 	const blockCount = blocks.length;
 	const blockForIndex = new Array<number>(count);

@@ -127,7 +127,23 @@ function typeDefs(row: Instruction, maxRegister: number): number[] {
 type TypeGraph = ReturnType<typeof buildRegisterSsa>;
 type TypeTransfer = (id: number) => SsaValueType;
 
-function typeDependencies(graph: TypeGraph) {
+/** Only transfers that inspect operand types need reverse edges. Raw word
+ * producers, projections, loads and calls publish their result type without
+ * consulting those inputs; revisiting them cannot change that result. */
+function readsOperandTypes(row: Instruction): boolean {
+	if (row.softwarePairSelection !== undefined) return false;
+	switch (row.op) {
+		case OpCode.MOV: return row.c === ValueMoveKind.Copy;
+		case NumericOperation.Negate:
+		case NumericOperation.FloorDivide: case NumericOperation.Modulus:
+			return true;
+		case OpCode.ADD: case OpCode.SUB: case OpCode.MUL:
+			return row.languageArithmetic === true;
+		default: return false;
+	}
+}
+
+function typeDependencies(instructions: readonly Instruction[], graph: TypeGraph) {
 	const { valueDef, valueReg, phiByBlock, instrUses, instrPrimaryDef } = graph;
 	const offsets = new Uint32Array(valueDef.length + 1);
 	for (let id = 0; id < valueDef.length; ++id) {
@@ -138,7 +154,7 @@ function typeDependencies(graph: TypeGraph) {
 				const input = inputs[i];
 				if (input >= 0) ++offsets[input + 1];
 			}
-		} else if (index >= 0 && instrPrimaryDef[index] === id) {
+		} else if (index >= 0 && instrPrimaryDef[index] === id && readsOperandTypes(instructions[index])) {
 			const inputs = instrUses[index];
 			if (inputs === undefined) continue;
 			for (let i = 0; i < inputs.length; ++i) {
@@ -159,7 +175,7 @@ function typeDependencies(graph: TypeGraph) {
 				const input = inputs[i];
 				if (input >= 0) targets[--offsets[input + 1]] = id;
 			}
-		} else if (index >= 0 && instrPrimaryDef[index] === id) {
+		} else if (index >= 0 && instrPrimaryDef[index] === id && readsOperandTypes(instructions[index])) {
 			const inputs = instrUses[index];
 			if (inputs === undefined) continue;
 			for (let i = 0; i < inputs.length; ++i) {
@@ -175,8 +191,8 @@ function typeDependencies(graph: TypeGraph) {
 
 /** Ordinary type queries keep the solved graph, not its work buffers. This
  * scope must not be captured by the returned operand/refinement queries. */
-function solveInitialValueTypes(graph: TypeGraph, types: Uint16Array, infer: TypeTransfer): void {
-	const { offsets, targets } = typeDependencies(graph);
+function solveInitialValueTypes(instructions: readonly Instruction[], graph: TypeGraph, types: Uint16Array, infer: TypeTransfer): void {
+	const { offsets, targets } = typeDependencies(instructions, graph);
 	const pending = new Uint8Array(types.length);
 	const queue: number[] = [];
 	for (let id = types.length; id-- > 0;) queue.push(id);
@@ -198,8 +214,8 @@ function solveInitialValueTypes(graph: TypeGraph, types: Uint16Array, infer: Typ
 
 /** Only a changing table proof needs a persistent type-solving workspace.
  * Reverse edges are rebuilt once here; the register SSA remains shared. */
-function createTypeRefinement(graph: TypeGraph, types: Uint16Array, infer: TypeTransfer) {
-	const { offsets, targets } = typeDependencies(graph);
+function createTypeRefinement(instructions: readonly Instruction[], graph: TypeGraph, types: Uint16Array, infer: TypeTransfer) {
+	const { offsets, targets } = typeDependencies(instructions, graph);
 	type TypeNode = StronglyConnectedNode<TypeNode> & { id: number; dependencies: TypeNode[] };
 	const nodes: TypeNode[] = Array.from({ length: types.length }, (_, id) =>
 		({ id, dependencies: [], index: -1, lowlink: 0, component: -1, active: false }));
@@ -391,7 +407,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 
 	// Each initial mask only gains bits. Revisit just the definitions whose
 	// inputs changed, then release that one-shot solver's reverse edges.
-	solveInitialValueTypes(graph, types, infer);
+	solveInitialValueTypes(instructions, graph, types, infer);
 	// Table shape and value inference refine each other on this immutable IR.
 	// Other type consumers retain no refinement workspace or work queues.
 	let refinement: ReturnType<typeof createTypeRefinement> | undefined;
@@ -405,7 +421,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			(tableResults ??= new Map()).set(pc, refined);
 			const id = instrPrimaryDef[pc];
 			if (id === null || id === undefined || types[id] === infer(id)) continue;
-			refinement ??= createTypeRefinement(graph, types, infer);
+			refinement ??= createTypeRefinement(instructions, graph, types, infer);
 			refinement.add(id);
 		}
 		return refinement?.solve() ?? noChangedValues;
