@@ -13,7 +13,7 @@ import { CLOSURE_CAPTURE_WORDS, CLOSURE_CODE_ADDRESS } from '../../firmware/stoc
 import { WordCallRegister as R, tupleCallScratch } from './call_abi';
 import { MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_EXT_REGISTER_A, RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import {
-	OpCode,
+	OpCode, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C } from '../../../../machine/ts/spec/blua32/opcode';
 import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../collections/strongly_connected_components';
 import { isJump, isSkipInstruction, rewriteBranchTargets, visitBranchTargets } from './control_flow';
@@ -890,16 +890,12 @@ function lowerWindowBody(body: Body, functionTag: (target: ProgramCodeFunctionTa
 			else if (call === undefined) {
 				const lower = registerBias === 0 ? { ...instruction } : shiftWindowRegisters(instruction, registerBias);
 				instructions.push(lower);
-				// A word-producing definition can reuse a boxed home (parameter,
-				// captured local, or phi). Publish its language tag with its payload.
-				if (activation !== undefined && activation.types.ssa && activation.types.entryValuesByBlock[activation.types.ssa.blockForIndex[i]]) {
-					for (const def of activation.types.instrDefs[i]) {
-						if (activation.frame.widths[def.reg] !== WordValueWidth.Pair) continue;
-						const type = activation.types.types[def.valueId];
-						if (type !== SsaValueType.Boolean && wordValueWidth(type) === WordValueWidth.Single)
-							instructions.push(controlInstruction(instruction, OpCode.KSMI, activation.frame.bases[def.reg] + 1, wordValueTag(type)));
-					}
-				}
+				// Remaining scalar producers write a raw word. Its representation
+				// at definition does not depend on an SSA proof at a later use.
+				if (activation && OPCODE_WRITES_REGISTER_A[lower.op] && lower.op !== OpCode.JAL
+					&& lower.op !== OpCode.LOAD_PAIR && (lower.op !== OpCode.MOV || lower.c === ValueMoveKind.ReadIndexed)
+					&& activation.frame.widths[logical.a] === WordValueWidth.Pair)
+					instructions.push(controlInstruction(instruction, OpCode.KSMI, lower.a + 1, ValueTag.Integer));
 				if (isJump(lower) || (lower.op === OpCode.JREG && lower.branchTargets !== undefined)) branches.push(lower);
 			} else {
 				const { callee } = call;
