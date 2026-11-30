@@ -33,7 +33,7 @@ struct launch_function_record
 	flags: u32
 	captures: addr
 	capture_count: u32
-	reserved: u32
+	stack_maps: addr
 end
 
 struct immutable_image_operands

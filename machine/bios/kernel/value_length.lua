@@ -13,8 +13,8 @@ local present<const> = function(record, key)
 	return found
 end
 
--- Return two words: the length or an address of the metamethod pair,
--- followed by 0 for a primitive result or 1 for a metamethod.
+-- A nil tag selects the primitive length word. Otherwise the words
+-- are the actual metamethod payload and tag.
 local measure<const> = function(record, kind)
 	if kind == types.string_tag then return strings.byte_length(record), 0 end
 	if kind ~= types.table_tag then
@@ -24,9 +24,9 @@ local measure<const> = function(record, kind)
 	local header<const>: *table_creation_header = record
 	if header.metatable ~= 0 then
 		local head<const>: *root_head_input = layout.ram_base + layout.management_offset + layout.remark_head_offset
-		local word<const>, tag<const> = lookup.read_own(header.metatable, types.string_tag, head.length)
-		if tag ~= types.nil_tag then
-			return lookup.result_pair(word, tag), 1
+		local method<const> = lookup.read_own(header.metatable, types.string_tag, head.length)
+		if method ~= nil then
+			return blua32.payload(method), blua32.tag(method)
 		end
 	end
 	local low = header.length

@@ -8,6 +8,7 @@ module<const>
 -- The bus fault precedes descriptor-index validation and any reservation.
 -- Both temporary address planes belong to the pinned caller, not the arena.
 -- They survive a failed attempt and any collector work between attempts.
+local _closure_layout<const> = require('kernel/value_type')
 local allocator<const> = require('kernel/dlmalloc') -- L:248-255,269-270 R:255-261,275-276
 local collector<const> = require('kernel/gc_control') -- L:260-264 R:266-270
 local closure_index<const> = require('kernel/canonical_closure_index') -- T:4125-4127 C:3065-3068 S:35 N:19; weak publication is now part of the guest writer
@@ -38,21 +39,6 @@ struct closure_binding
 	flags: u32 -- S:79 N:30
 	descriptors: addr -- S:80 T:4091 N:31 C:3029
 	count: u32 -- S:81 T:4077 N:32 C:3021
-end
-
-struct closure_record
-	kind: u32 -- S:63 N:21-22
-	gray: u32 -- S:64 N:23
-	prototype: addr -- S:73 N:24
-	code: addr
-end
-
-struct closure_tail
-	params: u32 -- S:77 N:28
-	stack: u32 -- S:78 N:29
-	flags: u32 -- S:79 N:30
-	descriptors: addr -- S:80 N:31
-	count: u32 -- S:81 N:32
 end
 
 struct open_cell

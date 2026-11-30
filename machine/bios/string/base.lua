@@ -9,8 +9,6 @@ local table<const> = require('table')
 local concat<const> = table.concat
 local string<const> = {}
 
-bss substring_result: pair
-
 string.from_bytes = require('string/from_bytes')
 
 local ascii_upper_a<const> = 65
@@ -91,12 +89,7 @@ string.sub = function(value, start_arg, end_arg)
 	if fault ~= 0 or id == 0 then
 		raise_error(fault ~= 0 and 'Invalid argument.' or 'Out of memory.')
 	end
-	local payload<const>: *u32 = substring_result
-	local tag<const>: *u32 = substring_result + layout.value_cell_tag_offset
-	*payload, *tag = id, tags.string_tag
-	local slot<const>: *value = substring_result
-	local result<const> = *slot
-	return result
+	return blua32.string_from_id(id)
 end
 
 

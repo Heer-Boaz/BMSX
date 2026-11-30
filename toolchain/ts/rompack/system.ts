@@ -1,5 +1,5 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
-import type { Blua32PreparedEntry, Blua32StaticExport } from './blua32_image_builder';
+import type { Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
 import { STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_POWER, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_ARITHMETIC_EXPORTS, STOCK_EQUAL, STOCK_ORDER, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
@@ -15,18 +15,17 @@ export const SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT = 0x00004000;
 export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
 	...BIOS_FUNCTION_SLOTS, STOCK_FLOAT_DECODE, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_LENGTH, STOCK_POWER, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, ...STOCK_ARITHMETIC_EXPORTS, STOCK_FUNCTION_BINDING,
 	{ path: 'kernel/gc_full', exportPathKey: 'collect_full', softwareResults: 0 },
-	{ path: 'kernel/gc_collect_step', exportPathKey: 'collect_step', softwareResults: 1 },
 	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE, STOCK_TABLE_INDEX,
 	{ path: 'kernel/vblank_irq', exportPathKey: 'dispatch' },
-	{ path: 'kernel/named_global', exportPathKey: 'read', softwareResults: 1, softwareLinkSymbol: 'read_named_global' },
+	{ path: 'kernel/named_global', exportPathKey: 'read', softwareResults: 2, softwareLinkSymbol: 'read_named_global' },
 	{ path: 'kernel/named_global', exportPathKey: 'write', softwareResults: 0, softwareLinkSymbol: 'write_named_global' },
 	STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY,
 	STOCK_ORDER, STOCK_EQUAL,
 ];
 
 // The firmware creates this initial frame before its regular startup.
-export const BIOS_PREPARED_ENTRY: Blua32PreparedEntry = {
-	path: 'kernel/managed_reset', exportPathKey: 'enter', valueSlots: 8,
+export const BIOS_PREPARED_ENTRY: Blua32StaticExport = {
+	path: 'kernel/managed_reset', exportPathKey: 'enter',
 };
 
 export const BIOS_USER_IRQ_ENTRY: Blua32StaticExport = {
@@ -41,7 +40,7 @@ export const BIOS_MANAGED_ENTRIES: readonly ManagedEntry[] = [
 	{ symbol: 'managed_exception', path: 'kernel/managed_exception', hardware: true },
 	{ symbol: 'bind_image', path: 'kernel/bind_image_entry', callable: true },
 	{ symbol: 'protected_call', path: 'kernel/protected_call', callable: true },
-	{ symbol: 'protected_body', path: 'kernel/protected_body', callable: true },
+	{ symbol: 'protected_body', path: 'kernel/protected_body', callable: true, activationRecord: 'protected_scope_record' },
 	{ symbol: 'protected_xcall', path: 'kernel/protected_xcall', callable: true },
 	{ symbol: 'coroutine_resume', path: 'kernel/coroutine_resume', callable: true },
 	{ symbol: 'coroutine_yield', path: 'kernel/coroutine_yield', callable: true },
@@ -59,7 +58,7 @@ export const SYSTEM_KERNEL_MODULES = [
 	'kernel/thread_create',
 	'kernel/dlmalloc', 'kernel/dlmalloc_record', 'kernel/gc_strings',
 	'kernel/gc_control', 'kernel/thread_retire', 'kernel/gc_objects', 'kernel/table_create',
-	'kernel/gc_mark', 'kernel/gc_operand_roots', 'kernel/gc_capture_trace', 'kernel/gc_thread_trace', 'kernel/gc_table_head', 'kernel/gc_table_trace',
+	'kernel/gc_mark', 'kernel/gc_operand_roots', 'kernel/gc_capture_trace', 'kernel/runtime_code', 'kernel/gc_stack_map', 'kernel/gc_thread_trace', 'kernel/gc_table_head', 'kernel/gc_table_trace',
 	'kernel/gc_table_mode', 'kernel/gc_weak_mode', 'kernel/string_record', 'kernel/image_string_bindings', 'kernel/gc_trace',
 	'kernel/gc_weak_table', 'kernel/gc_weak_quantum', 'kernel/gc_remark', 'kernel/gc_root_banks',
 	'kernel/closure_create', 'kernel/canonical_closure_index', 'kernel/table_reserve_growth', 'kernel/table_prepare_rebuild',

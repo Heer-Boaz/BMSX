@@ -1,10 +1,5 @@
 local requests<const> = require('kernel/heap_control_ids')
 local raise_error<const> = require('kernel/raise')
-local tags<const> = require('kernel/value_type')
-local layout<const> = require('kernel/gc_runtime_layout')
-
-bss string_result: pair
-
 return function(...)
 	-- The raw string id must reach its public value without another
 	-- allocation in this window.
@@ -15,9 +10,5 @@ return function(...)
 		raise_error(fault ~= 0 and 'Invalid argument.' or 'Out of memory.')
 	end
 
-	local payload<const>: *u32 = string_result
-	local tag<const>: *u32 = string_result + layout.value_cell_tag_offset
-	local result<const>: *value = string_result
-	*payload, *tag = id, tags.string_tag
-	return *result
+	return blua32.string_from_id(id)
 end

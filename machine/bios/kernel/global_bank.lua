@@ -20,11 +20,6 @@ local integer_tag<const> = 3 -- T:61 C:48 K:9
 local mark_phase<const> = 1 -- G:68
 local atomic_phase<const> = 3 -- G:68
 
-struct namespace_value_pair
-	payload: u32
-	tag: u32
-end
-
 struct namespace_bank
 	values: addr -- T:9,15 H:10; address of the first value cell
 	capacity: u32 -- T:9,16 H:11
@@ -58,13 +53,12 @@ local find_name<const> = function(address, key) -- T:71-76 C:59-64
 	return stored ~= 0 and names[slot] == key and slot or -1 -- T:75 C:63
 end
 
--- An absent name resolves to the immutable nil pair. No result cell is
--- manufactured for a hit: the caller borrows the bank slot directly.
 local read_name<const> = function(address, key)
 	local slot<const> = find_name(address, key)
-	if slot < 0 then return types.nil_pair end
+	if slot < 0 then return 0, types.nil_tag end
 	local bank<const>: *namespace_bank = address
-	return bank.values + slot * sizeof(namespace_value_pair)
+	local cells<const>: *value_pair_words = bank.values
+	return cells[slot].payload, cells[slot].tag
 end
 
 local grow<const> = function(address, backing, capacity) -- T:78-87 C:66-79
@@ -108,7 +102,7 @@ local commit_name<const> = function(management, address, key, backing, capacity)
 	local bucket<const> = bucket_for(base, size, key) -- T:101 C:93
 	local names<const>: *u32 = base -- T:102 C:94
 	names[slot] = key -- T:102 C:94
-	local cells<const>: *namespace_value_pair = values
+	local cells<const>: *value_pair_words = values
 	cells[slot].payload = 0
 	cells[slot].tag = 0
 	local slots<const>: *u32 = base + 4 * size -- T:57,104 C:42,96
@@ -146,7 +140,7 @@ end
 -- Publish the Value in the same order as the register store, then mark its edge.
 local write_slot<const> = function(management, address, slot, payload, tag)
 	local bank<const>: *namespace_bank = address
-	local cells<const>: *namespace_value_pair = bank.values
+	local cells<const>: *value_pair_words = bank.values
 	cells[slot].payload = payload
 	cells[slot].tag = tag
 	if barrier.internal.has_edge(tag) then mark_written_reference(management, tag, payload) end
@@ -169,12 +163,16 @@ end
 
 local read_global<const> = function(operand)
 	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.ordinary_global_bank_offset
-	return bank.values + resolve_slot(operand, false) * sizeof(namespace_value_pair)
+	local slot<const> = resolve_slot(operand, false)
+	local cells<const>: *value_pair_words = bank.values
+	return cells[slot].payload, cells[slot].tag
 end
 
 local read_system_global<const> = function(operand)
 	local bank<const>: *namespace_bank = layout.ram_base + layout.management_offset + layout.system_global_bank_offset
-	return bank.values + resolve_slot(operand, true) * sizeof(namespace_value_pair)
+	local slot<const> = resolve_slot(operand, true)
+	local cells<const>: *value_pair_words = bank.values
+	return cells[slot].payload, cells[slot].tag
 end
 
 local write_global<const> = function(slot, payload, tag)

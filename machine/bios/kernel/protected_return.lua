@@ -1,29 +1,24 @@
 module<const>
 
 local layout<const> = require('kernel/gc_runtime_layout')
-local frames<const> = require('kernel/thread_frame_storage')
 local retire<const> = require('kernel/thread_retire')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
 local abi<const> = require('bmsx/blua32')
-local scope_layout<const> = require('kernel/protected_scope')
+local _scope_record<const> = require('kernel/protected_scope')
 local window_mask<const> = (1 << 20) - 1
 local handler_bit<const> = 1 << 30
 
 local install<const> = function(owner, slot, successor)
 	local thread<const>: *new_thread_record = owner
 	local basis<const> = cop0.ebasis
-	local header_address<const> = frames.internal.value_planes(owner, basis)
-	local header<const>: *u32 = header_address
-	local index<const> = header[abi.call_first]
-	local record_address<const> = frames.internal.value_planes(owner, index)
-	local record<const>: *protected_scope_record = record_address
+	local index<const> = basis + abi.call_first_local + 4
+	local record<const>: *protected_scope_record = thread.stack_block + 4 * index
+	local results<const>: *u32 = thread.stack_block + 4 * slot
 	local previous<const> = thread.protected_scope
 	record.previous = previous
 	record.basis, record.landing, record.output = basis, successor, slot
-	local handling<const> = record.handling ~= 0 and handler_bit or (previous & handler_bit)
+	local handling<const> = results[1] ~= 0 and handler_bit or (previous & handler_bit)
 	thread.protected_scope = index | handling
-	local words<const> = frames.internal.value_planes(owner, slot)
-	local results<const>: *u32 = words
 	results[0], results[1] = 1, previous
 end
 
@@ -31,20 +26,22 @@ local catch_fault<const> = function(owner, raised, tag, deadline)
 	local thread<const>: *new_thread_record = owner
 	local head<const> = thread.protected_scope
 	if head ~= 0 then
-		local address<const> = frames.internal.value_planes(owner, head & window_mask)
-		local scope<const>: *protected_scope_record = address
+		local scope<const>: *protected_scope_record = thread.stack_block + 4 * (head & window_mask)
 		local basis<const>, slot<const>, pc<const> = scope.basis, scope.output, scope.landing
 		retire.retire_open_cells(layout.management_offset + layout.control_offset, layout.management_offset + layout.arena_offset, owner, basis)
 		thread.protected_scope = scope.previous
-		local words<const> = frames.internal.value_planes(owner, slot)
-		local results<const>: *u32 = words
-		local word<const>: *u32 = scope_layout.public_error
-		local kind<const>: *u32 = scope_layout.public_error + layout.value_cell_tag_offset
-		*word, *kind = raised, tag
-		results[0] = 0
+		local results<const>: *u32 = thread.stack_block + 4 * slot
+		results[0], results[1], results[2] = 0, raised, tag
 		cop0.ebasis = basis
 		return true, pc, nil
 	end
+	if thread.resumer == 0 then return false, nil, nil end
+	-- This thread actually took the exception. Keep the issuing PC for
+	-- inspection, rather than the software trap's resumable successor.
+	thread.saved_pc = cop0.cause == (8 << 2) and cop0.epc - 4 or cop0.epc
+	thread.saved_basis = cop0.ebasis
+	thread.saved_domain = cop0.edomain
+	thread.saved_status = cop0.status
 	local pc<const>, resumer<const> = coroutine_transfer.fail(owner, raised, tag, deadline)
 	return pc ~= nil, pc, resumer
 end

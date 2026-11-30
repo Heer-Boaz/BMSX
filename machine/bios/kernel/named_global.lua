@@ -10,9 +10,10 @@ local ordinary_bank<const> = layout.ram_base + layout.management_offset + layout
 local read<const> = function(key, kind)
 	if kind ~= tags.string_tag then
 		blua32.fault(fault.raised, fault.invalid_argument)
-		return nil
+		return 0, tags.nil_tag
 	end
-	return read_name(ordinary_bank, key)
+	local payload<const>, tag<const> = read_name(ordinary_bank, key)
+	return payload, tag
 end
 
 local write<const> = function(key, key_tag, payload, tag)

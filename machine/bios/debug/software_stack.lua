@@ -87,9 +87,9 @@ function stack.count()
 			if caller_slot >= thread.stack_capacity then break end
 			local caller<const> = locate(pc, bank)
 			if caller == nil or words[caller_slot] ~= caller then break end
-			local parent<const> = words[basis + abi.call_parent]
-			if parent >= basis then break end
-			basis = parent
+			local delta<const> = words[basis + abi.call_frame_delta]
+			if delta == 0 or delta > basis then break end
+			basis = basis - delta
 		end
 	end
 	return #retained

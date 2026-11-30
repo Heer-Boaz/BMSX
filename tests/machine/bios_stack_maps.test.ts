@@ -18,7 +18,9 @@ local linked<const> = linker.link({
 	protos = {
 		{ instruction_words = { 37, 42 }, stack_maps = { { pc_offset = 4, roots = { 0x8000, 0x30000 }, tuples = { { first = 2, count = 3 } } } },
 			parameter_count = 0, max_stack = 8, upvalue_records = {} },
-		{ instruction_words = { 55 }, stack_maps = {},
+		{ instruction_words = { 55 }, stack_maps = { { pc_offset = 0, roots = { 0x8001 }, tuples = {} } },
+			parameter_count = 1, max_stack = 9, upvalue_records = {} },
+		{ instruction_words = { 77 }, stack_maps = {},
 			parameter_count = 0, max_stack = 8, upvalue_records = {} },
 	},
 })
@@ -29,7 +31,7 @@ local linked<const> = linker.link({
 		.map(path => ({ path, source: readFileSync('machine/bios/' + path + '.lua', 'utf8') }));
 	modules.push({ path: 'compiler/arena', source: `
 module<const>
-bss block: u32[32]
+bss block: u32[48]
 local allocate<const> = function(bytes)
 	return &block
 end
@@ -44,5 +46,8 @@ return { allocate = allocate }
 	const table = memory.readMappedWord(records + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET);
 	assert.deepEqual(readBlua32StackMap(memory.ramData(), table - RAM_BASE, 4),
 		{ roots: Uint32Array.of(0x8000, 0x30000), tuples: [{ first: 2, count: 3 }] });
-	assert.equal(memory.readMappedWord(records + BLUA32_FUNCTION_RECORD_SIZE + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET), 0);
+	const second = memory.readMappedWord(records + BLUA32_FUNCTION_RECORD_SIZE + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET);
+	assert.deepEqual(readBlua32StackMap(memory.ramData(), second - RAM_BASE, 0),
+		{ roots: Uint32Array.of(0x8001), tuples: [] });
+	assert.equal(memory.readMappedWord(records + 2 * BLUA32_FUNCTION_RECORD_SIZE + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET), 0);
 });

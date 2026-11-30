@@ -6,34 +6,23 @@ module<const>
 -- A/B word arithmetic.
 -- The caller admits and pops a Thread gray head, or resumes its saved
 -- frontier. The former native CONCATN and protected-call roots now live
--- in ordinary argument windows, with the rest of the tagged stack.
+-- in ordinary argument windows, described by the stopped continuation.
 local control_layout<const> = require('kernel/gc_control') -- T:416 C:413
+local stack_maps<const> = require('kernel/gc_stack_map')
 local captures<const> = require('kernel/gc_capture_trace') -- T:436,442 C:435,442
 local mark<const> = require('kernel/gc_mark') -- T:413,417-419,431,453,474 C:414-416,430,456,482
 local layout<const> = require('kernel/gc_runtime_layout') -- M:6 R:30
 local ram_base<const> = layout.ram_base -- M:6
 local ram_size<const> = 0x00400000 -- M:7
-local byte_mask<const> = ram_size - 1 -- M:7
 local word_mask<const> = ram_size - 4 -- M:9
-local sign_bit<const> = 0x80000000 -- T:440,485,492 C:440,494,502; unsigned record operands
 local trace_head<const> = 4 -- T:25 H:23
 local thread_visits<const> = 12 -- T:28 H:27
-local trace_record_offset<const> = 0x34 -- T:33 H:32
-local cursor_bits<const> = 20 -- T:58 O:12 C:71 P:17
-local cursor_mask<const> = (1 << cursor_bits) - 1 -- T:59 C:72
-local stage_values<const> = 1 -- T:61 C:74
+local trace_record_offset<const> = control_layout.internal.trace_record_offset -- T:33 H:32
 local thread_kind<const> = 4 -- I:33 J:18
-local dead_thread<const> = 4
+local new_thread<const>, dead_thread<const>, failed_thread<const> = 0, 4, 5
 local closure_kind<const> = 7 -- T:328-329 C:280-281
 local thread_bytes<const> = sizeof(new_thread_record)
-local slot_bytes<const> = 5 -- I:29 J:14
-local upvalue_next<const> = 12 -- U:17 V:19
 
-struct thread_frontier
-	record: addr -- T:33 H:32
-	cursor: u32 -- T:34 H:33
-	open: addr -- T:35 H:34
-end
 
 local trace_thread<const> = function(control, arena, metadata, address, atomic, limit, resumed, pending_string_work, replace_color_byte) -- T:410-411 C:410
 	local thread<const>: *new_thread_record = ram_base + (address & word_mask) -- T:412,417-422 C:414-419 I:118-120 J:51-52
@@ -50,50 +39,24 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		pending_string_work = 0 -- T:420 C:417; native String latch drain
 	end
 	local frontier<const>: *thread_frontier = ram_base + control + trace_record_offset -- T:518,522-524 C:529,537-540
-	local cursor, open = 0, thread.open_head
-	if resumed ~= 0 then cursor, open = frontier.cursor, frontier.open end
-	local offset<const> = thread.stack_block & word_mask
-	local capacity<const> = thread.stack_capacity
-	local stage, next_index = cursor >> cursor_bits, cursor & cursor_mask
-	local complete = false
-	-- A closed/finished coroutine no longer owns any activation roots.
-	-- It may have died while an incremental stack visit was suspended.
-	local dead<const> = thread.status == dead_thread
-	if dead then stage = stage_values end
-	if stage == 0 then
-		while open ~= 0 and work < limit do
-			local cell<const> = captures.internal.cell_record_address(arena, open)
-			local link<const>: *u32 = ram_base + ((cell + upvalue_next) & word_mask)
-			open = *link
-			local cell_work<const>, strings<const> = captures.mark_cell(control, arena, metadata, cell, replace_color_byte)
-			work = work + (cell_work > 1 and cell_work or 1) + pending_string_work + strings
-			pending_string_work = 0
-		end
-		if open == 0 then stage = stage_values end
+	local open = thread.open_head
+	if resumed ~= 0 then open = frontier.open end
+	local backing<const> = thread.stack_block
+	while open ~= 0 and work < limit do
+		local cell<const>: *capture_cell = open
+		local cell_work<const>, strings<const> = captures.trace_open_slot(control, arena, metadata, backing, open, replace_color_byte)
+		open = cell.next
+		work = work + cell_work + pending_string_work + strings
+		pending_string_work = 0
 	end
-	if stage == stage_values then
-		-- The remaining legacy scan uses the full backing of a live activation.
-		local live_top<const> = dead and 0 or capacity
-		local tag_base<const> = offset + capacity * 4 -- T:469 C:476 J:43-46 N:43-45
-		while (next_index ~ sign_bit) < (live_top ~ sign_bit) and work < limit do -- T:470 C:477
-			local extent = (limit - work) // 3 -- T:471 C:479
-			if extent < 1 then extent = 1 end -- T:471 C:479
-			local stop = next_index + extent -- T:471 C:479
-			if (stop ~ sign_bit) > (live_top ~ sign_bit) then stop = live_top end -- T:471 C:479
-			local words<const> = ((stop * slot_bytes + 3) >> 2) - ((next_index * slot_bytes + 3) >> 2) -- T:472 C:480-481 A:66-67 B:69-70; nonnegative stack stride
-			while (next_index ~ sign_bit) < (stop ~ sign_bit) do -- T:473 C:482
-				local tag<const>: *u8 = ram_base + ((tag_base + next_index) & byte_mask) -- T:474 C:482 N:38-44
-				local payload<const>: *u32 = ram_base + ((offset + next_index * 4) & word_mask) -- T:474 C:482 N:38-44,178-181
-				local _<const>, strings<const> = mark.mark_value(control, arena, metadata, *tag, *payload, trace_head, replace_color_byte) -- T:474 C:482
-				pending_string_work = pending_string_work + strings -- T:474-475 C:482-483; explicit native latch
-				next_index = next_index + 1 -- T:473 C:482
-			end
-			work = work + words + pending_string_work -- T:475 C:483
-			pending_string_work = 0 -- T:475 C:483
+	-- A stack map and its frame chain belong to a single suspension.
+	-- Do not retain an index into that chain across mutator execution.
+	if open == 0 then
+		local status<const> = thread.status
+		if status ~= new_thread and status ~= dead_thread and status ~= failed_thread then
+			work = work + stack_maps.trace_stack(control, arena, metadata,
+				backing, thread.saved_basis, thread.saved_pc, thread.saved_domain, replace_color_byte)
 		end
-		complete = next_index >= live_top
-	end
-	if complete then -- T:494 C:504
 		if resumed ~= 0 then -- T:495 C:505
 			frontier.record = 0 -- T:496 C:506
 			frontier.cursor = 0 -- T:496 C:506
@@ -102,7 +65,7 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		return work, pending_string_work -- T:499,535 C:509,553
 	end
 	frontier.record = address -- T:501 C:511
-	frontier.cursor = (stage << cursor_bits) | next_index -- T:501 C:511
+	frontier.cursor = 0 -- T:501 C:511
 	frontier.open = open -- T:502 C:512
 	return work, pending_string_work -- T:503,535 C:513,553
 end

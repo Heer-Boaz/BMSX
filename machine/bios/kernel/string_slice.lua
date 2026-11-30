@@ -120,13 +120,8 @@ local concat_part<const> = function(tag, word, workspace) -- V:130-137 W:17-19,1
 	return &scalar_spelling[0] + offsets[tag], length, length -- V:9-15,131-141
 end
 
-struct concat_operand
-	payload: u32
-	tag: u32
-end
-
 local hash_concat<const> = function(pairs_address, count, workspace) -- W:16-19,135-136
-	local pairs<const>: *concat_operand = pairs_address
+	local pairs<const>: *value_pair_words = pairs_address
 	local length, hash = 0, 0x811c9dc5 -- C:335-337 W:131
 	for i = 0, count - 1 do -- W:16-19 C:333-337
 		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- W:16-19 C:333-337
@@ -139,7 +134,7 @@ local hash_concat<const> = function(pairs_address, count, workspace) -- W:16-19,
 end
 
 local matches_concat<const> = function(bank, offset, mask, pairs_address, count, workspace) -- C:332-338
-	local pairs<const>: *concat_operand = pairs_address
+	local pairs<const>: *value_pair_words = pairs_address
 	for i = 0, count - 1 do -- C:333-337 W:16-19
 		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- C:333-337 W:16-19
 		if not matches_slice(bank, offset, mask, start, head, size) then return false end -- C:84-101,338
@@ -157,7 +152,7 @@ local copy_span<const> = function(target_address, start, head, length) -- T:414-
 end
 
 local copy_concat<const> = function(target, pairs_address, count, workspace) -- W:35-43,109 C:332-335,342-343
-	local pairs<const>: *concat_operand = pairs_address
+	local pairs<const>: *value_pair_words = pairs_address
 	for i = 0, count - 1 do -- W:35-43,109 C:332-335,342-343
 		local start<const>, head<const>, size<const> = concat_part(pairs[i].tag, pairs[i].payload, workspace) -- W:35-43,109 C:332-335,342-343
 		copy_span(target, start, head, size) -- C:342-344,407-411 T:414-424
@@ -166,7 +161,7 @@ local copy_concat<const> = function(target, pairs_address, count, workspace) -- 
 end
 
 local retain_concat_sources<const> = function(metadata, pairs_address, count) -- C:339-344 W:16-27
-	local pairs<const>: *concat_operand = pairs_address
+	local pairs<const>: *value_pair_words = pairs_address
 	for i = 0, count - 1 do -- C:339-344 W:16-27
 		if pairs[i].tag == string_tag then strings.mark(metadata, pairs[i].payload) end -- T:430-436 C:339-344
 	end
@@ -190,7 +185,7 @@ local lookup_ram_chain<const> = function(metadata, bucket, hash, start, head, le
 				if source_kind == concat_source then -- C:176-187,338
 					if matches_concat(ram_base, offset, mask, start, source_count, workspace) then return id end -- C:176-187,338
 				elseif source_kind == chars_source then -- J:1739 K:5080 C:176-187,228-235
-					if chars.matches_chars(ram_base, offset, mask, start, head, source_count) then return id end -- J:1739 K:5080 C:176-187,228-235
+					if chars.matches_chars(ram_base, offset, mask, start, source_count) then return id end -- J:1739 K:5080 C:176-187,228-235
 				elseif matches_slice(ram_base, offset, mask, start, head, length) then return id end -- T:172 C:183
 			end
 		end
@@ -267,7 +262,7 @@ local lookup_rom<const> = function(metadata, directory, hash, start, head, lengt
 			if source_kind == concat_source then -- C:228-239,338
 					if matches_concat(0, mapped + header_bytes, -1, start, source_count, workspace) then return address, 0 end -- C:228-239,338
 				elseif source_kind == chars_source then -- J:1739 K:5080 C:176-187,228-235
-					if chars.matches_chars(0, mapped + header_bytes, -1, start, head, source_count) then return address, 0 end -- J:1739 K:5080 C:176-187,228-235
+					if chars.matches_chars(0, mapped + header_bytes, -1, start, source_count) then return address, 0 end -- J:1739 K:5080 C:176-187,228-235
 				elseif matches_slice(0, mapped + header_bytes, -1, start, head, length) then return address, 0 end -- T:222-224 C:232
 		end
 		id = record.next -- T:227 C:233
@@ -373,9 +368,9 @@ local publish_initial_directory<const> = function(metadata, offset) -- T:374-377
 	state.capacity = initial_buckets -- T:377 C:367
 end
 
-local publish_chars<const> = function(metadata, id, words, tags, count, hash) -- J:1737-1739 K:5078-5080 T:409-428
+local publish_chars<const> = function(metadata, id, pairs, count, hash) -- J:1737-1739 K:5078-5080 T:409-428
 	local bucket<const> = begin_record(metadata, id, count, hash) -- J:1737-1739 K:5078-5080 T:409-428
-	chars.copy_chars(ram_base + ((id + header_bytes) & byte_mask), words, tags, count) -- J:1737-1739 K:5078-5080 T:409-428
+	chars.copy_chars(ram_base + ((id + header_bytes) & byte_mask), pairs, count) -- J:1737-1739 K:5078-5080 T:409-428
 	return (finish_record(metadata, bucket, id)) -- J:1737-1739 K:5078-5080 T:409-428
 end
 

@@ -111,6 +111,19 @@ function bytecode.emit_add_base(instruction_words, offset)
 	bytecode.emit_abc(instruction_words, isa.op_mov, 0, raw, isa.move_add_base)
 end
 
+-- Dynamic homes are two ordinary lanes. When the destination starts
+-- on the source tag, consume that tag before overwriting it.
+function bytecode.emit_move_pair(words, target, source)
+	if target == source then return end
+	if target == source + 1 then
+		bytecode.emit_abc(words, isa.op_mov, target + 1, source + 1, 0)
+		bytecode.emit_abc(words, isa.op_mov, target, source, 0)
+	else
+		bytecode.emit_abc(words, isa.op_mov, target, source, 0)
+		bytecode.emit_abc(words, isa.op_mov, target + 1, source + 1, 0)
+	end
+end
+
 function bytecode.emit_integer(instruction_words, target, value)
 	if value == 0 then
 		bytecode.emit_abc(instruction_words, isa.op_k0, target, 0, 0)
@@ -125,7 +138,7 @@ end
 -- displacement always fits the base signed Bx field. A WIDE prefix here can
 -- therefore only belong to the condition register and is already present.
 
-function bytecode.patch_branch(instruction_words, instruction_index, sbx)
+function bytecode.patch_signed_abx(instruction_words, instruction_index, sbx)
 	local instruction_word<const> = instruction_words[instruction_index]
 	local op<const> = (instruction_word >> op_shift) & op_mask
 	local a = (instruction_word >> a_shift) & operand_mask
@@ -146,69 +159,6 @@ function bytecode.patch_branch(instruction_words, instruction_index, sbx)
 		sbx,
 		has_wide
 	)
-end
-
--- Return a borrowed tuple. The caller consumes it before reusing the outgoing
--- window; no stack copy, host result latch or activation pop is involved.
-function bytecode.emit_return_link(code, exits)
-	if exits then
-		exits[#exits + 1] = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	else
-		bytecode.emit_abc(code, isa.op_jreg, isa.call_link, 0, 0)
-	end
-end
-
-function bytecode.emit_return(code, first, count, exits)
-	if count == 0 then
-		bytecode.emit_integer(code, isa.call_count, 0)
-		bytecode.emit_integer(code, isa.call_first, 0)
-	else
-		-- An open tuple's producer leaves its end in the Limit slot.
-		if count == nil then bytecode.emit_abc(code, isa.op_mov, isa.call_count, isa.call_limit, 0) end
-		bytecode.emit_integer(code, isa.call_first, first)
-		if count == nil then
-			bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_first)
-		else bytecode.emit_integer(code, isa.call_count, count) end
-		bytecode.emit_abc(code, isa.op_mov, isa.call_index, 0, isa.move_read_base)
-		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_index)
-	end
-	bytecode.emit_return_link(code, exits)
-end
-
--- Forward the suffix of the original arguments directly, even if the body has
--- overwritten its formal parameters. A negative skip is an unsigned overshoot.
-function bytecode.emit_argument_return(code, parameters, skip, exits)
-	if skip == nil then
-		if parameters == 0 then
-			bytecode.emit_return_link(code, exits)
-			return
-		end
-		bytecode.emit_integer(code, isa.call_index, parameters)
-		bytecode.emit_abc(code, isa.op_ile, 1, isa.call_count, isa.call_index)
-		local empty<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-		bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_index)
-		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_index)
-		bytecode.emit_return_link(code, exits)
-		bytecode.patch_branch(code, empty, #code - empty)
-		bytecode.emit_return(code, 0, 0, exits)
-		return
-	end
-	if parameters ~= 0 then
-		bytecode.emit_integer(code, isa.call_index, parameters)
-		bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, isa.call_index)
-		bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, isa.call_index)
-	end
-	bytecode.emit_integer(code, isa.call_index, 0)
-	bytecode.emit_abc(code, isa.op_ilt, 1, skip, isa.call_index)
-	local negative<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	bytecode.emit_abc(code, isa.op_ile, 1, isa.call_count, skip)
-	local empty<const> = bytecode.emit_signed_abx(code, isa.op_jmp, 0, 0)
-	bytecode.emit_abc(code, isa.op_add, isa.call_first, isa.call_first, skip)
-	bytecode.emit_abc(code, isa.op_sub, isa.call_count, isa.call_count, skip)
-	bytecode.emit_return_link(code, exits)
-	bytecode.patch_branch(code, negative, #code - negative)
-	bytecode.patch_branch(code, empty, #code - empty)
-	bytecode.emit_return(code, 0, 0, exits)
 end
 
 function bytecode.write_words(words, address)

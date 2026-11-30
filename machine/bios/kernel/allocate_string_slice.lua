@@ -15,7 +15,6 @@ local admission<const> = require('kernel/heap_admission') -- L:42-106,134-144,16
 local requests<const> = require('kernel/heap_control_ids')
 local collector<const> = require('kernel/gc_step') -- G:1109-1124 Q:1213-1229
 local allocator<const> = require('kernel/dlmalloc') -- T:373 C:363 L:164 N:177
-local thread_storage<const> = require('kernel/thread_frame_storage') -- W:16-19,135-136
 local records<const> = require('kernel/dlmalloc_record') -- T:393 C:383 L:109-131,151-154 N:119-139,151-154
 
 local ram_size<const> = 0x00400000 -- T:393 C:382
@@ -160,7 +159,8 @@ end
 -- this one firmware activation. Replaying their spelling keeps an intern
 -- hit allocation-free and avoids an arena-sized temporary byte record.
 local intern_value_window<const> = function(management, owner, first, count, mode, source_cycles) -- W:16-19,135-136
-	local words<const>, tags<const> = thread_storage.internal.value_planes(owner, first) -- W:16-19,135-136
+	local thread<const>: *new_thread_record = owner
+	local words<const> = thread.stack_block + 4 * first -- W:16-19,135-136
 	local metadata<const> = management + layout.metadata_offset -- T:65,370 C:42,361
 	local state<const> = layout.ram_base + management -- J:1729-1736 K:5072-5077
 	local workspace<const> = state + layout.firmware_data_offset -- J:1729-1736 K:5072-5077
@@ -170,17 +170,17 @@ local intern_value_window<const> = function(management, owner, first, count, mod
 		if length == ram_size then return 0, 0 end -- J:1729-1736 K:5072-5077
 	else -- J:1729-1736 K:5072-5077
 		local valid -- J:1729-1736 K:5072-5077
-		hash, valid = chars.hash_chars(words, tags, count) -- J:1729-1736 K:5072-5077
+		hash, valid = chars.hash_chars(words, count) -- J:1729-1736 K:5072-5077
 		if not valid then return 0, invalid_char_word end -- J:1729-1736 K:5072-5077
 		length = count -- J:1729-1736 K:5072-5077
 	end
-	local id = slices.lookup_ram(metadata, words, tags, length, hash, mode, count, workspace) -- C:328,332-338 T:232-235
+	local id = slices.lookup_ram(metadata, words, 0, length, hash, mode, count, workspace) -- C:328,332-338 T:232-235
 	if id == 0 then -- C:328,332-338 T:232-235
 		local fault -- C:328,332-338 T:232-235
 		local system<const>: *word = 0x080101f4
 		local cart0<const>: *word = 0x080101f8
 		local cart1<const>: *word = 0x080101fc
-		id, fault = slices.lookup_rom_directories(metadata, words, tags, length, hash,
+		id, fault = slices.lookup_rom_directories(metadata, words, 0, length, hash,
 			*system, *cart0, *cart1, mode, count, workspace) -- C:228-244,338 T:217-222,235-241
 		if fault ~= 0 then return 0, fault end -- C:228-244,338 T:217-222,235-241
 	end
@@ -193,12 +193,12 @@ local intern_value_window<const> = function(management, owner, first, count, mod
 	if mode == slices.concat_source then slices.retain_concat_sources(metadata, words, count) end -- C:339-344 T:430-436
 	local offset<const>, published<const> = reserve_string_record(management, metadata, length, 0, source_cycles) -- C:344,361-383 T:370-393 L:151-155 N:151-155
 	if offset ~= 0 then -- C:344,361-383 T:370-393 L:151-155 N:151-155
-		-- Recovery can compact the Thread backing and move its tag plane.
-		local live_words<const>, live_tags<const> = thread_storage.internal.value_planes(owner, first) -- W:16-19,135-136 C:339-344
+		-- Recovery can relocate the suspended backing.
+		local live_words<const> = thread.stack_block + 4 * first -- W:16-19,135-136 C:339-344
 		if mode == slices.concat_source then -- J:1735-1739 K:5076-5080 W:17-19
 			id = slices.publish_concat(metadata, layout.ram_base + offset, live_words, count, length, hash, workspace) -- J:1729-1736 K:5072-5077
 		else -- J:1729-1736 K:5072-5077
-			id = slices.publish_chars(metadata, layout.ram_base + offset, live_words, live_tags, count, hash) -- J:1737-1739 K:5078-5080 T:414-428
+			id = slices.publish_chars(metadata, layout.ram_base + offset, live_words, count, hash) -- J:1737-1739 K:5078-5080 T:414-428
 		end -- W:54-55 C:342-344,384-415 T:394-428
 	end
 	if published then collector.finish_result(management, string_tag, id) end -- X:4128-4131 Z:309-312

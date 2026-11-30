@@ -1,18 +1,14 @@
 module<const>
 local layout<const> = require('kernel/gc_runtime_layout')
 
--- The caller reserves the scope record in the prefix of run's incoming
--- arguments. Neither nested calls nor stack backing relocation moves its index.
+-- Raw per-activation storage follows protected_body's two incoming pairs.
+-- Its stack index survives backing growth and is not a language root.
 struct protected_scope_record
-	handling: u32
 	previous: u32
-	depth: u32
 	basis: u32
 	landing: addr
 	output: u32
 end
-
-bss public_error: pair
 
 local success<const> = function(previous, ...)
 	local current_thread<const>: *addr = layout.current_thread_address
@@ -22,4 +18,4 @@ local success<const> = function(previous, ...)
 	return true, ...
 end
 
-return { success = success, public_error = public_error }
+return { success = success }

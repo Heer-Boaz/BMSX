@@ -66,11 +66,23 @@ local load_open_upvalue<const> = function(address)
 	local cell<const>: *capture_cell = address
 	local word<const> = cell.word
 	local owner<const>: *new_thread_record = cell.owner
-	local block<const> = owner.stack_block & word_mask
-	local capacity<const> = owner.stack_capacity
-	local tag<const>: *u8 = ram_base + ((block + capacity * 4 + word) & byte_mask) -- U:60 W:19,62
-	local payload<const>: *u32 = ram_base + ((block + word * 4) & word_mask) -- U:60 W:19,62
-	return *tag, *payload -- U:60 W:62; both C++ argument reads are side-effect free
+	local pair<const>: *value_pair_words = owner.stack_block + 4 * word
+	return pair.tag, pair.payload
+end
+
+-- The stopped owner's open list contains issued cells with physical
+-- pair offsets. Unlike traversal from a closure, the owner is already
+-- marked and the payload must be visited even if the cell is black.
+local trace_open_slot<const> = function(control, arena, metadata, backing, address, replace_color_byte)
+	local cell<const>: *capture_cell = address
+	local pair<const>: *value_pair_words = backing + 4 * cell.word
+	local work = 1
+	if mark.internal.unmarked(control, cell.color) then
+		mark.internal.set_color(address, color_black, replace_color_byte)
+		work = upvalue_work
+	end
+	local _<const>, strings<const> = mark.mark_value(control, arena, metadata, pair.tag, pair.payload, trace_head_offset, replace_color_byte)
+	return work + 2, strings
 end
 
 local mark_cell<const> = function(control, arena, metadata, cell, replace_color_byte) -- T:321 C:301
@@ -174,7 +186,7 @@ return {
 		capture_count = capture_count, capture_address = capture_address, trace_captures = trace_captures,
 		pop_admitted = pop_admitted,
 	},
-	mark_cell = mark_cell,
+	mark_cell = mark_cell, trace_open_slot = trace_open_slot,
 	trace_admitted = trace_admitted,
 	resume_captures = resume_captures,
 }

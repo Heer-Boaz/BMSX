@@ -40,8 +40,8 @@ function frame.open(frame_index, names)
 				return location.index
 			end
 			if location.upvalue then
-				local cell<const>: *value = captures.read(capture_slot(thread, basis, location.index))
-				return *cell
+				local payload<const>, tag<const> = captures.read(capture_slot(thread, basis, location.index))
+				return blua32.value_from_words(payload, tag)
 			end
 			return get_register(thread, basis, location.index)
 		end,

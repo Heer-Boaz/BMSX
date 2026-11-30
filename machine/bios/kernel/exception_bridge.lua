@@ -118,7 +118,7 @@ local enter<const> = function()
 			local first, count, mode, deadline
 			if width == 2 then
 				local call<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
-				first, count, mode, deadline = call[abi.call_first], call[abi.call_count], slices.chars_source, words[1]
+				first, count, mode, deadline = cop0.ebasis + call[abi.call_extra_lane], call[abi.call_extra_count], slices.chars_source, words[1]
 			else
 				first, count, mode, deadline = words[1], words[2], slices.concat_source, words[3]
 			end
@@ -134,6 +134,7 @@ local enter<const> = function()
 				local target<const>: *new_thread_record = monitor.resumer
 				*current_thread = monitor.resumer
 				monitor.resumer = 0
+				monitor.status = 0 -- idle until the next monitor entry
 				local entry<const>: *monitor_entry_state = monitor_entry
 				if entry.cause == trap then target.error_word, target.error_kind = 0, 0 end
 				cop0.ebacking = target.stack_block
@@ -149,7 +150,6 @@ local enter<const> = function()
 			park_continuation(owner_address)
 			local domain<const> = words[2]
 			if activation.start(owner_address, words[1], domain) then
-				if domain ~= -1 then retire.retire_program(layout.management_offset, owner_address) end
 				blua32.rfe()
 			end
 		end
@@ -164,15 +164,12 @@ local enter<const> = function()
 				layout.management_offset + layout.arena_offset, owner_address, words[1])
 			blua32.rfe()
 		end
-		if ((request == firmware_ids.read_open_capture and width == 3)
+		if ((request == firmware_ids.read_open_capture and width == 2)
 			or (request == firmware_ids.write_open_capture and width == 4))
 			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
 			if request == firmware_ids.read_open_capture then
 				local tag<const>, word<const> = capture_cells.load_open_upvalue(words[1])
-				local result<const> = words[2]
-				local payload<const>: *u32 = result
-				local kind<const>: *u32 = result + layout.value_cell_tag_offset
-				*payload, *kind = word, tag
+				words[0], words[1] = word, tag
 			else
 				capture_access.write_open(words[1], words[2], words[3])
 			end
@@ -213,7 +210,7 @@ local enter<const> = function()
 				fault_site = width >= 3 and words[1] - 4 or cop0.epc - 4
 				if width == 4 then fault_deadline = words[2] end
 			end
-		elseif request == fault_control.protect and width == 2 then
+		elseif request == fault_control.protect and width == 3 then
 			handled = true
 			protected.install(owner_address, slot, cop0.epc)
 		elseif request == firmware_ids.bind_live_image then
@@ -229,7 +226,7 @@ local enter<const> = function()
 			if width == 1 and (request == thread_ids.resume or request == thread_ids.yield or request == thread_ids.finish) then
 				park_continuation(owner_address)
 				local call<const>: *u32 = cop0.ebacking + 4 * cop0.ebasis
-				local first<const>, count<const> = call[abi.call_first], call[abi.call_count]
+				local first<const>, count<const> = cop0.ebasis + call[abi.call_extra_lane], call[abi.call_extra_count]
 				if request == thread_ids.resume then
 					pc, target, reason = coroutine_transfer.resume(owner_address, first, count)
 				elseif request == thread_ids.yield then
@@ -267,7 +264,7 @@ local enter<const> = function()
 	if raised then
 		if reason ~= explicit_error then
 			-- Map the hardware trap to the stock diagnostic in guest software.
-			local diagnostics<const>: *startup_root_head = layout.ram_base + layout.management_offset + layout.remark_head_offset
+			local diagnostics<const>: *root_head_input = layout.ram_base + layout.management_offset + layout.remark_head_offset
 			local fault_ids<const>: *u32 = diagnostics.fault_ids
 			payload, tag = fault_ids[reason], string_tag
 		end

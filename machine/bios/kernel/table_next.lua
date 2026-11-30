@@ -2,18 +2,6 @@
 local tables<const> = require('kernel/table_grow').internal
 local types<const> = require('kernel/value_type')
 local fault<const> = require('kernel/fault_control')
-local layout<const> = require('kernel/gc_runtime_layout')
-bss result_cell: pair
-
-local slot_value<const> = function(word_address, slot, value_tag)
-	local words<const>: *u32 = word_address
-	local payload<const>: *u32 = result_cell
-	local tag<const>: *u32 = result_cell + layout.value_cell_tag_offset
-	local cell<const>: *value = result_cell
-	*payload, *tag = words[slot], value_tag
-	return *cell
-end
-
 local advance<const> = function(target, after)
 	if blua32.tag(target) ~= types.table_tag then
 		blua32.svc_value(fault.raised, 6)
@@ -47,7 +35,7 @@ local advance<const> = function(target, after)
 	local tags<const>: *u8 = header.array_storage + 4 * array
 	while pos < array do
 		local tag<const> = tags[pos]
-		if tag ~= types.nil_tag then return pos + 1, slot_value(words, pos, tag) end
+		if tag ~= types.nil_tag then return pos + 1, blua32.value_from_words(words[pos], tag) end
 		pos = pos + 1
 	end
 	local hash_words<const>: *u32 = header.hash_storage
@@ -58,8 +46,8 @@ local advance<const> = function(target, after)
 			local slot<const> = hash + node
 			local value_tag<const> = hash_tags[slot]
 			if value_tag ~= types.nil_tag then
-				local key<const> = slot_value(hash_words, node, key_tag)
-				return key, slot_value(hash_words, slot, value_tag)
+				local key<const> = blua32.value_from_words(hash_words[node], key_tag)
+				return key, blua32.value_from_words(hash_words[slot], value_tag)
 			end
 		end
 		node = node + 1

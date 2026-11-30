@@ -1,8 +1,18 @@
 local isa<const> = require('bmsx/blua32')
 
-struct stack_map_entry
-	pc_offset: u32
-	roots_offset: u32
+-- A suspended caller retains initialized homes below the lent window.
+-- The child owns its own arguments; reserved but unwritten staging words
+-- do not become roots merely because the allocator has passed them.
+local record<const> = function(state, continuation, first_lent)
+	local active<const>, temporaries<const> = state.active_roots, state.temporary_roots
+	local roots<const> = {}
+	for i = 1, #active do roots[i] = active[i] end
+	for lane = state.temporary_register_base, first_lent - 1 do
+		local root<const> = temporaries[lane]
+		if root ~= nil then roots[#roots + 1] = root end
+	end
+	local maps<const> = state.stack_maps
+	maps[#maps + 1] = { pc_offset = continuation * isa.instruction_bytes, roots = roots, tuples = state.root_tuples }
 end
 
 local byte_count<const> = function(sites)
@@ -31,6 +41,8 @@ local write<const> = function(sites, address)
 	for index = 1, #sites do
 		local site<const> = sites[index]
 		entries[index - 1].pc_offset = site.pc_offset
+		entries[index - 1].link_plus_one = 0
+		entries[index - 1].lent_delta = site.lent_delta or 0
 		entries[index - 1].roots_offset = cursor - address
 		local slots<const>: *u16 = cursor
 		local roots<const> = site.roots
@@ -57,6 +69,7 @@ local write<const> = function(sites, address)
 			cursor = cursor + (1 + 2 * #tuples) * sizeof(u16)
 		end
 	end
+	return (cursor + sizeof(u32) - 1) & -sizeof(u32)
 end
 
-return { byte_count = byte_count, write = write }
+return { record = record, byte_count = byte_count, write = write }

@@ -19,12 +19,6 @@ local value_bytes<const> = 5 -- I:29 H:14 T:212 C:220
 local current_or_fresh<const> = 0 -- T:92,225 C:103,232
 local out_of_memory<const> = 9 -- E:43 T:86 L:1111 C:98 N:1214
 
-local value_planes<const> = function(address, first) -- I:156-165 J:91-106; borrow the slot planes without resizing them
-	local thread<const>: *new_thread_record = layout.ram_base + (address & word_mask) -- I:157-159 J:92-94
-	local base<const> = layout.ram_base + (thread.stack_block & word_mask) -- I:163 J:101-102
-	return base + 4 * first, base + 4 * thread.stack_capacity + first -- I:164-165 J:103-106
-end
-
 local update_charge<const> = function(occupied, previous, requested) -- T:304-306 C:307-310
 	if previous ~= requested then -- T:305 C:308
 		local charged<const>: *u32 = layout.ram_base + occupied -- T:284-285,305 C:309-310
@@ -179,6 +173,6 @@ local reserve_backing<const> = function(management, address, value_end, source_c
 end
 
 return {
-	internal = { value_planes = value_planes, grow_backing = grow_backing, resize_value_stack = resize_value_stack, update_charge = update_charge },
+	internal = { grow_backing = grow_backing, resize_value_stack = resize_value_stack, update_charge = update_charge },
 	reserve_backing = reserve_backing, reset_backing = reset_backing,
 }

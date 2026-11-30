@@ -1,5 +1,12 @@
 module<const>
 
+struct thread_frontier
+	record: addr -- T:33 H:32
+	cursor: u32 -- T:34 H:33
+	open: addr -- T:35 H:34
+end
+
+
 -- Source basis: df704905d4b791f9e06a37fd1aa71ea3c143152b.
 -- T is gc_heap.ts, C is gc_heap.cpp, H its header;
 -- O is gc_object.ts and P is gc_object.h. M/N are the record ports in

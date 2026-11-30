@@ -10,8 +10,5 @@ return function(target, key)
 	end
 	local kw<const>, kt<const>, reason<const> = canonical_key(blua32.payload(key), blua32.tag(key))
 	if reason ~= nil then return nil end
-	local word<const>, tag<const> = lookup.read_own(blua32.payload(target), kt, kw)
-	if tag == types.nil_tag then return nil end
-	local cell<const>: *value = lookup.result_pair(word, tag)
-	return *cell
+	return lookup.read_own(blua32.payload(target), kt, kw)
 end

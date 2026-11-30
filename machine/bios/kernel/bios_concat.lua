@@ -2,11 +2,6 @@ module<const>
 
 local requests<const> = require('kernel/heap_control_ids')
 local fault_control<const> = require('kernel/fault_control')
-local tags<const> = require('kernel/value_type')
-local layout<const> = require('kernel/gc_runtime_layout')
-
-bss string_result: pair
-
 local concat<const> = function(count)
 	-- The raw string id must reach its public value without another
 	-- allocation in this window.
@@ -17,10 +12,7 @@ local concat<const> = function(count)
 		first, count, cop0.event_cycles)
 
 	if fault ~= 0 or id == 0 then blua32.fault(fault_control.raised, fault ~= 0 and fault_control.invalid_argument or fault_control.out_of_memory) end
-	local payload<const>: *u32 = string_result
-	local tag<const>: *u32 = string_result + layout.value_cell_tag_offset
-	*payload, *tag = id, tags.string_tag
-	return string_result
+	return id
 end
 
 return { concat = concat }

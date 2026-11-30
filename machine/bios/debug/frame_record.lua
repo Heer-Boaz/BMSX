@@ -1,11 +1,9 @@
 module<const>
 
-local layout<const> = require('kernel/gc_runtime_layout')
 local fault<const> = require('kernel/fault_control')
 
 local abi<const> = require('bmsx/blua32')
 local captures<const> = require('kernel/gc_capture_trace').internal
-bss inspected_value: pair
 
 local tags<const> = require('kernel/value_type')
 
@@ -26,19 +24,11 @@ local set_register<const> = function(thread, index, ordinal, value)
 	*word, *kind = blua32.payload(value), blua32.tag(value)
 end
 
-local materialize<const> = function(tag, payload)
-	local word<const>: *u32 = inspected_value
-	local kind<const>: *u32 = inspected_value + layout.value_cell_tag_offset
-	*word, *kind = payload, tag
-	local result<const>: *value = inspected_value
-	return *result
-end
-
 local get_register<const> = function(thread, index, ordinal)
 	local w<const>, t<const> = register_planes(thread, index, ordinal)
 	local word<const>: *u32 = w
 	local kind<const>: *u8 = t
-	return materialize(*kind, *word)
+	return blua32.value_from_words(*word, *kind)
 end
 
 local capture_slot<const> = function(thread, index, ordinal)
@@ -53,5 +43,5 @@ end
 
 return {
 	set_register = set_register, get_register = get_register, capture_slot = capture_slot,
-	internal = { register_planes = register_planes, materialize = materialize },
+	internal = { register_planes = register_planes },
 }

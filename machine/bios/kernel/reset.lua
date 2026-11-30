@@ -20,21 +20,6 @@ local cart0_fit<const>: *u32 = 0x080101f8
 local boot_image_address<const>: *addr = 32
 local sys_control<const>: *u32 = 0x0801034c
 
-struct boot_image
-	before_constants: u32[5]
-	constants: addr
-	constant_count: u32
-	before_directory: u32[4]
-	buckets: addr
-	bucket_count: u32
-	before_sections: u32[2]
-	data_source: addr
-	data_size: u32
-	data_target: addr
-	bss_target: addr
-	bss_size: u32
-end
-
 local stop_reset<const> = function()
 	*sys_control = 8
 	while true do halt_until_irq end
@@ -46,7 +31,7 @@ local current_thread<const>: *addr = layout.current_thread_address
 head.string_index_tag = 0 -- T:5325 C:3220; retire the old binding before stopped collection
 head.string_index_word = 0 -- T:5326 C:3221
 local header<const> = *boot_image_address
-local image<const>: *boot_image = header
+local image<const>: *immutable_image_operands = header
 local data_end<const>, bss_end<const> = image.data_target + image.data_size, image.bss_target + image.bss_size
 local static_end = data_end > bss_end and data_end or bss_end
 if static_end < static_base then static_end = static_base end
@@ -62,7 +47,7 @@ local thread_offset<const> = thread.create_thread(management, 0)
 if thread_offset == 0 then stop_reset() end
 local address<const> = ram_base + thread_offset
 cop0.ram_end = ram_base + floor
-heap.publish_system_directory(management, image.buckets, image.bucket_count)
+heap.publish_system_directory(management, image.string_buckets, image.string_bucket_count)
 if image_bind.bind_initial_image(management, header, ordinary_bank, system_bank, *system_fit, *cart0_fit, address) ~= 0 then stop_reset() end
 local roots<const>: *root_descriptors = ram_base + management + layout.root_banks_offset
 roots.root = address
@@ -73,8 +58,6 @@ roots.monitor = ram_base + monitor_offset
 -- The reset bank does not use the managed Thread's register backing.
 -- Prepare the startup window before either managed entry can execute.
 if frames.reserve_backing(management, address, start.managed_entry_slots, cop0.event_cycles, false) ~= 0 then stop_reset() end
-local boot_thread<const>: *new_thread_record = address
-boot_thread.status = 1
 -- The first managed register window can require new backing, before the monitor
 -- or the rest of the System libraries have started.
 local monitor_ready<const>: *word = bridge.monitor_ready

@@ -26,7 +26,7 @@ end
 
 local mark_namespace<const> = function(control, arena, metadata, payloads, names_base, first, stop, replace_color_byte)
 	local names<const>: *u32 = names_base
-	local cells<const>: *namespace_value_pair = payloads
+	local cells<const>: *value_pair_words = payloads
 	local work = 0
 	while first < stop do
 		work = work + strings.mark(metadata, names[first])

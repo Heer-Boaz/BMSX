@@ -8,8 +8,6 @@ local create_thread<const> = require('kernel/thread_create').create_from_value
 local close_value<const> = require('kernel/coroutine_close').close_value
 local yieldable<const> = require('kernel/coroutine_yieldable')
 
-bss result_cell: pair
-
 local create<const> = function(entry)
 	local address<const>, reason<const> = create_thread(blua32.payload(entry), blua32.tag(entry), cop0.event_cycles)
 	if reason ~= nil then blua32.svc_value(fault.raised, reason) end
@@ -38,13 +36,8 @@ local resume<const> = coroutine.resume
 function coroutine.status(thread) return status_names[status(thread)] end
 function coroutine.running() return running() end
 local close_thread<const> = function(thread)
-	local result<const> = close_value(blua32.payload(thread), blua32.tag(thread), result_cell)
+	local result<const>, message<const> = close_value(blua32.payload(thread), blua32.tag(thread))
 	if result > 0 then blua32.svc_value(fault.raised, result) end
-	local message
-	if result == -1 then
-		local value<const>: *value = result_cell
-		message = *value
-	end
 	frame_scopes.retire(thread)
 	if result == 0 then return true end
 	return false, message

@@ -11,6 +11,7 @@ local captures<const> = require('kernel/gc_capture_trace') -- T:4303,4307 C:2982
 local barrier<const> = require('kernel/gc_barrier') -- U:50 V:53
 local frames<const> = require('kernel/thread_frame_storage')
 local requests<const> = require('kernel/heap_control_ids')
+local gc_control<const> = require('kernel/gc_control').internal
 local ram_base<const> = layout.ram_base -- M:6
 local record_mask<const> = 0x003ffff8 -- P:5-7
 local chain_limit<const> = 0x00400000 // 16 -- W:11,20 U:9,18 M:7
@@ -21,7 +22,12 @@ local sign_bit<const> = 0x80000000 -- C:2984; raw unsigned slot comparison
 local retire_open_cells<const> = function(control, arena, owner, first_slot) -- T:4298 C:2977
 	local thread<const>: *new_thread_record = owner -- T:4299 C:2978
 	local head<const> = thread.open_head -- T:4299 C:2978
+	if head == 0 then return 0 end
 	local address = head -- T:4300 C:2979
+	local frontier<const>: *thread_frontier = ram_base + control + gc_control.trace_record_offset
+	-- A parked trace may name a cell in the suffix being retired.
+	-- Advance that iterator before closing repurposes its next word.
+	local tracing<const> = blua32.word_eq(frontier.record, owner)
 	local closed = 0 -- T:4301 C:2980
 	while address ~= 0 and closed < chain_limit do -- T:4302 C:2981
 		local cell_address<const> = captures.internal.cell_record_address(arena, address) -- T:4303 H:140-144,148-149,154-155 C:2982 K:253-256,288-293
@@ -29,6 +35,7 @@ local retire_open_cells<const> = function(control, arena, owner, first_slot) -- 
 		local cell<const>: *capture_cell = cell_address -- T:4303 H:155-156 C:2982 K:293-294
 		if (cell.flags & open) == 0 then break end -- T:4303-4304 H:156 U:25-26 C:2982-2983 K:294 V:27-28
 		if first_slot ~= 0 and (cell.word ~ sign_bit) < (first_slot ~ sign_bit) then break end -- T:4305 C:2984
+		if tracing and blua32.word_eq(frontier.open, address) then frontier.open = cell.next end
 		address = cell.next -- T:4306 C:2985
 		local tag<const>, word<const> = captures.internal.load_open_upvalue(cell_address) -- T:4307 U:39-43,53-60 C:2986 V:42-46,56-62
 		local value<const>: *closed_capture_cell = cell_address

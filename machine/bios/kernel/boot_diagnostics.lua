@@ -25,20 +25,10 @@ rodata source_text: string[17] = { -- T:445-448,455-467 C:96,101-112 G:20
 
 local faults_offset<const> = 0x6c8 -- T:471 C:116 P:105
 
-struct startup_root_head
-	pending_string_work: u32 -- P:107
-	mode: addr -- T:472 C:117 P:107
-	index: addr -- T:473 C:118 P:107
-	new_index: addr -- T:473 C:118 P:107
-	length: addr -- T:474 C:119 P:107
-	error: addr -- T:474 C:119 P:107
-	fault_ids: addr -- T:475 C:120 P:107
-end
-
 local initialize_diagnostics<const> = function(management, constants)
 	local ordinals<const>: *u32 = &source_text[0]
 	local table<const>: *constant_record = constants
-	local state<const>: *startup_root_head = layout.ram_base + management + layout.remark_head_offset -- T:471 C:116 P:104
+	local state<const>: *root_head_input = layout.ram_base + management + layout.remark_head_offset -- T:471 C:116 P:104
 	local faults<const>: *u32 = layout.ram_base + management + faults_offset -- T:471 C:116 P:105
 	state.mode = table[ordinals[3]].word -- T:448,472 C:117 G:20
 	state.index, state.new_index = table[ordinals[0]].word, table[ordinals[1]].word -- T:445-446,473 C:118 G:20

@@ -15,7 +15,7 @@ local object_prefix<const> = 8 -- T:233,250 C:248,264 O:6,9 Q:9,13
 local closure_kind<const> = 7 -- L:63 R:21 J:9-10 K:21-22
 local canonical_shift<const> = 2 -- L:35,62 R:19-20 H:54; bit position of the canonical flag
 
-local _closure_layout<const> = require('kernel/closure_capture_create')
+local _closure_layout<const> = require('kernel/value_type')
 local rom_closure_bytes<const> = 16
 
 local create_closure<const> = function(state, control, occupied, function_address, execution_domain, canonical, code) -- T:226 C:241 N:1276-1279,3972-3976,4013-4015 P:161-165,585,2950

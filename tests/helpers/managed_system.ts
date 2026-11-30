@@ -36,9 +36,10 @@ function systemModule(path: string, source: string, linkValues?: ReadonlyMap<str
 export function linkManagedTestSystem(source: string, optLevel: OptimizationLevel,
 	extraModules: readonly { path: string; source: string; linkValues?: ReadonlyMap<string, number> }[] = [],
 	biosExports: readonly Blua32BiosFunctionExport[] = [], entryPath = 'main',
-	options: { irqSource?: string; exceptionSource?: string; userIrqEntry?: Blua32StaticExport } = {}) {
+	options: { resetSource?: string; irqSource?: string; exceptionSource?: string; userIrqEntry?: Blua32StaticExport } = {}) {
 	const luaModules = Array.from(new Set([...firmware, ...SYSTEM_KERNEL_MODULES]), path =>
-		systemModule(path, path === irqModule && options.irqSource !== undefined ? options.irqSource
+		systemModule(path, path === resetModule && options.resetSource !== undefined ? options.resetSource
+			: path === irqModule && options.irqSource !== undefined ? options.irqSource
 			: path === exceptionModule && options.exceptionSource !== undefined ? options.exceptionSource
 				: readFileSync('machine/bios/' + path + '.lua', 'utf8')));
 	for (const { path, source, linkValues } of extraModules) luaModules.push(systemModule(path, source, linkValues));
@@ -47,7 +48,7 @@ export function linkManagedTestSystem(source: string, optLevel: OptimizationLeve
 		: [{ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE }];
 	// These fixtures always assemble the stock kernel. Keep its actual physical
 	// entry contracts even when the fixture doesn't expose the stock public slots.
-	const installedExports = [...biosExports, ...BIOS_FUNCTION_EXPORTS.filter(entry => entry.softwareResults !== undefined
+	const installedExports = [...biosExports, ...BIOS_FUNCTION_EXPORTS.filter(entry => (entry.softwareResults !== undefined || entry.softwareLinkSymbol !== undefined)
 		&& !biosExports.some(symbol => symbol.path === entry.path && symbol.exportPathKey === entry.exportPathKey))];
 	const { linked, object, diagnosticSources } = buildBlua32Image({
 		domain: 'system', luaModules, generatedLuaModules, loadAddress: 0x100,

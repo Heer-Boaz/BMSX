@@ -61,22 +61,16 @@ local end_scope<const> = function(state, scope)
 	state.scope = scope.previous
 end
 
-local reserve_local_slot<const> = function(state)
-	local slot<const> = state.local_count
-	state.local_count = slot + 1
-	return slot
-end
-
 local bind_local_identifier<const> = function(state, identifier, is_const)
 	local key<const> = identifier.name
 	local binding<const> = {
 		key = key,
 		function_state = state,
 		kind = 'local',
-		slot = reserve_local_slot(state),
 		is_const = is_const,
 		previous = state.local_binding_by_key[key],
 	}
+	state.locals[#state.locals + 1] = binding
 	state.local_binding_by_key[key] = binding
 	local bindings<const> = state.scope.bindings
 	bindings[#bindings + 1] = binding
@@ -100,7 +94,6 @@ local bind_parameters<const> = function(state)
 			key = key,
 			function_state = state,
 			kind = 'parameter',
-			register = index - 1,
 			is_const = false,
 		}
 		state.parameter_binding_by_key[key] = binding
@@ -381,8 +374,7 @@ local bind_numeric_for_statement<const> = function(state, statement)
 	end
 	local scope<const> = begin_scope(state)
 	bind_local_identifier(state, statement.variable, false)
-	statement.limit_local_slot = reserve_local_slot(state)
-	statement.step_local_slot = reserve_local_slot(state)
+	statement.variable.binding.numeric_for = statement
 	state.loop_depth = state.loop_depth + 1
 	bind_block(state, statement.block)
 	state.loop_depth = state.loop_depth - 1
@@ -435,7 +427,7 @@ bind_function = function(parent, function_expression)
 		children = {},
 		parameter_binding_by_key = {},
 		local_binding_by_key = {},
-		local_count = 0,
+		locals = {},
 		scope = nil,
 		has_environment = parent.has_environment,
 		external_names = parent.external_names,
@@ -446,7 +438,6 @@ bind_function = function(parent, function_expression)
 	function_expression.semantic_state = state
 	bind_parameters(state)
 	bind_block(state, function_expression.body)
-	function_expression.local_count = state.local_count
 end
 
 function semantic.bind(chunk, chunk_name, has_environment, external_names)
@@ -464,7 +455,7 @@ function semantic.bind(chunk, chunk_name, has_environment, external_names)
 		children = {},
 		parameter_binding_by_key = {},
 		local_binding_by_key = {},
-		local_count = 0,
+		locals = {},
 		scope = nil,
 		has_environment = has_environment,
 		external_names = external_names,
@@ -474,7 +465,6 @@ function semantic.bind(chunk, chunk_name, has_environment, external_names)
 	}
 	root_function.semantic_state = root_state
 	bind_block(root_state, root_function.body)
-	root_function.local_count = root_state.local_count
 	return root_function
 end
 

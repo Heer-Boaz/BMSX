@@ -14,7 +14,7 @@ local thread_tag<const> = 9 -- B:11 T:4534
 local running<const>, normal<const>, dead<const>, failed<const> = 1, 2, 4, 5 -- R:27 J:12
 local invalid_argument<const> = 10 -- F:44 T:4535,4685 C:1279,1426
 
-local close_value<const> = function(target, tag, result) -- T:4532-4545,4682-4696 C:1276-1291,1424-1435
+local close_value<const> = function(target, tag) -- T:4532-4545,4682-4696 C:1276-1291,1424-1435
 	local management<const> = layout.management_offset -- G:108 H:66
 	local arena<const> = management + layout.arena_offset -- G:140 H:256
 	if tag ~= thread_tag then -- T:4534-4536 C:1278-1280
@@ -31,17 +31,14 @@ local close_value<const> = function(target, tag, result) -- T:4532-4545,4682-469
 	end
 	retire.retire_open_cells(management + layout.control_offset, arena, thread, 0) -- T:4687-4690 C:1427-1430; guest instructions now pay for closing captures
 
-	if status == failed then
-		local source<const>: *pair = thread + offsetof(new_thread_record.error_word)
-		local destination<const>: *pair = result
-		*destination = *source
-	end
+	local message
+	if status == failed then message = blua32.value_from_words(thread.error_word, thread.error_kind) end
 
 	thread.entry = 0 -- T:4695 C:1434
 	thread.status = dead -- T:4696 C:1435
 	thread.error_word = 0 -- T:4545 C:1291
 	thread.error_kind = 0
-	return status == failed and -1 or 0
+	return status == failed and -1 or 0, message
 end
 
 return { close_value = close_value }
