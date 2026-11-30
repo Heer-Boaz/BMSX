@@ -4,7 +4,7 @@ import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image'
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { OPCODE_CATEGORY, OPCODE_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
-import { INSTRUCTION_BYTES, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 
 // ── Analysis data structures ───────────────────────────────────────────
 
@@ -23,6 +23,7 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 	globalOpCount: Uint32Array;
 	globalOpCycles: Float64Array;
 	totalInstructions: number;
+	widePrefixes: number;
 	totalBaseCycles: number;
 } {
 	const code = image.textBytes;
@@ -30,6 +31,7 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 	const globalOpCount = new Uint32Array(OPCODE_COUNT);
 	const globalOpCycles = new Float64Array(OPCODE_COUNT);
 	let totalInstructions = 0;
+	let widePrefixes = 0;
 	let totalBaseCycles = 0;
 
 	for (let functionIndex = 0; functionIndex < image.functions.length; functionIndex += 1) {
@@ -43,9 +45,11 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 		const endWord = (fn.codeAddress + fn.codeByteCount - image.header.textAddress) / INSTRUCTION_BYTES;
 
 		for (let wi = startWord; wi < endWord; wi += 1) {
-			const instr = readInstructionWord(code, wi);
-			const op = (instr >>> 18) & 0x3f;
-			if (op === OpCode.WIDE) continue;
+			const op = instructionOpcode(readInstructionWord(code, wi));
+			if (op === OpCode.WIDE) {
+				widePrefixes += 1;
+				continue;
+			}
 			const cost = BASE_CYCLES[op];
 			opCounts[op] += 1;
 			globalOpCount[op] += 1;
@@ -65,7 +69,7 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 		totalBaseCycles += functionBaseCycles;
 	}
 
-	return { functions, globalOpCount, globalOpCycles, totalInstructions, totalBaseCycles };
+	return { functions, globalOpCount, globalOpCycles, totalInstructions, widePrefixes, totalBaseCycles };
 }
 
 // ── Formatting helpers ─────────────────────────────────────────────────
@@ -90,7 +94,7 @@ function opCountForCategory(opCounts: Uint32Array, predicate: (op: number) => bo
 // ── Report generation ──────────────────────────────────────────────────
 
 export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | null): string {
-	const { functions, globalOpCount, globalOpCycles, totalInstructions, totalBaseCycles } = analyzeImage(image, symbols);
+	const { functions, globalOpCount, globalOpCycles, totalInstructions, widePrefixes, totalBaseCycles } = analyzeImage(image, symbols);
 	const lines: string[] = [];
 	const w = (s: string) => lines.push(s);
 
@@ -100,6 +104,8 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	w('');
 	w(`Total functions: ${functions.length}`);
 	w(`Total instructions: ${totalInstructions}`);
+	w(`WIDE prefixes: ${widePrefixes}`);
+	w(`Total text words: ${image.textBytes.byteLength / INSTRUCTION_BYTES}`);
 	w(`Total base cycles (static): ${totalBaseCycles}`);
 	w(`Average cycles/instruction: ${(totalBaseCycles / totalInstructions).toFixed(2)}`);
 	w('');
