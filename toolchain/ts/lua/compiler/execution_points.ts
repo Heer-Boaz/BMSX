@@ -12,6 +12,7 @@ import type { ProgramWordRange } from './word_range';
 import { resolveInlineLocalContextRange, ROOT_INLINE_CALL_SITES } from './inline_debug';
 import { sourcePositionInRange } from '../semantic/source_range';
 import type { Instruction } from './optimizer';
+import type { WordFrame } from './optimizer/word_frame';
 import type { FrameSlotAllocation } from './optimizer/frame_slots';
 import {
 	collectInstructionDefs,
@@ -89,7 +90,21 @@ export function buildProgramDebugPoints(
 	allocation?: FrameSlotAllocation,
 	physicalRegisterBase = 0,
 	selectedLiveRegisters?: Map<number, readonly number[]>,
+	wordFrame?: WordFrame,
 ): { resumePoints: ProgramResumePoint[]; localSlots: LocatedLocalSlotDebug[]; outerBindings: LocatedOuterBindingDebug[] } {
+	// Slot coalescing assigns logical homes; only the word allocator knows
+	// which physical words those homes occupy (zero, one, or a pair).
+	const logical = (reg: number) => allocation && reg < maxStack ? allocation.slots[reg] : reg;
+	const base = (slot: number) => wordFrame ? wordFrame.bases[slot] : physicalRegisterBase + slot;
+	const append = (words: number[], slot: number) => {
+		const first = base(slot), width = wordFrame ? wordFrame.widths[slot] : 1;
+		for (let i = 0; i < width; ++i) words.push(first + i);
+	};
+	const physicalWords = (slots: number[]) => {
+		const words: number[] = [];
+		for (const slot of slots) append(words, slot);
+		return words;
+	};
 	// Liveness before slot assignment supplies the intervals. When a slot has several
 	// lexical owners, intersect it with each owner's source/inline scope.
 	const rangesByRegister = new Map<number, ProgramWordRange[]>();
@@ -116,7 +131,7 @@ export function buildProgramDebugPoints(
 	for (const [register, ranges] of rangesByRegister) {
 		// Folding after inlining can remove the high end of the remapped frame.
 		// Those declarations keep empty intervals, outside the physical window.
-		if (register < maxStack) {
+		if (register < maxStack && (!wordFrame || wordFrame.widths[logical(register)] !== 0)) {
 			registers.push(register);
 			locations.push(ranges);
 			const owners = ownersByRegister.get(register);
@@ -127,6 +142,10 @@ export function buildProgramDebugPoints(
 	const emittedRanges = new Set<SourceRange>();
 	const candidateIndices: number[] = [];
 	for (let index = 0; index < instructions.length; index += 1) {
+		// A folded tail return has no instruction at which execution can
+		// resume; the next physical PC may even belong to another function.
+		const end = index + 1 < instructions.length ? instructionWordOffsets[index + 1] : wordCount;
+		if (instructionWordOffsets[index] === end) continue;
 		const range = instructions[index].resumeRange;
 		if (range === undefined) {
 			continue;
@@ -154,7 +173,7 @@ export function buildProgramDebugPoints(
 				const selected: number[] = [];
 				for (let register = 0; register < live.length; ++register) {
 					if (live[register] !== 0)
-						selected.push((allocation === undefined ? register : allocation.slots[register]) + physicalRegisterBase);
+						append(selected, logical(register));
 				}
 				selected.sort((a, b) => a - b);
 				selectedLiveRegisters.set(instructionIndex, selected);
@@ -203,23 +222,15 @@ export function buildProgramDebugPoints(
 		}
 		const physical = allocation === undefined ? instruction : allocation.instructions[instructionIndex];
 		const physicalMaxRegister = allocation === undefined ? maxRegister : allocation.maxStack - 1;
-		if (allocation !== undefined) {
-			for (let index = 0; index < liveRegisters.length; index += 1) liveRegisters[index] = allocation.slots[liveRegisters[index]];
-			liveRegisters.sort((a, b) => a - b);
-		}
-		const uses = collectInstructionUses(physical, physicalMaxRegister, resolveClosureUpvalues);
-		const defs = collectInstructionDefs(physical, physicalMaxRegister);
-		if (physicalRegisterBase !== 0) {
-			for (let i = 0; i < liveRegisters.length; ++i) liveRegisters[i] += physicalRegisterBase;
-			for (let i = 0; i < uses.length; ++i) uses[i] += physicalRegisterBase;
-			for (let i = 0; i < defs.length; ++i) defs[i] += physicalRegisterBase;
-		}
+		const liveWords = physicalWords(liveRegisters.map(logical)).sort((a, b) => a - b);
+		const uses = physicalWords(collectInstructionUses(physical, physicalMaxRegister, resolveClosureUpvalues));
+		const defs = physicalWords(collectInstructionDefs(physical, physicalMaxRegister));
 		points.push({
 			resumeId: instruction.resumeId,
 			wordOffset: instructionWordOffsets[instructionIndex],
 			range,
 			op: opcodeAt(instructionIndex),
-			liveRegisters,
+			liveRegisters: liveWords,
 			uses,
 			defs,
 			inlineCallSites,
@@ -233,8 +244,7 @@ export function buildProgramDebugPoints(
 		resumePoints: points,
 		localSlots: localSlots.map(slot => ({
 			...slot,
-			registerIndex: (allocation !== undefined && slot.registerIndex < maxStack
-				? allocation.slots[slot.registerIndex] : slot.registerIndex) + physicalRegisterBase,
+			registerIndex: slot.registerIndex < maxStack ? base(logical(slot.registerIndex)) : slot.registerIndex,
 			liveWordRanges: reusedRanges.get(slot) ?? rangesByRegister.get(slot.registerIndex)!,
 		})),
 		outerBindings: outerBindings.map(slot => {
@@ -242,8 +252,7 @@ export function buildProgramDebugPoints(
 			return {
 				...slot,
 				location: location !== null && location.inStack
-					? { inStack: true, index: (allocation !== undefined && location.index < maxStack
-						? allocation.slots[location.index] : location.index) + physicalRegisterBase } : location,
+					? { inStack: true, index: location.index < maxStack ? base(logical(location.index)) : location.index } : location,
 				liveWordRanges: location === null ? noLocation
 					: location.inStack ? rangesByRegister.get(location.index)! : functionRange,
 			};

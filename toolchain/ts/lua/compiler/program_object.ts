@@ -121,6 +121,7 @@ export type ProgramConstValueReloc =
 		kind: 'link_value';
 		modulePath: string;
 		expression: ProgramLinkValueExpression;
+		tagConstIndex?: number;
 	};
 
 export type ProgramRodataConstReloc = {

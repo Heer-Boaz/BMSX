@@ -1,4 +1,4 @@
-import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
@@ -33,7 +33,8 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	tableConstructor: instruction.tableConstructor,
 	softwarePairSelection: instruction.softwarePairSelection,
 	softwareCall: instruction.softwareCall,
-	borrowedPrefix: instruction.borrowedPrefix,
+	softwareResultTag: instruction.softwareResultTag,
+	borrowedPairs: instruction.borrowedPairs,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
 	resumableSupervisorCall: instruction.resumableSupervisorCall,
 	boundFunctionProto: instruction.boundFunctionProto,
@@ -99,7 +100,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case OpCode.LOADK:
 			case OpCode.JAL:
 			case CallOperation.ReadCapture:
-			case CallOperation.ReadLink:
+			case CallOperation.ReadCallable: case CallOperation.ReadLink:
 			case CallOperation.ArgumentCount:
 			case OpCode.MFC0:
 				updateMax(instruction.a);
@@ -119,6 +120,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case OpCode.SVC:
 				updateMax(instruction.a + Math.max(1, instruction.b) - 1);
 				break;
+			case MemoryOperation.ReadPair:
 			case OpCode.LOAD_MEM_D:
 			case MemoryOperation.CopyPair:
 			case OpCode.STORE_MEM_D:
@@ -141,7 +143,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case TableOperation.GetInteger:
 			case TableOperation.GetField:
 			case OpCode.LOADKR:
-			case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+			case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
 
 			case NumericOperation.BitwiseNot: case OpCode.BNOT:
@@ -152,6 +154,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case OpCode.ADD:
 			case OpCode.SUB:
 			case OpCode.MUL:
+			case ValueOperation.FromWords:
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.MOD:
 			case OpCode.FLOORDIV:
@@ -227,7 +230,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADNIL:
 
 		case CallOperation.ReadCapture:
-		case CallOperation.ReadLink:
+		case CallOperation.ReadCallable: case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case CallOperation.Varargs:
 			return true;

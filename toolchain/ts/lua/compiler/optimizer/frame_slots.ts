@@ -41,12 +41,14 @@ export function allocateFrameSlots(
 	numParams: number,
 	resolveClosure: ClosureUpvalueResolver,
 ): FrameSlotAllocation | undefined {
-	if (maxStack - numParams < 2) return undefined;
+	if (maxStack <= numParams || maxStack < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
-	pinned.fill(1, 0, numParams);
 	// ABI operands cannot move, but a dead ABI slot can hold an ordinary
 	// value. An open window or a captured cell cannot lend out its slot.
 	const fixed = new Uint8Array(maxStack);
+	// A formal has a prescribed incoming home, not a function-long
+	// lifetime. Open cells still pin the underlying home independently.
+	fixed.fill(1, 0, numParams);
 	const bands = new Uint8Array(maxStack);
 	const discardCalls = new Uint8Array(maxStack);
 	let openBase = maxStack;
@@ -58,7 +60,7 @@ export function allocateFrameSlots(
 				bands[a] = 1;
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
 				if (b === 1 && c === 1) discardCalls[a] = 1;
-				else fixed.fill(1, a - (instruction.borrowedPrefix ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
+				else fixed.fill(1, a - (instruction.borrowedPairs ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
 				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.SVC:
@@ -89,7 +91,7 @@ export function allocateFrameSlots(
 	pinned.fill(1, openBase);
 	let available = 0;
 	let canShare = false;
-	for (let slot = numParams; slot < openBase; slot += 1) {
+	for (let slot = 0; slot < openBase; slot += 1) {
 		const earlier = available;
 		if (bands[slot] !== 0) available = 0;
 		if (pinned[slot] !== 0) continue;
@@ -123,21 +125,21 @@ export function allocateFrameSlots(
 					kept = new Set<number>();
 					liveAcrossDiscard.set(base, kept);
 				}
-				for (let register = numParams; register < base; register += 1)
+				for (let register = 0; register < base; register += 1)
 					if (live[register] !== 0 || pinned[register] !== 0) kept.add(register);
 			}
 		} else {
 			visitInstructionDefs(instruction, maxStack - 1, ends, markInterval);
 		}
 		ends.at = index * 2;
-		for (let register = numParams; register < openBase; register += 1) {
+		for (let register = 0; register < openBase; register += 1) {
 			if (live[register] !== 0 && pinned[register] === 0) markInterval(ends, register);
 		}
 	});
 
 	const slots = new Int32Array(maxStack);
 	const occupants: Array<number[] | undefined> = new Array(maxStack);
-	let bandBase = numParams;
+	let bandBase = 0;
 	let changed = false;
 	let reservation = 1;
 	for (let register = 0; register < maxStack; register += 1) {

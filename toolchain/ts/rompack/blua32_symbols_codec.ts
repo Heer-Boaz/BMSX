@@ -184,11 +184,10 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 			words.push(role === undefined ? 0 : tables.text(role.path) + 1);
 			if (role !== undefined) text(role.exportPathKey);
 		}
-		if (recipe.preparedEntry !== undefined) words.push(recipe.preparedEntry.valueSlots);
 		record.vector(recipe.managedEntries ?? [], entry => {
 			text(entry.symbol);
 			text(entry.path);
-			words.push(entry.hardware ? 2 : +!!entry.callable);
+			words.push(entry.hardware ? 2 : +!!entry.callable, entry.activationRecord === undefined ? 0 : tables.text(entry.activationRecord) + 1);
 		});
 		record.vector(recipe.biosExports, entry => {
 			text(entry.path);
@@ -315,12 +314,14 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 		const prepared = optionalRole(), userIrqEntry = optionalRole(), exceptionBridge = optionalRole();
 		systemRecipe = {
 			resetModule, irqModule, exceptionModule,
-			preparedEntry: prepared === undefined ? undefined : { ...prepared, valueSlots: record.word() },
+			preparedEntry: prepared,
 			userIrqEntry, exceptionBridge,
 			managedEntries: record.vector(() => {
 				const symbol = text(), path = text();
 				const kind = record.word();
-				return kind === 2 ? { symbol, path, hardware: true as const } : kind === 1 ? { symbol, path, callable: true as const } : { symbol, path };
+				const activationRecord = optionalText();
+				const entry = kind === 2 ? { symbol, path, hardware: true as const } : kind === 1 ? { symbol, path, callable: true as const } : { symbol, path };
+				return activationRecord === undefined ? entry : { ...entry, activationRecord };
 			}),
 			biosExports: record.vector(() => {
 				const path = text(), exportPathKey = text(), results = record.word(), linkSymbol = record.word();

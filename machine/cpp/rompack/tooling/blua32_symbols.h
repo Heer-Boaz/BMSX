@@ -169,26 +169,28 @@ struct Blua32SystemSourceRole {
 	std::string exportPathKey;
 };
 
-struct Blua32PreparedSystemSourceRole {
-	Blua32SystemSourceRole source;
-	u32 valueSlots = 0;
+struct Blua32SoftwareExport : Blua32SystemSourceRole {
+	std::optional<u32> softwareResults;
+	std::optional<std::string> softwareLinkSymbol;
 };
 
 struct Blua32ManagedSourceEntry {
 	std::string symbol;
 	std::string path;
 	bool callable = false;
+	bool hardware = false;
+	std::optional<std::string> activationRecord;
 };
 
 struct Blua32SystemBuildRecipe {
 	std::optional<std::string> resetModule;
 	std::optional<std::string> irqModule;
 	std::optional<std::string> exceptionModule;
-	std::optional<Blua32PreparedSystemSourceRole> preparedEntry;
+	std::optional<Blua32SystemSourceRole> preparedEntry;
 	std::optional<Blua32SystemSourceRole> userIrqEntry;
 	std::optional<Blua32SystemSourceRole> exceptionBridge;
 	std::vector<Blua32ManagedSourceEntry> managedEntries;
-	std::vector<Blua32SystemSourceRole> biosExports;
+	std::vector<Blua32SoftwareExport> biosExports;
 };
 
 struct Blua32SymbolsImage {

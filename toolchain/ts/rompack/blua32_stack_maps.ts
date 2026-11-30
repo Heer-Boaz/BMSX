@@ -1,7 +1,7 @@
 import { readLE16, readLE32, writeLE16, writeLE32 } from '../../../machine/ts/common/endian';
 import {
 	BLUA32_STACK_MAP_ENTRIES_OFFSET, BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET, BLUA32_STACK_MAP_ENTRY_SIZE,
-	BLUA32_STACK_MAP_PC_OFFSET, BLUA32_STACK_MAP_ROOT_COUNT_OFFSET, BLUA32_STACK_MAP_ROOT_LIST_OFFSET,
+	BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET, BLUA32_STACK_MAP_LENT_DELTA_OFFSET, BLUA32_STACK_MAP_PC_OFFSET, BLUA32_STACK_MAP_ROOT_COUNT_OFFSET, BLUA32_STACK_MAP_ROOT_LIST_OFFSET,
 	BLUA32_STACK_MAP_ROOT_SLOT_SIZE, BLUA32_STACK_MAP_ROOT_SLOTS_OFFSET,
 	BLUA32_STACK_MAP_PAIR_BIT, BLUA32_STACK_MAP_ROOT_COUNT_MASK, BLUA32_STACK_MAP_HAS_TUPLES, BLUA32_STACK_MAP_TUPLE_COUNT_SIZE,
 	BLUA32_STACK_MAP_TUPLE_SIZE, BLUA32_STACK_MAP_TUPLE_FIRST_OFFSET, BLUA32_STACK_MAP_TUPLE_COUNT_OFFSET,
@@ -33,6 +33,9 @@ export function encodeBlua32StackMaps(maps: readonly ProgramStackMap[]): Uint8Ar
 	for (let i = 0, entry = BLUA32_STACK_MAP_ENTRIES_OFFSET; i < maps.length; ++i, entry += BLUA32_STACK_MAP_ENTRY_SIZE) {
 		writeLE32(bytes, entry + BLUA32_STACK_MAP_PC_OFFSET, maps[i].pcOffset);
 		writeLE32(bytes, entry + BLUA32_STACK_MAP_ROOT_LIST_OFFSET, offsets[i]);
+		const { linkLane, lentDelta } = maps[i];
+		writeLE16(bytes, entry + BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET, linkLane === undefined ? 0 : linkLane + 1);
+		writeLE16(bytes, entry + BLUA32_STACK_MAP_LENT_DELTA_OFFSET, lentDelta ?? 0);
 	}
 	for (const { offset, roots, tuples, knownCount } of lists.values()) {
 		writeLE16(bytes, offset + BLUA32_STACK_MAP_ROOT_COUNT_OFFSET,
@@ -58,7 +61,7 @@ export function encodeBlua32StackMaps(maps: readonly ProgramStackMap[]): Uint8Ar
 	return bytes;
 }
 
-export function readBlua32StackMap(bytes: Uint8Array, tableOffset: number, pcOffset: number): { roots: Uint32Array; tuples: ProgramStackMapTuple[] } | undefined {
+export function readBlua32StackMap(bytes: Uint8Array, tableOffset: number, pcOffset: number): { roots: Uint32Array; tuples: ProgramStackMapTuple[]; linkLane?: number; lentDelta?: number } | undefined {
 	let lo = 0, hi = readLE32(bytes, tableOffset + BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET);
 	const entries = tableOffset + BLUA32_STACK_MAP_ENTRIES_OFFSET;
 	while (lo < hi) {
@@ -84,7 +87,9 @@ export function readBlua32StackMap(bytes: Uint8Array, tableOffset: number, pcOff
 				tuples[i] = { first: readLE16(bytes, cursor + BLUA32_STACK_MAP_TUPLE_FIRST_OFFSET),
 					count: readLE16(bytes, cursor + BLUA32_STACK_MAP_TUPLE_COUNT_OFFSET) };
 			}
-			return { roots, tuples };
+			const link = readLE16(bytes, entry + BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET);
+			const delta = readLE16(bytes, entry + BLUA32_STACK_MAP_LENT_DELTA_OFFSET) << 16 >> 16;
+			return { roots, tuples, ...(link ? { linkLane: link - 1 } : {}), ...(delta ? { lentDelta: delta } : {}) };
 		}
 		if (pc < pcOffset) lo = middle + 1;
 		else hi = middle;

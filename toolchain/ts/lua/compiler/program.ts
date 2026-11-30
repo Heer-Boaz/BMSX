@@ -166,14 +166,14 @@ export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 };
 
 export const STOCK_TABLE_INDEX: ProgramFunctionSymbol = {
-	path: 'kernel/table_read', exportPathKey: 'index', softwareResults: 1, softwareLinkSymbol: 'index_table',
+	path: 'kernel/table_read', exportPathKey: 'index', softwareLinkSymbol: 'index_table',
 };
 
 export const STOCK_GLOBAL_READ: ProgramFunctionSymbol = {
-	path: 'kernel/global_bank', exportPathKey: 'read_global', softwareResults: 1,
+	path: 'kernel/global_bank', exportPathKey: 'read_global', softwareResults: 2,
 };
 export const STOCK_SYSTEM_GLOBAL_READ: ProgramFunctionSymbol = {
-	path: 'kernel/global_bank', exportPathKey: 'read_system_global', softwareResults: 1,
+	path: 'kernel/global_bank', exportPathKey: 'read_system_global', softwareResults: 2,
 };
 
 export const STOCK_GLOBAL_WRITE: ProgramFunctionSymbol = {
@@ -237,15 +237,15 @@ export const STOCK_ARITHMETIC_EXPORTS: readonly ProgramFunctionSymbol[] = [
 ];
 
 export const STOCK_FUNCTION_BINDING: ProgramFunctionSymbol = {
-	path: 'kernel/function_binding', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'bind_function',
+	path: 'kernel/function_binding', exportPathKey: 'construct', softwareLinkSymbol: 'bind_function',
 };
 
 export const STOCK_TABLE_ASSIGNMENT: ProgramFunctionSymbol = {
-	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareResults: 0, softwareLinkSymbol: 'assign_table',
+	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareLinkSymbol: 'assign_table',
 };
 
 export const STOCK_CAPTURE_READ: ProgramFunctionSymbol = {
-	path: 'kernel/capture_access', exportPathKey: 'read', softwareResults: 1, softwareLinkSymbol: 'read_capture',
+	path: 'kernel/capture_access', exportPathKey: 'read', softwareResults: 2, softwareLinkSymbol: 'read_capture',
 };
 
 export const STOCK_CAPTURE_WRITE: ProgramFunctionSymbol = {
@@ -264,13 +264,17 @@ export function programModuleExportKey(path: string, exportPathKey: string): str
 	return `${path}\0${exportPathKey}`;
 }
 
-/** Caller-relative word lanes containing an absolute tuple address and count. */
+/** Frame-local word lanes containing the relative offset of a pair range and its value count. */
 export type ProgramStackMapTuple = { first: number; count: number };
 
 export const PROGRAM_STACK_ROOT_TAG_SHIFT = 16;
 
 export type ProgramStackMap = {
 	pcOffset: number;
+	/** Borrowed windows save their link in a statically allocated lane. */
+	linkLane?: number;
+	/** Basis change made by this caller when lending a raw window. */
+	lentDelta?: number;
 	/** Sorted descriptors: slot and pair bit below bit 16; known software tag above. */
 	roots: readonly number[];
 	tuples?: readonly ProgramStackMapTuple[];

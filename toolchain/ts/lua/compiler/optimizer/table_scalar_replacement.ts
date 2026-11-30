@@ -138,8 +138,8 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 					}
 				} else {
 					const value = (op === TableOperation.GetInteger ? table.elements : table.fields).get(instruction.c) ?? nil;
-					if (instruction.softwarePairSelection === 'address' || (value.kind === 'register' ? state.versions[value.index] !== value.version
-						: instruction.softwarePairSelection === 0 && typeof value.value === 'string')) {
+					if (value.kind === 'register' ? state.versions[value.index] !== value.version
+						: instruction.softwarePairSelection === 0 && typeof value.value === 'string') {
 						table.escaped = true;
 					} else {
 						table.loads.push({ index, value });

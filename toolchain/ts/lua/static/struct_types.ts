@@ -54,7 +54,7 @@ const PRIMITIVE_STRUCT_TYPES: ReadonlyMap<string, PrimitiveStructType> = new Map
 	['addr', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
 	['word', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.Word } }],
 	['pair', { size: 8, alignment: 8, access: null }],
-	['value', { size: VALUE_MEMORY_SIZE, alignment: VALUE_MEMORY_SIZE, access: { kind: 'memory', memoryKind: MemoryAccessKind.Value } }],
+	['value', { size: VALUE_MEMORY_SIZE, alignment: VALUE_MEMORY_SIZE, access: { kind: 'memory', memoryKind: 'value' } }],
 	['string', { size: 4, alignment: 4, access: { kind: 'const_pool' } }],
 ]);
 

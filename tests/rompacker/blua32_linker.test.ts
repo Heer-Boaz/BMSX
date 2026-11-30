@@ -204,7 +204,7 @@ test('BLua32 links exact safe-point PCs and shares identical root lists', () => 
 	proto.maxStack = 4;
 	proto.stackMaps = [
 		{ pcOffset: 0, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
-		{ pcOffset: 4, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
+		{ pcOffset: 4, linkLane: 0, lentDelta: -2, roots: [ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2] },
 		{ pcOffset: 8, roots: [] },
 		{ pcOffset: 12, roots: [ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT], tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] },
 	];
@@ -212,7 +212,7 @@ test('BLua32 links exact safe-point PCs and shares identical root lists', () => 
 	const table = layout.functions[0].stackMapAddress - layout.address;
 	const firstRootOffset = table + BLUA32_STACK_MAP_ENTRIES_OFFSET + BLUA32_STACK_MAP_ROOT_LIST_OFFSET;
 	assert.equal(readLE32(bytes, firstRootOffset), readLE32(bytes, firstRootOffset + BLUA32_STACK_MAP_ENTRY_SIZE));
-	assert.deepEqual(readBlua32StackMap(bytes, table, 4), { roots: Uint32Array.of(ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2), tuples: [] });
+	assert.deepEqual(readBlua32StackMap(bytes, table, 4), { linkLane: 0, lentDelta: -2, roots: Uint32Array.of(ValueTag.Table << PROGRAM_STACK_ROOT_TAG_SHIFT, BLUA32_STACK_MAP_PAIR_BIT | 2), tuples: [] });
 	assert.deepEqual(readBlua32StackMap(bytes, table, 8), { roots: new Uint32Array(), tuples: [] });
 	assert.deepEqual(readBlua32StackMap(bytes, table, 12), { roots: Uint32Array.of(ValueTag.String << PROGRAM_STACK_ROOT_TAG_SHIFT), tuples: [{ first: 0, count: 1 }, { first: 2, count: 3 }] });
 	assert.equal(readBlua32StackMap(bytes, table, 16), undefined);
@@ -912,6 +912,18 @@ test('BLua32 linker evaluates composite link-value expressions at initial and fi
 		new Map([['font_len', 8192]]),
 	);
 	assert.deepEqual(linked.layout.constants[0], integerConstant(2048));
+});
+
+test('a boxed link value changes its software tag together with its relocated payload', () => {
+	const { object, metadata } = makeSystemObject([{ op: OpCode.HALT, a: 0, b: 0, c: 0 }], [integerConstant(0), integerConstant(0)]);
+	object.link.constValueRelocs = [{
+		kind: 'link_value', constIndex: 0, tagConstIndex: 1, modulePath: 'assets',
+		expression: { kind: 'export', exportPath: 'scale', value: { kind: 'float', word: 0x3fc00000 } },
+	}];
+	const linked = linkSystemBlua32Image(object, metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
+	assert.deepEqual(linked.layout.constants.slice(0, 2), [{ kind: 'float', word: 0x3fc00000 }, integerConstant(ValueTag.Float)]);
+	applyBlua32LinkValues(linked, object.link.constValueRelocs, 'assets', new Map([['scale', 7]]));
+	assert.deepEqual(linked.layout.constants.slice(0, 2), [integerConstant(7), integerConstant(ValueTag.Integer)]);
 });
 
 test('BLua32 hot revision maps unchanged physical function code one word at a time', () => {

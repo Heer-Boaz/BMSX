@@ -4,13 +4,13 @@ import { PROGRAM_STACK_ROOT_TAG_SHIFT, type ProgramStackMap } from '../program';
 import { wordValueTag } from '../word_values';
 import { BLUA32_STACK_MAP_PAIR_BIT } from '../../../../../machine/ts/spec/blua32/image_format';
 import { buildBasicBlocks, buildBlockGraph } from '../control_flow';
-import { NumericOperation, CallOperation, ReturnSource, TableOperation } from '../ir_opcode';
+import { CallOperation, ReturnSource } from '../ir_opcode';
 import type { Instruction } from './index';
 import {
-	computeBlockOpenUpvaluesIn, computeInstructionLivenessAt, visitInstructionDefs,
-	visitInstructionOpenUpvalueRegisters, type ClosureUpvalueResolver,
+	computeInstructionLivenessAt, visitInstructionDefs,
+	visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver,
 } from './liveness';
-import { SsaValueType, WordValueWidth } from './value_types';
+import { SsaValueType, WordValueWidth, wordValueWidth, type inferSsaValueTypes } from './value_types';
 import type { WordFrame } from './word_frame';
 
 const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
@@ -20,9 +20,11 @@ function kill(slots: Uint8Array, slot: number): void { slots[slot] = 0; }
 
 export type CallRootMap = Omit<ProgramStackMap, 'pcOffset'>;
 
-const incomingTuple = [{ first: WordCallRegister.First, count: WordCallRegister.Count }] as const;
+const incomingTuple = [{ first: WordCallRegister.ExtraLane, count: WordCallRegister.ExtraCount }] as const;
 
-function readsIncomingTuple(row: Instruction): boolean {
+const returningTuple = [{ first: WordCallRegister.Destination, count: WordCallRegister.Remaining }] as const;
+
+export function readsIncomingTuple(row: Instruction): boolean {
 	return row.op === CallOperation.Varargs && row.b !== 1
 		|| row.op === CallOperation.Return && row.c === ReturnSource.ExtraArguments
 		|| borrowsIncomingTuple(row);
@@ -32,33 +34,10 @@ function borrowsIncomingTuple(row: Instruction): boolean {
 	return row.op === OpCode.SVC && row.resumableSupervisorCall === true && !row.inlineSupervisorWindow;
 }
 
-function mayCallFirmware(row: Instruction): boolean {
-	switch (row.op) {
-		case OpCode.SVC: return row.resumableSupervisorCall === true;
-		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide: case NumericOperation.BitwiseNot: case NumericOperation.Negate: case OpCode.ADD: case OpCode.SUB: case OpCode.MUL:
-		case OpCode.FLOORDIV: case OpCode.MOD:
-		case NumericOperation.Equal: case NumericOperation.Less: case NumericOperation.LessEqual:
-		case CallOperation.Call: case CallOperation.ReadCapture: case CallOperation.WriteCapture:
-		case TableOperation.Get: case TableOperation.GetField: case TableOperation.GetInteger:
-		case TableOperation.Set: case TableOperation.SetField: case TableOperation.SetInteger:
-			return true;
-		default: return false;
-	}
-}
-
-/** Retained caller homes at calls and resumable supervisor boundaries.
- * Lowering supplies the final continuation PC and outgoing arguments from
- * the actual ABI placement. The current callable belongs to this frame. */
-export function planCallRootMaps(
-	rows: readonly Instruction[], frame: WordFrame, resolveClosure: ClosureUpvalueResolver,
-): ReadonlyMap<number, CallRootMap> {
-	const points: number[] = [];
-	for (let i = 0; i < rows.length; ++i)
-		if (mayCallFirmware(rows[i])) points.push(i);
-	const maps = new Map<number, CallRootMap>();
-	if (points.length === 0) return maps;
-	const maxRegister = frame.widths.length - 1;
-	const liveOut = computeInstructionLivenessAt(rows, maxRegister, points, resolveClosure, 'out');
+/** Shared by child-window placement and root publication: a caller can
+ * overwrite the incoming tail only when no successor can observe it. */
+export function incomingTupleLifetime(rows: readonly Instruction[]): Uint8Array | null {
+	if (!rows.some(readsIncomingTuple)) return null;
 	const blocks = buildBasicBlocks(rows);
 	const { predecessors, successors } = buildBlockGraph(rows, blocks);
 	// A frame-observing SVC consumes its tuple while the thread is
@@ -83,28 +62,74 @@ export function planCallRootMaps(
 			pending.push(predecessor);
 		}
 	}
-	const openIn = computeBlockOpenUpvaluesIn(rows, blocks, predecessors, maxRegister, resolveClosure);
-	let point = 0;
-	for (let blockIndex = 0; blockIndex < blocks.length; ++blockIndex) {
-		const { start, end } = blocks[blockIndex], captured = openIn[blockIndex];
-		const tupleNeededOut = successors[blockIndex].some(next => tupleNeededIn[next] !== 0);
-		for (let i = start; i < end; ++i) {
-			const row = rows[i];
-			visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, captured, open);
-			if (i !== points[point]) continue;
-			const live = liveOut[point++];
-			// Results do not exist yet while the caller is suspended, but
-			// an open cell can still refer to its old contents.
-			visitInstructionDefs(row, maxRegister, live, kill);
-			const roots: number[] = [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT];
-			for (let slot = 0; slot <= maxRegister; ++slot) {
-				if (!(live[slot] || captured[slot]) || !(frame.homeTypes[slot] & heapReferences)) continue;
-				const pair = frame.widths[slot] === WordValueWidth.Pair ? BLUA32_STACK_MAP_PAIR_BIT : 0;
-				const tag = pair ? 0 : wordValueTag(frame.homeTypes[slot]) << PROGRAM_STACK_ROOT_TAG_SHIFT;
-				roots.push(frame.bases[slot] | pair | tag);
-			}
-			maps.set(i, tupleNeededOut || lastTupleUse[blockIndex] > i + 1 || borrowsIncomingTuple(row) ? { roots, tuples: incomingTuple } : { roots });
+	const retained = new Uint8Array(rows.length);
+	for (let b = 0; b < blocks.length; ++b) {
+		const { start, end } = blocks[b];
+		const last = lastTupleUse[b] - 1;
+		if (successors[b].some(next => tupleNeededIn[next] !== 0)) retained.fill(1, start, end);
+		else if (last >= start) {
+			const row = rows[last];
+			const stopped = borrowsIncomingTuple(row) || row.op === CallOperation.Return;
+			retained.fill(1, start, last + +stopped);
 		}
+	}
+	return retained;
+}
+
+/** Retained caller homes at calls and resumable supervisor boundaries.
+ * Lowering supplies the final continuation PC and outgoing arguments from
+ * the actual ABI placement. The current callable belongs to this frame. */
+export function planCallRootMaps(
+	rows: readonly Instruction[], frame: WordFrame, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver, points: number[],
+	tupleLive = incomingTupleLifetime(rows),
+): ReadonlyMap<number, CallRootMap> {
+	const maps = new Map<number, CallRootMap>();
+	if (points.length === 0) return maps;
+	const maxRegister = frame.widths.length - 1;
+	const liveOut = computeInstructionLivenessAt(rows, maxRegister, points, resolveClosure, 'out');
+	const reaching = new Int32Array(frame.widths.length);
+	let block = -1, cursor = 0;
+	for (let point = 0; point < points.length; ++point) {
+		const i = points[point], row = rows[i], live = liveOut[point];
+		const b = analysis.ssa!.blockForIndex[i];
+		if (block !== b) {
+			block = b;
+			reaching.fill(-1);
+			reaching.set(analysis.entryValuesByBlock[b]);
+			cursor = analysis.blocks[b].start;
+		}
+		while (cursor < i) {
+			for (const def of analysis.instrDefs[cursor++]) reaching[def.reg] = def.valueId;
+		}
+		// Results do not exist yet. During closure construction the cell
+		// may not yet be linked, so its source is a frame root here.
+		// Once linked the stopped thread traces the actual open-cell
+		// list, not the union of captures on all predecessor paths.
+		visitInstructionDefs(row, maxRegister, live, kill);
+		visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, live, open);
+		// The raw capture writer may suspend before publishing its pair
+		// to the cell. Its source remains an owner until that store.
+		if (row.op === CallOperation.WriteCapture) live[row.a] = 1;
+		const closing = row.op === CallOperation.Return;
+		const openResults = closing && row.c === ReturnSource.Registers && row.b === 0;
+		if (closing && !openResults)
+			visitInstructionUses(row, maxRegister, resolveClosure, live, open);
+		const roots: number[] = [WordCallRegister.Callable | BLUA32_STACK_MAP_PAIR_BIT];
+		for (let slot = 0; slot <= maxRegister; ++slot) {
+			if (!live[slot] || !(frame.homeTypes[slot] & heapReferences)) continue;
+			// A single physical home can hold an Integer at this call and
+			// a reference later. Classify the value at the stopped PC, not
+			// the union of all definitions ever assigned to the home.
+			const id = reaching[slot];
+			const known = id < 0 ? frame.homeTypes[slot] : (analysis.useType(i, id) || SsaValueType.Any) & frame.homeTypes[slot];
+			if (!(known & heapReferences)) continue;
+			const pair = wordValueWidth(known) === WordValueWidth.Pair ? BLUA32_STACK_MAP_PAIR_BIT : 0;
+			const tag = pair ? 0 : wordValueTag(known) << PROGRAM_STACK_ROOT_TAG_SHIFT;
+			roots.push(frame.bases[slot] | pair | tag);
+		}
+		if (openResults) maps.set(i, { roots, tuples: returningTuple });
+		else if (tupleLive?.[i]) maps.set(i, { roots, tuples: incomingTuple });
+		else maps.set(i, { roots });
 	}
 	return maps;
 }

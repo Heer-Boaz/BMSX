@@ -9,7 +9,7 @@ import { controlInstruction } from './window_instructions';
  * the compiler hands this location from one lowering to the next. The CPU
  * keeps no register top.
  */
-export type OpenTupleEnd = { readonly register: number } | { readonly constant: number };
+export type OpenTupleEnd = { readonly register: number; readonly suffix?: { readonly startRegister: number; readonly home: number } } | { readonly constant: number };
 
 export function emitOpenTupleEnd(rows: Instruction[], origin: Instruction, destination: number, end: OpenTupleEnd | undefined): void {
 	if (end === undefined) throw new Error('An open tuple consumer has no adjacent open producer.');

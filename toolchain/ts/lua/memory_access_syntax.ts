@@ -1,7 +1,7 @@
-import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind, type ScalarMemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 
-/** Binary32 and binary64 fields are source formats, not scalar machine operands. */
-export type SourceMemoryAccessKind = Exclude<MemoryAccessKind, MemoryAccessKind.ReservedBinary32 | MemoryAccessKind.ReservedBinary64> | 'binary32' | 'binary64';
+/** Float formats and dynamic pairs are source types, not scalar machine operands. */
+export type SourceMemoryAccessKind = ScalarMemoryAccessKind | 'value' | 'binary32' | 'binary64';
 
 export function getMemoryAccessKindForName(name: string): SourceMemoryAccessKind | null {
 	switch (name) {

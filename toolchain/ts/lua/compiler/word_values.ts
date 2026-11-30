@@ -1,3 +1,4 @@
+import type { WordLanes } from './optimizer/word_frame';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value_tag';
 import type { Instruction } from './optimizer';
@@ -43,8 +44,66 @@ export function emitWordValueTag(
 export function emitWordValuePayload(
 	rows: Instruction[], origin: Instruction, target: number, from: WordValueLocation, type: SsaValueType,
 ): void {
-	if (type === SsaValueType.Boolean || type === SsaValueType.Nil)
+	if (from.width !== WordValueWidth.Pair && (type === SsaValueType.Boolean || type === SsaValueType.Nil))
 		rows.push(controlInstruction(origin, OpCode.K0, target, 0));
 	else if (target !== from.slot)
 		rows.push(controlInstruction(origin, OpCode.MOV, target, from.slot));
+}
+
+/** Write a dynamic argument or result from its allocated home. In particular,
+ * a Boolean in a single lane must contribute its tag before zeroing the
+ * destination payload if the transfer is in place. */
+export function emitWordValuePair(
+	rows: Instruction[], origin: Instruction, target: number, from: WordValueLocation,
+	type: SsaValueType, scratch: number,
+): void {
+	if (target + 1 === from.slot && (from.width === WordValueWidth.Pair || type !== SsaValueType.Boolean)) {
+		emitWordValuePayload(rows, origin, target, from, type);
+		emitWordValueTag(rows, origin, target + 1, from, type, scratch);
+	} else {
+		emitWordValueTag(rows, origin, target + 1, from, type, scratch);
+		emitWordValuePayload(rows, origin, target, from, type);
+	}
+}
+
+/** Emit parallel moves between ordered, internally disjoint source and
+ * destination spans. When an output ends at or below its input end it
+ * cannot overwrite any later input. All remaining outputs can then move
+ * backwards. The direction can change more than once across a frame record. */
+function emitOrderedMoves(count: number, movesLeft: (i: number) => boolean, write: (i: number) => void): void {
+	for (let i = 0; i < count; ++i) if (movesLeft(i)) write(i);
+	for (let i = count - 1; i >= 0; --i) if (!movesLeft(i)) write(i);
+}
+
+export function emitWordTuple(
+	rows: Instruction[], origin: Instruction, frame: WordLanes, first: number,
+	target: number, count: number, scratch: number, sourceBase = 0,
+): void {
+	const write = (i: number) => {
+		const slot = first + i;
+		emitWordValuePair(rows, origin, target + 2 * i,
+			{ slot: sourceBase + frame.bases[slot], width: frame.widths[slot] }, frame.homeTypes[slot], scratch);
+	};
+	emitOrderedMoves(count, i => target + 2 * (i + 1) <= sourceBase + frame.bases[first + i] + frame.widths[first + i], write);
+}
+
+export function emitDirectTuple(rows: Instruction[], origin: Instruction, caller: WordLanes, first: number,
+	callee: WordLanes, base: number, supplied: number, wanted: number, scratch: number, sourceBase = 0, targetFirst = 0): void {
+	const copied = Math.min(supplied, wanted);
+	const write = (n: number) => {
+		const slot = first + n, source = sourceBase + caller.bases[slot], target = base + callee.bases[targetFirst + n];
+		if (callee.widths[targetFirst + n] === WordValueWidth.Pair)
+			emitWordValuePair(rows, origin, target, { slot: source, width: caller.widths[slot] }, caller.homeTypes[slot], scratch);
+		else if (callee.widths[targetFirst + n] === WordValueWidth.Single) {
+			if (callee.homeTypes[targetFirst + n] === SsaValueType.Boolean && caller.widths[slot] === WordValueWidth.Pair)
+				rows.push(controlInstruction(origin, OpCode.K1, scratch, 0),
+					controlInstruction(origin, OpCode.SUB, target, source + 1, scratch));
+			else if (target !== source) rows.push(controlInstruction(origin, OpCode.MOV, target, source));
+		}
+	};
+	const left = (n: number) => base + callee.bases[targetFirst + n] + callee.widths[targetFirst + n] <= sourceBase + caller.bases[first + n] + caller.widths[first + n];
+	emitOrderedMoves(copied, left, write);
+	for (let n = copied; n < wanted; ++n)
+		for (let w = 0; w < callee.widths[targetFirst + n]; ++w)
+			rows.push(controlInstruction(origin, OpCode.K0, base + callee.bases[targetFirst + n] + w, 0));
 }

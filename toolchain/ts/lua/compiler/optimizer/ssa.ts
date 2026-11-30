@@ -1,4 +1,4 @@
-import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation } from '../ir_opcode';
+import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { evaluateNumberBinary, numberConstantValue } from '../../number';
 import { LuaBinaryOperator } from '../../syntax/ast';
@@ -690,8 +690,12 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case NumericOperation.Negate:
 
 
-		case NumericOperation.BitwiseNot: case OpCode.BNOT: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.BitwiseNot: case OpCode.BNOT: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 			add('b', instruction.b, null, false);
+			break;
+		case ValueOperation.FromWords:
+			add('b', instruction.b, null, false);
+			add('c', instruction.c, null, false);
 			break;
 		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
@@ -707,6 +711,7 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.LOAD_MEM:
 			add('b', instruction.b, null, false);
 			break;
+		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
 			add('b', instruction.b, null, false);
 			break;
@@ -1639,7 +1644,8 @@ const applyLoopOptimizations = (set: InstructionSet, context: OptimizationContex
 	return current;
 };
 
-export function buildRegisterSsa(instructions: readonly Instruction[], context: Pick<OptimizationContext, 'closureWrittenRegisters'>) {
+export function buildRegisterSsa(instructions: readonly Instruction[], context: Pick<OptimizationContext, 'closureWrittenRegisters'>,
+	defsFor: typeof collectInstructionDefs = collectInstructionDefs) {
 	const maxRegister = computeMaxRegister(instructions);
 	const blocks = buildBasicBlocks(instructions);
 	const { blockForIndex, predecessors, successors } = buildBlockGraph(instructions, blocks);
@@ -1682,7 +1688,7 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
-			const defs = collectInstructionDefs(instructions[i], maxRegister);
+			const defs = defsFor(instructions[i], maxRegister);
 			for (let d = 0; d < defs.length; d += 1) {
 				defBlocksByReg[defs[d]].add(blockIndex);
 			}
@@ -1800,7 +1806,7 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 				}
 				addUseSlot(i, { ...operand, valueId });
 			}
-			const defs = collectInstructionDefs(instruction, maxRegister);
+			const defs = defsFor(instruction, maxRegister);
 			if (defs.length > 0) {
 				const slots: DefSlot[] = [];
 				for (let d = 0; d < defs.length; d += 1) {

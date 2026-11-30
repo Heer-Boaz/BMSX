@@ -661,7 +661,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		stackMapTables.set(i, { offset, data });
 		afterTables = offset + data.byteLength;
 	}
-	const textOffset = alignBlua32ImageOffset(afterTables, input.loadAddress, INSTRUCTION_BYTES);
+	// ABI slots are stable across relinks and are not in code order. A stopped
+	// raw window has a return PC but no callable lane: index records by code
+	// address immediately before text, independently of optional diagnostics.
+	const pcDirectoryOffset = alignBlua32ImageOffset(afterTables, input.loadAddress, INSTRUCTION_BYTES);
+	const textOffset = pcDirectoryOffset + functionCount * 4;
 	const imageByteCount = textOffset + textByteCount;
 
 	const functionTableAddress = input.loadAddress + functionTableOffset;
@@ -708,9 +712,12 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			continue;
 		}
 		if (reloc.kind !== 'code_function') {
-			constants[reloc.constIndex] = resolveConstValueRelocation(reloc, functionAddressByProtoIndex, input.loadAddress + textOffset, text.protos,
+			const value = resolveConstValueRelocation(reloc, functionAddressByProtoIndex, input.loadAddress + textOffset, text.protos,
 				data.symbols, input.dataAddress, dataLoadAddress, bss.symbols,
 				input.bssAddress, rodata.symbols, rodataAddress);
+			constants[reloc.constIndex] = value;
+			if (reloc.kind === 'link_value' && reloc.tagConstIndex !== undefined)
+				constants[reloc.tagConstIndex] = integerConstant(value.kind === 'integer' ? Blua32ConstantTag.Integer : Blua32ConstantTag.Float);
 			continue;
 		}
 		const target = reloc.target;
@@ -760,6 +767,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_DATA_ADDRESS_OFFSET, input.dataAddress);
 	writeLE32(bytes, BLUA32_IMAGE_BSS_ADDRESS_OFFSET, input.bssAddress);
 	writeLE32(bytes, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, bss.byteCount);
+	const byPc = Array.from(functionLayout.protoIndexBySlot, (proto, slot) => ({
+		slot, pc: proto < 0 ? text.code.byteLength : text.protos[proto].entryPC,
+	})).sort((a, b) => a.pc - b.pc);
+	for (let i = 0; i < byPc.length; ++i)
+		writeLE32(bytes, pcDirectoryOffset + 4 * i, functionAddresses[byPc[i].slot]);
 	writeLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, input.loadAddress + textOffset);
 	writeLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET, code.byteLength);
 	writeLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
@@ -1087,5 +1099,10 @@ export function applyBlua32LinkValues(
 		writeLE32(linked.bytes, record + BLUA32_CONSTANT_TAG_OFFSET, value.kind === 'integer' ? Blua32ConstantTag.Integer : Blua32ConstantTag.Float);
 		writeLE32(linked.bytes, record + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
 		linked.layout.constants[reloc.constIndex] = value;
+		if (reloc.tagConstIndex !== undefined) {
+			const tag = value.kind === 'integer' ? Blua32ConstantTag.Integer : Blua32ConstantTag.Float;
+			writeLE32(linked.bytes, constantTableOffset + reloc.tagConstIndex * BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET, tag);
+			linked.layout.constants[reloc.tagConstIndex] = integerConstant(tag);
+		}
 	}
 }

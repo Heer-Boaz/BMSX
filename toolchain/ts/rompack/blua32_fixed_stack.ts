@@ -74,8 +74,8 @@ export function deriveBlua32FixedStack(
 			const target = blua32FunctionIndexAtAddress(image, address);
 			if (target < 0) reject('requires a local ROM function record');
 			const record = image.functions[target];
-			if ((record.flags & BLUA32_FUNCTION_CODE) === 0 || !record.staticClosure || record.isVararg || record.upvalues.length !== 0)
-				reject('CodeFunction must be static, fixed-arity and capture-free');
+			if ((record.flags & BLUA32_FUNCTION_CODE) === 0 || !record.staticClosure || record.upvalues.length !== 0)
+				reject('CodeFunction must be static and capture-free');
 			return;
 		}
 		if (tag !== Blua32ConstantTag.Nil && tag !== Blua32ConstantTag.False

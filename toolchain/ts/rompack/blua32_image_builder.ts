@@ -58,11 +58,6 @@ export type Blua32StaticExport = {
 	readonly exportPathKey: string;
 };
 
-/** Static function selected by the firmware recipe for its prepared execution frame. */
-export type Blua32PreparedEntry = Blua32StaticExport & {
-	readonly valueSlots: number;
-};
-
 export type Blua32SourceModule = {
 	readonly path: string;
 	readonly displayPath: string;
@@ -89,7 +84,7 @@ export type Blua32SystemBuildRecipe = {
 	resetModule?: string;
 	irqModule?: string;
 	exceptionModule?: string;
-	preparedEntry?: Blua32PreparedEntry;
+	preparedEntry?: Blua32StaticExport;
 	userIrqEntry?: Blua32StaticExport;
 	exceptionBridge?: Blua32StaticExport;
 	managedEntries?: readonly ManagedEntry[];
@@ -225,8 +220,10 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		if (startupSymbols.includes(symbol)) throw new Error(`System startup symbol '${symbol}' is already defined.`);
 		startupSymbols.push(symbol);
 	}
-	if (options.domain === 'system') for (const { softwareLinkSymbol } of options.biosExports) {
-		if (softwareLinkSymbol !== undefined) startupSymbols.push(`${softwareLinkSymbol}_pc`, `${softwareLinkSymbol}_width`);
+	if (options.domain === 'system') for (const { softwareLinkSymbol, softwareResults } of options.biosExports) {
+		if (softwareLinkSymbol === undefined) continue;
+		if (softwareResults === undefined) startupSymbols.push(softwareLinkSymbol);
+		else startupSymbols.push(`${softwareLinkSymbol}_pc`, `${softwareLinkSymbol}_width`);
 	}
 	const generatedModules = startupSymbols.length !== 0
 		? [...options.generatedLuaModules, systemStartupLayoutModule(startupSymbols)]
@@ -345,8 +342,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		const prepared = options.preparedEntry;
 		if (prepared !== undefined) {
 			const target = linked.layout.functions[resolveStaticEntry(prepared, 'Prepared System entry')];
-			if (Math.max(1, target.maxStack) > prepared.valueSlots)
-				throw new Error(`Prepared System entry '${prepared.path}:${prepared.exportPathKey}' does not fit its ${prepared.valueSlots}-slot frame.`);
 			values.set('prepared_entry', target.address);
 			values.set('managed_entry_slots', Math.max(1, managed.maxStack, target.maxStack));
 		}
@@ -356,9 +351,10 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		bridge = options.exceptionBridge === undefined ? undefined : resolveStaticEntry(options.exceptionBridge, 'Exception bridge');
 		if (bridge !== undefined) values.set('exception_bridge', linked.layout.functions[bridge].address);
 	}
-	for (const [slot, { softwareLinkSymbol }] of options.biosExports.entries()) {
+	for (const [slot, { softwareLinkSymbol, softwareResults }] of options.biosExports.entries()) {
 		if (softwareLinkSymbol === undefined) continue;
 		const entry = linked.layout.functions[slot];
+		if (softwareResults === undefined) { values.set(softwareLinkSymbol, entry.address); continue; }
 		values.set(`${softwareLinkSymbol}_pc`, entry.codeAddress);
 		values.set(`${softwareLinkSymbol}_width`, entry.maxStack);
 	}

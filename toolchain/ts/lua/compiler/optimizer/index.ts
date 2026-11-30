@@ -1,5 +1,6 @@
+import type { ValueTag } from '../../../../../machine/ts/spec/blua32/value_tag';
 import { VALUE_MEMORY_TAG_OFFSET } from '../../../../../machine/ts/spec/blua32/memory_access_kind';
-import { NumericOperation, IR_WRITES_A, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
+import { ValueOperation, NumericOperation, IR_WRITES_A, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
@@ -69,10 +70,17 @@ export type Instruction = {
 	/** This call is an externally observed instruction boundary. */
 	retainCall?: boolean;
 	tableConstructor?: true;
-	softwarePairSelection?: 'address' | 0 | typeof VALUE_MEMORY_TAG_OFFSET;
+	softwarePairSelection?: 0 | typeof VALUE_MEMORY_TAG_OFFSET;
 	softwareCall?: ProgramCodeFunctionTarget;
-	/** Earlier contiguous slots read by this software callee in the same frame. */
-	borrowedPrefix?: number;
+	/** Language type of a fixed, single-payload firmware return. */
+	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table;
+	/** Language-level result ordinals, nil-padded across shorter RETs. This
+	 * proof does not imply a fixed count or a compact transfer. */
+	callResultTypes?: Uint16Array;
+	/** Result wire of a physically allocated fixed direct callee. */
+	directResultTypes?: Uint16Array;
+	/** Lua operands immediately below A, borrowed as a dense physical pair vector. */
+	borrowedPairs?: number;
 	/** Only the explicit window is observed; the issuer frame identity is immaterial. */
 	inlineSupervisorWindow?: true;
 	/** The exception return may resume this instruction's continuation. */
@@ -517,8 +525,9 @@ const computeBlockConstantIn = (
 					case OpCode.JAL:
 					case CallOperation.ReadCapture:
 					case OpCode.LOAD_MEM:
+					case MemoryOperation.ReadPair:
 					case OpCode.LOAD_MEM_D:
-					case CallOperation.ReadLink:
+					case CallOperation.ReadCallable: case CallOperation.ReadLink:
 					case CallOperation.ArgumentCount:
 					case OpCode.MFC0:
 						constants.delete(instruction.a);
@@ -675,8 +684,9 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				case OpCode.JAL:
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
+				case MemoryOperation.ReadPair:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ReadLink:
+				case CallOperation.ReadCallable: case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
 				case NumericOperation.Negate:
@@ -924,6 +934,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						break;
 					}
+					case MemoryOperation.ReadPair:
 					case OpCode.LOAD_MEM_D:
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
@@ -1031,8 +1042,9 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case OpCode.JAL:
 				case CallOperation.ReadCapture:
 				case OpCode.LOAD_MEM:
+				case MemoryOperation.ReadPair:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ReadLink:
+				case CallOperation.ReadCallable: case CallOperation.ReadLink:
 				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
 					killRegister(constants, copies, instruction.a);
@@ -1395,8 +1407,9 @@ const applyClosureTransferForInlining = (
 		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
+		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
-		case CallOperation.ReadLink:
+		case CallOperation.ReadCallable: case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
 			closures.delete(instruction.a);
@@ -1663,7 +1676,7 @@ const buildInlineExpansion = (
 		switch (mapped.op) {
 			case OpCode.MOV:
 			case OpCode.LOADKR:
-			case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+			case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
 
 			case NumericOperation.BitwiseNot: case OpCode.BNOT:
@@ -1686,6 +1699,7 @@ const buildInlineExpansion = (
 				}
 				break;
 			case MemoryOperation.CopyPair:
+			case MemoryOperation.ReadPair:
 			case OpCode.LOAD_MEM_D:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
@@ -1712,6 +1726,7 @@ const buildInlineExpansion = (
 			case OpCode.ADD:
 			case OpCode.SUB:
 			case OpCode.MUL:
+			case ValueOperation.FromWords:
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.MOD:
 			case OpCode.FLOORDIV:
@@ -1959,7 +1974,7 @@ const inlineFunctionCalls = (
 				|| instruction.op === CallOperation.ArgumentCount
 				|| instruction.boundFunctionProto !== undefined
 				|| instruction.unknownFunctionBinding
-				|| instruction.op === CallOperation.ReadLink
+				|| instruction.op === CallOperation.ReadCallable || instruction.op === CallOperation.ReadLink
 				|| instruction.op === OpCode.HALT
 				|| (instruction.op === OpCode.SVC && !instruction.inlineSupervisorWindow)
 				|| instruction.op === OpCode.RFE) {

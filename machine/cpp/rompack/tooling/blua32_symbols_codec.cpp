@@ -171,16 +171,19 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 		optionalText(recipe->resetModule);
 		optionalText(recipe->irqModule);
 		optionalText(recipe->exceptionModule);
-		optionalRole(recipe->preparedEntry ? &recipe->preparedEntry->source : nullptr);
+		optionalRole(recipe->preparedEntry ? &*recipe->preparedEntry : nullptr);
 		optionalRole(recipe->userIrqEntry ? &*recipe->userIrqEntry : nullptr);
 		optionalRole(recipe->exceptionBridge ? &*recipe->exceptionBridge : nullptr);
-		if (recipe->preparedEntry) words.push_back(recipe->preparedEntry->valueSlots);
 		record.vector(recipe->managedEntries, [&](const auto& entry) {
 			text(entry.symbol);
 			text(entry.path);
-			words.push_back(entry.callable);
+			words.push_back(entry.hardware ? 2 : entry.callable);
+			optionalText(entry.activationRecord);
 		});
-		record.vector(recipe->biosExports, [&](const auto& role) { text(role.path); text(role.exportPathKey); });
+		record.vector(recipe->biosExports, [&](const auto& role) { text(role.path); text(role.exportPathKey);
+			words.push_back(role.softwareResults ? *role.softwareResults + 1 : 0);
+			optionalText(role.softwareLinkSymbol);
+		});
 	}
 	record.vector(metadata.functionIds, text);
 	record.vector(metadata.functionDisplayNames, text);
@@ -321,12 +324,21 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 		recipe.resetModule = optionalText();
 		recipe.irqModule = optionalText();
 		recipe.exceptionModule = optionalText();
-		auto prepared = optionalRole();
+		recipe.preparedEntry = optionalRole();
 		recipe.userIrqEntry = optionalRole();
 		recipe.exceptionBridge = optionalRole();
-		if (prepared) recipe.preparedEntry = Blua32PreparedSystemSourceRole{std::move(*prepared), record.word()};
-		recipe.managedEntries = record.vector([&] { return Blua32ManagedSourceEntry{text(), text(), record.word() != 0}; });
-		recipe.biosExports = record.vector([&] { return Blua32SystemSourceRole{text(), text()}; });
+		recipe.managedEntries = record.vector([&] { Blua32ManagedSourceEntry entry;
+			entry.symbol = text(); entry.path = text();
+			const auto kind = record.word();
+			entry.callable = kind == 1; entry.hardware = kind == 2;
+			entry.activationRecord = optionalText();
+			return entry; });
+		recipe.biosExports = record.vector([&] { Blua32SoftwareExport entry;
+			entry.path = text(); entry.exportPathKey = text();
+			const auto count = record.word();
+			if (count) entry.softwareResults = count - 1;
+			entry.softwareLinkSymbol = optionalText();
+			return entry; });
 	}
 	metadata.functionIds = record.vector([&] { return std::string(text()); });
 	metadata.functionDisplayNames = record.vector([&] { return std::string(text()); });

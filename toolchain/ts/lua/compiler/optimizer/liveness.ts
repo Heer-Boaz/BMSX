@@ -1,4 +1,4 @@
-import { NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
+import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, decodeValueCount } from '../ir_opcode';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph, type Block } from '../control_flow';
 import type { UpvalueDesc } from '../program';
@@ -58,7 +58,7 @@ export function visitInstructionUses<T>(
 			visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.MOV:
-		case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
 
 		case NumericOperation.BitwiseNot: case OpCode.BNOT:
@@ -72,6 +72,7 @@ export function visitInstructionUses<T>(
 			visitRegisterRange(state, visitor, instruction.a, Math.max(1, instruction.b));
 			break;
 		case OpCode.LOADKR:
+		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
 			visitRegister(state, visitor, instruction.b);
 			break;
@@ -113,6 +114,7 @@ export function visitInstructionUses<T>(
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
+		case ValueOperation.FromWords:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
@@ -148,7 +150,7 @@ export function visitInstructionUses<T>(
 			break;
 		case CallOperation.Call: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a);
-			const borrowed = instruction.borrowedPrefix ?? 0;
+			const borrowed = instruction.borrowedPairs ?? 0;
 			visitRegisterRange(state, visitor, instruction.a - borrowed, borrowed + count + 1);
 			visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosureUpvalues, state, visitor);
 			break;
@@ -190,6 +192,7 @@ export function visitInstructionDefs<T>(
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
+		case ValueOperation.FromWords:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
@@ -199,15 +202,16 @@ export function visitInstructionDefs<T>(
 		case NumericOperation.BitwiseXor: case OpCode.BXOR:
 		case NumericOperation.ShiftLeft: case OpCode.SHL:
 		case NumericOperation.ShiftRight: case OpCode.SHR:
-		case NumericOperation.Negate: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 
 
 		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 		case OpCode.JAL:
 		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
+		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
-		case CallOperation.ReadLink:
+		case CallOperation.ReadCallable: case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
 			visitRegister(state, visitor, instruction.a);

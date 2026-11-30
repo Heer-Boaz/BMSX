@@ -39,9 +39,13 @@ export const BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28;
 
 export const BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET = 0;
 export const BLUA32_STACK_MAP_ENTRIES_OFFSET = 4;
-export const BLUA32_STACK_MAP_ENTRY_SIZE = 8;
+export const BLUA32_STACK_MAP_ENTRY_SIZE = 12;
 export const BLUA32_STACK_MAP_PC_OFFSET = 0;
 export const BLUA32_STACK_MAP_ROOT_LIST_OFFSET = 4;
+export const BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET = 8;
+export const BLUA32_STACK_MAP_LENT_DELTA_OFFSET = 10;
+// Dynamic close_scope stores the absolute caller basis immediately below the borrowed window.
+export const BLUA32_STACK_MAP_SAVED_BASIS = -0x8000;
 export const BLUA32_STACK_MAP_ROOT_COUNT_OFFSET = 0;
 export const BLUA32_STACK_MAP_ROOT_SLOTS_OFFSET = 2;
 export const BLUA32_STACK_MAP_ROOT_SLOT_SIZE = 2;

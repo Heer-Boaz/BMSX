@@ -1,4 +1,4 @@
-import { TableOperation, CallOperation } from './ir_opcode';
+import { CallOperation } from './ir_opcode';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph } from './control_flow';
 import type { Instruction } from './optimizer';
@@ -17,7 +17,7 @@ export type WindowOperandPlan = {
 /** Firmware borrows only the dead suffix. In particular the values to
  * return, and the physical lanes behind open cells, remain in place. */
 export function windowOperandFrontiers(instructions: readonly Instruction[], maxStack: number,
-	resolveClosure: ClosureUpvalueResolver, stores: boolean, closes: boolean, reads: boolean, captures: boolean): WindowOperandPlan {
+	resolveClosure: ClosureUpvalueResolver, closes: boolean, captures: boolean): WindowOperandPlan {
 	const rows = instructions.slice();
 	const blocks = buildBasicBlocks(rows);
 	const { predecessors, successors } = buildBlockGraph(rows, blocks);
@@ -31,9 +31,11 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 		for (let index = start; index < end; ++index) {
 			const row = rows[index];
 			visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, open, mark);
-			if (reads && (row.op === TableOperation.Get || row.op === TableOperation.GetInteger || row.op === TableOperation.GetField)
-				|| stores && (row.op === TableOperation.Set || row.op === TableOperation.SetField || row.op === TableOperation.SetInteger)
-				|| captures && (row.op === CallOperation.ReadCapture || row.op === CallOperation.WriteCapture)) {
+			if (row.op === CallOperation.Call) {
+				// CALL kills its logical suffix, except for homes still named
+				// by open cells. The outgoing window may reuse everything else.
+				frontiers.set(index, open.lastIndexOf(1) + 1);
+			} else if (captures && (row.op === CallOperation.ReadCapture || row.op === CallOperation.WriteCapture)) {
 				frontiers.set(index, open.lastIndexOf(1) + 1);
 			} else if (closes && ((row.op === OpCode.JMP && row.a !== 0) || row.op === CallOperation.Return)) {
 				const lastOpen = open.lastIndexOf(1);
@@ -45,8 +47,10 @@ export function windowOperandFrontiers(instructions: readonly Instruction[], max
 			const row = rows[index];
 			visitInstructionDefs(row, maxRegister, live, clear);
 			const openEnd = frontiers.get(index);
+			if (openEnd !== undefined && row.op === CallOperation.Call)
+				frontiers.set(index, Math.max(openEnd, live.lastIndexOf(1) + 1));
 			visitInstructionUses(row, maxRegister, resolveClosure, live, mark);
-			if (openEnd !== undefined) frontiers.set(index, Math.max(openEnd, live.lastIndexOf(1) + 1));
+			if (openEnd !== undefined && row.op !== CallOperation.Call) frontiers.set(index, Math.max(openEnd, live.lastIndexOf(1) + 1));
 		}
 	}
 	return { frontiers };

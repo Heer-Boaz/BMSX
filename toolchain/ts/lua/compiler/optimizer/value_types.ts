@@ -2,12 +2,12 @@ import { ValueTag } from '../../../../../machine/ts/spec/blua32/value_tag';
 import type { WordFrame } from './word_frame';
 import type { CallRootMap } from './word_roots';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../../../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
-import { NumericOperation, CallOperation } from '../ir_opcode';
+import { ValueOperation, NumericOperation, CallOperation, ReturnSource, decodeValueCount } from '../ir_opcode';
 import type { ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
 import { buildRegisterSsa } from './ssa';
+import { collectInstructionDefs } from './liveness';
 
 export const enum SsaValueType {
 	Unreached = 0,
@@ -24,9 +24,9 @@ export const enum SsaValueType {
 	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction,
 }
 
-type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'>;
+type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
 
-function constantType(value: ProgramConstant): SsaValueType {
+export function constantType(value: ProgramConstant): SsaValueType {
 	if (value === null) return SsaValueType.Nil;
 	if (value === true || value === false) return SsaValueType.Boolean;
 	if (typeof value === 'string') return SsaValueType.String;
@@ -43,7 +43,7 @@ export function wordValueWidth(type: SsaValueType): WordValueWidth {
 
 type TagFact = { value: number; allowed: SsaValueType; parent?: TagFact };
 
-function tagMask(word: number): SsaValueType | undefined {
+export function tagMask(word: number): SsaValueType | undefined {
 	switch (word) {
 		case ValueTag.Nil: return SsaValueType.Nil;
 		case ValueTag.False: case ValueTag.True: return SsaValueType.Boolean;
@@ -106,8 +106,20 @@ function collectTagFacts(rows: readonly Instruction[], graph: ReturnType<typeof 
 
 const unknownOperand = (): SsaValueType => SsaValueType.Any;
 
+// A plain supervisor transfer can replace the stopped context. Its unknown
+// post-state is an SSA definition, not a reason to forget definitions that
+// reached a call before it. These are type kills, not allocator writes.
+export function replacesSupervisorContext(row: Instruction): boolean {
+	return row.op === OpCode.SVC && !row.resumableSupervisorCall && !row.inlineSupervisorWindow;
+}
+
+function typeDefs(row: Instruction, maxRegister: number): number[] {
+	return replacesSupervisorContext(row) ? Array.from({ length: maxRegister + 1 }, (_, reg) => reg)
+		: collectInstructionDefs(row, maxRegister);
+}
+
 export function inferSsaValueTypes(instructions: readonly Instruction[], context: TypeContext) {
-	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, context);
+	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, context, typeDefs);
 	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks: [], entryValuesByBlock: [] };
 	const { valueDef, valueReg, phiByBlock, instrUses, instrDefs, instrPrimaryDef, predecessors, blocks, entryValuesByBlock } = graph;
 	const types = new Uint16Array(valueDef.length);
@@ -115,7 +127,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 	// installs another basis or subroutines with arbitrary register effects.
 	// Resumable services publish results only in their operand window,
 	// whose definitions are already represented in the SSA graph.
-	if (predecessors[0]?.length || instructions.some(row => row.unknownFunctionBinding || (row.op === OpCode.SVC && !row.resumableSupervisorCall) || row.op === OpCode.JAL || row.op === OpCode.JREG
+	if (predecessors[0]?.length || instructions.some(row => row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
 		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed))) {
 		types.fill(SsaValueType.Any);
 		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand, ssa: graph, blocks, entryValuesByBlock };
@@ -149,7 +161,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			}
 			return joined;
 		}
-		if (index < 0) return SsaValueType.Any;
+		// A writable cell has no stable SSA type, including at a bulk
+		// RETURN that reads the entry definition without an operand node.
+		if (index < 0) return !context.closureWrittenRegisters.has(valueReg[id]) && entryValuesByBlock[0][valueReg[id]] === id
+			? context.incomingTypes?.[valueReg[id]] || SsaValueType.Any : SsaValueType.Any;
 		const row = instructions[index];
 		if (row.softwarePairSelection !== undefined) return SsaValueType.Integer;
 		switch (row.op) {
@@ -166,6 +181,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			case NumericOperation.BitwiseNot: case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR: case OpCode.BNOT: case OpCode.SHL: case OpCode.SHR:
 				return SsaValueType.Integer;
 			case OpCode.LOADK: return row.symbolicReloc === undefined ? pool(row.b) : SsaValueType.Any;
+			case ValueOperation.FromPayload: return tagMask(row.c)!;
 			case OpCode.MOV:
 				switch (row.c) {
 					case ValueMoveKind.Copy: return operand(index, 'b');
@@ -174,7 +190,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 					default: return SsaValueType.Any;
 				}
 			case OpCode.LOAD_MEM: case OpCode.LOAD_MEM_D:
-				return row.c === MemoryAccessKind.Value ? SsaValueType.Any : SsaValueType.Integer;
+				return SsaValueType.Integer;
 			case NumericOperation.Divide: return SsaValueType.Float;
 			case NumericOperation.Negate:
 				return operand(index, 'b') & SsaValueType.Number;
@@ -190,8 +206,17 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 				return (left & right & SsaValueType.Integer) | ((left | right) & SsaValueType.Float);
 			}
 			case CallOperation.Call:
+				// Firmware publishes raw words. A two-word arithmetic result is
+				// payload bits and a tag word, not two independently boxed values.
+				const ordinal = valueReg[id] - row.a;
+				if (ordinal >= 0 && ordinal < decodeValueCount(row.c, 0)) {
+					const signature = row.directResultTypes ?? row.callResultTypes ?? context.callResults?.get(index);
+					if (signature !== undefined) return ordinal < signature.length ? signature[ordinal] : SsaValueType.Nil;
+				}
+				if (row.softwareResultTag !== undefined && valueReg[id] === row.a) return tagMask(row.softwareResultTag)!;
+				if (row.softwareCall && row.boundFunctionProto === undefined && !row.unknownFunctionBinding
+					&& valueReg[id] - row.a < decodeValueCount(row.c, 0)) return SsaValueType.Integer;
 				if (valueReg[id] !== row.a) return SsaValueType.Any;
-				if (row.tableConstructor) return SsaValueType.Table;
 				if (row.boundFunctionProto !== undefined) {
 					// Captured functions necessarily allocate a closure. A
 					// capture-free function can instead use a ROM descriptor;
@@ -242,6 +267,43 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		}
 	}
 	return { types, instrUses, instrDefs, operand, useType, ssa: graph, blocks, entryValuesByBlock };
+}
+
+/** A frame-observing supervisor transfer can deliver its own tuple
+ * directly to the caller, without traversing any authored RET. */
+export function boundedReturnCount(rows: readonly Instruction[], bound: 'fixed' | 'maximum'): number | undefined {
+	let count: number | undefined;
+	for (const row of rows) {
+		if (row.op === OpCode.SVC && !row.inlineSupervisorWindow) return undefined;
+		if (row.op !== CallOperation.Return) continue;
+		if (row.c !== ReturnSource.Registers || row.b === 0) return undefined;
+		const n = decodeValueCount(row.b, 0);
+		if (bound === 'fixed' && count !== undefined && count !== n) return undefined;
+		if (count === undefined || n > count) count = n;
+	}
+	return count;
+}
+
+/** Join reaching values by result ordinal. A short RET supplies nil to
+ * the remaining requested lanes; it does not read their backing words. */
+export function returnTypes(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, count: number): Uint16Array {
+	const results = new Uint16Array(count), ids = new Int32Array(count);
+	for (let b = 0; b < analysis.blocks.length; ++b) {
+		const incoming = analysis.entryValuesByBlock[b];
+		if (!incoming) continue;
+		const { start, end } = analysis.blocks[b], pc = end - 1, row = rows[pc];
+		if (row.op !== CallOperation.Return) continue;
+		const supplied = decodeValueCount(row.b, 0);
+		for (let n = 0; n < supplied; ++n) ids[n] = incoming[row.a + n] ?? -1;
+		for (let i = start; i < pc; ++i) for (const def of analysis.instrDefs[i]) {
+			const n = def.reg - row.a;
+			if (n >= 0 && n < supplied) ids[n] = def.valueId;
+		}
+		for (let n = supplied; n < count; ++n) results[n] |= SsaValueType.Nil;
+		for (let n = 0; n < supplied; ++n)
+			results[n] |= ids[n] < 0 ? SsaValueType.Any : analysis.useType(pc, ids[n]) || SsaValueType.Any;
+	}
+	return results;
 }
 
 export type SsaValueTypeObserver = (instructions: readonly Instruction[], types: ReturnType<typeof inferSsaValueTypes>, frame: WordFrame, callRoots: ReadonlyMap<number, CallRootMap>) => void;

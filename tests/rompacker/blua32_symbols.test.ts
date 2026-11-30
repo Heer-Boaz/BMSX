@@ -35,14 +35,14 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 		staticLayoutToken: { lo: 0, hi: 0 },
 		systemRecipe: {
 			resetModule: 'fixture/reset', irqModule: 'fixture/irq', exceptionModule: 'fixture/exception',
-			preparedEntry: { path: 'fixture/prepare', exportPathKey: 'enter', valueSlots: 8 },
+			preparedEntry: { path: 'fixture/prepare', exportPathKey: 'enter' },
 			userIrqEntry: { path: 'fixture/irq', exportPathKey: 'user' },
 			exceptionBridge: { path: 'fixture/bridge', exportPathKey: 'enter' },
 			managedEntries: [
-				{ symbol: 'call', path: 'fixture/call', callable: true },
-				{ symbol: 'land', path: 'fixture/land' },
+				{ symbol: 'call', path: 'fixture/call', callable: true, activationRecord: 'scope' },
+				{ symbol: 'land', path: 'fixture/land', hardware: true },
 			],
-			biosExports: [{ path: 'fixture/identity', exportPathKey: '' }],
+			biosExports: [{ path: 'fixture/identity', exportPathKey: '', softwareResults: 2, softwareLinkSymbol: 'identity' }],
 		},
 		metadata: {
 			optLevel: 2,
@@ -61,7 +61,7 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 			statementPointsByFunction: [[{ wordOffset: 2, range: structuredClone(innerCallRange), inlineCallSites: structuredClone(inlineCallSites) }]],
 			resumePointsByFunction: [[
 				{ wordOffset: 3, range: innerCallRange, op: OpCode.MOV, liveRegisters: [0, 1], uses: [0], defs: [1], inlineCallSites },
-				{ wordOffset: 4, range: innerCallRange, op: OpCode.RET, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [], resumeId: 'startup.entry.return' },
+				{ wordOffset: 4, range: innerCallRange, op: OpCode.JREG, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [], resumeId: 'startup.entry.return' },
 			]],
 			softwareFramesByFunction: [undefined],
 			localSlotsByFunction: [[{ argumentIndex: 2, name: 'value', isConst: true, registerIndex: 1, definition: innerCallRange,
