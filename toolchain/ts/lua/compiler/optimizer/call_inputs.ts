@@ -18,7 +18,8 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 	closed: ReadonlySet<number>, escaped: ReadonlySet<number>, rawEntries: ReadonlySet<number>,
 	resolve: (symbol: ProgramCodeFunctionTarget) => number | undefined, captures: ClosureUpvalueResolver,
 	inferReturn: (index: number, results: ReadonlyMap<number, Uint16Array>) => Uint16Array | undefined,
-	allocate: (index: number, inputs: Uint16Array, outgoing: WordInputSite, results: ReadonlyMap<number, Uint16Array>) => void): void {
+	inferInputs: (index: number, inputs: Uint16Array, outgoing: WordInputSite, results: ReadonlyMap<number, Uint16Array>) => void,
+	allocate: (index: number, inputs: Uint16Array, results: ReadonlyMap<number, Uint16Array>, resultCount: number | undefined) => Uint16Array | undefined): void {
 	const entries: Entry[] = protos.map((proto, index) => ({
 		proto: index, inputs: new Uint16Array(proto.numParams), dependencies: [], sites: new Map(), results: new Map(),
 		index: -1, lowlink: 0, component: -1, active: false,
@@ -59,7 +60,15 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 			else if (!entry.dependencies.length || component.length > 1 || entry.dependencies.includes(entry))
 				entry.inputs.fill(SsaValueType.Any);
 		}
-		for (const entry of component) allocate(entry.proto, entry.inputs, entry.sites, entry.results);
+		for (const entry of component) if (entry.sites.size) inferInputs(entry.proto, entry.inputs, entry.sites, entry.results);
+	}
+	// The caller-to-callee pass proved the formal masks without assuming
+	// these refined results. Propagate them back to callers before lowering
+	// mutates logical instructions or fixes the production wire widths.
+	for (let i = components.length - 1; i >= 0; --i) for (const entry of components[i]) {
+		for (const [pc, callee] of entry.sites)
+			if (callee.component !== entry.component && callee.result !== undefined) entry.results.set(pc, callee.result);
+		entry.result = allocate(entry.proto, entry.inputs, entry.results, entry.result?.length);
 	}
 }
 

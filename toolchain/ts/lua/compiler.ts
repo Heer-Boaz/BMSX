@@ -527,6 +527,8 @@ class ProgramBuilder {
 	private readonly constValueRelocs: ProgramConstValueReloc[] = [];
 	private readonly rodataConstRelocs: ProgramRodataConstReloc[] = [];
 	private readonly relocatedConstIndices = new Set<number>();
+	/** The linker fixes the payload of these addresses, never their Integer type. */
+	public readonly wordAddressConstants = new Set<number>();
 	private readonly functionAddrRelocByProto = new Map<number, number>();
 	private readonly codeFunctionRelocSlots = new Map<number | string, number>();
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
@@ -1157,15 +1159,19 @@ class ProgramBuilder {
 		// Inlining consumes logical IR. Only after every export has a linked
 		// identity can its ABI constrain numeric lowering and lane allocation.
 		const formalTypes: Uint16Array[] = [];
+		for (const reloc of this.constValueRelocs)
+			if (reloc.kind !== 'code_function' && reloc.kind !== 'link_value') this.wordAddressConstants.add(reloc.constIndex);
 		const wordEntries = new Set([...externalResults.keys(), ...hardware]);
 		allocateCallInputs(this.protos, this.protoInstructionSets, staticProtos, escaped, wordEntries,
 			target => this.resolveLocalCodeSymbol(target), target => this.protos[target].upvalueDescs,
 			(index, results) => this.physicalCodeOwners[index].inferReturn(results),
-			(index, inputs, outgoing, results) => {
+			(index, inputs, outgoing, results) => this.physicalCodeOwners[index].inferCallInputs(inputs, outgoing, results),
+			(index, inputs, results, resultCount) => {
 				const owner = this.physicalCodeOwners[index];
 				formalTypes[index] = inputs;
-				owner.allocatePhysicalRegisters(inputs, outgoing, results, indexTable, assignment);
+				const signature = owner.allocatePhysicalRegisters(inputs, results, indexTable, assignment, resultCount);
 				this.protos[index].maxStack = owner.getMaxStack();
+				return signature;
 			});
 		const relocationBySlot = new Map(this.constValueRelocs.map(reloc => [reloc.constIndex, reloc]));
 		const linkValueTagSlot = (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) =>
@@ -1985,7 +1991,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const rows = this.physicalInstructions();
 		const resolve = (proto: number) => this.program.protos[proto].upvalueDescs;
 		const types = inferSsaValueTypes(rows, {
-			incomingTypes,
+			incomingTypes, wordAddressConstants: this.program.wordAddressConstants,
 			constPool: this.program.constPool, relocatedConstIndices: this.program.relocatedConstIndexSet(),
 			closureWrittenRegisters: this.closureWrittenRegisters, getClosureUpvalues: resolve,
 		});
@@ -2102,17 +2108,25 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.debugOuterBindings = outerBindings;
 	}
 
-	public inferReturn(callResults: ReadonlyMap<number, Uint16Array>) {
-		const count = boundedReturnCount(this.code, 'maximum');
-		if (count === undefined) return undefined;
-		return returnTypes(this.code, inferSsaValueTypes(this.code, {
-			callResults, constPool: this.program.constPool, relocatedConstIndices: this.program.relocatedConstIndexSet(),
+	private callValueTypes(incomingTypes: Uint16Array | undefined, callResults: ReadonlyMap<number, Uint16Array>) {
+		return inferSsaValueTypes(this.code, {
+			incomingTypes, callResults, wordAddressConstants: this.program.wordAddressConstants,
+			constPool: this.program.constPool, relocatedConstIndices: this.program.relocatedConstIndexSet(),
 			getClosureUpvalues: proto => this.program.protos[proto].upvalueDescs,
 			closureWrittenRegisters: this.closureWrittenRegisters,
-		}), count);
+		});
 	}
 
-	public allocatePhysicalRegisters(incomingTypes: Uint16Array, outgoing: WordInputSite, callResults: ReadonlyMap<number, Uint16Array>, indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined): void {
+	public inferReturn(results: ReadonlyMap<number, Uint16Array>) {
+		const count = boundedReturnCount(this.code, 'maximum');
+		if (count !== undefined) return returnTypes(this.code, this.callValueTypes(undefined, results), count);
+	}
+
+	public inferCallInputs(inputs: Uint16Array, outgoing: WordInputSite, results: ReadonlyMap<number, Uint16Array>) {
+		collectCallInputs(this.code, this.callValueTypes(inputs, results), this.closureWrittenRegisters, outgoing);
+	}
+
+	public allocatePhysicalRegisters(incomingTypes: Uint16Array, callResults: ReadonlyMap<number, Uint16Array>, indexTable: ProgramCodeFunctionTarget | undefined, assignment: ProgramCodeFunctionTarget | undefined, resultCount: number | undefined) {
 		// Attach proofs to the call itself before lowering changes instruction
 		// indices. Logical lowering and physical stackmaps must see the same
 		// result ordinals even when the transfer still uses the dynamic wire.
@@ -2123,215 +2137,209 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			&& (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload));
 		const lowersNumericWords = this.code.some(row => row.binary32Store || row.op === NumericOperation.Negate || isWordBitwise(row.op) || isWordArithmetic(row));
 		const comparesValues = this.code.some(row => row.op === NumericOperation.Equal || row.op === NumericOperation.Less || row.op === NumericOperation.LessEqual);
-		if (readsRepresentation || lowersNumericWords || comparesValues || outgoing.size) {
+		let signature: Uint16Array | undefined;
+		const emitWords = readsRepresentation || lowersNumericWords || comparesValues;
+		const types = emitWords || resultCount !== undefined ? this.callValueTypes(incomingTypes, callResults) : undefined;
+		if (resultCount !== undefined) signature = returnTypes(this.code, types!, resultCount);
+		if (types && emitWords) {
 			const relocated = this.program.relocatedConstIndexSet();
-			const types = inferSsaValueTypes(this.code, {
-				incomingTypes,
-				constPool: this.program.constPool,
-				getClosureUpvalues: resolveClosure,
-				relocatedConstIndices: relocated,
-				closureWrittenRegisters: this.closureWrittenRegisters,
-			});
-			if (outgoing.size) collectCallInputs(this.code, types, this.closureWrittenRegisters, outgoing);
-			if (readsRepresentation || lowersNumericWords || comparesValues) {
-				const emitted: Instruction[] = [];
-				let keep: boolean[] | undefined;
-				let wordExpansions: Map<Instruction, Instruction[]> | undefined;
-				let liveAtConsumers: ReadonlyMap<number, Uint8Array> | undefined;
-				let captures: Uint8Array | undefined;
-				const deadUncapturedSlot = (at: number, register: number): boolean => {
-					if (liveAtConsumers === undefined) {
-						const sites: number[] = [];
-						for (let pc = 0; pc < this.code.length; ++pc) {
-							const { op, c, binary32Store } = this.code[pc];
-							const previous = this.code[pc - 1];
-							if ((op === OpCode.MOV && c === ValueMoveKind.Payload)
-								|| ((op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D)
-									&& (binary32Store || pc === at
-										|| (previous?.op === OpCode.MOV && previous.c === ValueMoveKind.Payload)))) sites.push(pc);
-						}
-						const maxRegister = Math.max(virtualMaxStack - 1, computeMaxRegister(this.code));
-						const live = computeInstructionLivenessAt(this.code, maxRegister, sites, resolveClosure, 'out');
-						liveAtConsumers = new Map(sites.map((pc, index) => [pc, live[index]]));
-						captures = new Uint8Array(maxRegister + 1);
-						for (const instruction of this.code)
-							visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosure,
-								captures, (slots, slot) => { slots[slot] = 1; });
+			const emitted: Instruction[] = [];
+			let keep: boolean[] | undefined;
+			let wordExpansions: Map<Instruction, Instruction[]> | undefined;
+			let liveAtConsumers: ReadonlyMap<number, Uint8Array> | undefined;
+			let captures: Uint8Array | undefined;
+			const deadUncapturedSlot = (at: number, register: number): boolean => {
+				if (liveAtConsumers === undefined) {
+					const sites: number[] = [];
+					for (let pc = 0; pc < this.code.length; ++pc) {
+						const { op, c, binary32Store } = this.code[pc];
+						const previous = this.code[pc - 1];
+						if ((op === OpCode.MOV && c === ValueMoveKind.Payload)
+							|| ((op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D)
+								&& (binary32Store || pc === at
+									|| (previous?.op === OpCode.MOV && previous.c === ValueMoveKind.Payload)))) sites.push(pc);
 					}
-					return !liveAtConsumers.get(at)![register] && !captures![register];
-				};
-				for (let i = 0; i < this.code.length; ++i) {
-					const row = this.code[i];
-					if (isWordArithmetic(row)) {
-						const expansion = lowerWordArithmetic(row, types.operand(i, 'b'), types.operand(i, 'c'), virtualMaxStack,
-							symbol => this.program.softwareFunctionTarget(symbol),
-							tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
-						if (expansion !== undefined) {
-							this.ensureMaxStack(expansion.stackEnd);
-							(wordExpansions ??= new Map()).set(row, expansion.words);
-						}
-						continue;
-					}
-					if (isWordBitwise(row.op)) {
-						const expansion = lowerWordBitwise({ ...row, op: row.op }, types.operand(i, 'b'), types.operand(i, 'c'), virtualMaxStack,
-							symbol => this.program.softwareFunctionTarget(symbol),
-							tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
+					const maxRegister = Math.max(virtualMaxStack - 1, computeMaxRegister(this.code));
+					const live = computeInstructionLivenessAt(this.code, maxRegister, sites, resolveClosure, 'out');
+					liveAtConsumers = new Map(sites.map((pc, index) => [pc, live[index]]));
+					captures = new Uint8Array(maxRegister + 1);
+					for (const instruction of this.code)
+						visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosure,
+							captures, (slots, slot) => { slots[slot] = 1; });
+				}
+				return !liveAtConsumers.get(at)![register] && !captures![register];
+			};
+			for (let i = 0; i < this.code.length; ++i) {
+				const row = this.code[i];
+				if (isWordArithmetic(row)) {
+					const expansion = lowerWordArithmetic(row, types.operand(i, 'b'), types.operand(i, 'c'), virtualMaxStack,
+						symbol => this.program.softwareFunctionTarget(symbol),
+						tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
+					if (expansion !== undefined) {
 						this.ensureMaxStack(expansion.stackEnd);
 						(wordExpansions ??= new Map()).set(row, expansion.words);
-						continue;
 					}
-					if (row.op === NumericOperation.Negate) {
-						const type = types.operand(i, 'b');
-						if (type === SsaValueType.Integer) {
-							const zero = this.encodeConstOperand(this.program.constIndex(integerConstant(0)));
-							this.code[i] = { ...row, op: OpCode.SUB, b: zero, c: row.b, rkMask: RK_B };
-						} else if (type === SsaValueType.Float) {
-							(wordExpansions ??= new Map()).set(row, [
-								{ ...row, op: OpCode.FNEG },
-								{ ...row, op: OpCode.MOV, b: row.a, c: ValueMoveKind.FloatFromBits },
-							]);
-						} else {
-							const base = virtualMaxStack;
-							const target = this.program.softwareFunctionTarget(STOCK_NEGATE);
-							const float = this.encodeConstOperand(this.program.constIndex(integerConstant(ValueTag.Float)));
-							(wordExpansions ??= new Map()).set(row, lowerDynamicNegate(row, base, target, float));
-							this.ensureMaxStack(base + 3);
-						}
-						continue;
+					continue;
+				}
+				if (isWordBitwise(row.op)) {
+					const expansion = lowerWordBitwise({ ...row, op: row.op }, types.operand(i, 'b'), types.operand(i, 'c'), virtualMaxStack,
+						symbol => this.program.softwareFunctionTarget(symbol),
+						tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
+					this.ensureMaxStack(expansion.stackEnd);
+					(wordExpansions ??= new Map()).set(row, expansion.words);
+					continue;
+				}
+				if (row.op === NumericOperation.Negate) {
+					const type = types.operand(i, 'b');
+					if (type === SsaValueType.Integer) {
+						const zero = this.encodeConstOperand(this.program.constIndex(integerConstant(0)));
+						this.code[i] = { ...row, op: OpCode.SUB, b: zero, c: row.b, rkMask: RK_B };
+					} else if (type === SsaValueType.Float) {
+						(wordExpansions ??= new Map()).set(row, [
+							{ ...row, op: OpCode.FNEG },
+							{ ...row, op: OpCode.MOV, b: row.a, c: ValueMoveKind.FloatFromBits },
+						]);
+					} else {
+						const base = virtualMaxStack;
+						const target = this.program.softwareFunctionTarget(STOCK_NEGATE);
+						const float = this.encodeConstOperand(this.program.constIndex(integerConstant(ValueTag.Float)));
+						(wordExpansions ??= new Map()).set(row, lowerDynamicNegate(row, base, target, float));
+						this.ensureMaxStack(base + 3);
 					}
-					if (row.binary32Store) {
-						delete row.binary32Store;
-						const value = types.instrUses[i]?.find(use => use.field === 'a');
-						const type = value === undefined ? SsaValueType.Any : types.useType(i, value.valueId);
-						if (type === SsaValueType.Float) {
-							// Float stores already have the binary32 representation. U32LE has
-							// the same bus contract without the language-numeric conversion.
-							this.code[i] = { ...row, c: MemoryAccessKind.U32LE };
-							const graph = types.ssa!;
-							const definition = graph.valueDef[value.valueId];
-							if (this.program.optLevel === 3 && definition.kind === 'instr' && definition.index === i - 1
-								&& graph.blockForIndex[i - 1] === graph.blockForIndex[i]) {
-								const producer = this.code[i - 1];
-								const bitcast = producer.op === OpCode.MOV && producer.c === ValueMoveKind.FloatFromBits;
-								const raw = selectRawFloatProducer(this.code, i - 1, types, this.program.constPool, relocated);
-								if (bitcast || raw !== undefined) {
-									if (row.b !== producer.a && deadUncapturedSlot(i, producer.a)) {
-										if (bitcast) {
-											this.code[i] = { ...row, a: producer.b, c: MemoryAccessKind.U32LE };
-											(keep ??= new Array<boolean>(this.code.length).fill(true))[i - 1] = false;
-										} else {
-											this.code[i - 1] = raw!;
-										}
-									}
-								}
-							}
-						} else {
-							const base = virtualMaxStack;
-							const entry = type === SsaValueType.Integer ? undefined : this.program.softwareFunctionTarget(STOCK_BINARY32_ENCODE);
-							const expansion = lowerBinary32Store(row, type, base, entry);
-							this.ensureMaxStack(expansion.stackEnd);
-							(wordExpansions ??= new Map()).set(row, expansion.words);
-						}
-						continue;
-					}
-					if (row.op === NumericOperation.Equal || row.op === NumericOperation.Less || row.op === NumericOperation.LessEqual) {
-						const left = types.operand(i, 'b'), right = types.operand(i, 'c');
-						const selected = selectWordNumericOperation(row.op, left, right);
-						if (selected !== undefined) {
-							this.code[i] = { ...row, op: selected.opcode };
-							continue;
-						}
-						const equality = row.op === NumericOperation.Equal;
-						if (equality && left === right && (left === SsaValueType.String || left === SsaValueType.Table
-							|| left === SsaValueType.Closure || left === SsaValueType.Thread || left === SsaValueType.CodeFunction)) {
-							this.code[i] = { ...row, op: OpCode.IEQ };
-							continue;
-						}
-						// Different numeric representations can still compare equal.
-						const distinct = equality && left !== SsaValueType.Unreached && right !== SsaValueType.Unreached
-							&& (left & right) === 0 && !((left & SsaValueType.Number) && (right & SsaValueType.Number));
-						const bothNil = equality && left === SsaValueType.Nil && right === SsaValueType.Nil;
-						const comparable = row.numericOrderOnly ? SsaValueType.Number : SsaValueType.Number | SsaValueType.String;
-						const unordered = !equality && (!(left & comparable) || !(right & comparable));
-						if (distinct || bothNil || unordered) {
-							const skip = bothNil !== (row.a !== 0);
-							if (skip || (i > 0 && isSkipInstruction(this.code[i - 1]))) {
-								this.code[i] = { ...row, op: OpCode.JMP, format: 'AsBx',
-									a: 0, b: 0, c: 0, rkMask: 0, target: i + (skip ? 2 : 1) };
-							} else {
-								(keep ??= new Array<boolean>(this.code.length).fill(true))[i] = false;
-							}
-							continue;
-						}
-						const expansion = lowerWordComparison(row, left, right, virtualMaxStack,
-							symbol => this.program.softwareFunctionTarget(symbol),
-							tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
-						this.ensureMaxStack(expansion.stackEnd);
-						(wordExpansions ??= new Map()).set(row, expansion.words);
-						continue;
-					}
-					if (row.op !== OpCode.MOV) continue;
-					if (row.c === ValueMoveKind.Tag) {
-						const type = types.operand(i, 'b');
-						const width = wordValueWidth(type);
-						// A Boolean proof does not say which of its two tags to emit.
-						if (width === WordValueWidth.Pair || type === SsaValueType.Boolean) continue;
-						emitWordValueTag(emitted, row, row.a, { slot: row.b, width }, type, 0);
-					} else if (row.c === ValueMoveKind.Payload) {
-						const type = types.operand(i, 'b');
-						if (type === SsaValueType.Float && this.program.optLevel === 3) {
-							// Fold the consumer into its producer only if the boxed
-							// Float cannot be used afterward or through a capture.
-							const { blockForIndex } = types.ssa!;
-							if (i > 0 && blockForIndex[i - 1] === blockForIndex[i]) {
-								const producer = this.code[i - 1];
-								if (producer.a === row.b) {
-									let raw: Instruction | undefined;
-									if (producer.op === OpCode.MOV && producer.c === ValueMoveKind.FloatFromBits
-										&& types.operand(i - 1, 'b') === SsaValueType.Integer) {
-										raw = { ...producer, c: ValueMoveKind.Copy };
+					continue;
+				}
+				if (row.binary32Store) {
+					delete row.binary32Store;
+					const value = types.instrUses[i]?.find(use => use.field === 'a');
+					const type = value === undefined ? SsaValueType.Any : types.useType(i, value.valueId);
+					if (type === SsaValueType.Float) {
+						// Float stores already have the binary32 representation. U32LE has
+						// the same bus contract without the language-numeric conversion.
+						this.code[i] = { ...row, c: MemoryAccessKind.U32LE };
+						const graph = types.ssa!;
+						const definition = graph.valueDef[value.valueId];
+						if (this.program.optLevel === 3 && definition.kind === 'instr' && definition.index === i - 1
+							&& graph.blockForIndex[i - 1] === graph.blockForIndex[i]) {
+							const producer = this.code[i - 1];
+							const bitcast = producer.op === OpCode.MOV && producer.c === ValueMoveKind.FloatFromBits;
+							const raw = selectRawFloatProducer(this.code, i - 1, types, this.program.constPool, relocated);
+							if (bitcast || raw !== undefined) {
+								if (row.b !== producer.a && deadUncapturedSlot(i, producer.a)) {
+									if (bitcast) {
+										this.code[i] = { ...row, a: producer.b, c: MemoryAccessKind.U32LE };
+										(keep ??= new Array<boolean>(this.code.length).fill(true))[i - 1] = false;
 									} else {
-										const wordProducer = selectRawFloatProducer(this.code, i - 1, types, this.program.constPool, relocated);
-										// Word arithmetic leaves the tag lane untouched. Only
-										// bypass the Integer-producing extraction when its
-										// result dies at a plain payload store.
-										const consumer = this.code[i + 1];
-										if (wordProducer !== undefined && consumer !== undefined
-											&& blockForIndex[i + 1] === blockForIndex[i]
-											&& (consumer.op === OpCode.STORE_MEM || consumer.op === OpCode.STORE_MEM_D)
-											&& (consumer.c === MemoryAccessKind.Word || consumer.c === MemoryAccessKind.U32LE)
-											&& consumer.a === row.a && deadUncapturedSlot(i + 1, row.a)) {
-											raw = wordProducer;
-										}
-									}
-									if (raw !== undefined && (row.a === row.b || deadUncapturedSlot(i, row.b))) {
-										this.code[i - 1] = { ...raw, a: row.a };
-										(keep ??= new Array<boolean>(this.code.length).fill(true))[i] = false;
-										continue;
+										this.code[i - 1] = raw!;
 									}
 								}
 							}
 						}
-						// A tag guard alone cannot fold the payload of an explicit
-						// nil/Boolean pair. Its physical home decides that projection.
-						if (type !== SsaValueType.Integer) continue;
-						if (row.a === row.b) {
-							this.code[i] = { ...row, c: ValueMoveKind.Copy };
-							continue;
+					} else {
+						const base = virtualMaxStack;
+						const entry = type === SsaValueType.Integer ? undefined : this.program.softwareFunctionTarget(STOCK_BINARY32_ENCODE);
+						const expansion = lowerBinary32Store(row, type, base, entry);
+						this.ensureMaxStack(expansion.stackEnd);
+						(wordExpansions ??= new Map()).set(row, expansion.words);
+					}
+					continue;
+				}
+				if (row.op === NumericOperation.Equal || row.op === NumericOperation.Less || row.op === NumericOperation.LessEqual) {
+					const left = types.operand(i, 'b'), right = types.operand(i, 'c');
+					const selected = selectWordNumericOperation(row.op, left, right);
+					if (selected !== undefined) {
+						this.code[i] = { ...row, op: selected.opcode };
+						continue;
+					}
+					const equality = row.op === NumericOperation.Equal;
+					if (equality && left === right && (left === SsaValueType.String || left === SsaValueType.Table
+						|| left === SsaValueType.Closure || left === SsaValueType.Thread || left === SsaValueType.CodeFunction)) {
+						this.code[i] = { ...row, op: OpCode.IEQ };
+						continue;
+					}
+					// Different numeric representations can still compare equal.
+					const distinct = equality && left !== SsaValueType.Unreached && right !== SsaValueType.Unreached
+						&& (left & right) === 0 && !((left & SsaValueType.Number) && (right & SsaValueType.Number));
+					const bothNil = equality && left === SsaValueType.Nil && right === SsaValueType.Nil;
+					const comparable = row.numericOrderOnly ? SsaValueType.Number : SsaValueType.Number | SsaValueType.String;
+					const unordered = !equality && (!(left & comparable) || !(right & comparable));
+					if (distinct || bothNil || unordered) {
+						const skip = bothNil !== (row.a !== 0);
+						if (skip || (i > 0 && isSkipInstruction(this.code[i - 1]))) {
+							this.code[i] = { ...row, op: OpCode.JMP, format: 'AsBx',
+								a: 0, b: 0, c: 0, rkMask: 0, target: i + (skip ? 2 : 1) };
+						} else {
+							(keep ??= new Array<boolean>(this.code.length).fill(true))[i] = false;
 						}
-						emitWordValuePayload(emitted, row, row.a, { slot: row.b, width: wordValueWidth(type) }, type);
-					} else continue;
-					this.code[i] = { ...row, ...emitted.pop()! };
+						continue;
+					}
+					const expansion = lowerWordComparison(row, left, right, virtualMaxStack,
+						symbol => this.program.softwareFunctionTarget(symbol),
+						tag => this.encodeConstOperand(this.program.constIndex(integerConstant(tag))));
+					this.ensureMaxStack(expansion.stackEnd);
+					(wordExpansions ??= new Map()).set(row, expansion.words);
+					continue;
 				}
-				if (keep !== undefined || wordExpansions !== undefined) {
-					const lowered = applyInstructionExpansions(this.code, this.ranges, keep, wordExpansions);
-					this.code.length = 0;
-					this.code.push(...lowered.instructions);
-					this.ranges.length = 0;
-					this.ranges.push(...lowered.ranges);
-				}
-				if (wordExpansions !== undefined) virtualMaxStack = this.maxStack;
+				if (row.op !== OpCode.MOV) continue;
+				if (row.c === ValueMoveKind.Tag) {
+					const type = types.operand(i, 'b');
+					const width = wordValueWidth(type);
+					// A Boolean proof does not say which of its two tags to emit.
+					if (width === WordValueWidth.Pair || type === SsaValueType.Boolean) continue;
+					emitWordValueTag(emitted, row, row.a, { slot: row.b, width }, type, 0);
+				} else if (row.c === ValueMoveKind.Payload) {
+					const type = types.operand(i, 'b');
+					if (type === SsaValueType.Float && this.program.optLevel === 3) {
+						// Fold the consumer into its producer only if the boxed
+						// Float cannot be used afterward or through a capture.
+						const { blockForIndex } = types.ssa!;
+						if (i > 0 && blockForIndex[i - 1] === blockForIndex[i]) {
+							const producer = this.code[i - 1];
+							if (producer.a === row.b) {
+								let raw: Instruction | undefined;
+								if (producer.op === OpCode.MOV && producer.c === ValueMoveKind.FloatFromBits
+									&& types.operand(i - 1, 'b') === SsaValueType.Integer) {
+									raw = { ...producer, c: ValueMoveKind.Copy };
+								} else {
+									const wordProducer = selectRawFloatProducer(this.code, i - 1, types, this.program.constPool, relocated);
+									// Word arithmetic leaves the tag lane untouched. Only
+									// bypass the Integer-producing extraction when its
+									// result dies at a plain payload store.
+									const consumer = this.code[i + 1];
+									if (wordProducer !== undefined && consumer !== undefined
+										&& blockForIndex[i + 1] === blockForIndex[i]
+										&& (consumer.op === OpCode.STORE_MEM || consumer.op === OpCode.STORE_MEM_D)
+										&& (consumer.c === MemoryAccessKind.Word || consumer.c === MemoryAccessKind.U32LE)
+										&& consumer.a === row.a && deadUncapturedSlot(i + 1, row.a)) {
+										raw = wordProducer;
+									}
+								}
+								if (raw !== undefined && (row.a === row.b || deadUncapturedSlot(i, row.b))) {
+									this.code[i - 1] = { ...raw, a: row.a };
+									(keep ??= new Array<boolean>(this.code.length).fill(true))[i] = false;
+									continue;
+								}
+							}
+						}
+					}
+					// A tag guard alone cannot fold the payload of an explicit
+					// nil/Boolean pair. Its physical home decides that projection.
+					if (type !== SsaValueType.Integer) continue;
+					if (row.a === row.b) {
+						this.code[i] = { ...row, c: ValueMoveKind.Copy };
+						continue;
+					}
+					emitWordValuePayload(emitted, row, row.a, { slot: row.b, width: wordValueWidth(type) }, type);
+				} else continue;
+				this.code[i] = { ...row, ...emitted.pop()! };
 			}
+			if (keep !== undefined || wordExpansions !== undefined) {
+				const lowered = applyInstructionExpansions(this.code, this.ranges, keep, wordExpansions);
+				this.code.length = 0;
+				this.code.push(...lowered.instructions);
+				this.ranges.length = 0;
+				this.ranges.push(...lowered.ranges);
+			}
+			if (wordExpansions !== undefined) virtualMaxStack = this.maxStack;
 		}
 		let tableCalls: Map<Instruction, Instruction[]> | undefined;
 		let tableScratch = 0;
@@ -2377,6 +2385,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		this.allocatedFrame = allocation;
 		this.virtualMaxStack = virtualMaxStack;
+		return signature;
 	}
 
 	public preparePhysicalCode(lowered: WindowBodyLowering | undefined): PhysicalCodeEncoding {

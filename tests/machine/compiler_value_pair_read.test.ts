@@ -105,3 +105,31 @@ halt_until_irq`;
 	cpu.run(10000);
 	assert.deepEqual([0, 1, 2, 3, 4].map(i => memory.readMappedWord(output + 4 * i)), [31, 371, 7, 93, 0]);
 });
+
+test('a private call receives a relocated BSS address as an Integer word, not its placeholder', () => {
+	const output = 0x08200000;
+	const modules = [
+		['probe', `module<const>
+local advance<const> = function(address, words)
+	return address + 4 * words
+end
+return { advance = advance }`],
+		['reset', `local advance<const> = require('probe').advance
+bss cells: u32[3]
+local used<const> = advance(&cells, 2)
+local end_cell<const>: *u32 = used
+*end_cell = 91
+local out<const>: *u32 = ${output}
+out[0], out[1], out[2] = cells[2], used - &cells, blua32.tag(used)
+halt_until_irq`],
+		['entry', 'module<entry>\nreturn'], ['irq', 'halt_until_irq'], ['exception', 'halt_until_irq'],
+	];
+	const { linked } = buildBlua32Image({
+		domain: 'system', luaModules: modules.map(([path, source]) => ({ path, displayPath: path, source, chunk: parseLuaChunk(source, path) })),
+		generatedLuaModules: [], loadAddress: 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel: 0,
+		traceStatements: 'erase', resetModule: 'reset', irqModule: 'irq', exceptionModule: 'exception', biosExports: [],
+	});
+	const { cpu, memory } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
+	cpu.run(4096);
+	assert.deepEqual([0, 4, 8].map(i => memory.readMappedWord(output + i)), [91, 8, 3]);
+});

@@ -24,7 +24,7 @@ export const enum SsaValueType {
 	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction,
 }
 
-type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
+type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { wordAddressConstants?: ReadonlySet<number>; incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
 
 export function constantType(value: ProgramConstant): SsaValueType {
 	if (value === null) return SsaValueType.Nil;
@@ -134,7 +134,8 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 	}
 	const facts = collectTagFacts(instructions, graph, context);
 	const pool = (index: number) => context.relocatedConstIndices.has(index)
-		? SsaValueType.Any : constantType(context.constPool[index]);
+		? context.wordAddressConstants?.has(index) ? SsaValueType.Integer : SsaValueType.Any
+		: constantType(context.constPool[index]);
 	const typeInBlock = (block: number, valueId: number): SsaValueType => {
 		let known = types[valueId];
 		for (let fact = facts[block]; fact !== undefined; fact = fact.parent)
