@@ -1,13 +1,21 @@
+// Task labels are named  <KIND> · <TARGET>
+//   KIND  BUILD / BUILD ALL (chained, --force) / VALIDATE / DEPLOY / SERVE / RUN / CLEAN / SETUP / TOOLS
+//   Tasks that exist in both modes ask "debug | release" (picker, remembered); single-mode
+//   tasks carry the mode in their name. "cart" = the ROM picked from .vscode/carts.txt.
+// Terminal split-groups (presentation.group): BUILD, LIBRETRO, DEPLOY, RUN, MAINTENANCE.
+// "SERVE · dist on :8080" is started by hand; launch configs only build the cart first.
+// Pickers: Command Variable extension (rioj7.command-variable). One mode pick stores
+// buildflag/romext/studiopage; PRELAUNCH reads the remembered cart + buildflag (no 2nd prompt).
 {
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Compile Browser Machine",
+			"label": "BUILD · machine (browser compile)",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"compile:machine",
+				"compile:machine"
 			],
 			"problemMatcher": [],
 			"group": {
@@ -26,41 +34,11 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "FULL BUILD"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "GAME/BIOS/LIBRETRO-WSL/CUSTOM-HOST (+force+debug)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"libretro-wsl:forcebuildall",
-				"--",
-				"${input:romtobuild}"
-			],
-			"problemMatcher": [],
-			"group": {
-				"kind": "build",
-				"isDefault": true
-			},
-			"icon": {
-				"id": "loading~spin",
-				"color": "terminal.ansiYellow"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "FULL BUILD"
-			}
-		},
-		{
-			"label": "PRODUCT BUILD: browser player",
+			"label": "BUILD · browser player · release",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -81,17 +59,13 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "PRODUCT BUILD"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "PRODUCT BUILD: browser Studio",
+			"label": "BUILD · browser studio",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:browser-studio"
-			],
+			"command": "npm run build:product:browser-studio -- ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -106,286 +80,13 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "PRODUCT BUILD"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "PRODUCT BUILD: browser Studio (debug)",
+			"label": "BUILD · BIOS",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:browser-studio",
-				"--",
-				"--debug"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "globe",
-				"color": "terminal.ansiCyan"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "PRODUCT BUILD"
-			}
-		},
-		{
-			"label": "CLEAN: dist",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"clean:dist"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "trash",
-				"color": "terminal.ansiYellow"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "MAINTENANCE"
-			}
-		},
-		{
-			"label": "CLEAN: workspace state (.bmsx)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"clean:workspace-state"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "trash",
-				"color": "terminal.ansiYellow"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "MAINTENANCE"
-			}
-		},
-		{
-			"label": "GAME ROMPACK BUILD",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:toolchain:cart",
-				"--",
-				"${input:romtobuild}"
-			],
-			"problemMatcher": [
-				"$tsc"
-			],
-			"group": {
-				"kind": "build",
-				"isDefault": true
-			},
-			"icon": {
-				"id": "game",
-				"color": "terminal.ansiGreen"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "GAME BUILD"
-			}
-		},
-		{
-			"label": "GAME ROMPACK BUILD (debug)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:toolchain:cart",
-				"--",
-				"${input:romtobuild}",
-				"--debug"
-			],
-			"problemMatcher": [
-				"$tsc"
-			],
-			"group": "build",
-			"icon": {
-				"id": "game",
-				"color": "terminal.ansiGreen"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "GAME BUILD"
-			}
-		},
-		{
-			"label": "GAME/BIOS/BROWSER FORCE (+force+debug)",
-			"type": "shell",
-			"command": "bash",
-			"args": [
-				"-lc",
-				"npm run build:product:browser-studio -- --debug --force && npm run build:toolchain:bios -- --debug --force && npm run build:toolchain:cart -- \"${input:romtobuild}\" --debug --force"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "loading~spin",
-				"color": "terminal.ansiRed"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "GAME BUILD"
-			}
-		},
-		{
-			"label": "PRODUCT BUILD: Node headless player (debug)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:node-headless-player",
-				"--",
-				"--debug"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "terminal",
-				"color": "terminal.ansiBlue"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "PRODUCT BUILD"
-			}
-		},
-		{
-			"label": "PRODUCT BUILD: Node CLI player (debug)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:node-cli-player",
-				"--",
-				"--debug"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "terminal",
-				"color": "terminal.ansiBlue"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "PRODUCT BUILD"
-			}
-		},
-		{
-			"label": "DEPLOY: browser (PLATFORM+BIOS+ROMPACK)",
-			"type": "shell",
-			"dependsOrder": "parallel",
-			"dependsOn": [
-				"GAME ROMPACK BUILD",
-				"BIOS: build",
-				"PRODUCT BUILD: browser player"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "cloud-upload",
-				"color": "terminal.ansiRed"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"group": "DEPLOY"
-			}
-		},
-		{
-			"label": "GAME RUN: headless",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"headless:game",
-				"--",
-				"${input:romtobuild}"
-			],
-			"problemMatcher": [],
-			"group": "test",
-			"icon": {
-				"id": "play",
-				"color": "terminal.ansiGreen"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"group": "GAME BUILD"
-			}
-		},
-		{
-			"label": "BIOS: build",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:toolchain:bios"
-			],
+			"command": "npm run build:toolchain:bios -- ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -402,26 +103,20 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "ROMPACKER"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "BIOS: build (debug)",
+			"label": "BUILD · cart",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:toolchain:bios",
-				"--",
-				"--debug"
-			],
+			"command": "npm run build:toolchain:cart -- ${input:romtobuild} ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
 			"group": "build",
 			"icon": {
-				"id": "library",
-				"color": "terminal.ansiBlue"
+				"id": "game",
+				"color": "terminal.ansiGreen"
 			},
 			"presentation": {
 				"echo": false,
@@ -431,11 +126,11 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "ROMPACKER"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "BIOS: validate",
+			"label": "VALIDATE · BIOS",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -458,31 +153,23 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "ROMPACKER"
+				"group": "BUILD"
 			}
 		},
 		{
-			"type": "npm",
-			"script": "fix:indent",
-			"problemMatcher": [],
-			"label": "npm: fix:indent",
-			"detail": "node scripts/fix-ts-indentation-safe.js",
-			"icon": {
-				"id": "indent",
-				"color": "terminal.ansiMagenta"
-			}
-		},
-		{
-			"label": "SETUP: RetroArch Local Core",
+			"label": "BUILD · node headless player · debug",
 			"type": "shell",
-			"command": "bash",
+			"command": "npm",
 			"args": [
-				"${workspaceFolder}/scripts/setup-retroarch-local-core.sh"
+				"run",
+				"build:product:node-headless-player",
+				"--",
+				"--debug"
 			],
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
-				"id": "rocket",
+				"id": "terminal",
 				"color": "terminal.ansiBlue"
 			},
 			"presentation": {
@@ -493,46 +180,40 @@
 				"showReuseMessage": false,
 				"clear": true,
 				"revealProblems": "onProblem",
-				"group": "SETUP"
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "LIBRETRO BUILD: WSL",
+			"label": "BUILD · node CLI player · debug",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"build:product:libretro-wsl"
-			],
-			"problemMatcher": [
-				"$tsc"
-			],
-			"group": "build",
-			"icon": {
-				"id": "terminal-bash",
-				"color": "terminal.ansiYellow"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": true,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "LIBRETRO"
-			}
-		},
-		{
-			"label": "LIBRETRO BUILD: WSL (debug)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:libretro-wsl",
+				"build:product:node-cli-player",
 				"--",
 				"--debug"
 			],
+			"problemMatcher": [],
+			"group": "build",
+			"icon": {
+				"id": "terminal",
+				"color": "terminal.ansiBlue"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "BUILD"
+			}
+		},
+		{
+			"label": "BUILD · libretro core WSL",
+			"type": "shell",
+			"command": "npm run build:product:libretro-wsl -- ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -553,7 +234,7 @@
 			}
 		},
 		{
-			"label": "LIBRETRO BUILD: Windows",
+			"label": "BUILD · libretro core Windows · release",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -580,7 +261,7 @@
 			}
 		},
 		{
-			"label": "LIBRETRO BUILD: SNES Mini (release)",
+			"label": "BUILD · libretro core SNES Mini · release",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -605,32 +286,7 @@
 			}
 		},
 		{
-			"label": "LIBRETRO BUILD: HOST SNES Mini (release)",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:libretro-host-snesmini"
-			],
-			"problemMatcher": [],
-			"group": "build",
-			"icon": {
-				"id": "preview",
-				"color": "terminal.ansiBlack"
-			},
-			"presentation": {
-				"echo": false,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared",
-				"showReuseMessage": false,
-				"clear": true,
-				"revealProblems": "onProblem",
-				"group": "LIBRETRO"
-			}
-		},
-		{
-			"label": "LIBRETRO BUILD: HOST WSL (debug)",
+			"label": "BUILD · libretro host WSL · debug",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -655,20 +311,18 @@
 			}
 		},
 		{
-			"label": "LIBRETRO RUN: RetroArch",
+			"label": "BUILD · libretro host SNES Mini · release",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"run:retroarch",
-				"--",
-				"./dist/${input:romtobuild}.rom"
+				"build:libretro-host-snesmini"
 			],
 			"problemMatcher": [],
-			"group": "test",
+			"group": "build",
 			"icon": {
-				"id": "play",
-				"color": "terminal.ansiGreen"
+				"id": "preview",
+				"color": "terminal.ansiBlack"
 			},
 			"presentation": {
 				"echo": false,
@@ -676,25 +330,24 @@
 				"focus": false,
 				"panel": "shared",
 				"showReuseMessage": false,
-				"clear": false,
+				"clear": true,
+				"revealProblems": "onProblem",
 				"group": "LIBRETRO"
 			}
 		},
 		{
-			"label": "LIBRETRO RUN: CUSTOM HOST (HEADLESS)",
+			"label": "BUILD ALL · browser studio + BIOS + cart · debug (force)",
 			"type": "shell",
-			"command": "npm",
+			"command": "bash",
 			"args": [
-				"run",
-				"run:libretro-host:wsl:headless",
-				"--",
-				"./dist/${input:romtobuild}.rom"
+				"-lc",
+				"npm run build:product:browser-studio -- --debug --force && npm run build:toolchain:bios -- --debug --force && npm run build:toolchain:cart -- \"${input:romtobuild}\" --debug --force"
 			],
 			"problemMatcher": [],
-			"group": "test",
+			"group": "build",
 			"icon": {
-				"id": "vm-running",
-				"color": "terminal.ansiGreen"
+				"id": "loading~spin",
+				"color": "terminal.ansiRed"
 			},
 			"presentation": {
 				"echo": false,
@@ -702,25 +355,26 @@
 				"focus": false,
 				"panel": "shared",
 				"showReuseMessage": false,
-				"clear": false,
-				"group": "LIBRETRO"
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "LIBRETRO RUN: CUSTOM HOST (FB)",
+			"label": "BUILD ALL · libretro WSL core + host + BIOS + cart · debug (force)",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"run:libretro-host:wsl:fb",
+				"libretro-wsl:forcebuildall",
 				"--",
-				"./dist/${input:romtobuild}.rom"
+				"${input:romtobuild}"
 			],
 			"problemMatcher": [],
-			"group": "test",
+			"group": "build",
 			"icon": {
-				"id": "vm-running",
-				"color": "terminal.ansiGreen"
+				"id": "loading~spin",
+				"color": "terminal.ansiYellow"
 			},
 			"presentation": {
 				"echo": false,
@@ -728,16 +382,47 @@
 				"focus": false,
 				"panel": "shared",
 				"showReuseMessage": false,
-				"clear": false,
-				"group": "LIBRETRO"
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "BUILD"
 			}
 		},
 		{
-			"label": "START SERVER (background)",
+			"label": "DEPLOY · browser player + BIOS + cart (release)",
+			"type": "shell",
+			"problemMatcher": [],
+			"group": "build",
+			"icon": {
+				"id": "cloud-upload",
+				"color": "terminal.ansiRed"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"group": "DEPLOY"
+			},
+			"command": "npm run build:product:browser-player && npm run build:toolchain:bios && npm run build:toolchain:cart -- ${input:romtobuild}"
+		},
+		{
+			"label": "SERVE · dist on :8080 (background)",
 			"type": "shell",
 			"command": "${workspaceFolder}/startserver.sh",
 			"isBackground": true,
-			"problemMatcher": [],
+			"problemMatcher": {
+				"owner": "bmsx-serve",
+				"pattern": {
+					"regexp": "^__never_matches__$"
+				},
+				"background": {
+					"activeBegins": true,
+					"beginsPattern": "^(Starting |> )",
+					"endsPattern": "^Serving "
+				}
+			},
 			"icon": {
 				"id": "gear~spin",
 				"color": "terminal.ansiMagenta"
@@ -746,81 +431,292 @@
 				"echo": true,
 				"reveal": "always",
 				"focus": false,
-				"panel": "shared",
+				"panel": "dedicated",
 				"showReuseMessage": false,
 				"clear": false
 			}
 		},
 		{
-			"label": "LIBRETRO RUN: RetroArch (rom)",
+			"label": "RUN · node headless",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"run:retroarch",
+				"headless:game",
 				"--",
-				"./dist/${input:romtobuild}.rom"
+				"${input:romtobuild}"
 			],
 			"problemMatcher": [],
+			"group": "test",
 			"icon": {
 				"id": "play",
 				"color": "terminal.ansiGreen"
 			},
 			"presentation": {
-				"echo": true,
+				"echo": false,
 				"reveal": "always",
 				"focus": false,
 				"panel": "shared",
 				"showReuseMessage": false,
-				"clear": false
+				"clear": true,
+				"group": "RUN"
 			}
 		},
-		// {
-		// 	"label": "DEPLOY TO GITHUB",
-		// 	"type": "shell",
-		// 	"dependsOn": [
-		// 		"DEPLOY: browser (ROMPACK + index.html)"
-		// 	],
-		// 	"problemMatcher": [],
-		// 	"icon": {
-		// 		"id": "cloud-upload",
-		// 		"color": "terminal.ansiCyan"
-		// 	},
-		// 	"presentation": {
-		// 		"echo": false,
-		// 		"reveal": "always",
-		// 		"focus": false,
-		// 		"panel": "shared",
-		// 		"showReuseMessage": false,
-		// 		"clear": true,
-		// 		"group": "DEPLOY"
-		// 	}
-		// }
+		{
+			"label": "RUN · RetroArch",
+			"type": "shell",
+			"command": "npm run run:retroarch -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"problemMatcher": [],
+			"group": "test",
+			"icon": {
+				"id": "play",
+				"color": "terminal.ansiGreen"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": false,
+				"group": "RUN"
+			}
+		},
+		{
+			"label": "RUN · libretro custom host WSL (headless)",
+			"type": "shell",
+			"command": "npm run run:libretro-host:wsl:headless -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"problemMatcher": [],
+			"group": "test",
+			"icon": {
+				"id": "vm-running",
+				"color": "terminal.ansiGreen"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": false,
+				"group": "RUN"
+			}
+		},
+		{
+			"label": "RUN · libretro custom host WSL (FB)",
+			"type": "shell",
+			"command": "npm run run:libretro-host:wsl:fb -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"problemMatcher": [],
+			"group": "test",
+			"icon": {
+				"id": "vm-running",
+				"color": "terminal.ansiGreen"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": false,
+				"group": "RUN"
+			}
+		},
+		{
+			"label": "CLEAN · dist",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"clean:dist"
+			],
+			"problemMatcher": [],
+			"group": "build",
+			"icon": {
+				"id": "trash",
+				"color": "terminal.ansiYellow"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "MAINTENANCE"
+			}
+		},
+		{
+			"label": "CLEAN · workspace state (.bmsx)",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"clean:workspace-state"
+			],
+			"problemMatcher": [],
+			"group": "build",
+			"icon": {
+				"id": "trash",
+				"color": "terminal.ansiYellow"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "MAINTENANCE"
+			}
+		},
+		{
+			"label": "SETUP · RetroArch local core",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"${workspaceFolder}/scripts/setup-retroarch-local-core.sh"
+			],
+			"problemMatcher": [],
+			"group": "build",
+			"icon": {
+				"id": "rocket",
+				"color": "terminal.ansiBlue"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "MAINTENANCE"
+			}
+		},
+		{
+			"label": "TOOLS · fix indentation",
+			"type": "npm",
+			"script": "fix:indent",
+			"detail": "node scripts/fix-ts-indentation-safe.js",
+			"problemMatcher": [],
+			"icon": {
+				"id": "indent",
+				"color": "terminal.ansiMagenta"
+			}
+		},
+		{
+			"label": "PRELAUNCH · cart (remembered cart + mode)",
+			"type": "shell",
+			"command": "npm run build:toolchain:cart -- ${input:rememberedcart} ${input:rememberedflag}",
+			"problemMatcher": [
+				"$tsc"
+			],
+			"group": "build",
+			"icon": {
+				"id": "game",
+				"color": "terminal.ansiGreen"
+			},
+			"presentation": {
+				"echo": false,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": false,
+				"clear": true,
+				"revealProblems": "onProblem",
+				"group": "BUILD"
+			},
+			"hide": true
+		}
 	],
 	"inputs": [
 		{
-			"type": "pickString",
 			"id": "romtobuild",
-			"description": "Choose ROM to build",
-			"options": [
-				"bare_metal_cart",
-				"fade_probe",
-				"starcatch",
-				"pietious",
-				"nemesis_s",
-				"esther",
-				"2025",
-				"2024",
-				"emptycart",
-				"sint2024",
-				"ella2023",
-				"testrom",
-				"joanneke2022",
-				"marlies2021",
-				"marlies2020",
-				"sintervania"
-			],
-			"default": "bare_metal_cart"
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Choose cart",
+				"key": "cart",
+				"fileName": "${workspaceFolder}/.vscode/carts.txt",
+				"pattern": {
+					"regexp": "^\\s*([^#\\s]\\S*)\\s*$",
+					"label": "$1",
+					"value": "$1"
+				}
+			}
+		},
+		{
+			"id": "rememberedcart",
+			"type": "command",
+			"command": "extension.commandvariable.remember",
+			"args": {
+				"key": "cart"
+			}
+		},
+		{
+			"id": "buildmode",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Build mode",
+				"key": "buildflag",
+				"options": [
+					{
+						"label": "debug",
+						"value": {
+							"buildflag": "--debug",
+							"romext": ".debug",
+							"studiopage": "studio.debug.html"
+						}
+					},
+					{
+						"label": "release",
+						"value": {
+							"buildflag": "",
+							"romext": "",
+							"studiopage": "studio.html"
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "romext",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Build mode",
+				"key": "romext",
+				"options": [
+					{
+						"label": "debug",
+						"value": {
+							"buildflag": "--debug",
+							"romext": ".debug",
+							"studiopage": "studio.debug.html"
+						}
+					},
+					{
+						"label": "release",
+						"value": {
+							"buildflag": "",
+							"romext": "",
+							"studiopage": "studio.html"
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "rememberedflag",
+			"type": "command",
+			"command": "extension.commandvariable.remember",
+			"args": {
+				"key": "buildflag"
+			}
 		}
 	]
 }

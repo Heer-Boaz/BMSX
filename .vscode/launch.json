@@ -1,98 +1,31 @@
 {
 	"version": "0.2.0",
-	// NOTE — "Unable to attach to browser" fix (Windows VSCode + WSL workspace):
-	// Root cause: browser launches were routed across the Windows<->WSL boundary via
-	// js-debug-companion to your *Windows* Edge. With that Edge already running, the
-	// new launch just forwarded its URL to the existing process and exited, so
-	// js-debug had nothing to attach to ("Unable to attach to browser").
-	// Fix: the Linux-side configs set "browserLaunchLocation": "workspace" (force the
-	// browser onto the WSL/server side instead of the Windows UI side) together with
-	// "runtimeExecutable" pointing at Microsoft Edge for Linux (installed in WSL).
-	// js-debug then launches the browser *inside WSL* via WSLg, fully independent of
-	// your Windows Edge — so you can leave your normal Edge open. No companion, no
-	// cross-OS profile race. (Without browserLaunchLocation the runtimeExecutable path
-	// is resolved on the Windows UI side → "spawn /usr/bin/microsoft-edge ENOENT".)
-	// Configs also avoid a fixed `--remote-debugging-port` / `userDataDir`, so js-debug
-	// uses a fresh free port + isolated temp profile each run. The `--disable-web-security`
-	// / file-access flags still work (temp profile is non-default; the game persists no
-	// localStorage/IndexedDB state).
-	// NB: the `(WSL)` and `--app=\\wsl$\...` configs still target *Windows* Edge via the
-	// companion and remain race-prone — prefer the runtimeExecutable ones below.
+	// Browser configs are named  <PAGE> · <BROWSER> · <SOURCE>   (debug|release is asked by a picker)
+	//   PAGE     PLAYER = dist/index.html (plain browser player), STUDIO = studio(.debug).html
+	//   BROWSER  Windows Edge = launched on the Windows/UI side (js-debug-companion,
+	//            "browserLaunchLocation": "ui"); runs entirely outside WSL.
+	//            WSL Edge = /usr/bin/microsoft-edge inside WSL via WSLg
+	//            ("browserLaunchLocation": "workspace" + runtimeExecutable).
+	//   SOURCE   file   = file:// straight from dist/ (WSL Edge only; Windows can't read
+	//                     the WSL path without \\wsl$ tricks).
+	//            server = http://localhost:8080 served from WSL (task "SERVE · dist
+	//                     on :8080" (start it yourself) or `npm run serve:dist:wsl`); WSL forwards
+	//                     localhost to Windows, so both browsers can use it.
+	// Server configs drop the file:// security flags (not needed over http).
+	// No fixed --remote-debugging-port / userDataDir: js-debug picks a free port and a
+	// fresh temp profile each run, so an already-open Windows Edge doesn't swallow the
+	// launch ("Unable to attach to browser").
 	"configurations": [
 		{
 			"type": "msedge",
 			"request": "launch",
-			"name": "Debug the game!",
-			"url": "file://${workspaceFolder}/dist/index.html?rom=${input:romtobuild}.debug.rom",
-			"runtimeExecutable": "/usr/bin/microsoft-edge",
-			"browserLaunchLocation": "workspace",
+			"name": "PLAYER · Windows Edge · server",
+			"preLaunchTask": "PRELAUNCH · cart (remembered cart + mode)",
+			"url": "http://localhost:8080/index.html?rom=${input:romtobuild}${input:mode}.rom",
+			"browserLaunchLocation": "ui",
 			"runtimeArgs": [
 				"--nolazy",
-				"--allow-file-access-from-files",
-				"--disable-session-crashed-bubble",
-				"--disable-features=IsolateOrigins,site-per-process,web-security",
-			],
-			"webRoot": "${workspaceFolder}",
-			"sourceMaps": true,
-			"sourceMapPathOverrides": {
-				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				// "file:///B:/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				// "../scripts/*": "${workspaceFolder}/scripts/*",
-				"*": "${workspaceFolder}/*"
-			},
-			"showAsyncStacks": true,
-			"smartStep": true,
-			"disableNetworkCache": true,
-			"timeout": 30000,
-		},
-		{
-			"type": "msedge",
-			"request": "launch",
-			"name": "Run the game in non-debug mode!",
-			"url": "file://${workspaceFolder}/dist/index.html?rom=${input:romtobuild}.rom",
-			"runtimeExecutable": "/usr/bin/microsoft-edge",
-			"browserLaunchLocation": "workspace",
-			"runtimeArgs": [
-				"--nolazy",
-				"--allow-file-access-from-files",
-				"--disable-session-crashed-bubble",
-				"-inprivate"
-			],
-			"sourceMaps": true,
-			"showAsyncStacks": true,
-			"smartStep": true,
-			"disableNetworkCache": true,
-			"timeout": 30000,
-			"presentation": {
-				"hidden": false,
-				"group": "",
-				"order": 2
-			}
-		},
-		{
-			// Manual attach for Edge's own DevTools. Requires a browser already
-			// listening on 9222; the launch configs no longer pin that port, so start
-			// Edge yourself with `--remote-debugging-port=9222` first if you need this.
-			"type": "msedge",
-			"name": "Open Edge DevTools",
-			"request": "attach",
-			"url": "${workspaceFolder}/dist/index.html?rom=${input:romtobuild}.debug.rom",
-			"port": 9222,
-			"presentation": {
-				"hidden": true
-			}
-		},
-		{
-			"type": "msedge",
-			"request": "launch",
-			"name": "Debug the game! (WSL)",
-			"url": "file:////wsl$/Ubuntu/home/boaz/BMSX/dist/index.html?rom=${input:romtobuild}.debug.rom",
-			"runtimeArgs": [
-				"--nolazy",
-				"--allow-file-access-from-files",
-				"--disable-session-crashed-bubble",
-				"--disable-features=IsolateOrigins,site-per-process,web-security",
-				"--app=file:////wsl$/Ubuntu/home/boaz/BMSX/dist/index.html?rom=${input:romtobuild}.debug.rom"
+				"--disable-session-crashed-bubble"
 			],
 			"webRoot": "${workspaceFolder}",
 			"sourceMaps": true,
@@ -101,7 +34,6 @@
 				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
 				"*": "${workspaceFolder}/*"
 			},
-			"showAsyncStacks": true,
 			"smartStep": true,
 			"disableNetworkCache": true,
 			"timeout": 30000
@@ -109,67 +41,16 @@
 		{
 			"type": "msedge",
 			"request": "launch",
-			"name": "Debug the game from WSL Server",
-			"url": "http://localhost:8080/studio.debug.html?rom=${input:romtobuild}.debug.rom",
-			// "runtimeExecutable": "/usr/bin/microsoft-edge",
-			// "browserLaunchLocation": "workspace",
-			"runtimeArgs": [
-				"--nolazy",
-				"--allow-file-access-from-files",
-				"--disable-session-crashed-bubble",
-				"--disable-features=IsolateOrigins,site-per-process,web-security",
-				"--app=http://localhost:8080/studio.debug.html?rom=${input:romtobuild}.debug.rom"
-			],
-			"webRoot": "${workspaceFolder}",
-			"sourceMaps": true,
-			"sourceMapPathOverrides": {
-				"file:///home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				"*": "${workspaceFolder}/*"
-			},
-			"showAsyncStacks": false,
-			"smartStep": true,
-			"disableNetworkCache": true,
-			"timeout": 30000,
-		},
-		{
-			"type": "msedge",
-			"request": "launch",
-			"name": "Debug the game from WSL Server (NON-APP MODE)!",
-			"url": "http://localhost:8080/index.html?rom=${input:romtobuild}.debug.rom",
-			// "runtimeExecutable": "/usr/bin/microsoft-edge",
-			// "browserLaunchLocation": "workspace",
-			"runtimeArgs": [
-				"--nolazy",
-				"--allow-file-access-from-files",
-				"--disable-session-crashed-bubble",
-				"--disable-features=IsolateOrigins,site-per-process,web-security",
-			],
-			"webRoot": "${workspaceFolder}",
-			"sourceMaps": true,
-			"sourceMapPathOverrides": {
-				"file:///home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
-				"*": "${workspaceFolder}/*"
-			},
-			"showAsyncStacks": false,
-			"smartStep": true,
-			"disableNetworkCache": true,
-			"timeout": 30000,
-		},
-		{
-			"type": "msedge",
-			"request": "launch",
-			"name": "Release the game from WSL Server",
-			"url": "http://localhost:8080/studio.html?rom=${input:romtobuild}.rom",
+			"name": "PLAYER · WSL Edge · file",
+			"preLaunchTask": "PRELAUNCH · cart (remembered cart + mode)",
+			"url": "file://${workspaceFolder}/dist/index.html?rom=${input:romtobuild}${input:mode}.rom",
 			"runtimeExecutable": "/usr/bin/microsoft-edge",
 			"browserLaunchLocation": "workspace",
 			"runtimeArgs": [
 				"--nolazy",
 				"--allow-file-access-from-files",
 				"--disable-session-crashed-bubble",
-				"--disable-features=IsolateOrigins,site-per-process,web-security",
-				"--app=http://localhost:8080/studio.html?rom=${input:romtobuild}.rom"
+				"--disable-features=IsolateOrigins,site-per-process,web-security"
 			],
 			"webRoot": "${workspaceFolder}",
 			"sourceMaps": true,
@@ -178,13 +59,46 @@
 				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
 				"*": "${workspaceFolder}/*"
 			},
-			"showAsyncStacks": false,
 			"smartStep": true,
 			"disableNetworkCache": true,
-			"timeout": 30000,
+			"timeout": 30000
 		},
 		{
-			"name": "LIBRETRO DEBUG: RetroArch",
+			"type": "msedge",
+			"request": "launch",
+			"name": "STUDIO · Windows Edge · server",
+			"preLaunchTask": "PRELAUNCH · cart (remembered cart + mode)",
+			"url": "http://localhost:8080/${input:studiomode}?rom=${input:romtobuild}${input:romext}.rom",
+			"browserLaunchLocation": "ui",
+			"runtimeArgs": [
+				"--nolazy",
+				"--disable-session-crashed-bubble",
+				"--app=http://localhost:8080/${input:studiomode}?rom=${input:romtobuild}${input:romext}.rom"
+			],
+			"webRoot": "${workspaceFolder}",
+			"sourceMaps": true,
+			"sourceMapPathOverrides": {
+				"file:///home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
+				"/home/boaz/BMSX/scripts/*": "${workspaceFolder}/scripts/*",
+				"*": "${workspaceFolder}/*"
+			},
+			"smartStep": true,
+			"disableNetworkCache": true,
+			"timeout": 30000
+		},
+		{
+			// Manual attach: start Edge yourself with --remote-debugging-port=9222 first.
+			"type": "msedge",
+			"name": "Attach to Edge on :9222",
+			"request": "attach",
+			"port": 9222,
+			"webRoot": "${workspaceFolder}",
+			"presentation": {
+				"hidden": true
+			}
+		},
+		{
+			"name": "LIBRETRO: RetroArch",
 			"type": "cppdbg",
 			"request": "launch",
 			"program": "${workspaceFolder}/third_party/retroarch-gles2/retroarch",
@@ -192,7 +106,7 @@
 				"--appendconfig=./scripts/retroarch.local.cfg",
 				"-L",
 				"./dist/libretro_bmsx.so",
-				"./dist/${input:romtobuild}.debug.rom"
+				"./dist/${input:romtobuild}${input:mode}.rom"
 			],
 			"cwd": "${workspaceFolder}",
 			"MIMode": "gdb",
@@ -208,7 +122,7 @@
 			]
 		},
 		{
-			"name": "LIBRETRO DEBUG: Custom Host (SDL)",
+			"name": "LIBRETRO: Custom Host (SDL)",
 			"type": "cppdbg",
 			"request": "launch",
 			"program": "${workspaceFolder}/build-libretro-host-wsl/bmsx_libretro_host",
@@ -221,7 +135,7 @@
 				"sdl",
 				"--backend",
 				"gles2",
-				"./dist/${input:romtobuild}.debug.rom"
+				"./dist/${input:romtobuild}${input:mode}.rom"
 			],
 			"cwd": "${workspaceFolder}",
 			"MIMode": "gdb",
@@ -233,32 +147,7 @@
 			]
 		},
 		{
-			"name": "LIBRETRO RELEASE: Custom Host (SDL)",
-			"type": "cppdbg",
-			"request": "launch",
-			"program": "${workspaceFolder}/build-libretro-host-wsl/bmsx_libretro_host",
-			"args": [
-				"--core",
-				"./dist/libretro_bmsx.so",
-				"--system-dir",
-				"./dist/system",
-				"--video",
-				"sdl",
-				"--backend",
-				"gles2",
-				"./dist/${input:romtobuild}.rom"
-			],
-			"cwd": "${workspaceFolder}",
-			"MIMode": "gdb",
-			"environment": [
-				{
-					"name": "GALLIUM_DRIVER",
-					"value": "d3d12"
-				}
-			]
-		},
-		{
-			"name": "LIBRETRO DEBUG: Custom Host (FB)",
+			"name": "LIBRETRO: Custom Host (FB)",
 			"type": "cppdbg",
 			"request": "launch",
 			"program": "${workspaceFolder}/build-libretro-host-wsl/bmsx_libretro_host",
@@ -271,7 +160,7 @@
 				"fb",
 				"--backend",
 				"software",
-				"./dist/${input:romtobuild}.debug.rom"
+				"./dist/${input:romtobuild}${input:mode}.rom"
 			],
 			"cwd": "${workspaceFolder}",
 			"MIMode": "gdb"
@@ -294,28 +183,81 @@
 	],
 	"inputs": [
 		{
-			"type": "pickString",
 			"id": "romtobuild",
-			"description": "Choose cart to debug/run",
-			"options": [
-				"bare_metal_cart",
-				"fade_probe",
-				"starcatch",
-				"pietious",
-				"nemesis_s",
-				"esther",
-				"2025",
-				"2024",
-				"emptycart",
-				"sint2024",
-				"ella2023",
-				"testrom",
-				"joanneke2022",
-				"marlies2021",
-				"marlies2020",
-				"sintervania"
-			],
-			"default": "bare_metal_cart"
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Choose cart",
+				"key": "cart",
+				"fileName": "${workspaceFolder}/.vscode/carts.txt",
+				"pattern": {
+					"regexp": "^\\s*([^#\\s]\\S*)\\s*$",
+					"label": "$1",
+					"value": "$1"
+				}
+			}
+		},
+		{
+			"id": "mode",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Build mode",
+				"key": "romext",
+				"options": [
+					{
+						"label": "debug",
+						"value": {
+							"buildflag": "--debug",
+							"romext": ".debug",
+							"studiopage": "studio.debug.html"
+						}
+					},
+					{
+						"label": "release",
+						"value": {
+							"buildflag": "",
+							"romext": "",
+							"studiopage": "studio.html"
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "studiomode",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Build mode",
+				"key": "studiopage",
+				"options": [
+					{
+						"label": "debug",
+						"value": {
+							"buildflag": "--debug",
+							"romext": ".debug",
+							"studiopage": "studio.debug.html"
+						}
+					},
+					{
+						"label": "release",
+						"value": {
+							"buildflag": "",
+							"romext": "",
+							"studiopage": "studio.html"
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "romext",
+			"type": "command",
+			"command": "extension.commandvariable.remember",
+			"args": {
+				"key": "romext"
+			}
 		}
-	],
+	]
 }
