@@ -6142,6 +6142,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const constIndexReg = this.allocTemp();
 		this.emitMemoryLoad(constIndexReg, MemoryAccessKind.U32LE, undefined, address.baseReg, address.byteOffset);
 		this.emitABC(OpCode.LOADKR, target, constIndexReg, 0);
+		this.emitABC(ValueOperation.FromPayload, target, target, ValueTag.String);
 	}
 
 	private emitStructAddressValue(address: StructAddress, target: number, resultCount: number): void {
