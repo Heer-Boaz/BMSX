@@ -2,15 +2,21 @@ module<const>
 
 local format<const> = require('kernel/managed_record_layout')
 local address<const> = require('kernel/image_type_address')
+local strings<const> = require('kernel/string_record')
 
 local basic<const> = function(header, type_id)
 	if not address.range(header, type_id, 48, 8) then return false end
 	local descriptor<const>: *managed_type_descriptor = type_id
-	if descriptor.kind ~= format.record_descriptor and descriptor.kind ~= format.inline_descriptor then return false end
+	if descriptor.kind ~= format.record_descriptor and descriptor.kind ~= format.array_descriptor
+		and descriptor.kind ~= format.inline_descriptor then return false end
 	if descriptor.body_bytes < 0 or descriptor.body_bytes > 0x400000
 		or (descriptor.alignment ~= 1 and descriptor.alignment ~= 4 and descriptor.alignment ~= 8)
-		or descriptor.stride ~= 0 or descriptor.element ~= 0 or descriptor.flags ~= 0 or descriptor.reserved ~= 0
+		or descriptor.flags ~= 0 or descriptor.reserved ~= 0
 		or descriptor.field_count < 0 or descriptor.edge_count < 0 then return false end
+	if descriptor.kind == format.array_descriptor then
+		if descriptor.body_bytes ~= format.header_bytes or descriptor.stride < 0 or descriptor.stride > 0x400000
+			or descriptor.field_count ~= 0 or not address.range(header, descriptor.element, 8, 4) then return false end
+	elseif descriptor.stride ~= 0 or descriptor.element ~= 0 then return false end
 	local image<const>: *immutable_image_operands = header
 	if descriptor.field_count > image.byte_count // 16 or descriptor.edge_count > image.byte_count // 8 then return false end
 	if descriptor.field_count == 0 then
@@ -26,14 +32,18 @@ local storage_shape<const> = function(header, system, type_ref)
 	if not address.range(header, type_ref, 8, 4) then return -1, 0, 0 end
 	local reference<const>: *managed_type_reference = type_ref
 	local kind<const> = reference.kind & 0x7fffffff
-	if (reference.kind & 0x80000000) ~= 0 and kind ~= 7 and kind ~= 8 and kind ~= 9 and kind ~= 11 then return -1, 0, 0 end
-	if kind == 11 or kind == 13 then
+	if (reference.kind & 0x80000000) ~= 0 and kind ~= 7 and kind ~= 8 and kind ~= 9 and kind ~= 11 and kind ~= 12 then return -1, 0, 0 end
+	if kind == 11 or kind == 12 or kind == 13 then
 		local source<const> = address.owner(header, system, reference.detail)
 		if source == 0 or not basic(source, reference.detail) then return -1, 0, 0 end
 		local target<const>: *managed_type_descriptor = reference.detail
 		if kind == 11 then
 			if target.kind ~= format.record_descriptor then return -1, 0, 0 end
 			return 4, 4, 13
+		end
+		if kind == 12 then
+			if target.kind ~= format.array_descriptor then return -1, 0, 0 end
+			return 4, 4, 14
 		end
 		if target.kind ~= format.inline_descriptor then return -1, 0, 0 end
 		return target.body_bytes, target.alignment, 0
@@ -53,9 +63,63 @@ local matches_edge<const> = function(edges, count, index, offset, kind)
 	return entry[0] == offset and entry[1] == kind
 end
 
+-- Array names describe their concrete element contract. Nominal element
+-- spelling is already owner-qualified; a nullable suffix belongs to the
+-- element, never to the array descriptor itself.
+local primitive_name<const> = function(kind)
+	if kind == 1 then return 'bool' end
+	if kind == 2 then return 'i32' end
+	if kind == 4 then return 'f32' end
+	if kind == 7 then return 'string' end
+	if kind == 8 then return 'table' end
+	if kind == 9 then return 'thread' end
+	return 'value'
+end
+
+local array_name<const> = function(type_id)
+	local descriptor<const>: *managed_type_descriptor = type_id
+	local reference<const>: *managed_type_reference = descriptor.element
+	local name<const>: *u32 = descriptor.name
+	local spelling<const>: *u8 = descriptor.name + 16
+	local expected, bytes
+	if reference.detail ~= 0 then
+		local element<const>: *managed_type_descriptor = reference.detail
+		local element_name<const>: *u32 = element.name
+		expected, bytes = element.name + 16, element_name[2]
+	else
+		local word<const> = blua32.payload(primitive_name(reference.kind & 0x7fffffff))
+		expected, bytes = strings.rom_read_address(word) + 16, strings.byte_length(word)
+	end
+	local nullable<const> = (reference.kind & 0x80000000) ~= 0
+	if name[2] ~= 7 + bytes + (nullable and 1 or 0)
+		or spelling[0] ~= 97 or spelling[1] ~= 114 or spelling[2] ~= 114
+		or spelling[3] ~= 97 or spelling[4] ~= 121 or spelling[5] ~= 60
+		or spelling[name[2] - 1] ~= 62 then return false end
+	if nullable and spelling[name[2] - 2] ~= 63 then return false end
+	return address.equal_bytes(descriptor.name + 22, expected, bytes)
+end
+
+local array_valid<const> = function(header, system, type_id)
+	local descriptor<const>: *managed_type_descriptor = type_id
+	local size<const>, alignment<const>, edge<const> = storage_shape(header, system, descriptor.element)
+	if size < 0 or descriptor.alignment ~= alignment or descriptor.stride ~= ((size + alignment - 1) & ~(alignment - 1))
+		or not array_name(type_id) then return false end
+	if edge ~= 0 then
+		return descriptor.edge_count == 1 and matches_edge(descriptor.edges, 1, 0, 0, edge)
+	end
+	local reference<const>: *managed_type_reference = descriptor.element
+	if reference.kind == 13 then
+		local child<const>: *managed_type_descriptor = reference.detail
+		return descriptor.edge_count == child.edge_count
+			and address.equal_bytes(descriptor.edges, child.edges, child.edge_count * 8)
+	end
+	return descriptor.edge_count == 0
+end
+
 local valid<const> = function(header, system, type_id)
 	if not basic(header, type_id) then return false end
 	local descriptor<const>: *managed_type_descriptor = type_id
+	if descriptor.kind == format.array_descriptor then return array_valid(header, system, type_id) end
 	local fields<const>: *managed_field_descriptor = descriptor.fields
 	local cursor, alignment, edge_index = 0, 1, 0
 	for index = 0, descriptor.field_count - 1 do
@@ -90,4 +154,4 @@ local valid<const> = function(header, system, type_id)
 	return descriptor.body_bytes == body and descriptor.alignment == alignment and descriptor.edge_count == edge_index
 end
 
-return { basic = basic, valid = valid, storage_shape = storage_shape, internal = { matches_edge = matches_edge } }
+return { basic = basic, valid = valid, storage_shape = storage_shape, internal = { matches_edge = matches_edge, array_name = array_name, array_valid = array_valid } }

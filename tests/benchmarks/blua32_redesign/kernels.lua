@@ -43,13 +43,13 @@ local scalar<const> = scalar_record {x = 1, edge = leaf {value = -1}, keep = nil
 -- Dynamic lookup remains a Table operation. Its fixture is setup work; the
 -- fixed record write/read below perform only the declared field operation.
 local dynamic<const> = {x = n}
-local scalars<const> = {0, 0, 0, 0, 0, 0, 0, 0}
+local scalars<const> = array<i32>(8)
 local reference<const> = leaf {value = 77}
-local refs<const> = {box(reference), box(reference)}
+local refs<const> = array<leaf> {reference, reference}
 local collision<const> = { [__anchor__] = 11, [__displaced__] = 22, [__incoming__] = nil }
 local growth<const> = {[-1] = 1}
 inspected[0], inspected[1] = blua32.payload(collision), blua32.payload(growth)
-inspected[2], inspected[3] = blua32.payload(box(scalar)), blua32.payload(refs)
+inspected[2], inspected[3] = blua32.payload(box(scalar)), blua32.payload(box(refs))
 
 *phase = 1
 local arithmetic = (n * 3 + 9) // 5
@@ -64,8 +64,8 @@ local field<const> = scalar.x
 scalars[index] = n
 local array_value<const> = scalars[index]
 *phase = 6
-refs[index] = box(reference)
-local array_reference<const> = unbox<leaf>(refs[index])
+refs[index] = reference
+local array_reference<const> = refs[index]
 *phase = 7
 local constructed<const> = pair {first = allocating_rhs(1), second = allocating_rhs(2)}
 *phase = 8
@@ -109,7 +109,7 @@ new_leaf = box(nil)
 *phase = 18
 collectgarbage('collect')
 assert(scalar.edge.value == 91 and unbox<table>(box(scalar.keep))[16384] == 16384)
-assert(unbox<leaf>(refs[2]).value == 77 and scalars[index] == n)
+assert(refs[2].value == 77 and scalars[index] == n)
 result[0], result[1], result[2] = arithmetic, call_first, call_second
 result[3], result[4], result[5] = field, array_value, array_reference.value
 result[6], result[7], result[8] = order, constructed.first.value, constructed.second.value

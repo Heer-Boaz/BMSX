@@ -13,7 +13,7 @@ const TAG_SCALE = 0x1_0000_0000;
 export const EMPTY_CALL_ARGS: ReadonlyArray<Value> = [];
 export function valueFromTag(tag: ValueTag, word = 0): Value { return (tag * TAG_SCALE + word) as Value; }
 export function valueTagIsStorageReference(tag: ValueTag): boolean {
-	return tag >= ValueTag.String && tag <= ValueTag.Thread || tag === ValueTag.Record;
+	return tag >= ValueTag.String && tag <= ValueTag.Thread || tag === ValueTag.Record || tag === ValueTag.Array;
 }
 export function valueTag(value: Value): ValueTag { return (value / TAG_SCALE) | 0; }
 export function valuePayload(value: Value): number { return value >>> 0; }
@@ -27,6 +27,7 @@ export function valueTable(reference: number): Value { return valueFromTag(Value
 export function valueClosure(reference: number): Value { return valueFromTag(ValueTag.Closure, reference); }
 export function valueThread(reference: number): Value { return valueFromTag(ValueTag.Thread, reference); }
 export function valueRecord(reference: number): Value { return valueFromTag(ValueTag.Record, reference); }
+export function valueArray(reference: number): Value { return valueFromTag(ValueTag.Array, reference); }
 export function valueIsInteger(value: Value): boolean { return valueTag(value) === ValueTag.Integer; }
 export function valueIsFloat(value: Value): boolean { return valueTag(value) === ValueTag.Float; }
 export function valueIsNaN(value: Value): boolean {
@@ -40,6 +41,7 @@ export function valueIsTable(value: Value): boolean { return valueTag(value) ===
 export function valueIsClosure(value: Value): boolean { return valueTag(value) === ValueTag.Closure; }
 export function valueIsThread(value: Value): boolean { return valueTag(value) === ValueTag.Thread; }
 export function valueIsRecord(value: Value): boolean { return valueTag(value) === ValueTag.Record; }
+export function valueIsArray(value: Value): boolean { return valueTag(value) === ValueTag.Array; }
 export function asInteger(value: Value): number { return value | 0; }
 export function asFloat(value: Value): number { return f32BitsToNumber(valuePayload(value)); }
 /** Host inspection of a guest Number, without the rounding of Float promotion. */
@@ -78,6 +80,7 @@ export function valueTypeNameForLuaTag(tag: ValueTag): string {
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
 		case ValueTag.Record: return 'record';
+		case ValueTag.Array: return 'array';
 		case ValueTag.Closure: case ValueTag.CodeFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}
@@ -97,6 +100,7 @@ export function valueToByteString(value: Value, strings: StringPool): string {
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
 		case ValueTag.Record: return 'record';
+		case ValueTag.Array: return 'array';
 		case ValueTag.Closure: case ValueTag.CodeFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}

@@ -3,7 +3,7 @@ import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { RegisterWords } from '../../machine/ts/machine/cpu/register_words';
 import type { Blua32DebugValueLocation } from '../../machine/ts/spec/blua32/debug_value';
-import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import { readDebugRegisterValue } from './debug_values';
 import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from '../../toolchain/ts/rompack/blua32_media';
 import { bindFunctionProbe, type FunctionProbeBinding } from './function_probe';
@@ -52,7 +52,7 @@ export class RuntimeEventHistory {
 	) {
 		this.buffer = new Array(capacity);
 		this.checkpoints = new Array(capacity);
-		this.snapshot = new GuestValueSnapshot(new StringPool(runtime.machine.memory), stockTables(runtime.machine.cpu.memory), new RecordRecords(runtime.machine.memory));
+		this.snapshot = new GuestValueSnapshot(new StringPool(runtime.machine.memory), stockTables(runtime.machine.cpu.memory), new ManagedRecords(runtime.machine.memory));
 		this.bindSources();
 	}
 

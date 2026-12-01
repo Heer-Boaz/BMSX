@@ -104,10 +104,11 @@ local sweep_objects<const> = function(control, arena, occupied, growing_thread, 
 				free_thread(arena, occupied, address) -- T:796-797,799-800,802 C:857,859-860,862
 			elseif kind == upvalue_kind then -- T:789 C:849
 				allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, upvalue_bytes, occupied) -- T:789,792 C:849,852
-			elseif kind == records.record_kind then
+			elseif kind == records.record_kind or kind == records.array_kind then
 				local object<const>: *managed_record_header = address
 				local descriptor<const>: *managed_type_descriptor = object.type_id
-				allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, descriptor.body_bytes, occupied)
+				local bytes<const> = kind == records.array_kind and ((records.header_bytes + object.length * descriptor.stride + 7) & ~7) or descriptor.body_bytes
+				allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, bytes, occupied)
 			else -- T:786,789 C:845,849
 				free_closure(arena, occupied, address, header) -- T:790-792 C:850-852
 			end

@@ -33,4 +33,5 @@ return {
 	dead_key_tag = 10,
 	code_tag = 12,
 	record_tag = 13,
+	array_tag = 14,
 }

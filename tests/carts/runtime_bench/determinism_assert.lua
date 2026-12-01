@@ -12,18 +12,21 @@ local snapshot<const> = function()
 	assert(state.events == state.count * 32 and state.replacements == 16,
 		'event/lifecycle work changed, or retired listeners survived replacement')
 	local captured<const> = { checksum = state.checksum, rows = {} }
-	local rows<const> = simulation.rows()
-	assert(#rows == state.count, 'world admission/disposal changed live population')
-	for index = 1, #rows do
-		local row<const>: row = unbox<row>(state.mode == 1 and rows[index] or rows[index].state)
+	local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
+	local actors<const> = simulation.actors()
+	local actor_ids<const>: array<string?> = unbox<array<string?>>(state.actor_ids)
+	local count<const> = state.mode == 1 and #rows or #actors
+	assert(count == state.count, 'world admission/disposal changed live population')
+	for index = 1, count do
+		local row<const>: row = unbox<row>(state.mode == 1 and box(rows[index]) or actors[index].state)
 		local values<const> = { row.x, row.y, row.velocity.x, row.velocity.y,
 			row.stats.energy, row.stats.visits, row.stats.pulses }
-		for slot = 1, 8 do values[7 + slot] = row.history[slot] end
+		for slot = 1, 8 do values[7 + slot] = box(row.history[slot]) end
 		captured.rows[row.index] = values
 		if state.mode ~= 1 then
-			assert(registry:get(state.actor_ids[row.index]) == rows[index], 'registry identity differs from live view')
+			assert(registry:get(unbox<string>(box(actor_ids[row.index]))) == actors[index], 'registry identity differs from live view')
 			if row.stats.visits ~= 0 then
-				assert((not not rows[index]:has_tag('charged')) == (row.stats.energy >= 128), 'property/tag publication drifted')
+				assert((not not actors[index]:has_tag('charged')) == (row.stats.energy >= 128), 'property/tag publication drifted')
 			end
 		end
 	end

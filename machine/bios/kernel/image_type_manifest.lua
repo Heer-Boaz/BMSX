@@ -58,6 +58,20 @@ local consume_name<const> = function(position, last, bytes, string)
 	return position + padded(bytes)
 end
 
+local consume_type<const> = function(position, last, type_ref)
+	if last - position < 8 then return 0 end
+	local reference<const>: *managed_type_reference = type_ref
+	local encoded<const>: *u32 = position
+	if encoded[0] ~= reference.kind then return 0 end
+	local name_bytes<const> = encoded[1]
+	position = position + 8
+	if reference.detail ~= 0 then
+		local nominal<const>: *managed_type_descriptor = reference.detail
+		return consume_name(position, last, name_bytes, nominal.name)
+	end
+	return name_bytes == 0 and position or 0
+end
+
 local matches_contract<const> = function(type_id, first, bytes)
 	if bytes < 24 then return false end
 	local descriptor<const>: *managed_type_descriptor = type_id
@@ -65,6 +79,10 @@ local matches_contract<const> = function(type_id, first, bytes)
 	if words[0] ~= descriptor.kind or words[1] ~= descriptor.body_bytes or words[2] ~= descriptor.alignment
 		or words[3] ~= descriptor.stride or words[4] ~= descriptor.field_count or words[5] ~= descriptor.edge_count then return false end
 	local position, last<const> = first + 24, first + bytes
+	if descriptor.kind == 2 then
+		position = consume_type(position, last, descriptor.element)
+		if position == 0 then return false end
+	end
 	local fields<const>: *managed_field_descriptor = descriptor.fields
 	for index = 0, descriptor.field_count - 1 do
 		if last - position < 12 then return false end
@@ -72,17 +90,9 @@ local matches_contract<const> = function(type_id, first, bytes)
 		local declaration<const>: *u32 = position
 		if declaration[1] ~= field.offset or declaration[2] ~= 0 then return false end
 		position = consume_name(position + 12, last, declaration[0], field.name)
-		if position == 0 or last - position < 8 then return false end
-		local reference<const>: *managed_type_reference = field.type_ref
-		local encoded<const>: *u32 = position
-		if encoded[0] ~= reference.kind then return false end
-		local name_bytes<const> = encoded[1]
-		position = position + 8
-		if reference.detail ~= 0 then
-			local nominal<const>: *managed_type_descriptor = reference.detail
-			position = consume_name(position, last, name_bytes, nominal.name)
-			if position == 0 then return false end
-		elseif name_bytes ~= 0 then return false end
+		if position == 0 then return false end
+		position = consume_type(position, last, field.type_ref)
+		if position == 0 then return false end
 	end
 	local edge_bytes<const> = descriptor.edge_count * 8
 	return last - position == edge_bytes and address.equal_bytes(position, descriptor.edges, edge_bytes)
@@ -121,4 +131,4 @@ end
 
 return { valid = valid, find = find, find_type = find_type, padded = padded,
 	matches_contract = matches_contract,
-	internal = { consume_name = consume_name, zero_padding = zero_padding, ordered = ordered } }
+	internal = { consume_name = consume_name, consume_type = consume_type, zero_padding = zero_padding, ordered = ordered } }

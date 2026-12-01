@@ -51,7 +51,7 @@ export class RuntimeValueTree {
 		}
 		const element = node.element as Property;
 		let cycle = false;
-		const container = tag === ValueTag.Table || tag === ValueTag.Record;
+		const container = tag === ValueTag.Table || tag === ValueTag.Record || tag === ValueTag.Array;
 		if (container) for (let parent = node.parent; parent !== null; parent = parent.parent) {
 			const ancestor = this.values.get(parent)!;
 			if (ancestor.tag === tag && ancestor.scalar === scalar) { cycle = true; break; }
@@ -81,7 +81,7 @@ export class RuntimeValueTree {
 			count++;
 			this.update(child, entry, this.guest.formatValue(entry));
 		};
-		if (tag === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
+		if (tag === ValueTag.Record || tag === ValueTag.Array) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
 		else this.guest.visitTableEntries(value, (key, entry) => {
 			const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
 			visit(keyTag, keyScalar, keyTag === ValueTag.String ? text : `[${text}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`, entry);

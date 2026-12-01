@@ -2,6 +2,7 @@ module<const>
 
 local tables<const> = require('kernel/table_grow').internal
 local types<const> = require('kernel/value_type')
+local _managed<const> = require('kernel/managed_record_layout')
 local strings<const> = require('kernel/string_record')
 local fault<const> = require('kernel/fault_control')
 local layout<const> = require('kernel/gc_runtime_layout')
@@ -17,6 +18,10 @@ end
 -- are the actual metamethod payload and tag.
 local measure<const> = function(record, kind)
 	if kind == types.string_tag then return strings.byte_length(record), 0 end
+	if kind == types.array_tag then
+		local array<const>: *managed_record_header = record
+		return array.length, 0
+	end
 	if kind ~= types.table_tag then
 		blua32.fault(fault.raised, 0)
 		return 0, 0

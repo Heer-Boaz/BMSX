@@ -12,7 +12,7 @@ import { Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE } from '../../machine/t
 import type { ProgramRecordType } from '../../toolchain/ts/lua/compiler/record_types';
 import { planBlua32TypeMetadata } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import { Blua32RomStringLayout } from '../../toolchain/ts/rompack/blua32_rom_strings';
-import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { InspectionValues } from '../../ide/runtime/inspection_values';
 import { SuspendedValuePresentation } from '../../ide/runtime/value_presentation';
@@ -65,7 +65,7 @@ function fixture() {
 
 for (const domain of [-1, 0, 1] as const) test(`managed record inspection follows immutable descriptors and Unicode names in domain ${domain}`, () => {
 	const { guest, memory, records } = fixture(), record = records[domain + 1];
-	const reader = new RecordRecords(memory), fields: Array<[string, Value]> = [];
+	const reader = new ManagedRecords(memory), fields: Array<[string, Value]> = [];
 	assert.equal(reader.typeName(record), domain === 1 ? 'model.oœud' : 'model.nœud');
 	assert.equal(reader.visitFields(record, (name, value) => fields.push([name, value])), 7);
 	assert.deepEqual(fields.map(([name]) => name), ['position.x', 'position.y', 'enabled', 'count', 'next', 'label', 'dynamic']);

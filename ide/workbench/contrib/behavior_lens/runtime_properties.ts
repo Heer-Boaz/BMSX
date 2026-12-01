@@ -199,7 +199,7 @@ export class BehaviorRuntimeProperties {
 			let label = presentation?.label;
 			if (label === undefined) {
 				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
-				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record)
+				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record || tag === ValueTag.Array)
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
 			}
@@ -213,7 +213,7 @@ export class BehaviorRuntimeProperties {
 
 	private value(row: PropertyRow, value: SuspendedGuestValue, description: string, descriptionValue: SuspendedGuestValue | undefined): void {
 		const tag = valueTag(value);
-		const container = tag === ValueTag.Table || tag === ValueTag.Record;
+		const container = tag === ValueTag.Table || tag === ValueTag.Record || tag === ValueTag.Array;
 		row.element.valueTag = tag;
 		const source = tag === ValueTag.Closure
 			? (row.source ??= new RuntimeLuaFunctionSourceCache(this.sources, this.guest)).update(value) : undefined;
@@ -268,7 +268,7 @@ export class BehaviorRuntimeProperties {
 			};
 		}
 		children.cursor = 0;
-		if (valueTag(value) === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), children.visitField!);
+		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) this.guest.records.visitFields(valuePayload(value), children.visitField!);
 		else this.guest.visitTableEntries(value, children.visit!);
 		this.retire(children);
 	}

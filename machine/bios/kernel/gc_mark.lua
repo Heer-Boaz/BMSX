@@ -65,7 +65,7 @@ end
 -- returns alongside the object-mark boolean instead of a host accumulator.
 -- The tag cases are disjoint; the dispatch follows the TS case order.
 local mark_value<const> = function(control, arena, metadata, tag, payload, queue, replace_color_byte) -- T:330 C:77 V:18-19 W:29-30
-	if blua32.word_eq(tag, table_tag) or blua32.word_eq(tag, closure_tag) or blua32.word_eq(tag, 13) then
+	if blua32.word_eq(tag, table_tag) or blua32.word_eq(tag, closure_tag) or blua32.word_eq(tag, 13) or blua32.word_eq(tag, 14) then
 		return mark_record(control, arena, payload, tag, queue, replace_color_byte), 0
 	elseif blua32.word_eq(tag, thread_tag) then -- T:334 C:79
 		return mark_record(control, arena, payload, thread_kind, queue, replace_color_byte), 0 -- T:306-307,334 C:80,272-273

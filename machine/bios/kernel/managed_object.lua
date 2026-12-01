@@ -13,19 +13,32 @@ local fault<const> = require('kernel/fault_control')
 local invalid_argument<const> = 10
 local out_of_memory<const> = 9
 
--- Both inputs are immutable compiler facts. All validation and possible GC
--- precede the successful reservation; the returned address is not a root yet.
-local reserve<const> = function(type_id, body_bytes)
+-- Descriptor identity is immutable; length is evaluated once by the caller.
+-- Validate every size before admission or multiplication, so a failed reserve
+-- never publishes a private object. The returned address is not a root yet.
+local reserve<const> = function(type_id, length)
 	local raw<const> = type_id & 0x3fffffff
 	local system<const> = (type_id & 0xc0000000) == 0 and raw > 0 and raw < 0x08000000
 	local cartridge<const> = (type_id & 0x40000000) ~= 0 and raw >= 0x10000000 and raw < 0x18000000
-	if (type_id & 7) ~= 0 or not (system or cartridge)
-		or body_bytes < format.header_bytes or (body_bytes & 7) ~= 0 then
+	if (type_id & 7) ~= 0 or not (system or cartridge) or length < 0 then
 		blua32.fault(fault.raised, invalid_argument)
 		return 0, false
 	end
 	local descriptor<const>: *managed_type_descriptor = type_id
-	if descriptor.kind ~= format.record_descriptor or descriptor.body_bytes ~= body_bytes then
+	local body_bytes = descriptor.body_bytes
+	if descriptor.kind == format.array_descriptor then
+		local stride<const> = descriptor.stride
+		if body_bytes ~= format.header_bytes or stride < 0 then
+			blua32.fault(fault.raised, invalid_argument)
+			return 0, false
+		end
+		if stride ~= 0 and length > (0x400000 - format.header_bytes) // stride then
+			blua32.fault(fault.raised, out_of_memory)
+			return 0, false
+		end
+		body_bytes = (format.header_bytes + length * stride + 7) & ~7
+	elseif descriptor.kind ~= format.record_descriptor or length ~= 0
+		or body_bytes < format.header_bytes or (body_bytes & 7) ~= 0 then
 		blua32.fault(fault.raised, invalid_argument)
 		return 0, false
 	end
@@ -81,17 +94,19 @@ end
 
 -- The caller has completed every fixed payload store. This prefix is a leaf
 -- with no inspection, allocation, fault or safepoint before full publication.
-local publish<const> = function(address, type_id, roots_published)
+local publish<const> = function(address, type_id, length, roots_published)
 	local management<const> = layout.management_offset
 	local gc<const> = management + layout.control_offset
 	local white<const>: *u8 = layout.ram_base + gc + control.internal.white_offset
 	local object<const>: *managed_record_header = address
-	object.header = format.record_kind | ((*white & 1) << 8)
+	local descriptor<const>: *managed_type_descriptor = type_id
+	local kind<const> = descriptor.kind == format.array_descriptor and format.array_kind or format.record_kind
+	object.header = kind | ((*white & 1) << 8)
 	object.gray = 0
 	object.type_id = type_id
-	object.reserved = 0
+	object.length = length
 	control.publish_object(gc, address)
-	if roots_published then collector.finish_result(management, format.record_kind, address, true) end
+	if roots_published then collector.finish_result(management, kind, address, true) end
 	return address
 end
 

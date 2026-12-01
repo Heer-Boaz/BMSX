@@ -4,7 +4,7 @@ import { f32BitsToNumber } from '../../machine/ts/common/float32';
 import { formatInteger, formatFloat } from '../../machine/ts/common/number_format';
 import { ValueTag, valueTag, valuePayload, asInteger, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import type { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import type { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */
 export type ValueSnapshot =
@@ -15,6 +15,7 @@ export type ValueSnapshot =
 	| { readonly kind: 'string'; readonly value: string; readonly omitted: boolean }
 	| { readonly kind: 'table'; readonly id: number; readonly entries: readonly ValueSnapshotEntry[]; readonly omitted: boolean }
 	| { readonly kind: 'record'; readonly id: number; readonly typeName: string; readonly fields: readonly ValueSnapshotField[]; readonly omitted: boolean }
+	| { readonly kind: 'array'; readonly id: number; readonly typeName: string; readonly length: number; readonly fields: readonly ValueSnapshotField[]; readonly omitted: boolean }
 	| { readonly kind: 'reference' | 'function' | 'thread'; readonly id: number }
 export type ValueSnapshotEntry = { readonly key: ValueSnapshot; readonly value: ValueSnapshot };
 export type ValueSnapshotField = { readonly name: string; readonly value: ValueSnapshot };
@@ -29,14 +30,14 @@ const TRUE: ValueSnapshot = { kind: 'boolean', value: true };
 
 /** Bounded stored-value snapshots. Never invokes Lua or retains guest objects/string IDs. */
 export class GuestValueSnapshot {
-	private readonly visited = new Map<number, Extract<ValueSnapshot, { kind: 'table' | 'record' }>>();
-	public get objects(): ReadonlyMap<number, Extract<ValueSnapshot, { kind: 'table' | 'record' }>> { return this.visited; }
+	private readonly visited = new Map<number, Extract<ValueSnapshot, { kind: 'table' | 'record' | 'array' }>>();
+	public get objects(): ReadonlyMap<number, Extract<ValueSnapshot, { kind: 'table' | 'record' | 'array' }>> { return this.visited; }
 	private readonly scratch = Array.from({ length: VALUE_SNAPSHOT_DEPTH }, () => new ValueSlots(2));
 	private readonly textUnits: number[] = [];
 	private remainingEntries = 0;
 	private remainingCharacters = 0;
 	private remainingSlots = 0;
-	public constructor(private readonly pool: StringPool, private readonly tableRecords: TableRecords, private readonly records: RecordRecords) {}
+	public constructor(private readonly pool: StringPool, private readonly tableRecords: TableRecords, private readonly records: ManagedRecords) {}
 	public begin(): void {
 		this.visited.clear();
 		this.remainingEntries = VALUE_SNAPSHOT_ENTRIES;
@@ -69,7 +70,8 @@ export class GuestValueSnapshot {
 			}
 			case ValueTag.Closure: case ValueTag.CodeFunction: return { kind: 'function', id: valuePayload(value) };
 			case ValueTag.Thread: return { kind: 'thread', id: valuePayload(value) };
-			case ValueTag.Record: return this.readRecord(valuePayload(value), depth);
+			case ValueTag.Record: return this.readManaged(valuePayload(value), depth, false);
+			case ValueTag.Array: return this.readManaged(valuePayload(value), depth, true);
 			case ValueTag.Table: break;
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
@@ -93,10 +95,11 @@ export class GuestValueSnapshot {
 		snapshot.omitted = omitted || slot < count;
 		return snapshot;
 	}
-	private readRecord(id: number, depth: number): ValueSnapshot {
+	private readManaged(id: number, depth: number, array: boolean): ValueSnapshot {
 		if (this.visited.has(id)) return { kind: 'reference', id };
 		const fields: ValueSnapshotField[] = [];
-		const snapshot = { kind: 'record' as const, id, typeName: this.records.typeName(id), fields, omitted: depth === VALUE_SNAPSHOT_DEPTH };
+		const common = { id, typeName: this.records.typeName(id), fields, omitted: depth === VALUE_SNAPSHOT_DEPTH };
+		const snapshot = array ? { ...common, kind: 'array' as const, length: this.records.length(id) } : { ...common, kind: 'record' as const };
 		if (snapshot.omitted) return snapshot;
 		this.visited.set(id, snapshot);
 		const limit = Math.min(this.remainingEntries, this.remainingSlots);
@@ -119,6 +122,7 @@ export function formatValueSnapshot(value: ValueSnapshot): string {
 		case 'float': return formatFloat(f32BitsToNumber(value.bits));
 		case 'string': return JSON.stringify(value.value);
 		case 'record': return `${value.typeName} #${value.id}`;
+		case 'array': return `${value.typeName} (length ${value.length}) #${value.id}`;
 		default: return `${value.kind} #${value.id}`;
 	}
 }

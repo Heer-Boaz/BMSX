@@ -17,8 +17,9 @@ local references_bound<const> = function(header, system)
 	for index = 0, image.type_count - 1 do
 		local descriptor<const>: *managed_type_descriptor = types[index]
 		local fields<const>: *managed_field_descriptor = descriptor.fields
-		for field = 0, descriptor.field_count - 1 do
-			local reference<const>: *managed_type_reference = fields[field].type_ref
+		local count<const> = descriptor.kind == 2 and 1 or descriptor.field_count
+		for field = 0, count - 1 do
+			local reference<const>: *managed_type_reference = descriptor.kind == 2 and descriptor.element or fields[field].type_ref
 			if reference.detail ~= 0 and addresses.index_of(header, reference.detail) < 0
 				and not included(header, reference.detail) then return false end
 		end
@@ -49,8 +50,9 @@ local reachable_imports<const> = function(header, system, scratch)
 				changed = true
 				local descriptor<const>: *managed_type_descriptor = types[index]
 				local fields<const>: *managed_field_descriptor = descriptor.fields
-				for field = 0, descriptor.field_count - 1 do
-					local reference<const>: *managed_type_reference = fields[field].type_ref
+				local count<const> = descriptor.kind == 2 and 1 or descriptor.field_count
+				for field = 0, count - 1 do
+					local reference<const>: *managed_type_reference = descriptor.kind == 2 and descriptor.element or fields[field].type_ref
 					if reference.detail ~= 0 then
 						local target<const> = addresses.index_of(system, reference.detail)
 						if target < 0 or marks[target] == 0 then return false end

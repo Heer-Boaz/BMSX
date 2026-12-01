@@ -17,7 +17,7 @@ export const STOCK_KEY_HASH_MULTIPLIER = 0x85ebca6b;
 export function hashCanonicalTableKey(value: Value): number {
 	switch (valueTag(value)) {
 		case ValueTag.Integer: case ValueTag.Float:
-		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: case ValueTag.CodeFunction: case ValueTag.Record: {
+		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: case ValueTag.CodeFunction: case ValueTag.Record: case ValueTag.Array: {
 			let bits = valuePayload(value);
 			bits = Math.imul(bits ^ ((bits << STOCK_KEY_HASH_LEFT) | (bits >>> STOCK_KEY_HASH_RIGHT)), STOCK_KEY_HASH_MULTIPLIER) >>> 0;
 			return (bits ^ (bits >>> STOCK_KEY_HASH_FOLD)) >>> 0;

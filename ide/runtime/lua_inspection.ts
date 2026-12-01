@@ -223,7 +223,8 @@ function readCapturedPath(frame: RuntimeCpuFaultFrame, captured: ValueSnapshot |
 	for (let i = 1; ;) {
 		if (value.kind === 'reference') value = frame.objects.get(value.id)!;
 		if (i === parts.length) return { kind: 'snapshot', value };
-		if (value.kind === 'record') {
+		if (value.kind === 'record' || value.kind === 'array') {
+			if (value.kind === 'array' && parts[i] === 'length') { value = { kind: 'integer', value: value.length }; ++i; continue; }
 			let name = '', field: typeof value.fields[number] | undefined;
 			for (; i < parts.length; ++i) {
 				name += (name === '' ? '' : '.') + parts[i];

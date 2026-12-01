@@ -22,13 +22,14 @@ local acyclic<const> = function(header, scratch)
 				local index<const> = stack[depth]
 				local descriptor<const>: *managed_type_descriptor = types[index]
 				local field_index<const> = cursors[depth]
-				if field_index == descriptor.field_count then
+				local fields_count<const> = descriptor.kind == 2 and 1 or descriptor.field_count
+				if field_index == fields_count then
 					colors[index] = 2
 					depth = depth - 1
 				else
 					cursors[depth] = field_index + 1
 					local fields<const>: *managed_field_descriptor = descriptor.fields
-					local reference<const>: *managed_type_reference = fields[field_index].type_ref
+					local reference<const>: *managed_type_reference = descriptor.kind == 2 and descriptor.element or fields[field_index].type_ref
 					if reference.kind == 13 then
 						local target<const> = address.index_of(header, reference.detail)
 						if target >= 0 then

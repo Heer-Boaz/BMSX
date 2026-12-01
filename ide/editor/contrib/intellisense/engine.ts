@@ -63,7 +63,12 @@ export function buildMemberCompletionItems(
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
 		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
 	let response: LuaMemberCompletion[];
-	if (resolved.kind === 'snapshot' && resolved.value.kind === 'record') {
+	if (resolved.kind === 'snapshot' && resolved.value.kind === 'array'
+		|| resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Array) {
+		const registry = new Map<string, LuaMemberCompletion>();
+		registerTableMemberCompletion(registry, 'length', false, operator);
+		response = sortedTableMemberCompletions(registry);
+	} else if (resolved.kind === 'snapshot' && resolved.value.kind === 'record') {
 		const registry = new Map<string, LuaMemberCompletion>();
 		for (const field of resolved.value.fields) registerTableMemberCompletion(registry, field.name.split('.')[0], field.value.kind === 'function', operator);
 		response = sortedTableMemberCompletions(registry);
@@ -636,6 +641,8 @@ function describeSuspendedGuestValueForInspector(
 				],
 				valueType: 'table',
 			};
+		case SuspendedGuestValueKind.Array:
+			return { lines: [guest.formatValue(value), guest.previewValue(value, PREVIEW_MAX_DEPTH, PREVIEW_MAX_ENTRIES)], valueType: 'array' };
 		case SuspendedGuestValueKind.Record:
 			return { lines: [guest.formatValue(value), guest.previewValue(value, PREVIEW_MAX_DEPTH, PREVIEW_MAX_ENTRIES)], valueType: 'record' };
 		case SuspendedGuestValueKind.Thread:

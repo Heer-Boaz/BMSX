@@ -15,7 +15,7 @@ local state<const> = {
 	mode = 3, size_index = 1, count = sizes[1], target_steps = 256,
 	steps = 0, work = 0, checksum = 0, events = 0, replacements = 0,
 	generation = 0, finished = false,
-	rows = {}, actor_ids = {}, payload = { pulse = 0 },
+	rows = box(array<row?>(0)), actor_ids = box(array<string?>(0)), payload = { pulse = 0 },
 }
 simulation.state = state
 simulation.sizes = sizes
@@ -46,15 +46,18 @@ function simulation.reset(mode, size_index)
 	state.generation = state.generation + 1
 	state.finished = false
 	state.payload.pulse = 0
-	state.rows, state.actor_ids = {}, {}
+	local count<const>: i32 = unbox<i32>(state.count)
+	local rows<const> = array<row?>(mode == 1 and count or 0)
+	local actor_ids<const> = array<string?>(mode == 1 and 0 or count)
+	state.rows, state.actor_ids = box(rows), box(actor_ids)
 	world:clear()
 	clock_object = world:spawn('bench.clock', { id = 'bench.clock' })
 	for index = 1, state.count do
 		if mode == 1 then
-			state.rows[index] = box(model.new(index, 0))
+			rows[index] = model.new(index, 0)
 		else
 			local id<const> = 'bench.actor.' .. index
-			state.actor_ids[index] = id
+			actor_ids[index] = id
 			world:spawn('bench.actor', { id = id, index = index, generation = 0, counters = state })
 		end
 	end
@@ -66,9 +69,9 @@ function system:update()
 	local pulse<const> = step % 8 == 0
 	local checksum = 0
 	if state.mode == 1 then
-		local rows<const> = state.rows
+		local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
 		for index = 1, state.count do
-			local row<const>: row = unbox<row>(rows[index])
+			local row<const>: row = unbox<row>(box(rows[index]))
 			if pulse then
 				model.pulse(row, step)
 				state.events = state.events + 1
@@ -92,12 +95,14 @@ function system:update()
 		local replacement<const>: i32 = unbox<i32>(state.replacements) + 1
 		state.replacements = box(replacement)
 		if state.mode == 1 then
-			state.rows[slot] = box(model.new(slot, replacement))
+			local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
+			rows[slot] = model.new(slot, replacement)
 		else
-			local previous<const> = registry:get(state.actor_ids[slot])
+			local actor_ids<const>: array<string?> = unbox<array<string?>>(state.actor_ids)
+			local previous<const> = registry:get(unbox<string>(box(actor_ids[slot])))
 			previous:mark_for_disposal()
 			local id<const> = 'bench.actor.' .. slot .. '.' .. state.replacements
-			state.actor_ids[slot] = id
+			actor_ids[slot] = id
 			world:spawn('bench.actor', { id = id, index = slot, generation = state.replacements, counters = state })
 		end
 	end
@@ -107,8 +112,8 @@ function system:update()
 	state.finished = step == state.target_steps
 end
 
-function simulation.rows()
-	return state.mode == 1 and state.rows or actor_view.objects
+function simulation.actors()
+	return actor_view.objects
 end
 
 simulation.system = system

@@ -1,22 +1,23 @@
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
-import { ValueTag, valueBool, valueFromTag, valueNil, type Value } from '../../../machine/ts/machine/cpu/value';
+import { ValueTag, valueBool, valueFromTag, valueInteger, valueNil, type Value } from '../../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import { CART_READ_QUALIFIER, CART_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE, BLUA32_RECORD_HEADER_SIZE } from '../../../machine/ts/spec/blua32/type_format';
 
 type FieldVisitor = (name: string, value: Value) => void;
 
-/** Read the admitted descriptor of a real managed record without executing guest code. */
-export class RecordRecords {
+/** Read the admitted descriptor of real managed records and arrays without executing guest code. */
+export class ManagedRecords {
 	private readonly strings: StringPool;
 	public constructor(private readonly memory: Memory) { this.strings = new StringPool(memory); }
 	public typeId(record: number): number { return this.memory.readRamRecordWord(record + 8); }
 	public typeName(record: number): string { return this.descriptorName(this.typeId(record)); }
+	public length(array: number): number { return this.memory.readRamRecordWord(array + 12); }
 	private word(address: number): number {
 		const raw = address & 0x3fffffff;
 		if (address < SYSTEM_ROM_SIZE) return readLE32(this.memory.systemRomStorage().bytes, address);
-		if ((address & CART_READ_QUALIFIER) === 0 || raw < CART_ROM_BASE) throw new Error('Record metadata address is not an immutable qualified TypeId.');
+		if ((address & CART_READ_QUALIFIER) === 0 || raw < CART_ROM_BASE) throw new Error('Managed metadata address is not an immutable qualified TypeId.');
 		return readLE32(this.memory.cartridgeController.romStorage(address >>> 31)!.bytes, raw - CART_ROM_BASE);
 	}
 	private name(address: number): string {
@@ -35,13 +36,41 @@ export class RecordRecords {
 			case Kind.Table: return valueFromTag(ValueTag.Table, word);
 			case Kind.Thread: return valueFromTag(ValueTag.Thread, word);
 			case Kind.Record: return valueFromTag(ValueTag.Record, word);
+			case Kind.Array: return valueFromTag(ValueTag.Array, word);
 			case Kind.Value: return valueFromTag(this.memory.readRamRecordWord(address + 4), word);
-			default: throw new Error('Record field has no standalone Value representation.');
+			default: throw new Error('Managed field has no standalone Value representation.');
 		}
 	}
 	/** Inline structs are visible as paths; no synthetic managed identity is made. */
 	public visitFields(record: number, visitor: FieldVisitor, first = 0, last = Number.MAX_SAFE_INTEGER, stopAtLast = false): number {
-		return this.visitDescriptor(this.typeId(record), record + BLUA32_RECORD_HEADER_SIZE, '', visitor, first, last, 0, stopAtLast);
+		const typeId = this.typeId(record);
+		return this.word(typeId) === 2 ? this.visitArray(record, typeId, visitor, first, last)
+			: this.visitDescriptor(typeId, record + BLUA32_RECORD_HEADER_SIZE, '', visitor, first, last, 0, stopAtLast);
+	}
+	/** Pagination skips directly to the requested element, including flattened inline leaves. */
+	private visitArray(array: number, typeId: number, visitor: FieldVisitor, first: number, last: number): number {
+		const ref = this.word(typeId + 36), stride = this.word(typeId + 12), length = this.length(array);
+		const inline = (this.word(ref) & ~BLUA32_TYPE_NULLABLE) === Kind.Struct;
+		if (!inline) {
+			for (let index = first, end = Math.min(last, length); index < end; ++index)
+				visitor(`[${index + 1}]`, this.value(array + BLUA32_RECORD_HEADER_SIZE + index * stride, ref));
+			return length;
+		}
+		const elementType = this.word(ref + 4), width = this.leafCount(elementType);
+		if (width === 0) return 0;
+		for (let element = Math.floor(first / width), end = Math.min(length, Math.ceil(last / width)); element < end; ++element)
+			this.visitDescriptor(elementType, array + BLUA32_RECORD_HEADER_SIZE + element * stride, `[${element + 1}].`, visitor,
+				first, last, element * width, true);
+		return length * width;
+	}
+	private leafCount(typeId: number): number {
+		const fields = this.word(typeId + 32), count = this.word(typeId + 28);
+		let leaves = 0;
+		for (let field = 0; field < count; ++field) {
+			const ref = this.word(fields + field * 16 + 4);
+			leaves += (this.word(ref) & ~BLUA32_TYPE_NULLABLE) === Kind.Struct ? this.leafCount(this.word(ref + 4)) : 1;
+		}
+		return leaves;
 	}
 	private visitDescriptor(typeId: number, payload: number, prefix: string, visitor: FieldVisitor,
 		first: number, last: number, index: number, stopAtLast: boolean): number {
@@ -59,6 +88,18 @@ export class RecordRecords {
 	public readPath(record: number, parts: readonly string[], start: number): { value: Value; next: number } | undefined {
 		let typeId = this.typeId(record), payload = record + BLUA32_RECORD_HEADER_SIZE;
 		for (let index = start; index < parts.length; ++index) {
+			if (this.word(typeId) === 2) {
+				const array = payload - BLUA32_RECORD_HEADER_SIZE;
+				if (parts[index] === 'length') return { value: valueInteger(this.length(array)), next: index + 1 };
+				const written = parts[index], match = /^(?:\[(\d+)\]|(\d+))$/.exec(written);
+				if (match === null) return { value: valueNil(), next: index + 1 };
+				const element = Number(match[1] ?? match[2]);
+				if (!Number.isSafeInteger(element) || element < 1 || element > this.length(array))
+					return { value: valueNil(), next: index + 1 };
+				const ref = this.word(typeId + 36), address = payload + (element - 1) * this.word(typeId + 12);
+				if ((this.word(ref) & ~BLUA32_TYPE_NULLABLE) !== Kind.Struct) return { value: this.value(address, ref), next: index + 1 };
+				typeId = this.word(ref + 4); payload = address; continue;
+			}
 			const fields = this.word(typeId + 32), count = this.word(typeId + 28);
 			let found = false;
 			for (let field = 0; field < count; ++field) {

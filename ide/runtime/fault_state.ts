@@ -18,7 +18,7 @@ import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_d
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
-import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import { blua32DebugValueAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
@@ -138,7 +138,7 @@ function captureRuntimeCpuFaultFrames(
 ): RuntimeCpuFaultFrame[] {
 	const cpu = runtime.machine.cpu;
 	const frames = new Array<RuntimeCpuFaultFrame>(physical.length);
-	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory), new RecordRecords(cpu.memory));
+	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory), new ManagedRecords(cpu.memory));
 	snapshot.begin();
 	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.

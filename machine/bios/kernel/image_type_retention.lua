@@ -32,6 +32,7 @@ local valid<const> = function(staged, mounted)
 			or not same_range(staged, mounted, descriptor.edges, descriptor.edge_count * 8)
 			or not same_range(staged, mounted, descriptor.fields, descriptor.field_count * 16)
 			or not same_name(staged, mounted, descriptor.name) then return false end
+		if descriptor.element ~= 0 and not same_range(staged, mounted, descriptor.element, 8) then return false end
 		local fields<const>: *managed_field_descriptor = descriptor.fields
 		for field = 0, descriptor.field_count - 1 do
 			if not same_range(staged, mounted, fields[field].type_ref, 8)

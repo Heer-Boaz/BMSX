@@ -1,12 +1,12 @@
 module<const>
 
--- The single admitted managed-record layout; metadata addresses are immutable
+-- The single admitted managed-object layout; metadata addresses are immutable
 -- bus-qualified ROM addresses, including their physical cartridge socket.
 struct managed_record_header
 	header: u32
 	gray: u32
 	type_id: addr
-	reserved: u32
+	length: u32 -- zero for records, immutable element count for arrays
 end
 
 struct managed_type_descriptor
@@ -42,4 +42,4 @@ struct managed_type_reference
 	detail: addr
 end
 
-return { record_kind = 13, record_descriptor = 1, inline_descriptor = 5, header_bytes = 16, value_edge = 255 }
+return { record_kind = 13, array_kind = 14, record_descriptor = 1, array_descriptor = 2, inline_descriptor = 5, header_bytes = 16, value_edge = 255 }

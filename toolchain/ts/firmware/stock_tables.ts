@@ -68,7 +68,7 @@ export class TableRecords {
 	protected probeHash(key: Value, home: number, hash: number, words: number, tags: number, matchDead: boolean): number {
 		const memory = this.memory, links = tags + hash * 2;
 		const tag = valueTag(key), payload = valuePayload(key);
-		const collectable = matchDead && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record);
+		const collectable = matchDead && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record || tag === ValueTag.Array);
 		let index = home;
 		for (let remaining = hash; index >= 0 && remaining !== 0; --remaining) {
 			const keySlot = index;

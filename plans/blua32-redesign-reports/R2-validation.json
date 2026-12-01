@@ -1,0 +1,13 @@
+{
+  "status": "in-progress",
+  "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "tests": [
+    {
+      "command": "npm test -- tests/studio/managed_record_inspection.test.ts",
+      "passed": 6,
+      "failed": 0,
+      "exitCode": 0,
+      "scope": "host inspector transition; before array metadata integration"
+    }
+  ]
+}

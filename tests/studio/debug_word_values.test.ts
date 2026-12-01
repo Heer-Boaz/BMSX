@@ -14,7 +14,7 @@ import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { cartridgeSlots } from '../helpers/cartridge';
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { blua32DebugValueAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { readSoftwareStack } from '../../ide/runtime/stack_trace';
 import { readDebugRegisterValue } from '../../ide/runtime/debug_values';
@@ -78,7 +78,7 @@ for (const optLevel of [0, 3] as const) test(`suspended source locals use their 
 	assert.equal(guest.records.typeName(valuePayload(values.get('item')!)), 'main.row');
 	if (optLevel === 3) assert.equal(kinds.get('item'), Blua32DebugValueKind.Scalar);
 	const fields: Array<[string, number]> = [];
-	new RecordRecords(cpu.memory).visitFields(valuePayload(values.get('item')!), (name, value) => fields.push([name, asInteger(value)]));
+	new ManagedRecords(cpu.memory).visitFields(valuePayload(values.get('item')!), (name, value) => fields.push([name, asInteger(value)]));
 	assert.deepEqual(fields, [['x', 17]]);
 	cpu.setExecutionHook(null, 0, 0);
 });

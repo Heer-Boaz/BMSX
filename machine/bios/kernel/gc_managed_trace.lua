@@ -4,23 +4,32 @@ local format<const> = require('kernel/managed_record_layout')
 local layout<const> = require('kernel/gc_runtime_layout')
 local mark<const> = require('kernel/gc_mark')
 
-struct managed_record_frontier
+struct managed_object_frontier
 	record: addr
 	cursor: u32
 end
 
--- Each admitted record costs one object visit. The immutable descriptor lists
--- only references, already flattened through inline structs. A Value is one
--- indivisible two-word edge; an individual quantum can exceed its limit by
--- that final edge's one extra word, never by an unbounded payload scan.
+-- Each admitted object costs one visit. Only descriptor edges are visited;
+-- a scalar array costs no per-element work. One flattened cursor spans all
+-- array elements and survives suspension in the existing collector frontier.
+-- A Value is one indivisible two-word edge; the final edge may exceed a
+-- quantum by one word, never by an unbounded payload scan.
 local trace<const> = function(control, arena, metadata, address, cursor, work, limit, pending_string_work, replace_color_byte)
 	local object<const>: *managed_record_header = address
 	local descriptor<const>: *managed_type_descriptor = object.type_id
 	local edges<const>: *managed_record_edge = descriptor.edges
-	local count<const> = descriptor.edge_count
+	local per_element<const> = descriptor.edge_count
+	local array<const> = descriptor.kind == format.array_descriptor
+	local count<const> = array and per_element * object.length or per_element
+	local element, edge_index, payload = 0, cursor, address + format.header_bytes
+	if array and per_element ~= 0 then
+		element = cursor // per_element
+		edge_index = cursor - element * per_element
+		payload = payload + element * descriptor.stride
+	end
 	while cursor < count and work < limit do
-		local edge<const>: *managed_record_edge = &edges[cursor]
-		local value<const>: *u32 = address + format.header_bytes + edge.offset
+		local edge<const>: *managed_record_edge = &edges[edge_index]
+		local value<const>: *u32 = payload + edge.offset
 		local tag = edge.kind
 		work = work + 1
 		if tag == format.value_edge then tag = value[1] work = work + 1 end
@@ -30,10 +39,15 @@ local trace<const> = function(control, arena, metadata, address, cursor, work, l
 			pending_string_work = pending_string_work + added
 		end
 		cursor = cursor + 1
+		edge_index = edge_index + 1
+		if array and edge_index == per_element then
+			edge_index = 0
+			payload = payload + descriptor.stride
+		end
 		work = work + pending_string_work
 		pending_string_work = 0
 	end
-	local frontier<const>: *managed_record_frontier = layout.ram_base + control + 0x34
+	local frontier<const>: *managed_object_frontier = layout.ram_base + control + 0x34
 	if cursor < count then
 		frontier.record = address
 		frontier.cursor = cursor

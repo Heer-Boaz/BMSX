@@ -16,7 +16,7 @@ export record row
 	y: i32
 	velocity: velocity
 	stats: stats
-	history: table
+	history: array<i32>
 end
 
 local model<const> = {}
@@ -28,7 +28,7 @@ function model.new(index: i32, generation: i32): row
 		y = (index * 29 + generation * 5) % 160,
 		velocity = velocity { x = index % 3 + 1, y = index % 2 + 1 },
 		stats = stats { energy = 100 + index % 31, visits = 0, pulses = 0 },
-		history = { 0, 0, 0, 0, 0, 0, 0, 0 },
+		history = array<i32>(8),
 	}
 end
 
@@ -45,7 +45,7 @@ function model.step(row: row, step: i32): i32
 	local stats<const>: stats = row.stats
 	stats.visits = stats.visits + 1
 	stats.energy = (stats.energy + row.x + row.y + row.index) % 257
-	row.history[(step & 7) + 1] = box(stats.energy)
+	row.history[(step & 7) + 1] = stats.energy
 	if (step + row.index) % 23 == 0 then
 		velocity.x, velocity.y = velocity.y, velocity.x
 	end
