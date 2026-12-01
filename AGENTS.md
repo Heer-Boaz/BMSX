@@ -24,6 +24,51 @@
 - If a prerequisite is missing, stop and report it; do not build around it.
   Tests follow the target contract: rewrite or remove tests of the old one.
 
+## General design requirements
+
+These requirements apply to every architecture and language decision, including
+existing plans and migration steps. A plan is not evidence that its design is
+sound. A violation must be corrected at its owner before integration.
+
+### Target machines, data ownership and cost
+
+- Design for the supported target machines and supported data sizes. State the
+  data owner, lifetime, availability and required access pattern, together with
+  the memory, work and storage-access costs of the operation.
+- Do not assume whole-input availability, duplicate data, materialize a whole
+  structure, scan unrelated data or repeat derivable work unless that cost is
+  necessary for the operation and demonstrably fits the target contract.
+  Resource bounds must follow the required working set, not convenient host
+  representations or the maximum size of an unrelated asset/container.
+- Streaming, immutable storage and bounded incremental execution are ownership
+  and access contracts. A consumer must not silently strengthen those contracts
+  to require resident, writable or fully traversable data.
+- Functional correctness on a development machine or a small fixture does not
+  establish architectural validity. Verify cost and access bounds as well as
+  behavior. Replace a conflicting design; adapters and later optimization do
+  not justify retaining it.
+
+### Language design and compiler responsibility
+
+- Source constructs express program meaning, types and relevant effects. Keep
+  the language predictable, compositional and idiomatic; preserve established
+  language conventions unless a deliberate semantic requirement justifies a
+  change.
+- The compiler owns representation, storage, transport and every transition
+  unambiguously determined by source semantics and available type/context
+  information. Infer, insert, check or eliminate those operations at their
+  actual consumer boundaries; do not expose compiler bookkeeping as required
+  source syntax or library rituals.
+- New syntax or a mandatory programmer action needs a real semantic choice that
+  the compiler cannot determine. Implementation convenience, a current compiler
+  limitation and a migration stage are not sufficient reasons.
+- Explicit conversions remain appropriate when they choose numeric meaning,
+  loss of information or an unsafe operation. They are not a substitute for
+  ordinary typed assignment, calls, returns, conditions or operand selection.
+- Context inference must have complete evidence. Missing type information is a
+  diagnostic, not permission to invent a dynamic Value, universal effect set or
+  permissive compatibility path.
+
 ## Tests
 
 - Run tests only through `npm test -- <test files>`, the existing

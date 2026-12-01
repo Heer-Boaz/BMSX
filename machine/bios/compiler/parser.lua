@@ -66,6 +66,86 @@ local parse_bitwise_and_expression
 local parse_comparison_expression
 local parse_and_expression
 local parse_or_expression
+local parse_type_reference
+local parse_signature_tail
+
+local parse_effects<const> = function(state)
+	if state.token_kind ~= token.identifier or state.token_lexeme ~= 'effects' then
+		fail(state, 'a function contract requires effects(...)', state.token_line, state.token_column)
+	end
+	lexer.next(state)
+	expect(state, token.left_parenthesis)
+	local effects<const> = {}
+	if state.token_kind ~= token.right_parenthesis then
+		repeat
+			local name<const> = consume_identifier(state)
+			effects[#effects + 1] = name
+		until not match(state, token.comma)
+	end
+	expect(state, token.right_parenthesis)
+	return effects
+end
+
+parse_signature_tail = function(state, parameters, variadic)
+	expect(state, token.colon)
+	local results<const> = {}
+	local open_results = false
+	local tuple<const> = match(state, token.left_parenthesis)
+	if not tuple or state.token_kind ~= token.right_parenthesis then
+		repeat
+			local reference<const> = parse_type_reference(state)
+			if match(state, token.ellipsis) then
+				if reference.name ~= 'value' or reference.nullable then
+					fail(state, 'only value... may be an open result tail', state.token_line, state.token_column)
+				end
+				open_results = true
+				break
+			end
+			results[#results + 1] = reference
+		until not tuple or not match(state, token.comma)
+	end
+	if tuple then expect(state, token.right_parenthesis) end
+	return { parameters = parameters, results = results, effects = parse_effects(state),
+		variadic = variadic, open_results = open_results }
+end
+
+parse_type_reference = function(state)
+	local name
+	if match(state, token.keyword_nil) then name = 'nil'
+	else name = consume_identifier(state) end
+	if name == 'fn' then
+		expect(state, token.left_parenthesis)
+		local parameters<const> = {}
+		local variadic = false
+		if state.token_kind ~= token.right_parenthesis then
+			repeat
+				local reference<const> = parse_type_reference(state)
+				if match(state, token.ellipsis) then
+					if reference.name ~= 'value' or reference.nullable then
+						fail(state, 'only value... may be a variadic callable tail', state.token_line, state.token_column)
+					end
+					variadic = true
+					break
+				end
+				parameters[#parameters + 1] = reference
+			until not match(state, token.comma)
+		end
+		expect(state, token.right_parenthesis)
+		local signature<const> = parse_signature_tail(state, parameters, variadic)
+		return { name = 'fn', signature = signature, nullable = match(state, token.question) }
+	end
+	while match(state, token.dot) do
+		local member<const> = consume_identifier(state)
+		name = name .. '.' .. member
+	end
+	local reference<const> = { name = name, nullable = false }
+	if match(state, token.less) then
+		reference.element = parse_type_reference(state)
+		expect(state, token.greater)
+	end
+	reference.nullable = match(state, token.question)
+	return reference
+end
 
 local end_terminators<const> = {
 	[token.keyword_end] = true,
@@ -165,6 +245,7 @@ local parse_primary_expression<const> = function(state)
 		local expression<const> = {
 			kind = syntax.number_literal_expression,
 			value = state.token_literal,
+			spelling = state.token_lexeme,
 			line = state.token_line,
 			column = state.token_column,
 		}
@@ -457,6 +538,8 @@ local parse_local_statement<const> = function(state)
 		is_const = true
 	end
 	local initializer
+	local type_ref
+	if match(state, token.colon) then type_ref = parse_type_reference(state) end
 	if match(state, token.equal) then
 		initializer = parse_expression(state)
 	end
@@ -464,6 +547,7 @@ local parse_local_statement<const> = function(state)
 		kind = syntax.local_statement,
 		name = identifier_expression(name, name_line, name_column),
 		is_const = is_const,
+		type_ref = type_ref,
 		initializer = initializer,
 		line = line,
 		column = column,
@@ -619,10 +703,16 @@ parse_function_expression = function(state)
 	expect(state, token.keyword_function)
 	expect(state, token.left_parenthesis)
 	local parameters<const> = {}
+	local parameter_types<const> = {}
 	local is_vararg = false
 	if state.token_kind ~= token.right_parenthesis then
 		while true do
 			if match(state, token.ellipsis) then
+				expect(state, token.colon)
+				local vararg_type<const> = parse_type_reference(state)
+				if vararg_type.name ~= 'value' or vararg_type.nullable then
+					fail(state, 'variadic parameters must be declared ...: value', state.token_line, state.token_column)
+				end
 				is_vararg = true
 				break
 			end
@@ -633,25 +723,36 @@ parse_function_expression = function(state)
 				parameter_line,
 				parameter_column
 			)
+			if match(state, token.colon) then
+				parameter_types[#parameters] = parse_type_reference(state)
+			else
+				parameter_types[#parameters] = false
+			end
 			if not match(state, token.comma) then
 				break
 			end
 		end
 	end
 	expect(state, token.right_parenthesis)
+	local signature
+	if state.token_kind == token.colon then
+		signature = parse_signature_tail(state, parameter_types, is_vararg)
+	end
 	local body<const> = parse_block(state, end_terminators)
 	expect(state, token.keyword_end)
 	return {
 		kind = syntax.function_expression,
 		parameters = parameters,
 		is_vararg = is_vararg,
+		signature = signature,
+		parameter_types = parameter_types,
 		body = body,
 		line = line,
 		column = column,
 	}
 end
 
-function parser.parse(source, chunk_name)
+function parser.parse(source, chunk_name, signature)
 	local state<const> = lexer.new(source, chunk_name)
 	lexer.next(state)
 	local line<const> = state.token_line
@@ -661,6 +762,7 @@ function parser.parse(source, chunk_name)
 	return {
 		kind = syntax.chunk,
 		body = body,
+		signature = signature,
 		line = line,
 		column = column,
 	}

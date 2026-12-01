@@ -1,3 +1,5 @@
+module<const>
+
 local syntax<const> = require('compiler/syntax')
 
 -- Semantic binding and code generation annotate syntax nodes in place. Each
@@ -9,10 +11,11 @@ local syntax_factory<const> = {
 local generated_line<const> = 1
 local generated_column<const> = 1
 
-function syntax_factory.chunk(body)
+function syntax_factory.chunk(body, signature)
 	return {
 		kind = syntax.chunk,
 		body = body,
+		signature = signature,
 		line = generated_line,
 		column = generated_column,
 	}
@@ -96,14 +99,13 @@ function syntax_factory.vararg_expression()
 	}
 end
 
-local literal_factory_by_type<const> = {
-	number = syntax_factory.number_literal,
-	string = syntax_factory.string_literal,
-	boolean = syntax_factory.boolean_literal,
-}
-
 function syntax_factory.literal(value)
-	return literal_factory_by_type[type(value)](value)
+	local kind<const> = type(value)
+	if kind == 'number' then return syntax_factory.number_literal(value) end
+	if kind == 'string' then return syntax_factory.string_literal(value) end
+	if kind == 'boolean' then return syntax_factory.boolean_literal(value) end
+	if kind == 'nil' then return syntax_factory.nil_literal() end
+	error('Only scalar literals have a syntax literal representation.')
 end
 
 function syntax_factory.member_expression(base, identifier)
@@ -170,11 +172,30 @@ function syntax_factory.unary_expression(operator, operand)
 	}
 end
 
-function syntax_factory.function_expression(parameters, body, is_vararg)
+function syntax_factory.type_reference(name, nullable)
+	return { name = name, nullable = nullable }
+end
+
+function syntax_factory.callable_type(signature, nullable)
+	return { name = 'fn', signature = signature, nullable = nullable }
+end
+
+function syntax_factory.function_signature(parameters, results, effects, variadic, open_results)
+	return {
+		parameters = parameters,
+		results = results,
+		effects = effects,
+		variadic = variadic,
+		open_results = open_results,
+	}
+end
+
+function syntax_factory.function_expression(parameters, body, signature)
 	return {
 		kind = syntax.function_expression,
 		parameters = parameters,
-		is_vararg = is_vararg,
+		signature = signature,
+		is_vararg = signature.variadic,
 		body = body,
 		line = generated_line,
 		column = generated_column,
@@ -191,12 +212,13 @@ function syntax_factory.assignment_statement(target, value)
 	}
 end
 
-function syntax_factory.local_statement(name, initializer, is_const)
+function syntax_factory.local_statement(name, initializer, is_const, type_ref)
 	return {
 		kind = syntax.local_statement,
 		name = name,
 		is_const = is_const,
 		initializer = initializer,
+		type_ref = type_ref,
 		line = generated_line,
 		column = generated_column,
 	}

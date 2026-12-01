@@ -95,13 +95,14 @@ local bind_parameters<const> = function(state)
 			function_state = state,
 			kind = 'parameter',
 			is_const = false,
+			parameter_index = index,
 		}
 		state.parameter_binding_by_key[key] = binding
 		parameter.binding = binding
 	end
 end
 
-local add_upvalue<const> = function(state, binding, in_stack, index)
+local add_upvalue<const> = function(state, binding, source_kind, source)
 	local upvalue = state.upvalue_by_binding[binding]
 	if upvalue ~= nil then
 		return upvalue
@@ -109,12 +110,14 @@ local add_upvalue<const> = function(state, binding, in_stack, index)
 	local upvalues<const> = state.upvalues
 	upvalue = {
 		binding = binding,
-		in_stack = in_stack,
-		index = index,
+		source_kind = source_kind,
+		source = source,
 		upvalue_index = #upvalues,
 		direct_use_count = 0,
 		used_in_loop = false,
 	}
+	binding.captured = true
+	binding.mutable_capture = not binding.is_const
 	upvalues[#upvalues + 1] = upvalue
 	state.upvalue_by_binding[binding] = upvalue
 	return upvalue
@@ -129,7 +132,7 @@ resolve_upvalue = function(state, key)
 	local binding<const> = parent.local_binding_by_key[key]
 		or parent.parameter_binding_by_key[key]
 	if binding ~= nil then
-		return add_upvalue(state, binding, true, binding)
+		return add_upvalue(state, binding, 'binding', binding)
 	end
 	local parent_upvalue<const> = resolve_upvalue(parent, key)
 	if parent_upvalue == nil then
@@ -138,8 +141,8 @@ resolve_upvalue = function(state, key)
 	return add_upvalue(
 		state,
 		parent_upvalue.binding,
-		false,
-		parent_upvalue.upvalue_index
+		'capture',
+		parent_upvalue
 	)
 end
 
@@ -318,6 +321,7 @@ local bind_assignment<const> = function(state, statement)
 				target
 			)
 		end
+		if binding ~= nil then binding.written = true end
 	end
 	bind_value(state, statement.value)
 end
@@ -445,6 +449,8 @@ function semantic.bind(chunk, chunk_name, has_environment, external_names)
 		kind = syntax.function_expression,
 		parameters = {},
 		body = chunk.body,
+		signature = chunk.signature,
+		is_vararg = chunk.signature ~= nil and chunk.signature.variadic,
 		line = chunk.line,
 		column = chunk.column,
 	}

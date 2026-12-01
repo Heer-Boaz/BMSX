@@ -71,7 +71,10 @@ enum class Blua32TypeRefKind : uint32_t {
 enum class Blua32DescriptorKind : uint32_t {
 	Record = 1u,
 	Array = 2u,
+	Closure = 3u,
+	Cell = 4u,
 	Struct = 5u,
+	FixedArray = 7u,
 };
 
 enum class Blua32ManifestKind : uint32_t {
@@ -80,5 +83,22 @@ enum class Blua32ManifestKind : uint32_t {
 	ExportType = 3u,
 	ImportType = 4u,
 };
+
+constexpr uint32_t BLUA32_CALLABLE_ROOT_KIND = 16u;
+constexpr uint32_t BLUA32_SIGNATURE_SIZE = 32u;
+constexpr uint32_t BLUA32_SIGNATURE_ALIGNMENT = 8u;
+constexpr uint32_t BLUA32_SIGNATURE_PARAMETERS_OFFSET = 0u;
+constexpr uint32_t BLUA32_SIGNATURE_RESULTS_OFFSET = 4u;
+constexpr uint32_t BLUA32_SIGNATURE_EFFECTS_OFFSET = 8u;
+constexpr uint32_t BLUA32_SIGNATURE_FLAGS_OFFSET = 12u;
+constexpr uint32_t BLUA32_SIGNATURE_PARAMETER_REFS_OFFSET = 16u;
+constexpr uint32_t BLUA32_SIGNATURE_RESULT_REFS_OFFSET = 20u;
+constexpr uint32_t BLUA32_SIGNATURE_CONTRACT_OFFSET = 24u;
+constexpr uint32_t BLUA32_SIGNATURE_CONTRACT_BYTES_OFFSET = 28u;
+constexpr uint32_t BLUA32_SIGNATURE_VARIADIC = 1u;
+constexpr uint32_t BLUA32_SIGNATURE_OPEN_RESULTS = 2u;
+constexpr uint32_t BLUA32_EFFECT_MASK = 511u;
+
+enum class Blua32Effect : uint32_t { ReadHeap = 1u, WriteHeap = 2u, Alloc = 4u, Gc = 8u, Suspend = 16u, Trap = 32u, Callback = 64u, Mmio = 128u, Unsafe = 256u };
 
 } // namespace bmsx

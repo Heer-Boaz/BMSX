@@ -36,7 +36,7 @@ export const BLUA32_MANIFEST_HEADER_SIZE = 4;
 export const BLUA32_MANIFEST_ENTRY_HEADER_SIZE = 16;
 export const BLUA32_TYPE_CONTRACT_HEADER_SIZE = 24;
 
-// Declared kind codes do not activate later R2/L1 representations.
+// The sole current typed metadata contract.
 export const enum Blua32TypeRefKind {
 	Nil = 0,
 	Bool = 1,
@@ -66,7 +66,10 @@ export const enum Blua32TypeRefKind {
 export const enum Blua32DescriptorKind {
 	Record = 1,
 	Array = 2,
+	Closure = 3,
+	Cell = 4,
 	Struct = 5,
+	FixedArray = 7,
 }
 
 export const enum Blua32ManifestKind {
@@ -74,4 +77,23 @@ export const enum Blua32ManifestKind {
 	ImportFunction = 2,
 	ExportType = 3,
 	ImportType = 4,
+}
+
+export const BLUA32_CALLABLE_ROOT_KIND = 16;
+export const BLUA32_SIGNATURE_SIZE = 32;
+export const BLUA32_SIGNATURE_ALIGNMENT = 8;
+export const BLUA32_SIGNATURE_PARAMETERS_OFFSET = 0;
+export const BLUA32_SIGNATURE_RESULTS_OFFSET = 4;
+export const BLUA32_SIGNATURE_EFFECTS_OFFSET = 8;
+export const BLUA32_SIGNATURE_FLAGS_OFFSET = 12;
+export const BLUA32_SIGNATURE_PARAMETER_REFS_OFFSET = 16;
+export const BLUA32_SIGNATURE_RESULT_REFS_OFFSET = 20;
+export const BLUA32_SIGNATURE_CONTRACT_OFFSET = 24;
+export const BLUA32_SIGNATURE_CONTRACT_BYTES_OFFSET = 28;
+export const BLUA32_SIGNATURE_VARIADIC = 1;
+export const BLUA32_SIGNATURE_OPEN_RESULTS = 2;
+export const BLUA32_EFFECT_MASK = 0x1ff;
+export const enum Blua32Effect {
+ ReadHeap = 1 << 0, WriteHeap = 1 << 1, Alloc = 1 << 2, Gc = 1 << 3,
+ Suspend = 1 << 4, Trap = 1 << 5, Callback = 1 << 6, Mmio = 1 << 7, Unsafe = 1 << 8,
 }

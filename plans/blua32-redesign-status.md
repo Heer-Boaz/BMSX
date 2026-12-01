@@ -88,3 +88,25 @@ De concrete API, componentuitslagen en grenzen staan in [R2-buffer.md](blua32-re
 - Eerst actuele bronowners, contractregister, consumerinventaris en L1-gates controleren. Parallelle implementatietaken worden pas na een gedeelde syntax-/API-freeze met disjunct eigenaarschap geregistreerd.
 - Implementatiecheckpoints worden op `redesign/l1-checkpoint` bewaard. De volledige enforcement en alle getroffen consumers worden gezamenlijk naar master geïntegreerd na validatie.
 - R3 en latere opdrachten zijn niet gestart.
+
+## L1 — algemene ontwerpregels en herstelpunten (2026-12-01)
+
+De gebruiker heeft de oorspronkelijke ontwerpkeuzes voor ROM-relocatie en
+representatiesyntax afgewezen. De algemene architectuur- en taalontwerpeisen in
+AGENTS.md en het contractregister zijn bindend voor de volledige migratie.
+Ownerbinding mag geen ROMkopie, assetwalk of volledige beschikbaarheid vereisen;
+boxing/narrowing, gewone dynamische calls en truthiness horen bij de compiler.
+De methodesyntax en contextuele lambdas behouden hun gewone bronvorm.
+
+Deze componentcheckpoints zijn via de GitHub-app gepubliceerd. Een verse fetch
+en volledige treevergelijking bevestigen elke lokale/remote combinatie:
+
+| Component | Lokale commit | Remote checkpointcommit | Branch |
+| --- | --- | --- | --- |
+| Frontend/checker | `46e0a3477` | `0761167f7f9bbdc5a58559646f93b19f349487c8` | `redesign/l1-frontend` |
+| Runtime/images | `89d8bbdae` | `0ab82835c6f04f29666fc2912e5375cd9f38009e` | `redesign/l1-runtime` |
+| Bronnen/generators | `174677a02` | `e5acf914039e301348268ce1e500cfddcb260f6a` | `redesign/l1-sources` |
+
+Dit zijn onvoltooide implementatiecheckpoints, geen L1-acceptatie. De guestcompiler,
+BIOS, volledige bronsignatures en geïntegreerde gates zijn nog in uitvoering.
+R3 is niet gestart.
