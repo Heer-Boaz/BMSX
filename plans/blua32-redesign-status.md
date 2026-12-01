@@ -11,6 +11,18 @@ lifetimevoorwaarden vast. Dit is uitsluitend documentatie; productiecode blijft
 R2. De volgende implementatieopdracht is **A1**, daarna A2 en pas daarna de herziene
 L1. D1 hervat geen implementatie automatisch.
 
+**Aanvullend herstelonderzoek (2026-12-01):** de
+[host-baseline-audit](blua32-host-baseline-audit.md) en de
+[repositorybrede selectie](blua32-recovery-selection.md) zijn afgerond als
+brononderzoek. Het hersteladvies gebruikt `c6ce4c19` als samenhangende
+productbasis, met geselecteerde latere correcties en onafhankelijke verbeteringen;
+migratieafhankelijke IDE-/host-/testaanpassingen vormen geen portlijst. R1/R2
+herbouwen is afzonderlijk featurewerk en valt buiten dit hersteladvies. Dit
+alternatief wijkt bewust af van D1's strikte RISC-grens. Er is geen productiecode
+teruggezet, geen herstelimplementatie gestart en geen nieuwe meting uitgevoerd.
+De actieve ontwerpkeuze is hiermee niet stilzwijgend vervangen; L1 blijft
+gepauzeerd.
+
 R1 levert managed records in de bestaande productiecompiler en runtime, met de echte `runtime_bench`-producer en alle directe consumers. De [implementatie, metingen en acceptatie](blua32-redesign-reports/R1.md), [validatieregistratie](blua32-redesign-reports/R1-validation.json), [actuele consumerinventaris](blua32-redesign-consumers.md) en [layoutfixtures](blua32-redesign-layout-fixtures.json) horen bij dezelfde integratie. De vergelijkingsgate slaagt 133/133; alle koude medianen blijven binnen 110% van de verse referentie. De bestaande baselineafwijkingen zijn afzonderlijk geregistreerd en worden niet als groene tests gepresenteerd.
 
 Opdracht 00 is eerder afgerond zonder productiecompiler-/runtimewijzigingen. Haar [historische rapport](blua32-redesign-reports/00.md) bewaart de referentieproeven, de toenmalige 58/59-selectie en de oorspronkelijke broncensus.
