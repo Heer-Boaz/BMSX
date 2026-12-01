@@ -203,6 +203,9 @@ export class LuaLexer {
 			case ':':
 				this.pushToken(this.match(':') ? LuaTokenType.DoubleColon : LuaTokenType.Colon, null);
 				return;
+			case '?':
+				this.pushToken(LuaTokenType.Question, null);
+				return;
 			case '.':
 				if (LuaLexer.isDigit(this.currentChar())) {
 					this.scanNumber(true);

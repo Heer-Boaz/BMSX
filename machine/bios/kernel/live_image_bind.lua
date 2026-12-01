@@ -12,6 +12,7 @@ local strings<const> = require('kernel/gc_strings')
 local _binding_types<const> = require('kernel/image_string_bindings')
 local string_record<const> = require('kernel/string_record')
 local _image_types<const> = require('kernel/system_image_bind')
+local type_retention<const> = require('kernel/image_type_retention')
 
 local management<const> = layout.management_offset
 local state<const> = layout.ram_base + management
@@ -56,6 +57,7 @@ local prepare_plan<const> = function(index, staged, mounted)
 		or replacement.global_count < prior.global_count or replacement.system_count < prior.system_count
 		or replacement.string_buckets ~= prior.string_buckets
 		or replacement.string_bucket_count ~= prior.string_bucket_count then return false end
+	if not type_retention.valid(staged, old_address) then return false end
 	if replacement.data_target ~= prior.data_target or replacement.data_size ~= prior.data_size
 		or replacement.bss_target ~= prior.bss_target or replacement.bss_size < prior.bss_size then return false end
 	local bss_start, bss_end = 0, 0

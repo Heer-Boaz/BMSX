@@ -1,4 +1,5 @@
 import type { LuaStatementSequence } from '../syntax/statement_sequence';
+import { walkLuaAst } from '../syntax/ast/traversal';
 import type { LuaSourceLocations } from '../syntax/source_locations';
 import {
 	LuaSyntaxKind,
@@ -108,6 +109,8 @@ function walkLuaStatementChildren(statement: LuaStatement, visitStatement: (stat
 			walkLuaStatementTree(statement.block.body, visitStatement);
 			return;
 		case LuaSyntaxKind.StructDeclarationStatement:
+		case LuaSyntaxKind.RecordDeclarationStatement:
+		case LuaSyntaxKind.TypeImportStatement:
 		case LuaSyntaxKind.BssDeclarationStatement:
 		case LuaSyntaxKind.DataDeclarationStatement:
 		case LuaSyntaxKind.RodataDeclarationStatement:
@@ -126,6 +129,7 @@ export function getDefaultLuaBuiltinDescriptors(): readonly LuaBuiltinDescriptor
 export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnosticOptions): LuaStaticDiagnostic[] {
 	const diagnostics: LuaStaticDiagnostic[] = [];
 	addJumpDiagnostics(diagnostics, options.analysis);
+	addTypeNamespaceDiagnostics(diagnostics, options.chunk);
 	const globalKnownNames = buildLuaKnownNameSet(
 		options.globalSymbols,
 		options.builtinDescriptors,
@@ -138,6 +142,19 @@ export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnostic
 	addCallDiagnosticsFromSemantic(diagnostics, options.analysis, builtinLookup, options.symbolResolver);
 	addReservedMemoryDiagnosticsFromSemantic(diagnostics, options.analysis, options.chunk);
 	return diagnostics;
+}
+
+function addTypeNamespaceDiagnostics(diagnostics: LuaStaticDiagnostic[], chunk: LuaChunk): void {
+	if (!chunk.body.hasNominalTypes) return;
+	const topLevel = new Set<LuaStatement>();
+	for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) topLevel.add(cursor.statement);
+	walkLuaAst(chunk, node => {
+		if (node.kind !== LuaSyntaxKind.RecordDeclarationStatement && node.kind !== LuaSyntaxKind.TypeImportStatement
+			&& !(node.kind === LuaSyntaxKind.StructDeclarationStatement && node.exported)) return;
+		if (!topLevel.has(node)) {
+			pushRangeDiagnostic(diagnostics, chunk.locations.range(node.span), 'Managed type declarations and type imports must be at module scope.', 'error');
+		}
+	});
 }
 
 function addJumpDiagnostics(diagnostics: LuaStaticDiagnostic[], file: FileSemanticData): void {
@@ -414,6 +431,10 @@ function validateCallArity(diagnostics: LuaStaticDiagnostic[], locations: LuaSou
 	if (actualCount >= required) {
 		return;
 	}
+	// An open final call/vararg can supply more than one argument. Exact typed
+	// tuples are checked by their concrete type owner, not their written arity.
+	const last = call.arguments[actualCount - 1];
+	if (last !== undefined && isMultiReturnExpression(last)) return;
 	const range = locations.range(call.span);
 	const row = range.start.line - 1;
 	const startColumn = range.start.column - 1;

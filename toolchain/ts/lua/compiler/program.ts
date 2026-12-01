@@ -1,3 +1,4 @@
+import type { Blua32DebugValueRange } from '../../../../machine/ts/spec/blua32/debug_value';
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value_tag';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
@@ -77,6 +78,7 @@ export type LocalSlotDebug = {
 
 export type LocatedLocalSlotDebug = LocalSlotDebug & {
 	readonly liveWordRanges: readonly ProgramWordRange[];
+	readonly valueLocations: readonly Blua32DebugValueRange[];
 };
 
 /** Defining declaration shared by source scopes and any physical capture routes. */
@@ -97,6 +99,7 @@ export type OuterBindingDebug = {
 
 export type LocatedOuterBindingDebug = OuterBindingDebug & {
 	readonly liveWordRanges: readonly ProgramWordRange[];
+	readonly valueLocations: readonly Blua32DebugValueRange[];
 };
 
 export type ProgramSoftwareFrameDebug = {

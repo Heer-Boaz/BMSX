@@ -37,6 +37,8 @@ export const enum LuaSyntaxKind {
 	DoStatement,
 	HaltUntilIrqStatement,
 	StructDeclarationStatement,
+	RecordDeclarationStatement,
+	TypeImportStatement,
 	BssDeclarationStatement,
 	DataDeclarationStatement,
 	RodataDeclarationStatement,
@@ -82,6 +84,8 @@ export type LuaStatement =
 	| LuaDoStatement
 	| LuaHaltUntilIrqStatement
 	| LuaStructDeclarationStatement
+	| LuaRecordDeclarationStatement
+	| LuaTypeImportStatement
 	| LuaBssDeclarationStatement
 	| LuaDataDeclarationStatement
 	| LuaRodataDeclarationStatement
@@ -241,6 +245,7 @@ export type LuaTypeReference = {
 	readonly name: string;
 	readonly arrayLengths: ReadonlyArray<LuaExpression | null>;
 	readonly span: LuaSyntaxSpan;
+	readonly nullable?: true;
 };
 
 export type LuaStructFieldDeclaration = {
@@ -253,6 +258,24 @@ export type LuaStructDeclarationStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.StructDeclarationStatement;
 	readonly name: LuaIdentifierExpression;
 	readonly fields: ReadonlyArray<LuaStructFieldDeclaration>;
+	readonly exported?: true;
+};
+
+export type LuaRecordDeclarationStatement = LuaNode & {
+	readonly kind: LuaSyntaxKind.RecordDeclarationStatement;
+	readonly name: LuaIdentifierExpression;
+	readonly fields: ReadonlyArray<LuaStructFieldDeclaration>;
+	readonly exported?: true;
+};
+
+export type LuaTypeImportStatement = LuaNode & {
+	readonly kind: LuaSyntaxKind.TypeImportStatement;
+	readonly bindings: ReadonlyArray<{
+		readonly name: LuaIdentifierExpression;
+		readonly importedName: string;
+	}>;
+	readonly modulePath: string;
+	readonly moduleSpan: LuaSyntaxSpan;
 };
 
 export type LuaBssDeclarationStatement = LuaNode & {
@@ -324,6 +347,7 @@ export type LuaVarargExpression = LuaNode & {
 export type LuaIdentifierExpression = LuaNode & {
 	readonly kind: LuaSyntaxKind.IdentifierExpression;
 	readonly name: string;
+	readonly typeRef?: LuaTypeReference;
 };
 
 export type LuaMissingIdentifier = LuaNode & {
@@ -370,6 +394,7 @@ export type LuaFunctionExpression = LuaNode & {
 	readonly parameters: ReadonlyArray<LuaIdentifierExpression>;
 	readonly hasVararg: boolean;
 	readonly body: LuaBlock;
+	readonly resultTypes?: ReadonlyArray<LuaTypeReference>;
 };
 
 export const enum LuaBinaryOperator {
@@ -425,6 +450,7 @@ export type LuaCallExpression = LuaNode & {
 	readonly arguments: ReadonlyArray<LuaExpression>;
 	readonly method: LuaIdentifierExpression | null;
 	readonly argumentList: LuaCallArgumentList | null;
+	readonly typeArgument?: LuaTypeReference;
 };
 
 export type LuaCallArgumentList = {

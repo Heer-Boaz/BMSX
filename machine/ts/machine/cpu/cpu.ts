@@ -361,6 +361,7 @@ export class CPU implements MappedPageInvalidator {
 				case Blua32ConstantTag.True:
 				case Blua32ConstantTag.Integer:
 				case Blua32ConstantTag.Float:
+				case Blua32ConstantTag.TypeDescriptor:
 					constWords[index] = payload;
 					break;
 				case Blua32ConstantTag.CodeFunction: {

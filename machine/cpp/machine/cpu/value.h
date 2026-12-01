@@ -41,8 +41,9 @@ inline constexpr Value valueString(StringId id) { return valueFromTag(ValueTag::
 inline constexpr Value valueTable(uint32_t address) { return valueFromTag(ValueTag::Table, address); }
 inline constexpr Value valueClosure(uint32_t reference) { return valueFromTag(ValueTag::Closure, reference); }
 inline constexpr Value valueThread(uint32_t reference) { return valueFromTag(ValueTag::Thread, reference); }
+inline constexpr Value valueRecord(uint32_t reference) { return valueFromTag(ValueTag::Record, reference); }
 inline constexpr bool valueTagIsStorageReference(ValueTag tag) {
-	return tag >= ValueTag::String && tag <= ValueTag::Thread;
+	return (tag >= ValueTag::String && tag <= ValueTag::Thread) || tag == ValueTag::Record;
 }
 inline constexpr bool valueIsInteger(Value value) { return valueTag(value) == ValueTag::Integer; }
 inline constexpr bool valueIsFloat(Value value) { return valueTag(value) == ValueTag::Float; }
@@ -56,6 +57,7 @@ inline constexpr bool valueIsString(Value value) { return valueTag(value) == Val
 inline constexpr bool valueIsTable(Value value) { return valueTag(value) == ValueTag::Table; }
 inline constexpr bool valueIsClosure(Value value) { return valueTag(value) == ValueTag::Closure; }
 inline constexpr bool valueIsThread(Value value) { return valueTag(value) == ValueTag::Thread; }
+inline constexpr bool valueIsRecord(Value value) { return valueTag(value) == ValueTag::Record; }
 inline constexpr bool valueIsBool(Value value) { return valueTag(value) == ValueTag::False || valueTag(value) == ValueTag::True; }
 inline constexpr bool valueToBool(Value value) { return valueTag(value) == ValueTag::True; }
 inline constexpr int32_t asInteger(Value value) { return static_cast<int32_t>(valuePayload(value)); }

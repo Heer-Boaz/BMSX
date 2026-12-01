@@ -6,6 +6,7 @@ import { walkLuaAst } from '../syntax/ast/traversal';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID, LuaCallSite } from '../semantic/model';
 import type { DeclarationValueEntry, FunctionValueFlowEntry } from '../semantic/value_graph';
+import { getMemoryAccessKindForName } from '../memory_access_syntax';
 import { toLuaModulePath } from '../module_path';
 import { StaticSourceError } from './errors';
 import { RecordTypeKind as K, RECORD_NULLABLE, RECORD_HEADER_BYTES, RECORD_VALUE, RECORD_NIL,
@@ -45,6 +46,7 @@ export class RecordTypes {
 	public constructor(private readonly snapshot: LuaSemanticWorkspaceSnapshot, imports: readonly ProgramRecordType[] = []) {
 		for (const type of imports) this.external.set(type.name, type);
 		for (const file of snapshot.files) {
+			if (file.chunk.body.hasNominalTypes) this.typedFiles.add(file.file);
 			const names = new Map<string, ProgramTypeReference>();
 			const bindings = new Map<string, { statement: LuaTypeImportStatement; importedName: string }>();
 			this.names.set(file.file, names); this.imports.set(file.file, bindings);
@@ -201,17 +203,32 @@ export class RecordTypes {
 			}
 			case S.MemberExpression: {
 				const base = this.expression(path, expression.base), kind = recordBaseKind(base);
-				if (kind !== K.Record && kind !== K.Struct) return RECORD_VALUE;
+				if (kind !== K.Record && kind !== K.Struct) {
+					const raw = this.rawStorage(path, expression);
+					return raw === undefined ? RECORD_VALUE : raw.name === 'f32' || raw.name === 'f64' ? f32 : i32;
+				}
 				if (base.kind & RECORD_NULLABLE) this.fail(path, expression.span, 'Unbox a nullable reference to its nonnullable type before field access.');
 				const field = this.layout(base).fields.find(field => field.name === expression.member.name);
 				if (field === undefined) this.fail(path, expression.member.span, `Unknown field '${expression.member.name}' on '${base.name}'.`);
 				return field.type;
 			}
+			case S.IndexExpression: {
+				if (expression.base.kind === S.IdentifierExpression) {
+					const access = getMemoryAccessKindForName(expression.base.name);
+					if (access !== null) return access === 'binary32' || access === 'binary64' ? f32 : i32;
+				}
+				const type = this.rawStorage(path, expression.base);
+				return type === undefined ? RECORD_VALUE : type.name === 'f32' || type.name === 'f64' ? f32 : i32;
+			}
 			case S.CallExpression: return this.callResults(path, expression)[0] ?? RECORD_NIL;
 			case S.UnaryExpression:
+				if (expression.operator === U.Dereference) {
+					const type = this.rawStorage(path, expression.operand);
+					return type === undefined ? RECORD_VALUE : type.name === 'f32' || type.name === 'f64' ? f32 : i32;
+				}
 				if (expression.operator === U.Not) return bool;
 				if (expression.operator === U.Length || expression.operator === U.BitwiseNot) return i32;
-				return this.expression(path, expression.argument);
+				return this.expression(path, expression.operand);
 			case S.BinaryExpression: {
 				const operator = expression.operator;
 				if (operator >= B.Equal && operator <= B.GreaterEqual) return bool;
@@ -224,6 +241,29 @@ export class RecordTypes {
 			}
 			default: return RECORD_VALUE;
 		}
+	}
+
+	private rawStorage(path: string, expression: LuaExpression): LuaTypeReference | undefined {
+		if (expression.kind === S.IndexExpression) {
+			const type = this.rawStorage(path, expression.base);
+			return type === undefined ? undefined : { ...type, arrayLengths: type.arrayLengths.slice(1) };
+		}
+		if (expression.kind === S.MemberExpression) {
+			const base = this.rawStorage(path, expression.base);
+			if (base === undefined) return undefined;
+			const declarations = this.snapshot.symbolResolver.staticDeclarations;
+			const declaration = declarations.typeAt(this.snapshot.getFileData(path)!, base.name, expression.span);
+			if (declaration?.typeKind !== 'struct') return undefined;
+			return declarations.struct(declaration).fields.find(field => field.name === expression.member.name)?.typeRef;
+		}
+		if (expression.kind !== S.IdentifierExpression) return undefined;
+		const file = this.snapshot.getFileData(path)!, reference = file.referencesBySyntax.get(expression);
+		const id = reference === undefined ? undefined : this.snapshot.symbolResolver.resolveReference(reference);
+		if (id === undefined) return undefined;
+		const declaration = this.snapshot.symbolResolver.getDeclaration(id);
+		if (declaration.pointerType !== undefined) return declaration.pointerType;
+		if (declaration.kind === 'bss' || declaration.kind === 'data' || declaration.kind === 'rodata')
+			return this.snapshot.symbolResolver.staticDeclarations.storage(declaration).typeRef;
 	}
 
 	private callees(expression: LuaCallExpression): readonly FunctionSource[] {
@@ -245,8 +285,10 @@ export class RecordTypes {
 	public callResults(path: string, expression: LuaCallExpression): readonly ProgramTypeReference[] {
 		const constructor = this.constructorType(path, expression);
 		if (constructor !== undefined) return [constructor];
-		if (expression.callee.kind === S.IdentifierExpression && expression.method === null) {
+		if (expression.callee.kind === S.IdentifierExpression && expression.method === null && this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') {
 			if (expression.callee.name === 'box') return [RECORD_VALUE];
+			if (expression.callee.name === 'i32') return [i32];
+			if (expression.callee.name === 'f32') return [f32];
 			if (expression.callee.name === 'unbox') {
 				if (expression.typeArgument === undefined) this.fail(path, expression.span, 'unbox requires one concrete type argument.');
 				return [this.resolve(path, expression.typeArgument)];
@@ -377,8 +419,14 @@ export class RecordTypes {
 			if (supplied.size !== fields.length) this.fail(path, initializer.span, 'Record constructors must initialize every declared field.');
 			return;
 		}
-		if (expression.callee.kind === S.IdentifierExpression && expression.method === null) {
+		if (expression.callee.kind === S.IdentifierExpression && expression.method === null && this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') {
 			const name = expression.callee.name;
+			if (name === 'i32' || name === 'f32') {
+				if (expression.arguments.length !== 1 || expression.typeArgument !== undefined) this.fail(path, expression.span, `${name} expects one numeric value.`);
+				const source = this.expression(path, expression.arguments[0]);
+				if (source.kind !== K.I32 && source.kind !== K.F32) this.fail(path, expression.span, 'Numeric conversion requires a concrete i32 or f32; unbox a dynamic value first.');
+				return;
+			}
 			if (name === 'box' || name === 'unbox') {
 				if (expression.arguments.length !== 1) this.fail(path, expression.span, `${name} requires exactly one argument.`);
 				if (name === 'box') {
@@ -390,6 +438,9 @@ export class RecordTypes {
 				}
 				return;
 			}
+		}
+		if (expression.callee.kind === S.IdentifierExpression && expression.method === null) {
+			const name = expression.callee.name;
 			if (name === 'pairs' || name === 'ipairs' || name === 'next' || name === 'setmetatable' || name === 'getmetatable') {
 				const argument = expression.arguments[0];
 				if (argument !== undefined && recordBaseKind(this.expression(path, argument)) === K.Record)

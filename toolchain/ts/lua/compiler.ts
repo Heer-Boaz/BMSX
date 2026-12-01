@@ -1,3 +1,4 @@
+import { planDebugWordValues, type DebugWordValues } from './compiler/optimizer/debug_word_values';
 import { RecordTypes } from './static/record_types';
 import { RecordTypeKind, RECORD_NULLABLE, RECORD_HEADER_BYTES, recordBaseKind, recordReferenceTag, recordTypeName, type ProgramRecordType, type ProgramTypeReference } from './compiler/record_types';
 import { STOCK_RECORD_RESERVE, STOCK_RECORD_PUBLISH, STOCK_RECORD_BARRIER } from './compiler/program';
@@ -1499,6 +1500,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private finalizedCode: Uint8Array | null = null;
 	private allocatedFrame: FrameSlotAllocation | undefined;
 	private wordFrame: WordFrame | undefined;
+	private debugWordValues: DebugWordValues | undefined;
 	private tableAccessState: {
 		plans: ReadonlyMap<number, TableAccessPlan>;
 		indexTable: ProgramCodeFunctionTarget | undefined;
@@ -2080,6 +2082,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const rootMaps = planCallRootMaps(rows, frame, types, resolve, points, tupleLive, !wordEntry && !hardware);
 		const tagWrites = this.program.optLevel === 3 ? planWordTagWrites(rows, frame, types, resolve, rootMaps) : undefined;
+		this.debugWordValues = planDebugWordValues(rows, types, frame, tagWrites, this.localDebugSlots, this.debugOuterBindings, this.allocatedFrame);
 		this.program.observeValueTypes?.values(rows, types, frame);
 		return { frame, operandTypes, reachable, recordEnd, inlineExtras: inlineExtras ? boundedExtras : undefined,
 			tupleLive: inlineExtras ? null : tupleLive, rootMaps, tagWrites };
@@ -2690,6 +2693,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			lowered?.registerBias,
 			softwareCallLiveness,
 			this.wordFrame,
+			this.debugWordValues,
 		);
 		this.finalizedResumePoints = debugPoints.resumePoints;
 		this.finalizedLocalSlots = debugPoints.localSlots;
@@ -5815,10 +5819,21 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		if (expression.method !== null || expression.callee.kind !== LuaSyntaxKind.IdentifierExpression) return false;
 		const name = expression.callee.name;
-		if (name !== 'box' && name !== 'unbox') return false;
+		if (name !== 'box' && name !== 'unbox' && name !== 'i32' && name !== 'f32') return false;
+		if (this.frontend.snapshot.getFileData(this.moduleId)!.referencesBySyntax.get(expression.callee)?.referenceKind !== 'intrinsic') return false;
 		const mark = this.tempTop, source = this.allocTemp();
 		this.compileExpressionInto(expression.arguments[0], source, 1);
-		if (name === 'unbox') this.emitRecordUnbox(target, source, this.program.records.resolve(this.moduleId, expression.typeArgument!));
+		if (name === 'i32' || name === 'f32') {
+			const from = recordBaseKind(this.program.records.expression(this.moduleId, expression.arguments[0]));
+			if (from === (name === 'i32' ? RecordTypeKind.I32 : RecordTypeKind.F32)) this.emitABC(OpCode.MOV, target, source, ValueMoveKind.Copy);
+			else {
+				const bits = this.allocTemp();
+				this.emitABC(OpCode.MOV, bits, source, ValueMoveKind.Payload);
+				this.emitABC(name === 'i32' ? OpCode.FTOI : OpCode.ITOF, target, bits, 0);
+				if (name === 'f32') this.emitABC(OpCode.MOV, target, target, ValueMoveKind.FloatFromBits);
+			}
+		}
+		else if (name === 'unbox') this.emitRecordUnbox(target, source, this.program.records.resolve(this.moduleId, expression.typeArgument!));
 		else {
 			const payload = this.allocTemp(), tag = this.allocTemp();
 			this.emitABC(OpCode.MOV, tag, source, ValueMoveKind.Tag);
@@ -7395,6 +7410,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.kind === LuaSyntaxKind.VarargExpression) return true;
 		if (expression.kind !== LuaSyntaxKind.CallExpression) return false;
 		if (this.resolveRequireModuleBinding(expression)) return false;
+		if (this.program.records.active(this.moduleId)) {
+			if (this.program.records.constructorType(this.moduleId, expression) !== undefined) return false;
+			if (expression.callee.kind === LuaSyntaxKind.IdentifierExpression && this.frontend.snapshot.getFileData(this.moduleId)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') return false;
+		}
 		const operation = this.resolveBlua32Operation(expression);
 		if (operation !== undefined) return operation === 'svc_values' || operation === 'svc_resumable';
 		if (this.program.optLevel >= 2) {

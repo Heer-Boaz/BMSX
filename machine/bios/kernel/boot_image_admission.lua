@@ -45,7 +45,7 @@ local recover<const> = function(management, root, key, state, next, source_cycle
 	if mutator then
 		local work<const> = blua32.svc_resumable(requests.collect_allocation_epoch, scope)
 		root_inputs.release_string_work(management)
-		return recovery, policy.spend_assist_allowance(source_cycles, work)
+		return recovery, (policy.spend_assist_allowance(source_cycles, work))
 	end
 	local control<const> = management + layout.control_offset -- G:1022 H:1113
 	repeat -- G:1022 H:1113

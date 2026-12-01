@@ -588,6 +588,9 @@ function classifyReference(
 ): LuaBoundReference {
 	const target = snapshot.symbolResolver.resolveReference(ref);
 	const decl = target ? snapshot.symbolResolver.getDeclaration(target) : null;
+	if (ref.referenceKind === 'intrinsic') {
+		return { kind: 'reserved_intrinsic', ref, decl: null, isImplicitGlobal: false };
+	}
 	if (decl && isReferenceInsideDeclScope(ref, decl, source)) {
 		return {
 			kind: decl.isGlobal ? 'global' : 'lexical',

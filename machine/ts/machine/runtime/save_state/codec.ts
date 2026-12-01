@@ -1201,6 +1201,15 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 }
 
 function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): void {
+	writer.u32(state.media.systemRom.byteLength);
+	writer.bytes(state.media.systemRom);
+	for (const image of state.media.cartridgeRoms) {
+		writer.bool(image !== null);
+		if (image !== null) {
+			writer.u32(image.byteLength);
+			writer.bytes(image);
+		}
+	}
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
@@ -1208,6 +1217,13 @@ function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): voi
 
 function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
 	return {
+		media: {
+			systemRom: reader.bytes(reader.u32()),
+			cartridgeRoms: [
+				reader.bool() ? reader.bytes(reader.u32()) : null,
+				reader.bool() ? reader.bytes(reader.u32()) : null,
+			],
+		},
 		ram: reader.bytes(ramByteCount),
 		machineState: readRuntimeSaveMachineState(reader, gxGpuVramByteCount),
 		cpuState: readCpuRuntimeState(reader),
@@ -1284,7 +1300,6 @@ export function encodeRuntimeSaveState(state: RuntimeSaveState, output?: Uint8Ar
 export function decodeRuntimeSaveState(data: Uint8Array, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
 	const reader = new BinaryReader(data);
 	if (reader.u32() !== SAVE_STATE_SIGNATURE) throw new Error('Unrecognized save-state format.');
-	// if (reader.u32() !== SAVE_STATE_LAYOUT_VERSION) throw new Error('Unsupported save-state layout.'); // Save states are never versioned. Never.
 	const state = readRuntimeSaveState(reader, ramByteCount, gxGpuVramByteCount);
 	reader.finish();
 	return state;

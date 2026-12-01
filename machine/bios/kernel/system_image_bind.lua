@@ -4,6 +4,8 @@ module<const>
 -- T/C: image activation; F: image records; S/R: StringPool; L/N: LuaHeap;
 -- G/H: GlobalBank. System reset and cartridge boot share operand installation.
 -- No processor sees the resulting views until the boot program binds them.
+local _image_layout<const> = require('kernel/image_layout')
+local type_metadata<const> = require('kernel/image_types')
 local layout<const> = require('kernel/gc_runtime_layout') -- L:27-30 N:22-25
 local admission<const> = require('kernel/boot_image_admission') -- L:75-98,132-168 N:85-109,147-179
 local slices<const> = require('kernel/string_slice') -- S:161-230 R:176-235
@@ -34,29 +36,6 @@ struct launch_function_record
 	captures: addr
 	capture_count: u32
 	stack_maps: addr
-end
-
-struct immutable_image_operands
-	magic: u32 -- F:4
-	byte_count: u32
-	flags: u32
-	functions: addr -- F:8
-	function_count: u32 -- F:9
-	constants: addr -- F:10
-	constants_count: u32 -- F:11
-	global_names: addr -- F:12
-	global_count: u32 -- F:13
-	system_names: addr -- F:14
-	system_count: u32 -- F:15
-	string_buckets: addr -- F:16
-	string_bucket_count: u32 -- F:17
-	rodata: addr
-	rodata_size: u32
-	data_source: addr
-	data_size: u32
-	data_target: addr
-	bss_target: addr
-	bss_size: u32
 end
 
 struct constant_record
@@ -144,6 +123,8 @@ local bind_image<const> = function(management, header, ordinary_bank, system_ban
 		or ordinary_bytes < 0 or global_count > ordinary_bytes // 4) then return invalid_header end
 	if system_count ~= 0 and (system_count < 0 or system_address < 0 or (system_address & 3) ~= 0
 		or system_names_bytes < 0 or system_count > system_names_bytes // 4) then return invalid_header end
+	if not type_metadata.valid(string_record.rom_read_address(header), slot < 0 and system_bytes or cart_bytes,
+		slot, system_bytes, management) then return invalid_header end
 	local constants<const>: *constant_record = string_record.rom_read_address(constant_base) -- T:1059,1062 C:327-348 F:10
 	local strings_count = 0 -- T:1066,1069 C:361,365
 	for index = 0, count - 1 do -- T:1070 C:366-367

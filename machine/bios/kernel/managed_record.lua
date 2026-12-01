@@ -16,7 +16,11 @@ local out_of_memory<const> = 9
 -- Both inputs are immutable compiler facts. All validation and possible GC
 -- precede the successful reservation; the returned address is not a root yet.
 local reserve<const> = function(type_id, body_bytes)
-	if (type_id & 0x40000007) ~= 0x40000000 or body_bytes < format.header_bytes or (body_bytes & 7) ~= 0 then
+	local raw<const> = type_id & 0x3fffffff
+	local system<const> = (type_id & 0xc0000000) == 0 and raw > 0 and raw < 0x08000000
+	local cartridge<const> = (type_id & 0x40000000) ~= 0 and raw >= 0x10000000 and raw < 0x18000000
+	if (type_id & 7) ~= 0 or not (system or cartridge)
+		or body_bytes < format.header_bytes or (body_bytes & 7) ~= 0 then
 		blua32.fault(fault.raised, invalid_argument)
 		return 0, false
 	end

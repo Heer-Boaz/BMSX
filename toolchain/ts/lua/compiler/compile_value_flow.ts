@@ -528,6 +528,8 @@ function collectNestedClosureWritesFromStatement(
 			return rejectRecoveryStatement();
 		case LuaSyntaxKind.BreakStatement:
 		case LuaSyntaxKind.HaltUntilIrqStatement:
+		case LuaSyntaxKind.RecordDeclarationStatement:
+		case LuaSyntaxKind.TypeImportStatement:
 		case LuaSyntaxKind.StructDeclarationStatement:
 		case LuaSyntaxKind.BssDeclarationStatement:
 		case LuaSyntaxKind.DataDeclarationStatement:
@@ -675,6 +677,8 @@ function collectLexicalWritesInStatement(
 			return rejectRecoveryStatement();
 		case LuaSyntaxKind.BreakStatement:
 		case LuaSyntaxKind.HaltUntilIrqStatement:
+		case LuaSyntaxKind.RecordDeclarationStatement:
+		case LuaSyntaxKind.TypeImportStatement:
 		case LuaSyntaxKind.StructDeclarationStatement:
 		case LuaSyntaxKind.BssDeclarationStatement:
 		case LuaSyntaxKind.DataDeclarationStatement:
@@ -890,7 +894,9 @@ export class ValueKindFlowAnalyzer {
 				return rejectRecoveryStatement();
 			case LuaSyntaxKind.BreakStatement:
 			case LuaSyntaxKind.HaltUntilIrqStatement:
-				case LuaSyntaxKind.StructDeclarationStatement:
+			case LuaSyntaxKind.RecordDeclarationStatement:
+			case LuaSyntaxKind.TypeImportStatement:
+			case LuaSyntaxKind.StructDeclarationStatement:
 			case LuaSyntaxKind.BssDeclarationStatement:
 			case LuaSyntaxKind.DataDeclarationStatement:
 			case LuaSyntaxKind.RodataDeclarationStatement:
