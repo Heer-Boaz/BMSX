@@ -27,6 +27,7 @@ type = function(value)
 	if tag == types.string_tag then return 'string' end
 	if tag == types.table_tag then return 'table' end
 	if tag == types.thread_tag then return 'thread' end
+	if tag == types.record_tag then return 'record' end
 	if tag == types.closure_tag or tag == types.code_tag then
 		return 'function'
 	end

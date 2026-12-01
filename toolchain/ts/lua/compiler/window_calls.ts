@@ -913,7 +913,8 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			else if (instruction.op === ValueOperation.FromPayload) {
 				if (instruction.a !== instruction.b) instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, instruction.b));
 				if (activation!.frame.widths[logical.a] === WordValueWidth.Pair && writeTag)
-					instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, instruction.c));
+					emitWordValueTag(instructions, instruction, instruction.a + 1,
+						{ slot: instruction.a, width: WordValueWidth.Single }, instruction.valueResultType ?? tagMask(instruction.c)!, scratch.word);
 			}
 			else if (entry && !activation && instruction.op === OpCode.MOV && (instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload)) {
 				const type = borrowedTypes![i];

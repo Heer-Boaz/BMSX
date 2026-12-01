@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 92u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 116u;
 constexpr uint32_t BLUA32_IMAGE_MAPPED_CODE_FLAG = 1u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
@@ -31,6 +31,12 @@ constexpr uint32_t BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
 constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
+constexpr uint32_t BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET = 92u;
+constexpr uint32_t BLUA32_IMAGE_TYPE_COUNT_OFFSET = 96u;
+constexpr uint32_t BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET = 100u;
+constexpr uint32_t BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET = 104u;
+constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET = 108u;
+constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET = 112u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 32u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 16u;
@@ -98,6 +104,7 @@ enum class Blua32ConstantTag : uint32_t {
 	String = 5u,
 	Float = 4u,
 	CodeFunction = 12u,
+	TypeDescriptor = 13u, // Immutable image address, not a guest Record.
 };
 
 } // namespace bmsx

@@ -86,7 +86,7 @@ local find_hash_node<const> = function(words, tags, hash, kt, kw, match_dead)
 		local tag<const> = tag_bytes[slot] -- T:209,229 C:102
 		if tag == kt then -- T:210,230 C:103
 			if payloads[slot] == kw then return slot end -- T:210,230 C:104
-		elseif tag == nil_tag and match_dead and (kt == table_tag or kt == closure_tag or kt == thread_tag) then -- T:202,209 C:105
+		elseif tag == nil_tag and match_dead and (kt == table_tag or kt == closure_tag or kt == thread_tag or kt == 13) then
 			local value_slot<const> = slot + hash -- T:212 C:106
 			if payloads[slot] == kt and tag_bytes[value_slot] == dead_key and payloads[value_slot] == kw then return slot end -- T:209-212 C:105-107
 		end

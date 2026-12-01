@@ -15,7 +15,7 @@ export function constantValueTag(value: ProgramConstant): ValueTag {
 }
 
 /** An immutable physical Function reference is introduced by the executable linker. */
-export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number };
+export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function' | 'type_descriptor'; readonly word: number };
 
 export const STOCK_CALLBACK_PENDING_ADDRESS = 0x08040000;
 
@@ -166,6 +166,10 @@ export type ProgramFunctionSymbol = {
 	/** Exact linked physical register width, only present on imported software entries. */
 	softwareWidth?: number;
 };
+
+export const STOCK_RECORD_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'reserve', softwareResults: 2 };
+export const STOCK_RECORD_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'publish', softwareResults: 1 };
+export const STOCK_RECORD_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'barrier', softwareResults: 0 };
 
 export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',

@@ -8,6 +8,7 @@ module<const>
 local control_layout<const> = require('kernel/gc_control') -- T:740,744,762 C:802,806,824
 local allocator<const> = require('kernel/dlmalloc_record') -- T:789,792,799-802 C:849,852,859-862 A:167-168,172 B:510-511,516
 local closures<const> = require('kernel/canonical_closure_index') -- T:790-792 C:850-852 L:35 K:54; weak membership is retired by its RAM owner
+local records<const> = require('kernel/managed_record_layout')
 local ram_base<const> = 0x08000000 -- M:6
 local ram_word_mask<const> = 0x003ffffc -- M:9
 local ram_byte_mask<const> = 0x003fffff -- M:7
@@ -103,6 +104,10 @@ local sweep_objects<const> = function(control, arena, occupied, growing_thread, 
 				free_thread(arena, occupied, address) -- T:796-797,799-800,802 C:857,859-860,862
 			elseif kind == upvalue_kind then -- T:789 C:849
 				allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, upvalue_bytes, occupied) -- T:789,792 C:849,852
+			elseif kind == records.record_kind then
+				local object<const>: *managed_record_header = address
+				local descriptor<const>: *managed_type_descriptor = object.type_id
+				allocator.bmsx_dlmalloc_release_object(arena, address - ram_base, descriptor.body_bytes, occupied)
 			else -- T:786,789 C:845,849
 				free_closure(arena, occupied, address, header) -- T:790-792 C:850-852
 			end

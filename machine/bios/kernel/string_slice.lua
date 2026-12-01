@@ -93,12 +93,13 @@ end
 -- Replay the admitted Value window. A candidate hit does not reserve a new
 -- record, even when the arena is full. Only one bounded Number spelling
 -- needs work RAM; Strings continue to borrow the existing payload spans.
-rodata scalar_spelling: u8[31] = { -- V:130-141
+rodata scalar_spelling: u8[37] = { -- V:130-141
 	110, 105, 108, 102, 97, 108, 115, 101, 116, 114, 117, 101, -- V:132-134
 	116, 97, 98, 108, 101, 116, 104, 114, 101, 97, 100, 102, 117, 110, 99, 116, 105, 111, 110, -- V:138-140
+	114, 101, 99, 111, 114, 100,
 } -- V:9-15,132-141
-rodata scalar_index: u8[13] = { 0, 3, 8, 0, 0, 0, 12, 23, 23, 17, 0, 23, 23 } -- V:9-15,132-141
-rodata scalar_width: u8[13] = { 3, 5, 4, 0, 0, 0, 5, 8, 8, 6, 0, 8, 8 } -- V:9-15,132-141
+rodata scalar_index: u8[14] = { 0, 3, 8, 0, 0, 0, 12, 23, 23, 17, 0, 23, 23, 31 } -- V:9-15,132-141
+rodata scalar_width: u8[14] = { 3, 5, 4, 0, 0, 0, 5, 8, 8, 6, 0, 8, 8, 6 } -- V:9-15,132-141
 local integer_tag<const> = 3 -- V:9-10,135-137
 local float_tag<const> = 4 -- V:9-10,135-137
 local string_tag<const> = 5 -- V:9-10,135-137

@@ -19,6 +19,7 @@ enum class ValueTag : uint8_t {
 	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
 	DeadKey, // Table retirement metadata; never a language-level value.
 	CodeFunction = 12, // Immutable ROM Function with no environment.
+	Record = 13, // Managed nominal record; Array is not active in R1.
 };
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;

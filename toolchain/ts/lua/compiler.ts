@@ -1,3 +1,6 @@
+import { RecordTypes } from './static/record_types';
+import { RecordTypeKind, RECORD_NULLABLE, RECORD_HEADER_BYTES, recordBaseKind, recordReferenceTag, recordTypeName, type ProgramRecordType, type ProgramTypeReference } from './compiler/record_types';
+import { STOCK_RECORD_RESERVE, STOCK_RECORD_PUBLISH, STOCK_RECORD_BARRIER } from './compiler/program';
 import { allocateCallInputs, collectCallInputs, type WordInputSite } from './compiler/optimizer/call_inputs';
 import { computeInstructionLivenessAt, visitInstructionOpenUpvalueRegisters } from './compiler/optimizer/liveness';
 import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArithmetic, lowerWordBitwise, isWordBitwise, lowerWordComparison, selectRawFloatProducer, selectWordNumericOperation } from './compiler/word_numeric';
@@ -5,7 +8,7 @@ import { emitWordValuePayload, emitWordValueTag } from './compiler/word_values';
 import { incomingTupleLifetime, planCallRootMaps } from './compiler/optimizer/word_roots';
 import { inferWordHomeTypes, planWordFrame, type WordFrame } from './compiler/optimizer/word_frame';
 import { planWordTagWrites } from './compiler/optimizer/word_tags';
-import { boundedReturnCount, returnTypes, inferSsaValueTypes, tagMask, SsaValueType, WordValueWidth, wordValueWidth, type SsaValueTypeObserver } from './compiler/optimizer/value_types';
+import { boundedReturnCount, returnTypes, inferSsaValueTypes, nullableWordReference, tagMask, SsaValueType, WordValueWidth, wordValueWidth, type SsaValueTypeObserver } from './compiler/optimizer/value_types';
 import { layoutPhysicalBranches, resolveStackMapContinuations, type BranchLayoutBody } from './compiler/physical_branch_layout';
 import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount, encodeFixedValueCount } from './compiler/ir_opcode';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
@@ -205,6 +208,8 @@ type CompiledProgramBase = {
 	bss: ProgramObjectBssSection;
 	rodataBytes: Uint8Array;
 	rodataSymbols: ProgramRodataSymbol[];
+	recordTypes: readonly ProgramRecordType[];
+	recordImports: readonly ProgramRecordType[];
 };
 
 export type CompiledSystemProgram = CompiledProgramBase & {
@@ -240,6 +245,8 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		compiled.bss,
 		compiled.rodataBytes,
 		compiled.rodataSymbols,
+		compiled.recordTypes,
+		compiled.recordImports,
 	);
 	if (compiled.domain === 'system') {
 		return {
@@ -287,6 +294,7 @@ type CompileError = {
 
 export type GuestStatementProbe = { modules: ReadonlySet<string>; portModule: string };
 type CompileOptionsBase = {
+	biosRecordTypes?: readonly ProgramRecordType[];
 	observeValueTypes?: SsaValueTypeObserver;
 	statementProbe?: GuestStatementProbe;
 	optLevel?: OptimizationLevel;
@@ -463,6 +471,7 @@ type AssignmentTarget =
 	| { kind: 'local'; reg: number }
 	| { kind: 'upvalue'; upvalue: number }
 	| { kind: 'global'; slot: number; system: boolean }
+	| { kind: 'record'; ownerReg: number; byteOffset: number; type: ProgramTypeReference }
 	| { kind: 'table'; tableReg: number; keyConst?: number; keyReg?: number }
 	| { kind: 'cop0'; register: number }
 	| { kind: 'memoryPair'; addrReg: number; addrOffsetBytes: number }
@@ -535,6 +544,7 @@ class ProgramBuilder {
 	private readonly relocatedConstIndices = new Set<number>();
 	/** The linker fixes the payload of these addresses, never their Integer type. */
 	public readonly wordAddressConstants = new Set<number>();
+	private readonly recordTypeConstants = new Map<string, number>();
 	private readonly functionAddrRelocByProto = new Map<number, number>();
 	private readonly codeFunctionRelocSlots = new Map<number | string, number>();
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
@@ -565,6 +575,7 @@ class ProgramBuilder {
 		public readonly preloadModules: readonly string[],
 		public readonly compiledModulePaths: readonly string[],
 		public readonly types: StructTypes,
+		public readonly records: RecordTypes,
 		public readonly tableShapes: TableShapes | undefined,
 		public readonly managedEntries: ReadonlyMap<string, ManagedEntry>,
 		public readonly constModulePaths: ReadonlySet<string>,
@@ -683,6 +694,16 @@ class ProgramBuilder {
 		const index = this.reserveAddressConstant();
 		this.constValueRelocs.push({ kind: 'global_slot', system, objectSlot, constIndex: index });
 		this.globalSlotConstants.set(key, index);
+		return index;
+	}
+
+	public recordTypeConstant(type: ProgramTypeReference): number {
+		const existing = this.recordTypeConstants.get(type.name);
+		if (existing !== undefined) return existing;
+		this.records.layout(type);
+		const index = this.reserveAddressConstant();
+		this.constValueRelocs.push({ constIndex: index, kind: 'record_type_addr', name: type.name });
+		this.recordTypeConstants.set(type.name, index);
 		return index;
 	}
 
@@ -2360,7 +2381,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					}
 					const equality = row.op === NumericOperation.Equal;
 					if (equality && left === right && (left === SsaValueType.String || left === SsaValueType.Table
-						|| left === SsaValueType.Closure || left === SsaValueType.Thread || left === SsaValueType.CodeFunction)) {
+						|| left === SsaValueType.Closure || left === SsaValueType.Thread || left === SsaValueType.CodeFunction || left === SsaValueType.Record)) {
 						this.code[i] = { ...row, op: OpCode.IEQ };
 						continue;
 					}
@@ -2392,7 +2413,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					const type = types.operand(i, 'b');
 					const width = wordValueWidth(type);
 					// A Boolean proof does not say which of its two tags to emit.
-					if (width === WordValueWidth.Pair || type === SsaValueType.Boolean) continue;
+					if (width === WordValueWidth.Pair || type === SsaValueType.Boolean || nullableWordReference(type)) continue;
 					emitWordValueTag(emitted, row, row.a, { slot: row.b, width }, type, 0);
 				} else if (row.c === ValueMoveKind.Payload) {
 					const type = types.operand(i, 'b');
@@ -4382,6 +4403,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.compileLabel(statement as LuaLabelStatement);
 					return;
 				case LuaSyntaxKind.StructDeclarationStatement:
+				case LuaSyntaxKind.RecordDeclarationStatement:
+				case LuaSyntaxKind.TypeImportStatement:
 					return;
 				case LuaSyntaxKind.BssDeclarationStatement:
 					this.compileBssDeclaration(statement as LuaBssDeclarationStatement);
@@ -4747,6 +4770,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const targets: AssignmentTarget[] = [];
 		for (let i = 0; i < expressions.length; i += 1) {
 			const expr = expressions[i] as LuaAssignableExpression;
+			this.rejectRecordIndex(expr);
+			const record = this.resolveRecordField(expr);
+			if (record !== undefined) { targets.push({ kind: 'record', ...record }); continue; }
 			if (expr.kind === LuaSyntaxKind.MemberExpression) {
 				const cop0Register = this.resolveCop0Register(expr as LuaMemberExpression);
 				if (cop0Register) {
@@ -4937,6 +4963,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case 'cop0':
 				this.emitABC(OpCode.MTC0, valueReg, target.register, 0);
 				return;
+			case 'record':
+				this.emitRecordStore(target.ownerReg, target.byteOffset, target.type, valueReg, true);
+				return;
 			case 'memory':
 				this.emitMemoryStore(target.accessKind, target.addrConst, target.addrReg, target.addrOffsetBytes, valueReg);
 				return;
@@ -4988,6 +5017,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.MFC0, temp, target.register, 0);
 				this.emitCompoundOperation(operator, temp, temp, valueReg);
 				this.emitABC(OpCode.MTC0, temp, target.register, 0);
+				return;
+			case 'record':
+				this.emitRecordLoad(temp, target.ownerReg, target.byteOffset, target.type);
+				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitRecordStore(target.ownerReg, target.byteOffset, target.type, temp, true);
 				return;
 			case 'memory':
 				this.emitMemoryLoad(temp, target.accessKind, target.addrConst, target.addrReg, target.addrOffsetBytes);
@@ -5632,7 +5666,242 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
+	private readonly inlineRecordValues = new Map<number, readonly { offset: number; type: ProgramTypeReference; register: number }[]>();
+
+	private recordValueType(type: ProgramTypeReference): SsaValueType {
+		const kind = recordBaseKind(type);
+		const value = kind === RecordTypeKind.I32 ? SsaValueType.Integer : kind === RecordTypeKind.F32 ? SsaValueType.Float
+			: kind === RecordTypeKind.Bool ? SsaValueType.Boolean : kind === RecordTypeKind.Nil ? SsaValueType.Nil
+			: kind === RecordTypeKind.String ? SsaValueType.String : kind === RecordTypeKind.Table ? SsaValueType.Table
+			: kind === RecordTypeKind.Thread ? SsaValueType.Thread : kind === RecordTypeKind.Record ? SsaValueType.Record : SsaValueType.Any;
+		return type.kind & RECORD_NULLABLE ? value | SsaValueType.Nil : value;
+	}
+
+	private emitRecordLoad(target: number, ownerReg: number, byteOffset: number, type: ProgramTypeReference): void {
+		const kind = recordBaseKind(type);
+		if (kind === RecordTypeKind.Struct) {
+			const values: { offset: number; type: ProgramTypeReference; register: number }[] = [];
+			const load = (type: ProgramTypeReference, offset: number): void => {
+				for (const field of this.program.records.layout(type).fields) {
+					if (recordBaseKind(field.type) === RecordTypeKind.Struct) load(field.type, offset + field.offset);
+					else {
+						const register = this.allocTemp();
+						this.emitRecordLoad(register, ownerReg, byteOffset + offset + field.offset, field.type);
+						values.push({ offset: offset + field.offset, type: field.type, register });
+					}
+				}
+			};
+			load(type, 0); this.inlineRecordValues.set(target, values); return;
+		}
+		const payload = this.allocTemp();
+		this.emitMemoryLoad(payload, MemoryAccessKind.U32LE, undefined, ownerReg, byteOffset);
+		if (kind === RecordTypeKind.I32) this.emitABC(OpCode.MOV, target, payload, ValueMoveKind.Copy);
+		else if (kind === RecordTypeKind.F32) this.emitABC(OpCode.MOV, target, payload, ValueMoveKind.FloatFromBits);
+		else if (kind === RecordTypeKind.Bool) {
+			const tag = this.allocTemp(), zero = this.allocTemp();
+			this.emitABC(OpCode.ADD, tag, payload, this.encodeConstOperand(this.program.constIndex(integerConstant(1))), RK_C);
+			this.emitLoadConst(zero, integerConstant(0));
+			this.emitABC(ValueOperation.FromWords, target, zero, tag);
+			this.code[this.code.length - 1].valueResultType = SsaValueType.Boolean;
+		} else if (kind === RecordTypeKind.Value) {
+			const tag = this.allocTemp();
+			this.emitMemoryLoad(tag, MemoryAccessKind.U32LE, undefined, ownerReg, byteOffset + 4);
+			this.emitABC(ValueOperation.FromWords, target, payload, tag);
+		} else {
+			this.emitABC(ValueOperation.FromPayload, target, payload, recordReferenceTag(type));
+			this.code[this.code.length - 1].valueResultType = this.recordValueType(type);
+		}
+	}
+
+	private emitRecordStore(owner: number, byteOffset: number, type: ProgramTypeReference, value: number, barrier: boolean): void {
+		const kind = recordBaseKind(type);
+		if (kind === RecordTypeKind.Struct) {
+			const leaves = this.inlineRecordValues.get(value);
+			if (leaves === undefined) throw new Error('Inline struct assignment requires an evaluated managed payload.');
+			for (const leaf of leaves) this.emitRecordStore(owner, byteOffset + leaf.offset, leaf.type, leaf.register, barrier);
+			return;
+		}
+		const payload = this.allocTemp(), tag = this.allocTemp();
+		if (kind === RecordTypeKind.Bool) {
+			this.emitABC(OpCode.MOV, tag, value, ValueMoveKind.Tag);
+			this.emitABC(OpCode.SUB, payload, tag, this.encodeConstOperand(this.program.constIndex(integerConstant(ValueTag.False))), RK_C);
+		} else this.emitABC(OpCode.MOV, payload, value, ValueMoveKind.Payload);
+		if (kind === RecordTypeKind.Value) this.emitABC(OpCode.MOV, tag, value, ValueMoveKind.Tag);
+		const edge = kind === RecordTypeKind.Value ? 255 : kind === RecordTypeKind.Record || kind === RecordTypeKind.String
+			|| kind === RecordTypeKind.Table || kind === RecordTypeKind.Thread ? recordReferenceTag(type) : 0;
+		if (barrier && edge !== 0) {
+			const call = this.allocTempBlock(5);
+			this.emitABC(OpCode.MOV, call + 1, owner, ValueMoveKind.Payload);
+			this.emitLoadConst(call + 2, integerConstant(edge));
+			this.emitABC(OpCode.MOV, call + 3, payload, ValueMoveKind.Copy);
+			if (edge === 255) this.emitABC(OpCode.MOV, call + 4, tag, ValueMoveKind.Copy);
+			else this.emitLoadConst(call + 4, integerConstant(edge));
+			this.emitRecordFirmwareCall(STOCK_RECORD_BARRIER, call, 4, 0);
+		}
+		this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, owner, byteOffset, payload);
+		if (kind === RecordTypeKind.Value) this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, owner, byteOffset + 4, tag);
+	}
+
+	private emitRecordFirmwareCall(symbol: ProgramFunctionSymbol, base: number, inputs: number, outputs: number): void {
+		const binding = this.program.softwareFunctionTarget(symbol);
+		if (binding === undefined) throw new Error(`Managed records require linked BIOS entry '${symbol.path}:${symbol.exportPathKey}'.`);
+		this.emitABC(CallOperation.Call, base, encodeFixedValueCount(inputs), encodeFixedValueCount(outputs));
+		this.code[this.code.length - 1].softwareCall = binding;
+		if (symbol === STOCK_RECORD_PUBLISH) this.code[this.code.length - 1].softwareResultTag = ValueTag.Record;
+	}
+
+	private recordInitializer(type: ProgramTypeReference, expression: LuaExpression): readonly { offset: number; type: ProgramTypeReference; register: number }[] {
+		const values: { offset: number; type: ProgramTypeReference; register: number }[] = [];
+		if (expression.kind !== LuaSyntaxKind.CallExpression || this.program.records.constructorType(this.moduleId, expression) === undefined) {
+			const target = this.allocTemp();
+			this.compileExpressionInto(expression, target, 1);
+			const leaves = this.inlineRecordValues.get(target);
+			if (leaves === undefined) throw new Error('Inline initialization requires the same declared struct type.');
+			return leaves;
+		}
+		const initializer = expression.arguments[0] as LuaTableConstructorExpression;
+		const layout = this.program.records.layout(type);
+		for (const field of initializer.fields) {
+			if (field.kind !== LuaTableFieldKind.IdentifierKey) throw new Error('Managed initializers require named fields.');
+			const declared = layout.fields.find(candidate => candidate.name === field.name)!;
+			if (recordBaseKind(declared.type) === RecordTypeKind.Struct) {
+				for (const leaf of this.recordInitializer(declared.type, field.value))
+					values.push({ ...leaf, offset: declared.offset + leaf.offset });
+			} else {
+				const register = this.allocTemp();
+				this.compileExpressionInto(field.value, register, 1);
+				values.push({ offset: declared.offset, type: declared.type, register });
+			}
+		}
+		return values;
+	}
+
+	private compileRecordCall(expression: LuaCallExpression, target: number, resultCount: number): boolean {
+		if (!this.program.records.active(this.moduleId)) return false;
+		const type = this.program.records.constructorType(this.moduleId, expression);
+		if (type !== undefined) {
+			const mark = this.tempTop;
+			const values = this.recordInitializer(type, expression);
+			if (recordBaseKind(type) === RecordTypeKind.Struct) { this.inlineRecordValues.set(target, values); return true; }
+			const layout = this.program.records.layout(type);
+			// Reserve the complete physical caller/callee extent before the private
+			// allocation. All RHS references remain ordinary rooted values below A.
+			this.reserveWindow = true;
+			const descriptor = this.allocTemp();
+			this.emitABx(OpCode.LOADK, descriptor, this.program.recordTypeConstant(type));
+			const reservation = this.allocTempBlock(3);
+			this.emitABC(OpCode.MOV, reservation + 1, descriptor, ValueMoveKind.Copy);
+			this.emitLoadConst(reservation + 2, integerConstant(layout.bodyBytes));
+			this.emitRecordFirmwareCall(STOCK_RECORD_RESERVE, reservation, 2, 2);
+			const occupied = new Set<number>();
+			for (const leaf of values) {
+				this.emitRecordStore(reservation, RECORD_HEADER_BYTES + leaf.offset, leaf.type, leaf.register, false);
+				occupied.add(leaf.offset);
+				if (recordBaseKind(leaf.type) === RecordTypeKind.Value) occupied.add(leaf.offset + 4);
+			}
+			const zero = this.allocTemp();
+			this.emitLoadConst(zero, integerConstant(0));
+			for (let offset = 0; offset < layout.bodyBytes - RECORD_HEADER_BYTES; offset += 4)
+				if (!occupied.has(offset)) this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, reservation, RECORD_HEADER_BYTES + offset, zero);
+			const publication = this.allocTempBlock(4);
+			this.emitABC(OpCode.MOV, publication + 1, reservation, ValueMoveKind.Copy);
+			this.emitABC(OpCode.MOV, publication + 2, descriptor, ValueMoveKind.Copy);
+			this.emitABC(OpCode.MOV, publication + 3, reservation + 1, ValueMoveKind.Copy);
+			this.emitRecordFirmwareCall(STOCK_RECORD_PUBLISH, publication, 3, 1);
+			this.emitABC(OpCode.MOV, target, publication, ValueMoveKind.Copy);
+			this.tempTop = mark;
+			for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
+			return true;
+		}
+		if (expression.method !== null || expression.callee.kind !== LuaSyntaxKind.IdentifierExpression) return false;
+		const name = expression.callee.name;
+		if (name !== 'box' && name !== 'unbox') return false;
+		const mark = this.tempTop, source = this.allocTemp();
+		this.compileExpressionInto(expression.arguments[0], source, 1);
+		if (name === 'unbox') this.emitRecordUnbox(target, source, this.program.records.resolve(this.moduleId, expression.typeArgument!));
+		else {
+			const payload = this.allocTemp(), tag = this.allocTemp();
+			this.emitABC(OpCode.MOV, tag, source, ValueMoveKind.Tag);
+			this.emitABC(OpCode.MOV, payload, source, ValueMoveKind.Payload);
+			this.emitABC(ValueOperation.FromWords, target, payload, tag);
+		}
+		this.tempTop = mark;
+		for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
+		return true;
+	}
+
+	private rejectRecordIndex(expression: LuaExpression): void {
+		if (this.program.records.active(this.moduleId) && expression.kind === LuaSyntaxKind.IndexExpression) {
+			const type = this.program.records.expression(this.moduleId, expression.base);
+			if (recordBaseKind(type) === RecordTypeKind.Record || recordBaseKind(type) === RecordTypeKind.Struct)
+				throw new Error('Managed record fields require a declared field name.');
+		}
+	}
+
+	private resolveRecordField(expression: LuaExpression): { ownerReg: number; byteOffset: number; type: ProgramTypeReference } | undefined {
+		if (!this.program.records.active(this.moduleId) || expression.kind !== LuaSyntaxKind.MemberExpression) return undefined;
+		const baseType = this.program.records.expression(this.moduleId, expression.base);
+		const kind = recordBaseKind(baseType);
+		if (kind !== RecordTypeKind.Record && kind !== RecordTypeKind.Struct) return undefined;
+		if (baseType.kind & RECORD_NULLABLE) throw new Error('Unbox a nullable record to its nonnullable type before accessing fields.');
+		const field = this.program.records.layout(baseType).fields.find(field => field.name === expression.member.name);
+		if (field === undefined) throw new Error(`Unknown field '${expression.member.name}' on '${baseType.name}'.`);
+		if (kind === RecordTypeKind.Struct) {
+			const base = this.resolveRecordField(expression.base);
+			if (base === undefined) throw new Error('Inline managed structs are accessed through their containing record.');
+			return { ownerReg: base.ownerReg, byteOffset: base.byteOffset + field.offset, type: field.type };
+		}
+		const ownerReg = this.allocTemp();
+		this.compileExpressionInto(expression.base, ownerReg, 1);
+		return { ownerReg, byteOffset: RECORD_HEADER_BYTES + field.offset, type: field.type };
+	}
+	private emitRecordUnbox(target: number, source: number, type: ProgramTypeReference): void {
+		const kind = recordBaseKind(type);
+		if (kind === RecordTypeKind.Value || kind === RecordTypeKind.Struct) throw new Error(`Cannot unbox to '${recordTypeName(type)}'.`);
+		const payload = this.allocTemp(), tag = this.allocTemp();
+		this.emitABC(OpCode.MOV, payload, source, ValueMoveKind.Payload);
+		this.emitABC(OpCode.MOV, tag, source, ValueMoveKind.Tag);
+		const good: number[] = [], bad: number[] = [];
+		if (type.kind & RECORD_NULLABLE) {
+			this.emitABC(OpCode.IEQ, 0, tag, this.encodeConstOperand(this.program.constIndex(integerConstant(ValueTag.Nil))), RK_C);
+			const nonNil = this.emitJumpPlaceholder();
+			this.emitLoadConst(payload, integerConstant(0));
+			good.push(this.emitJumpPlaceholder());
+			this.patchJump(nonNil, this.code.length);
+		}
+		const expected = kind === RecordTypeKind.I32 ? ValueTag.Integer : kind === RecordTypeKind.F32 ? ValueTag.Float
+			: kind === RecordTypeKind.Bool ? ValueTag.False : recordReferenceTag(type);
+		if (kind === RecordTypeKind.Bool) {
+			this.emitABC(OpCode.IEQ, 1, tag, this.encodeConstOperand(this.program.constIndex(integerConstant(ValueTag.True))), RK_C);
+			good.push(this.emitJumpPlaceholder());
+		}
+		this.emitABC(OpCode.IEQ, 0, tag, this.encodeConstOperand(this.program.constIndex(integerConstant(expected))), RK_C);
+		bad.push(this.emitJumpPlaceholder());
+		if (kind === RecordTypeKind.Record) {
+			const actual = this.allocTemp(), wanted = this.allocTemp();
+			this.emitMemoryLoad(actual, MemoryAccessKind.U32LE, undefined, payload, 8);
+			this.emitABx(OpCode.LOADK, wanted, this.program.recordTypeConstant(type));
+			this.emitABC(OpCode.IEQ, 0, actual, wanted);
+			bad.push(this.emitJumpPlaceholder());
+		}
+		good.push(this.emitJumpPlaceholder());
+		for (const jump of bad) this.patchJump(jump, this.code.length);
+		const fault = this.allocTempBlock(2);
+		this.emitLoadConst(fault, integerConstant(0x10024));
+		this.emitLoadConst(fault + 1, integerConstant(10));
+		this.emitABC(OpCode.SVC, fault, 2, 0);
+		this.code[this.code.length - 1].inlineSupervisorWindow = true;
+		for (const jump of good) this.patchJump(jump, this.code.length);
+		if (kind === RecordTypeKind.Bool) this.emitABC(ValueOperation.FromWords, target, payload, tag);
+		else this.emitABC(ValueOperation.FromPayload, target, payload, expected);
+		this.code[this.code.length - 1].valueResultType = this.recordValueType(type);
+	}
 	private compileMemberExpression(expression: LuaMemberExpression, target: number): void {
+		const record = this.resolveRecordField(expression);
+		if (record !== undefined) {
+			this.emitRecordLoad(target, record.ownerReg, record.byteOffset, record.type);
+			return;
+		}
 		const cop0Register = this.resolveCop0Register(expression as LuaMemberExpression);
 		if (cop0Register) {
 			this.emitABC(OpCode.MFC0, target, cop0Register, 0);
@@ -5660,7 +5929,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const key = this.program.constIndex(expression.member.name);
 		this.emitTableGetConst(target, baseReg, key);
 	}
-
 	private resolveCop0Register(expression: LuaMemberExpression): number | undefined {
 		if (expression.base.kind !== LuaSyntaxKind.IdentifierExpression) {
 			return undefined;
@@ -5693,6 +5961,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private compileIndexExpression(expression: LuaIndexExpression, target: number): void {
+		this.rejectRecordIndex(expression);
 		const constExport = this.resolveModuleExportConstValue(expression as LuaIndexExpression);
 		if (constExport) {
 			this.emitLoadConstExportValue(target, constExport.value);
@@ -6809,6 +7078,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): void {
 		const resultCount = decodeValueCount(resultOperand, 0);
+		if (this.compileRecordCall(expression, target, resultCount)) return;
 		const requireBinding = this.resolveRequireModuleBinding(expression);
 		if (requireBinding) {
 			this.compileRequireExpression(requireBinding, target, resultCount);
@@ -7606,6 +7876,8 @@ export function compileLuaChunkToProgram(
 		predictTableShapes(chunk, frontend.getFile(chunk.locations.path), tableShapes);
 		for (const module of canonicalModules) predictTableShapes(module.chunk, frontend.getFile(module.path), tableShapes);
 	}
+	const records = new RecordTypes(frontend.snapshot, options.biosRecordTypes);
+	records.validate();
 	const programBuilder = new ProgramBuilder(
 		optLevel,
 		programDomain,
@@ -7613,6 +7885,7 @@ export function compileLuaChunkToProgram(
 		options.preloadModules ?? [],
 		compiledModulePaths,
 		new StructTypes(frontend.snapshot, createCompilerStaticBindings(frontend.snapshot, moduleCompileContext)),
+		records,
 		tableShapes,
 		managedEntryBySymbol,
 		new Set([...moduleCompileContext.modulesByPath.values()].filter(info => info.constModule).map(info => info.path)),
@@ -7945,6 +8218,7 @@ export function compileLuaChunkToProgram(
 			initProtoIndex,
 			moduleProtoMap: program.moduleProtoMap,
 			staticModulePaths,
+			recordTypes: records.ownTypes(), recordImports: records.importedTypes(),
 			constRelocs: imageConstRelocs,
 			constValueRelocs,
 			rodataConstRelocs,
@@ -7966,6 +8240,7 @@ export function compileLuaChunkToProgram(
 		initProtoIndex,
 		moduleProtoMap: program.moduleProtoMap,
 		staticModulePaths,
+		recordTypes: records.ownTypes(), recordImports: records.importedTypes(),
 		constRelocs: imageConstRelocs,
 		constValueRelocs,
 		rodataConstRelocs,

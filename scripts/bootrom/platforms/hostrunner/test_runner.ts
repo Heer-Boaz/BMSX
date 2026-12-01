@@ -8,13 +8,23 @@ import type { StudioSourceContext } from '../../../../hosts/common/studio_projec
 import { ScenarioTestCollection } from '../../../../ide/testing/scenario/test_collection';
 import { ScenarioResultService } from '../../../../ide/testing/scenario/result_service';
 import { TestRun } from '../../../../ide/testing/run';
+import type { TestBudgets } from '../../../../ide/testing/execution';
 import { PSX_MACHINE_SPEC } from '../../../../machine/ts/spec/bmsx/model';
 import { loadRomToolingMedia } from '../../../../toolchain/ts/rompack/media';
 import { encodeScreenshotPng } from '../../../../hosts/node/headless/screenshot';
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
 
+export type GuestTestMeasurement = {
+	readonly name: string;
+	readonly state: string;
+	readonly bootCycles: number;
+	readonly phaseCycles: number;
+	readonly machineCycles: number;
+	readonly logicalTicks: number;
+};
+
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
-export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: readonly [Uint8Array, Uint8Array | null], testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
+export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: readonly [Uint8Array, Uint8Array | null], testPath: string, outputDir: string, ttlMs: number, caseName?: string, budgets?: TestBudgets): Promise<readonly GuestTestMeasurement[]> {
 	const sourcePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
 	const media = await loadRomToolingMedia(systemRom, cartridgeSlots);
@@ -42,18 +52,28 @@ export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: reado
 	const results = new ScenarioResultService();
 	const result = results.beginRun(caseName === undefined ? module.id : selected[0].id, sources);
 	const writes: Promise<void>[] = [];
+	const measurements: GuestTestMeasurement[] = [];
 	let captureIndex = 0;
 	const run = new TestRun(result, { systemRom, cartridgeSlots,
 		sourceContexts: [systemContext.id, primaryContext.id, companionContext === null ? null : companionContext.id],
 		sourceSelection: { kind: 'packaged' },
 		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results,
-		(systemRom, cartridgeSlots, model, input) => new OffscreenMachine(systemRom, cartridgeSlots, model, input), () => {}, undefined,
+		(systemRom, cartridgeSlots, model, input) => new OffscreenMachine(systemRom, cartridgeSlots, model, input), () => {}, budgets,
 		(target, label) => {
 			const frame = target.backend.latestPresentedFrame!;
 			const png = encodeScreenshotPng(frame.width, frame.height, target.backend.borrowPresentedPixels());
 			const output = path.join(outputDir, `frame_${String(++captureIndex).padStart(5, '0')}.png`);
 			writes.push(mkdir(outputDir, { recursive: true }).then(() => writeFile(output, png)));
 			console.log(`[test:capture] ${label}: ${output}`);
+		}, undefined, execution => {
+			const measurement: GuestTestMeasurement = {
+				name: execution.result.test.caseName, state: execution.result.state,
+				bootCycles: execution.bootCycles, phaseCycles: execution.phaseCycles,
+				machineCycles: execution.target.runtime.machine.scheduler.nowCycles,
+				logicalTicks: execution.target.runtime.frameScheduler.lastTickSequence,
+			};
+			measurements.push(measurement);
+			console.log(`[test:cycles] ${JSON.stringify(measurement)}`);
 		});
 	const started = performance.now();
 	try {
@@ -77,6 +97,7 @@ export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: reado
 		}
 		await Promise.all(writes);
 		if (result.state !== 'passed') throw new Error(`${result.failedCount} failed, ${result.passedCount} passed, ${result.skippedCount} skipped`);
+		return measurements;
 	} finally {
 		run.dispose();
 		catalog.dispose();

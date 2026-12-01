@@ -21,7 +21,7 @@ type TableAccessContext = {
 	constIndex: (value: ProgramConstant) => number;
 };
 
-const referenceTypes = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
+const referenceTypes = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record;
 
 /** Lower the stock firmware's own-hit contract before call ABI and word
  * allocation. The CPU sees only ordinary word operations. Missing keys,
@@ -173,7 +173,7 @@ export function lowerTableAccesses(set: InstructionSet, context: TableAccessCont
 				} else {
 					if (!row.scalarLiteralList && (valueType & referenceTypes) !== 0)
 						emitOverwriteBarrier(words, row, misses, record, valueTag, scratch,
-							(valueType & ~referenceTypes) !== 0, immediate(ValueTag.Float), immediate(GC_BLACK_HEADER_MASK), immediate(ValueTag.Thread));
+							(valueType & ~referenceTypes) !== 0, immediate(ValueTag.Float), immediate(GC_BLACK_HEADER_MASK), immediate(ValueTag.Record), immediate(ValueTag.CodeFunction));
 					store(valueWord, payloadAddress, MemoryAccessKind.Word);
 					store(valueTag, tagAddress, MemoryAccessKind.U8);
 					if (array && !literalSequence) {

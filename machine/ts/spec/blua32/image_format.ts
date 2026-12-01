@@ -1,5 +1,5 @@
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 92;
+export const BLUA32_IMAGE_HEADER_SIZE = 116;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -25,6 +25,12 @@ export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76;
 export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88;
+export const BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET = 92;
+export const BLUA32_IMAGE_TYPE_COUNT_OFFSET = 96;
+export const BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET = 100;
+export const BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET = 104;
+export const BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET = 108;
+export const BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET = 112;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 32;
 export const BLUA32_FUNCTION_ALIGNMENT = 16;
@@ -93,4 +99,5 @@ export const enum Blua32ConstantTag {
 	String = 5,
 	Float = 4,
 	CodeFunction = 12,
+	TypeDescriptor = 13, // Linker-owned immutable address; not a guest Record value.
 }

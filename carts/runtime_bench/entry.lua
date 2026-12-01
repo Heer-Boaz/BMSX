@@ -32,9 +32,9 @@ runtime_bench_ready = true
 while true do
 	vblank.wait()
 	local state<const> = simulation.state
-	local previous_step<const> = state.steps
+	local previous_step<const>: i32 = unbox<i32>(state.steps)
 	world:update()
-	local mode, size = state.mode, state.size_index
+	local mode: i32, size: i32 = unbox<i32>(state.mode), unbox<i32>(state.size_index)
 	if controls.left() then mode = (mode + 1) % 3 + 1 end
 	if controls.right() then mode = mode % 3 + 1 end
 	if controls.up() then size = size % #simulation.sizes + 1 end

@@ -1,3 +1,5 @@
+import type { row } from 'model'
+
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -14,7 +16,7 @@ local draw_rows<const> = function(_component, draw)
 	local state<const> = simulation.state
 	local rows<const> = simulation.rows()
 	for index = 1, #rows do
-		local row<const> = state.mode == 1 and rows[index] or rows[index].state
+		local row<const>: row = unbox<row>(state.mode == 1 and rows[index] or rows[index].state)
 		draw:rect(row.x + 6, row.y + 70, row.x + 9, row.y + 73, colors[row.index % 4 + 1])
 	end
 end

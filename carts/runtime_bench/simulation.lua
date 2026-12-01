@@ -1,3 +1,5 @@
+import type { row } from 'model'
+
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local registry<const> = require('cartlib/registry')
@@ -49,7 +51,7 @@ function simulation.reset(mode, size_index)
 	clock_object = world:spawn('bench.clock', { id = 'bench.clock' })
 	for index = 1, state.count do
 		if mode == 1 then
-			state.rows[index] = model.new(index, 0)
+			state.rows[index] = box(model.new(index, 0))
 		else
 			local id<const> = 'bench.actor.' .. index
 			state.actor_ids[index] = id
@@ -60,13 +62,13 @@ end
 
 function system:update()
 	if state.finished then return end
-	local step<const> = state.steps + 1
+	local step<const>: i32 = unbox<i32>(state.steps) + 1
 	local pulse<const> = step % 8 == 0
 	local checksum = 0
 	if state.mode == 1 then
 		local rows<const> = state.rows
 		for index = 1, state.count do
-			local row<const> = rows[index]
+			local row<const>: row = unbox<row>(rows[index])
 			if pulse then
 				model.pulse(row, step)
 				state.events = state.events + 1
@@ -86,10 +88,11 @@ function system:update()
 	-- A bounded, intentional lifecycle workload: one replacement every 16
 	-- updates, not unbounded per-frame garbage. World commits at its barrier.
 	if step % 16 == 0 then
-		local slot<const> = state.replacements % state.count + 1
-		state.replacements = state.replacements + 1
+		local slot<const>: i32 = unbox<i32>(state.replacements) % unbox<i32>(state.count) + 1
+		local replacement<const>: i32 = unbox<i32>(state.replacements) + 1
+		state.replacements = box(replacement)
 		if state.mode == 1 then
-			state.rows[slot] = model.new(slot, state.replacements)
+			state.rows[slot] = box(model.new(slot, replacement))
 		else
 			local previous<const> = registry:get(state.actor_ids[slot])
 			previous:mark_for_disposal()
