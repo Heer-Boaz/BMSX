@@ -58,7 +58,7 @@ carried onto the C worktree.
   compact exact debug-symbol runs/pooled varints and TS/C++ producers/readers;
   coordinated VS Code launches/tasks/extensions and 63 tracked executable carts;
   central opcode/WIDE/text reporting, all six memory opcodes and honest static-cost
-  labels; selected hardware-document/assets relocation and CAD/build/release paths.
+  labels; existing hardware-document/assets location and CAD/build/release paths.
   The existing matching render/GX/audio owners were retained.
 
 The independent final plan/audit review found no further missing selected family
@@ -111,7 +111,7 @@ loader inside that route avoids the unavailable tsx CLI IPC socket.
 | Full `test:rompacker` | **352/352 pass**, no skips |
 | IDE/symbol integration selection | 105 tests: 104 initially pass; the one FSM cost fixture was corrected and its entire 14-test owning file passed. Includes hot resume, source evaluation, stack/scopes, inspection, stepping, actor execution and ROM inspection. |
 | Native integrated CMake build | Passed with libretro core/SDL software host, tests, CPU slice/timing diagnostics, WORKER=OFF; all consumers compiled |
-| Full integrated CTest | 129 registered tests: 126 initially pass; all three fixture failures corrected and rerun successfully (4/4 including stricter complete-RAM table parity). Both-socket/device/save/timing tests all pass. |
+| Full integrated CTest | 129 registered tests: 126 initially pass; all three fixture failures corrected and rerun successfully (4/4 including stricter language-RAM table parity). Both-socket/device/save/timing tests all pass. The independent review below subsequently reran all 129 successfully. |
 | Native worker build/regressions | Full enabled CMake build and **48/48 CPU/JIT CTests pass** with WORKER=ON; 7.49 s is test wall time, not a game benchmark |
 | Compact symbols TS → C++ → TS | **7 complete graphs** pass graph and exact canonical-byte parity: O0–O3, full-address/signed/gap/inline-chain fixture, actual production BIOS and Pietious symbol sections |
 | Production debug/O3 BIOS | Fresh complete build **2,853,208 bytes**, executable text **155,920 bytes**; fits hardware window, retains original source and public/host source lookup |
@@ -228,5 +228,55 @@ That checkpoint was explicitly intermediate. The complete reviewed tree is deliv
 as a new forward commit on the integration branch with current master as its parent,
 retaining master's history. Final publication uses an expected-head/non-force update
 and a fresh fetch/full-tree comparison; the handoff reports its actual SHA and result.
+
+## Independent review and manual preservation
+
+Reviewed delivery `085b82f8ce4b0551f735dc6be06a214e4df0d85d` against its
+parent/master `80e0db15dc9b7ee895ea7404bb9c497f25b2164f` and baseline C.
+A fresh fetch confirmed the delivery parent and tree
+`820db8e6fcf1751448c4bced22177a9084e1ef10`. Master still points to the
+recorded parent; delivery on the integration branch does not mean master
+has adopted the recovered runtime.
+
+The review found an unwanted restoration of old manual content: 40 changed
+`docs/` paths, including two deleted PDFs totalling 50,597,709 bytes. The
+correction restores 39 of those paths and `cartlib/PROGRAMMING.md` exactly
+from master, preserving the cleaned chapters, publishing settings, typography,
+existing published PDFs and editorial deletions. The two obsolete `*_text.pdf`
+files are removed again. No manual was rewritten or regenerated.
+
+Only the internal `docs/architecture.md` remains different from master under
+`docs/`: it describes the recovered CPU allocation/GC owners and is not included
+in the manual publication. `hardware/docs/` already matches master and remains
+unchanged. AGENTS, the plan and the prompt now require this preservation.
+Production sources, executable specifications and tests are unchanged by this
+correction.
+
+Independent compiler/symbol and runtime/JIT source reviews confirmed the selected
+repairs and found no concrete blocking defect in the inspected changes. This is
+not a claim of exhaustive correctness. Fresh checks used the unchanged bounded
+npm gate and the read-only namespace setup described above:
+
+| Independent check | Result |
+| --- | --- |
+| Existing integrated native build: `npm run test:exec -- ctest --test-dir build-recovery --output-on-failure --parallel 2` | **129/129 passed**, 13.37 s wall time; no rebuild or performance claim |
+| Source tests: short-circuit semantics, function inlining, analysis lifetime, dataflow/liveness, ProgramCompiler value flow, symbol codec and Hot Resume service | **65/65 passed**, zero skips; 6.50 s test wall time |
+| Recorded validation logs | Machine 1,752 pass/29 skips; toolchain 198 pass; hosts 70 pass; ROM packer 352 pass agree with the stored logs. These totals were inspected, not rerun as part of this review. |
+| Artifact identities | Both ROMs, original timeline, native core and native host match the recorded SHA-256 values. The test worktree's committed tree matches the reviewed delivery. |
+| Browser CI evidence | Retrieved run `46738782127`: 15/18 pass and three failures with Vulkan/SharedImage/swapchain errors. Its browser owners and test file match the delivery. Those presentation paths remain unvalidated in that environment. |
+
+The 65 source tests came from `compiler_short_circuit.test.ts`,
+`function_inlining.test.ts`, `compiler_analysis_lifetime.test.ts`,
+`compiler_dataflow_liveness.test.ts`, `program_compiler.value_flow.test.ts`,
+`blua32_symbols.test.ts` and `hot_resume_service.test.ts`, using `npm test --`.
+Fresh logs are scratch `recovery-review-native.log` and
+`recovery-review-compiler.log`; large logs remain outside Git.
+
+RAM-parity wording refers to `sameLanguageRam`: bytes from the heap floor to the
+end of RAM, including retired language frames, not every physical RAM byte.
+The native code cap is still a published-code cap, not a total host-memory cap.
+No new game-performance, physical SNES Mini or ARM measurement was performed.
+Manual preservation is verified by Git object identity; the existing extra blank
+line at the end of master's `docs/book1/pcrtc.md` is preserved with its content.
 
 No further feature or architecture work is part of this recovery assignment.

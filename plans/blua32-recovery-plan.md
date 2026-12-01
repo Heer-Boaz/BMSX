@@ -23,6 +23,13 @@ compatibility layers or temporary wrappers. Restore matching consumers of the
 chosen feature set. Keep one current format and rebuild generated artifacts;
 there is no ABI versioning or backwards-compatibility path.
 
+Preserve the current master's cleaned user manuals, publishing configuration,
+existing PDFs and editorial deletions. The code baseline is not a documentation
+baseline: do not restore discarded chapters, passages or generated PDFs, and do
+not expand or rebuild the manuals as part of recovery. Keep engineering progress
+and validation in `plans/`. The internal `docs/architecture.md` describes the
+recovered execution owners; it is separate from the published manuals.
+
 The current production tree has not yet been replaced. Adoption of this plan
 does not establish recovery correctness, faster execution or target frame times.
 
@@ -52,7 +59,7 @@ because a similarly named newer implementation exists.
 | VS Code launch/tasks | `7156d2de0e753b5839041ba41272391cb40dd119`: launch, tasks and extension configuration together, reconciled with recovered build targets. Account for the referenced local `.vscode/carts.txt` input. |
 | Compact debug symbols | `3eaac380d1758158a680270b8ce1dfd5afcca0d9`: compact exact runs/varints with baseline metadata, TS/C++ readers, source/inline maps, codec regressions and real debug-ROM capacity/source-lookup coverage. |
 | Static cycle-cost analysis | `44c9ca59df13e99a37609c08476d15dc481fe935`: central opcode decoding, WIDE and text-word reporting for the recovered ISA and meaningful Table/call categories. |
-| Hardware construction documentation | `1d411e75bbbc4cee6ccd2327ee42552d306a1036`: preserve the relocation, assets and CAD/build/release paths. No unrelated manual rewrite. |
+| Existing hardware documentation and tool paths | Preserve current master's `hardware/docs/` and its assets unchanged. Retain the matching CAD/build/release paths from `1d411e75bbbc4cee6ccd2327ee42552d306a1036`; this is not a manual-content port. |
 | Inspector identities | `1e4283127f92dc16a1ca6f427f4e6f423adfc1b3`: retire identities when the owning heap is replaced; preserve identity across an ordinary pause. |
 | Static-function identity | Extract the compiler hunk in `864ebd6a41f1cc562425cbd80cf2b51f8925d74b`: replace parser-local semantic handles with existing source correspondence/export linkage. Do not import unrelated recipe/vector fields. |
 
@@ -104,7 +111,8 @@ Fetch current master and the required baseline/change history. Preserve all user
 changes. Create an isolated C-based recovery worktree and record its branch, basis,
 owners and integration lead in the status file. Copy the current `AGENTS.md` and
 these recovery documents into that worktree so its instructions remain current.
-Keep the resulting documentation set in the final product tree.
+Also carry the current master's cleaned manuals and publishing files, preserving
+their deletions. Keep these preserved documents in the final product tree.
 
 Perform the complete repair; do not stop after another analysis. Use independent
 parallel work where it helps, with explicit file/contract ownership. Commit coherent

@@ -7,6 +7,10 @@
   passing tests do not justify a conflicting design. The manuals in `docs/` may
   be outdated or wrong; do not treat them as a specification.
 - Do not edit the manuals unless explicitly asked.
+- Preserve the current master's cleaned manuals, publishing configuration and
+  PDFs during recovery, including editorial deletions. Selecting an older code
+  baseline does not authorize restoring older manual content. Keep implementation
+  notes, measurements and progress reports in `plans/`, not in the manuals.
 
 ## Implementation rules
 

@@ -30,7 +30,14 @@ vormen de opdracht; voeg geen nieuwe taal- of runtimefeatures toe.
 Behoud onder meer de browser Canvas-softwarebackend met pixelregressie,
 compacte debugsymbolen met alle readers, de launch/task-verbeteringen,
 de passende inspectorcorrectie, de rominspectorverbetering en de
-hardwaredocumentatie/toolpaden zoals het plan ze afbakent.
+bestaande locatie van hardwaredocumentatie en bijbehorende toolpaden.
+
+Behoud de opgeschoonde handleidingen van de actuele master, inclusief
+verwijderingen, publicatieconfiguratie en bestaande PDF's. Neem geen
+handleidingwijzigingen uit de oude baseline of het herstelwerk over,
+herstel geen geschrapte passages en genereer geen nieuwe PDF's.
+Implementatieverslagen, meetresultaten en voortgang horen in plans/,
+niet in de handleiding.
 
 UITVOERING EN BEHOUD VAN WERK
 Controleer werkboom, branch en remote. Haal de benodigde Git-historie op.
