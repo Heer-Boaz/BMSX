@@ -2,7 +2,7 @@
 
 ## Actuele R2-overgang
 
-R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_bench`-consumers, de ingebouwde `buffer<T>`-constructie/resize en de daarvoor benodigde concrete typed u32-semantiek, met hun compiler-, BIOS-, image-, inspectie- en save/replayketen. Deze ownerreconciliatie gebruikt bronstand `714effe7b7ae7368d113bd1f26a499b836b6215b`. Gezamenlijke acceptatie, metingen en publicatie staan afzonderlijk in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). Algemene L1-signatures/effecten, typed callable/cell-layouts, systeemtaalmigratie en de latere productmigraties zijn niet gestart.
+R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_bench`-consumers, de ingebouwde `buffer<T>`-constructie/resize en de daarvoor benodigde concrete typed u32-semantiek, met hun compiler-, BIOS-, image-, inspectie- en save/replayketen. Deze ownerreconciliatie gebruikt bronstand `714effe7b7ae7368d113bd1f26a499b836b6215b`. Gezamenlijke acceptatie, metingen en publicatie staan afzonderlijk in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). L1 is vervolgens gestart en op gebruikersverzoek gepauzeerd; haar wijzigingen zijn niet geïntegreerd. De D1-herziening hieronder bepaalt de toekomstige consumergrenzen. De overige productmigraties zijn niet gestart.
 
 | Consumergrens | R2-representatie en eigenaar |
 | --- | --- |
@@ -15,6 +15,26 @@ R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_
 | Concrete typed unsigned waarden | De bronchecker/lowering bewaart u32-typefacts; BIOS-helpers leveren unsigned quotient/remainder en conversies. U32-velden/elementen hebben TypeRef-kind3 zonder edge; inspectie gebruikt een typed unsigned observatie, zonder nieuwe Value-tag |
 
 De opnieuw uitgevoerde [volledige R2-census](blua32-redesign-reports/R2/inventory.json) omvat 65 carts (2 data-only), 764 Lua-bronnen, 360 BIOS/cartlib API-modules, 909 embedded owners (888 testowners), 1744 JS/TS-testowners en 2811 reverse-importconsumers. Daarnaast blijven 643 native consumers en 44 generatorowners zichtbaar. De telling gebruikt de geïntegreerde Buffer/u32-bronstand `16cc3fa1e`; de bestaande cpu_values_manual-afwijking is de enige parsefailure, zodat 763/764 Lua-bronnen parsen. Embedded owners zijn mogelijke bronlocaties, geen claim dat ieder fragment zelfstandig compileert. De oudere arraycensus is bewaard op checkpoint `1f42a98aadfe356584a73286bf2356e0d919ad14`. De cijfers hieronder blijven de exact geregistreerde **R1-referentie**.
+
+## Ontwerpwijziging D1: aanvullende consumergrenzen
+
+De R2-census en onderstaande representatiebeschrijving zijn historie van de
+geïntegreerde productbasis. [D1](blua32-redesign-design-review.md) vervangt de
+vroegere toekomstige L1-freeze; [voortgang](blua32-redesign-status.md) bewaart de
+vier onvoltooide checkpoints. Geen migratiecensus daarvan is productacceptatie.
+
+| Opdracht | Gezamenlijk te controleren consumers |
+| --- | --- |
+| A1 | ISA/spec, TS/C++ CPU, native JIT, encoding/decoding/assembler, host/resident compiler, scalarhelpers, tooling en code-/cyclusfixtures |
+| A2 | ROMpack/linker, beide hosts/sockets, media/bus, CPU-constants, BIOS imagebinding/admission, resident arena/metadataowners, GC roots, decoded/native caches, debugger, save/replay/hot-resume |
+| L1 | Type-/pack-/effectproducers, gewone assignments/calls/selectors, nullable/u32/Fn-Value-codecs, closure/cell/roots, raw systeemgrenzen, alle bestaande publieke library-exports en overloads, carts/cartlib/generators/tests/IDE |
+| R3 | Gevonden Tableslot en borrowed-slotinvalidatie, barrier, compilerfastpath, gedeelde miss/insert/growthowners |
+
+De libraryfreeze vereist per bestaande export/overload een expliciet contract
+voor presence/defaults, waarden/conversies, resultaatomvang, fouten, metamethods
+en mutatievolgorde. D1 bevat gevonden voorbeelden, geen claim van een volledige
+exportaudit. Brongenerators en embedded tests gebruiken dezelfde taalregels;
+geen afzonderlijke permissieve route.
 
 ## Gepubliceerde censusreferentie R1
 
@@ -166,7 +186,7 @@ De twee in opdracht 00 toegevoegde Lua-bronnen waren de kernel- en worldproef. I
 
 ## Eigenaars en fasen uit de opdracht-00-inventaris
 
-Deze tabel bewaart de eigenaarstoedeling van opdracht 00. De volledige R1-overgang is afgerond; de gezamenlijke R2-acceptatie wordt afzonderlijk geregistreerd. De volgende sectie benoemt de concrete R2-owners, inclusief Buffer en zijn unsigned voorwaarde. De algemene L1/I1/M1/M2/M3-overgangen blijven behouden; die fasen zijn niet gestart. De benodigde concrete u32-semantiek behoort nu expliciet aan R2, zonder de algemene L1-taalverplichtingen alvast te activeren.
+Deze tabel bewaart de eigenaarstoedeling van opdracht 00. De volledige R1-overgang is afgerond; de gezamenlijke R2-acceptatie wordt afzonderlijk geregistreerd. De volgende sectie benoemt de concrete R2-owners, inclusief Buffer en zijn unsigned voorwaarde. Deze historische faseverdeling is door D1 herzien. L1 is inmiddels gepauzeerd; I1/M1/M2/M3 zijn niet gestart. De benodigde concrete u32-semantiek behoort nu expliciet aan R2, zonder de algemene L1-taalverplichtingen alvast te activeren.
 
 | Contract | Huidige eigenaars/readers | Fase die complete overgang bezit |
 | --- | --- | --- |
@@ -174,7 +194,7 @@ Deze tabel bewaart de eigenaarstoedeling van opdracht 00. De volledige R1-overga
 | Stock objectlayout en inspectie | `toolchain/ts/firmware/stock_object_layout.ts`, `stock_heap_layout.ts`, `stock_tables.ts`, `stock_table_key.ts`, `stock_closure.ts`, `stock_thread.ts`, `stock_upvalue.ts` | R1/R2 nieuwe kinds direct; R3/R4 Table |
 | BIOS public ABI | `machine/ts/spec/bmsx/bios.ts`, C++ `bios.h`, `toolchain/ts/rompack/system.ts`, `blua32_bios_imports.ts`, compiler `program.ts`, `call_abi.ts` | R1/R2/R3 bij gewijzigde entries; I1 late ABI |
 | Machine image en link | `machine/ts/spec/blua32/image_format.ts`, C++ counterpart; `toolchain/ts/rompack/blua32_image*.ts`, `blua32_linker.ts`, `blua32_tail.ts`, `blua32_stack_maps.ts`, `blua32_revision.ts`, `blua32_symbols*.ts`; `machine/*/machine/cpu/execution_image.*`; C++ `rompack/tooling` | R1/R2 format/readers; C1 entry reachability; I1/C8 volledige compiler metadata |
-| Guest compiler en generated syntax | Alle 15 `machine/bios/compiler/*.lua`; `machine/bios/main.lua`, `shell/repl.lua`; alle geregistreerde cartlib syntax/programowners | L1 expliciete signatures/dynamic loadgrens; I1/M1 ABI en systeemlaag; M2 generators voor typed cartlibdata |
+| Guest compiler en generated syntax | Alle 15 `machine/bios/compiler/*.lua`; `machine/bios/main.lua`, `shell/repl.lua`; alle geregistreerde cartlib syntax/programowners | L1 bekende signatures/packs/loadgrens en noodzakelijke systeem-ABI; I1 late plaatsing; M1 resterende systeemdata; M2 typed cartlibgenerators |
 | Node builddiscovery | `scripts/rompacker/build_inputs.ts`, `cart_source_files.ts`, `scenario_test_sources.ts`, `rombuilder.ts`, `compile.ts`; `toolchain/ts/lua/source_paths.ts` | L1, relevante featuregrens, Z1 |
 | Browser compile/source install | `ide/runtime/lua_pipeline.ts`, `source_media.ts`, `source_registry.ts`, `sources.ts`; `ide/workbench/services/execution/source_media.ts`, `hot_resume.ts` | R1/R2 capabilities; L1 authoring; I1/C8/Z1 browsergates |
 | Inspector/guestclassification | `ide/runtime/record_lifetimes.ts`, `stock_heap_inspection.ts`, `suspended_guest.ts`, `lua_inspection.ts`, `inspection_values.ts`, `value_snapshot.ts`, `value_presentation.ts`; actor/behavior/source inspector consumers via closure | R1/R2 direct nieuwe tags/descriptors; M2 publieke cartlib layouts |

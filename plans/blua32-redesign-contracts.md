@@ -1,12 +1,28 @@
-# blua32 contractregister — opdracht 00, R1 en R2
+# blua32 contractregister — actief R1/R2 en herzien doelcontract
 
-**Status:** eindcontract uit opdracht 00, met de hieronder vastgelegde activeringen en concrete R2-formaatprecisering. R1 is geïntegreerd en gepubliceerd. De R2-uitvoeringsbron bevat vaste typed arrays, de volledige ingebouwde `buffer<T>`-collectie en de daarvoor benodigde typed `u32`-semantiek. Het oorspronkelijke Buffer/u32-activeringsconflict is opgelost door beide voorwaarden in R2 te implementeren. Deze bronreconciliatie loopt tot `714effe7b7ae7368d113bd1f26a499b836b6215b`; zij doet geen uitspraak over definitieve prestatieacceptatie of publicatie. Die staan in de [voortgang](blua32-redesign-status.md) en het [R2-rapport](blua32-redesign-reports/R2.md); de componentcontracten staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md) en [R2-u32-compiler.md](blua32-redesign-reports/R2-u32-compiler.md). Algemene L1-enforcement, effecten, typed callable/cell-layouts en de systeemtaalmigratie zijn niet gestart.
-**Gecontroleerde historische opdracht-00-basis:** `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`.
-**Scope:** dit register sluit het eindcontract. De implementatie activeert het alleen op de hieronder aangegeven complete fasegrenzen. Opdracht 00 verandert geen productiecompiler of runtime-ABI.
+**Status op 1 december 2026:** R1 en R2 zijn gepubliceerd; de productbasis is
+`f3c090a417999263d605370192657ce9d27499d4`. L1 is begonnen en vervolgens expliciet
+gepauzeerd voor ontwerpcorrectie. De [D1-herziening](blua32-redesign-design-review.md)
+vervangt strijdige toekomstige afspraken uit opdracht 00 en vroege L1-checkpoints.
+A1 (machineprimitieven/codekwaliteit) en A2 (images/werkset/levensduur) gaan vóór
+hervatting van de herziene L1. Deze documentwijziging activeert geen nieuwe code.
 
-**Activering in R1:** nominale records, type-export/import, vaste fields, expliciete `box`/`unbox`, aanwezige parameter-/resultaatannotaties, gewone roots, barriers, begrensde GC en de gezamenlijke image-/inspectie-/save-/replayreaders zijn geïmplementeerd. De validator controleert alle consumers in de semantic sourceclosure zodra deze typevoorzieningen actief zijn, ook zonder eigen annotaties in een consumer. Het actuele imageheader is 116 bytes; Function-records blijven 32 bytes. R1 activeert geen arrays, verplichte signatures/effecten, typed callable/cell-layouts of nieuwe unsigned arithmetic. De latere fasegrenzen hieronder blijven bindend.
+**Actief R1/R2:** nominale records, vaste typed arrays, `buffer<T>`, concrete
+u32-scalars, roots/barriers/tracing, image- en observatieconsumers. De bestaande
+bron gebruikt nog expliciete `box`/`unbox`; unsigned Values en nullable scalars
+zijn nog niet geactiveerd. Dit is een beschrijving van bestaand gedrag, geen
+blijvende taalkeuze. R2 gebruikt een imageheader van 116 bytes en Function-records
+van 32 bytes. [R2](blua32-redesign-reports/R2.md),
+[Buffer](blua32-redesign-reports/R2-buffer.md) en
+[u32](blua32-redesign-reports/R2-u32-compiler.md) bewaren de precieze implementatie
+en validatie. Historische cijfers worden door D1 niet opnieuw als meting geclaimd.
 
-**Activering in R2:** `array<T>` met literal/default/fill, vaste i32-lengte, gecontroleerde indexering, nested arrays en arrays van inline structs is geïmplementeerd. De gezamenlijke owner is `kernel/managed_object`; records en arrays delen reserve/publicatie/barriers en `kernel/gc_managed_trace`. Arraytag/objectkind 14, descriptor kind 2 en de element-TypeRef lopen door roots, GC, import/admission, TS/C++, browser, inspectie en save/replay. De echte `runtime_bench`-consumers zijn `row.history:array<i32>`, de per-reset vaste `simulation.state.rows:array<row?>` en `actor_ids:array<string?>`. De ingebouwde `buffer<T>` gebruikt een gewoon managed Record met `data:array<T>` en `length:u32`; constructie en `buffer.resize` gebruiken dezelfde definitieve allocatie- en publicatie-eigenaars. Concrete u32-locals, parameters/resultaten, managed velden/elementen, arithmetic, conversies en unsigned inspectie zijn actief. Er is geen boxed U32-tag en geen stilzwijgende wijziging van raw `*u32`-opslag. Verplichte signatures/effecten, typed callables/cells, managed `word`/`addr` en een algemene nieuwe literaldefault zijn niet geactiveerd.
+**Normatief doel:** de algemene resource-, RISC-, codekwaliteit- en taalregels in
+[D1 §1–7](blua32-redesign-design-review.md) gelden voor iedere volgende wijziging.
+Volledige compilerkennis is niet hetzelfde als verplichte handgeschreven headers.
+Gewone native arithmetic krijgt machineprimitieven/korte sequences; Tables en
+GC blijven runtime. Representatieovergangen zijn compilerverantwoordelijkheid.
+Fysieke toekomstige ABI-details worden pas na hun bewijs gezamenlijk geactiveerd.
 
 **Bronnamen:** blua-identifiers en nominale/builtin typenamen zijn lowercase: `row`, `velocity`, `stats`, `string`, `table`, `thread`, `value`. De lexer en linter houden het bestaande uppercaseverbod. Hoofdletters in metadata-enumnamen zoals `ValueTag.Record` zijn host-/formaatnamen, geen blua-bronsyntax; `T` en `R` in schematische typeformules zijn metanotatie, geen toegestane uppercase bronidentifiers.
 
@@ -27,97 +43,119 @@
 
 ## 1. Activering en eigenaarschap
 
-| Contract | Bestaand op basis | Volledige activering |
-| --- | --- | --- |
-| Int32/Float32 Lua numeric semantics; String-interning; expliciete runtime-Values | Ja, bronnen hieronder | Behouden |
-| Managed recordlayout, TypeId, roots, barriers, bounded tracing/sweep, image-/debugreaders | Nee | R1, inclusief echte `runtime_bench` row/velocity/stats-producer/consumer |
-| Typed Array-layout, bounds, scalar/reference tracing, arrays van inline structs, ingebouwde Buffer-constructie/resize | Nee | R2, inclusief `runtime_bench` history8, rows en actor_ids als vaste arrays |
-| Concrete typed u32-locals, parameters/resultaten, velden/elementen, arithmetic, conversies en inspectie | Nee; raw opslagcodec bestaat afzonderlijk | R2 als noodzakelijke voorwaarde van `buffer<T>.length:u32`, zonder boxed U32-tag |
-| Algemene verplichte signatures, effecten, expliciete dynamiek, typed closure/cellcontract, concrete callbacks en systeemtaallaag | Nee, slechts gedeeltelijke inferentie en raw typed storage | L1 in alle getroffen bron-/test-/generator-/IDEconsumers |
-| Rechtstreekse bestaande-slot/barrierentry; no-growth/growth-grens voor compiler | BIOS-leaves bestaan gedeeltelijk | R3 |
-| Semantische calls/tuples, CFG, gescheiden facts | Niet in definitieve vorm | C2/C3/C4 |
-| Permanente SSA -> machine-IR -> late plaatsing/rootmaps, vervanging oude eigenaren | Nee | I1 als één complete productieomschakeling |
-| Hash-/constructorverbetering | Huidig hashcontract bestaat | R4; behoud gekozen identiteitshash |
-| Alle bestaande BIOS-woorden volledig getypeerd/effectgecontroleerd | Nee | M1, met reeds verplichte signatures sinds L1 |
+| Contract | Activering / eigenaar |
+| --- | --- |
+| Records, vaste arrays, Buffer en concrete u32 in huidige ABI | R1/R2 geïntegreerd; historische rapporten blijven ongewijzigd |
+| Native scalarprimitieven, directe lowering en codebudgetten | A1; unsigned deling niet langer via computational BIOS-helper |
+| Immutable owner-relative images, raw constants, bounded media/cache en metadata-lifetime | A2; CPU geen taalafhankelijke poolowner |
+| Inferentie, gewone typed/dynamische overgangen, packs, effecten, nullable scalars, verliesloos Value en ordinary callables/cells | Herziene L1, gepauzeerd tot A1/A2 en nieuwe freeze |
+| Publieke Lua-librarysemantiek en noodzakelijke raw signedness-/systeemgrenzen | Dezelfde complete L1-overgang; niet uitgesteld tot M1 |
+| Bestaande-slot/barrier/insertie zonder groei | R3, inclusief volledige compiler-/runtimeketen |
+| Duurzame semantische IR, machine-IR, late plaatsing/rootmaps | C1–C4 en I1 als gezamenlijke C5/C6/C7-omschakeling |
+| Resterende interne BIOS-data-/specialisatiemigratie | M1; geen uitgestelde noodzakelijke type-/ABI-correctheid |
 
-R1/R2 voegen echte types toe aan de **bestaande** productiecompiler. Algemene enforcement volgt L1; er komt geen v1/v2-switch en geen record-as-Table. Alleen volledig geactiveerde field-/elementtypes zijn toegestaan. R1 activeerde u32 niet; R2 activeert het volledige concrete unsigned contract dat Buffer nodig heeft. Toekomstige typed callable/celltypes en managed `word`/`addr` blijven afgewezen, zonder Value/Table-fallback. Het register is vanaf 00 bindend; de latere eindsyntax hieronder is geen claim dat de huidige bron of master haar al parseert.
+Eén actueel formaat en één productiepad blijven verplicht. Geen v1/v2-switch,
+compatibiliteitsdecoder, record-as-Table of onbekend-naar-Value-fallback. Een nog
+niet geactiveerde capability wordt eerlijk afgewezen. Een checkpoint is geen
+activering. De R2-productcontracten blijven geldig totdat de volledige vervanger
+met alle producers/readers/consumers wordt geïntegreerd.
 
 ## 2. Scalars, literals en conversies
 
-De in R2 actieve gewone scalars zijn `i32`, `u32`, `f32`, `bool`. Concrete u32-waarden behouden hun unsigned typefact in locals, parameters/resultaten, captures en managed opslag; de bestaande fysieke Integer-woordlane is daarbij geen dynamische boxing. `u32` heeft TypeRef-kind 3, grootte/alignment 4 en geen GC-edge. Een nullable scalar is niet toegestaan.
+De in R2 actieve gewone scalars zijn `i32`, `u32`, `f32`, `bool`. Concrete u32-waarden behouden hun unsigned typefact in locals, parameters/resultaten, captures en managed opslag; de bestaande fysieke Integer-woordlane is daarbij geen dynamische boxing. `u32` heeft TypeRef-kind 3, grootte/alignment 4 en geen GC-edge. Een nullable scalar is in R2 niet geactiveerd; het herziene doelcontract in §7 laat ordinary scalars met nil toe en activeert hun volledige representatie in L1.
 
 De bredere packed-/systeemopslagmigratie blijft L1: `u8/i8/u16/i16` zijn opslagtypes, met als eindcontract signed loads naar i32, unsigned loads naar u32 en rangegecontroleerde narrowing behalve expliciete bitconversies. Het geplande `word` is een systeemtype voor 32 ongetypeerde bits en `addr` een busadres. Dit activeert geen managed `word`/`addr`-scalars. De bestaande raw storagecodec, inclusief `*u32`-loads en BIOS-sentinel-/signbitgebruik, blijft in R2 ongewijzigd.
 
 - `i32` is signed two's-complement 32 bit. `+`, `-`, `*`, unary minus en bitoperaties behouden de laagste 32 bits. `INT_MIN // -1` wordt `INT_MIN`; `%` geeft 0. Delen door nul geeft de bestaande divide-by-zero-fault.
-- `u32` is 0..4294967295. `+`, `-`, `*`, unary minus en bitoperaties behouden de laagste 32 bits; ordening, `//` en `%` zijn unsigned. Geen impliciete vermenging van reeds concrete `i32`- en `u32`-waarden.
+- `u32` is 0..4294967295. `+`, `-`, `*`, unary minus en bitoperaties behouden de laagste 32 bits; ordening, `//` en `%` zijn unsigned. Geen impliciete signed/unsigned-vermenging in arithmetic. Het herziene doel voor equality/ordering vergelijkt concrete numerieke soorten exact; dat is geen numerieke conversie of arithmeticpromotie.
 - `>>` is logisch voor beide concrete integertypes; de shiftcount is i32. Een negatieve shiftcount keert de richting om; absolute shiftcount >= 32 geeft 0. Dit behoudt `numeric.ts:luaShiftLeft/Right` en is geen host-ISA-maskering van counts.
 - Voor `i32`, `//` rondt naar min oneindig, `%` heeft het teken van de deler; `-7 // 3 == -3`, `-7 % 3 == 2`. Voor `u32` is gewone unsigned quotient/remainder exact.
 - `/` en `^` tussen twee operands van hetzelfde concrete numerieke type leveren f32. U32-operands worden daarvoor met nearest-even naar f32 geconverteerd; `/` gebruikt vervolgens IEEE binary32. Gemengde typed arithmetic bestaat alleen na expliciete conversie. Floating `//` en `%` houden de huidige Float32-afrondingsstappen en Lua-modulosign uit `numeric.ts`.
 - Elke f32-arithmeticuitkomst rondt naar binary32; geen stilzwijgende f64- of FMA-hergroepering. Arithmetic-NaNs canoniseren naar `0x7fc00000`. Raw `f32.from_bits`/`f32.bits` behouden alle bits, inclusief signed zero en NaN-payload; unary floatnegatie flipt het signbit zoals de huidige owner.
-- NaN is aan niets gelijk, ook zichzelf; geordende vergelijkingen met NaN zijn false. `-0.0 == +0.0`. Integer/float-equality aan een expliciete dynamische Value-grens behoudt exacte bestaande vergelijkingssemantiek, zonder voorafgaande f32-rounding van het gehele integer.
+- NaN is aan niets gelijk, ook zichzelf; geordende vergelijkingen met NaN zijn false. `-0.0 == +0.0`. R2 heeft al exacte Integer/Float-equality aan dynamische Value-grenzen. Het herziene doel geldt ook voor concrete gemengde i32/u32/f32-equality en ordering: vergelijk wiskundige waarden zonder voorafgaande f32-rounding van een integer.
 - Een integerliteral in een bekende i32/u32-context wordt vanuit zijn oorspronkelijke spelling exact op bereik gecontroleerd; buiten bereik is een compileerfout. Dit geldt ook voor decimale en hexadecimale u32-literals, bijvoorbeeld `u32(4294967295)` en `u32(0xffffffff)`. R2 verandert de bestaande codec/default van ongetypeerde literals niet; de algemene literaldefaultmigratie blijft L1. Er is geen actieve managed `word(...)`-bronvorm.
 - `i32(x)`/`u32(x)` zijn rangegecontroleerde numerieke conversies; f32-input moet eindig en integraal zijn en passen. De signed/unsigned-conversie accepteert alleen het gemeenschappelijke bereik. Mislukking geeft `INVALID_ARGUMENT`. `f32(x)` rondt naar nearest-even binary32. `i32.bits(x)`/`u32.bits(x)` accepteren een i32- of u32-woord en herinterpreteren de bits. `f32.from_bits(u32)` en `f32.bits(f32):u32` behouden alle bits.
-- Bool is semantisch false/true en fysiek een canoniek 0/1-woord. Het algemene eindcontract `if` op bool, `value.truthy(v)` en expliciete dynamische operandselectie behoort aan L1. R2 weigert impliciete u32-truthiness, unsigned `and/or`, numerieke `for`-controls van type u32 en dynamische unsigned escapes; bestaande gewone Lua-truthiness wordt niet globaal veranderd. Een unsigned lus gebruikt expliciete vergelijking en bijvoorbeeld `while`.
+- Bool is semantisch false/true en fysiek een canoniek 0/1-woord. Het herziene doel behoudt gewone Lua-truthiness: alleen nil en false zijn falsy, inclusief waarheid van u32 nul; `and/or` bewaren hun geselecteerde operand. Geen `value.truthy`-bronritueel. R2 heeft die u32-routes en algemene loop-/Value-semantiek nog niet geactiveerd. De gezamenlijke L1-overgang vervangt die beperkingen.
 
-Eigenaars van de actieve scalars zijn `machine/ts/spec/blua32/numeric.ts` en de C++-equivalenten, `toolchain/ts/lua/static/record_types.ts`, `toolchain/ts/lua/scalar_intrinsics.ts` en de concrete compilerlowering. Unsigned deling bindt rechtstreeks aan `machine/bios/kernel/word_arithmetic.lua:internal.divide_word`; `kernel/word_unsigned` bezit remainder en checked/nearest-even f32-conversies. De software-entrycontracten worden geregistreerd in `toolchain/ts/lua/compiler/program.ts` en `toolchain/ts/rompack/system.ts`. Deze R2-activering verandert geen raw `*u32`-load, Value-tag of dynamische numeric-eigenaar.
+Eigenaars van de actieve scalars zijn `machine/ts/spec/blua32/numeric.ts` en de C++-equivalenten, `toolchain/ts/lua/static/record_types.ts`, `toolchain/ts/lua/scalar_intrinsics.ts` en de concrete compilerlowering. Op de R2-basis bindt unsigned deling rechtstreeks aan `machine/bios/kernel/word_arithmetic.lua:internal.divide_word`; `kernel/word_unsigned` bezit remainder en checked/nearest-even f32-conversies. Deze computational helperroute voor gewone native arithmetic is als doelmodel afgewezen: A1 vervangt haar door machineprimitieven/korte sequences met dezelfde fout- en numerieke semantiek. De software-entrycontracten worden geregistreerd in `toolchain/ts/lua/compiler/program.ts` en `toolchain/ts/rompack/system.ts`. Deze R2-activering verandert geen raw `*u32`-load, Value-tag of dynamische numeric-eigenaar.
 
 `f64` blijft een expliciet binary64 **opslagcodec**, geen gewone f64-arithmeticsoort: laden decodeert naar f32 via `number/binary_decode.lua`; opslaan encodeert i32/f32 naar binary64 via `number/binary64_encode.lua`. Bestaande raw-memory- en conformanceconsumers blijven in de L1-migratie opgenomen.
 
-## 3. Bronvormen: functies, tuples en effecten
+## 3. Bronvormen: functies, packs en effecten
 
-Normatieve eindsyntax (effectsets en verplichte signatures activeren pas in L1):
+Dit is het herziene semantische doelcontract voor L1, nog niet de huidige parser-
+of backendacceptatie. De complete toelichting en voorbeelden staan in
+[D1 §5](blua32-redesign-design-review.md).
 
-```lua
-record velocity
-    x: f32
-    y: f32
-end
-
-record row
-    id: i32
-    velocity: velocity
-    next: row?
-end
-
-local step<const> = function(row: row, dt: f32): (f32, f32)
-    effects(read_heap, write_heap)
-    row.velocity.x = row.velocity.x + dt
-    return row.velocity.x, row.velocity.y
-end
-
-local alloc_row<const> = function(id: i32, v: velocity): row
-    effects(alloc, gc, suspend, trap)
-    return row { id = id, velocity = v, next = nil }
-end
-```
-
-Een enkele returntype mag zonder tuplehaakjes; nul resultaten zijn `()`. Parameters, resultaten en effectsets zijn verplicht voor module-export, afzonderlijk linkbare functie, recursieve/SCC-grens, opgeslagen callback, interrupt-/supervisorentry en escaping closure. Een lokale lambda mag zijn **volledige** signature en effecten uit een bekende context krijgen. Verzuimde kennis wordt geen `value`.
-
-Vaste calls hebben exacte ariteit en exacte tupletypes. Geen verborgen extra argumenten, nil-padding of resultaattruncatie aan typed grenzen. Destructuring is expliciet. De bestaande dynamische Lua-variadische semantiek blijft op `dynamic_call`/`value...`-grenzen bestaan, inclusief nil-padding wanneer een dynamische caller dat vereist.
-
-Effectnamen zijn `read_heap`, `write_heap`, `alloc`, `gc`, `suspend`, `trap`, `callback`, `mmio`, `unsafe`. Effectsubsets mogen substitueren; een grotere set niet. `write_heap` impliceert `read_heap`; `alloc` impliceert `read_heap,write_heap,gc,suspend,trap` bij een algemene guestallocator. Heap-effecten omvatten alle gewone guest-RAM, globals en statische opslag; MMIO blijft een afzonderlijk geordend effect. `gc` betekent collectorvoortgang/safepoint, niet alleen enqueue/markwerk binnen een no-GC barrierleaf. `callback` impliceert de gedeclareerde callbackeffecten, niet automatisch universele effecten. Een no-effectfunctie is puur. Geen speciaal effect betekent nooit dat een verborgen poll toegestaan is.
+De compiler combineert geschreven typen, verwachte context, bodyconstraints en
+recursieve SCC-inferentie. Iedere zelfstandig compileerbare interface publiceert
+complete reproduceerbare typen, packvormen en relevante effecten. Die kennis
+hoeft niet op iedere export, helper, callback of closure volledig uitgeschreven
+te zijn. Echte ambiguïteit vereist een annotatie of diagnose; nooit een impliciete
+Value. Production typing wordt niet afhankelijk van het opnieuw analyseren van
+alle callers.
 
 ```lua
--- Goed: context bepaalt types; lambda voegt geen effecten toe.
-local f: fn(i32): i32 effects() = function(x) return x + 1 end
--- Fout: zelfstandige export zonder signature.
-return { step = function(x) return x.next end }
--- Fout: een allocerende callback binden aan effects().
-local bad: fn(): row effects() = function() return alloc_row(1, make_velocity()) end
+local increment: fn(i32): i32 = function(x) return x + 1 end
+local count: i32 = state.count
+local item: row = dynamic_rows[index]
+object:update(dt)
 ```
 
-### Type-imports en unsafe bronvormen
+### Argumenten en resultaten
 
-Types leven in een aparte nominale modulenamespace. `export record row ... end` en `export struct vec ... end` publiceren types; `import type { row, vec } from 'model'` bindt uitsluitend compile/linktijdnamen. De identiteit is de genormaliseerde module-ID plus exportnaam. Een type-export maakt geen runtime Table-slot of constructorclosure. Niet-geëxporteerde types zijn moduleprivé. `require('model')` blijft de afzonderlijke runtime-value-interface; type-importcycles zijn toegestaan voor managed references, niet voor oneindige inline layouts.
+Gewone Lua-expressielijsten blijven het bronmodel: de laatste multires-expressie
+kan expanderen; een enkele-valuepositie kiest het eerste resultaat of nil;
+haakjes selecteren één resultaat; receivers worden eenmaal geëvalueerd.
+Ontvangers gebruiken de benodigde elementen en laten de rest vallen. Extra
+argumentexpressies behouden hun bijwerkingen. Ontbrekende gebonden parameters
+krijgen nil; de concrete consumer controleert daarna of dat type geldig is.
 
-Een systeemmodule gebruikt `module<const, unsafe>` of `module<entry, unsafe>`. Een lokaal blok is `unsafe do ... end`; het geeft alleen toegang tot raw operaties, geen vrijstelling van signature-, effect-, root- of barrierplichten. Raw entries gebruiken een functieattribuut vóór de body:
+De werkelijk ontvangen argumentomvang blijft los van binding/nil-padding bewaard.
+Een vereist builtinargument kan nil als waarde toelaten zonder weglaatbaar te
+zijn. `rawset(t,k)` en `rawset(t,k,nil)` zijn verschillende calls. `...` kiest een
+open pack; bekende forwarding bewaart positie- en cardinaliteitskennis.
 
-```text
-abi(domain=system, entry=irq, inputs=(lane0:word), outputs=(),
-    clobbers=(lane0,lane1), continuation=rfe)
-```
+Resultaten kunnen meerdere bekende returnvormen hebben. Eén nil is niet hetzelfde
+als nul of twee resultaten. Een geschreven vaste tuple is een expliciete belofte,
+geen universele verplichting. Een callableview verandert de waarneembare pack niet.
+Geen blanket exact-arityregel, dummyargumenten of verplicht `return nil,nil` om
+fysieke lanes te normaliseren. Een resultaatannotatie controleert de werkelijke
+returnpack en voert zelf geen padding/truncatie uit.
 
-De grammatica accepteert expliciete laneN-lijsten, domain `system|cartridge`, entry `irq|supervisor|raw` en continuation `rfe|return|suspend`; ontbrekende clobbers/effectsets of een conflicterend type worden verworpen. De concrete externe entrylanes blijven de actuele ISA-/BIOS-specifieke verplichting; dit attribuut beschrijft ze en wijzigt ze niet. Ordinary functions mogen dit attribuut niet als effectvrije escape gebruiken. Type-export/import activeert in R1 met de recordconsumer; de unsafe bronvormen activeren in L1 met de volledige systeem-/generatorconsumers.
+### Effecten
+
+Gewone functie-effecten worden transitief afgeleid, ook over SCC's. Een geschreven
+set is een gecontroleerde bovengrens. Een weggelaten Fn-effectset is een
+inferentievariabele, geen lege of maximale set; een onoplosbare onafhankelijke
+callbackgrens vraagt een expliciete annotatie. Onderscheid semantisch state-read/write,
+allocatie, fouten, suspension en I/O/MMIO; callbackcontracten bepalen hun echte
+mogelijke effecten. Backendfacts over fysieke reads, roots, clobbers, safepoints
+en collectorwerk blijven afzonderlijk. `unsafe` is lexicale toestemming, geen
+bit dat iedere veilige caller opnieuw moet verkrijgen.
+
+Immutable captures of spills maken een functie niet semantisch onzuiver. De
+kosten van closureconstructie staan los van de effecten van aanroepen. Een
+expliciet dynamische callee krijgt de vastgelegde bovengrens van dat domein;
+onopgeloste monomorfe kennis krijgt geen universeel masker. Een onbeperkte
+Value-callee kan alle gewone functies bevatten en heeft daarom state-read/write,
+allocatie, fouten, suspension en I/O/MMIO als bovengrens; dat is niet de default
+voor iedere Value-operator of Table-read. Een noalloc/IRQ/
+nosuspend-garantie wordt tot in de gegenereerde code bewezen, zonder verborgen
+poll. De eerdere negen effectbits/implicatieregels zijn geen fysieke freeze.
+
+### Type-imports en systeemgrenzen
+
+Types leven in een nominale modulenamespace. `export record row ... end` en
+`import type { row } from 'model'` publiceren/binden compile-/linktijdtypen,
+zonder runtime Table-slot of constructorclosure. De identiteit is owner plus
+exportnaam. Runtime `require` blijft een afzonderlijke value-interface.
+
+Raw systeemmodules/blocks en IRQ-/supervisorentries verklaren hun echte
+inputs/outputs, clobbers, domain, continuation, lifetime en effectgaranties.
+Gewone statisch linkbare functies houden gewone taalbetekenis en zijn first-class;
+ze worden niet tot raw entries beperkt. De eerdere `unsafe`/`abi(...)`-spelling
+is een kandidaat voor de L1-freeze, geen vrijstelling van roots, barriers of typing.
 
 ## 4. Managed records en exacte layout
 
@@ -136,9 +174,9 @@ Elke nieuwe managed record/array heeft dezelfde 16-byte objectheader, relatief a
 | 12 | 4 | Record: nul; Array: elementaantal |
 | 16 | variabel | Vaste recordvelden of aaneengesloten arrayelementen |
 
-TypeId is de **8-byte-aligned, busgekwalificeerde descriptoraddress**, geen inhoudshash en geen hostobject. System ROM-descriptors gebruiken het systemadres. Cartridge-descriptors gebruiken `CART_READ_QUALIFIER | (socket << 31) | mapped_address`; de linker/loader bezit die relocatie. Runtime-adressen onderscheiden gelijktijdige domains. De loader koppelt imports via exacte nominale naam plus exacte schema-/layoutgegevens aan de descriptor van de eigenaar; hij dedupliceert geen alleen maar gelijkvormige nominale types.
+Een levende TypeId is een **8-byte-aligned, busgekwalificeerde descriptorreference**, geen inhoudshash of hostobject. System en cartridgecontexten vormen hun werkelijke busadres. De huidige R2-imagevelden hieronder bevatten gekwalificeerde adressen; A2 vervangt de op load toegepaste ROM-relocatie door immutable owner-lokale imagevelden en expliciete compiler/linker/runtimebinding. Geen hele-ROMkopie, geen taalbinding in de CPU en geen wijziging van een live TypeId. Runtime-adressen onderscheiden gelijktijdige domains. De loader koppelt imports via exacte nominale naam plus exacte schema-/layoutgegevens aan de descriptor van de eigenaar; hij dedupliceert geen alleen maar gelijkvormige nominale types.
 
-Een descriptor bevat 48 bytes, is 8-byte aligned en immutable:
+De actieve R1/R2-descriptor bevat 48 bytes, is 8-byte aligned en immutable. De hieronder genoemde gekwalificeerde adresvelden beschrijven R2; A2 wijzigt hun imagecodering gezamenlijk volgens het owner-relative contract, zonder live identiteit te veranderen:
 
 | Offset | Type | Betekenis |
 | --- | --- | --- |
@@ -155,11 +193,11 @@ Een descriptor bevat 48 bytes, is 8-byte aligned en immutable:
 | 40 | u32 | fixed inline array: vaste lengte; overige kinds: flags, gereserveerde bits nul |
 | 44 | u32 | gereserveerd, nul |
 
-De actieve R2-readers accepteren descriptor kinds 1, 2 en 5. Kinds 3/4 voor typed closures/cells en kind7 voor fixed inline arrays blijven latere doelvormen; de aanwezigheid van hun gereserveerde beschrijving activeert geen bron- of imageondersteuning.
+De actieve R2-readers accepteren descriptor kinds 1, 2 en 5. Kinds 3/4 voor typed closures/cells en kind7 voor fixed inline arrays blijven historische nog niet aangenomen kandidaten; de aanwezigheid van hun gereserveerde beschrijving activeert geen bron- of imageondersteuning.
 
-Field-descriptor: `{name:addr, type_ref:addr, payload_offset:u32, flags:u32}` (16 bytes); flags zijn nul. Alle adressen zijn gekwalificeerde immutable references.
+Field-descriptor: `{name:addr, type_ref:addr, payload_offset:u32, flags:u32}` (16 bytes); flags zijn nul. De actieve R2-adressen zijn gekwalificeerde immutable references; vanaf A2 resolveert een reader image-lokale references vanuit de expliciete eigenaar.
 
-Edge-descriptor: `{offset:u32, kind:u8, reserved:u8[3]}` (8 bytes). Offset is relatief aan payload, niet header. Kinds 5/6/7/9/13/14 zijn de overeenkomstige statisch bekende Value-referencekinds; 16 is een typed callablehandle; 255 is een expliciet Value-pair met runtime-tag op offset+4. Null wordt overgeslagen. Ingebedde structs flattenen hun edge-offsets. Dit is een compacte vaste lijst van uitsluitend referencevelden; scalarvelden worden niet als kandidaat bezocht. Een type zonder edges heeft `edgeCount=0` en `edgeTable=0`.
+Edge-descriptor: `{offset:u32, kind:u8, reserved:u8[3]}` (8 bytes). Offset is relatief aan payload, niet header. Kinds 5/6/7/9/13/14 zijn de overeenkomstige statisch bekende Value-referencekinds; de oude L1-kandidaat 16 was gereserveerd voor een typed callablehandle en is niet opnieuw bevroren; 255 is een expliciet Value-pair met runtime-tag op offset+4. De kind16-callablebeschrijving is een oude L1-kandidaat en is niet actief of door D1 opnieuw aangenomen. Null wordt overgeslagen. Ingebedde structs flattenen hun edge-offsets. Dit is een compacte vaste lijst van uitsluitend referencevelden; scalarvelden worden niet als kandidaat bezocht. Een type zonder edges heeft `edgeCount=0` en `edgeTable=0`.
 
 **Voorbeeld:** `velocity{x:f32,y:f32}` heeft bodybytes 24, x op 16, y op 20, nul edges. `row{id:i32,velocity:velocity,next:row?}` heeft bodybytes 32, id op 16, velocity op 20, next op 24, padding op 28; edges op payloadoffsets 4 en 8, beide kind 13. Eén fysieke objectallocatie per instantie, geen backingallocatie of keys. `next=nil` wordt payload 0.
 
@@ -175,13 +213,13 @@ Een managed arrayreference onderbreekt inline recursie: `struct node children:ar
 
 Referencehoudende structs zijn alleen toegestaan in descriptorbeschreven managed payloads, typed framehomes/spills, of statische opslag met expliciete linkerrootdescriptor. Geen verbergen in ongeïnventariseerde `.bss`, raw allocatorbuffers of MMIO. Een pointer naar een veld is een kortlevende unsafe borrow van een levende eigenaar, nooit een zelfstandige root. Niet-referencehoudende structs mogen wel raw buffers/MMIO beschrijven.
 
-Structs bij value als parameter/resultaat worden in declaratierijvolgorde in woorden geserialiseerd; partial final words/padding zijn nul. Een fieldwrite van een reference in een embedded struct barrièrt de omringende managed eigenaar. Een bulkcopy van een referencehoudende struct heeft dezelfde verplichting en mag geen tussen-safepoint binnen een gedeeltelijk gekopieerde Value-pair toelaten.
+Structparameters/resultaten bewaren value-copysemantiek en de benodigde referencebetekenis. Flattening, woordvolgorde en paddingtransport worden bij hun eigen fysieke ABI-freeze gekozen; de vroegere woordserialisatie is geen aangenomen verplichting. Een fieldwrite van een reference in een embedded struct barrièrt de omringende managed eigenaar. Een bulkcopy van een referencehoudende struct heeft dezelfde verplichting en mag geen tussen-safepoint binnen een gedeeltelijk gekopieerde Value-pair toelaten.
 
 Bestaande bouwstenen: `toolchain/ts/lua/static/struct_types.ts`, `.data/.rodata/.bss` declarations en typed memory. De huidige storagevariant `string` verwijst naar de constantenpool; die is **niet** zonder migratie hetzelfde als een managed `string`-reference. L1 geeft die storagevariant expliciet de naam `const_string_index`; managed `string` is de interned runtimeidentity.
 
 ## 6. Homogene arrays
 
-`array<T>` is een managed reference met vaste lengte en onveranderlijke elementdescriptor. **Indexbasis 1**. `#a` en de readonly property `a.length` geven dezelfde i32-lengte. Lengte is een i32 in `0..2147483647`; een negatieve lengte geeft `INVALID_ARGUMENT`. Een positieve extent die niet in de bestaande RAM-/allocatorlimiet past geeft OOM vóór de private allocatie. De i32-grens geldt ook voor zero-stride elementen, waarvoor de objectbody geen elementpayload bevat. Index moet in de actieve bron i32 zijn, en `1 <= index <= length`; anders de bestaande `INVALID_ARGUMENT`-fault, nooit wrap, stilzwijgend nil of hostexception. Een u32-index vereist expliciete checked conversie met `i32(index)`. Een fractionele of dynamische index zonder expliciete i32-unboxing wordt door de typechecker afgewezen. De compiler mag een guard alleen verwijderen met bereikbewijs.
+`array<T>` is een managed reference met vaste lengte en onveranderlijke elementdescriptor. **Indexbasis 1**. `#a` en de readonly property `a.length` geven dezelfde i32-lengte. Lengte is een i32 in `0..2147483647`; een negatieve lengte geeft `INVALID_ARGUMENT`. Een positieve extent die niet in de bestaande RAM-/allocatorlimiet past geeft OOM vóór de private allocatie. De i32-grens geldt ook voor zero-stride elementen, waarvoor de objectbody geen elementpayload bevat. Index moet in de actieve bron i32 zijn, en `1 <= index <= length`; anders de bestaande `INVALID_ARGUMENT`-fault, nooit wrap, stilzwijgend nil of hostexception. Een u32-index vereist expliciete checked conversie met `i32(index)`. Een fractionele index is niet impliciet geldig. De huidige R2-bron vereist expliciete unboxing voor een Value-index; in L1 bezit de concrete i32-indexconsumer die controle, zonder bronritueel. De compiler mag een guard alleen verwijderen met bereikbewijs.
 
 Payload begint op +16; stride is `alignUp(sizeof(T),alignof(T))`. De actieve vormen `array<i32>`, `array<u32>`, `array<f32>`, `array<bool>` en arrays van managed references hebben stride 4. `array<value>` is expliciet dynamisch, heeft stride 8 en tagtracing; het telt niet als scalararray-optimalisatie. Voor inline structs is stride hun afgeronde vaste grootte en worden uitsluitend hun descriptor-edges getraceerd. De descriptor beschrijft één element, heeft bodybytes16 en geen fields; de daadwerkelijke objectbody is `alignUp(16 + length * stride, 8)`.
 
@@ -232,49 +270,91 @@ De positional literal `buffer<T>{...}` en `buffer<T>(length[,fill])` gebruiken d
 
 Na volledige arraypublicatie barrièrt de operatie de gewone Buffer-owner, vervangt `data` en schrijft de nieuwe u32-lengte. Oude aliases behouden hun eigen arrayidentiteit, extent en inhoud. Een fout vóór de ownerwrite laat de Buffer door deze resize zelf ongewijzigd; bijwerkingen van reeds geëvalueerde argumenten blijven zichtbaar. De constructor publiceert en root eerst de complete backing voordat hij de Buffer-record reserveert. Tussenresultaten gebruiken gewone roots; geen private record of halfgevulde array mag een safepoint overleven. De lagere handmatige ownervervanging hierboven blijft mogelijk, maar is niet de eigenaar van de ingebouwde API.
 
-## 7. Expliciete dynamiek, nullable en unions
+## 7. Dynamiek, nullable en representatieovergangen
 
-`table` en `value` blijven eigen definitieve taalvoorzieningen. `value`-memoryvorm is `{payload:u32, tag:u32}`; typed concrete values dragen geen runtime-tag alleen omdat een andere control-flowtak dynamisch is. `box(x)` is expliciet; `unbox<T>(v)` controleert exact type en geeft bij mismatch INVALID_ARGUMENT. Record/array-unboxing controleert ook TypeId, niet alleen kind. `box(nil)` en boxing van een nul nullable-reference geven Value.Nil, nooit een reference-tag met payload 0. `unbox<T?>` zet Nil terug naar 0; overige values moeten exact passen. Bool 0/1 boxt als False/True-tags 1/2.
+`table` en `value` blijven bewuste definitieve taalvoorzieningen. Value ontstaat
+uit echte dynamische broncontracten, geen mislukte inferentie. Bij gewone
+assignment/call/return/fieldwrite beheert de compiler de representatieovergang.
+Dynamisch→concreet wordt gecontroleerd waar dat nodig is; concrete records/arrays
+vereisen ook TypeId-compatibiliteit. Een mismatch geeft de afgesproken typefault.
+Een concrete waarde krijgt niet overal een tag omdat één andere control-flowtak
+Value gebruikt. Intrinsiek expressietype en consumerconversie blijven gescheiden.
 
-Nieuwe publieke Value-tags: **Record 13, Array 14**. **15 blijft gereserveerd**. Typed callable rootkind 16 is **geen** publieke Value-tag. `value` gebruikt voor functions bestaande tags Closure 7 / CodeFunction 12.
+`box`, `unbox`, `dynamic_call` en `value.truthy` verdwijnen als verplichte
+bronvoorzieningen. Gewone `if`, `not`, `and/or` behouden Lua-truthiness en
+operandselectie. In `local n:i32 = v or 0` wordt eerst geselecteerd, daarna alleen
+het gekozen resultaat naar het consumercontract gecontroleerd.
 
-`u32`, raw word/address/pointer en inline structs zijn niet rechtstreeks boxbaar. Zowel `box(u32_value)` als `unbox<u32>(value)` wordt afgewezen. `box(i32(x))` vraagt een checked signed conversion; `box(i32.bits(unsigned))` kiest expliciet de signed bitinterpretatie. Een u32 > INT_MAX wordt dus niet stilzwijgend negatief of afgerond naar Float32. De checker weigert ook unsigned values en callable-signatures aan Table-/Value-/global-/onbekende-callgrenzen, inclusief `pcall` op een unsigned-resultfunctie. Voor een unsigned schema aan een dynamische grens gebruikt de gebruiker een typed record met u32-veld, bijvoorbeeld een expliciet geboxte `buffer<u32>`; record-unboxing controleert de exacte TypeId. Hostinspectie leest u32 via TypeRef-kind3 of lexical `scalarType: U32` en geeft een afzonderlijke unsigned observatie, geen synthetische guest Value of nieuwe identiteit.
+Het doel-Value-domein bevat alle geactiveerde gewone taalwaarden verliesloos,
+inclusief u32 en typed functies. De huidige R2-pairvorm en tags zijn actieve
+representaties, geen reden om u32 permanent uit Table/pcall te weren. Unsigned
+waarden behouden hun numerieke soort; geen signed-bitcast of f32-afronding.
+`type` noemt ze number; formattering/inspectie bewaren de exacte waarde.
+Numerieke equality/order vergelijken waarden exact; numeriek gelijke keys
+canoniseren gezamenlijk. Arithmetic krijgt door Value geen verborgen promotie.
+Alle numeric-/hash-/GC-/debug-/saveconsumers veranderen samen in L1.
 
-Nullable `T?` is toegestaan voor managed references en typed callables; fysieke vorm is hetzelfde woord, nul betekent nil. `i32?`, algemene syntactische unions en impliciete `number = i32|f32` aan typed functiegrenzen worden afgewezen. Bewuste heterogeniteit gebruikt Value of een expliciet enumdiscriminator met vaste schemafields. Dit contract introduceert geen vrijstaande extensible sumtype-ABI.
+Raw word/addr/pointers/hardwareentries behoren niet tot dit gewone dynamische
+domein. Standalone inline structs worden hierdoor niet vervroegd geactiveerd.
+Het toekomstige transport moet hun value-copybetekenis bewaren.
 
-Dynamische Table-methodes, nildeletion, canonical integer/floatkeys, `__index`/`__newindex`, weak keys/values en dynamische calls behouden hun huidige waarneembare Lua-semantiek. Record/arrayreferences kunnen als dynamische Table-keys dienen; identiteit blijft de key, ook na weak retirement. Zij moeten in dezelfde fase worden toegevoegd aan dead-key-/weak-tests en readers.
+`T?` betekent T of nil voor gewone typen, inclusief scalars. Nul is geen
+nilsentinel voor een i32/u32/f32. References mogen hun nuloptimalisatie behouden;
+optionele scalars krijgen een door de compiler gekozen aanwezigheidrepresentatie.
+Die opslag en readers activeren samen in L1. Een optioneel type is geen bewijs
+dat een argument mag ontbreken. Er wordt geen algemene union-/vtablesyntax of
+onbegrensde monomorfisatie toegevoegd.
+
+Huidige R2-tags: Record13 en Array14, 15 gereserveerd, Closure7/CodeFunction12.
+De toekomstige unsigned/nullable/callable wirevorm wordt pas met de volledige
+L1-consumerketen bevroren. De historische beperking blijft tot die activering
+correct gehandhaafd; er komt geen tussentijdse permissieve fallback.
 
 ## 8. Polymorfie, callbacks en collecties
 
 Het eindcontract biedt concrete functie-/callbacksignatures, gemeenschappelijke nominale records en de ingebouwde `array<T>`/`buffer<T>`-collecties. R2 activeert beide collecties en hun benodigde concrete u32-contract; de algemene typed callback/cellvoorwaarden blijven L1. Geen user-defined onbeperkt monomorfiserende generieke functies, overerving, interfaces of verborgen vtables. Actieve collectieconstructies worden op concrete records, stride en descriptors verlaagd en klonen geen module-/functiegraph per elementtype. `Cell<T>` blijft een interne compilerconstructie van L1. De huidige gewone closure/upvalue-ABI mag concrete unsigned toestand vasthouden met behouden bron-/SSA-/debugtype; dit activeert geen nieuwe typed closure/cell-layout.
 
-Een gedeelde cartliboperatie accepteert het concrete gemeenschappelijke record of een concrete callback met gedeclareerde effecten. De callback kan een getypeerde environment capturen; hij krijgt geen universele Valueparameter om ontbrekende kennis te verbergen. Waar een API inhoudelijk een dynamische map of heterogene eventdata bezit, declareert zij bewust Table/Value. Zo blijft de mate van polymorfie begrensd en controleerbaar zonder een ongespecificeerd tweede dispatch-ABI.
+Een gedeelde cartliboperatie accepteert het concrete gemeenschappelijke record of een concrete callback met bekende, waar nodig expliciet begrensde effecten. De callback kan een getypeerde environment capturen; hij krijgt geen universele Valueparameter om ontbrekende kennis te verbergen. Waar een API inhoudelijk een dynamische map of heterogene eventdata bezit, declareert zij bewust Table/Value. Zo blijft de mate van polymorfie begrensd en controleerbaar zonder een ongespecificeerd tweede dispatch-ABI.
 
 ```lua
-local on_row: fn(row): () effects(read_heap) = function(row) inspect(row.id) end
+local on_row: fn(row): () = function(item) inspect(item.id) end
 -- Fout: interface tickable ... end; geen interfacefeature in dit contract.
 -- Fout: een generieke functie instantiëren door impliciet Value in te vullen.
 ```
 
-## 9. Closures en captures
+## 9. Closures, gewone functies en captures
 
-Semantisch is een callable een typed function met een typed environment; gewone captures verwijzen nooit naar een toevallig fysiek register. Immutable captures worden bij closureconstructie eenmaal gekopieerd. Een mutable captured variable heeft één gedeelde managed `Cell<T>`; alle lezers/schrijvers gebruiken dezelfde cel. Er is geen hostobject als guestenvironment.
+Een gewone callable is een functie met een logisch getypeerde omgeving. Static
+linkability verandert haar taalbetekenis niet. Functies behouden identiteit,
+werkelijke packvorm, effecten en captures in Fn-, Value-, Table- en protected-call-
+contexten. Raw hardwareentries zijn een afzonderlijke systeem-ABI.
 
-Fysieke eindvorm voor `fn(Signature)` is één **CallableHandle**-woord:
+Immutable captures worden eenmaal gekopieerd; een mutable captured variable
+heeft één gedeelde managed cell. Bronidentiteit is geen fysiek registernummer.
+Constructie bewaart bronwaarden en reeds gemaakte cells als gewone roots over
+allocatie/GC/suspension. Een write barrièrt de echte managed eigenaar.
 
-- bit 0 = 1: onveranderlijk Function-record in ROM; handle is de bestaande socketqualified functionaddress OR 1;
-- bit 0 = 0 en handle != 0: aligned managed Closure-reference;
-- 0: alleen toegelaten voor nullable fn.
+Statische callablecompatibiliteit wordt compile-time gecontroleerd. Werkelijk
+onbekende dynamische overgangen krijgen de noodzakelijke runtimecheck. Semantische
+compatibiliteit is structureel: iedere verwachte argumentpack moet door de
+werkelijke functie volgens gewone Lua-binding geaccepteerd worden; werkelijke
+resultaatpacks passen binnen de verwachte typen/cardinaliteiten; daadwerkelijke
+effecten zijn een subset. Nominale data vergelijken op identiteit, geen verborgen
+numerieke conversie. Dit is geen eis van identieke geschreven parameteraantallen:
+gewone extra argumenten en actual count behouden hun betekenis. Een view wist geen
+waarneembare resultaten/aanwezigheid en versterkt geen onbewezen resultaatbelofte.
+De fysieke ABI moet iedere toegestane overgang correct en begroot uitvoeren.
+De runtimecheck heeft een vooraf bewezen tijd-/opslag-/lifetimecontract; geen impliciete heapgraphallocatie bij elke binding.
 
-Alle echte functionaddresses zijn 16-byte aligned; closureobjects zijn 8-byte aligned. ExecutionDomain blijft de bestaande system/-1, cartridge0, cartridge1-binding. De typed rootkind 16 traceert alleen een closurehandle; directe ROMfuncties worden niet gemarkeerd. Bij boxing verwijdert men bit 0 en kiest CodeFunction 12 of Closure 7. Unboxing valideert de gedeclareerde signature via het prototype; een runtime-cast verzint geen nieuwe signature.
-
-Captured closure payload bezit een immutable prototype/signaturebinding en een concrete environmentdescriptor met alle capturetypes. Mutable cells gebruiken diezelfde typed descriptor-/barrier-/traceverplichtingen. Open-captureconstructie kan de huidige fysieke cells intern blijven gebruiken totdat L1 hun typed contract gezamenlijk vervangt; na activering zijn lexical capture identity en fysieke homeplaatsing strikt verschillend. Geen user-visible `capture physical register` buiten de expliciete systeemlaag.
-
-Capturing construction houdt bronwaarden én reeds toegewezen cells vast over verdere allocaties, GC, nested calls en suspension. Scalarbits die op een RAMadres lijken zijn geen roots. Environment-/cellwrite barrièrt de echte managed eigenaar. Een ROMprototype dat live is blijft immutable; wijziging van signature/captures/layout vereist een nieuwe imagebinding of restart volgens §12.
+De lowbit-handle, rootkind16, Function48, Signature32, capturestart+24 en Cell-
+offsets uit de vroegere freeze zijn kandidaten in de historische fixtures.
+Ze zijn niet opnieuw aangenomen. Het L1-formaat volgt het herziene pack-, Value-,
+effect- en ownershipcontract en vervangt alle consumers tegelijk. R1/R2 behouden
+hun actuele 32-byte Function en Closure/Upvalue-ABI tot die complete overgang.
 
 ## 10. Unsafe systeemlaag en echte externe grenzen
 
-`unsafe` mag alleen binnen expliciet zo gemarkeerde systeemmodules/blocks voorkomen. Ptr<T>/addr/word, MMIO, fysieke registerlanes, raw branches, interrupt-entry en supervisoroverdracht zijn geen gewone refs of functieconversies. Elke entry declareert inputs, outputs, clobbers, effecten en executiondomain. Raw memory heeft geen impliciete aliasvrijheid.
+`unsafe` is een lexicale capabilitygrens van expliciete systeemmodules/blocks, geen transitief effectbit voor iedere veilige caller. Ptr<T>/addr/word, MMIO, fysieke registerlanes, raw branches, interrupt-entry en supervisoroverdracht zijn geen gewone refs of functieconversies. Elke entry declareert inputs, outputs, clobbers, effecten en executiondomain. Raw memory heeft geen impliciete aliasvrijheid.
 
 - Een raw pointer is geen GC-root; afleiden van een managed object bewaart de **basereference** zolang de borrow leeft.
 - Geen interior pointer over gc/suspend/callback/resize tenzij de basereference aantoonbaar als root leeft en de backing onveranderlijk is. Een Tableslotborrow eindigt vóór iedere operatie die contents/slots kan verplaatsen, ook bij insertie zonder backinggroei.
@@ -282,11 +362,13 @@ Capturing construction houdt bronwaarden én reeds toegewezen cells vast over ve
 - MMIO-loads/stores behouden hun breedte, volgorde en side effects; geen CSE/hoisting over effectgrenzen.
 - Hardware IRQ/NMI behoudt de bestaande COP0/exceptionspelregels, registerwindowgrenzen en RFE-semantiek. Een IRQ-entry alloceert/collecteert niet; hij post events. Supervisorcalls die collecteren/suspenderen vereisen complete continuation-/rootmetadata.
 
-Echte gedeelde ABI-eigenaars die een wijziging samen moeten volgen: `machine/ts/spec/blua32/{instruction_format,opcode,cop0,image_format,value_tag}.ts`; corresponderende C++ spec/decoder/executor/JIT; `kernel/exception_bridge.lua`, `heap_control_ids.lua`, coroutine/frame/window/root helpers; compiler `call_abi.ts`, `window_calls.ts`, `word_*` en rootemissie; linker/imagebuilder; host execution_image, debugger/inspectors, replay/save/hot resume. Bestaande ISA, 32-bit adresruimte en 4 MiB RAM worden hierdoor niet groter.
+Echte gedeelde ABI-eigenaars die een wijziging samen moeten volgen: `machine/ts/spec/blua32/{instruction_format,opcode,cop0,image_format,value_tag}.ts`; corresponderende C++ spec/decoder/executor/JIT; `kernel/exception_bridge.lua`, `heap_control_ids.lua`, coroutine/frame/window/root helpers; compiler `call_abi.ts`, `window_calls.ts`, `word_*` en rootemissie; linker/imagebuilder; host execution_image, debugger/inspectors, replay/save/hot resume. De 32-bit adresruimte en 4 MiB guest-RAM worden hierdoor niet vergroot. A1 mag de noodzakelijke algemene scalarprimitieven aan de ISA toevoegen, met volledige consumers en kostencontract; dit autoriseert geen Table-/GC-opcodes.
 
 ## 11. GC, constructie en concrete runtime-signatures
 
 ### Collectorcontract
+
+De bestaande record-/arrayedgekwanta zijn geen bewijs van een begrensde totale GC-pauze. A2 sluit root-/stack-/open-packwerk, metadataowners en maximaal atomair werk of een correct onderbrekingsprotocol; G1 mag deze correctheid niet uitstellen.
 
 Behoud de niet-verplaatsende, incrementele mark/sweepcollector en zijn huidige phase-/weak-/pacingbeleid. Records/arrays hebben strong edges; weak semantics bestaan alleen via expliciete dynamische weak Tables. Geen finalizers toevoegen. Interiorpointers worden niet zelfstandig getraceerd. Descriptorlocaties zijn immutable en gedurende het leven van hun objects resident.
 
@@ -305,7 +387,7 @@ De bestaande backward/forwardpolicy blijft eigenaar: bij zwart-owner referencewr
 3. Initialiseer de private header/payload met de bewezen `init_object`-leaf. Geen allocatie, GC, callback, poll of suspension; geen algemene tableassignment. Padding wordt deterministisch nul.
 4. Publiceer het volledig geïnitialiseerde object in de bestaande inventory en als resultaatroot voordat een vervolgcall/GC kan plaatsvinden. Geen useralias ziet een halfobject. De logische charge is `bodyBytes` inclusief header en padding; de fysieke aanvraag is `bodyBytes + 8` voor de prefix, met allocatorchunkalignment/overhead apart gemeten. De charge wordt precies eenmaal geboekt; rollback bezit alle al gereserveerde bytes.
 
-Normatieve interne signatures (systeemtypes zijn niet als gewone uservalues construeerbaar):
+Conceptuele interne signatures en backend/resourcegaranties (geen verplichte spelling van iedere bronheader en geen bevroren effectbitmasker; systeemtypes zijn geen gewone uservalues):
 
 ```text
 reserve_object<T>(type: TypeId<T>, payload_bytes: u32) -> Uninit<T>
@@ -360,17 +442,32 @@ Existing-slot nilwrite is deletion and must maintain the existing live-count/tom
 
 ## 12. Call ABI, image/tooling en continuationcontract
 
-### Final typed word convention
+### Callbetekenis en fysieke conventie
 
-Each value flattens into words: scalar/reference/nullable reference/typed callable = 1; Value = 2; inline struct = its fixed word count; fixed tuple = ordered concatenation. Nil alone takes zero words. Word order is little-endian payload order; no call-site silently changes a value's semantic type. A function's logical argument/result types and word shapes are in its Signature descriptor; actual register/spill placements belong to the late call/frame metadata.
+Het semantische contract beschrijft argument-/resultaatpacks, aanwezigheid,
+concrete typen en effecten. Fysieke woordplaatsen zijn compileroutput. Een
+Value-pair, nullable scalar, nil-onlypositie of inline aggregate mag de zichtbare
+cardinaliteit niet veranderen. De consumer houdt actual count los van gebonden
+parameters. Die count hoeft geen runtimewoord te kosten waar hij bewezen
+onwaarneembaar/constant is.
 
-Keep the current physical call-control prefix positions as external obligations until the complete I1 replacement proves all consumers together: Link 0, Count 1, ExtraLane 2, Callable 3, CallableTag 4, FrameDelta 5, CallerFunction 6, ExtraCount 7. Typed entries use the same named control fields; Callable and CallableTag hold the decoded existing callable pair for stack/unwind readers. Concrete argument/result homes and temporaries are allocated late; no semantic callBase. Count is logical arity, not word count. Open dynamic tuples use contiguous payload/tag pairs, an explicit base/count and existing nilpadding/truncation rules.
+R1/R2 behouden Function32 en de huidige externe call-controls: Link0, Count1,
+ExtraLane2, Callable3, CallableTag4, FrameDelta5, CallerFunction6, ExtraCount7.
+L1 publiceert het nieuwe semantische callable-/pack-/environmentcontract met alle
+root/unwind/coroutine/debugreaders samen. Function48, Signature32, lowbit-handles,
+rootkind16 en de oude flatteningregels zijn niet opnieuw als ABI aangenomen.
+Hun opvolger moet eerst de herziene Value-, nullable-, effect- en lifetimegates halen.
 
-Compiler-produced call/frame descriptors publish parameter/result **word** placements and signature; de logische Signature descriptor zelf bevat geen fysieke homes. Every caller, callee, indirect resolver, supervisorbridge, exception unwind and coroutinetransfer consumes one consistent descriptor, never re-infers it from current register values. External raw-system entries retain their separately declared fixed lanes/clobbers.
+Call/frame-descriptors beschrijven de werkelijke homes en continuations. Geen
+semantic callBase, geen registernummer als capture-identiteit, geen fysieke lane
+als afleiding van een brontype. Rootkind, objectkind en ValueTag zijn verschillende
+namespaces. Roots volgen semantische references en hun echte homes, geen scan van
+ieder woord op mogelijke adressen.
 
-R1/R2 keep existing 32-byte Function records and current call-control ABI while adding real record/array roots. De concrete unsigned parameter-/resultaatchecks in R2 blijven compilerinformatie; zij activeren geen fysieke Signature-directory of nieuw Function-record. L1 adds static signature/environment fields in a 48-byte, 16-aligned Function record: old offsets 0..28 remain, +32 SignatureId, +36 environment TypeId or 0, +40 stable source FunctionId (image-local u32), +44 reserved 0. L1 vervangt ook de power-of-two-check in `kernel/function_binding.lua`: directory-entryoffsets delen exact door 48; alleen de afzonderlijke adresalignment is 16. Alle native/host/guest directoryreaders migreren mee. I1 vervangt de fysieke frame-/rootmetadata in het enige actuele formaat; alle readers en producenten veranderen samen en alle artifacts worden herbouwd. De taalcontracten blijven gelijk en hardware-/supervisorentries behouden hun expliciet gedeclareerde lanes.
-
-Rootkind en ValueTag zijn verschillende namespaces: rootkind 16 wordt eerst als callable gedecodeerd, descriptor-edgekind 255 leest een expliciet Value-pair; geen van beide mag blind naar de bestaande `mark_value`-tagdispatch. Typed callable root entries need an explicit rootkind 16, with its lowbit test; they must never masquerade as an ordinary recordaddress. Existing rootlist static-kind bytes can carry this, while dynamic pair roots keep the pair bit. Static structroot edges are flattened into exact slots. No scan of every word looking for possible addresses.
+I1 vervangt de fysieke frameplaatsing en alle consumers gezamenlijk. Een vaste
+acht-woordprefix of ongelezen CallerFunction-woord is dan niet verplicht als de
+metadata de informatie al levert. Echte hardware-/supervisorentries behouden
+hun gedeclareerde externe lanes. Dit stelt noodzakelijke L1-correctheid niet uit.
 
 ### Image/descriptor boundary
 
@@ -387,15 +484,15 @@ De vaste blua32-marker blijft `0x32334c42`; hij is geen versiecode. De bestaande
 | +108 | gekwalificeerd adres van het contractmanifest |
 | +112 | manifestbytes |
 
-Directories bevatten gekwalificeerde descriptor-/signatureadressen van vier bytes. Count nul vereist adres nul; anders moet het passende uitgelijnde bereik exact `count * 4` bytes bevatten. Relocaties horen bij linker/loader. Geen runtime-ABI-nummer, required-featuremasker, formaatfingerprint of schemahash als vervangend versiemechanisme.
+De actieve R2-directories bevatten gekwalificeerde descriptor-/signatureadressen van vier bytes. Count nul vereist adres nul; anders moet het passende uitgelijnde bereik exact `count * 4` bytes bevatten. In A2 worden imageverwijzingen owner-lokaal opgeslagen en door de juiste compiler/linker/runtimeowner gebonden; die binding muteert of kopieert ROM niet. De CPU ontvangt alleen raw woorden en algemene fysieke accesscontracten. Volledige TEXT/pool-/assetbeschikbaarheid is geen impliciete attach-eis. Geen runtime-ABI-nummer, required-featuremasker, formaatfingerprint of schemahash als vervangend versiemechanisme.
 
 Het contractmanifest is een canonieke lijst gesorteerd op UTF-8 qualified symbolnaam. Header `{entry_count:u32}`; elke uitgelijnde entry `{kind:u32, name_bytes:u32, contract_bytes:u32, owner_domain:u32}`, gevolgd door naam, zero-padding tot 4, exacte contractbytes, zero-padding tot 4. Kinds zijn export-function 1, import-function 2, export-type 3 en import-type 4. Ook het lege manifest bevat zijn vier-byte entry_count. De decoder controleert grenzen en exacte consumptie. Imports moeten exact passen bij de eigenaar: naam, concrete layout/edges, signature en effecten. Een lookuphash mag vergelijken versnellen, maar is geen identiteit of formaatversie. Node/browser/ROMpack delen de serializer; guestadmission vergelijkt de actuele inhoud.
 
 Zonder discriminator wordt geen universele herkenning van iedere historische bytevorm beloofd. De verplichting is volledige invalidatie/herbouw en strikte validatie van het actuele formaat. Historische artifacts zijn geen ondersteunde invoer.
 
-Type descriptors and manifests live in immutable image rodata; runtime/resident-code images retain descriptors until every object/continuation using them is dead. Reset/rebuild is required if the implementation cannot prove safe lifetime. Records cannot outlive unloading their descriptors.
+Type descriptors and manifests live in immutable image rodata. Every live object.TypeId, Fn/prototype, continuation, stack map and cross-block metadata reference retains its metadata owner before descriptor use. An allocated-range check or closure-only capture is insufficient. Retire only after the last necessary edge, and allow reclamation then. A2 owns this protocol, bounded media leases/caches and contentidentity without hidden whole-ROM save scans. Reset/rebuild remains required if safe hot lifetime cannot be proven.
 
-Save/replay/snapshots bind to the exact loaded image bytes/domain assignments. Replaying into a different recordlayout is rejected. Hot resume preserves TypeIds for unchanged nominal types, pins the descriptor AND its transitively referenced metadata at their existing qualified addresses, and validates descriptor bytes and closure/signature layout; changing a live layout/signature, or inability to retain those addresses, requires restart, never reinterpretation. Metadata relocation may update reader addresses but not mutate a live object TypeId into an incompatible type. Debuggers show nominal type, named fields and arraylength using descriptors; no pretending record fields are Table keys.
+Save/replay/snapshots bind to the exact loaded image bytes/domain assignments. Replaying into a different recordlayout is rejected. Hot resume preserves TypeIds for unchanged nominal types, pins the descriptor AND its transitively referenced metadata at their existing qualified addresses, and validates descriptor bytes and closure/signature layout; changing a live layout/signature, or inability to retain those addresses, requires restart, never reinterpretation. Owner-context resolution forms reader addresses without mutating ROM or a live object TypeId. Debuggers show nominal type, named fields and arraylength using descriptors; no pretending record fields are Table keys.
 
 ### Continuations
 
@@ -405,7 +502,7 @@ At each safepoint the map describes the **actual** register/RAM homes after para
 
 Semantic values have immutable `ValueId`, blocks `BlockId`, nominal types `TypeId` and functions `FunctionId` within a compilation unit; source identity separately uses `SourceSpanId`, `StatementId`, `InlineChainId` and `ResumePointId`. IDs are dense u32 indexes scoped by their explicit owning unit/image, never machinePCs, physical registers, hostobjectidentity or hashes masquerading as unique identity.
 
-A semantic call is `(callee, argument ValueIds, result tuple types, effects, normal successor, exceptional/suspension exits)`. Blocks have parameters/phis and one explicit terminator. Def/use includes real operands/results only. Semantic types (bool, u32, row, array<row?>) are separate from physical form (word, pair, flattened aggregate, location). A branch-only bool need not be materialized. An `and/or` Value operation preserves its chosen operand.
+A semantic call owns its callee, argument pack ValueIds and cardinality/presence, possible result packs, effect contract and normal/exceptional/suspension successors. Blocks have parameters/phis and one explicit terminator. Def/use includes real operands/results only. Semantic types (bool, u32, row, array<row?>) are separate from physical form (word, pair, flattened aggregate, location). A branch-only bool need not be materialized. An `and/or` Value operation preserves its chosen operand.
 
 Machine-IR owns wordwidths, address modes, guards, concrete copies, calls with virtual lanes and safepoints. Final placement owns clobbers, moves/spills, stackhomes and rootmaps. Encoder owns actual words/PCs. A mutating pass declares which analyses become invalid; no reuse of stale dominance/liveness/typefacts. I1 removes the old mixed logical-register, window and repeated-SSA owners rather than translating through them twice.
 
@@ -413,7 +510,7 @@ Recordlayout facts are immutable; contents facts are invalidated by an aliasing 
 
 ## 14. Strings en Table-hash
 
-Preserve current content-based interning/equality and ROM/RAM/domainbinding. A String value is an interned identity; contenthash is not equality, and a hash collision cannot merge strings. Existing `blua32_rom_strings.ts` writes contenthash in the immutable String record.
+Preserve content-based interning/equality across ROM/RAM/domains. A2 replaces eager complete poolbinding with explicit runtime ownership and bounded access; all simultaneously live equal Strings must retain one canonical identity, including after lookupcache eviction. A String value is an interned identity; contenthash is not equality, and a hash collision cannot merge strings. Existing `blua32_rom_strings.ts` writes contenthash in the immutable String record.
 
 **Chosen Table-buckethash: preserve interned String identity hashing** (`payload >>> 3`), not contenthash. For other canonical keys preserve current word mixer: `b = imul(word XOR rotl(word,14),0x85ebca6b); hash = b XOR (b >>> 13)`; nil/false/true constants remain 0x27d4eb2d/0x85ebca6b/0x9e3779b9. Nil and NaN remain inadmissible keys after metamethod handling. Integral Float keys canonicalize exactly to i32 only when existing numeric semantics allow it; -0 canonicalizes to integer zero. Record/arraykeys use their referenceword with the same mixer and exact tag+payload equality.
 
@@ -421,53 +518,47 @@ The conceptual operation is `table_key_hash(canonical_key) -> u32`, owned by the
 
 ## 15. Normatieve layoutfixtures
 
-Zie [blua32-redesign-layout-fixtures.json](blua32-redesign-layout-fixtures.json). De fixtures onderscheiden actieve R1/R2-layouts van de nog niet geactiveerde L1-doelvormen. R2 bevat arrays, Buffer en concrete unsigned bronsemantiek; algemene typed callables/cells en verplichte signatures/effecten blijven inactief. De illustratieve `records`/`arrays` zijn afzonderlijke schemas naast de actuele `runtime_bench`-`productLayouts`. `runtime_bench.row` blijft body40; zijn `history`-reference staat op +36 en heeft edgekind14 op payloadoffset20. De aparte historyarray heeft acht i32-elementen, body48, request56 en geen elementedges. `buffer<u32>` heeft body24, request32, een arrayedge op payloadoffset0 en een niet-getraceerd unsigned lengtewoord op payloadoffset4. Fixturebytes omvatten de 16-byte objectheader maar geen allocatorchunkmetadata; de allocation request voegt de bestaande 8-byte prefix toe, met chunkalignment/overhead apart gemeten.
+Zie [blua32-redesign-layout-fixtures.json](blua32-redesign-layout-fixtures.json). De fixtures onderscheiden actieve R1/R2-layouts van historische, nog niet geactiveerde L1-kandidaten. D1 trekt hun status als definitieve toekomstige freeze in: die kandidaten missen onder meer het herziene presence-/pack-/Value-/effectcontract. Behoud de bestaande fixturebytes als historie tot een complete nieuwe freeze; gebruik ze niet om D1-semantiek af te wijzen. R2 bevat arrays, Buffer en concrete unsigned bronsemantiek; algemene typed callables/cells en de herziene inferentie/effecten blijven inactief. De illustratieve `records`/`arrays` zijn afzonderlijke schemas naast de actuele `runtime_bench`-`productLayouts`. `runtime_bench.row` blijft body40; zijn `history`-reference staat op +36 en heeft edgekind14 op payloadoffset20. De aparte historyarray heeft acht i32-elementen, body48, request56 en geen elementedges. `buffer<u32>` heeft body24, request32, een arrayedge op payloadoffset0 en een niet-getraceerd unsigned lengtewoord op payloadoffset4. Fixturebytes omvatten de 16-byte objectheader maar geen allocatorchunkmetadata; de allocation request voegt de bestaande 8-byte prefix toe, met chunkalignment/overhead apart gemeten.
 
-Required negative fixtures: recordunknownfield; recordmetatable; Table-as-recordcast; nullable scalar; wrong typed-callarity; implicit Value fallback; u32 overflow-conversion; zero/negative/out-of-bounds/fractional arrayindex; storing managed ref in unregistered raw buffer; mutable capture observing a raw register; missing RHS temporaryroot; mismatched descriptor/signature contents; extending a borrowed Tableslot across insert-no-growth.
+Required negative fixtures: recordunknownfield; recordmetatable; invalid Table-to-record binding; incompatible consumed argument/result or missing required presence; implicit Value fallback; u32 overflow-conversion; zero/negative/out-of-bounds/fractional arrayindex; managed ref in unregistered raw buffer; mutable capture of physical register; missing temporaryroot; mismatched descriptor/signature; borrowed Tableslot across invalidating insertion. Extra Lua arguments, ordinary result adjustment and nullable scalars are not blanket-negative target fixtures. Active R2 limitations remain historical until their complete replacement.
 
-## 16. Exacte metadata- en typed-closureaanvulling
+## 16. Metadata: actieve representatie en nog te bewijzen opvolger
 
-Deze paragraaf sluit de fysieke metadata waar de vorige paragrafen conceptuele verwijzingen gebruikten.
+De actieve immutable R1/R2-TypeRef is 8 bytes `{kind:u32,detail:u32}`, alignment4.
+R2 activeert U32-kind3 met detail0, vier-byte payload en geen GC-edge; Buffer
+gebruikt Record-kind11, `data` Array-kind12 en `length` U32-kind3. De actieve
+nullable-bitregels en gekwalificeerde imageadressen blijven tot hun volledige
+vervanging van kracht. De historische fixture bevat ook gereserveerde toekomstige
+codes. Zij activeert geen Fn, word/addr, optional scalar of fixed inline array.
 
-### TypeRef en Signature
+Het actuele R1/R2-typecontract begint met zes u32-velden:
+`{descriptor_kind,body_bytes,alignment,stride,field_count,edge_count}`. Een
+managed array (kind2) heeft daarna direct de canonieke element-TypeRef; geen
+fixedLength-woord. Record/structfields staan in declaratierijvolgorde met naam,
+offset, flags en TypeRef, gevolgd door de 8-byte edgedescriptors. Buffer gebruikt
+hetzelfde recordcontract met data/length. Deze actieve bytes en de historische
+R2-acceptatie worden door D1 niet veranderd.
 
-Een immutable `TypeRef` is 8 bytes `{kind:u32, detail:u32}`, 4-byte aligned. De kindcodes zijn Nil=0, Bool=1, I32=2, U32=3, F32=4, Word=5, Addr=6, String=7, Table=8, Thread=9, Fn=10, Record=11, Array=12, Struct=13, Reserved=14, Value=15, U8=16, I8=17, U16=18, I16=19, F64Storage=20, ConstStringIndex=21, FixedArray=22. Bit 31 is nullable; alleen String/Table/Thread/Fn/Record/Array mogen dat bit hebben. Detail is 0 voor primitives, de gekwalificeerde TypeDescriptor voor Record/Array/Struct/FixedArray, of SignatureId voor Fn. Het type- en objectkindnamespace zijn nadrukkelijk verschillend. FixedArray verwijst naar descriptor kind7: bodybytes=length*stride, alignment=elementalignment, stride=elementstride, elementTypeRef op +36 en flags (+40)=vaste lengte; fieldcount/fieldtable nul, edges beschrijven één element en de verifier/trace expandeert de vaste herhaling. F64Storage heeft 8-byte storage/alignment, ConstStringIndex 4, geen GC-edge. Recursive managed references zijn toegestaan; recursive inline layouts en oneindige recursive functiontype-aliases niet.
+A2 sluit owner-lokale imageverwijzingen, live TypeId-identiteit, imports,
+inhoudsvalidatie, metadata-lifetime en bounded admission. De L1-freeze sluit
+vervolgens optional-scalar/Value-encoding, semantische parameterpresence en packs,
+Fn-contractcompatibiliteit, effecten, closure/cell-layouts, roots en alle readers.
+Zij legt concrete bytes, grenzen en fixtures vast voordat implementatie op die
+bytes steunt. Geen Function48/Signature32 of effectmasker aannemen omdat een
+gepauzeerde branch die al heeft geschreven.
 
-R2 activeert U32-kind3 als primitive met detail0, vier bytes, alignment4 en zonder nullable-bit of edge. Buffer gebruikt het bestaande Record-TypeRef-kind11; zijn `data` gebruikt Array-kind12 en zijn `length` U32-kind3. De overige genoemde toekomstige codes, waaronder Word/Addr en Fn, worden daardoor niet als managed bronvorm of descriptorinhoud geactiveerd.
+Een capturing closure heeft één logisch getypeerde omgeving en mutable captured
+identities delen hun cell. Metadataowners blijven bereikbaar volgens A2. Een
+intern layoutvoorstel mag geen tweede onnodige allocatie, universele Value-capture
+of registeridentiteit afdwingen. Static Fn-transfer vergt geen runtime graphwalk;
+een echt dynamische check krijgt vooraf bewezen werk/opslag en rooting.
 
-Een Signature descriptor is 32 bytes, 8-byte aligned:
+Bij iedere formaatwijziging veranderen alle producers/readers tegelijk en worden
+artifacts/caches volledig herbouwd. Geen runtimeversie, compatibiliteitsdecoder
+of verborgen schemahash als versiemechanisme. Semantic nominal identity en exacte
+inhoudsvalidatie blijven verplicht.
 
-| Offset | u32-veld |
-| --- | --- |
-| 0 | aantal vaste logische parameters |
-| 4 | aantal vaste logische resultaten |
-| 8 | effectmasker |
-| 12 | flags: bit0 expliciete Value-varargs, bit1 expliciete open Value-resulttuple |
-| 16 | gekwalificeerd adres naar parameter-TypeRefs (8 bytes per parameter), of 0 |
-| 20 | gekwalificeerd adres naar resultaat-TypeRefs, of 0 |
-| 24 | gekwalificeerd adres naar de canonieke signaturecontractbytes in de manifest |
-| 28 | aantal bytes van die canonieke contractbytes |
-
-SignatureId is het gekwalificeerde descriptoradres. Effects bit 0..8 staan in vaste volgorde voor read_heap, write_heap, alloc, gc, suspend, trap, callback, mmio, unsafe. Alle overige bits zijn nul. Effectimplicaties uit §3 worden vóór serialisatie geëxpandeerd. TypeRef/Signature-adressen hebben eigen relocaties en worden niet als guest-GC-edges getraceerd.
-
-Canonieke manifestcontractbytes hebben **geen fysieke adressen**. Een typereference daarin is `{kind:u32, name_bytes:u32}`, gevolgd door exact de UTF-8 qualified nominale naam (nul lengte voor primitives) en zero-padding tot 4. Fn gebruikt de naam van een afzonderlijk gedeclareerd signaturecontract; compiler-private signatures krijgen een deterministische module/function/position-qualified naam, geen hash-identiteit. De import sluit alle transitief gebruikte named contracts in.
-
-Een actueel R1/R2-typecontract begint met zes u32-velden (24 bytes) `{descriptor_kind, body_bytes, alignment, stride, field_count, edge_count}`. Voor descriptor kind2 volgt **direct daarna** de canonieke element-TypeRef `{kind:u32,name_bytes:u32,naam,pad4}`; arrays hebben field_count nul. Voor record/struct volgen de fields in declaratierijvolgorde: `{name_bytes:u32, payload_offset:u32, flags:u32}`, naam met zero-padding tot 4, en de canonieke typereference. Daarna volgen in beide vormen de 8-byte edgedescriptors. Een managed array heeft **geen fixedLength-woord** in zijn contract: de individuele lengte staat uitsluitend in het objectheader. Dit is de gedeelde R2-freeze, uitgevoerd door `blua32_type_contracts.ts` en alle huidige readers; er is geen decoder voor een alternatieve volgorde.
-
-Een Buffer serialiseert hetzelfde recordcontract, met de twee fields `data` en `length`; de bron-readonlyregel voegt geen fysieke fieldflag toe. Het U32-TypeRef draagt ook in canonieke contractbytes kind3 en een lege primitivenaam. Guest-admission en de TS/C++-readers valideren deze exacte inhoud, inclusief de transitieve canonieke backingarray; er is geen aparte Buffer-wirevorm of unsigned Value-tag.
-
-Fixed inline arrays (descriptor kind7) en hun fixedLength behoren tot het latere doelcontract en zijn niet geactiveerd. De eerdere conceptuele combinatie van managed/fixed arrays bepaalde geen tweede actieve R2-wirevorm. Een signaturecontract vanaf L1 begint met vier u32-velden (16 bytes) `{effects, flags, parameter_count, result_count}`, gevolgd door alle parameter- en resultaattypereferences. Hiermee is bytevergelijking expliciet en onafhankelijk van ROMplaatsing. Nominale identity berust op exacte owner/naam; layouts en signatures worden exact gecontroleerd.
-
-### Closures en cells vanaf L1
-
-L1 vervangt de bestaande open-registernummeromgeving volledig; dit is geen uitgestelde cleanup voor I1. Een capturing Closure (ValueTag/objectkind 7) gebruikt het 16-byte common header met TypeId naar een descriptor van kind3. Word12 bevat capturecount. Op +16 staat het immutable prototypeadres (socketqualified payloadvorm), op +20 de gesamplede code-entry; captures beginnen op +24 en volgen hun declared storage/alignment. De totale body is naar 8 afgerond. De descriptor kent de volledige bodygrootte en traceert alleen de capture-edges op offsets relatief aan +16; prototype/code zijn immutable imagebindings, geen managed edges. Er is één closureallocatie inclusief inline environment, geen verplichte tweede env-allocatie.
-
-Een mutable captured variable heeft een recordkind13 met TypeDescriptor kind4 (`Cell<T>`); de typed value begint op +16. Capturing functions delen dezelfde Cell-reference. De compiler alloceert de cel vóór het eerste moment waarop twee closures of de outer body dezelfde mutable identity kunnen observeren. Alle captures, typedescriptors, debuggerbindings en prototypes veranderen in dezelfde L1-integratie. R1/R2 moeten bestaande Closure/Upvalue-layouts nog correct traceren; zij activeren deze L1-layout niet alvast.
-
-### Actuele inhoudsvalidatie en begrenzing
-
-Formaatwijzigingen vervangen de enige actuele representatie volledig. TypeId, nominale naam, veld-/edge-inhoud en signatures zijn concrete semantische gegevens, geen versie-selectors. Save/replay gebruikt exact dezelfde geladen image-inhoud; andere inhoud vereist restart/herbouw volgens §12. Er wordt geen compatibiliteitscode behouden of nieuw versiemechanisme toegevoegd.
-
-Arraybodybytes zijn `alignUp(16 + length * stride, 8)`. De multiplication/addition worden op overflow en de bestaande RAM-/allocatorlimiet gecontroleerd vóór reservering. Niet-passen geeft OOM, geen wrapped kleine buffer. Empty arrays zijn geldig, hebben bodybytes16 en geen elementbezoek. Ook incomplete initializeropslag is niet publiek; `init_object` zet deterministische padding en alle referencevelden vóór inventorypublicatie.
-
-Physical framecontrols uit §12 zijn de bestaande externe verplichting vóór I1. Het definitieve **I1**-contract maakt controlhomes metadata-driven: de softwareframe-descriptor vermeldt linkhome, caller-basis/home, callablehome en tuplehomes per callsite. Er is geen verplichte acht-woordprefix in ieder geoptimaliseerd frame, geen extra source-level callBase en geen verplicht CallerFunction-woord als de continuation/functionindex het al exact bepaalt. Hardware-/supervisorentries blijven hun expliciet vaste lanes houden. De I1-integratie vervangt alle betreffende root/unwind/coroutine/debug readers tegelijk; tot dan is de actuele ABI de eigenaar. De final register-/spillplaatsen zijn compileroutput, geen opnieuw te kiezen taalcontract.
+Arraybodybytes blijven `alignUp(16 + length * stride, 8)` met overflow- en
+RAM/allocatorpreflight vóór reserve. Lege arrays zijn geldig; private initialisatie
+publiceert pas na complete header/payload/padding. Die correcte R2-owners blijven
+bestaan terwijl andere contracts worden herzien.

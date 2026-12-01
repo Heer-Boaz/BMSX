@@ -4,7 +4,7 @@ Opgesteld op 1 december 2026 voor overdracht tussen ChatGPT-/Codex-conversaties.
 
 Repository: <https://github.com/Heer-Boaz/BMSX>
 
-**Integratie R1 en R2:** managed records en de R1-`runtime_bench`-consumerovergang zijn afgerond; implementatie, metingen en bekende baselineafwijkingen staan in [R1.md](blua32-redesign-reports/R1.md). De R2-uitvoeringsbron bevat typed arrays met hun aangewezen echte consumers, de ingebouwde `buffer<T>`-collectie en de daarvoor benodigde volledige typed `u32`-semantiek. Het Buffer/u32-activeringsconflict is hiermee inhoudelijk opgelost; de concrete contracten staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md), [R2-u32-compiler.md](blua32-redesign-reports/R2-u32-compiler.md) en het [contractregister](blua32-redesign-contracts.md). De gezamenlijke acceptatie is geslaagd (153/153 vaste budgetcontroles en 75/75 aanvullende Buffercontroles); metingen en publicatie staan in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). Algemene L1-enforcement, effecten, typed callable/cell-layouts en de systeemtaalmigratie zijn niet gestart. De onderstaande fasevolgorde blijft behouden.
+**Integratie R1 en R2:** managed records en de R1-`runtime_bench`-consumerovergang zijn afgerond; implementatie, metingen en bekende baselineafwijkingen staan in [R1.md](blua32-redesign-reports/R1.md). De R2-uitvoeringsbron bevat typed arrays met hun aangewezen echte consumers, de ingebouwde `buffer<T>`-collectie en de daarvoor benodigde volledige typed `u32`-semantiek. Het Buffer/u32-activeringsconflict is hiermee inhoudelijk opgelost; de concrete contracten staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md), [R2-u32-compiler.md](blua32-redesign-reports/R2-u32-compiler.md) en het [contractregister](blua32-redesign-contracts.md). De gezamenlijke acceptatie is geslaagd (153/153 vaste budgetcontroles en 75/75 aanvullende Buffercontroles); metingen en publicatie staan in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). L1 is daarna gestart en op gebruikersverzoek gepauzeerd. De [D1-ontwerpherziening](blua32-redesign-design-review.md) vervangt de eerdere toekomstige taal-/machine-/imagekeuzes en voegt A1/A2 vóór hervatting van L1 in. Productiecode blijft R2; deze publicatie bevat alleen ontwerp en status.
 
 Dit is een uitvoeringsopdracht voor een overeengekomen architectuurrichting. De code en de actuele `AGENTS.md` blijven de bron voor bestaand gedrag. Controleer iedere voorgestelde fasegrens tegen de actuele implementatie. Een noodzakelijke correctie van dit plan mag geen aanleiding worden om het eindontwerp te verkleinen, een verkeerd model in te pakken of ontbrekende voorwaarden met een fallback te omzeilen.
 
@@ -15,17 +15,23 @@ De gebruiker wil een structurele herbouw. Migratiekosten, hoeveelheid werk en be
 Het gekozen eindresultaat:
 
 - blua behoudt zijn Lua-achtige schrijfwijze. Dit plan voert geen migratie naar C uit.
-- Functies hebben statische parameter-, resultaat- en effectcontracten. Lokale inferentie blijft mogelijk; ontbrekend typebewijs wordt geen impliciete `Any`/`Value`.
+- Functies hebben complete bekende parameter-/pack-/effectcontracten, afgeleid uit body, context en interfaces waar mogelijk. Geen verplichte herhaling van afleidbare kennis; ontbrekend monomorf bewijs wordt geen impliciete `Any`/`Value`.
 - Gewone spelgegevens gebruiken managed records met vaste velden en homogene typed arrays. Echte dynamiek gebruikt expliciete `Table`- en `Value`-types.
 - De GC traceert records en arrays aan de hand van onveranderlijke typedescriptors. Scalarvelden worden niet als dynamische tabelslots bezocht.
 - De BIOS-kernel gebruikt een getypeerde systeemlaag voor woorden, adressen, descriptors, allocator, collector en hardware. Dynamische waarden bestaan alleen aan een inhoudelijk dynamische grens.
 - De compiler heeft duurzame semantische SSA, afzonderlijke type- en representatiefeiten, een aparte machine-IR en late ABI-/registerplaatsing.
 - De compiler blijft bruikbaar in Node én in de browser-IDE. Hetzelfde guestcontract blijft uitvoerbaar in de TypeScript- en C++-machine.
 - Er blijft één productiecompiler, één eigenaar per runtimecontract en één actueel artifact-/ABI-contract bestaan.
+- De CPU blijft RISC: elementaire native arithmetic gebruikt machineprimitieven/korte sequences; Tables, metamethods en GC blijven software.
+- ROM en constants krijgen expliciete immutable owners en bounded toegang; totale live en tijdelijke werksets moeten op de doelhardware passen.
+- Gewone Lua-bronvormen behouden hun betekenis. De compiler bezit representatieovergangen; interne software gebruikt bestaande classificatie rechtstreeks, zonder publiek typelabel als tussenprotocol.
+- Generated code heeft per operatie concrete instructie-/branch-/call-/code-/resourcebudgetten. Inlining is een kostenkeuze, geen bewijs van efficiëntie.
 
 ### De beslissende volgorde
 
-**Eerst het definitieve gegevensmodel en de taal-/GC-contracten vastleggen. Vervolgens records en arrays als complete productfeatures bewijzen. Daarna de compilerkern voor dat model herbouwen.**
+**R1/R2 blijven de productbasis. D1 corrigeert het doelcontract. Eerst A1 voor machineprimitieven/codekwaliteit en A2 voor images/werkset/lifetime; vervolgens de herziene L1 en de compilerkern.**
+
+De volledige afweging, bronbevindingen en hervattingsgrens staan in D1. Correcte bestaande owners blijven bruikbaar; aantoonbaar verkeerde contracts worden volledig vervangen. Geen automatische integratie van de gepauzeerde L1-checkpoints.
 
 Een managed record dat via een raw pointer alleen in een test blijft leven, is geen voltooide feature. De vroege record- en arrayfasen bevatten ook compilerroots, tracing, barriers, sweep, tooling en een echte gebruiker van de feature. Hun definitieve runtimecontract blijft bestaan wanneer later de compilerimplementatie wordt vervangen.
 
@@ -37,7 +43,9 @@ Geef een nieuwe conversatie deze prompt. Vervang `00` door de gewenste opdracht-
 Werk in https://github.com/Heer-Boaz/BMSX.
 
 Lees de actuele AGENTS.md-bestanden, plans/blua32-redesign.md en
-plans/blua32-redesign-status.md. Voer opdracht 00 volledig uit.
+plans/blua32-redesign-status.md en plans/blua32-redesign-design-review.md.
+Voer de gekozen opdracht <ID> volledig uit. Bij `volgende` is na D1 A1 aan de
+beurt; L1 blijft gepauzeerd tot haar nieuwe voorgangers en freeze gereed zijn.
 Het plan is de overdracht; controleer de genoemde eigenaars en afhankelijkheden
 tegen de actuele code. Voer de implementatie uit, niet alleen een nieuwe analyse
 of een nieuw plan.
@@ -135,7 +143,7 @@ De rapportupdate hoort bij de implementatiecommit. Zet niet de nog onbekende eig
 - Geen route `oude register-IR -> nieuwe SSA -> oude register-IR` als architectuurmijlpaal.
 - Een definitieve dynamische `Table` naast een definitief managed `record` is geen compatibiliteitslaag: het zijn verschillende taalvoorzieningen. Een record stilzwijgend als Table implementeren is verboden.
 - Geen verhoging van RAM-/ROM-limieten, testgeheugenlimieten of uitschakeling van GC/optimalisaties om de metingen te laten slagen.
-- Geen hostintrinsics die guestwerk uit de meting halen. Wijzigingen aan gedeelde machinecontracten omvatten TS, C++, ROM/linker, BIOS, debugger en overige readers.
+- Geen hostintrinsics die guestwerk uit de meting halen. Een gedeelde native uitvoering van een expliciet machinecontract is toegestaan met dezelfde cycles, faults, memory- en interruptsemantiek; zij is geen verborgen taalservice. Wijzigingen aan gedeelde machinecontracten omvatten TS, C++, ROM/linker, BIOS, debugger en overige readers.
 - Behoud numeric semantics, interrupts, coroutine-/exceptiongedrag, replay en het overeengekomen hot-resumecontract. Een gewijzigd type/layout vereist herbouw van de getroffen artifacts. Valideer de actuele inhoud en concrete type-/signaturebindingen; ondersteun geen eerdere formaten en voeg daarvoor geen versiemechanisme toe.
 - De eerder geparkeerde Pietious/Float/DBE-bug is geen afzonderlijke werkstroom in dit plan. Alleen wanneer een owning gate aantoonbaar dezelfde fout raakt, behandel de noodzakelijke onderliggende correctheid met gerichte scope.
 - Bewerk geen oude handleidingen onder `docs/` zonder opdracht. Het bijwerken van dit uitvoeringsplan en de bijbehorende overdracht is wel onderdeel van deze opdracht.
@@ -178,16 +186,16 @@ De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runt
 
 ## 5. Contracten die opdracht 00 moet vastleggen
 
-Opdracht 00 sluit onderstaande keuzes in één contractregister in git. Latere gesprekken kiezen syntax, layouts of ABI niet opnieuw. Onderstaande namen zijn ontwerpbegrippen, geen claim dat die syntax nu al bestaat.
+Opdracht 00 heeft deze keuzes oorspronkelijk vastgelegd. D1 herziet aantoonbaar onjuiste toekomstige afspraken expliciet; het actuele contractregister en D1 gelden samen. Implementatie kiest semantiek niet ad hoc opnieuw, maar behandelt de oude fysieke L1-layouts niet langer als aangenomen freeze. Onderstaande namen zijn ontwerpbegrippen, geen claim dat die syntax nu al bestaat.
 
 | Onderwerp | Vereist besluit |
 | --- | --- |
 | Scalars | Concrete `i32`, `u32`, `f32`, `bool`; literal typing, overflow, shifts, floor division, conversies en NaN-gedrag. |
-| Functies | Statische signatures op zelfstandig aanroepbare grenzen; lokale lambdas mogen hun type uit een bekende context krijgen. Vaste resultaten zijn tuples; dynamische ariteit is expliciet. |
+| Functies | Complete gepubliceerde contracten met body-/context-/SCC-inferentie; Lua-packs, aanwezigheid, result adjustment en gewone receivers. Fysieke ariteit bepaalt geen taalregel. |
 | Records | Managed referentie-identiteit, vaste velden/offsets, onveranderlijk TypeId en referencedescriptor. Geen key-addition, `pairs()` of metatable alsof het een Table is. |
 | Inline structs | Vast-layout inline data, onderscheiden van managed recordreferences. Referencevelden en toegestane opslaglocaties expliciet. |
 | Arrays | Managed, homogeen, concrete stride en vaste lengte. Indexbasis, bounds, initialisatie en foutgedrag vast. Groei is een aparte containeroperatie. |
-| Dynamiek | Expliciete `Table`/`Value`, boxing/unboxing en dynamic calls. Een hash is geen unieke identiteit. Dynamische Lua-semantiek behoudt haar eigen contract. |
+| Dynamiek | Bewuste `table`/`value`, gewone calls en compilerbeheerde overgangen. Value draagt gewone geactiveerde waarden verliesloos; geen box/unbox/dynamic-call-ritueel. |
 | Nullable/union | Exacte toegestane vormen en representatie; geen stilzwijgende universele union. |
 | Polymorfie | Wat nodig is voor cartlib, callbacks en collecties; hoe signatures/layouts worden gedeeld. Geen onbeperkte monomorfisatie of verborgen code-explosie. |
 | Closures | Getypeerde function/environment, expliciete mutable cells. Gewone captures observeren geen fysieke registerplaats. |
@@ -195,7 +203,7 @@ Opdracht 00 sluit onderstaande keuzes in één contractregister in git. Latere g
 | GC | Moving/nonmoving, interior pointers, safepoints, rootlocaties, barrierregels, weak/dynamic gedrag en publicatie. Geen late vrije wijziging hiervan. |
 | Constructie | RHS-volgorde, tijdelijke roots, allocatiefalen, initialisatie en publicatiemoment. Een initializer zonder GC/callback is een bewezen effectcontract. |
 | Call-ABI | Woordvorm per type, arguments/resultaten, frame-/unwind-/rootmetadata, supervisor- en suspend/resume-grenzen. Publiceer alle echte externe ABI-verplichtingen. |
-| Images/tooling | Type-/layoutidentiteit, descriptorlocaties/relocaties, exacte actuele BIOS/cart-inhoudsbinding, volledige herbouw bij contractwijzigingen, save/replay, debugger en hot-resume. Geen versioning of backwardscompatibility. |
+| Images/tooling | Owner-relative immutable metadata, raw CPU-constants, bounded media/cache, metadata-lifetime en exacte BIOS/cart-inhoudsbinding. Save/replay/debug/hot-resume; geen versioning of backwardscompatibility. |
 | Compiler | Semantische waarde-/block-/type-ID's en effecten; aparte machinevormen, liveness en allocatie. Geen callBase of machine-PC in de semantische eigenaar. |
 | Strings | Bestaande interning/equality en ROM/RAM-binding behouden of bewust vervangen. Kies het Table-hashcontract afzonderlijk; contracteer de operatie zodat niet iedere frontend het algoritme dupliceert. |
 
@@ -207,7 +215,7 @@ De besluiten van 00 staan in [blua32-redesign-contracts.md](blua32-redesign-cont
 
 Standaardvolgorde:
 
-**00 -> R1 -> R2 -> L1 -> R3 -> C1 -> C2 -> C3 -> C4 -> I1 (C5 + C6 + C7 gezamenlijk) -> C8 -> R4 -> M1 -> M2 -> M3a -> M3b -> M3c -> G1 -> Z1.**
+**00 -> R1 -> R2 -> D1 -> A1 -> A2 -> L1 -> R3 -> C1 -> C2 -> C3 -> C4 -> I1 (C5 + C6 + C7 gezamenlijk) -> C8 -> R4 -> M1 -> M2 -> M3a -> M3b -> M3c -> G1 -> Z1.**
 
 De parallelle uitzonderingen staan in §7. Iedere kaart hieronder erft de commit-, push-, test- en overdrachtsinstructies uit §2–3. Alleen een plan schrijven telt niet als oplevering van een implementatiekaart.
 
@@ -243,17 +251,98 @@ Migreer de gekozen echte producer/consumer inclusief zijn aanroepers. De nieuwe 
 
 **Gereed wanneer:** scalararrays geen per-element value-tags of reference-tracing gebruiken; referencearrays alle levende elementen correct beschermen; null/vervanging oude edges niet vasthoudt; negatieve en te grote indices het afgesproken gedrag hebben. Grote referencearrays kunnen midden in tracing worden onderbroken en hervat zonder verloren edges, foutieve herhaling of onbegrensde collectorkwanta. Accounting en het bestaande mutation/barriercontract werken ook tijdens die onderbreking. Bufferconstructie en resize bewaren argumentvolgorde, defaults/fill, aliasing en gewone roots over allocatie/GC. Een ongeldige of onhaalbare extent wijzigt de gepubliceerde Buffer niet door de resize zelf; reeds geëvalueerde argumentbijwerkingen blijven zichtbaar. Arrayidentiteit of backing wordt nooit in plaats vergroot of verplaatst. Bewijs de unsigned bereikgrenzen, afwijzing van dynamische escapes en exacte typed inspectie, naast functieoverdracht, nested allocatie, suspend/resume en TS/C++-uitvoering met echte managed references.
 
-### L1 — Statische functiecontracten en expliciete dynamiek invoeren
+### D1 — Ontwerpcorrectie en expliciete L1-pauze
 
-**Vereist:** R1–R2 en het gesloten taalcontract uit 00.
+**Vereist:** gepubliceerde R2, actuele broncontrole en aangescherpte gebruikerskeuzes.
 
-De concrete unsigned scalarvoorziening en Buffer zijn al verplicht in R2. L1 voegt de algemene taalbrede signature-/effectverplichtingen, typed callable/cell-layouts, systeem-/unsafegrenzen en de verdere literal-/raw-storage-migratie toe; het is geen uitgestelde eigenaar van de bestaande Buffer-API.
+**Resultaat:** [herzien ontwerp](blua32-redesign-design-review.md), generieke eisen
+in AGENTS.md, gereconcilieerd contractregister, herstelvolgorde, bewijsgrenzen en
+remote checkpoints. Alleen deze kaart is een ontwerpopdracht. Geen gedeeltelijke
+productiecode integreren, geen L1-acceptatie of nieuwe benchmark claimen.
 
-**Werk:** maak concrete parameter-/resultaat-/effecttypes verplicht op de afgesproken functiegrenzen. Implementeer volledige verificatie en diagnose, lokale contextinferentie, vaste tuples en expliciete dynamic-call/boxinggrenzen. Migreer alle geraakte BIOS-, cartlib-, cart-, generator-, test- en IDEconsumers in dezelfde contractwijziging. Definieer de typed systeemlaag en de afgeschermde unsafe/hardwaregrenzen; gewone captures krijgen geen willekeurige fysieke registerdescriptor.
+### A1 — RISC-primitieven en aantoonbare codekwaliteit
 
-Gebruik `Value` alleen waar de API werkelijk dynamisch is, met motivatie in de migratie-inventaris. Een bestaande spelstructuur mag een expliciet dynamisch object blijven tot haar inhoudelijke recordmigratie, maar geen ontbrekend type wordt stilzwijgend dynamisch om de checker groen te maken.
+**Vereist:** D1. Vóór productie- of ISA-keuze: gemeenschappelijke doelenvelop voor
+guest/hostgeheugen, VA, codewerkset en latency vastleggen uit echte targetgegevens,
+plus concrete per-operatieplafonds. Ontbrekende cijfers zijn een benoemde gate,
+geen reden om testhostlimieten als doelbudget te gebruiken.
 
-**Gereed wanneer:** geen onopgelost type een impliciete fallback krijgt; signatures bij zelfstandig compileerbare grenzen bekend zijn zonder alle callers opnieuw te analyseren; negatieve fixtures worden afgewezen; alle geregistreerde producten en brongenerators het nieuwe contract gebruiken. Geen legacy-/optional-typingmodus achterlaten. Source-editing en builddiagnoses werken ook in de browser-IDE. L1 mag parallel worden voorbereid volgens §7, maar enforcement en alle consumers worden gezamenlijk geïntegreerd.
+**Werk:** complete native scalaroperaties en directe lowering voor reeds bewezen
+concrete operands. Gewone u32-deling krijgt een unsigned machinebewerking; de
+huidige computational helperroute verdwijnt bij alle consumers. Behoud exacte
+numeric/faultsemantiek. Wijzig ISA/spec, TS/C++, JIT, encoder/decoder, assembler,
+tooling en affected compiler/BIOSconsumers samen. Remainder mag een korte sequence
+zijn; de oude vijf-opcodeencoding en cyclusprijzen zijn geen aangenomen plan.
+
+Inventariseer daadwerkelijk uitgegeven inline Table-probes en gedeelde vervolgcode,
+Stringordering/interning en gewone native helpercalls. Leg instructie-, branch-,
+call-, temporary-, cycle- en codebytesbudgetten vast. Gebruik concrete bekende
+informatie; geen Value-dispatch voor typed arithmetic. Een algemene byte/range-
+primitive wordt alleen gekozen met bewijs van behoefte en complete memory/fault/
+progress/interruptsemantiek; geen Table-opcode. Grotere softwareprocedures mogen
+één gedeelde body houden. Een lange geïnlinede expansie faalt dezelfde gate.
+
+**Gereed wanneer:** native elementaire arithmetic heeft nul computational
+BIOS-calls en backedges, blijft binnen de vastgelegde korte sequencegrenzen en
+is in alle uitvoerders gelijk. Toon echte output en transitive kosten; inspecteer
+zowel constante als variabele operands en faultgevallen. Voor brede/variabele
+algoritmen worden alternatieven en kosten afzonderlijk gerapporteerd. Geen
+veronderstelde winst op elke Stringkeylookup: die gebruikt al interned-IDhashing.
+
+### A2 — Immutable images, begrensde uitvoering en metadata-lifetime
+
+**Vereist:** D1/A1 en de gezamenlijke doelenvelop.
+
+**Werk:** vervang whole-ROMrelocatie en taalafhankelijke CPU-constantmaterialisatie
+met immutable owner-lokale references, raw fysieke constanttoegang en expliciete
+compiler/linker/runtimebinding. Sluit media-ranges/leases, twee sockets, imports,
+Stringcanonicalisatie, cache-eviction, savecontentidentiteit en resident metadata-
+owners. Bepaal producer/admissionbewijs versus lokale PC/WIDE/fetch/jumpfaults;
+geen stil gewijzigde foutsemantiek door volledige TEXT-scans alleen lazy te maken.
+Begroot alle decode/native/metadata/pin/compileopslag, ook immutable code, vóór
+allocatie. Sluit atomair rootwerk of een correct onderbrekingsprotocol.
+
+**Gereed wanneer:** ongebruikte assets/code/constanten vergroten geeft geen volledige
+residentieschaduw, copy of bindingsscan; alleen nodige ranges zijn vereist. De CPU
+kent geen String-/Type-/Signature-/Fn-pooltags. Live gelijke Strings houden één
+canonical identity, ook na cache-eviction. Iedere object-/Fn-/continuation-/cross-
+blockreference behoudt metadata vóór dereference; na de laatste edge is reclamation
+mogelijk. Faults, IRQ, replay, snapshots en debugger werken met dezelfde owners.
+Alle producers/readers worden samen vervangen, zonder onafgeronde L1-layout te
+activeren. Een gebrek aan hostcache verandert de machinebetekenis niet.
+
+### L1 — Inferentie, gewone Lua-contracten en typed systeemgrenzen
+
+**Status:** gepauzeerd. **Vereist:** A1/A2 en de herziene semantische/fysieke freeze.
+
+**Werk:** complete type-/pack-/effectkennis uit annotaties, body en context. Gewone
+calls, returns, selectors, colonreceivers en representatieovergangen; geen verplichte
+box/unbox/dynamic_call/value.truthy. Bewaar actual presence en resultaatomvang;
+ondersteun nullable ordinary scalars en verliesloze u32/typed-Fn-overdracht via
+Value. Sluit callablecompatibiliteit, ordinary closures/shared mutable cells en
+hun begrensde dynamische admission voordat het fysieke formaat wordt vastgezet.
+
+Migreer alle getroffen BIOS-, cartlib-, cart-, generator-, test-, image- en IDE-
+consumers samen. Inventariseer vóór de freeze iedere bestaande publieke library-
+export/overload: aanwezigheid/defaults, conversies, packs, fouten, metamethods en
+mutatievolgorde, met disposition per afwijking. D1's voorbeelden zijn geen volledige
+stdlibinventaris. Herstel de gekozen betekenis van bestaande Lua-namen zonder
+ongeopende bibliotheken te beloven. Interne classificatie gebruikt geen publiek
+stringlabel als tussenprotocol.
+
+Alle raw word/addr/packed-storage/signedness- en systeem-ABI-migratie die voor
+L1-correctheid nodig is hoort bij deze integratie. M1 mag die niet uitstellen.
+Static linkability maakt een gewone functie geen raw entry. IRQ/supervisorgrenzen
+blijven expliciet; unsafe is een echte capabilitygrens, geen algemeen effectbit.
+
+**Gereed wanneer:** geen onopgeloste kennis als Value/universele effecten wordt
+verhuld, alle interfaces reproduceerbaar bekend zijn en alle geregistreerde
+consumers hetzelfde contract gebruiken. De concrete `runtime_bench`-reset met
+`local count:i32 = state.count` en gewone arraywrites werkt zonder representatie-
+APIs. Pack/presence-, unsigned-, nullable-, closure-, stdlib-, root-, fault- en
+suspendgevallen slagen in host/resident/browser en TS/C++. Geen oude optionele
+route of onvoltooid checkpoint achterlaten. L1 wordt niet automatisch door D1
+hervat.
 
 ### R3 — Bestaande-slotwrites, barriers en invoegen zonder groei
 
@@ -351,7 +440,7 @@ Bewaar een duidelijke eigenaar voor echte groei, publicatie en allocatiefalen. C
 
 **Vereist:** C8, R4; R1–R3/L1 zijn al geïntegreerd.
 
-**Werk:** gebruik voor counts, hashes, adressen, tags, kleuren en descriptors concrete woord-/pointercontracten. Beperk dynamische Value-afhandeling tot echte taalservices. Maak allocator-, GC-, barrier- en hardwareleaves expliciet qua effecten; gebruik de juiste vaste opslag. Migreer alle betrokken callsites en verwijder overbodige dynamische interne interfaces.
+**Werk:** migreer resterende interne BIOS-data en specialisatie voor counts, hashes, adressen, tags, kleuren en descriptors. Alle voor L1 noodzakelijke woord-/pointer-/signedness-/ABI-contracten zijn dan al correct; M1 is geen uitstel daarvan. Beperk dynamische Value-afhandeling tot echte taalservices. Maak allocator-, GC-, barrier- en hardwareleaves expliciet qua effecten; gebruik de juiste vaste opslag. Migreer alle betrokken callsites en verwijder overbodige dynamische interne interfaces.
 
 **Gereed wanneer:** de collector, tablekernel en allocator niet telkens dynamische taaltypes hoeven terug te ontdekken voor hun eigen interne woorden; bewuste dynamic services blijven correct. Controleer gegenereerde code en guestcycli van trace, mark, sweep, barrier, allocatie en lookup afzonderlijk. BIOSboot, interrupts, OOM/faults en TS/C++-pariteit slagen. Dit is een blua-systeemlaag, geen stilzwijgende C-port.
 
@@ -410,7 +499,7 @@ De integratie blijft standaard sequentieel op master. Aparte parallelle werkbran
 | Mogelijkheid | Wanneer | Eigenaarschap en integratie |
 | --- | --- | --- |
 | R3 naast C1 | Na L1, uitsluitend als huidige code geen gedeelde ownerwijziging vereist | R3 bezit table-/barrierentries en directe consumers; C1 functie-eenheden/roots. Leg gedeelde signature-/registrywijzigingen vooraf bij één integrator. Integreer en test afzonderlijk; anders gewoon sequentieel. |
-| Voorbereiding van L1 | Na R2, met bevroren syntax en gedeelde APIs | Frontend/checker, BIOS/cartlib-signatures en cart/testmigraties kunnen aparte branches krijgen. Verplichte enforcement en alle consumers landen samen als één compleet contract. |
+| Hervatting van L1 | Na A1/A2, volledige exportinventaris en nieuwe gezamenlijke freeze | Frontend, runtime/ABI en bronconsumers kunnen disjunct werken. De oude checkpoints zijn uitsluitend bewijs; de volledige contractovergang integreert gezamenlijk. |
 | C5, C6 en C7 binnen I1 | Na C4 en een gedeelde basiscommit met volledige SSA-/machine-/mutatie-/invalidation-/verifiercontracten | C5 bezit duurzame SSA en passes, C6 de gerichte lowering, C7 fysieke ABI/allocatie/roots/encoderuitgang. I1 bezit de productentry en gezamenlijke integratie. Componentfixtures gebruiken echte nieuwe invoercontracten, geen oude-IR-adapter. Alleen de complete I1-keten wordt op master gepubliceerd. |
 | Finale metadata/encoding | Na I1, wanneer source-ID-, PC-, fixup- en rootcontract stabiel zijn | Splits alleen disjuncte eigenaars met gezamenlijke integratietest; twee agents verbouwen niet dezelfde centrale lowering. |
 | M3a, M3b, M3c | Na M2 en stabiele cartlib-/taal-/runtimecontracten | Aparte cartdirectories en fixtures. Geen gedeelde cartlibwijziging zonder coördinatie. Integreer branches na elkaar op actuele master. |
@@ -455,6 +544,8 @@ Inspecteer de actuele scripts vóór uitvoering. Bestaande relevante ingangen bi
 Dit is een menu van eigenaars, geen verplichte volledige lijst voor iedere commit. Selecteer de tests die het gewijzigde contract bezitten. Brede suites en productie-/browserbuilds horen bij hun integratiegrens. Gebruik bestaande browser-Studiofixtures voor de browsergate. Nieuwe tests verifiëren gedrag en echte IR-/machine-invarianten; geen productie-API's die uitsluitend voor tests bestaan.
 
 ### Referentieproeven voor codekwaliteit
+
+D1/A1 voegen harde per-operatiegates toe: encoded woorden inclusief WIDE, uitgevoerde instructies, forwardbranches/backedges, transitive computational calls, temporaries/spills, cycles en statische bytes. Native elementaire arithmetic heeft nul rekenhelpercalls/backedges/Value-dispatch. De plafonds worden vóór kandidaatacceptatie gekozen en niet achteraf verhoogd om een expansie passend te noemen. Meet callsetup en callees mee; een microkernelgemiddelde vervangt geen worst-case of totale werkset.
 
 De meetbasis bevat ten minste bekende scalarberekening/branch, fixed call, recordscalarread/write, recordreferencewrite naar een relevante GC-eigenaar, scalar/referencearray, recordconstructor met allocerende RHS'en, bestaande dynamische hashhit, collision, insertie zonder groei en echte groei. Voeg recursion/captures/suspension toe waar het gewijzigde contract die raakt.
 
