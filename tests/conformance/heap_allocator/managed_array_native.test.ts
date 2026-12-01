@@ -30,15 +30,18 @@ record state
  values: array<value>
  nested: array<array<i32>?>
  branches: array<branch>
+ unsigned: buffer<u32>
 end
 bss phase: u32
-bss result: u32[22]
+bss result: u32[32]
 local child<const> = leaf{count = 3}
 local samples<const> = array<i32>(8)
+local unsigned<const> = buffer<u32>{0,2147483647,2147483648,4294967295}
+local alias<const> = unsigned.data
 local r<const> = state{count = 0, samples = samples, fractions = array<f32>{1.5, 1.5}, flags = array<bool>(2),
  children = array<leaf?>(2, child), items = array<item>{item{child = child, count = 4, payload = box(child)}, item{child = nil, count = 5, payload = box(0)}},
  values = array<value>{box(child), box(0)}, nested = array<array<i32>?>{samples, nil},
- branches = array<branch>{branch{children = array<branch>{}, count = 0}}}
+ branches = array<branch>{branch{children = array<branch>{}, count = 0}}, unsigned = unsigned}
 r.branches[1].children = r.branches
 *phase = 1
 for i = 1, 256 do
@@ -50,6 +53,10 @@ for i = 1, 256 do
  r.values[2] = box(r.count)
  r.items[1].count = i
  r.branches[1].count = i
+ r.unsigned.data[1] = r.unsigned.data[1] + 1
+ if i == 64 then buffer.resize(r.unsigned,8,4294967295) end
+ if i == 128 then buffer.resize(r.unsigned,2) end
+ if i == 192 then buffer.resize(r.unsigned,4,2147483648) end
 end
 *phase = 2
 gc.collect_full()
@@ -66,17 +73,22 @@ result[16] = blua32.tag(box(r))
 result[17], result[18] = unbox<array<branch>>(box(r.branches[1].children))[1].count, #r.branches
 result[19], result[20] = r.branches[1].children == r.branches and 1 or 0, blua32.tag(box(r.branches[1].children))
 result[21] = blua32.payload(box(r.branches))
+result[22], result[23], result[24], result[25] = r.unsigned.data[1], r.unsigned.data[2], r.unsigned.data[3], r.unsigned.data[4]
+result[26], result[27], result[28] = r.unsigned.length, alias[1], alias[4]
+result[29], result[30], result[31] = blua32.payload(box(r.unsigned)), blua32.payload(box(r.unsigned.data)), blua32.payload(box(alias))
 halt_until_irq
 `;
-const expected = [32896, 3, 2, 0x42830000, 0, 32896, 256, 255, 14, 8, 256, 3, 2, 2, 256, 0, 13, 256, 1, 1, 14];
+const expected = [32896, 3, 2, 0x42830000, 0, 32896, 256, 255, 14, 8, 256, 3, 2, 2, 256, 0, 13, 256, 1, 1, 14, 256, 2147483647, 2147483648, 2147483648, 4, 64, 4294967295];
 const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
 
-for (const optLevel of [0, 3] as const) test(`native arrays and saved TypeIds preserve exact RAM and cycles at O${optLevel}`, t => {
+for (const optLevel of [0, 3] as const) test(`native arrays, unsigned Buffer resize and saved TypeIds preserve exact RAM and cycles at O${optLevel}`, t => {
 	const linked = linkManagedTestSystem(source, optLevel);
 	const bytes = writeTestBlua32Rom(linked);
 	const resultOffset = linked.layout.header.bssAddress - RAM_BASE
 		+ linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
 	const branchType = linked.layout.types.find(type => type.name === 'array<main.branch>');
+	const bufferType = linked.layout.types.find(type => type.name === 'buffer<u32>')!;
+	const unsignedType = linked.layout.types.find(type => type.name === 'array<u32>')!;
 	assert.ok(branchType, 'the recursive element graph has one concrete array descriptor');
 	const results = (ram: Uint8Array) => {
 		const view = new DataView(ram.buffer, ram.byteOffset, ram.byteLength);
@@ -85,7 +97,13 @@ for (const optLevel of [0, 3] as const) test(`native arrays and saved TypeIds pr
 		assert.equal(view.getUint32(offset + 8, true), branchType.address, 'the exact recursive array TypeId survives execution and save restore');
 		assert.equal(view.getUint32(offset + 12, true), 1);
 		assert.equal(view.getUint32(offset + 16, true), address, 'the inline element retains its reference cycle');
-		return expected.map((_, i) => view.getUint32(resultOffset + 4 * i, true));
+		const buffer = view.getUint32(resultOffset + 29 * 4, true) - RAM_BASE;
+		const data = view.getUint32(resultOffset + 30 * 4, true), old = view.getUint32(resultOffset + 31 * 4, true);
+		assert.equal(view.getUint32(buffer + 8, true), bufferType.address, 'Buffer retains its ordinary nominal record TypeId');
+		assert.equal(view.getUint32(buffer + 16, true), data); assert.equal(view.getUint32(buffer + 20, true), 4);
+		assert.notEqual(data, old, 'the alias keeps its original physical array after three replacements');
+		for (const array of [data, old]) assert.equal(view.getUint32(array - RAM_BASE + 8, true), unsignedType.address);
+		return expected.map((_, i) => view.getUint32(resultOffset + 4 * (i < 21 ? i : i + 1), true));
 	};
 	const marker = (text: string) => {
 		const line = source.slice(0, source.indexOf(text)).split('\n').length;

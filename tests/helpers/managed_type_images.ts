@@ -49,6 +49,18 @@ export const arrayCartTypes: ProgramRecordType[] = [empty, localLeaf, leaves, ne
 		edges: [0, 4, 8, 12, 16].map(offset => ({ offset, kind: 14 })) },
 ];
 
+const unsignedItems = arrayType(scalarType(Kind.U32), 4, 4);
+export const bufferSystemTypes: ProgramRecordType[] = [unsignedItems,
+	{ name: 'buffer<u32>', descriptorKind: 1, bodyBytes: 24, alignment: 4, stride: 0, exported: true,
+		fields: [{ name: 'data', offset: 0, type: namedType(Kind.Array, unsignedItems.name) },
+			{ name: 'length', offset: 4, type: scalarType(Kind.U32) }], edges: [{ offset: 0, kind: 14 }] },
+];
+export const bufferCartTypes: ProgramRecordType[] = [
+	{ name: 'cart.unsigned_view', descriptorKind: 1, bodyBytes: 24, alignment: 4, stride: 0, exported: true,
+		fields: [{ name: 'buffer', offset: 0, type: namedType(Kind.Record, 'buffer<u32>') },
+			{ name: 'last', offset: 4, type: scalarType(Kind.U32) }], edges: [{ offset: 0, kind: 13 }] },
+];
+
 /** Complete current-format images for independent host/native/guest metadata admission. */
 export function managedTypeImage(own: readonly ProgramRecordType[], address: number,
 	imports: readonly Blua32RecordTypeImport[] = [], publicRoots: readonly string[] = []) {

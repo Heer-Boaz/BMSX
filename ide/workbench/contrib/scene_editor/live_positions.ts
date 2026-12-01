@@ -1,4 +1,5 @@
-import { isNil, numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedNil, observedNumber } from '../../../../toolchain/ts/firmware/observed_value';
 import type { LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
 import type { ResourceDomain } from '../../../common/resource';
@@ -65,11 +66,11 @@ export class SceneLivePositions {
 		context.select(source.document, source.version, { kind: 'member', scene: source.scene, entry: source.scene.objects[index], index });
 		const local = context.selectedLocalTransform;
 		const actor = findRuntimeActor(this.sources, this.guest, source.member.domain, source.member.actorHashId)!;
-		if (local?.family !== '2d' || numberToHost(this.guest.readStringMember(actor, 'ox')) !== local.ox || numberToHost(this.guest.readStringMember(actor, 'oy')) !== local.oy) {
+		if (local?.family !== '2d' || observedNumber(this.guest.readStringMember(actor, 'ox')) !== local.ox || observedNumber(this.guest.readStringMember(actor, 'oy')) !== local.oy) {
 			context.dispose(); return;
 		}
 		const parent = this.guest.readStringMember(actor, 'parent');
-		const binding = new SceneLivePosition(source.member, context, isNil(parent) ? 0 : this.guest.identityScalar(parent, ValueTag.Table), binding => this.bindings.delete(binding));
+		const binding = new SceneLivePosition(source.member, context, observedNil(parent) ? 0 : this.guest.identityScalar(parent, ValueTag.Table), binding => this.bindings.delete(binding));
 		this.bindings.add(binding); return binding;
 	}
 	public clear(): void {

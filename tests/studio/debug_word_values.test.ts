@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { ValueTag, asInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../machine/ts/machine/cpu/value';
+import { observedInteger, observedWord, observedKind } from '../../toolchain/ts/firmware/observed_value';
 import { Blua32DebugValueKind } from '../../machine/ts/spec/blua32/debug_value';
 import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -73,26 +74,26 @@ for (const optLevel of [0, 3] as const) test(`suspended source locals use their 
 		assert.equal(memoryValue, readDebugRegisterValue(cpu.registers, location), slot.name);
 		values.set(slot.name, memoryValue); kinds.set(slot.name, location.kind);
 	}
-	assert.equal(asInteger(values.get('count')!), -7);
-	assert.equal(valueTag(values.get('flag')!), ValueTag.True);
-	assert.equal(valueTag(values.get('optional')!), ValueTag.Nil);
-	assert.equal(valueTag(values.get('item')!), ValueTag.Record);
-	assert.equal(valueTag(values.get('boxed')!), ValueTag.Record);
-	assert.equal(valuePayload(values.get('item')!), valuePayload(values.get('boxed')!));
-	assert.equal(guest.records.typeName(valuePayload(values.get('item')!)), 'main.row');
-	assert.equal(valueTag(values.get('items')!), ValueTag.Array);
-	assert.equal(valueTag(values.get('boxed_array')!), ValueTag.Array);
-	assert.equal(valuePayload(values.get('items')!), valuePayload(values.get('boxed_array')!));
-	assert.equal(valueTag(values.get('empty')!), ValueTag.Nil);
-	assert.equal(guest.records.typeName(valuePayload(values.get('items')!)), 'array<main.row?>');
-	assert.equal(guest.records.length(valuePayload(values.get('items')!)), 2);
-	assert.equal(guest.records.readPath(valuePayload(values.get('items')!), ['[1]'], 0)!.value, values.get('item'));
+	assert.equal(observedInteger(values.get('count')!), -7);
+	assert.equal(observedKind(values.get('flag')!), ValueTag.True);
+	assert.equal(observedKind(values.get('optional')!), ValueTag.Nil);
+	assert.equal(observedKind(values.get('item')!), ValueTag.Record);
+	assert.equal(observedKind(values.get('boxed')!), ValueTag.Record);
+	assert.equal(observedWord(values.get('item')!), observedWord(values.get('boxed')!));
+	assert.equal(guest.records.typeName(observedWord(values.get('item')!)), 'main.row');
+	assert.equal(observedKind(values.get('items')!), ValueTag.Array);
+	assert.equal(observedKind(values.get('boxed_array')!), ValueTag.Array);
+	assert.equal(observedWord(values.get('items')!), observedWord(values.get('boxed_array')!));
+	assert.equal(observedKind(values.get('empty')!), ValueTag.Nil);
+	assert.equal(guest.records.typeName(observedWord(values.get('items')!)), 'array<main.row?>');
+	assert.equal(guest.records.length(observedWord(values.get('items')!)), 2);
+	assert.equal(guest.records.readPath(observedWord(values.get('items')!), ['[1]'], 0)!.value, values.get('item'));
 	if (optLevel === 3) {
 		assert.equal(kinds.get('item'), Blua32DebugValueKind.Scalar);
 		assert.equal(kinds.get('items'), Blua32DebugValueKind.Scalar);
 	}
 	const fields: Array<[string, number]> = [];
-	new ManagedRecords(cpu.memory).visitFields(valuePayload(values.get('item')!), (name, value) => fields.push([name, asInteger(value)]));
+	new ManagedRecords(cpu.memory).visitFields(observedWord(values.get('item')!), (name, value) => fields.push([name, observedInteger(value)]));
 	assert.deepEqual(fields, [['x', 17]]);
 	cpu.setExecutionHook(null, 0, 0);
 });
@@ -143,5 +144,34 @@ halt_until_irq`);
 		{ name: '[2]', value: { kind: 'integer', value: -3 } },
 	]);
 	assert.equal(cpu.memory.readRamRecordWord(payload.id + 16), 99);
+	history.dispose();
+});
+
+test('event observers retain unsigned Buffer payloads while resize replaces their live array', () => {
+	const { images } = compileCartlibProgram(`local events<const> = require('cartlib/event_emitter')
+local message<const> = buffer<u32>{4294967295,2147483648}
+events:emit('unsigned', nil, box(message), 'fixture')
+local previous<const> = message.data
+buffer.resize(message,4,4294967295)
+previous[1] = 0
+halt_until_irq`);
+	const { cpu, runtime, sources } = eventHistoryRuntime(images), baseline = eventHistoryRuntime(images);
+	const history = new RuntimeEventHistory(runtime, sources, new RuntimeInstructionObservers(cpu));
+	runGuestToHalt(cpu, 10_000_000); runGuestToHalt(baseline.cpu, 10_000_000);
+	assert.deepEqual(cpu.captureRuntimeState(), baseline.cpu.captureRuntimeState());
+	assert.deepEqual(cpu.memory.ramData(), baseline.cpu.memory.ramData());
+	assert.equal(history.count, 1);
+	const payload = history.at(0).payload;
+	assert.ok(payload.kind === 'record'); assert.equal(payload.typeName, 'buffer<u32>');
+	assert.deepEqual(payload.fields[1], { name: 'length', value: { kind: 'u32', value: 2 } });
+	const array = payload.fields[0].value; assert.ok(array.kind === 'array');
+	assert.equal(array.typeName, 'array<u32>'); assert.equal(array.length, 2);
+	assert.deepEqual(array.fields, [
+		{ name: '[1]', value: { kind: 'u32', value: 4294967295 } },
+		{ name: '[2]', value: { kind: 'u32', value: 2147483648 } },
+	]);
+	assert.notEqual(cpu.memory.readRamRecordWord(payload.id + 16), array.id, 'the live Buffer has a replacement array');
+	assert.equal(cpu.memory.readRamRecordWord(array.id + 16), 0, 'later writes affect the old alias, not the detached event');
+	assert.deepEqual(JSON.parse(JSON.stringify(payload)), payload);
 	history.dispose();
 });

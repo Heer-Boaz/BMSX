@@ -50,6 +50,14 @@ const types: ProgramRecordType[] = [
 	array('array<string?>', nullable(Kind.String, ''), 4, 4, [{ offset: 0, kind: 5 }]),
 	array('array<table?>', nullable(Kind.Table, ''), 4, 4, [{ offset: 0, kind: 6 }]),
 	array('array<thread?>', nullable(Kind.Thread, ''), 4, 4, [{ offset: 0, kind: 9 }]),
+	array('array<u32>', scalar(Kind.U32), 4, 4),
+	{ name: 'buffer<u32>', descriptorKind: 1, bodyBytes: 24, alignment: 4, stride: 0, exported: true,
+		fields: [{ name: 'data', offset: 0, type: { kind: Kind.Array, name: 'array<u32>' } },
+			{ name: 'length', offset: 4, type: scalar(Kind.U32) }], edges: [{ offset: 0, kind: 14 }] },
+	{ name: 'gate.unsigned', descriptorKind: 5, bodyBytes: 8, alignment: 4, stride: 0, exported: false,
+		fields: [{ name: 'number', offset: 0, type: scalar(Kind.U32) },
+			{ name: 'owner', offset: 4, type: nullable(Kind.Record, 'buffer<u32>') }], edges: [{ offset: 4, kind: 13 }] },
+	array('array<gate.unsigned>', { kind: Kind.Struct, name: 'gate.unsigned' }, 8, 4, [{ offset: 4, kind: 13 }]),
 ];
 
 function fixture(address: number) {
@@ -88,7 +96,13 @@ const mutations: readonly [string, Mutation][] = [
 	['primitive element detail', (b, f) => put(b, f, f.types[3].elementTypeRefAddress + 4, f.types[1].address)],
 	['record element bound to struct', (b, f) => put(b, f, f.types[6].elementTypeRefAddress + 4, f.types[2].address)],
 	['nested array element bound to record', (b, f) => put(b, f, f.types[10].elementTypeRefAddress + 4, f.types[1].address)],
-	['inactive u32 element semantics', (b, f) => put(b, f, f.types[3].elementTypeRefAddress, Kind.U32)],
+	['element kind disagrees with canonical name', (b, f) => put(b, f, f.types[3].elementTypeRefAddress, Kind.U32)],
+	['unsigned scalar cannot be nullable', (b, f) => put(b, f, f.types[14].elementTypeRefAddress, (Kind.U32 | BLUA32_TYPE_NULLABLE) >>> 0)],
+	['unsigned scalar cannot have nominal detail', (b, f) => put(b, f, f.types[14].elementTypeRefAddress + 4, f.types[15].address)],
+	['unsigned payload does not carry an edge', (b, f) => { put(b, f, f.types[14].address + 16, 1); put(b, f, f.types[14].address + 20, f.types[6].edgeTableAddress); }],
+	['buffer length alignment', (b, f) => put(b, f, f.types[15].fieldTableAddress + 16 + 8, 8)],
+	['buffer backing edge kind', (b, f) => put(b, f, f.types[15].edgeTableAddress + 4, 13)],
+	['inline unsigned payload is not a reference', (b, f) => put(b, f, f.types[17].edgeTableAddress, 0)],
 	['unexpected fields', (b, f) => { put(b, f, f.types[3].address + 28, 1); put(b, f, f.types[3].address + 32, f.types[1].fieldTableAddress); }],
 	['empty field table pointer', (b, f) => put(b, f, f.types[3].address + 32, f.types[1].fieldTableAddress)],
 	['array flags', (b, f) => put(b, f, f.types[3].address + 40, 1)],
@@ -120,7 +134,7 @@ for (const optLevel of [0, 3] as const) test(`guest array metadata admission val
 	const valid = fixture(address);
 	const machine = bootManagedTestSystem(linked);
 	assert.equal(runCpuWithinBudget(machine.cpu, 2_000_000), RunResult.Halted);
-	for (const [label, mutate] of [['valid scalar, nullable, nested, Value and inline arrays', undefined], ...mutations] as const) {
+	for (const [label, mutate] of [['valid scalar, u32, buffer, nullable, nested, Value and inline arrays', undefined], ...mutations] as const) {
 		await t.test(label, () => {
 			const image = valid.bytes.slice(); mutate?.(image, valid);
 			const rom = new Uint8Array(address + image.length); rom.set(base); rom.set(image, address);

@@ -31,3 +31,13 @@ export function load(memory: Memory, address: number): Value {
 	const capacity = memory.readRamRecordWord(owner + StockThreadField.Capacity);
 	return valueFromTag(memory.readRamRecordByte(block + capacity * 4 + word), memory.readRamRecordWord(block + word * 4));
 }
+
+/** Typed scalar capture payload, decoded from its lexical declaration rather than a guest tag. */
+export function loadWord(memory: Memory, address: number): number {
+	const cell = address & UPVALUE_ADDRESS_MASK;
+	if (!isOpen(memory, cell)) return memory.readRamRecordWord(cell + UPVALUE_CLOSED_WORD);
+	const word = memory.readRamRecordWord(cell + UPVALUE_OPEN_SLOT);
+	const owner = memory.readRamRecordWord(cell + UPVALUE_OWNER);
+	const block = memory.readRamRecordWord(owner + StockThreadField.Backing) & RAM_RECORD_WORD_MASK;
+	return memory.readRamRecordWord(block + word * 4);
+}

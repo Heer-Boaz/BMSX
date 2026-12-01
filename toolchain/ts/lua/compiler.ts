@@ -2,6 +2,8 @@ import { planDebugWordValues, type DebugWordValues } from './compiler/optimizer/
 import { RecordTypes } from './static/record_types';
 import { RecordTypeKind, RECORD_NULLABLE, RECORD_HEADER_BYTES, recordBaseKind, recordReferenceTag, recordTypeName, type ProgramRecordType, type ProgramTypeReference } from './compiler/record_types';
 import { STOCK_MANAGED_RESERVE, STOCK_MANAGED_PUBLISH, STOCK_MANAGED_BARRIER } from './compiler/program';
+import { STOCK_UNSIGNED_DIVIDE, STOCK_UNSIGNED_MODULUS, STOCK_UNSIGNED_TO_FLOAT, STOCK_UNSIGNED_FROM_FLOAT } from './compiler/program';
+import type { ScalarIntrinsic } from './scalar_intrinsics';
 import { allocateCallInputs, collectCallInputs, type WordInputSite } from './compiler/optimizer/call_inputs';
 import { computeInstructionLivenessAt, visitInstructionOpenUpvalueRegisters } from './compiler/optimizer/liveness';
 import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArithmetic, lowerWordBitwise, isWordBitwise, lowerWordComparison, selectRawFloatProducer, selectWordNumericOperation } from './compiler/word_numeric';
@@ -2877,7 +2879,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		scope.locals.push(binding);
 		const effectiveScopeRange = scopeRange ?? scope.range;
+		const declaration = this.frontend.snapshot.symbolResolver.getDeclaration(symbolHandle);
+		const scalarType = declaration !== undefined && this.program.records.hasUnsigned()
+			&& this.program.records.declared(declaration).kind === RecordTypeKind.U32 ? RecordTypeKind.U32 : undefined;
 		this.localDebugSlots.push({
+			scalarType,
 			argumentIndex: kind === 'parameter' || kind === 'receiver' ? this.nextArgumentIndex++ : -1,
 			name,
 			isConst: kind === 'const',
@@ -2950,6 +2956,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const local = this.localDebugSlots[binding.debugSlotIndex];
 			binding.declarationIndex = this.program.lexicalDeclarations.length;
 			this.program.lexicalDeclarations.push({
+				scalarType: local.scalarType,
 				functionId: this.protoId,
 				name: local.name,
 				kind: binding.kind === 'receiver' ? LexicalDeclarationKind.Receiver
@@ -4095,6 +4102,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private evaluateCompileTimeExpression(expression: LuaExpression): boolean {
+		const literal = this.program.records.literalConstant(expression);
+		if (literal !== undefined && !this.isUnsigned(expression)) return this.setCompileTimeNumberValue(literal);
+		if (this.program.records.hasUnsigned()) {
+			if (this.program.records.expression(this.moduleId, expression).kind === RecordTypeKind.U32) return false;
+			if (expression.kind === LuaSyntaxKind.BinaryExpression && (this.isUnsigned(expression.left) || this.isUnsigned(expression.right))) return false;
+		}
 		switch (expression.kind) {
 			case LuaSyntaxKind.NumericLiteralExpression:
 				return this.setCompileTimeNumberValue((expression as LuaNumericLiteralExpression).value);
@@ -4769,7 +4782,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const target = targets[i];
 			const valueReg = values[i] ?? this.emitNilTemp();
 			if (statement.operator !== LuaAssignmentOperator.Assign) {
-				this.applyCompoundAssignment(target, statement.operator, valueReg);
+				this.applyCompoundAssignment(target, statement.operator, valueReg, this.isUnsigned(statement.left[i]));
 				continue;
 			}
 			this.assignTarget(target, valueReg, this.program.tableShapes?.growth.get(statement));
@@ -4988,21 +5001,22 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		target: AssignmentTarget,
 		operator: LuaAssignmentOperator,
 		valueReg: number,
+		unsigned = false,
 	): void {
 		const temp = this.allocTemp();
 		switch (target.kind) {
 			case 'local':
-				this.emitCompoundOperation(operator, temp, target.reg, valueReg);
+				this.emitCompoundOperation(operator, temp, target.reg, valueReg, unsigned);
 				this.emitABC(OpCode.MOV, target.reg, temp, 0);
 				return;
 			case 'upvalue':
 				this.emitABC(CallOperation.ReadCapture, temp, target.upvalue, 0);
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				this.emitABC(CallOperation.WriteCapture, temp, target.upvalue, 0);
 				return;
 			case 'global': {
 				this.emitGlobalRead(target.system, target.slot, temp);
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				this.emitGlobalWrite(target.system, target.slot, temp);
 				return;
 			}
@@ -5012,7 +5026,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				} else {
 					this.emitABC(TableOperation.Get, temp, target.tableReg, target.keyReg, RK_C);
 				}
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				if (target.keyConst !== undefined) {
 					this.emitTableSetConst(target.tableReg, target.keyConst, temp);
 					return;
@@ -5025,17 +5039,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					throw new Error('cop0.ram_end does not support compound assignment.');
 				}
 				this.emitABC(OpCode.MFC0, temp, target.register, 0);
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				this.emitABC(OpCode.MTC0, temp, target.register, 0);
 				return;
 			case 'record':
 				this.emitManagedLoad(temp, target.ownerReg, target.byteOffset, target.type, target.offsetReg);
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				this.emitManagedStore(target.ownerReg, target.byteOffset, target.type, temp, true, target.offsetReg);
 				return;
 			case 'memory':
 				this.emitMemoryLoad(temp, target.accessKind, target.addrConst, target.addrReg, target.addrOffsetBytes);
-				this.emitCompoundOperation(operator, temp, temp, valueReg);
+				this.emitCompoundOperation(operator, temp, temp, valueReg, unsigned);
 				this.emitMemoryStore(target.accessKind, target.addrConst, target.addrReg, target.addrOffsetBytes, temp);
 				return;
 			default:
@@ -5043,7 +5057,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	private emitCompoundOperation(operator: LuaAssignmentOperator, target: number, left: number, right: number): void {
+	private emitCompoundOperation(operator: LuaAssignmentOperator, target: number, left: number, right: number, unsigned = false): void {
+		if (unsigned) { this.emitUnsignedArithmetic(opForAssignment(operator), target, left, right); return; }
 		const symbol = operator === LuaAssignmentOperator.ExponentAssign ? STOCK_POWER : undefined;
 		if (symbol === undefined) {
 			this.emitLanguageArithmetic(opForAssignment(operator), target, left, right);
@@ -5615,6 +5630,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		functionDisplayNameHint: string | null = null,
 	): void {
 		this.withRange(this.semantics.locations.range(expression.span), () => {
+			const literal = this.program.records.literalConstant(expression);
+			if (literal !== undefined) { this.emitLoadConst(target, literal); return; }
 			switch (expression.kind) {
 				case LuaSyntaxKind.NumericLiteralExpression:
 					this.emitLoadConst(target, expression.value);
@@ -5674,13 +5691,64 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				}
 			}
 		});
+		if (resultCount > 0 && this.isUnsigned(expression)) this.emitUnsignedType(target, target);
 	}
 
 	private readonly inlineManagedValues = new Map<number, readonly { offset: number; type: ProgramTypeReference; register: number }[]>();
 
+	private isUnsigned(expression: LuaExpression): boolean {
+		return this.program.records.hasUnsigned() && this.program.records.expression(this.moduleId, expression).kind === RecordTypeKind.U32;
+	}
+
+	private emitUnsignedType(target: number, source: number): void {
+		this.emitABC(ValueOperation.FromPayload, target, source, ValueTag.Integer);
+		this.code[this.code.length - 1].valueResultType = SsaValueType.Unsigned;
+	}
+
+	private emitUnsignedHelper(symbol: ProgramFunctionSymbol, inputs: readonly number[], target: number): void {
+		const call = this.allocTempBlock(inputs.length + 1);
+		for (let index = 0; index < inputs.length; ++index)
+			this.emitABC(OpCode.MOV, call + index + 1, inputs[index], ValueMoveKind.Payload);
+		this.emitManagedFirmwareCall(symbol, call, inputs.length, 1);
+		this.emitABC(OpCode.MOV, target, call, ValueMoveKind.Copy);
+	}
+
+	private emitSignedUnsignedRangeCheck(source: number): void {
+		// Both checked i32->u32 and u32->i32 accept exactly the low half.
+		this.emitABC(OpCode.LTU, 1, source, this.encodeConstOperand(this.program.constIndex(integerConstant(0x80000000))), RK_C);
+		const valid = this.emitJumpPlaceholder();
+		this.emitInvalidArgument();
+		this.patchJump(valid, this.code.length);
+	}
+
+	private compileScalarCall(expression: LuaCallExpression, scalar: ScalarIntrinsic, target: number, resultCount: number): void {
+		const mark = this.tempTop, source = this.allocTemp();
+		this.compileExpressionInto(expression.arguments[0], source, 1);
+		const from = recordBaseKind(this.program.records.expression(this.moduleId, expression.arguments[0]));
+		if (scalar === 'f32.from_bits') this.emitABC(OpCode.MOV, target, source, ValueMoveKind.FloatFromBits);
+		else if (scalar.endsWith('.bits')) this.emitABC(OpCode.MOV, target, source, ValueMoveKind.Payload);
+		else if (scalar === 'f32') {
+			if (from === RecordTypeKind.F32) this.emitABC(OpCode.MOV, target, source, ValueMoveKind.Copy);
+			else {
+				if (from === RecordTypeKind.U32) this.emitUnsignedHelper(STOCK_UNSIGNED_TO_FLOAT, [source], target);
+				else this.emitABC(OpCode.ITOF, target, source, 0);
+				this.emitABC(OpCode.MOV, target, target, ValueMoveKind.FloatFromBits);
+			}
+		} else if (from === RecordTypeKind.F32) {
+			if (scalar === 'u32') this.emitUnsignedHelper(STOCK_UNSIGNED_FROM_FLOAT, [source], target);
+			else this.emitABC(OpCode.FTOI, target, source, 0);
+		} else {
+			if (from !== (scalar === 'u32' ? RecordTypeKind.U32 : RecordTypeKind.I32)) this.emitSignedUnsignedRangeCheck(source);
+			this.emitABC(OpCode.MOV, target, source, ValueMoveKind.Payload);
+		}
+		if (scalar === 'u32' || scalar === 'u32.bits' || scalar === 'f32.bits') this.emitUnsignedType(target, target);
+		this.tempTop = mark;
+		for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
+	}
+
 	private managedValueType(type: ProgramTypeReference): SsaValueType {
 		const kind = recordBaseKind(type);
-		const value = kind === RecordTypeKind.I32 ? SsaValueType.Integer : kind === RecordTypeKind.F32 ? SsaValueType.Float
+		const value = kind === RecordTypeKind.I32 ? SsaValueType.Integer : kind === RecordTypeKind.U32 ? SsaValueType.Unsigned : kind === RecordTypeKind.F32 ? SsaValueType.Float
 			: kind === RecordTypeKind.Bool ? SsaValueType.Boolean : kind === RecordTypeKind.Nil ? SsaValueType.Nil
 			: kind === RecordTypeKind.String ? SsaValueType.String : kind === RecordTypeKind.Table ? SsaValueType.Table
 			: kind === RecordTypeKind.Thread ? SsaValueType.Thread : kind === RecordTypeKind.Record ? SsaValueType.Record
@@ -5708,6 +5776,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const payload = this.allocTemp();
 		this.emitMemoryLoad(payload, MemoryAccessKind.U32LE, undefined, address, byteOffset);
 		if (kind === RecordTypeKind.I32) this.emitABC(OpCode.MOV, target, payload, ValueMoveKind.Copy);
+		else if (kind === RecordTypeKind.U32) this.emitUnsignedType(target, payload);
 		else if (kind === RecordTypeKind.F32) this.emitABC(OpCode.MOV, target, payload, ValueMoveKind.FloatFromBits);
 		else if (kind === RecordTypeKind.Bool) {
 			const tag = this.allocTemp(), zero = this.allocTemp();
@@ -5987,6 +6056,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileManagedCall(expression: LuaCallExpression, target: number, resultCount: number): boolean {
 		if (!this.program.records.active(this.moduleId)) return false;
+		const scalar = this.program.records.scalarIntrinsic(this.moduleId, expression);
+		if (scalar !== undefined) { this.compileScalarCall(expression, scalar, target, resultCount); return true; }
 		const array = this.program.records.arrayConstructorType(this.moduleId, expression);
 		if (array !== undefined) { this.compileArrayConstructor(expression, array, target, resultCount); return true; }
 		const buffer = this.program.records.bufferConstructorType(this.moduleId, expression);
@@ -6011,21 +6082,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		if (expression.method !== null || expression.callee.kind !== LuaSyntaxKind.IdentifierExpression) return false;
 		const name = expression.callee.name;
-		if (name !== 'box' && name !== 'unbox' && name !== 'i32' && name !== 'f32') return false;
+		if (name !== 'box' && name !== 'unbox') return false;
 		if (this.frontend.snapshot.getFileData(this.moduleId)!.referencesBySyntax.get(expression.callee)?.referenceKind !== 'intrinsic') return false;
 		const mark = this.tempTop, source = this.allocTemp();
 		this.compileExpressionInto(expression.arguments[0], source, 1);
-		if (name === 'i32' || name === 'f32') {
-			const from = recordBaseKind(this.program.records.expression(this.moduleId, expression.arguments[0]));
-			if (from === (name === 'i32' ? RecordTypeKind.I32 : RecordTypeKind.F32)) this.emitABC(OpCode.MOV, target, source, ValueMoveKind.Copy);
-			else {
-				const bits = this.allocTemp();
-				this.emitABC(OpCode.MOV, bits, source, ValueMoveKind.Payload);
-				this.emitABC(name === 'i32' ? OpCode.FTOI : OpCode.ITOF, target, bits, 0);
-				if (name === 'f32') this.emitABC(OpCode.MOV, target, target, ValueMoveKind.FloatFromBits);
-			}
-		}
-		else if (name === 'unbox') this.emitManagedUnbox(target, source, this.program.records.resolve(this.moduleId, expression.typeArgument!));
+		if (name === 'unbox') this.emitManagedUnbox(target, source, this.program.records.resolve(this.moduleId, expression.typeArgument!));
 		else {
 			const payload = this.allocTemp(), tag = this.allocTemp();
 			this.emitABC(OpCode.MOV, tag, source, ValueMoveKind.Tag);
@@ -6993,6 +7054,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const operandReg = this.allocTemp();
 		this.compileExpressionInto(expression.operand, operandReg, 1);
+		if (this.isUnsigned(expression.operand)) {
+			if (expression.operator === LuaUnaryOperator.Negate)
+				this.emitABC(OpCode.SUB, target, this.encodeConstOperand(this.program.constIndex(integerConstant(0))), operandReg, RK_B);
+			else this.emitABC(OpCode.BNOT, target, operandReg, 0);
+			this.emitUnsignedType(target, target);
+			return;
+		}
 		switch (expression.operator) {
 			case LuaUnaryOperator.Negate:
 				this.emitABC(NumericOperation.Negate, target, operandReg, 0);
@@ -7086,6 +7154,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileNumericPair(expression: LuaExpression, payload: number): void {
 		this.compileExpressionInto(expression, payload, 1);
+		if (this.isUnsigned(expression)) {
+			this.emitUnsignedHelper(STOCK_UNSIGNED_TO_FLOAT, [payload], payload);
+			this.emitLoadConst(payload + 1, integerConstant(ValueTag.Float));
+			return;
+		}
 		this.emitABC(OpCode.MOV, payload + 1, payload, ValueMoveKind.Tag);
 		this.emitABC(OpCode.MOV, payload, payload, ValueMoveKind.Payload);
 	}
@@ -7101,9 +7174,35 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private compileArithmetic(op: OpCode | NumericOperation, left: LuaExpression, right: LuaExpression, target: number): void {
+		if (this.isUnsigned(left)) {
+			const l = this.allocTemp(), r = this.allocTemp();
+			this.compileExpressionInto(left, l, 1);
+			this.compileExpressionInto(right, r, 1);
+			this.emitUnsignedArithmetic(op, target, l, r);
+			return;
+		}
 		const leftOperand = this.compileRKOperand(left);
 		const rightOperand = this.compileRKOperand(right);
 		this.emitLanguageArithmetic(op, target, leftOperand, rightOperand);
+	}
+
+	private emitUnsignedArithmetic(op: OpCode | NumericOperation, target: number, left: number, right: number): void {
+		if (op === NumericOperation.FloorDivide || op === NumericOperation.Modulus) {
+			this.emitUnsignedHelper(op === NumericOperation.FloorDivide ? STOCK_UNSIGNED_DIVIDE : STOCK_UNSIGNED_MODULUS, [left, right], target);
+		} else if (op === NumericOperation.Divide) {
+			const l = this.allocTemp(), r = this.allocTemp();
+			this.emitUnsignedHelper(STOCK_UNSIGNED_TO_FLOAT, [left], l);
+			this.emitUnsignedHelper(STOCK_UNSIGNED_TO_FLOAT, [right], r);
+			this.emitABC(OpCode.FDIV, target, l, r);
+			this.emitABC(OpCode.MOV, target, target, ValueMoveKind.FloatFromBits);
+			return;
+		} else {
+			const opcode = op === NumericOperation.BitwiseAnd ? OpCode.BAND : op === NumericOperation.BitwiseOr ? OpCode.BOR
+				: op === NumericOperation.BitwiseXor ? OpCode.BXOR : op === NumericOperation.ShiftLeft ? OpCode.SHL
+				: op === NumericOperation.ShiftRight ? OpCode.SHR : op;
+			this.emitABC(opcode, target, left, right, RK_B | RK_C);
+		}
+		this.emitUnsignedType(target, target);
 	}
 
 	private emitLanguageArithmetic(op: OpCode | NumericOperation, target: number, left: number, right: number): void {
@@ -7114,6 +7213,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitComparisonBranches(op: OpCode | NumericOperation, left: LuaExpression, right: LuaExpression, expected: boolean, jumps: number[], reverse = false): void {
 		const l = this.compileRKOperand(left), r = this.compileRKOperand(right);
+		if (this.isUnsigned(left)) op = op === NumericOperation.Equal ? OpCode.IEQ : op === NumericOperation.Less ? OpCode.LTU : OpCode.LEU;
 		this.emitABC(op, +expected, reverse ? r : l, reverse ? l : r, RK_B | RK_C);
 		jumps.push(this.emitJumpPlaceholder());
 	}
@@ -7650,6 +7750,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.kind !== LuaSyntaxKind.CallExpression) return false;
 		if (this.resolveRequireModuleBinding(expression)) return false;
 		if (this.program.records.active(this.moduleId)) {
+			if (this.program.records.scalarIntrinsic(this.moduleId, expression) !== undefined) return false;
 			if (this.program.records.constructorType(this.moduleId, expression) !== undefined) return false;
 			if (expression.callee.kind === LuaSyntaxKind.IdentifierExpression && this.frontend.snapshot.getFileData(this.moduleId)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') return false;
 		}

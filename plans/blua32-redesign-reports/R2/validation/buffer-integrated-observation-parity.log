@@ -1,0 +1,67 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/studio/managed_unsigned_inspection.test.ts tests/studio/debug_word_values.test.ts tests/studio/managed_record_fault.test.ts tests/studio/managed_record_inspection.test.ts tests/conformance/heap_allocator/managed_array_native.test.ts tests/conformance/heap_allocator/managed_array_replay.test.ts tests/conformance/managed_records/browser.test.ts
+
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/build-cpp-r2-tests
+ninja: no work to do.
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/build-cpp-r2-tests
+ninja: no work to do.
+✔ native arrays, unsigned Buffer resize and saved TypeIds preserve exact RAM and cycles at O0 (7325.965874ms)
+ℹ O0, scalar, grant 1, resumed false: 1322114 cycles, 0 native loop cycles
+ℹ O0, native, grant 1, resumed false: 1322114 cycles, 8425 native loop cycles
+ℹ O0, scalar, grant 1, resumed true: 705371 cycles, 0 native loop cycles
+ℹ O0, native, grant 1, resumed true: 705371 cycles, 8409 native loop cycles
+ℹ O0, scalar, grant 1000000, resumed false: 1003289 cycles, 0 native loop cycles
+ℹ O0, native, grant 1000000, resumed false: 1003289 cycles, 210278 native loop cycles
+ℹ O0, scalar, grant 1000000, resumed true: 384104 cycles, 0 native loop cycles
+ℹ O0, native, grant 1000000, resumed true: 384104 cycles, 208677 native loop cycles
+✔ native arrays, unsigned Buffer resize and saved TypeIds preserve exact RAM and cycles at O3 (6208.03445ms)
+ℹ O3, scalar, grant 1, resumed false: 597569 cycles, 0 native loop cycles
+ℹ O3, native, grant 1, resumed false: 597569 cycles, 17070 native loop cycles
+ℹ O3, scalar, grant 1, resumed true: 310898 cycles, 0 native loop cycles
+ℹ O3, native, grant 1, resumed true: 310898 cycles, 17070 native loop cycles
+ℹ O3, scalar, grant 1000000, resumed false: 463708 cycles, 0 native loop cycles
+ℹ O3, native, grant 1000000, resumed false: 463708 cycles, 93083 native loop cycles
+ℹ O3, scalar, grant 1000000, resumed true: 176531 cycles, 0 native loop cycles
+ℹ O3, native, grant 1000000, resumed true: 176531 cycles, 92936 native loop cycles
+✔ recorded device input replays arrays and unsigned Buffer resize across checkpoint and input ring wrap (6615.728742ms)
+ℹ source arrays and unsigned Buffers restored and replayed; 22 input boundaries, 3 retained checkpoints
+▶ real Chromium compiles and executes the current managed record, array and unsigned Buffer contracts identically to Node
+  ✔ O0: System and cartridge source, both sockets (9102.629053ms)
+  ✔ O3: System and cartridge source, both sockets (10181.091558ms)
+✔ real Chromium compiles and executes the current managed record, array and unsigned Buffer contracts identically to Node (19635.178404ms)
+ℹ {"optLevel":0,"browser":"158.0.8127.0","systemBytes":3367766,"cartBytes":33006,"outcomes":[{"slot":0,"bootCycles":795785,"executionCycles":689145},{"slot":1,"bootCycles":795785,"executionCycles":688047}]}
+ℹ {"optLevel":3,"browser":"158.0.8127.0","systemBytes":4746682,"cartBytes":26462,"outcomes":[{"slot":0,"bootCycles":351035,"executionCycles":341529},{"slot":1,"bootCycles":351035,"executionCycles":341437}]}
+✔ suspended source locals use their compiler-proved word representations (O0) (4694.09973ms)
+✔ suspended source locals use their compiler-proved word representations (O3) (5038.612544ms)
+✔ event observers capture a true managed record before subsequent guest mutation (10052.7059ms)
+✔ event observers detach real array payloads without changing guest execution (976.844737ms)
+✔ event observers retain unsigned Buffer payloads while resize replaces their live array (463.423874ms)
+✔ O0: actual guest fault retains detached typed record locals (4487.072816ms)
+✔ O3: actual guest fault retains detached typed record locals (4124.326773ms)
+✔ managed record inspection follows immutable descriptors and Unicode names in domain -1 (48.558768ms)
+✔ managed record inspection follows immutable descriptors and Unicode names in domain 0 (16.934289ms)
+✔ managed record inspection follows immutable descriptors and Unicode names in domain 1 (14.610433ms)
+✔ record paging, aliases, cycle previews and mutable presentation use the same nominal object (23.254188ms)
+✔ record snapshots detach fields and retain binary32 NaN and negative-zero bits across JSON (18.31158ms)
+✔ record snapshots stop at the shared entry budget (14.457337ms)
+✔ O0: unsigned locals, managed leaves and Buffer views retain all 32 bits through snapshots and restore (4659.449618ms)
+✔ O3: unsigned locals, managed leaves and Buffer views retain all 32 bits through snapshots and restore (5272.447889ms)
+✔ O0: closed unsigned captures use lexical type evidence in live scopes and fault snapshots (5451.844879ms)
+✔ O3: closed unsigned captures use lexical type evidence in live scopes and fault snapshots (6881.500954ms)
+✔ formal unsigned argument probes bind the lexical source type before reading physical words (2430.825063ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 99401.705519

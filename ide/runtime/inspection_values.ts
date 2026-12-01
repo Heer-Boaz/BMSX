@@ -1,12 +1,12 @@
 import type { RuntimeStackFrame } from './stack_trace';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { observedWord } from '../../toolchain/ts/firmware/observed_value';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { Blua32GlobalRegisterFile } from './sources';
 import type { RuntimeLuaFrameBinding, RuntimeLuaFrameScope } from './lua_inspection';
 import { SuspendedGuestValueKind, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';
 
 export type InspectedValue = {
-	readonly kind: 'nil' | 'boolean' | 'integer' | 'float' | 'string' | 'table' | 'record' | 'array' | 'function' | 'thread';
+	readonly kind: 'nil' | 'boolean' | 'integer' | 'u32' | 'float' | 'string' | 'table' | 'record' | 'array' | 'function' | 'thread';
 	readonly display: string;
 	readonly reference?: string;
 };
@@ -30,6 +30,7 @@ type Container =
 const VALUE_KINDS: Record<SuspendedGuestValueKind, InspectedValue['kind']> = {
 	[SuspendedGuestValueKind.Nil]: 'nil', [SuspendedGuestValueKind.Boolean]: 'boolean',
 	[SuspendedGuestValueKind.Integer]: 'integer', [SuspendedGuestValueKind.Float]: 'float', [SuspendedGuestValueKind.String]: 'string',
+	[SuspendedGuestValueKind.Unsigned]: 'u32',
 	[SuspendedGuestValueKind.Table]: 'table', [SuspendedGuestValueKind.Function]: 'function',
 	[SuspendedGuestValueKind.Thread]: 'thread',
 	[SuspendedGuestValueKind.Record]: 'record',
@@ -58,7 +59,7 @@ export class InspectionValues {
 		const guest = this.guest!, kind = guest.kind(value), display = guest.formatValue(value);
 		if (kind !== SuspendedGuestValueKind.Table && kind !== SuspendedGuestValueKind.Record && kind !== SuspendedGuestValueKind.Array) return { kind: VALUE_KINDS[kind], display };
 		const objectKind = kind === SuspendedGuestValueKind.Record ? 'record' : kind === SuspendedGuestValueKind.Array ? 'array' : 'table';
-		const identity = valuePayload(value);
+		const identity = observedWord(value);
 		let reference = this.tables.get(identity);
 		if (reference === undefined) {
 			reference = this.add({ kind: objectKind, value });
@@ -92,7 +93,7 @@ export class InspectionValues {
 				entries.push({ key: this.describe(key), value: this.describe(value) });
 			}
 		} else if (container.kind === 'record' || container.kind === 'array') {
-			total = guest.records.visitFields(valuePayload(container.value), (name, value) => {
+			total = guest.records.visitFields(observedWord(container.value), (name, value) => {
 				entries.push({ key: { kind: 'string', display: name }, value: this.describe(value) });
 			}, start, start + count);
 		} else {
@@ -103,8 +104,8 @@ export class InspectionValues {
 					value: binding.kind === 'type' ? { kind: 'type', display: `<struct ${binding.name}>` }
 						: binding.kind === 'address' ? { kind: 'address', address: binding.address, display: `0x${binding.address.toString(16).padStart(8, '0')}` }
 						: binding.location !== null
-						? this.describe(binding.location.kind === 'frame' ? guest.frameValue(container.frame, binding.location.value)
-							: guest.readCapture(guest.frameCallable(container.frame), binding.location.index))
+						? this.describe(binding.location.kind === 'frame' ? guest.frameValue(container.frame, binding.location.value, binding.location.scalarType)
+							: guest.readCapture(guest.frameCallable(container.frame), binding.location.index, binding.location.scalarType))
 						: { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' } });
 			}
 		}

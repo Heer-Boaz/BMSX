@@ -5,7 +5,7 @@
 
 namespace bmsx {
 
-enum class Blua32DebugValueKind : u32 { Constant = 0, Scalar = 1, Boolean = 2, Pair = 3 };
+enum class Blua32DebugValueKind : u32 { Constant = 0, Scalar = 1, Boolean = 2, Pair = 3, Unsigned = 4, UnsignedConstant = 5 };
 struct Blua32DebugValueLocation {
 	Blua32DebugValueKind kind;
 	u32 tag = 0, word = 0, registerIndex = 0, tagRegisterIndex = 0;

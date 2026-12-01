@@ -14,6 +14,12 @@ namespace {
 constexpr u32 SYMBOL_MAGIC = 0x4d595342; // BSYM
 constexpr u32 SYMBOL_FORMAT = 1;
 
+auto readScalarType(u32 word) -> std::optional<Blua32TypeRefKind> {
+	if (word == 0) return std::nullopt;
+	if (word != static_cast<u32>(Blua32TypeRefKind::U32)) throw BMSX_RUNTIME_ERROR("Invalid BLua32 symbol scalar type.");
+	return Blua32TypeRefKind::U32;
+}
+
 struct SymbolWords {
 	std::vector<u32> words;
 
@@ -93,7 +99,8 @@ public:
 			switch (location.kind) {
 			case Blua32DebugValueKind::Constant: words.insert(words.end(), {location.tag, location.word}); break;
 			case Blua32DebugValueKind::Scalar: words.insert(words.end(), {location.registerIndex, location.tag, static_cast<u32>(location.zeroIsNil)}); break;
-			case Blua32DebugValueKind::Boolean: words.push_back(location.registerIndex); break;
+			case Blua32DebugValueKind::Boolean: case Blua32DebugValueKind::Unsigned: words.push_back(location.registerIndex); break;
+			case Blua32DebugValueKind::UnsignedConstant: words.push_back(location.word); break;
 			case Blua32DebugValueKind::Pair: words.insert(words.end(), {location.registerIndex, location.tagRegisterIndex}); break;
 			}
 		}
@@ -267,7 +274,8 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	record.vector(metadata.localSlotsByFunction, [&](const auto& slots) { record.vector(slots, [&](const auto& slot) {
 		words.insert(words.end(), {static_cast<u32>(slot.argumentIndex), tables.text(slot.name), static_cast<u32>(slot.isConst),
 			static_cast<u32>(slot.registerIndex), tables.range(slot.definition), tables.range(slot.scope),
-			tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges), tables.valueLocations(slot.valueLocations)});
+			tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges), tables.valueLocations(slot.valueLocations),
+			slot.scalarType ? static_cast<u32>(*slot.scalarType) : 0u});
 	}); });
 	record.vector(metadata.outerBindingsByFunction, [&](const auto& slots) { record.vector(slots, [&](const auto& slot) {
 		words.push_back(slot.declarationIndex);
@@ -277,7 +285,7 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	}); });
 	record.vector(metadata.lexicalDeclarations, [&](const auto& local) {
 		words.insert(words.end(), {tables.text(local.functionId), tables.text(local.name), static_cast<u32>(local.kind),
-			static_cast<u32>(local.isConst), tables.range(local.definition)});
+			static_cast<u32>(local.isConst), tables.range(local.definition), local.scalarType ? static_cast<u32>(*local.scalarType) : 0u});
 	});
 	record.vector(metadata.upvalueBindingsByFunction, [&](const auto& bindings) { record.numbers(bindings); });
 	record.vector(metadata.staticScopes.declarations, [&](const auto& declaration) {
@@ -368,7 +376,8 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 				location.registerIndex = valueReader.word(); location.tag = valueReader.word(); const u32 zero = valueReader.word();
 				if (zero > 1) throw BMSX_RUNTIME_ERROR("Invalid BLua32 nullable debug value."); location.zeroIsNil = zero != 0; break;
 			}
-			case Blua32DebugValueKind::Boolean: location.registerIndex = valueReader.word(); break;
+			case Blua32DebugValueKind::Boolean: case Blua32DebugValueKind::Unsigned: location.registerIndex = valueReader.word(); break;
+			case Blua32DebugValueKind::UnsignedConstant: location.word = valueReader.word(); break;
 			case Blua32DebugValueKind::Pair: location.registerIndex = valueReader.word(); location.tagRegisterIndex = valueReader.word(); break;
 			default: throw BMSX_RUNTIME_ERROR("Unknown BLua32 debug value location.");
 			}
@@ -462,7 +471,7 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	}); });
 	metadata.localSlotsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32LocalSlotDebug{static_cast<i32>(record.word()), text(), record.word() != 0, static_cast<i32>(record.word()),
-			ranges[record.word()], ranges[record.word()], chains[record.word()], intervals[record.word()], values.at(record.word())};
+			ranges[record.word()], ranges[record.word()], chains[record.word()], intervals[record.word()], values.at(record.word()), readScalarType(record.word())};
 	}); });
 	metadata.outerBindingsByFunction = record.vector([&] { return record.vector([&] {
 		Blua32OuterBindingDebug slot;
@@ -476,7 +485,7 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	}); });
 	metadata.lexicalDeclarations = record.vector([&] {
 		return Blua32LexicalDeclarationDebug{text(), text(), static_cast<LexicalDeclarationKind>(record.word()),
-			record.word() != 0, ranges[record.word()]};
+			record.word() != 0, ranges[record.word()], readScalarType(record.word())};
 	});
 	metadata.upvalueBindingsByFunction = record.vector([&] { return record.numbers(); });
 	metadata.staticScopes.declarations = record.vector([&] {

@@ -3,7 +3,8 @@ import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { BehaviorInspectionProperty } from './inspection';
 import { SuspendedValuePresentation, type SuspendedValueFormat } from '../../../runtime/value_presentation';
-import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { type ObservedValueKind, observedKind, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import { runtimeValuePageLabel, runtimeValuePageSpan } from '../../../runtime/value_pages';
 
 /** Loaded values have no inferred authoring target. Only a mapped closure supplies Source. */
@@ -22,7 +23,7 @@ export type RuntimeInspectionProperty = BehaviorInspectionProperty & {
 	readonly identity?: RuntimePropertyIdentity;
 	/** Only the owning runtime mapping can admit a display occurrence as a logical watch target. */
 	readonly watchIdentity?: RuntimePropertyIdentity;
-	readonly valueTag?: ValueTag;
+	readonly valueTag?: ObservedValueKind;
 	readonly valueRevision?: number;
 };
 export type RuntimePropertyEntryPresentation = {
@@ -44,7 +45,7 @@ export function runtimeInspectionPropertiesEqual(left: RuntimeInspectionProperty
 		: right.identity !== undefined && runtimePropertyIdentitiesEqual(left.identity, right.identity);
 }
 
-type PropertyIndexField<T> = { value?: T; readonly keys: Map<ValueTag, Map<number | string, T>> };
+type PropertyIndexField<T> = { value?: T; readonly keys: Map<ObservedValueKind, Map<number | string, T>> };
 
 /** Typed semantic lookup shared by retained rows, pin admission and projector filtering. */
 export class RuntimePropertyIndex<T> {
@@ -58,7 +59,7 @@ export class RuntimePropertyIndex<T> {
 	public find(section: string, name: string, key: SuspendedGuestValue | undefined, guest: SuspendedGuestSession, parent?: RuntimePropertyIdentity): T | undefined {
 		const field = this.scope(parent, false)?.sections.get(section)?.get(name);
 		if (key === undefined) return field?.value;
-		const tag = valueTag(key);
+		const tag = observedKind(key);
 		return field?.keys.get(tag)?.get(guest.observedIdentityScalar(key, tag));
 	}
 	public set(identity: RuntimePropertyIdentity, value: T): void {
@@ -106,7 +107,7 @@ export class RuntimePropertyIndex<T> {
 
 type Property = {
 	label: string; value: string; description: string; warning: boolean; valueChanged: boolean;
-	compact: boolean; depth: number; group?: boolean; valueTag?: ValueTag; valueRevision?: number; expansion?: PropertyExpansion;
+	compact: boolean; depth: number; group?: boolean; valueTag?: ObservedValueKind; valueRevision?: number; expansion?: PropertyExpansion;
 	source?: RuntimeLuaFunctionSource; readonly identity?: RuntimePropertyIdentity; watchIdentity?: RuntimePropertyIdentity;
 };
 type PropertyExpansion = { expanded: boolean; setExpanded(expanded: boolean): void };
@@ -202,7 +203,7 @@ export class BehaviorRuntimeProperties {
 		if (row.presentation !== presentation || row.labelKey === undefined || !this.guest.matchesIdentity(labelKey, row.labelKey)) {
 			let label = presentation?.label;
 			if (label === undefined) {
-				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
+				const tag = observedKind(labelKey), text = this.guest.formatValue(labelKey);
 				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record || tag === ValueTag.Array)
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
@@ -216,7 +217,7 @@ export class BehaviorRuntimeProperties {
 	}
 
 	private value(row: PropertyRow, value: SuspendedGuestValue, description: string, descriptionValue: SuspendedGuestValue | undefined): void {
-		const tag = valueTag(value);
+		const tag = observedKind(value);
 		const container = tag === ValueTag.Table || tag === ValueTag.Record || tag === ValueTag.Array;
 		row.element.valueTag = tag;
 		const source = tag === ValueTag.Closure
@@ -271,7 +272,7 @@ export class BehaviorRuntimeProperties {
 				identityParent: row.element.identity ?? row.owner.identityParent, depth: row.owner.depth + 1, cursor: 0 };
 			const owner = children;
 			children.visit = (key, value) => this.entryRow(owner, 'stored', key, value,
-				valueTag(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
+				observedKind(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
 			children.visitField = (name, value) => {
 				const child = this.row(owner, name, 'fields', name, undefined);
 				child.element.watchIdentity = undefined;
@@ -283,13 +284,13 @@ export class BehaviorRuntimeProperties {
 	}
 
 	private readChildren(row: PropertyRow, value: SuspendedGuestValue): void {
-		if (valueTag(value) === ValueTag.Array) {
-			const array = valuePayload(value);
+		if (observedKind(value) === ValueTag.Array) {
+			const array = observedWord(value);
 			this.readArrayPage(row, array, 0, this.guest.records.fieldCount(array));
 			return;
 		}
 		const children = this.children(row);
-		if (valueTag(value) === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), children.visitField!);
+		if (observedKind(value) === ValueTag.Record) this.guest.records.visitFields(observedWord(value), children.visitField!);
 		else this.guest.visitTableEntries(value, children.visit!);
 		this.retire(children);
 	}

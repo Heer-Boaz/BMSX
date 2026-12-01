@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
+import { runGuestToHalt } from '../helpers/cpu_execution';
+
+// Copy to tests/machine/forwarding-repro.test.ts in historical HEAD 462dc74ac.
+// That tree has the original f703bc9b4 helper and its 7541f8437 registration.
+const source = `
+local unsigned<const> = require('kernel/word_unsigned')
+bss input: u32[2]
+bss observed: u32[1]
+halt_until_irq
+observed[0] = unsigned.divide(input[0], input[1])
+halt_until_irq`;
+
+for (const optLevel of [0, 3] as const) test(`fixed one-word firmware entry forwarding an ordinary call result O${optLevel}`, () => {
+	const linked = linkManagedTestSystem(source, optLevel);
+	const { cpu, memory } = bootManagedTestSystem(linked);
+	runGuestToHalt(cpu, 1_000_000);
+	const address = (name: string) => linked.layout.header.bssAddress
+		+ linked.object.sections.bss.symbols.find(symbol => symbol.name === `module:main/bss:${name}`)!.offset;
+	memory.writeRamRecordWord(address('input'), 0);
+	memory.writeRamRecordWord(address('input') + 4, 1);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 1_000_000);
+	assert.equal(memory.readRamRecordWord(address('observed')), 0, 'unsigned division 0/1 returns zero');
+});

@@ -26,6 +26,7 @@ const invalid: readonly [string, string, RegExp][] = [
 	['wrong resize fill', 'buffer.resize(buffer<i32>{1},2,1.0)', /Expected i32, received f32/],
 	['table operation', 'return pairs(buffer<i32>{1})', /Table operations/],
 	['raw store', 'mem32le[4]=buffer<i32>{1}', /unregistered raw memory/],
+	['inferred length callback escape', 'local b=buffer<i32>{1} local f=function() return b.length end print(f)', /u32 parameter or result/],
 ];
 for (const [name, source, diagnostic] of invalid)
 	test(`managed buffer source rejects ${name}`, () => assert.throws(() => validate(source), diagnostic));
@@ -34,6 +35,7 @@ test('buffer layouts are canonical managed records over ordinary arrays', () => 
 	const types = new Map(validate(`record row count:i32 end
 struct branch children:buffer<branch>? count:i32 end
 local scalar=buffer<i32>{1,2}
+local unsigned=buffer<u32>{0,2147483648,4294967295}
 local refs=buffer<row?>{nil,row{count=3}}
 local recursive=buffer<branch>{branch{children=nil,count=5}}
 local nested=buffer<buffer<i32>>{scalar}
@@ -47,6 +49,7 @@ return same.data[1].data[1]`).ownTypes().map(type => [type.name, type]));
 	assert.equal(types.get('array<main.branch>')!.stride, 8);
 	assert.deepEqual(types.get('array<main.branch>')!.edges, [{ offset: 0, kind: 13 }]);
 	assert.deepEqual(types.get('array<buffer<i32>>')!.edges, [{ offset: 0, kind: 13 }]);
+	assert.deepEqual(types.get('array<u32>')!.edges, []);
 });
 
 test('buffer construction reuses imported builtin descriptors and their array closure', () => {
@@ -60,4 +63,12 @@ test('ordinary buffer identifiers and shadowed resize calls retain their meaning
 	assert.doesNotThrow(() => validate(`local buffer={resize=function(a:i32,b:i32):i32 return a+b end}
 return buffer.resize(3,5)`));
 	assert.doesNotThrow(() => validate('local buffer,last=1,3 return buffer<last and buffer or last'));
+});
+
+test('builtin buffer use rejects an imported schema with a different extent or edge contract', () => {
+	const types = validate('local b=buffer<i32>{1}').ownTypes();
+	for (const replacement of [{ bodyBytes: 32 }, { edges: [] }, { stride: 4 }]) {
+		const imports = types.map(type => type.name === 'buffer<i32>' ? { ...type, ...replacement } : type);
+		assert.throws(() => validate('local b=buffer<i32>{2}', imports), /builtin buffer descriptor disagrees/);
+	}
 });

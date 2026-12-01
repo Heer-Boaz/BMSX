@@ -1,5 +1,6 @@
+import { observedInteger, observedWord } from '../../toolchain/ts/firmware/observed_value';
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { asInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+
 import { readDebugRegisterValue } from '../../ide/runtime/debug_values';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -7,6 +8,9 @@ import { bindFunctionProbe } from '../../ide/runtime/function_probe';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
+import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
+import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
+import { readSoftwareStack } from '../../ide/runtime/stack_trace';
 
 for (const optLevel of [3] as const) test(`function-entry observation binds original argument slots and inlined instruction sites (O${optLevel})`, {
 	todo: optLevel === 3 ? 'Inline entry and its argument locations are not yet represented by the compiler.' : false,
@@ -33,7 +37,7 @@ return value`, 'observer.lua', optLevel);
 	const seen: number[][] = [];
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(domain, pc, registers) {
 		assert.equal(domain, -1);
-		seen.push(locations.get(pc)!.map(location => asInteger(readDebugRegisterValue(registers, location))));
+		seen.push(locations.get(pc)!.map(location => observedInteger(readDebugRegisterValue(registers, location))));
 	} });
 	runGuestToHalt(cpu, 100_000);
 	let value = 11;
@@ -64,7 +68,7 @@ return true`, 'loop_entry.lua', optLevel));
 	const locations = new Map(binding.points.map(point => [point.pc, point.locations]));
 	const seen: number[] = [];
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
-		seen.push(asInteger(readDebugRegisterValue(registers, locations.get(pc)![0])));
+		seen.push(observedInteger(readDebugRegisterValue(registers, locations.get(pc)![0])));
 	} });
 	runGuestToHalt(cpu, 100_000);
 	assert.deepEqual(seen, [3]);
@@ -95,7 +99,8 @@ return outer(input)`, 'nested_entry.lua', optLevel));
 });
 
 for (const optLevel of [3] as const) test(`physical registration entry observation distinguishes same-id source calls (O${optLevel})`, () => {
-	const source = `local scenes = {}
+	const source = `module<entry>
+local scenes = {}
 local definitions = {}
 function scenes.register(id, definition)
   definitions[id] = definition
@@ -103,20 +108,23 @@ end
 function register_first() scenes.register('same', { value = 1 }) end function register_second() scenes.register('same', { value = 2 }) end
 register_first()
 register_second()
-return definitions`;
-	const linked = linkTestSystemBlua32(compileLuaSource(source, 'registrations.lua', optLevel));
-	const { cpu } = createTestSystemCpu(linked), image = { layout: linked.image, symbols: linked.symbols };
+halt_until_irq`;
+	const linked = linkManagedTestSystem(source, optLevel, [], [], 'registrations.lua');
+	const { cpu } = bootManagedTestSystem(linked, 'registrations.lua'), image = { layout: linked.layout, symbols: linked.symbols };
+	const media = { system: createBlua32SystemSourceImage(linked.layout, linked.symbols, linked.biosImports, new Map(), 'system'),
+		cartridgeSlots: [null, null] as const };
 	const binding = bindFunctionProbe(image, 'registrations', 'scenes.register', [0, 1]);
 	assert.ok(binding.status === 'bound');
 	const locations = new Map(binding.points.map(point => [point.pc, point.locations]));
 	const observed: { id: string; call: string }[] = [], lines = source.split('\n');
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
-		const depth = cpu.getFrameDepth();
-		const callerPc = cpu.readFrameCallSitePc(depth - 1);
+		const frames = readSoftwareStack(cpu.memory, media, cpu.activeCartridgeSlot(), pc, cpu.backingAddress,
+			cpu.registerBase + cpu.registers.capacity(), cpu.registerBase);
+		const callerPc = frames.at(-2)!.tracePc;
 		const range = blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, callerPc);
 		assert.ok(range !== null && range.path === 'registrations.lua');
 		assert.equal(range.start.line, range.end.line);
-		observed.push({ id: new StringPool(cpu.memory).toString(valuePayload(readDebugRegisterValue(registers, locations.get(pc)![0]))),
+		observed.push({ id: new StringPool(cpu.memory).toString(observedWord(readDebugRegisterValue(registers, locations.get(pc)![0]))),
 			call: lines[range.start.line - 1].slice(range.start.column - 1, range.end.column) });
 	} });
 	try { runGuestToHalt(cpu, 100_000); }

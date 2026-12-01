@@ -1,0 +1,20 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/studio/managed_unsigned_inspection.test.ts tests/conformance/heap_allocator/managed_array_replay.test.ts
+
+✔ recorded device input replays arrays and unsigned Buffer resize across checkpoint and input ring wrap (6530.765821ms)
+ℹ source arrays and unsigned Buffers restored and replayed; 22 input boundaries, 3 retained checkpoints
+✔ O0: unsigned locals, managed leaves and Buffer views retain all 32 bits through snapshots and restore (4526.174289ms)
+✔ O3: unsigned locals, managed leaves and Buffer views retain all 32 bits through snapshots and restore (5139.35342ms)
+✔ O0: closed unsigned captures use lexical type evidence in live scopes and fault snapshots (6721.217334ms)
+✔ O3: closed unsigned captures use lexical type evidence in live scopes and fault snapshots (7519.631423ms)
+✔ formal unsigned argument probes bind the lexical source type before reading physical words (2339.514852ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34600.746262

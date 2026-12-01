@@ -29,7 +29,18 @@ local borrowed<const> = make(23)
 result[0], result[1], result[2] = direct[1] + direct[2], borrowed[1], borrowed[2]
 halt_until_irq`;
 
-for (const [kind, source] of [['record', recordSource], ['array', arraySource]] as const)
+const bufferSource = `bss result:u32[3]
+local make<const> = function(x:i32):buffer<i32>
+ return buffer<i32>{x,x+1}
+end
+local direct<const> = buffer<i32>(3,17)
+direct.data[2] = 19
+buffer.resize(direct,4)
+local borrowed<const> = make(23)
+result[0],result[1],result[2] = direct.data[1]+direct.data[2],borrowed.data[1],borrowed.data[2]
+halt_until_irq`;
+
+for (const [kind, source] of [['record', recordSource], ['array', arraySource], ['buffer', bufferSource]] as const)
 for (const optLevel of [0, 3] as const) test(`O${optLevel}: System ${kind} constructors reserve final firmware extents before allocation`, () => {
 	const linked = linkManagedTestSystem(source, optLevel);
 	const { functionIds, softwareFramesByFunction } = linked.symbols.metadata;

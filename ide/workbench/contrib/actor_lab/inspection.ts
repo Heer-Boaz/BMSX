@@ -1,4 +1,5 @@
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedKind } from '../../../../toolchain/ts/firmware/observed_value';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { inspectActionEffectInstance } from '../behavior_lens/action_effect_runtime';
@@ -34,7 +35,7 @@ export function inspectActorNode(
 		// DTO with invented position/dimension members. Framework backlinks and
 		// private bookkeeping do not become duplicate expandable World trees.
 		guest.visitTableEntries(value, (key, item) => {
-			if (valueTag(key) !== ValueTag.String) { properties.entry('member', key, item); return; }
+			if (observedKind(key) !== ValueTag.String) { properties.entry('member', key, item); return; }
 			const name = guest.stringText(key);
 			if (name.startsWith('_') || name === 'world' || name === 'scene') return;
 			properties.field('instance', name, ACTOR_LABELS[name] ?? name, item);
@@ -47,7 +48,7 @@ export function inspectActorNode(
 		properties.field('instance', 'id', 'ID', guest.readStringMember(value, 'id'));
 		properties.field('instance', 'enabled', 'Enabled', guest.readStringMember(value, 'enabled'));
 		guest.visitTableEntries(value, (key, item) => {
-			const name = valueTag(key) === ValueTag.String ? guest.stringText(key) : '';
+			const name = observedKind(key) === ValueTag.String ? guest.stringText(key) : '';
 			if (name === 'id' || name === 'enabled') return;
 			properties.entry('member', key, item, name.startsWith('_') ? INTERNAL_MEMBER : name === 'owner' ? ACTOR_REFERENCE : undefined);
 		});

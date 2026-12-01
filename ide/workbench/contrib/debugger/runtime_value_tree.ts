@@ -1,13 +1,15 @@
-import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedKind, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
 import { runtimeValuePageLabel, runtimeValuePageSpan } from '../../../runtime/value_pages';
 import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/property_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
+import type { ObservedValueKind } from '../../../../toolchain/ts/firmware/observed_value';
 
 type Property = WorkbenchPropertyElement & { kind: 'group' | 'property'; value: string; description: string };
 type Node = WorkbenchTreeNode<WorkbenchPropertyElement>;
 type ValueRow = {
-	tag?: ValueTag;
+	tag?: ObservedValueKind;
 	scalar?: number | string;
 	page?: { first: number; last: number };
 	seen: number;
@@ -46,7 +48,7 @@ export class RuntimeValueTree {
 	}
 
 	private update(node: Node, value: SuspendedGuestValue, description: string): void {
-		const row = this.values.get(node)!, tag = valueTag(value), scalar = this.guest.identityScalar(value, tag);
+		const row = this.values.get(node)!, tag = observedKind(value), scalar = this.guest.identityScalar(value, tag);
 		const changed = row.tag !== tag || row.scalar !== scalar;
 		if (changed) {
 			row.tag = tag; row.scalar = scalar; row.entries?.clear();
@@ -69,12 +71,12 @@ export class RuntimeValueTree {
 		node.expandable = container && !cycle;
 		if (!node.expandable || node.collapsed) return;
 		if (tag === ValueTag.Array) {
-			const array = valuePayload(value);
+			const array = observedWord(value);
 			this.readArrayPage(node, array, 0, this.guest.records.fieldCount(array));
 		} else this.readEntries(node, visit => {
-			if (tag === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
+			if (tag === ValueTag.Record) this.guest.records.visitFields(observedWord(value), (name, entry) => visit(ValueTag.String, name, name, entry));
 			else this.guest.visitTableEntries(value, (key, entry) => {
-				const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
+				const keyTag = observedKind(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
 				visit(keyTag, keyScalar, keyTag === ValueTag.String ? text : `[${text}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`, entry);
 			});
 		});

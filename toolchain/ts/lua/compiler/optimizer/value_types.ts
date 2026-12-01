@@ -25,6 +25,8 @@ export const enum SsaValueType {
 	CodeFunction = 256,
 	Record = 512,
 	Array = 1024,
+	/** Concrete unboxed scalar; deliberately outside the public dynamic Value set. */
+	Unsigned = 2048,
 	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction | Record | Array,
 }
 
@@ -344,6 +346,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			? context.incomingTypes?.[valueReg[id]] || SsaValueType.Any : SsaValueType.Any;
 		const row = instructions[index];
 		if (row.softwarePairSelection !== undefined) return SsaValueType.Integer;
+		if (row.valueResultType !== undefined) return row.valueResultType;
 		switch (row.op) {
 			case TableOperation.Get: case TableOperation.GetInteger: case TableOperation.GetField:
 				return tableResults?.get(index) ?? SsaValueType.Any;

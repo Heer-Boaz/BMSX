@@ -1,7 +1,8 @@
 import type { Affine2 } from '../../../common/affine2';
 import { ActorWorldGeometry } from './world_geometry';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { numberToHost, isNil, valueIsNumber, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedNumber, observedNil, observedIsNumber, observedKind, type ObservedValue, type ObservedValueKind } from '../../../../toolchain/ts/firmware/observed_value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 
@@ -11,7 +12,7 @@ export type ActorRenderQuad = {
 	ox: number; oy: number; ax: number; ay: number; bx: number; by: number;
 	localX: number; localY: number; parentHashId: number;
 	parentXX: number; parentXY: number; parentYX: number; parentYY: number;
-	idTag: ValueTag; idScalar: number | string; definitionTag: ValueTag; definitionScalar: number | string;
+	idTag: ObservedValueKind; idScalar: number | string; definitionTag: ObservedValueKind; definitionScalar: number | string;
 };
 
 /** Scalar draw evidence. Storage is reused; no guest object survives observation. */
@@ -22,48 +23,48 @@ export class ActorRenderGeometry {
 	public readonly quads = new ScratchBuffer<ActorRenderQuad>(() => ({ domain: 0, hashId: 0, label: '',
 		localX: 0, localY: 0, parentHashId: 0, parentXX: 1, parentXY: 0, parentYX: 0, parentYY: 1,
 		ox: 0, oy: 0, ax: 0, ay: 0, bx: 0, by: 0, idTag: ValueTag.Nil, idScalar: 0, definitionTag: ValueTag.Nil, definitionScalar: 0 }));
-	public capture(visual: Value, kind: ActorVisualKind, domain: ResourceDomain, guest: SuspendedGuestSession): void {
+	public capture(visual: ObservedValue, kind: ActorVisualKind, domain: ResourceDomain, guest: SuspendedGuestSession): void {
 		if (kind === 'models') { this.world.captureModels(visual, domain, guest); return; }
 		let left = 0, top = 0, width: number, height: number;
 		if (kind === 'text') {
 			if (guest.isTruthy(guest.readStringMember(visual, '_layout_empty'))) return;
-			left = numberToHost(guest.readStringMember(visual, '_layout_left'));
-			top = numberToHost(guest.readStringMember(visual, '_layout_top'));
-			width = numberToHost(guest.readStringMember(visual, '_layout_right')) - left;
-			height = numberToHost(guest.readStringMember(visual, '_layout_bottom')) - top;
+			left = observedNumber(guest.readStringMember(visual, '_layout_left'));
+			top = observedNumber(guest.readStringMember(visual, '_layout_top'));
+			width = observedNumber(guest.readStringMember(visual, '_layout_right')) - left;
+			height = observedNumber(guest.readStringMember(visual, '_layout_bottom')) - top;
 		} else if (kind === 'surface') {
 			const source = guest.readStringMember(visual, '_source');
-			width = numberToHost(guest.readStringMember(source, 'width')); height = numberToHost(guest.readStringMember(source, 'height'));
+			width = observedNumber(guest.readStringMember(source, 'width')); height = observedNumber(guest.readStringMember(source, 'height'));
 		} else {
-			width = numberToHost(guest.readStringMember(visual, kind === 'sprite' ? 'source_width' : kind === 'region' ? 'region_width' : 'width'));
-			height = numberToHost(guest.readStringMember(visual, kind === 'sprite' ? 'source_height' : kind === 'region' ? 'region_height' : 'height'));
+			width = observedNumber(guest.readStringMember(visual, kind === 'sprite' ? 'source_width' : kind === 'region' ? 'region_width' : 'width'));
+			height = observedNumber(guest.readStringMember(visual, kind === 'sprite' ? 'source_height' : kind === 'region' ? 'region_height' : 'height'));
 		}
 		const pose = this.pose;
-		const xx = pose.xx = numberToHost(guest.readStringMember(visual, 'wxx')), xy = pose.xy = numberToHost(guest.readStringMember(visual, 'wxy'));
-		const yx = pose.yx = numberToHost(guest.readStringMember(visual, 'wyx')), yy = pose.yy = numberToHost(guest.readStringMember(visual, 'wyy'));
-		pose.ox = numberToHost(guest.readStringMember(visual, 'wox')); pose.oy = numberToHost(guest.readStringMember(visual, 'woy'));
+		const xx = pose.xx = observedNumber(guest.readStringMember(visual, 'wxx')), xy = pose.xy = observedNumber(guest.readStringMember(visual, 'wxy'));
+		const yx = pose.yx = observedNumber(guest.readStringMember(visual, 'wyx')), yy = pose.yy = observedNumber(guest.readStringMember(visual, 'wyy'));
+		pose.ox = observedNumber(guest.readStringMember(visual, 'wox')); pose.oy = observedNumber(guest.readStringMember(visual, 'woy'));
 		const quad = this.quads.get(this.quads.length), owner = guest.readStringMember(visual, 'owner');
 		const ownerHashId = guest.identityScalar(owner, ValueTag.Table);
 		const id = guest.readStringMember(owner, 'id'), definition = guest.readStringMember(owner, 'definition_id');
-		const idTag = valueTag(id), idScalar = guest.identityScalar(id, idTag);
-		const definitionTag = valueTag(definition), definitionScalar = guest.identityScalar(definition, definitionTag);
+		const idTag = observedKind(id), idScalar = guest.identityScalar(id, idTag);
+		const definitionTag = observedKind(definition), definitionScalar = guest.identityScalar(definition, definitionTag);
 		if (quad.hashId !== ownerHashId || quad.idTag !== idTag || quad.idScalar !== idScalar
 			|| quad.definitionTag !== definitionTag || quad.definitionScalar !== definitionScalar) {
 			const name = guest.formatValue(id);
-			quad.label = definitionTag === ValueTag.Nil ? valueIsNumber(id) ? `#${name}` : name
+			quad.label = definitionTag === ValueTag.Nil ? observedIsNumber(id) ? `#${name}` : name
 				: `${guest.formatValue(definition)} #${name}`;
 			quad.idTag = idTag; quad.idScalar = idScalar; quad.definitionTag = definitionTag; quad.definitionScalar = definitionScalar;
 		}
 		quad.domain = domain; quad.hashId = ownerHashId;
-		quad.localX = numberToHost(guest.readStringMember(owner, 'ox')); quad.localY = numberToHost(guest.readStringMember(owner, 'oy'));
+		quad.localX = observedNumber(guest.readStringMember(owner, 'ox')); quad.localY = observedNumber(guest.readStringMember(owner, 'oy'));
 		const parent = guest.readStringMember(owner, 'parent');
-		quad.parentHashId = isNil(parent) ? 0 : guest.identityScalar(parent, ValueTag.Table);
+		quad.parentHashId = observedNil(parent) ? 0 : guest.identityScalar(parent, ValueTag.Table);
 		// draw() has resolved the same hierarchy used by this visual. Capture the
 		// parent basis with the image, not later from an already advanced heap.
-		quad.parentXX = isNil(parent) ? 1 : numberToHost(guest.readStringMember(parent, 'wxx'));
-		quad.parentXY = isNil(parent) ? 0 : numberToHost(guest.readStringMember(parent, 'wxy'));
-		quad.parentYX = isNil(parent) ? 0 : numberToHost(guest.readStringMember(parent, 'wyx'));
-		quad.parentYY = isNil(parent) ? 1 : numberToHost(guest.readStringMember(parent, 'wyy'));
+		quad.parentXX = observedNil(parent) ? 1 : observedNumber(guest.readStringMember(parent, 'wxx'));
+		quad.parentXY = observedNil(parent) ? 0 : observedNumber(guest.readStringMember(parent, 'wxy'));
+		quad.parentYX = observedNil(parent) ? 0 : observedNumber(guest.readStringMember(parent, 'wyx'));
+		quad.parentYY = observedNil(parent) ? 1 : observedNumber(guest.readStringMember(parent, 'wyy'));
 		quad.ox = pose.ox + xx * left + yx * top;
 		quad.oy = pose.oy + xy * left + yy * top;
 		quad.ax = xx * width; quad.ay = xy * width; quad.bx = yx * height; quad.by = yy * height;

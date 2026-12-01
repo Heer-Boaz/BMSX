@@ -41,7 +41,7 @@ const invalid: readonly [name: string, source: string, diagnostic: RegExp][] = [
 	['nonnullable reference initialized with nil', 'record row text: string end\nreturn row { text = nil }', /Expected string, received nil/],
 	['nullable scalar', 'record row x: i32? end\nreturn 1', /Only managed references may be nullable/],
 	['nullable field access', 'record row next: row? end\nlocal r: row? = nil\nreturn r.next', /nullable reference/],
-	['inactive unsigned source type', 'record row x: u32 end\nreturn 1', /Unknown or inactive managed type 'u32'/],
+	['inactive word source type', 'record row x: word end\nreturn 1', /Unknown or inactive managed type 'word'/],
 	['inactive array field', 'record row values: i32[2] end\nreturn 1', /Packed storage fields/],
 	['inline recursion', 'struct part next: part end\nrecord owner part: part end\nreturn 1', /Recursive inline layout/],
 	['standalone inline value', 'struct point x: i32 end\nlocal p: point = point { x = 1 }\nreturn 1', /containing managed record/],

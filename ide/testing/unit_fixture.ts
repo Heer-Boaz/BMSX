@@ -1,10 +1,10 @@
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
-import type { Value } from '../../machine/ts/machine/cpu/value';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
+import { observedWord } from '../../toolchain/ts/firmware/observed_value';
 import { FixtureMachine } from './fixture_machine';
 
 export class UnitFixture extends FixtureMachine {
-	public readonly values: Value[] = [];
+	public readonly values: ObservedValue[] = [];
 	private reply = 0;
 
 	public bind(caseName: string): void {
@@ -19,7 +19,7 @@ export class UnitFixture extends FixtureMachine {
 		return port.waitPcs.has(pc) && this.runtime.machine.memory.readMappedWord(port.command) === 0;
 	}
 
-	public advance(_args: readonly Value[], cycles: number): boolean {
+	public advance(_args: readonly ObservedValue[], cycles: number): boolean {
 		const { machine } = this.runtime, port = this.program.unitPort!;
 		this.lastCallCycles = 0;
 		if (machine.scheduler.acceptedCpuCycles !== 0) return false;
@@ -32,7 +32,7 @@ export class UnitFixture extends FixtureMachine {
 		this.lastCallCycles = machine.scheduler.nowCycles - before;
 		if (!this.atPublication(machine.cpu.pc)) return false;
 		const tables = stockTables(machine.memory);
-		if (this.reply === 0) this.reply = valuePayload(tables.getStringKey(this.executionModule(), this.stringIndex.find('reply')!));
+		if (this.reply === 0) this.reply = observedWord(tables.getStringKey(this.executionModule(), this.stringIndex.find('reply')!));
 		for (let i = 0; i < 3; i++) this.values[i] = tables.getInteger(this.reply, i + 1);
 		this.callPending = false;
 		return true;

@@ -27,6 +27,13 @@ export const LUA_BUILTIN_TABLE_ITERATOR_ARGUMENTS: Readonly<Record<string, numbe
 };
 
 export const DEFAULT_LUA_BUILTIN_FUNCTIONS: ReadonlyArray<LuaBuiltinDescriptor> = [
+	{ name: 'i32', params: ['number'], signature: 'i32(number)', description: 'Checked conversion of a concrete i32, u32 or integral finite f32 into signed 32-bit range.' },
+	{ name: 'u32', params: ['number'], signature: 'u32(number)', description: 'Checked conversion of a concrete i32, u32 or integral finite f32 into 0..4294967295. An unsigned scalar is not a dynamic Value.' },
+	{ name: 'f32', params: ['number'], signature: 'f32(number)', description: 'Convert a concrete i32 or u32 to nearest-even binary32, or preserve an f32.' },
+	{ name: 'i32.bits', params: ['word'], signature: 'i32.bits(word)', description: 'Reinterpret the unchanged bits of an i32 or u32 as signed i32.' },
+	{ name: 'u32.bits', params: ['word'], signature: 'u32.bits(word)', description: 'Reinterpret the unchanged bits of an i32 or u32 as unsigned u32.' },
+	{ name: 'f32.bits', params: ['number'], signature: 'f32.bits(number)', description: 'Read an f32 bit pattern as a concrete u32 without numeric conversion.' },
+	{ name: 'f32.from_bits', params: ['bits'], signature: 'f32.from_bits(bits)', description: 'Interpret a concrete u32 bit pattern as f32, preserving zeros, infinities and NaN bits.' },
 	{ name: 'assert', params: ['value', 'message?'], signature: 'assert(value [, message])' },
 	{ name: 'collectgarbage', params: ['option?'], signature: 'collectgarbage([option])' },
 	{ name: 'error', params: ['message', 'level?'], signature: 'error(message [, level])' },

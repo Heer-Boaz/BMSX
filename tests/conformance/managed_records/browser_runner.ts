@@ -1,5 +1,10 @@
 import { RunResult, type CPU } from '../../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
+import { valueRecord } from '../../../machine/ts/machine/cpu/value';
+import { ManagedRecords } from '../../../toolchain/ts/firmware/stock_managed';
+import { stockTables } from '../../../toolchain/ts/firmware/stock_tables';
+import { GuestValueSnapshot } from '../../../ide/runtime/value_snapshot';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
 import { CART_ROM_BASE, CPU_FIXED_VALUE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -33,11 +38,11 @@ ${MANAGED_CART_LAUNCH}`;
 
 export const schemaSource = `struct hidden_point x: i32 y: i32 end
 record hidden_leaf number: i32 end
-export record shared position: hidden_point child: hidden_leaf? label: string samples: array<i32> children: array<hidden_leaf?> end
+export record shared position: hidden_point child: hidden_leaf? label: string samples: array<i32> children: array<hidden_leaf?> unsigned: buffer<u32> end
 return { make = function(): shared
 	local child<const> = hidden_leaf{number = 41}
 	return shared{position = hidden_point{x = 17, y = 19}, child = child, label = '雪',
-		samples = array<i32>{5, 7}, children = array<hidden_leaf?>{child, nil}}
+		samples = array<i32>{5, 7}, children = array<hidden_leaf?>{child, nil}, unsigned = buffer<u32>{0,2147483647,2147483648,4294967295}}
 end }`;
 
 const modelSource = `import type { shared } from 'browser_schema'
@@ -47,9 +52,9 @@ export record row position: point seed: shared enabled: bool fraction: f32 histo
 const cartSource = `module<entry>
 import type { shared } from 'browser_schema'
 import type { row, point } from 'browser_model'
-bss result: u32[36]
+bss result: u32[51]
 local seed<const> = unbox<shared>(getglobal('browser_seed'))
-local copy<const> = shared{position = seed.position, child = seed.child, label = seed.label, samples = seed.samples, children = seed.children}
+local copy<const> = shared{position = seed.position, child = seed.child, label = seed.label, samples = seed.samples, children = seed.children, unsigned = seed.unsigned}
 copy.position.x = copy.position.x + 1
 local r<const> = row{position = point{x = 23, y = 29}, seed = copy, enabled = true,
 	fraction = 1.5, history = array<i32>{31}, payload = box(copy), children = array<shared?>(3),
@@ -58,6 +63,14 @@ r.children[1], r.children[2] = copy, copy
 r.children[1] = nil
 r.points[1], r.points[2] = r.points[2], r.points[1]
 r.position.x, r.position.y = r.position.y, r.position.x
+local unsigned<const> = copy.unsigned
+local previous<const> = unsigned.data
+buffer.resize(unsigned,6,4294967295)
+local grown<const> = unsigned.data
+buffer.resize(unsigned,3)
+unsigned.data[1] = 4294967295
+local local_buffer<const> = buffer<point>{point{x=31,y=37}}
+buffer.resize(local_buffer,2,point{x=41,y=43})
 local absent: shared? = nil
 collectgarbage('collect')
 result[0], result[1] = seed.position.x, copy.position.x
@@ -78,6 +91,12 @@ result[28], result[29] = blua32.payload(box(r.children)), blua32.payload(box(see
 result[30], result[31] = blua32.payload(box(seed.children)), blua32.payload(box(r.points))
 result[32], result[33] = blua32.payload(box(r.dynamic)), #r.points
 result[34], result[35] = r.dynamic.length, 0x5678
+result[36], result[37], result[38], result[39] = unsigned.data[1], unsigned.data[2], unsigned.data[3], unsigned.length
+result[40], result[41], result[42] = previous[1], previous[4], grown[6]
+result[43], result[44] = blua32.payload(box(unsigned)), blua32.payload(box(unsigned.data))
+result[45], result[46] = blua32.payload(box(previous)), blua32.payload(box(grown))
+result[47], result[48] = blua32.payload(box(local_buffer)), blua32.payload(box(local_buffer.data))
+result[49], result[50] = local_buffer.length, local_buffer.data[2].y
 halt_until_irq`;
 
 function require(condition: boolean, message: string): asserts condition {
@@ -178,7 +197,7 @@ export function runBrowserRecordConformance(sources: readonly BrowserFixtureSour
 		require(!state.hardHalted && !state.exceptionActive, 'guest completed without a hardware or language fault');
 		require(cpu.activeCartridgeSlot() === slot, 'executed the selected physical cartridge');
 		const result = resultAddress(cart), systemResult = resultAddress(system);
-		const words = Array.from({ length: 36 }, (_, index) => memory.readMappedWord(result + 4 * index));
+		const words = Array.from({ length: 51 }, (_, index) => memory.readMappedWord(result + 4 * index));
 		const expected = [17, 18, 29, 23, 0x3fc00000, ValueTag.True, 18, 31, ValueTag.Nil, 0, 1, ValueTag.Record];
 		require(words.slice(0, expected.length).every((word, index) => word === expected[index]), `record fields after collection: ${words}`);
 		require(words[16] === ValueTag.Record && words[17] === 0x1234, 'private child and final completion survived collection');
@@ -208,7 +227,19 @@ export function runBrowserRecordConformance(sources: readonly BrowserFixtureSour
 			require((memory.readMappedWord(address) & 0xffff00ff) === ValueTag.Record, 'managed body has Record kind');
 			require(memory.readMappedWord(address + 12) === 0, 'managed header reserved word is initialized');
 		}
-		outcomes.push({ slot, words, systemWords, ids, arrayIds, bootCycles: boot.cycles, executionCycles: execution.cycles });
+		const unsignedExpected = [4294967295,2147483647,2147483648,3,0,4294967295,4294967295];
+		require(words.slice(36,43).every((word, index) => word === unsignedExpected[index]), 'unsigned Buffer prefix, initialization and old aliases retain their full words');
+		require(words[49] === 2 && words[50] === 43, 'the cart-owned inline Buffer copied and initialized its new array');
+		const bufferIds = words.slice(43,49).map(address => memory.readMappedWord(address + 8));
+		const expectedBufferIds = [typeAddress(system.linked, 'buffer<u32>'), typeAddress(system.linked, 'array<u32>'),
+			typeAddress(system.linked, 'array<u32>'), typeAddress(system.linked, 'array<u32>'),
+			(typeAddress(cart.linked, 'buffer<browser_model.point>') | (slot << 31)) >>> 0,
+			(typeAddress(cart.linked, 'array<browser_model.point>') | (slot << 31)) >>> 0];
+		require(bufferIds.every((id,index) => id === expectedBufferIds[index]), 'Buffer and replacement array retain exact System/cart owner TypeIds');
+		require(words[44] !== words[45] && words[44] !== words[46] && words[45] !== words[46], 'every resize produced a fresh array while old aliases remained live');
+		const snapshotter = new GuestValueSnapshot(new StringPool(memory), stockTables(memory), new ManagedRecords(memory));
+		const snapshots = [words[43],words[47]].map(address => { snapshotter.begin(); return snapshotter.readValue(valueRecord(address)); });
+		outcomes.push({ slot, words, systemWords, ids, arrayIds, bufferIds, snapshots, bootCycles: boot.cycles, executionCycles: execution.cycles });
 	}
 	return { system: base64(systemRom), cart: base64(cartRom), outcomes,
 		types: { system: system.linked.layout.types.map(type => [type.name, type.bodyBytes]),

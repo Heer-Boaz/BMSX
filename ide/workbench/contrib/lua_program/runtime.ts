@@ -1,5 +1,6 @@
 import { canonicalTableKey } from '../../../../toolchain/ts/firmware/stock_table_key';
-import { asInteger, isNil, valueTag, ValueTag, valueTypeNameForLuaTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedGuestValue, type ObservedValueKind, observedInteger, observedNil, observedKind, observedTypeName, type ObservedValue, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
@@ -19,9 +20,9 @@ const INPUT_FIELDS = ['clock_source', 'source_program', 'program', 'binding_latc
 const INPUT_DESCRIPTIONS = ['Guest clock source.', 'Authored input program before runtime compilation.', 'Installed input evaluation program.',
 	'Current binding latch values.', 'Last evaluated guest input frame.', 'Custom matcher results.', 'Commands queued by input evaluation.', 'Events queued by input evaluation.'] as const;
 
-function progressionRuntimes(sources: RuntimeSourceState, guest: SuspendedGuestSession, domain: ResourceDomain): Value | undefined {
+function progressionRuntimes(sources: RuntimeSourceState, guest: SuspendedGuestSession, domain: ResourceDomain): ObservedValue | undefined {
 	const module = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/progression');
-	if (module.kind !== 'value' || isNil(module.value)) return;
+	if (module.kind !== 'value' || observedNil(module.value)) return;
 	const captured = readRuntimeLuaModuleCapture(sources, guest, domain, 'cartlib/progression', guest.readStringMember(module.value, 'mount'), 'runtime_by_ctx');
 	if (captured.kind === 'value') return captured.value;
 }
@@ -34,7 +35,7 @@ export function readProgramInstances(sources: RuntimeSourceState, guest: Suspend
 			const context = new SuspendedValuePresentation(guest, 'summary');
 			guest.visitTableEntries(runtimes, (ctx, rt) => {
 				const identity = guest.identity(ctx);
-				items.push({ label: context.update(ctx), description: `Mounted ${valueTypeNameForLuaTag(identity.tag)} context`,
+				items.push({ label: context.update(ctx), description: `Mounted ${observedTypeName(identity.tag)} context`,
 					detail: `Revision ${guest.formatValue(guest.readStringMember(guest.readStringMember(rt, 'state'), 'revision'))}`, identity });
 			});
 		}
@@ -48,7 +49,7 @@ export function readProgramInstances(sources: RuntimeSourceState, guest: Suspend
 /** No borrowed table survives this read. Program topology is retained until its real identity changes. */
 export class LuaProgramRuntimeProjection {
 	private readonly stateRows: { readonly slot: number; readonly element: LiveProperty }[] = [];
-	private readonly receipts = new Map<ValueTag, Map<number | string, ReceiptRow[]>>();
+	private readonly receipts = new Map<ObservedValueKind, Map<number | string, ReceiptRow[]>>();
 	private readonly receiptRows: ReceiptRow[] = [];
 	private inputValues: RuntimeValueTree | undefined;
 	public constructor(private readonly sources: RuntimeSourceState, private readonly guest: SuspendedGuestSession) {}
@@ -68,7 +69,7 @@ export class LuaProgramRuntimeProjection {
 			return;
 		}
 		if (identity === undefined || domain === undefined) { input.status = 'Choose a live instance. Authored programs are not runtime contexts.'; return; }
-		let instance: Value | undefined;
+		let instance: ObservedValue | undefined;
 		if (input.programKind === 'progression') {
 			const runtimes = progressionRuntimes(this.sources, this.guest, domain);
 			if (runtimes !== undefined) this.guest.visitTableEntries(runtimes, (ctx, rt) => {
@@ -98,7 +99,7 @@ export class LuaProgramRuntimeProjection {
 		const programHashId = guest.identityScalar(program, ValueTag.Table);
 		const state = guest.readStringMember(instance, 'state');
 		const stateHashId = guest.identityScalar(state, ValueTag.Table);
-		const revision = asInteger(guest.readStringMember(state, 'revision'));
+		const revision = observedInteger(guest.readStringMember(state, 'revision'));
 		const changedProgram = input.programHashId !== programHashId || input.stateHashId !== stateHashId;
 		const changedState = changedProgram || input.stateRevision !== revision;
 		if (changedProgram) {
@@ -109,7 +110,7 @@ export class LuaProgramRuntimeProjection {
 			this.receipts.clear(); this.receiptRows.length = 0;
 			const keys = guest.readStringMember(guest.readStringMember(state, 'program'), 'key2idx');
 			guest.visitTableEntries(keys, (key, slot) => {
-				this.stateRows.push({ slot: asInteger(slot), element: this.append(input, guest.formatValue(key), '') });
+				this.stateRows.push({ slot: observedInteger(slot), element: this.append(input, guest.formatValue(key), '') });
 			});
 			guest.visitTableEntries(guest.readStringMember(program, 'rules_by_event'), (event, rules) => {
 				guest.visitTableEntries(rules, (_index, rule) => {
@@ -117,7 +118,7 @@ export class LuaProgramRuntimeProjection {
 					const element = this.append(input, `${guest.formatValue(id)} / ${guest.formatValue(event)}`, '',
 						guest.previewValue(rule, 3, 32));
 					if (guest.isTruthy(guest.readStringMember(rule, 'apply_once'))) {
-						const identity = guest.identity(canonicalTableKey(id));
+						const identity = guest.identity(canonicalTableKey(observedGuestValue(id)));
 						let byScalar = this.receipts.get(identity.tag);
 						if (byScalar === undefined) { byScalar = new Map(); this.receipts.set(identity.tag, byScalar); }
 						let rows = byScalar.get(identity.scalar);
@@ -131,12 +132,12 @@ export class LuaProgramRuntimeProjection {
 			input.live.textDirty = true;
 		}
 		if (changedState) {
-			const values = valuePayload(guest.readStringMember(state, 'values'));
+			const values = observedWord(guest.readStringMember(state, 'values'));
 			for (const row of this.stateRows) this.setValue(input, row.element, guest.formatValue(guest.tables.getInteger(values, row.slot)));
 		}
 		for (const row of this.receiptRows) row.applied = false;
 		guest.visitTableEntries(guest.readStringMember(state, 'apply_done'), (id, value) => {
-			const key = canonicalTableKey(id), tag = valueTag(key), rows = this.receipts.get(tag)?.get(guest.identityScalar(key, tag));
+			const key = canonicalTableKey(observedGuestValue(id)), tag = observedKind(key), rows = this.receipts.get(tag)?.get(guest.identityScalar(key, tag));
 			if (rows !== undefined) for (const row of rows) row.applied = guest.isTruthy(value);
 		});
 		for (const row of this.receiptRows) this.setValue(input, row.element, row.applied ? 'apply_once: done' : 'apply_once: pending');

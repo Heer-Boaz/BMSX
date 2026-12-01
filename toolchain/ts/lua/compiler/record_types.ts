@@ -33,7 +33,7 @@ export function recordReferenceTag(type: ProgramTypeReference): ValueTag {
 }
 export function recordTypeName(type: ProgramTypeReference): string {
 	const names: Readonly<Record<number, string>> = { [Blua32TypeRefKind.Nil]: 'nil', [Blua32TypeRefKind.Bool]: 'bool',
-		[Blua32TypeRefKind.I32]: 'i32', [Blua32TypeRefKind.F32]: 'f32', [Blua32TypeRefKind.String]: 'string',
+		[Blua32TypeRefKind.I32]: 'i32', [Blua32TypeRefKind.U32]: 'u32', [Blua32TypeRefKind.F32]: 'f32', [Blua32TypeRefKind.String]: 'string',
 		[Blua32TypeRefKind.Table]: 'table', [Blua32TypeRefKind.Thread]: 'thread', [Blua32TypeRefKind.Value]: 'value' };
 	return (type.name || names[recordBaseKind(type)]) + (type.kind & RECORD_NULLABLE ? '?' : '');
 }

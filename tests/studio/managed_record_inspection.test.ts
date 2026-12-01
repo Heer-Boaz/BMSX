@@ -1,8 +1,9 @@
+import { observedInteger, observedWord, observedKind, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { ValueTag, asInteger, valueFromTag, valuePayload, valueRecord, valueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueFromTag, valueRecord } from '../../machine/ts/machine/cpu/value';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { CART_ROM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -65,15 +66,15 @@ function fixture() {
 
 for (const domain of [-1, 0, 1] as const) test(`managed record inspection follows immutable descriptors and Unicode names in domain ${domain}`, () => {
 	const { guest, memory, records } = fixture(), record = records[domain + 1];
-	const reader = new ManagedRecords(memory), fields: Array<[string, Value]> = [];
+	const reader = new ManagedRecords(memory), fields: Array<[string, ObservedValue]> = [];
 	assert.equal(reader.typeName(record), domain === 1 ? 'model.oœud' : 'model.nœud');
 	assert.equal(reader.visitFields(record, (name, value) => fields.push([name, value])), 7);
 	assert.deepEqual(fields.map(([name]) => name), ['position.x', 'position.y', 'enabled', 'count', 'next', 'label', 'dynamic']);
-	assert.equal(asInteger(fields[0][1]), -7);
-	assert.equal(valuePayload(fields[1][1]), 0x7fa12345);
-	assert.equal(valueTag(fields[2][1]), ValueTag.True);
+	assert.equal(observedInteger(fields[0][1]), -7);
+	assert.equal(observedWord(fields[1][1]), 0x7fa12345);
+	assert.equal(observedKind(fields[2][1]), ValueTag.True);
 	assert.equal(fields[4][1], valueRecord(record));
-	assert.equal(valueTag(fields[5][1]), ValueTag.Nil);
+	assert.equal(observedKind(fields[5][1]), ValueTag.Nil);
 	assert.equal(fields[6][1], valueFromTag(ValueTag.Float, 0x80000000));
 	assert.deepEqual(guest.readStringPath(valueRecord(record), ['position', 'x'], 0), { kind: 'value', value: fields[0][1] });
 });

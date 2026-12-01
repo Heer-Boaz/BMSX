@@ -1,7 +1,7 @@
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { observedWord } from '../../toolchain/ts/firmware/observed_value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -40,14 +40,14 @@ export class FixtureMachine {
 	}
 
 	protected executionModule(): number {
-		return valuePayload(readStockGlobalValue(this.runtime.machine.memory, this.stringIndex.find(EXECUTION_SLOT)!));
+		return observedWord(readStockGlobalValue(this.runtime.machine.memory, this.stringIndex.find(EXECUTION_SLOT)!));
 	}
 
 	/** The compiled context retains recorder roots across history restore. No phase call or heap scan is needed. */
 	public readContext(): number {
 		const cpu = this.runtime.machine.cpu;
 		const execution = this.executionModule();
-		return valuePayload(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find('context')!));
+		return observedWord(stockTables(cpu.memory).getStringKey(execution, this.stringIndex.find('context')!));
 	}
 
 }

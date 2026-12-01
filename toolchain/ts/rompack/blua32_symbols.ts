@@ -8,6 +8,7 @@ import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_f
 import type { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../lua/source_range';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
+import type { Blua32TypeRefKind } from '../../../machine/ts/spec/blua32/type_format';
 
 export const BLUA32_SYMBOLS_IMAGE_ID = '__blua32_symbols__';
 
@@ -39,6 +40,8 @@ export type Blua32InlineCallSite = {
 
 export type Blua32LocalSlotDebug = {
 	readonly valueLocations: readonly Blua32DebugValueRange[];
+	/** Unboxed lexical scalar type, independent of a captured pair's non-root carrier. */
+	readonly scalarType?: Blua32TypeRefKind.U32;
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
 	readonly liveWordRanges: Blua32WordRanges;
@@ -63,6 +66,7 @@ export type Blua32LexicalDeclarationDebug = {
 	name: string;
 	kind: LexicalDeclarationKind;
 	isConst: boolean;
+	readonly scalarType?: Blua32TypeRefKind.U32;
 	/** Current defining syntax, or null after that declaration was removed. */
 	definition: Blua32SourceRange;
 };

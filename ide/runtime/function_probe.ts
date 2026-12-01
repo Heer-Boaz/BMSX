@@ -5,6 +5,7 @@ import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32DebugValueAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32DebugValueLocation } from '../../machine/ts/spec/blua32/debug_value';
+import { typedDebugValueLocation } from './debug_values';
 
 export type FunctionProbe = { readonly pc: number; readonly locations: readonly Blua32DebugValueLocation[] };
 export type FunctionProbeBinding =
@@ -37,7 +38,7 @@ export function bindFunctionProbe(image: Blua32ToolingImage, modulePath: string,
 				const slots = metadata.localSlotsByFunction[fn].filter(slot => slot.argumentIndex === argumentIndex
 					&& inlineCallSiteChainsEqual(slot.inlineCallSites, chain) && blua32DebugValueAtPc(slot.valueLocations, address, pc) !== undefined);
 				if (slots.length !== 1) return { status: 'arguments-unavailable' };
-				locations.push(blua32DebugValueAtPc(slots[0].valueLocations, address, pc)!);
+				locations.push(typedDebugValueLocation(blua32DebugValueAtPc(slots[0].valueLocations, address, pc)!, slots[0].scalarType));
 			}
 			points.push({ pc, locations });
 		}

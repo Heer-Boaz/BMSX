@@ -247,7 +247,7 @@ export function buildProgramDebugPoints(
 		for (const fact of debugWordValues?.get(logical(register)) ?? []) {
 			// Borrowed windows bias their logical lanes after value analysis.
 			const original = fact.location;
-			const location = wordFrame !== undefined || physicalRegisterBase === 0 || original.kind === Blua32DebugValueKind.Constant
+			const location = wordFrame !== undefined || physicalRegisterBase === 0 || original.kind === Blua32DebugValueKind.Constant || original.kind === Blua32DebugValueKind.UnsignedConstant
 				? original : original.kind === Blua32DebugValueKind.Pair
 					? { ...original, registerIndex: original.registerIndex + physicalRegisterBase, tagRegisterIndex: original.tagRegisterIndex + physicalRegisterBase }
 					: { ...original, registerIndex: original.registerIndex + physicalRegisterBase };

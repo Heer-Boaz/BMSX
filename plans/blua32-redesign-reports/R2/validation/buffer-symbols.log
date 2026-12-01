@@ -1,0 +1,12 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx tests/conformance/symbols/run.ts
+
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/build-cpp-tests
+[1/2] Building CXX object CMakeFiles/bmsx_symbols_conformance_runner.dir/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/cpp/symbols_conformance_runner.cpp.o
+[2/2] Linking CXX executable bmsx_symbols_conformance_runner
+SYMBOLS-PARITY:PASS (5 complete symbol graphs, TS -> C++ -> TS)

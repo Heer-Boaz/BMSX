@@ -1,4 +1,5 @@
 import { LuaStaticSourceReads } from '../static/source_reads';
+import { scalarIntrinsicName } from '../scalar_intrinsics';
 import { composeLuaBindingFacts, finishLuaBindingContribution, type LuaBindingContribution, type LuaBindingFacts, type LuaBindingWork, type LuaBodyInsertion } from './body_facts';
 import { composeLuaBuiltinOperations, type LuaBuiltinOperationSite } from './builtin_operations';
 import { createScopeId, type ScopeID, type ScopeKind, type SemanticScope } from './scope_facts';
@@ -1173,6 +1174,22 @@ class SemanticBuilder {
 					for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
 					this.readValuesBySyntax.set(expression, callResult);
 					return { namePath: null, decl: null, valueSource: callResult };
+				}
+				const scalar = scalarIntrinsicName(callExpression);
+				if (scalar !== undefined) {
+					const callee = callExpression.callee;
+					const base = callee.kind === LuaSyntaxKind.IdentifierExpression ? callee
+						: callee.kind === LuaSyntaxKind.MemberExpression && callee.base.kind === LuaSyntaxKind.IdentifierExpression ? callee.base : undefined;
+					if (base !== undefined && this.resolveName(base.name) === null) {
+						this.recordReference({ syntax: base, namePath: [base.name], name: base.name,
+							target: undefined, isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
+						if (callee.kind === LuaSyntaxKind.MemberExpression && callee.member.kind === LuaSyntaxKind.IdentifierExpression)
+							this.recordReference({ syntax: callee.member, namePath: [base.name, callee.member.name], name: callee.member.name,
+								target: undefined, isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
+						for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
+						this.readValuesBySyntax.set(expression, callResult);
+						return { namePath: null, decl: null, valueSource: callResult };
+					}
 				}
 				if (methodName === undefined && callExpression.callee.kind === LuaSyntaxKind.IdentifierExpression) {
 					const callee = callExpression.callee;

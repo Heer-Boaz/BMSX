@@ -1,4 +1,5 @@
-import { ValueTag, valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedTypeName } from '../../../../toolchain/ts/firmware/observed_value';
 import type { QuickPickItem } from '../../services/quick_input/provider';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';
 import type { ActorNode } from './runtime';
@@ -19,7 +20,7 @@ export function createActorMemberChoices(roots: readonly ActorNode[], selected: 
 		for (const node of nodes) {
 			if (node === selected) selectionIndex = items.length;
 			const duplicate = labels.get(node.label)! > 1;
-			const keyType = node.keyIdentity.tag === ValueTag.String ? '' : ` / ${valueTypeNameForLuaTag(node.keyIdentity.tag)} key`;
+			const keyType = node.keyIdentity.tag === ValueTag.String ? '' : ` / ${observedTypeName(node.keyIdentity.tag)} key`;
 			// Aliases can share both display name and value identity. Only those need the typed key as well.
 			const alias = duplicate && references.get(node.hashId)! > 1 ? ` / key ${node.keyIdentity.tag}:${node.keyIdentity.scalar}` : '';
 			const member = duplicate ? `${node.label} [#${node.hashId}${alias}]` : node.label;

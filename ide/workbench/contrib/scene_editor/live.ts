@@ -1,7 +1,8 @@
 import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
-import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { observedGuestValue, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import type { CPU } from '../../../../machine/ts/machine/cpu/cpu';
-import { asInteger, isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedInteger, observedNil } from '../../../../toolchain/ts/firmware/observed_value';
 import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import { sourceRangesEqual } from '../../../../toolchain/ts/lua/source_range';
 import type { ResourceDomain } from '../../../common/resource';
@@ -85,16 +86,16 @@ export class SceneLiveService {
 			const world = runtimeWorld(this.sources, guest, installation.domain);
 			if (world === undefined) continue;
 			const worldHashId = guest.identityScalar(world, ValueTag.Table);
-			const objects = valuePayload(guest.readStringMember(world, '_objects'));
+			const objects = observedWord(guest.readStringMember(world, '_objects'));
 			for (let index = 1, length = inspectStockTableBorder(guest.tables, objects); index <= length; index++) {
 				const actor = guest.tables.getInteger(objects, index), scene = guest.readStringMember(actor, 'scene');
-				if (isNil(scene)) continue;
+				if (observedNil(scene)) continue;
 				const plan = guest.readStringMember(scene, 'definition');
 				if (!plans.has(guest.identityScalar(plan, ValueTag.Table))) continue;
 				const id = guest.readStringMember(actor, 'scene_member_id');
-				if (isNil(id)) continue; // Procedural children have no authored member occurrence.
-				const member = guest.tables.get(valuePayload(guest.readStringMember(plan, 'members_by_id')), id);
-				const memberIndex = asInteger(guest.readStringMember(member, 'index'));
+				if (observedNil(id)) continue; // Procedural children have no authored member occurrence.
+				const member = guest.tables.get(observedWord(guest.readStringMember(plan, 'members_by_id')), observedGuestValue(id));
+				const memberIndex = observedInteger(guest.readStringMember(member, 'index'));
 				if (selection?.kind === 'member' && memberIndex !== selection.index + 1) continue;
 				const sceneHashId = guest.identityScalar(scene, ValueTag.Table), actorHashId = guest.identityScalar(actor, ValueTag.Table);
 				members.push({ domain: installation.domain, worldHashId, sceneHashId, actorHashId,
@@ -112,11 +113,11 @@ export class SceneLiveService {
 		if (actor === undefined) return;
 		const scene = guest.readStringMember(actor, 'scene');
 		const id = guest.readStringMember(actor, 'scene_member_id');
-		if (isNil(scene) || isNil(id)) return; // Procedural actors have no authored member.
+		if (observedNil(scene) || observedNil(id)) return; // Procedural actors have no authored member.
 		const plan = guest.readStringMember(scene, 'definition');
 		const registration = this.observations[domain + 1]?.plans.get(guest.identityScalar(plan, ValueTag.Table));
 		if (registration === undefined) return;
-		const memberIndex = asInteger(guest.readStringMember(guest.tables.get(valuePayload(guest.readStringMember(plan, 'members_by_id')), id), 'index'));
+		const memberIndex = observedInteger(guest.readStringMember(guest.tables.get(observedWord(guest.readStringMember(plan, 'members_by_id')), observedGuestValue(id)), 'index'));
 		const member: SceneLiveIdentity = { domain, actorHashId, worldHashId: guest.identityScalar(world!, ValueTag.Table), sceneHashId: guest.identityScalar(scene, ValueTag.Table),
 			memberIndex, generation: this.generation };
 		const contextId = domain === -1 ? this.sources.systemContextId : this.sources.cartridgeSlots[domain]!.contextId;
@@ -139,14 +140,14 @@ export class SceneLiveService {
 		if (member.generation !== this.generation) return false;
 		const world = runtimeWorld(this.sources, this.guest, member.domain);
 		if (world === undefined || this.guest.identityScalar(world, ValueTag.Table) !== member.worldHashId) return false;
-		const objects = valuePayload(this.guest.readStringMember(world, '_objects'));
+		const objects = observedWord(this.guest.readStringMember(world, '_objects'));
 		for (let index = 1, length = inspectStockTableBorder(this.guest.tables, objects); index <= length; index++) {
 			const actor = this.guest.tables.getInteger(objects, index);
 			if (this.guest.identityScalar(actor, ValueTag.Table) !== member.actorHashId) continue;
 			const scene = this.guest.readStringMember(actor, 'scene');
-			if (isNil(scene) || this.guest.identityScalar(scene, ValueTag.Table) !== member.sceneHashId) return false;
-			const indexed = this.guest.tables.getInteger(valuePayload(this.guest.readStringMember(scene, '_members_by_index')), member.memberIndex);
-			return !isNil(indexed) && this.guest.identityScalar(indexed, ValueTag.Table) === member.actorHashId;
+			if (observedNil(scene) || this.guest.identityScalar(scene, ValueTag.Table) !== member.sceneHashId) return false;
+			const indexed = this.guest.tables.getInteger(observedWord(this.guest.readStringMember(scene, '_members_by_index')), member.memberIndex);
+			return !observedNil(indexed) && this.guest.identityScalar(indexed, ValueTag.Table) === member.actorHashId;
 		}
 		return false;
 	}

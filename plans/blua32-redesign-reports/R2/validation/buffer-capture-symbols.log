@@ -1,0 +1,53 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx tests/conformance/symbols/run.ts
+
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/build-cpp-tests
+[1/8] Building CXX object CMakeFiles/bmsx_blua32_tooling.dir/rompack/tooling/blua32_symbols.cpp.o
+[2/8] Building CXX object CMakeFiles/bmsx_blua32_tooling.dir/rompack/tooling/source_text.cpp.o
+[3/8] Building CXX object CMakeFiles/bmsx_blua32_tooling.dir/rompack/tooling/blua32_media.cpp.o
+[4/8] Building CXX object CMakeFiles/bmsx_symbols_conformance_runner.dir/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/cpp/symbols_conformance_runner.cpp.o
+[5/8] Building CXX object CMakeFiles/bmsx_blua32_tooling.dir/rompack/tooling/disassembler.cpp.o
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp: In function ‘std::string bmsx::{anonymous}::formatInstructionText(const DecodedDebugInstruction&, const bmsx::Blua32ImageLayout&, int)’:
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_0A’ not handled in switch [-Wswitch]
+  225 |         switch (decoded.op) {
+      |                ^
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_14’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_1D’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_1F’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_20’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_21’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_23’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_24’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_25’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_29’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:225:16: warning: enumeration value ‘RESERVED_2A’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp: In function ‘std::vector<bmsx::InstructionOperandDebugInfo> bmsx::{anonymous}::buildInstructionOperands(const DecodedDebugInstruction&, const bmsx::Blua32ImageLayout&, int)’:
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_0A’ not handled in switch [-Wswitch]
+  316 |         switch (decoded.op) {
+      |                ^
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_14’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_1D’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_1F’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_20’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_21’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_23’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_24’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_25’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_29’ not handled in switch [-Wswitch]
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/disassembler.cpp:316:16: warning: enumeration value ‘RESERVED_2A’ not handled in switch [-Wswitch]
+[6/8] Building CXX object CMakeFiles/bmsx_blua32_tooling.dir/rompack/tooling/blua32_symbols_codec.cpp.o
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/blua32_symbols_codec.cpp: In lambda function:
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/blua32_symbols_codec.cpp:377:33: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  377 |                                 if (zero > 1) throw BMSX_RUNTIME_ERROR("Invalid BLua32 nullable debug value."); location.zeroIsNil = zero != 0; break;
+      |                                 ^~
+/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/machine/cpp/rompack/tooling/blua32_symbols_codec.cpp:377:113: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  377 |                                 if (zero > 1) throw BMSX_RUNTIME_ERROR("Invalid BLua32 nullable debug value."); location.zeroIsNil = zero != 0; break;
+      |                                                                                                                 ^~~~~~~~
+[7/8] Linking CXX static library libbmsx_blua32_tooling.a
+[8/8] Linking CXX executable bmsx_symbols_conformance_runner
+SYMBOLS-PARITY:PASS (5 complete symbol graphs, TS -> C++ -> TS)

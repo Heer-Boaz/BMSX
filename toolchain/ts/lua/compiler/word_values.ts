@@ -11,6 +11,10 @@ export function wordValueTag(type: SsaValueType): ValueTag {
 	switch (type & ~SsaValueType.Nil || type) {
 		case SsaValueType.Nil: return ValueTag.Nil;
 		case SsaValueType.Integer: return ValueTag.Integer;
+		// Ordinary capture/activation storage may require a pair even for a
+		// statically unsigned scalar. This is its nonroot carrier only; source
+		// checking forbids turning that typed lane into a dynamic Value.
+		case SsaValueType.Unsigned: return ValueTag.Integer;
 		case SsaValueType.Float: return ValueTag.Float;
 		case SsaValueType.String: return ValueTag.String;
 		case SsaValueType.Table: return ValueTag.Table;

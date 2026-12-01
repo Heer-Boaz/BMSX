@@ -324,6 +324,8 @@ export type LuaLabelStatement = LuaNode & {
 export type LuaNumericLiteralExpression = LuaNode & {
 	readonly kind: LuaSyntaxKind.NumericLiteralExpression;
 	readonly value: NumberConstant;
+	/** Exact integer spelling survives the numeric token codec for typed contexts. */
+	readonly spelling?: string;
 };
 
 export type LuaStringLiteralExpression = LuaNode & {

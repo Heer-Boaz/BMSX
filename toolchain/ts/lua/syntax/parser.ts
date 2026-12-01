@@ -1522,6 +1522,7 @@ export class LuaParser {
 			kind: LuaSyntaxKind.NumericLiteralExpression,
 			span: this.spanFromTokenAndToken(token, token),
 			value: token.literal as NumberConstant,
+			spelling: token.lexeme,
 		};
 	}
 

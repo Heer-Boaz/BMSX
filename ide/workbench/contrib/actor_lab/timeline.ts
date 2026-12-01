@@ -1,4 +1,5 @@
-import { numberToHost, isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedNumber, observedNil } from '../../../../toolchain/ts/firmware/observed_value';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { ActorNode } from './runtime';
 
@@ -34,13 +35,13 @@ export class ActorTimelineReadback {
 				this.labelRevision += 1;
 			}
 			const durationValue = guest.readStringMember(program, 'duration_ms');
-			const duration = isNil(durationValue) ? null : numberToHost(durationValue);
+			const duration = observedNil(durationValue) ? null : observedNumber(durationValue);
 			if (duration === null) {
 				// Parameterized frame builders acquire their duration when played.
 				if (this.duration !== null || changed) this.labelRevision += 1;
 				this.duration = duration; this.positionLabel = 'PLAY TO BUILD FRAMES'; this.durationLabel = '';
 			} else {
-				const position = numberToHost(guest.readStringMember(entry, 'position_ms'));
+				const position = observedNumber(guest.readStringMember(entry, 'position_ms'));
 				if (changed || this.position !== position || this.duration === null) {
 					this.position = position; this.positionLabel = `${position} MS`;
 					this.labelRevision += 1;

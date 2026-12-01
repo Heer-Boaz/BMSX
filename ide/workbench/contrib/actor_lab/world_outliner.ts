@@ -1,6 +1,7 @@
 import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
-import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
-import { isNil, numberToHost, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { observedWord } from '../../../../toolchain/ts/firmware/observed_value';
+import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { observedNil, observedNumber, type ObservedValue } from '../../../../toolchain/ts/firmware/observed_value';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { ScrollableWorkbenchTree } from '../../ui/scrollable_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
@@ -39,22 +40,22 @@ export class ActorWorldOutliner {
 		this.tree.scroll = 0; this.tree.horizontalScrollbar.setScroll(0);
 		this.revision++;
 	}
-	public update(guest: SuspendedGuestSession, world: Value | undefined, selectedHashId: number): boolean {
+	public update(guest: SuspendedGuestSession, world: ObservedValue | undefined, selectedHashId: number): boolean {
 		if (world === undefined) {
 			if (this.worldHashId === undefined) return false;
 			this.clear(); return true;
 		}
 		const worldHashId = guest.identityScalar(world, ValueTag.Table);
 		if (worldHashId !== this.worldHashId) { this.clear(); this.worldHashId = worldHashId; }
-		const objectsRevision = numberToHost(guest.readStringMember(world, '_objects_revision'));
-		const topologyRevision = numberToHost(guest.readStringMember(guest.readStringMember(world, '_spatial_hierarchy'), '_topology_revision'));
+		const objectsRevision = observedNumber(guest.readStringMember(world, '_objects_revision'));
+		const topologyRevision = observedNumber(guest.readStringMember(guest.readStringMember(world, '_spatial_hierarchy'), '_topology_revision'));
 		if (objectsRevision === this.objectsRevision && topologyRevision === this.topologyRevision) {
 			const selectionChanged = this.updateSelection(selectedHashId, false);
 			return this.refreshVisibleLabels(guest, world) || selectionChanged;
 		}
 		this.objectsRevision = objectsRevision; this.topologyRevision = topologyRevision;
 		const tree = this.tree;
-		const stamp = ++this.revision, objects = valuePayload(guest.readStringMember(world, '_objects'));
+		const stamp = ++this.revision, objects = observedWord(guest.readStringMember(world, '_objects'));
 		for (let i = 1, length = inspectStockTableBorder(guest.tables, objects); i <= length; i++) {
 			const actor = guest.tables.getInteger(objects, i), parent = guest.readStringMember(actor, 'parent');
 			const hashId = guest.identityScalar(actor, ValueTag.Table);
@@ -65,7 +66,7 @@ export class ActorWorldOutliner {
 				this.members.set(hashId, entry);
 			}
 			entry.label = guest.formatValue(guest.readStringMember(actor, 'id'));
-			entry.parentHashId = isNil(parent) ? undefined : guest.identityScalar(parent, ValueTag.Table);
+			entry.parentHashId = observedNil(parent) ? undefined : guest.identityScalar(parent, ValueTag.Table);
 			entry.arrayIndex = i;
 			entry.seen = stamp; entry.attached = false;
 			if (entry.row !== undefined) entry.row.children.length = 0;
@@ -83,10 +84,10 @@ export class ActorWorldOutliner {
 	}
 	/** Membership revisions bind a scalar slot once; selecting an actor does not
 	 * search every live object again on each inspection. The borrow stays local. */
-	public readActor(guest: SuspendedGuestSession, world: Value | undefined, hashId: number): Value | undefined {
+	public readActor(guest: SuspendedGuestSession, world: ObservedValue | undefined, hashId: number): ObservedValue | undefined {
 		const entry = this.members.get(hashId);
 		if (entry === undefined) return undefined;
-		return guest.tables.getInteger(valuePayload(guest.readStringMember(world!, '_objects')), entry.arrayIndex);
+		return guest.tables.getInteger(observedWord(guest.readStringMember(world!, '_objects')), entry.arrayIndex);
 	}
 	public reveal(hashId: number): void {
 		this.updateSelection(hashId, false);
@@ -104,10 +105,10 @@ export class ActorWorldOutliner {
 		for (let row = selected; row !== undefined && row !== null; row = row.parent) row.element.containsSelection = true;
 		return true;
 	}
-	private refreshVisibleLabels(guest: SuspendedGuestSession, world: Value): boolean {
+	private refreshVisibleLabels(guest: SuspendedGuestSession, world: ObservedValue): boolean {
 		// Virtualized property bindings, not a World census: ordinary motion reads
 		// only the already-bound visible slots and never rebuilds the hierarchy.
-		const tree = this.tree, objects = valuePayload(guest.readStringMember(world, '_objects'));
+		const tree = this.tree, objects = observedWord(guest.readStringMember(world, '_objects'));
 		const first = tree.scroll | 0, end = Math.min(tree.rows.length, first + tree.layout.visibleRowCount);
 		let changed = false;
 		for (let i = first; i < end; i++) {

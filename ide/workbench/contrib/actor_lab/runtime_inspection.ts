@@ -6,9 +6,10 @@ import { inspectActorNode } from './inspection';
 import { ActorRuntimeTree, readRuntimeActors, type ActorNode } from './runtime';
 import { actorActions } from './operations';
 import { readActorMethods } from './methods';
-import { valueNil, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { valueNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { type ObservedValue } from '../../../../toolchain/ts/firmware/observed_value';
 
-type InspectedActor = { readonly value: Value; tree?: ActorRuntimeTree; rows?: ActorInspectionRow[] };
+type InspectedActor = { readonly value: ObservedValue; tree?: ActorRuntimeTree; rows?: ActorInspectionRow[] };
 type ActorInspectionProperty = Pick<BehaviorInspectionProperty, 'label' | 'value' | 'description' | 'warning'> & {
 	readonly source?: Pick<RuntimeLuaFunctionSource, 'resource' | 'range'> & { readonly origin: 'installed' };
 };

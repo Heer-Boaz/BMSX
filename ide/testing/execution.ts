@@ -7,7 +7,8 @@ import { FsmTransitionObservation } from './observations/fsm_transition';
 import { ActionEffectObservation } from './observations/actioneffect';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 
-import { asStringId, valuePayload, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueString } from '../../machine/ts/machine/cpu/value';
+import { observedStringId, observedWord, observedString, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';
@@ -50,7 +51,7 @@ export class TestExecution implements FixtureOutput {
 	private cleanupStartCycles = 0;
 	private fsm: FsmTransitionObservation | null = null;
 	private actioneffects: ActionEffectObservation | null = null;
-	private readonly callArgs: Value[] = [];
+	private readonly callArgs: ObservedValue[] = [];
 	private startTick = 0;
 	private readonly executionHook: ExecutionHook = (domain, pc): boolean => {
 		if (!this.fixture.initialized) return this.fixture.observeInitialization(domain, pc);
@@ -96,7 +97,6 @@ export class TestExecution implements FixtureOutput {
 
 	private advanceExecution(): boolean {
 		const runtime = this.target.runtime;
-		const cpu = runtime.machine.cpu;
 		this.fsm?.drain(runtime.frameScheduler.lastTickSequence);
 		this.actioneffects?.drain(runtime.frameScheduler.lastTickSequence);
 		const machineFault = readSupervisorFaultReport(runtime);
@@ -140,7 +140,7 @@ export class TestExecution implements FixtureOutput {
 				return true;
 			}
 			const values = this.fixture.values;
-			const outcome = this.strings.toString(asStringId(values[0]));
+			const outcome = this.strings.toString(observedStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;
 				const unsupported = this.operations.accept(values);
@@ -149,7 +149,7 @@ export class TestExecution implements FixtureOutput {
 			}
 			else {
 				if (outcome === 'failed') {
-					this.results.recordFailure(this.result, this.failure(valuePayload(values[1]), valueToString(values[2], this.strings)));
+					this.results.recordFailure(this.result, this.failure(observedWord(values[1]), observedString(values[2], this.strings)));
 				}
 				if (this.phase === 'setup' && outcome === 'returned') this.nextPhase('body');
 				else if (this.phase !== 'teardown' && this.program.suite.teardown) this.nextPhase('teardown');
@@ -170,8 +170,8 @@ export class TestExecution implements FixtureOutput {
 		}
 	}
 
-	public log(tick: number, value: Value): void {
-		this.results.appendLog(this.result, tick, valueToString(value, this.strings));
+	public log(tick: number, value: ObservedValue): void {
+		this.results.appendLog(this.result, tick, observedString(value, this.strings));
 	}
 	public captureRequested(tick: number, label: string): void { this.results.requestCapture(this.result, tick, label); }
 	public captured(sequence: number, label: string): void {

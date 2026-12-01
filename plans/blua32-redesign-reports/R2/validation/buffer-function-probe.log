@@ -1,0 +1,61 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/studio/function_probe.test.ts
+
+⚠ function-entry observation binds original argument slots and inlined instruction sites (O3) (64.989027ms) # Inline entry and its argument locations are not yet represented by the compiler.
+⚠ a loop as first statement produces one function entry with the original argument (O3) (5.372702ms) # A first statement is not necessarily a function-entry boundary.
+⚠ nested function entries follow call order (O3) (2.729825ms) # Inline statement ordering does not necessarily match call ordering.
+✔ physical registration entry observation distinguishes same-id source calls (O3) (6559.100061ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 3
+ℹ duration_ms 7595.799956
+
+✖ failing tests:
+
+test at tests/studio/function_probe.test.ts:2:1565
+⚠ function-entry observation binds original argument slots and inlined instruction sites (O3) (64.989027ms) # Inline entry and its argument locations are not yet represented by the compiler.
+  Error: Global lookup requires the linked BIOS global bank.
+      at FunctionBuilder.emitGlobalRead (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:3606:34)
+      at <anonymous> (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:1957:9)
+      at FunctionBuilder.withRange (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:3726:3)
+      at FunctionBuilder.compileInterruptEntry (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:1942:8)
+      at compileInterruptProto (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:8113:10)
+      at compileLuaChunkToProgram (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:8504:19)
+      at compileLuaSource (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/studio/function_probe.test.ts:18:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+
+test at tests/studio/function_probe.test.ts:14:1686
+⚠ a loop as first statement produces one function entry with the original argument (O3) (5.372702ms) # A first statement is not necessarily a function-entry boundary.
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry loop_entry.lua: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:8499:9)
+      at compileLuaSource (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/studio/function_probe.test.ts:58:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests/studio/function_probe.test.ts:20:766
+⚠ nested function entries follow call order (O3) (2.729825ms) # Inline statement ordering does not necessarily match call ordering.
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry nested_entry.lua: Global assignment requires the linked BIOS global bank.
+      at compileLuaChunkToProgram (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/toolchain/ts/lua/compiler.ts:8499:9)
+      at compileLuaSource (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-images/tests/studio/function_probe.test.ts:80:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

@@ -41,7 +41,6 @@ const invalid: readonly [string, string, RegExp][] = [
 	['array metatable', 'local a = array<i32>(2) setmetatable(a,{})', /Table operations/],
 	['table insert', 'local a = array<i32>(2) table.insert(a,3)', /Table operations/],
 	['standalone inline element', 'struct point x:i32 end local a = array<point>(2) local p = a[1] return p', /no standalone value/],
-	['unsigned remains inactive', 'local a = array<u32>(2)', /Unknown or inactive managed type/],
 ];
 for (const [name, source, diagnostic] of invalid)
 	test(`managed array source rejects ${name}`, () => assert.throws(() => validate(source), diagnostic));

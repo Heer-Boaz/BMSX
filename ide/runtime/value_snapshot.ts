@@ -2,15 +2,18 @@ import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import type { TableRecords } from '../../toolchain/ts/firmware/stock_tables';
 import { f32BitsToNumber } from '../../machine/ts/common/float32';
 import { formatInteger, formatFloat } from '../../machine/ts/common/number_format';
-import { ValueTag, valueTag, valuePayload, asInteger, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../machine/ts/machine/cpu/value';
+import { observedKind, observedWord, observedInteger } from '../../toolchain/ts/firmware/observed_value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
+import { isUnsignedObservation, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */
 export type ValueSnapshot =
 	| { readonly kind: 'nil' }
 	| { readonly kind: 'boolean'; readonly value: boolean }
 	| { readonly kind: 'integer'; readonly value: number }
+	| { readonly kind: 'u32'; readonly value: number }
 	| { readonly kind: 'float'; readonly bits: number }
 	| { readonly kind: 'string'; readonly value: string; readonly omitted: boolean }
 	| { readonly kind: 'table'; readonly id: number; readonly entries: readonly ValueSnapshotEntry[]; readonly omitted: boolean }
@@ -47,18 +50,19 @@ export class GuestValueSnapshot {
 	public read(values: ValueSlots, index: number, depth = 0): ValueSnapshot {
 		return this.readValue(values.get(index), depth);
 	}
-	public readValue(value: Value, depth = 0): ValueSnapshot {
-		const tag = valueTag(value);
+	public readValue(value: ObservedValue, depth = 0): ValueSnapshot {
+		if (isUnsignedObservation(value)) return { kind: 'u32', value: value.word };
+		const tag = observedKind(value);
 		switch (tag) {
 			case ValueTag.Nil: return NIL;
 			case ValueTag.False: return FALSE;
 			case ValueTag.True: return TRUE;
-			case ValueTag.Integer: return { kind: 'integer', value: asInteger(value) };
+			case ValueTag.Integer: return { kind: 'integer', value: observedInteger(value) };
 			// Raw binary32 words survive JSON, including NaN payload/sign and -0.
 			// Decode only for presentation, not on the observed guest's path.
-			case ValueTag.Float: return { kind: 'float', bits: valuePayload(value) };
+			case ValueTag.Float: return { kind: 'float', bits: observedWord(value) };
 			case ValueTag.String: {
-				const text = this.pool.toString(valuePayload(value));
+				const text = this.pool.toString(observedWord(value));
 				const length = Math.min(text.length, this.remainingCharacters);
 				this.remainingCharacters -= length;
 				// A substring can retain the entire guest string's backing storage,
@@ -68,14 +72,14 @@ export class GuestValueSnapshot {
 				for (let offset = 0; offset < length; offset++) units[offset] = text.charCodeAt(offset);
 				return { kind: 'string', value: String.fromCharCode(...units), omitted: length < text.length };
 			}
-			case ValueTag.Closure: case ValueTag.CodeFunction: return { kind: 'function', id: valuePayload(value) };
-			case ValueTag.Thread: return { kind: 'thread', id: valuePayload(value) };
-			case ValueTag.Record: return this.readManaged(valuePayload(value), depth, false);
-			case ValueTag.Array: return this.readManaged(valuePayload(value), depth, true);
+			case ValueTag.Closure: case ValueTag.CodeFunction: return { kind: 'function', id: observedWord(value) };
+			case ValueTag.Thread: return { kind: 'thread', id: observedWord(value) };
+			case ValueTag.Record: return this.readManaged(observedWord(value), depth, false);
+			case ValueTag.Array: return this.readManaged(observedWord(value), depth, true);
 			case ValueTag.Table: break;
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
-		const id = valuePayload(value);
+		const id = observedWord(value);
 		if (this.visited.has(id)) return { kind: 'reference', id };
 		if (depth === VALUE_SNAPSHOT_DEPTH) return { kind: 'table', id, entries: NO_ENTRIES, omitted: true };
 		const entries: ValueSnapshotEntry[] = [], scratch = this.scratch[depth];
@@ -118,7 +122,7 @@ export function formatValueSnapshot(value: ValueSnapshot): string {
 	switch (value.kind) {
 		case 'nil': return 'nil';
 		case 'boolean': return String(value.value);
-		case 'integer': return formatInteger(value.value);
+		case 'integer': case 'u32': return formatInteger(value.value);
 		case 'float': return formatFloat(f32BitsToNumber(value.bits));
 		case 'string': return JSON.stringify(value.value);
 		case 'record': return `${value.typeName} #${value.id}`;

@@ -88,7 +88,7 @@ function activeLocalLayoutMatches(
 	correspondence: LuaSourceCorrespondence,
 ): boolean {
 	const retained = (location: Blua32DebugValueLocation | undefined): boolean => location !== undefined
-		&& (location.kind === Blua32DebugValueKind.Constant || liveRegisters.includes(location.registerIndex)
+		&& (location.kind === Blua32DebugValueKind.Constant || location.kind === Blua32DebugValueKind.UnsignedConstant || liveRegisters.includes(location.registerIndex)
 			|| location.kind === Blua32DebugValueKind.Pair && liveRegisters.includes(location.tagRegisterIndex));
 	let previousIndex = 0;
 	let freshIndex = 0;
@@ -137,7 +137,7 @@ function activeLocalLayoutMatches(
 		// An implicit receiver's definition is its function, not a named declaration.
 		const definition = correspondence.declaration(previousSlot.definition)
 			?? correspondence.functionRange(previousSlot.definition);
-		if (previousSlot.name !== freshSlot.name || !blua32DebugValueLocationsEqual(
+		if (previousSlot.name !== freshSlot.name || previousSlot.scalarType !== freshSlot.scalarType || !blua32DebugValueLocationsEqual(
 			blua32DebugValueAtPc(previousSlot.valueLocations, 0, previousWord * INSTRUCTION_BYTES)!,
 			blua32DebugValueAtPc(freshSlot.valueLocations, 0, freshWord * INSTRUCTION_BYTES)!)
 			|| definition === undefined || !sourceRangesEqual(definition, freshSlot.definition)) {
@@ -286,6 +286,7 @@ function closureLayoutMatches(
 		if (definition === undefined
 			|| previousLocal.functionId !== freshLocal.functionId
 			|| previousLocal.kind !== freshLocal.kind
+			|| previousLocal.scalarType !== freshLocal.scalarType
 			|| !sourceRangesEqual(definition, freshLocal.definition)) {
 			return false;
 		}

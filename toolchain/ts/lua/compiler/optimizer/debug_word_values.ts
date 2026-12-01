@@ -8,6 +8,7 @@ import type { FrameSlotAllocation } from './frame_slots';
 import type { WordLanes } from './word_frame';
 import { SsaValueType, nullableWordReference, wordValueWidth, WordValueWidth, type inferSsaValueTypes } from './value_types';
 import { visitDominatorTree } from './ssa';
+import { Blua32TypeRefKind } from '../../../../../machine/ts/spec/blua32/type_format';
 
 export { blua32DebugValueLocationsEqual as debugValueLocationsEqual } from '../../../../../machine/ts/spec/blua32/debug_value';
 
@@ -25,6 +26,7 @@ type SelectedWord = {
 	typedLocation: Blua32DebugValueLocation | undefined;
 	pairLocation: Blua32DebugValueLocation | undefined;
 	location: Blua32DebugValueLocation | undefined;
+	unsigned: boolean;
 	range: DebugRange | undefined;
 	ranges: DebugRange[] | undefined;
 };
@@ -38,15 +40,17 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 	tagWrites: Uint8Array | undefined, locals: readonly LocalSlotDebug[], outers: readonly OuterBindingDebug[], allocation?: FrameSlotAllocation): DebugWordValues {
 	const selected: SelectedWord[] = [];
 	const byLogical: (SelectedWord | undefined)[] = new Array(frame.bases.length);
-	const select = (reg: number): void => {
+	const select = (reg: number, unsigned = false): void => {
 		const logical = allocation && reg < allocation.slots.length ? allocation.slots[reg] : reg;
-		if (!(logical >= 0 && logical < frame.bases.length) || byLogical[logical] !== undefined) return;
+		if (!(logical >= 0 && logical < frame.bases.length)) return;
+		const previous = byLogical[logical];
+		if (previous !== undefined) { previous.unsigned &&= unsigned; return; }
 		const word: SelectedWord = { logical, registerIndex: frame.bases[logical], width: frame.widths[logical], homeType: frame.homeTypes[logical], value: -1,
-			type: undefined, typedLocation: undefined, pairLocation: undefined, location: undefined, range: undefined, ranges: undefined };
+			type: undefined, typedLocation: undefined, pairLocation: undefined, location: undefined, unsigned, range: undefined, ranges: undefined };
 		selected.push(word);
 		byLogical[logical] = word;
 	};
-	for (const local of locals) select(local.registerIndex);
+	for (const local of locals) select(local.registerIndex, local.scalarType === Blua32TypeRefKind.U32);
 	for (const outer of outers) if (outer.location?.inStack) select(outer.location.index);
 	const result = new Map<number, DebugRange[]>();
 	const graph = analysis.ssa;
@@ -74,10 +78,11 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 	}
 	const observe = (word: SelectedWord, index: number, end: number, enteringBlock: boolean): void => {
 		const { logical, width, registerIndex } = word;
-		const id = word.value, type = id < 0 ? word.homeType : analysis.useType(index, id);
+		const id = word.value, type = word.unsigned ? SsaValueType.Unsigned : id < 0 ? word.homeType : analysis.useType(index, id);
 		if (word.type !== type) {
 			word.type = type;
 			if (type === SsaValueType.Nil) word.typedLocation = nilLocation;
+			else if (width !== WordValueWidth.NoWord && type === SsaValueType.Unsigned) word.typedLocation = { kind: Kind.Unsigned, registerIndex };
 			else if (width === WordValueWidth.Single && type === SsaValueType.Boolean) word.typedLocation = { kind: Kind.Boolean, registerIndex };
 			else if (width !== WordValueWidth.NoWord && type !== SsaValueType.Boolean && wordValueWidth(type) === WordValueWidth.Single)
 				word.typedLocation = { kind: Kind.Scalar, registerIndex, tag: wordValueTag(type), zeroIsNil: nullableWordReference(type) };

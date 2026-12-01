@@ -129,6 +129,7 @@ void validateBlua32TypeLayouts(std::span<const Blua32RecordType* const> types) {
 		if (name.empty()) switch (type.kind & ~BLUA32_TYPE_NULLABLE) {
 		case 1: name = "bool"; break;
 		case 2: name = "i32"; break;
+		case 3: name = "u32"; break;
 		case 4: name = "f32"; break;
 		case 7: name = "string"; break;
 		case 8: name = "table"; break;
@@ -156,7 +157,7 @@ void validateBlua32TypeLayouts(std::span<const Blua32RecordType* const> types) {
 				throw BMSX_RUNTIME_ERROR("Unsupported managed nullable type.");
 			Storage result{4, 4, 0, nullptr};
 			switch (kind) {
-			case 1: case 2: case 4: break;
+			case 1: case 2: case 3: case 4: break;
 			case 7: result.edge = 5; break;
 			case 8: result.edge = 6; break;
 			case 9: result.edge = 9; break;
@@ -238,7 +239,7 @@ Blua32TypeMetadata readBlua32TypeMetadata(std::span<const u8> bytes, u32 imageAd
 	std::unordered_set<std::string> names; std::unordered_set<u32> addresses;
 	const auto typeRef = [&](u32 address) {
 		const size_t ref = at(address, BLUA32_TYPE_REF_SIZE); const u32 kind = word(ref), detail = word(ref + 4), baseKind = kind & ~BLUA32_TYPE_NULLABLE;
-		if ((baseKind != 1 && baseKind != 2 && baseKind != 4 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 12 && baseKind != 13 && baseKind != 15)
+		if ((baseKind != 1 && baseKind != 2 && baseKind != 3 && baseKind != 4 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 12 && baseKind != 13 && baseKind != 15)
 			|| ((kind & BLUA32_TYPE_NULLABLE) != 0 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 12))
 			throw BMSX_RUNTIME_ERROR("Unsupported managed TypeRef.");
 		if (baseKind == 11 || baseKind == 12 || baseKind == 13) {

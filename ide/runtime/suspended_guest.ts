@@ -1,6 +1,6 @@
 import type { RuntimeStackFrame } from './stack_trace';
 import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
-import { load as loadUpvalue } from '../../toolchain/ts/firmware/stock_upvalue';
+import { load as loadUpvalue, loadWord as loadUpvalueWord } from '../../toolchain/ts/firmware/stock_upvalue';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
@@ -14,7 +14,8 @@ import {
 	type TableLookupResult,
 } from '../../toolchain/ts/firmware/stock_tables';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { type Value, asInteger, asStringId, isTruthy, valueFromTag, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueFromTag, valueNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { type ObservedValue, observedInteger, observedStringId, observedTruthy, observedWord, observedIsTable, observedString, observedKind } from '../../toolchain/ts/firmware/observed_value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
@@ -22,12 +23,15 @@ import { observedRecordLifetime, retireObservedRecordLifetimes } from './record_
 import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import type { Blua32DebugValueLocation } from '../../machine/ts/spec/blua32/debug_value';
 import { readDebugFrameValue } from './debug_values';
+import { observedGuestValue, observeUnsigned, type ObservedValueKind } from '../../toolchain/ts/firmware/observed_value';
+import type { Value as GuestValue } from '../../machine/ts/machine/cpu/value';
+import { Blua32TypeRefKind } from '../../machine/ts/spec/blua32/type_format';
 
-export type SuspendedGuestValue = Value;
+export type SuspendedGuestValue = ObservedValue;
 /** Owned semantic identity within one physical heap; RAM String addresses can be reused. */
 export type SuspendedValueIdentity =
 	| { readonly tag: ValueTag.String; readonly scalar: string }
-	| { readonly tag: Exclude<ValueTag, ValueTag.String>; readonly scalar: number };
+	| { readonly tag: Exclude<ObservedValueKind, ValueTag.String>; readonly scalar: number };
 type LinkedRuntimeFunctionLocation = { readonly domain: ExecutionDomainId; readonly address: number };
 export type RuntimeFunctionLocationBuffer = { domain: ExecutionDomainId | null; address: number };
 /** RAM functions have a shared address, not a ROM socket or linked symbols. */
@@ -51,6 +55,7 @@ export const enum SuspendedGuestValueKind {
 	Nil,
 	Boolean,
 	Integer,
+	Unsigned,
 	Float,
 	String,
 	Table,
@@ -80,7 +85,7 @@ export class SuspendedGuestSession {
 	private readonly previewParts = new ScratchBuffer<string[]>(() => []);
 	private readonly previewVisited = new Set<number>();
 	private readonly storedParts: string[] = [];
-	private readonly formatStoredEntry = (key: Value, entry: Value): void => {
+	private readonly formatStoredEntry = (key: ObservedValue, entry: ObservedValue): void => {
 		this.storedParts.push(`${this.formatValue(key)}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`);
 	};
 	private readonly invalidationListeners = new Set<(reason: GuestInvalidationReason) => void>();
@@ -93,17 +98,17 @@ export class SuspendedGuestSession {
 		this.stringIndex = new StockStringIndex(this.cpu.memory);
 	}
 
-	public global(name: string): SuspendedGuestValue {
+	public global(name: string): GuestValue {
 		return readStockGlobalValue(this.cpu.memory, this.stringIndex.find(name)!);
 	}
 
-	public systemGlobal(name: string): SuspendedGuestValue {
+	public systemGlobal(name: string): GuestValue {
 		return readStockGlobalValue(this.cpu.memory, this.stringIndex.find(name)!, SYSTEM_GLOBAL_BANK_OFFSET);
 	}
 
 	/** Decode semantic String data, without invoking value presentation. */
-	public stringText(value: Value): string {
-		return this.stringIndex.toString(asStringId(value));
+	public stringText(value: ObservedValue): string {
+		return this.stringIndex.toString(observedStringId(value));
 	}
 
 	/** UI borrowers end before execution and when restore replaces the inspected heap. */
@@ -127,42 +132,44 @@ export class SuspendedGuestSession {
 		for (const listener of this.historyReviewEndListeners) listener();
 	}
 
-	public identity(value: Value): SuspendedValueIdentity {
-		const tag = valueTag(value);
+	public identity(value: ObservedValue): SuspendedValueIdentity {
+		const tag = observedKind(value);
 		return tag === ValueTag.String
-			? { tag, scalar: this.stringIndex.bytes(asStringId(value)) }
+			? { tag, scalar: this.stringIndex.bytes(observedStringId(value)) }
 			: { tag, scalar: this.observedIdentityScalar(value, tag) };
 	}
-	public matchesIdentity(value: Value, identity: SuspendedValueIdentity): boolean {
-		return valueTag(value) === identity.tag && this.observedIdentityScalar(value, identity.tag) === identity.scalar;
+	public matchesIdentity(value: ObservedValue, identity: SuspendedValueIdentity): boolean {
+		return observedKind(value) === identity.tag && this.observedIdentityScalar(value, identity.tag) === identity.scalar;
 	}
 	/** Strings retain their bytes; reference selection uses the physical address in its heap and history context. */
-	public identityScalar(value: Value, tag: Exclude<ValueTag, ValueTag.String>): number;
-	public identityScalar(value: Value, tag: ValueTag): number | string;
-	public identityScalar(value: Value, tag: ValueTag): number | string {
+	public identityScalar(value: ObservedValue, tag: Exclude<ObservedValueKind, ValueTag.String>): number;
+	public identityScalar(value: ObservedValue, tag: ObservedValueKind): number | string;
+	public identityScalar(value: ObservedValue, tag: ObservedValueKind): number | string {
 		switch (tag) {
+			case 'u32': return observedWord(value);
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
-			case ValueTag.Integer: return asInteger(value);
-			case ValueTag.Float: return valuePayload(value);
-			case ValueTag.String: return this.stringIndex.bytes(asStringId(value));
-			case ValueTag.Table: case ValueTag.Closure: case ValueTag.CodeFunction: case ValueTag.Thread: case ValueTag.Record: case ValueTag.Array: return valuePayload(value);
+			case ValueTag.Integer: return observedInteger(value);
+			case ValueTag.Float: return observedWord(value);
+			case ValueTag.String: return this.stringIndex.bytes(observedStringId(value));
+			case ValueTag.Table: case ValueTag.Closure: case ValueTag.CodeFunction: case ValueTag.Thread: case ValueTag.Record: case ValueTag.Array: return observedWord(value);
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
 	}
 
 	/** An observation is not a history address: recycling a slot ends the observed lifetime. */
-	public observedIdentityScalar(value: Value, tag: Exclude<ValueTag, ValueTag.String>): number;
-	public observedIdentityScalar(value: Value, tag: ValueTag): number | string;
-	public observedIdentityScalar(value: Value, tag: ValueTag): number | string {
+	public observedIdentityScalar(value: ObservedValue, tag: Exclude<ObservedValueKind, ValueTag.String>): number;
+	public observedIdentityScalar(value: ObservedValue, tag: ObservedValueKind): number | string;
+	public observedIdentityScalar(value: ObservedValue, tag: ObservedValueKind): number | string {
 		switch (tag) {
 			case ValueTag.Table: case ValueTag.Closure: case ValueTag.CodeFunction: case ValueTag.Thread: case ValueTag.Record: case ValueTag.Array:
-				return observedRecordLifetime(this.cpu, tag, valuePayload(value));
+				return observedRecordLifetime(this.cpu, tag, observedWord(value));
 			default: return this.identityScalar(value, tag);
 		}
 	}
 
 	public kind(value: SuspendedGuestValue): SuspendedGuestValueKind {
-		switch (valueTag(value)) {
+		switch (observedKind(value)) {
+			case 'u32': return SuspendedGuestValueKind.Unsigned;
 			case ValueTag.Nil:
 				return SuspendedGuestValueKind.Nil;
 			case ValueTag.False:
@@ -190,23 +197,23 @@ export class SuspendedGuestSession {
 	}
 
 	public formatValue(value: SuspendedGuestValue): string {
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) {
-			const id = valuePayload(value);
-			return `${this.records.typeName(id)}${valueTag(value) === ValueTag.Array ? ` (length ${this.records.length(id)})` : ''} #${id}`;
+		if (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array) {
+			const id = observedWord(value);
+			return `${this.records.typeName(id)}${observedKind(value) === ValueTag.Array ? ` (length ${this.records.length(id)})` : ''} #${id}`;
 		}
-		return valueToString(value, this.stringIndex);
+		return observedString(value, this.stringIndex);
 	}
 
 	/** Stored keys and holes are preserved; nested entries use the bounded debugger preview. */
 	public formatStoredEntries(value: SuspendedGuestValue): string {
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) {
+		if (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array) {
 			const parts: string[] = [];
-			const limit = valueTag(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER;
-			const count = this.records.visitFields(valuePayload(value), (name, entry) => parts.push(`${name}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`), 0, limit, true);
+			const limit = observedKind(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER;
+			const count = this.records.visitFields(observedWord(value), (name, entry) => parts.push(`${name}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`), 0, limit, true);
 			if (count > limit) parts.push('…');
 			return parts.length === 0 ? '{}' : parts.join('\n');
 		}
-		if (!valueIsTable(value)) return this.formatValue(value);
+		if (!observedIsTable(value)) return this.formatValue(value);
 		this.storedParts.length = 0;
 		this.visitTableEntries(value, this.formatStoredEntry);
 		const text = this.storedParts.length === 0 ? '{}' : this.storedParts.join('\n');
@@ -216,26 +223,29 @@ export class SuspendedGuestSession {
 
 	/** Same guest predicate as ValueSlots.isTruthy: only nil and false are false. */
 	public isTruthy(value: SuspendedGuestValue): boolean {
-		return isTruthy(value);
+		return observedTruthy(value);
 	}
 
-	public frameValue(frame: RuntimeStackFrame, location: Blua32DebugValueLocation): Value { return readDebugFrameValue(this.cpu.memory, frame.words, location); }
+	public frameValue(frame: RuntimeStackFrame, location: Blua32DebugValueLocation, scalarType?: Blua32TypeRefKind.U32): ObservedValue {
+		return readDebugFrameValue(this.cpu.memory, frame.words, location, scalarType);
+	}
 
-	public frameCallable(frame: RuntimeStackFrame): Value {
+	public frameCallable(frame: RuntimeStackFrame): GuestValue {
 		const memory = this.cpu.memory;
 		return valueFromTag(memory.readRamRecordWord(frame.words + WordCallRegister.CallableTag * 4),
 			memory.readRamRecordWord(frame.words + WordCallRegister.Callable * 4));
 	}
 
-	public readCapture(closure: Value, index: number): Value {
+	public readCapture(closure: ObservedValue, index: number, scalarType?: Blua32TypeRefKind.U32): ObservedValue {
 		const memory = this.cpu.memory;
-		return loadUpvalue(memory, captureAddress(memory, valuePayload(closure), index));
+		const cell = captureAddress(memory, observedWord(closure), index);
+		return scalarType === Blua32TypeRefKind.U32 ? observeUnsigned(loadUpvalueWord(memory, cell)) : loadUpvalue(memory, cell);
 	}
 
 	/** A closure carries the execution domain in which its function record was bound. */
 	public functionLocation(value: SuspendedGuestValue, target?: RuntimeFunctionLocationBuffer): RuntimeFunctionLocation | undefined {
-		if (valueTag(value) !== ValueTag.Closure) return undefined;
-		const closure = valuePayload(value);
+		if (observedKind(value) !== ValueTag.Closure) return undefined;
+		const closure = observedWord(value);
 		const address = this.cpu.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 		const domain = executionDomain(this.cpu.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS));
 		if (target === undefined) return { domain, address };
@@ -252,12 +262,13 @@ export class SuspendedGuestSession {
 		value: SuspendedGuestValue,
 		name: string,
 	): SuspendedGuestValue {
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) return this.records.readPath(valuePayload(value), [name], 0)?.value ?? valueNil();
+		observedGuestValue(value);
+		if (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array) return this.records.readPath(observedWord(value), [name], 0)?.value ?? valueNil();
 		const key = this.stringIndex.find(name);
 		if (key == null) {
 			return valueNil();
 		}
-		const table = valuePayload(value);
+		const table = observedWord(value);
 		this.tables.resolveStringIndex(table, key, this.lookupResult);
 		if (this.lookupResult.status === TableLookupStatus.ChainExhausted) {
 			throw new Error(METATABLE_LOOP_MESSAGE);
@@ -272,12 +283,12 @@ export class SuspendedGuestSession {
 	): SuspendedGuestRead {
 		let current = value;
 		for (let index = startIndex; index < parts.length;) {
-			if (valueTag(current) === ValueTag.Record || valueTag(current) === ValueTag.Array) {
-				const read = this.records.readPath(valuePayload(current), parts, index);
+			if (observedKind(current) === ValueTag.Record || observedKind(current) === ValueTag.Array) {
+				const read = this.records.readPath(observedWord(current), parts, index);
 				if (read === undefined) return NOT_A_TABLE;
 				current = read.value; index = read.next; continue;
 			}
-			if (!valueIsTable(current)) {
+			if (!observedIsTable(current)) {
 				return NOT_A_TABLE;
 			}
 			current = this.readStringMember(current, parts[index++]);
@@ -286,8 +297,8 @@ export class SuspendedGuestSession {
 	}
 
 	/** Stored entries only: numeric/boolean/reference keys are not stringified into lookup keys. */
-	public visitTableEntries(value: SuspendedGuestValue, visitor: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void): void {
-		this.tables.forEachStoredEntry(valuePayload(value), visitor);
+	public visitTableEntries(value: SuspendedGuestValue, visitor: (key: GuestValue, value: GuestValue) => void): void {
+		this.tables.forEachStoredEntry(observedWord(value), visitor);
 	}
 
 	public visitTableStringMembers(
@@ -295,9 +306,9 @@ export class SuspendedGuestSession {
 		visitor: SuspendedGuestTableMemberVisitor,
 	): void {
 		const seen = new Set<StringId>();
-		const visitEntry = (key: Value, entry: Value): void => {
-			if (valueTag(key) !== ValueTag.String) return;
-			const id = asStringId(key);
+		const visitEntry = (key: ObservedValue, entry: ObservedValue): void => {
+			if (observedKind(key) !== ValueTag.String) return;
+			const id = observedStringId(key);
 			if (!seen.has(id)) {
 				// Lua lookup stops at the first stored value, including false and
 				// non-callable shadows. Consumers filter the resolved members only.
@@ -305,7 +316,7 @@ export class SuspendedGuestSession {
 				visitor(this.stringIndex.toString(id), entry);
 			}
 		};
-		let current = valuePayload(value);
+		let current = observedWord(value);
 		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
 			this.tables.forEachStoredEntry(current, visitEntry);
 			current = this.tables.indexParentTable(current);
@@ -334,8 +345,8 @@ export class SuspendedGuestSession {
 		maxDepth: number,
 		maxEntries: number,
 	): string {
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) {
-			const id = valuePayload(value), type = this.records.typeName(id) + (valueTag(value) === ValueTag.Array ? ` (length ${this.records.length(id)})` : '');
+		if (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array) {
+			const id = observedWord(value), type = this.records.typeName(id) + (observedKind(value) === ValueTag.Array ? ` (length ${this.records.length(id)})` : '');
 			if (depth >= maxDepth || this.previewVisited.has(id)) return `${type}{…}`;
 			this.previewVisited.add(id);
 			const parts = this.previewParts.get(depth); parts.length = 0;
@@ -343,10 +354,10 @@ export class SuspendedGuestSession {
 			if (count > maxEntries) parts.push('…');
 			const preview = `${type}{ ${parts.join(', ')} }`; parts.length = 0; return preview;
 		}
-		if (!valueIsTable(value)) {
-			return valueToString(value, this.stringIndex);
+		if (!observedIsTable(value)) {
+			return observedString(value, this.stringIndex);
 		}
-		const table = valuePayload(value);
+		const table = observedWord(value);
 		if (depth >= maxDepth || this.previewVisited.has(table)) {
 			return '{…}';
 		}

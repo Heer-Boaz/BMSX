@@ -191,7 +191,7 @@ export function readBlua32TypeMetadata(bytes: Uint8Array, imageAddress: number, 
 	const typeRef = (address: number): { kind: number; detail: number } => {
 		const ref = at(address, BLUA32_TYPE_REF_SIZE), kind = readLE32(bytes, ref), detail = readLE32(bytes, ref + 4);
 		const baseKind = kind & ~BLUA32_TYPE_NULLABLE, nullable = (kind & BLUA32_TYPE_NULLABLE) !== 0;
-		if (![Kind.Bool, Kind.I32, Kind.F32, Kind.String, Kind.Table, Kind.Thread, Kind.Record, Kind.Array, Kind.Struct, Kind.Value].includes(baseKind)
+		if (![Kind.Bool, Kind.I32, Kind.U32, Kind.F32, Kind.String, Kind.Table, Kind.Thread, Kind.Record, Kind.Array, Kind.Struct, Kind.Value].includes(baseKind)
 			|| nullable && ![Kind.String, Kind.Table, Kind.Thread, Kind.Record, Kind.Array].includes(baseKind))
 			throw new Error('Unsupported managed TypeRef.');
 		if (baseKind === Kind.Record || baseKind === Kind.Array || baseKind === Kind.Struct) {

@@ -4,7 +4,7 @@ import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execu
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32DebugValueAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32DebugValueLocation } from '../../../../machine/ts/spec/blua32/debug_value';
-import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import { readDebugRegisterValue } from '../../../runtime/debug_values';
 import { inlineCallSiteChainsEqual } from '../../../../toolchain/ts/lua/compiler/inline_debug';
 import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
@@ -47,7 +47,7 @@ export class SceneRegistrationProvenance implements InstructionObserverBinding {
 		}
 	}
 	public observe(_domain: ExecutionDomainId, pc: number, registers: RegisterWords): void {
-		const plan = valuePayload(readDebugRegisterValue(registers, this.planSlots.get(pc)!));
+		const plan = observedWord(readDebugRegisterValue(registers, this.planSlots.get(pc)!));
 		const calls: SourceRange[] = [];
 		const cpu = this.cpu;
 		const frames = readSoftwareStack(cpu.memory, this.sources.currentBlua32Media, cpu.activeCartridgeSlot(), pc,

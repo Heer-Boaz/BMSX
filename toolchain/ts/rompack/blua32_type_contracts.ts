@@ -201,7 +201,7 @@ export function validateBlua32TypeLayouts(types: readonly ProgramRecordType[]): 
 			let width = 4, fieldAlignment = 4, edge = 0;
 			let inline: ProgramRecordType | undefined;
 			switch (kind) {
-				case Kind.Bool: case Kind.I32: case Kind.F32: break;
+				case Kind.Bool: case Kind.I32: case Kind.U32: case Kind.F32: break;
 				case Kind.String: edge = 5; break;
 				case Kind.Table: edge = 6; break;
 				case Kind.Thread: edge = 9; break;

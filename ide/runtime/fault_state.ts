@@ -20,7 +20,6 @@ import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
 import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
 import { blua32DebugValueAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {
@@ -140,7 +139,6 @@ function captureRuntimeCpuFaultFrames(
 	const frames = new Array<RuntimeCpuFaultFrame>(physical.length);
 	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory), new ManagedRecords(cpu.memory));
 	snapshot.begin();
-	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.
 	for (let frameIndex = physical.length - 1; frameIndex >= 0; frameIndex--) {
 		const frame = physical[frameIndex];
@@ -152,22 +150,22 @@ function captureRuntimeCpuFaultFrames(
 		const metadata = image.symbols?.metadata;
 		const locals = metadata === undefined ? [] : metadata.localSlotsByFunction[functionIndex].map(local => {
 			const location = blua32DebugValueAtPc(local.valueLocations, codeAddress, frame.tracePc);
-			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location));
+			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location, local.scalarType));
 		});
 		const closure = guest.frameCallable(frame);
 		const binding = guest.functionLocation(closure);
-		const upvalueCount = functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
+		const upvalueCount = metadata !== undefined && functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
 			? image.layout.functions[functionIndex].upvalues.length : 0;
 		const upvalues = new Array<ValueSnapshot>(upvalueCount);
 		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
-			slot.set(0, guest.readCapture(closure, upvalueIndex));
-			upvalues[upvalueIndex] = snapshot.read(slot, 0);
+			const declaration = metadata.lexicalDeclarations[metadata.upvalueBindingsByFunction[functionIndex][upvalueIndex]];
+			upvalues[upvalueIndex] = snapshot.readValue(guest.readCapture(closure, upvalueIndex, declaration.scalarType));
 		}
 		const outers = metadata === undefined ? [] : metadata.outerBindingsByFunction[functionIndex].map(outer => {
 			if (outer.location === null || !blua32SlotLiveAtPc(outer.liveWordRanges, codeAddress, frame.tracePc)) return null;
 			if (!outer.location.inStack) return upvalues[outer.location.index];
 			const location = blua32DebugValueAtPc(outer.valueLocations, codeAddress, frame.tracePc);
-			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location));
+			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location, metadata.lexicalDeclarations[outer.declarationIndex].scalarType));
 		});
 		frames[frameIndex] = {
 			executionDomainId,

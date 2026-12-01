@@ -8,6 +8,7 @@ import type { SourceRange } from '../source_range';
 import type { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { TraceStatementSelection } from './trace_statement';
 import type { ProgramStaticScopes } from './static_debug';
+import type { Blua32TypeRefKind } from '../../../../machine/ts/spec/blua32/type_format';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
 export function constantValueTag(value: ProgramConstant): ValueTag {
@@ -65,6 +66,7 @@ export type ProgramStatementPoint = {
 };
 
 export type LocalSlotDebug = {
+	readonly scalarType?: Blua32TypeRefKind.U32;
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
 	name: string;
@@ -83,6 +85,7 @@ export type LocatedLocalSlotDebug = LocalSlotDebug & {
 
 /** Defining declaration shared by source scopes and any physical capture routes. */
 export type LexicalDeclarationDebug = {
+	readonly scalarType?: Blua32TypeRefKind.U32;
 	functionId: string;
 	name: string;
 	kind: LexicalDeclarationKind;
@@ -173,7 +176,7 @@ export type ProgramFunctionSymbol = {
 export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2 };
 export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1 };
 export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0 };
-export const STOCK_UNSIGNED_DIVIDE: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'divide', softwareResults: 1 };
+export const STOCK_UNSIGNED_DIVIDE: ProgramFunctionSymbol = { path: 'kernel/word_arithmetic', exportPathKey: 'internal.divide_word', softwareResults: 1 };
 export const STOCK_UNSIGNED_MODULUS: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'modulus', softwareResults: 1 };
 export const STOCK_UNSIGNED_TO_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'to_f32', softwareResults: 1 };
 export const STOCK_UNSIGNED_FROM_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'from_f32', softwareResults: 1 };

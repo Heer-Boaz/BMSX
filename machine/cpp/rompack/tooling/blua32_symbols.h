@@ -1,5 +1,6 @@
 #pragma once
 #include "spec/blua32/debug_value.h"
+#include "spec/blua32/type_format.h"
 
 #include "rompack/tooling/declaration_kind.h"
 #include "rompack/tooling/blua32_image.h"
@@ -42,6 +43,7 @@ struct Blua32LocalSlotDebug {
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
 	Blua32DebugValueRanges valueLocations;
+	std::optional<Blua32TypeRefKind> scalarType;
 };
 
 struct Blua32OuterBindingDebug {
@@ -58,6 +60,7 @@ struct Blua32LexicalDeclarationDebug {
 	LexicalDeclarationKind kind;
 	bool isConst;
 	Blua32SourceRange definition;
+	std::optional<Blua32TypeRefKind> scalarType;
 };
 
 struct Blua32StaticDeclarationDebug {

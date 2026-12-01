@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { ValueTag, valueArray, valueFromTag, valuePayload, valueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueArray, valueFromTag } from '../../machine/ts/machine/cpu/value';
+import { observedWord, observedKind, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CART_ROM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -48,7 +49,7 @@ for (const domain of [-1, 0, 1] as const) test(`array inspection reads direct pa
 	assert.deepEqual(guest.readStringPath(value, ['length'], 0), { kind: 'value', value: valueFromTag(ValueTag.Integer, 32768) });
 	assert.deepEqual(guest.readStringPath(value, ['[32768]'], 0), { kind: 'value', value: valueFromTag(ValueTag.Integer, 32750) });
 	const outOfRange = guest.records.readPath(array, ['[0]'], 0)!;
-	assert.equal(valueTag(outOfRange.value), ValueTag.Nil);
+	assert.equal(observedKind(outOfRange.value), ValueTag.Nil);
 	assert.deepEqual(memory.ramData().slice(), before, 'inspection leaves every guest RAM byte unchanged');
 	inspection.dispose();
 });
@@ -61,11 +62,11 @@ test('inline array elements retain their owning identity, binary32 words and nes
 		memory.writeRamRecordWord(array + 24 + 16 * i, i === 0 ? array : 0x7fa12345);
 		memory.writeRamRecordWord(array + 28 + 16 * i, i === 0 ? ValueTag.Array : ValueTag.Float);
 	}
-	const fields: Array<[string, Value]> = [];
+	const fields: Array<[string, ObservedValue]> = [];
 	assert.equal(guest.records.visitFields(array, (name, value) => fields.push([name, value])), 6);
 	assert.deepEqual(fields.map(([name]) => name), ['[1].count', '[1].leaf', '[1].payload', '[2].count', '[2].leaf', '[2].payload']);
 	assert.equal(guest.records.readPath(array, ['[2]', 'count'], 0)!.value, valueFromTag(ValueTag.Integer, 42));
-	assert.equal(fields[2][1], valueArray(array)); assert.equal(valuePayload(fields[5][1]), 0x7fa12345);
+	assert.equal(fields[2][1], valueArray(array)); assert.equal(observedWord(fields[5][1]), 0x7fa12345);
 	const snapshots = new GuestValueSnapshot(new StringPool(memory), guest.tables, guest.records); snapshots.begin();
 	const snapshot = snapshots.readValue(valueArray(array)); assert.ok(snapshot.kind === 'array');
 	assert.equal(snapshot.length, 2); assert.equal(snapshot.typeName, 'array<schema.chunk>');
@@ -94,11 +95,11 @@ test('array float/bool and explicit Value elements decode from their descriptor 
 	const floats = create(0, 'array<f32>', 2, 0x10000), booleans = create(0, 'array<bool>', 2, 0x10100);
 	memory.writeRamRecordWord(floats + 16, 0x80000000); memory.writeRamRecordWord(floats + 20, 0x7fa12345);
 	memory.writeRamRecordWord(booleans + 16, 0); memory.writeRamRecordWord(booleans + 20, 1);
-	const values: Value[] = [];
+	const values: ObservedValue[] = [];
 	guest.records.visitFields(floats, (_name, value) => values.push(value));
-	assert.deepEqual(values, [valueFromTag(ValueTag.Float, 0x80000000), valueFromTag(ValueTag.Float, 0x7fa12345)]);
+	assert.deepEqual([...values], [valueFromTag(ValueTag.Float, 0x80000000), valueFromTag(ValueTag.Float, 0x7fa12345)]);
 	values.length = 0; guest.records.visitFields(booleans, (_name, value) => values.push(value));
-	assert.deepEqual(values, [valueFromTag(ValueTag.False), valueFromTag(ValueTag.True)]);
+	assert.deepEqual([...values], [valueFromTag(ValueTag.False), valueFromTag(ValueTag.True)]);
 	const dynamic = create(0, 'array<value>', 1, 0x10200);
 	memory.writeRamRecordWord(dynamic + 16, floats); memory.writeRamRecordWord(dynamic + 20, ValueTag.Array);
 	assert.equal(guest.records.readPath(dynamic, ['[1]'], 0)!.value, valueArray(floats));

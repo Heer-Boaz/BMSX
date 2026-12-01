@@ -5,12 +5,6 @@ local fault<const> = require('kernel/fault_control')
 
 -- These physical entries receive and return raw words. The compiler owns the
 -- u32 type facts; no unsigned value is boxed into the dynamic Value convention.
-local divide<const> = function(left, right)
-	-- The shared unsigned word division reaches the ordinary integer divide
-	-- instruction when right is zero, preserving its divide-by-zero exception.
-	return arithmetic.internal.divide_word(left, right)
-end
-
 local modulus<const> = function(left, right)
 	local quotient<const> = arithmetic.internal.divide_word(left, right)
 	return left - quotient * right
@@ -43,4 +37,4 @@ local from_f32<const> = function(bits)
 	return significand << (exponent - 23)
 end
 
-return { divide = divide, modulus = modulus, to_f32 = to_f32, from_f32 = from_f32 }
+return { modulus = modulus, to_f32 = to_f32, from_f32 = from_f32 }

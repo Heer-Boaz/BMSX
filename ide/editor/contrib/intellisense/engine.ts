@@ -1,4 +1,4 @@
-import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { observedWord } from '../../../../toolchain/ts/firmware/observed_value';
 import { SYSTEM_ROM_SIZE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { CodeEditorContext } from '../../ui/code_editor_state';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
@@ -74,7 +74,7 @@ export function buildMemberCompletionItems(
 		response = sortedTableMemberCompletions(registry);
 	} else if (resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Record) {
 		const registry = new Map<string, LuaMemberCompletion>();
-		guest.records.visitFields(valuePayload(resolved.value), (name, value) => registerTableMemberCompletion(registry, name.split('.')[0], guest.kind(value) === SuspendedGuestValueKind.Function, operator));
+		guest.records.visitFields(observedWord(resolved.value), (name, value) => registerTableMemberCompletion(registry, name.split('.')[0], guest.kind(value) === SuspendedGuestValueKind.Function, operator));
 		response = sortedTableMemberCompletions(registry);
 	} else if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
 		const registry = new Map<string, LuaMemberCompletion>();
@@ -618,6 +618,8 @@ function describeSuspendedGuestValueForInspector(
 				lines: [inspection.formatValue(value)],
 				valueType: 'boolean',
 			};
+		case SuspendedGuestValueKind.Unsigned:
+			return { lines: [inspection.formatValue(value)], valueType: 'u32' };
 		case SuspendedGuestValueKind.Integer:
 		case SuspendedGuestValueKind.Float:
 			return {

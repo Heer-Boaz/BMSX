@@ -1,0 +1,14 @@
+diff --git a/machine/bios/kernel/word_unsigned.lua b/machine/bios/kernel/word_unsigned.lua
+index 0351e31e7..9c15c038b 100644
+--- a/machine/bios/kernel/word_unsigned.lua
++++ b/machine/bios/kernel/word_unsigned.lua
+@@ -8,7 +8,8 @@ local fault<const> = require('kernel/fault_control')
+ local divide<const> = function(left, right)
+ 	-- The shared unsigned word division reaches the ordinary integer divide
+ 	-- instruction when right is zero, preserving its divide-by-zero exception.
+-	return arithmetic.internal.divide_word(left, right)
++	local quotient<const> = arithmetic.internal.divide_word(left, right)
++	return quotient
+ end
+ 
+ local modulus<const> = function(left, right)

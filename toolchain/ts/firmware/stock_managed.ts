@@ -1,11 +1,12 @@
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
-import { ValueTag, valueBool, valueFromTag, valueInteger, valueNil, type Value } from '../../../machine/ts/machine/cpu/value';
+import { ValueTag, valueBool, valueFromTag, valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
 import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import { CART_READ_QUALIFIER, CART_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE, BLUA32_RECORD_HEADER_SIZE } from '../../../machine/ts/spec/blua32/type_format';
+import { observeUnsigned, type ObservedValue } from './observed_value';
 
-type FieldVisitor = (name: string, value: Value) => void;
+type FieldVisitor = (name: string, value: ObservedValue) => void;
 
 /** Read the admitted descriptor of real managed records and arrays without executing guest code. */
 export class ManagedRecords {
@@ -32,12 +33,13 @@ export class ManagedRecords {
 		return this.strings.toString((address & ~CART_READ_QUALIFIER) >>> 0);
 	}
 	public descriptorName(typeId: number): string { return this.name(this.word(typeId + 24)); }
-	private value(address: number, ref: number): Value {
+	private value(address: number, ref: number): ObservedValue {
 		const kind = this.word(ref), word = this.memory.readRamRecordWord(address);
 		if ((kind & BLUA32_TYPE_NULLABLE) !== 0 && word === 0) return valueNil();
 		switch (kind & ~BLUA32_TYPE_NULLABLE) {
 			case Kind.Bool: return valueBool(word !== 0);
 			case Kind.I32: return valueFromTag(ValueTag.Integer, word);
+			case Kind.U32: return observeUnsigned(word);
 			case Kind.F32: return valueFromTag(ValueTag.Float, word);
 			case Kind.String: return valueFromTag(ValueTag.String, word);
 			case Kind.Table: return valueFromTag(ValueTag.Table, word);
@@ -92,7 +94,7 @@ export class ManagedRecords {
 		return index;
 	}
 	/** Consume through an inline struct until the next materialized field value. */
-	public readPath(record: number, parts: readonly string[], start: number): { value: Value; next: number } | undefined {
+	public readPath(record: number, parts: readonly string[], start: number): { value: ObservedValue; next: number } | undefined {
 		let typeId = this.typeId(record), payload = record + BLUA32_RECORD_HEADER_SIZE;
 		for (let index = start; index < parts.length; ++index) {
 			if (this.word(typeId) === 2) {

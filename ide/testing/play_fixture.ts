@@ -1,7 +1,8 @@
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
-import { asStringId, valuePayload, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueString } from '../../machine/ts/machine/cpu/value';
+import { observedStringId, observedWord, observedString, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import type { BuiltFixtureProgram } from './fixture_media';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
@@ -30,7 +31,7 @@ export class PlayFixture {
 	private readonly strings: StringPool;
 	private readonly fixture: GuestFixture;
 	private readonly operations: FixtureOperations;
-	private readonly args: Value[] = [];
+	private readonly args: ObservedValue[] = [];
 	private phase: Phase = 'bind';
 	private bootCycles = 0;
 	private phaseCycles = 0;
@@ -61,7 +62,7 @@ export class PlayFixture {
 	public advance(): void {
 		if (!this.admitting) return;
 		this.target.serviceBackend();
-		const runtime = this.target.runtime, cpu = runtime.machine.cpu;
+		const runtime = this.target.runtime;
 		const machineFault = readSupervisorFaultReport(runtime);
 		if (machineFault !== undefined) { this.quarantine(machineFault); return; }
 		if (!this.fixture.initialized) {
@@ -98,7 +99,7 @@ export class PlayFixture {
 			return;
 		}
 		const values = this.fixture.values;
-		const outcome = this.strings.toString(asStringId(values[0]));
+		const outcome = this.strings.toString(observedStringId(values[0]));
 		if (outcome === 'yielded') {
 			this.args.length = 1;
 			const unsupported = this.operations.accept(values);
@@ -106,7 +107,7 @@ export class PlayFixture {
 			if (unsupported !== undefined) this.quarantine(`Unsupported fixture operation '${unsupported}'`);
 			return;
 		}
-		if (outcome === 'failed') this.recordFailure(valuePayload(values[1]), valueToString(values[2], this.strings), 'failed-thread');
+		if (outcome === 'failed') this.recordFailure(observedWord(values[1]), observedString(values[2], this.strings), 'failed-thread');
 		if (this.phase === 'setup' && outcome === 'returned') this.ready();
 		else if (this.phase !== 'teardown') this.beginCleanup();
 		else this.finish();

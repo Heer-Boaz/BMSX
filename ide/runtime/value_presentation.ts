@@ -1,8 +1,9 @@
-import { valueNil, valuePayload, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { observedWord, observedKind, type ObservedValueKind } from '../../toolchain/ts/firmware/observed_value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { STORED_ENTRIES_PREVIEW_LIMIT, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';
 
-type ValuePart = { tag: ValueTag; scalar: number | string; entries: number };
+type ValuePart = { tag: ObservedValueKind; scalar: number | string; entries: number };
 export type SuspendedValueFormat = 'entries' | 'preview' | 'summary' | 'watch';
 
 /** Retains display inputs, never guest references. Mutable tables are reread before reusing text. */
@@ -33,13 +34,13 @@ export class SuspendedValuePresentation {
 		this.changed = !this.valid;
 		this.observationChanged = false;
 		if (this.format === 'summary') this.setEntryCount(this.capture(value), 0);
-		else if ((this.format === 'entries' || this.format === 'watch') && (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array)) {
+		else if ((this.format === 'entries' || this.format === 'watch') && (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array)) {
 			const root = this.capture(value); let count = 0;
 			// An explicit watch observes every direct field, even when its text preview is clipped.
-			count = this.guest.records.visitFields(valuePayload(value), (_name, entry) => { this.capturePreview(entry); }, 0,
-				this.format === 'entries' && valueTag(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER, true);
+			count = this.guest.records.visitFields(observedWord(value), (_name, entry) => { this.capturePreview(entry); }, 0,
+				this.format === 'entries' && observedKind(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER, true);
 			this.setEntryCount(root, count);
-		} else if ((this.format === 'entries' || this.format === 'watch') && valueTag(value) === ValueTag.Table) {
+		} else if ((this.format === 'entries' || this.format === 'watch') && observedKind(value) === ValueTag.Table) {
 			const root = this.capture(value);
 			this.rootEntries = 0;
 			this.guest.visitTableEntries(value, this.captureStoredEntry);
@@ -47,14 +48,14 @@ export class SuspendedValuePresentation {
 		} else this.capturePreview(value);
 		if (this.parts.length !== this.cursor) { this.parts.length = this.cursor; this.changed = true; this.observationChanged = true; }
 		if (this.changed) this.text = this.format === 'summary'
-			? valueTag(value) === ValueTag.Table ? `${this.referenceType} #${valuePayload(value)}` : this.guest.formatValue(value)
+			? observedKind(value) === ValueTag.Table ? `${this.referenceType} #${observedWord(value)}` : this.guest.formatValue(value)
 			: this.format === 'entries' ? this.guest.formatStoredEntries(value) : this.guest.previewValue(value, 1, STORED_ENTRIES_PREVIEW_LIMIT);
 		this.valid = true;
 		return this.text;
 	}
 
 	private capture(value: SuspendedGuestValue): number {
-		const index = this.cursor++, tag = valueTag(value), scalar = this.guest.observedIdentityScalar(value, tag);
+		const index = this.cursor++, tag = observedKind(value), scalar = this.guest.observedIdentityScalar(value, tag);
 		const part = this.parts[index];
 		if (part === undefined) {
 			this.parts.push({ tag, scalar, entries: 0 });
@@ -75,12 +76,12 @@ export class SuspendedValuePresentation {
 	/** Matches previewValue(1, 8): its immediate stored entries, terminal nested tables and ellipsis. */
 	private capturePreview(value: SuspendedGuestValue): void {
 		const index = this.capture(value);
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) {
-			const count = this.guest.records.visitFields(valuePayload(value), (_name, entry) => this.setEntryCount(this.capture(entry), 0), 0, STORED_ENTRIES_PREVIEW_LIMIT, true);
+		if (observedKind(value) === ValueTag.Record || observedKind(value) === ValueTag.Array) {
+			const count = this.guest.records.visitFields(observedWord(value), (_name, entry) => this.setEntryCount(this.capture(entry), 0), 0, STORED_ENTRIES_PREVIEW_LIMIT, true);
 			this.setEntryCount(index, count); return;
 		}
-		if (valueTag(value) !== ValueTag.Table) { this.setEntryCount(index, 0); return; }
-		const table = valuePayload(value), entry = this.entry ??= new ValueSlots(2);
+		if (observedKind(value) !== ValueTag.Table) { this.setEntryCount(index, 0); return; }
+		const table = observedWord(value), entry = this.entry ??= new ValueSlots(2);
 		let count = 0;
 		this.guest.tables.next(table, valueNil(), entry, 0);
 		try {
