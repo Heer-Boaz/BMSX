@@ -23,25 +23,35 @@ inline unsigned fixedWordUses(const NativeNot& op) { return op.sourceTruthy ? 0 
 inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
 inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
 inline unsigned fixedWordUses(const NativeMove& op) {
-	return op.conversion == ValueMoveKind::Copy && !op.copyTag ? 3 : 1;
+	if (op.conversion == ValueMoveKind::Copy) return op.copyTag || op.result == op.source ? 0 : 3;
+	return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
 }
 // Helper argument/result registers are distinct from the call clobbers
 // handled by spillCall. The unused argument registers remain allocatable.
-inline unsigned fixedWordUses(const NativeComparison&) { return 0x7; }
+inline unsigned fixedWordUses(const NativeComparison& op) {
+	const auto* strategy = std::get_if<NativeComparisonStrategy>(&op.strategy);
+	if (strategy && (*strategy == NativeComparisonStrategy::Word || *strategy == NativeComparisonStrategy::Float))
+		return nativeEdgeWordUses | unsigned(op.left < 0);
+	return 0x7;
+}
 inline unsigned fixedWordUses(const NativeVararg& op) { return op.requested == 0 ? 0 : 0x7; }
-inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count == 0 ? 0 : 0x7; }
+inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
 inline unsigned fixedWordUses(const NativeGlobalAccess& op) {
 	return op.access == NativeAccess::Read ? 0 : 0xf;
 }
 inline unsigned fixedWordUses(const NativeArithmetic& op) {
 	const auto& plan = std::get<NativeNumericPlan>(op.strategy);
+	if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
 	if (plan.action == NativeNumericAction::Kernel) return plan.sampleOperands ? 0x7 : 0x3;
+	if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
+	if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
 	if (plan.action == NativeNumericAction::Float) return 1;
 	if (plan.action == NativeNumericAction::DynamicNumber) {
 		if (plan.result == ValueTag::Float) return 0x3;
 		return 0x3 | (!plan.left ? 4u : 0u) | (op.left != op.right && !plan.right ? 8u : 0u);
 	}
 	if (plan.action != NativeNumericAction::Word) return 0xf;
+	if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV) return unsigned(plan.guardLeft || plan.guardRight || op.left < 0);
 	return unsigned(plan.guardLeft || plan.guardRight || op.left < 0)
 		| ((!op.unary() && op.right < 0) ? 2u : 0u);
 }

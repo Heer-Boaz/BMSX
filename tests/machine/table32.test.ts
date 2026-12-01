@@ -287,6 +287,21 @@ test('compact Tables participate in incremental tracing, weak clearing and refer
 	assert.equal(cpu.gc.tables.getInteger(weak, 1), v.valueNil());
 });
 
+test('a full array-only border respects false and the actual last-slot occupancy', () => {
+	const cpu = machine(), tables = cpu.gc.tables, table = cpu.createTable(2, 0);
+	tables.setInteger(table, 1, v.valueInteger(11));
+	tables.setInteger(table, 2, v.valueBool(false));
+	assert.equal(tables.length(table), 2);
+	tables.setInteger(table, 2, v.valueNil());
+	assert.equal(tables.length(table), 1);
+	tables.setInteger(table, 2, v.valueBool(false));
+	assert.equal(tables.length(table), 2);
+	const tagBase = tables.arrayAddress(table) + tables.arrayCapacity(table) * 4;
+	cpu.memory.writeRamRecordByte(tagBase + 1, v.ValueTag.Nil);
+	assert.equal(tables.length(table), 1, 'a stale hint cannot hide a changed guest-RAM tag');
+	assert.equal(tables.length(cpu.createTable()), 0);
+});
+
 test('length candidates are bounded to signed-32 keys', () => {
 	const cpu = machine(), table = cpu.createTable();
 	assert.equal(cpu.gc.tables.length(table), 0);

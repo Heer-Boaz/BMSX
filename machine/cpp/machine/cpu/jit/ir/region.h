@@ -83,6 +83,7 @@ struct NativeIrBlock {
 	u16 firstSideExit = 0;
 	u16 requiredCaptures = 0;
 	u8 sideExitCount = 0;
+	u8 entryAlignment = 0;
 	bool hasFusedJump = false;
 	u8 skippedWidth = 0, fusedJumpCycles = 0;
 	std::span<const NativeOwnFieldAddress> ownFieldAddresses{};

@@ -72,16 +72,16 @@ void fixedHelperContinuation(OpCode operation) {
 	constexpr u32 sourceWord = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 1u;
 	test::waitForNativeEntry(native.cpu, *sourcePage, sourceWord);
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
-	auto* source = sourcePage->nativeBlocks->entries[sourceWord].get();
+	auto* source = sourcePage->nativeBlocks->entry(sourceWord).get();
 	const auto& exit = operation == OpCode::NEWT ? source->terminal : source->sideExits.front();
 	const auto cell = exit.continuationCells[0];
 	require(exit.exit == (operation == OpCode::NEWT ? NativeBlockExit::AllocateTable : NativeBlockExit::ReadInteger) && cell
-		&& cell == exit.continuationCells[1] && *cell == targetPage->nativeCode[0],
+		&& cell == exit.continuationCells[1] && *cell == (*targetPage->nativeCode->cell(0)),
 		"same-frame helper binds the shared RAM successor's image-lifetime cell");
 	for (int grant : {128, 1, 2, 3, 4, 5, 6, 7}) test::runCpuParity(native.cpu, scalar.cpu, grant);
 	writeInstruction(code, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 13);
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(targetPc, code.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
-	require(sourcePage->nativeBlocks->entries[sourceWord].get() == source && *cell == nullptr,
+	require(sourcePage->nativeBlocks->entry(sourceWord).get() == source && *cell == nullptr,
 		"rewriting the successor withdraws its cell without retiring the unmodified helper");
 	for (int pass = 0; pass < 4; ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 4096);
@@ -90,7 +90,7 @@ void fixedHelperContinuation(OpCode operation) {
 #endif
 	}
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
-	require(exit.continuationCells[0] == cell && *cell == targetPage->nativeCode[0]
+	require(exit.continuationCells[0] == cell && *cell == (*targetPage->nativeCode->cell(0))
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(13), "publication reuses the withdrawn continuation cell");
 	// Redirect only the raw code cell, leaving the ordinary target descriptor
 	// intact. Generic C++ lookup would execute 13, not the marker's 29.
@@ -106,7 +106,7 @@ void fixedHelperContinuation(OpCode operation) {
 	}
 	test::waitForNativeEntry(native.cpu, *targetPage, 16u);
 	native.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, native.rom.functionAddresses[0], sourcePc);
-	targetPage->nativeCode[0] = targetPage->nativeCode[16];
+	(*targetPage->nativeCode->cell(0)) = (*targetPage->nativeCode->cell(16));
 	native.cpu.runUntilDepth(0, 5);
 	require(native.cpu.readFrameRegister(0, 1) == valueInteger(29), "helper resumes through the raw code cell, not a second descriptor lookup");
 }
@@ -153,7 +153,7 @@ void concatKindsAndAliases(int destination) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == NativeBlockExit::Concat && block->sourceWords == 2, "the allocating concatenation really terminates a native prefix");
 #endif
 	const std::array<std::pair<Value, std::string_view>, 10> values{{{valueNil(), "nil"}, {valueBool(false), "false"},
@@ -193,7 +193,7 @@ void concatConstants() {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == NativeBlockExit::Concat && block->terminal.operands.concat.left == -1 && block->terminal.operands.concat.right == -2, "the native terminal retains signed RK constants");
 #endif
 	require(native.cpu.stringPool().toString(asStringId(native.cpu.readFrameRegister(0, 0))) == "-0.0🍻", "numeric conversion is not u32 conversion");
@@ -230,7 +230,7 @@ void concatRange(int count) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == NativeBlockExit::ConcatRange && block->terminal.operands.concatRange.count == count, "the full WIDE count belongs to the native terminal");
 #endif
 	require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 514, "counted sources do not inflate the destination top");
@@ -260,7 +260,7 @@ void allocationRoots(bool closure) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == (closure ? NativeBlockExit::CreateClosure : NativeBlockExit::Concat), "collection is reached from actual native code");
 #endif
 	for (auto* m : {&native, &scalar}) {
@@ -304,7 +304,7 @@ void canonicalImmediateClosure() {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->sourceWords == 3 && block->terminal.exit == NativeBlockExit::CreateClosure
 		&& block->terminal.operands.closure.address == DYNAMIC_RAM_BASE / BLUA32_FUNCTION_ALIGNMENT && block->terminal.operands.closure.address > 0xffffu, "the native closure exit retains every Bx bit");
 #endif
@@ -328,7 +328,7 @@ void closureBusFault(bool descriptors) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == NativeBlockExit::CreateClosure && block->terminal.operands.closure.result == 256,
 		"the actual hot register-address path retains its WIDE destination");
 #endif
@@ -366,7 +366,7 @@ void closureAddressAlias(int source) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == NativeBlockExit::CreateClosure && block->terminal.operands.closure.result == source
 		&& block->terminal.operands.closure.address == static_cast<u32>(source), "the generated body retains the aliasing WIDE register operand");
 #endif
@@ -400,7 +400,7 @@ void concatAllocationFault(bool range, int bytes) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == (range ? NativeBlockExit::ConcatRange : NativeBlockExit::Concat), "the allocation fault leaves generated code before throwing");
 #endif
 	const auto lastWorkAt = native.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;

@@ -86,9 +86,6 @@ export class GcHeap {
 	public white(): number { return this.memory.readRamRecordByte(this.controlOffset + 1) & 1; }
 	private setPhase(phase: GcPhase): void { this.memory.writeRamRecordByte(this.controlOffset, phase); }
 	private readonly modeProbe: TableStringProbe & { work: number } = { node: -1, remaining: 0, slot: -1, value: valueNil(), work: 0 };
-	private readonly traceBoth = (key: Value, value: Value): void => { this.markValue(key); this.markValue(value); };
-	private readonly traceKey = (key: Value): void => { this.markValue(key); };
-	private readonly traceValue = (_key: Value, value: Value): void => { this.markValue(value); };
 	private readonly alive = (value: Value): boolean => {
 		const tag = valueTag(value);
 		switch (tag) {
@@ -549,10 +546,25 @@ export class GcHeap {
 		return work + slots;
 	}
 	private traceTableEdges(table: number, mode: number, first = 0, end = 0x7fffffff): void {
-		switch (mode) {
-			case 0: this.tables.forEachStoredEntry(table, this.traceBoth, first, end); break;
-			case 1: this.tables.forEachStoredEntry(table, this.traceValue, first, end); break;
-			case 2: this.tables.forEachStoredEntry(table, this.traceKey, first, end); break;
+		const keys = mode === 0 || mode === 2, values = mode === 0 || mode === 1;
+		if (!keys && !values) return;
+		const memory = this.memory, tables = this.tables;
+		const array = tables.arrayCapacity(table), hash = tables.hashSize(table);
+		const arrayWords = tables.arrayAddress(table), arrayTags = arrayWords + 4 * array;
+		const arrayEnd = Math.min(array, end), hashEnd = Math.min(array + hash, end);
+		if (values) for (let slot = first; slot < arrayEnd; ++slot) {
+			const tag = memory.readRamRecordByte(arrayTags + slot);
+			// Scalars still consume scan work; only reference tags need payloads.
+			// The implicit Integer array key never owns a collector edge.
+			if (valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(arrayWords + slot * 4)));
+		}
+		const words = tables.hashAddress(table), tags = words + 8 * hash;
+		for (let slot = Math.max(first, array); slot < hashEnd; ++slot) {
+			const key = slot - array, value = key + hash;
+			const keyTag = memory.readRamRecordByte(tags + key), tag = memory.readRamRecordByte(tags + value);
+			if (keyTag === ValueTag.Nil || tag === ValueTag.Nil) continue;
+			if (keys && valueTagHasGcEdge(keyTag)) this.markValue(valueFromTag(keyTag, memory.readRamRecordWord(words + key * 4)));
+			if (values && valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(words + value * 4)));
 		}
 	}
 	private traceTableEntries(table: number, mode: number, next: number, work: number, limit: number): number {

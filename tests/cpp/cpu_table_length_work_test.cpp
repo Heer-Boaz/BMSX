@@ -71,6 +71,17 @@ void sameSnapshot(const CpuRuntimeState& a, const CpuRuntimeState& b) {
 		&&a.lastPc==b.lastPc&&a.epcWord==b.epcWord&&a.causeWord==b.causeWord,
 		"full guest graph, saved seed, and PC/fault state agree");
 }
+void arrayOnlyBorderUsesActualTags() {
+	Program program(false); Machine m(program, true);
+	auto table = m.cpu.createTable(2, 0);
+	table.setInteger(1, valueInteger(11)); table.setInteger(2, valueBool(false));
+	require(TableRecord::length(&table) == 2, "false occupies the full array border");
+	table.setInteger(2, valueNil()); require(TableRecord::length(&table) == 1, "deleting the tail retreats the border");
+	table.setInteger(2, valueBool(false)); require(TableRecord::length(&table) == 2, "reinserting false restores the border");
+	m.memory.writeRamRecordByte(table.arrayAddress() + table.arrayCapacity() * 4u + 1u, static_cast<u8>(ValueTag::Nil));
+	require(TableRecord::length(&table) == 1, "a stale hint cannot hide a changed guest-RAM tag");
+	auto empty = m.cpu.createTable(); require(TableRecord::length(&empty) == 0, "an empty array has zero length");
+}
 void lengthReadRepairsBoundaryCache() {
 	Program program(false);
 	for (const auto test:cases) {
@@ -99,7 +110,7 @@ void everyGrant() {
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto* page=generated.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(generated.rom.textAddress,0);
-		require(page&&page->nativeBlocks->entries[(generated.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES],"real generated LEN region is published");
+		require(page&&page->nativeBlocks->entry((generated.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES),"real generated LEN region is published");
 #endif
 		const std::array charges{2,2,3,8,2,2};int total=0;for (int n:charges)total+=n;
 		const auto heap=generated.cpu.luaHeap().usedBytes();
@@ -164,7 +175,7 @@ void oneGateFrontier() {
 	Program program(false);Machine m(program,false);auto* frame=m.cpu.activeThread()->currentFrame;auto r=frame->registers;
 	r.set(0, valueTable(makeTable(m.cpu,Kind::Descending).address()));r.set(10, valueTable(m.cpu.createTable(1).address()));asTable(r.get(10), m.cpu.gcHeap()).setInteger(1,valueInteger(-1));r.set(8, valueNil());
 	const auto* page=frame->executionImage->nativeCodeLookup->find(m.rom.textAddress,0);
-	const auto& block=page->nativeBlocks->entries[(m.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES];
+	const auto& block=page->nativeBlocks->entry((m.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES);
 	NativeBlockRunState state{};
 	state.constants = frame->executionImage->constPool;
 	state.frame = frame; state.heap = &m.cpu.gcHeap(); state.remainingCycles = 5; state.registerTop = static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top));
@@ -176,7 +187,7 @@ void oneGateFrontier() {
 }
 #endif
 } // namespace
-int main(){try {lengthReadRepairsBoundaryCache();everyGrant();skippedLength();
+int main(){try {arrayOnlyBorderUsesActualTags();lengthReadRepairsBoundaryCache();everyGrant();skippedLength();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	oneGateFrontier();
 #endif

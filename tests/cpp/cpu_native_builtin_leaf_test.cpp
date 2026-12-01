@@ -119,19 +119,19 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	auto* owner = frame->executionImage; auto* page = owner->nativeCodeLookup->find(frame->readControl(bmsx::FrameField::Pc), 0);
 	require(page && page->nativeBlocks, "preparation publishes the real caller");
 	const u32 word = (frame->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	auto* caller = page->nativeBlocks->entries[word].get();
+	auto* caller = page->nativeBlocks->entry(word).get();
 	require(caller && caller->terminal.exit == NativeBlockExit::Call, "the real compiled caller ends at CALL");
 	auto* markerPage = owner->nativeCodeLookup->find(rom.textAddress + MAPPED_PAGE_BYTE_SIZE, 0);
 	const auto markerWord = ((rom.textAddress + MAPPED_PAGE_BYTE_SIZE) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(markerPage && markerPage->nativeCode[markerWord], "the raw marker body is independently published");
-	void* marker = cold ? nullptr : markerPage->nativeCode[markerWord];
+	require(markerPage && (*markerPage->nativeCode->cell(markerWord)), "the raw marker body is independently published");
+	void* marker = cold ? nullptr : (*markerPage->nativeCode->cell(markerWord));
 	caller->terminal.continuationCells[0] = &marker;
 	const auto& gate = nativeBlockGate();
 	NativeCpuRunState run(machine.cpu, 0);
 	run.enterFrame(*frame, grant);
 	// The typed gate models an already admitted segment, not outer-loop IRQ admission.
 	if (interrupt) machine.cpu.requestNonMaskableInterrupt();
-	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, page->nativeCode[word], &frame->registers);
+	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, (*page->nativeCode->cell(word)), &frame->registers);
 	if (run.error) std::rethrow_exception(run.error);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	require(run.state.diagnosticOpcodes.call == 1, "the admitted native CALL is counted once");

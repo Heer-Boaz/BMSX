@@ -291,7 +291,7 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		require(page && !cpu.rootThread()->stackRequiresScalar(), "native NEWT has an eligible source");
 		test::waitForNativeEntry(cpu, *page, slot);
-		const auto& block = page->nativeBlocks->entries[slot];
+		const auto& block = page->nativeBlocks->entry(slot);
 		require(block->terminal.exit == NativeBlockExit::AllocateTable && block->admissionCycles == 0,
 			"native NEWT owns the allocation exit with an exact one-cycle grant");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
@@ -434,8 +434,8 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		require(page != nullptr && !cpu.rootThread()->stackRequiresScalar(), "WIDE SETT has an eligible compiled source");
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, *page, slot);
-		require(page->nativeBlocks && page->nativeBlocks->entries[slot]
-			&& page->nativeBlocks->entries[slot]->admissionCycles == 0, "native WIDE SETT admits the exact one-cycle grant");
+		require(page->nativeBlocks && page->nativeBlocks->entry(slot)
+			&& page->nativeBlocks->entry(slot)->admissionCycles == 0, "native WIDE SETT admits the exact one-cycle grant");
 	}
 #endif
 	owner.setInteger(1, valueInteger(1));
@@ -1169,9 +1169,9 @@ void testWarmedGeneratedDmaSharedBus() {
 	const auto& page = *generatedFrame.decodedPage;
 	const u32 triggerWord = (triggerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(generated.machine.cpu, page, triggerWord);
-	require(page.nativeBlocks && page.nativeBlocks->entries[triggerWord] && page.nativeCode[triggerWord],
+	require(page.nativeBlocks && page.nativeBlocks->entry(triggerWord) && (*page.nativeCode->cell(triggerWord)),
 		"the DMA trigger has a warmed native entry before the exclusion probes");
-	const auto& trigger = *page.nativeBlocks->entries[triggerWord];
+	const auto& trigger = *page.nativeBlocks->entry(triggerWord);
 	require(std::any_of(trigger.sideExits.begin(), trigger.sideExits.end(), [triggerPc](const auto& exit) {
 		return exit.exit == NativeBlockExit::WriteMemory && exit.currentPc == triggerPc;
 	}), "the generated trigger retains the actual MMIO owner exit");

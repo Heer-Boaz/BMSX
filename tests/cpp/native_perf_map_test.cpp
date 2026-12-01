@@ -140,15 +140,15 @@ void publishedAllocationsAndGuestParity(const Images& images, u32 slot) {
 		require(image->nativeCodeLookup != nullptr, "the fixture really published backed immutable source code");
 		const auto* page = image->nativeCodeLookup->find(pc, sourceSlot);
 		require(page && page->nativeBlocks, "system preparation and accepted EXEC publish real native regions");
-		for (size_t entry = 0; entry < page->nativeBlocks->entries.size(); ++entry) {
-			const auto& block = page->nativeBlocks->entries[entry];
+		for (size_t entry = 0; entry < page->DECODED_PAGE_WORDS; ++entry) {
+			const auto& block = page->nativeBlocks->entry(entry);
 			if (!block) continue;
-			auto body = reinterpret_cast<std::uintptr_t>(page->nativeCode[entry]);
+			auto body = reinterpret_cast<std::uintptr_t>((*page->nativeCode->cell(entry)));
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
 			body &= ~std::uintptr_t{1};
 #endif
 			u32 firstPc = block->firstPc;
-			for (const auto& candidate : page->nativeBlocks->entries)
+			for (const auto& candidate : page->nativeBlocks->blocks())
 				if (candidate && candidate->region == block->region) firstPc = std::min(firstPc, candidate->firstPc);
 			char symbol[96];
 			std::snprintf(symbol, sizeof(symbol), "bmsx_native_region_domain%d_slot%u_pc%08x", image->executionDomainId, sourceSlot, firstPc);

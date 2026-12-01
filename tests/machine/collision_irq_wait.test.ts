@@ -28,11 +28,13 @@ local a<const> = { wox=0, woy=0, layer=1, mask=0, resolve_shape=resolve_shape }
 local b<const> = { wox=0, woy=0, layer=1, mask=0, resolve_shape=resolve_shape }
 local colliders<const> = { a, b }
 local pairs<const> = { get = function() error('unexpected contact') end }
-bss workspace: word[64]
+-- Two 24-byte instances, a 256-byte broadphase block, one 36-byte result
+-- and the 16-byte summary fit in the driver's declared workspace.
+bss workspace: word[128]
 `;
 const source = collisionInputs + `
 bss marker: word[2]
-collision.use_workspace(workspace, sizeof(word[64]))
+collision.use_workspace(workspace, sizeof(word[128]))
 marker[1] = workspace
 marker[0] = 1
 local count<const> = collision.collect_overlaps(colliders, 2, pairs)

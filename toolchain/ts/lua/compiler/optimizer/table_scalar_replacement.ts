@@ -106,7 +106,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 		visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosure, captured, markCapture);
 	}
 	const blocks = buildBasicBlocks(instructions);
-	const liveOut = computeBlockLiveOut(instructions, blocks, buildBlockGraph(instructions, blocks).successors, maxRegister, resolveClosure);
+	const liveOut = computeBlockLiveOut(instructions, blocks, buildBlockGraph(instructions, blocks), maxRegister, resolveClosure);
 	const state: Scan = {
 		tables: new Array(maxRegister + 1),
 		versions: new Uint32Array(maxRegister + 1),

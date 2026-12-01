@@ -68,7 +68,7 @@ test('incremental marking preserves changed table edges, metatables and final re
 	for (const id of expectedIds) assert.ok(!allocatedObjectRecords(cpu).includes(id));
 });
 
-test('the second mark traces new strong edges without revisiting the table or retaining a weak value', t => {
+test('the second mark traces new strong edges without revisiting the table or retaining a weak value', () => {
 	const cpu = machine(), { gc, memory } = cpu;
 	const frame = cpu.rootThread.currentFrame!, tables = gc.tables;
 	const strong = cpu.createTable(GC_STEP_WORDS, 8), weak = cpu.createTable(1, 0), growing = cpu.createTable();
@@ -103,12 +103,6 @@ test('the second mark traces new strong edges without revisiting the table or re
 	const fieldValue = cpu.createTable(), key = cpu.createTable(), cellValue = cpu.createTable(), weakValue = cpu.createTable();
 	const resizedValue = cpu.createTable();
 	for (const child of [onlyClosure, fieldValue, key, cellValue, weakValue, resizedValue]) assert.equal(gc.isAlive(child), false);
-	const stored = tables.forEachStoredEntry;
-	let strongVisits = 0;
-	t.mock.method(tables, 'forEachStoredEntry', (record, visitor, first, last) => {
-		if (record === strong) ++strongVisits;
-		stored.call(tables, record, visitor, first, last);
-	});
 	const history = new RamHistory();
 	history.start(memory);
 	const before = history.capture(memory, null);
@@ -134,9 +128,12 @@ test('the second mark traces new strong edges without revisiting the table or re
 	assert.equal(gc.isAlive(resizedValue), true);
 	const queued = history.capture(memory, before), queuedCpu = cpu.captureRuntimeState();
 	const finish = () => {
+		for (let i = 0; gc.phase() === GcPhase.MarkAgain && i < 32; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 16);
+		assert.equal(gc.finalMarkPending(), true, 'the second pass reaches the stopped-mutator boundary');
+		const stoppedWork = gc.finishFinalMark();
+		assert.ok(stoppedWork < tables.arrayCapacity(strong), 'the stopped pass does not rescan the large strong table');
 		for (let i = 0; gc.active() && i < 32; ++i) gc.step();
 		assert.equal(gc.phase(), GcPhase.Pause);
-		assert.equal(strongVisits, 0, 'the large table was not scanned again during remark');
 		assert.equal(gc.closureRecordAddress(onlyClosure), onlyClosure);
 		assert.equal(tables.getInteger(strong, 1), valueClosure(onlyClosure));
 		assert.equal(tables.getInteger(strong, 2), valueString(stringValue));

@@ -533,9 +533,9 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key, const 
 		slots.set(valueSlot, value);
 		return mainIndex;
 	}
-	const Value mainKey = valueFromTag(tag, slots.word(keySlot));
 	const int freeIndex = takeFree();
 	if (freeIndex < 0) return -1;
+	const Value mainKey = valueFromTag(tag, slots.word(keySlot));
 	const u32 freeSlot = static_cast<u32>(freeIndex), freeKey = freeSlot;
 	const int mainIndexOfOccupied = static_cast<int>(hashCanonicalTableKey(mainKey) & (count - 1u));
 	if (mainIndexOfOccupied != mainIndex) {
@@ -1075,6 +1075,8 @@ i32 TableRecord::length(TableRecord* table) noexcept {
 		return node >= 0 && body.slots.tag(body.count + static_cast<u32>(node)) != ValueTag::Nil;
 	};
 	u32 low = table->lengthHint(), high;
+	if (low == table->arrayCapacity() && body.count == 0u
+		&& (low == 0u || table->values().tag(low - 1u) != ValueTag::Nil)) return static_cast<i32>(low);
 	if (low != 0 && !hasIntegerKey(low)) {
 		high = low;
 		low = 0;
@@ -1111,18 +1113,23 @@ void TableRecord::clear() {
 }
 
 bool TableRecord::loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value) {
-	if (body.slots.tag(slot) == ValueTag::Nil || body.slots.tag(slot + body.count) == ValueTag::Nil) return false;
-	key = body.slots.get(slot);
-	value = body.slots.get(slot + body.count);
+	const auto keyTag = body.slots.tag(slot);
+	if (keyTag == ValueTag::Nil) return false;
+	const auto valueTag = body.slots.tag(slot + body.count);
+	if (valueTag == ValueTag::Nil) return false;
+	key = valueFromTag(keyTag, body.slots.word(slot));
+	value = valueFromTag(valueTag, body.slots.word(slot + body.count));
 	return true;
 }
 
 bool TableRecord::loadStoredEntry(size_t slot, Value& key, Value& value) const {
 	const auto body = hashBody(hashSlots());
 	if (slot >= arrayCapacity()) return loadHashEntry(body, slot - arrayCapacity(), key, value);
-	if (values().tag(slot) == ValueTag::Nil) return false;
+	const auto elements = values();
+	const auto tag = elements.tag(slot);
+	if (tag == ValueTag::Nil) return false;
 	key = valueInteger(static_cast<i32>(slot + 1));
-	value = values().get(slot);
+	value = valueFromTag(tag, elements.word(slot));
 	return true;
 }
 
@@ -1154,9 +1161,10 @@ u32 TableRecord::nextStoredEntry(const HashBody& body, u32 position, Value& key,
 	const auto elements = values();
 	const u32 array = arrayCapacity();
 	for (; position < array; ++position) {
-		if (elements.tag(position) == ValueTag::Nil) continue;
+		const auto tag = elements.tag(position);
+		if (tag == ValueTag::Nil) continue;
 		key = valueInteger(static_cast<i32>(position + 1u));
-		value = elements.get(position);
+		value = valueFromTag(tag, elements.word(position));
 		return position + 1u;
 	}
 	for (; position < array + body.count; ++position)

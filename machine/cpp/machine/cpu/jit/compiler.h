@@ -44,7 +44,10 @@ public:
 	NativeCompiler(const NativeCompiler&) = delete;
 	NativeCompiler& operator=(const NativeCompiler&) = delete;
 
-	// Each source run is bounded by a decoded page; region edges may cross them.
+	// Each source run has at most NATIVE_BLOCK_MAX_INSTRUCTIONS rows.
+	// A whole request has at most the four-page preparation window; exceeding
+	// either bound declines compilation before allocating proportional input.
+	// Region edges may cross source runs and physical pages.
 	std::vector<std::unique_ptr<NativeBlock>> compile(
 		std::span<const NativeBlockSource> sources,
 		const NativeCodeBindings& bindings, NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {});

@@ -605,7 +605,7 @@ void CPU::invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord) {
 					refresh = DECODED_REFRESH_DECODE;
 				} else if (ownEnd + 2u > firstWord && decodedDispatchCanFuse(decoded.op)
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					&& (!decodedPage.nativeBlocks || !decodedPage.nativeBlocks->entries[index])
+					&& (!decodedPage.nativeBlocks || !decodedPage.nativeBlocks->entry(index))
 #endif
 				) {
 					refresh |= DECODED_REFRESH_FUSION;
@@ -717,6 +717,8 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 
 DecodedInstructionPage& CPU::decodedPageForFrame(CallFrame& frame, u32 pc) {
 	const u32 pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
+	// Banked keys carry a nonzero high lane; an address-only hit is unbanked.
+	if (frame.decodedPage && frame.decodedPage->mapping.key == pageAddress) return *frame.decodedPage;
 	const auto slot = m_memory.cartridgeController().selectedSlot(m_executionBusSignals);
 	const u64 key = mappedPageAddressKey(pageAddress, slot);
 	if (frame.decodedPage && frame.decodedPage->mapping.key == key) {
@@ -735,16 +737,25 @@ DecodedInstructionPage& CPU::decodedPageForFrame(CallFrame& frame, u32 pc) {
 }
 
 
+// A zero width requires an architectural fetch, including a cross-page WIDE fault.
+static inline u32 backedSkipWidth(const DecodedInstructionPage& page, u32 offset) {
+	if (!(page.refreshState[offset] & DECODED_REFRESH_DECODE)) return page.words[offset].width;
+	if (!page.mapping.readBytes) return 0;
+	const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
+	if (instructionOpcode(head) != static_cast<u8>(OpCode::WIDE)) return 1;
+	return offset + 1u < DECODED_PAGE_WORDS ? 2u : 0u;
+}
+
 void CPU::skipNextInstruction(CallFrame& frame) {
 	const u32 pc = frame.readControl(FrameField::Pc);
 	DecodedInstructionPage& page = decodedPageForFrame(frame, pc);
 	const u32 offset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-	if ((page.refreshState[offset] & DECODED_REFRESH_DECODE) != 0u
-		&& !decodeInstruction(frame, page, offset, pc, false)) {
-		return;
+	u32 width = backedSkipWidth(page, offset);
+	if (!width) {
+		if (!decodeInstruction(frame, page, offset, pc, false)) return;
+		width = page.words[offset].width;
 	}
-	const u32 nextPc = pc + static_cast<u32>(page.words[offset].width) * INSTRUCTION_BYTES;
-	frame.writeControl(FrameField::Pc, nextPc);
+	frame.writeControl(FrameField::Pc, pc + width * INSTRUCTION_BYTES);
 }
 
 bool CPU::readFunctionRecord(
@@ -1947,12 +1958,20 @@ dispatch_bound_page:
 				}
 			}
 #endif
-			goto dispatch_decode;
+			u32 pageOffset;
+			u8 refresh;
+			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+			refresh = decodedPage->refreshState[pageOffset];
+			// A failing decode has not issued an instruction in this domain.
+			// On a resident page publish the domain once, not for each scalar op.
+			if (!(refresh & DECODED_REFRESH_DECODE)) m_lastExecutionDomainId = image->executionDomainId;
+			goto dispatch_admit_word;
 
-dispatch_decode:
-			const u32 pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+[[maybe_unused]] dispatch_decode:
+			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+			refresh = decodedPage->refreshState[pageOffset];
+dispatch_admit_word:
 			decoded = &decodedPage->words[pageOffset];
-			const u8 refresh = decodedPage->refreshState[pageOffset];
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			[[maybe_unused]] bool rewritten = false;
 #endif
@@ -1963,6 +1982,7 @@ dispatch_decode:
 #endif
 				PUBLISH_SCALAR_FRONTIER();
 				if (!decodeInstruction(*frame, *decodedPage, pageOffset, pc, !Instrumented)) continue;
+				m_lastExecutionDomainId = image->executionDomainId;
 				if constexpr (!Instrumented) {
 					canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
 					publishedTop = registerTop = frame->readWindow(FrameField::Top);
@@ -1972,7 +1992,6 @@ dispatch_decode:
 			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 			if constexpr (Instrumented) frame->writeControl(FrameField::Pc, nextPc);
 			else scalarFrame = frame;
-			m_lastExecutionDomainId = image->executionDomainId;
 			lastPc = nextPc - INSTRUCTION_BYTES;
 			uint8_t dispatchOp;
 			if constexpr (Instrumented) {
@@ -2005,8 +2024,8 @@ dispatch_decode:
 	if constexpr (!Instrumented) { \
 		if (canReuseFrame && (nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) { \
 			const u32 skipped = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES; \
-			if (!(decodedPage->refreshState[skipped] & DECODED_REFRESH_DECODE)) { \
-				nextPc += decodedPage->words[skipped].width * INSTRUCTION_BYTES; \
+			if (const u32 width = backedSkipWidth(*decodedPage, skipped)) { \
+				nextPc += width * INSTRUCTION_BYTES; \
 				DISPATCH_NEXT(); \
 			} \
 		} \
@@ -2138,7 +2157,7 @@ dispatch_instruction:
 						dispatchOp = decoded->op;
 						goto dispatch_instruction;
 					}
-					nativeBlock = decodedPage->nativeBlocks->entries[pageOffset].get();
+					nativeBlock = decodedPage->nativeBlocks->entry(pageOffset).get();
 					// The first instruction was admitted and charged with positive
 					// budget; the native grant takes over that accounting.
 					nativeFirstDispatchCycles = decoded->baseCycles;
@@ -2174,10 +2193,12 @@ dispatch_instruction:
 						DISPATCH_CONTINUE();
 					}
 					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = decodedPageForFrame(FRAME, successorPc);
+					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
+						? *decodedPage : decodedPageForFrame(FRAME, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {
+						canReuseFrame = false;
 						PUBLISH_SCALAR_FRONTIER();
 						if (!decodeInstruction(
 							FRAME,
@@ -2193,7 +2214,6 @@ dispatch_instruction:
 					m_currentInstructionPc = successorPc;
 					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					scalarFrame = frame;
-					m_lastExecutionDomainId = IMAGE.executionDomainId;
 					lastPc = successorPc
 						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;
@@ -2207,8 +2227,7 @@ dispatch_instruction:
 						decoded->a,
 						valueInteger(xorResult)
 					);
-					PUBLISH_SCALAR_FRONTIER();
-					DISPATCH_CONTINUE();
+					DISPATCH_NEXT();
 				}
 				DISPATCH_INTERNAL(FusedAddShl) {
 					if (thread.stackRequiresScalar()) {
@@ -2229,10 +2248,12 @@ dispatch_instruction:
 						DISPATCH_CONTINUE();
 					}
 					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = decodedPageForFrame(FRAME, successorPc);
+					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
+						? *decodedPage : decodedPageForFrame(FRAME, successorPc);
 					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 					if ((successorPage.refreshState[successorOffset]
 						& DECODED_REFRESH_DECODE) != 0u) {
+						canReuseFrame = false;
 						PUBLISH_SCALAR_FRONTIER();
 						if (!decodeInstruction(
 							FRAME,
@@ -2248,7 +2269,6 @@ dispatch_instruction:
 					m_currentInstructionPc = successorPc;
 					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					scalarFrame = frame;
-					m_lastExecutionDomainId = IMAGE.executionDomainId;
 					lastPc = successorPc
 						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;
@@ -2260,8 +2280,7 @@ dispatch_instruction:
 						decoded->a,
 						valueInteger(shifted)
 					);
-					PUBLISH_SCALAR_FRONTIER();
-					DISPATCH_CONTINUE();
+					DISPATCH_NEXT();
 				}
 #include "machine/cpu/cpu_dispatch.inl"
 #undef DISPATCH_INTERNAL
@@ -2319,7 +2338,7 @@ dispatch_rebind_frame:
 					pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
 					decodedPage = &decodedPageForFrame(FRAME, pc);
 					if (decodedPage->nativeBlocks) {
-						nativeBlock = decodedPage->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 						if (nativeBlock && std::endian::native == std::endian::little && !thread.stackRequiresScalar()) {
 							nativeFirstDispatchCycles = 0;
 							goto dispatch_native_block;

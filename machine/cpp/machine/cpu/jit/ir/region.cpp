@@ -184,6 +184,25 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		if (block.completedCall)
 			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());
 	}
+	// Reuse a successful load's alignment only for the same, unmodified
+	// address value and equivalent byte-displacement residue. An independent
+	// entry retains its own effective-address check.
+	for (size_t target = 1; target < m_blocks.size(); ++target) {
+		const auto& previous = m_blocks[target - 1];
+		if (previous.successors[0] != target || !previous.nativeSuccessor) continue;
+		const auto* from = std::get_if<NativeMemoryAccess>(&previous.instructions.back().operation);
+		auto& next = m_blocks[target];
+		const auto* to = std::get_if<NativeMemoryAccess>(&next.instructions.front().operation);
+		if (!from || !to || from->mode != NativeMemoryMode::Load
+			|| from->address != to->address || to->address < 0 || from->slot == to->address) continue;
+		const auto mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(to->format)];
+		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)]
+			&& ((from->displacement - to->displacement) & mask) == 0)
+			next.entryAlignment = mask;
+	}
+	for (size_t i = 0; i < m_blocks.size(); ++i)
+		for (const auto target : m_blocks[i].successors)
+			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
 	// Only local edges inherit a window. Unrelated functions can share an
 	// executable allocation, and semantic continuations bind a fresh window.
 	m_flow.solve([&](size_t index) {

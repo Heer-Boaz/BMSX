@@ -1,3 +1,4 @@
+import { orderLuaModuleBodies } from './compiler/module_graph';
 import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 // start repeated-sequence-acceptable -- Program codegen keeps opcode/slot emission direct; helper extraction would add dispatch in compile hot paths.
 // start normalized-body-acceptable -- Resolver/emitter specializations share shapes but preserve distinct compiler ownership.
@@ -288,6 +289,7 @@ type CompileOptions =
 	| CartCompileOptions;
 
 const EMPTY_PROGRAM_MODULES: ReadonlyArray<ProgramModule> = [];
+const EMPTY_SYMBOL_FLOW_STATE: SymbolFlowState = new Map();
 
 type ScopedJump = {
 	index: number;
@@ -1263,6 +1265,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly moduleCompileContext?: ModuleCompileContext;
 	private readonly moduleCompileInfo?: ModuleCompileInfo;
 	private readonly staticCallTargetScope: boolean;
+	private readonly staticInitializerRequests?: Map<string, Set<string>>;
 	private readonly code: Instruction[] = [];
 	private readonly ranges: Array<SourceRange | null> = [];
 	private finalizedCode: Uint8Array | null = null;
@@ -1298,7 +1301,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private maxStack = 1;
 	private localFunctionCounters = new Map<string, number>();
 	private flowAnalysis: ValueKindFlowAnalyzer | null = null;
-	private currentFlowState: SymbolFlowState = new Map();
+	private currentFlowState: SymbolFlowState = EMPTY_SYMBOL_FLOW_STATE;
 	private exportRootSymbolHandleResolved = false;
 	private exportRootSymbolHandleCache: string | null = null;
 	private compileTimeValue: ProgramConstant = null;
@@ -1328,6 +1331,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			moduleCompileContext?: ModuleCompileContext;
 			moduleCompileInfo?: ModuleCompileInfo;
 			staticCallTargetScope?: boolean;
+			staticInitializerRequests?: Map<string, Set<string>>;
 		},
 	) {
 		this.program = program;
@@ -1339,6 +1343,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.functionDisplayName = params.functionDisplayName;
 		this.moduleCompileContext = params.moduleCompileContext;
 		this.staticCallTargetScope = !!params.staticCallTargetScope;
+		this.staticInitializerRequests = params.staticInitializerRequests ?? parent?.staticInitializerRequests;
 		// Nested functions inherit the module's export info so that references to the
 		// module's own exported namespace (e.g. `room.fn` inside another `room.*`
 		// function) resolve to the export symbol/slot instead of the namespace table.
@@ -1775,6 +1780,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.finalizedCode) {
 			return;
 		}
+		// Source emission has recorded closure-write facts separately. Its
+		// per-statement snapshots have no consumer in optimization or encoding.
+		this.flowAnalysis = null;
+		this.currentFlowState = EMPTY_SYMBOL_FLOW_STATE;
 		const outerBindings: OuterBindingDebug[] = [];
 		for (const [symbolHandle, declarationIndex] of this.outerDeclarations) {
 			const slot = this.upvalueSlotBySymbolHandle.get(symbolHandle);
@@ -2463,17 +2472,25 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return this.resolveCompileTimeConstClosureBinding(symbolHandle);
 	}
 
-	public markStaticModulePath(path: string, visiting: Set<string> = new Set()): void {
+	public markStaticModulePath(path: string, visiting?: Set<string>): void {
 		if (this.program.hasStaticModulePath(path)) {
 			return;
-		}
-		if (visiting.has(path)) {
-			throw new Error(`Compile-time require cycle includes module '${path}'.`);
 		}
 		const context = this.moduleCompileContext as ModuleCompileContext;
 		const moduleInfo = context.modulesByPath.get(path);
 		if (moduleInfo && moduleInfo.constModule) {
 			return;
+		}
+		const pending = this.staticInitializerRequests;
+		if (pending !== undefined) {
+			let roots = pending.get(this.moduleId);
+			if (roots === undefined) pending.set(this.moduleId, roots = new Set());
+			roots.add(path);
+			return;
+		}
+		visiting ??= new Set();
+		if (visiting.has(path)) {
+			throw new Error(`Compile-time require cycle includes module '${path}'.`);
 		}
 		visiting.add(path);
 		const dependencies = context.moduleDependenciesByPath.get(path);
@@ -5440,10 +5457,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		switch (expression.operator) {
 			case LuaBinaryOperator.And:
-				this.compileAndExpression(expression, target);
-				return;
 			case LuaBinaryOperator.Or:
-				this.compileOrExpression(expression, target);
+				this.compileLogicalExpression(expression, target);
 				return;
 			case LuaBinaryOperator.Equal:
 				this.compileComparisonValue(OpCode.EQ, expression.left, expression.right, target, true);
@@ -5458,10 +5473,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.compileComparisonValue(OpCode.LE, expression.left, expression.right, target, true);
 				return;
 			case LuaBinaryOperator.GreaterThan:
-				this.compileComparisonValue(OpCode.LT, expression.right, expression.left, target, true);
+				this.compileComparisonValue(OpCode.LT, expression.left, expression.right, target, true, true);
 				return;
 			case LuaBinaryOperator.GreaterEqual:
-				this.compileComparisonValue(OpCode.LE, expression.right, expression.left, target, true);
+				this.compileComparisonValue(OpCode.LE, expression.left, expression.right, target, true, true);
 				return;
 			case LuaBinaryOperator.BitwiseOr:
 				this.compileArithmetic(OpCode.BOR, expression.left, expression.right, target);
@@ -5513,10 +5528,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABC(op, target, leftOperand, rightOperand, RK_B | RK_C);
 	}
 
-	private emitComparison(op: OpCode, left: LuaExpression, right: LuaExpression, expectedResult: boolean): void {
+	private emitComparison(op: OpCode, left: LuaExpression, right: LuaExpression, expectedResult: boolean, reverseOperands = false): void {
 		const leftOperand = this.compileRKOperand(left);
 		const rightOperand = this.compileRKOperand(right);
-		this.emitABC(op, expectedResult ? 1 : 0, leftOperand, rightOperand, RK_B | RK_C);
+		this.emitABC(op, expectedResult ? 1 : 0, reverseOperands ? rightOperand : leftOperand, reverseOperands ? leftOperand : rightOperand, RK_B | RK_C);
 	}
 
 	private compileComparisonValue(
@@ -5525,20 +5540,29 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		right: LuaExpression,
 		target: number,
 		trueComparisonResult: boolean,
+		reverseOperands = false,
 	): void {
 		this.emitLoadBool(target, true);
-		this.emitComparison(op, left, right, trueComparisonResult);
+		this.emitComparison(op, left, right, trueComparisonResult, reverseOperands);
 		const jump = this.emitJumpPlaceholder();
 		this.emitLoadBool(target, false);
 		this.patchJump(jump, this.code.length);
 	}
 
-	private compileConditionJumps(expression: LuaExpression, jumpOnTruthy: boolean, jumps: number[]): void {
+	/** Keep short-circuit operands only on returning exits. Boolean exits
+	 * share a value block; continuing paths remain comparison branches. */
+	private compileConditionJumps(expression: LuaExpression, jumpOnTruthy: boolean, jumps: number[], result?: { target: number; booleans: number[] }): void {
 		const tempBase = this.tempTop;
+		const booleanJumps = result?.booleans ?? jumps;
 		this.withRange(this.semantics.locations.range(expression.span), () => {
 			if (this.evaluateCompileTimeExpression(expression)) {
 				if ((!this.compileTimeValueIsFalsey()) === jumpOnTruthy) {
-					jumps.push(this.emitJumpPlaceholder());
+					if (result === undefined || this.compileTimeHasBooleanValue) booleanJumps.push(this.emitJumpPlaceholder());
+					else {
+						if (this.compileTimeRelocValue !== null) this.emitLoadConstExportValue(result.target, this.compileTimeRelocValue);
+						else this.emitLoadConst(result.target, this.compileTimeValue);
+						jumps.push(this.emitJumpPlaceholder());
+					}
 				}
 				return;
 			}
@@ -5546,7 +5570,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (expression.kind === LuaSyntaxKind.UnaryExpression) {
 				const unary = expression as LuaUnaryExpression;
 				if (unary.operator === LuaUnaryOperator.Not) {
-					this.compileConditionJumps(unary.operand, !jumpOnTruthy, jumps);
+					this.compileConditionJumps(unary.operand, !jumpOnTruthy, booleanJumps);
 					return;
 				}
 			}
@@ -5558,24 +5582,24 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 						if (jumpOnTruthy) {
 							const falseJumps: number[] = [];
 							this.compileConditionJumps(binary.left, false, falseJumps);
-							this.compileConditionJumps(binary.right, true, jumps);
+							this.compileConditionJumps(binary.right, true, jumps, result);
 							for (let i = 0; i < falseJumps.length; i += 1) {
 								this.patchJump(falseJumps[i], this.code.length);
 							}
 							return;
 						}
-						this.compileConditionJumps(binary.left, false, jumps);
-						this.compileConditionJumps(binary.right, false, jumps);
+						this.compileConditionJumps(binary.left, false, jumps, result);
+						this.compileConditionJumps(binary.right, false, jumps, result);
 						return;
 					case LuaBinaryOperator.Or:
 						if (jumpOnTruthy) {
-							this.compileConditionJumps(binary.left, true, jumps);
-							this.compileConditionJumps(binary.right, true, jumps);
+							this.compileConditionJumps(binary.left, true, jumps, result);
+							this.compileConditionJumps(binary.right, true, jumps, result);
 							return;
 						}
 						const trueJumps: number[] = [];
 						this.compileConditionJumps(binary.left, true, trueJumps);
-						this.compileConditionJumps(binary.right, false, jumps);
+						this.compileConditionJumps(binary.right, false, jumps, result);
 						for (let i = 0; i < trueJumps.length; i += 1) {
 							this.patchJump(trueJumps[i], this.code.length);
 						}
@@ -5593,41 +5617,41 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 						this.emitComparison(OpCode.LE, binary.left, binary.right, jumpOnTruthy);
 						break;
 					case LuaBinaryOperator.GreaterThan:
-						this.emitComparison(OpCode.LT, binary.right, binary.left, jumpOnTruthy);
+						this.emitComparison(OpCode.LT, binary.left, binary.right, jumpOnTruthy, true);
 						break;
 					case LuaBinaryOperator.GreaterEqual:
-						this.emitComparison(OpCode.LE, binary.right, binary.left, jumpOnTruthy);
+						this.emitComparison(OpCode.LE, binary.left, binary.right, jumpOnTruthy, true);
 						break;
 					default: {
-						const conditionReg = this.allocTemp();
+						const conditionReg = result?.target ?? this.allocTemp();
 						this.compileExpressionInto(expression, conditionReg, 1);
 						jumps.push(this.emitJumpPlaceholder(jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT, conditionReg));
 						return;
 					}
 				}
-				jumps.push(this.emitJumpPlaceholder());
+				booleanJumps.push(this.emitJumpPlaceholder());
 				return;
 			}
 
-			const conditionReg = this.allocTemp();
+			const conditionReg = result?.target ?? this.allocTemp();
 			this.compileExpressionInto(expression, conditionReg, 1);
 			jumps.push(this.emitJumpPlaceholder(jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT, conditionReg));
 		});
 		this.tempTop = tempBase;
 	}
 
-	private compileAndExpression(expression: LuaBinaryExpression, target: number): void {
-		this.compileExpressionInto(expression.left, target, 1);
-		const jump = this.emitJumpPlaceholder(OpCode.JMPIFNOT, target);
+	private compileLogicalExpression(expression: LuaBinaryExpression, target: number): void {
+		const truthy = expression.operator === LuaBinaryOperator.Or;
+		const values: number[] = [], booleans: number[] = [];
+		this.compileConditionJumps(expression.left, truthy, values, { target, booleans });
 		this.compileExpressionInto(expression.right, target, 1);
-		this.patchJump(jump, this.code.length);
-	}
-
-	private compileOrExpression(expression: LuaBinaryExpression, target: number): void {
-		this.compileExpressionInto(expression.left, target, 1);
-		const jumpEnd = this.emitJumpPlaceholder(OpCode.JMPIF, target);
-		this.compileExpressionInto(expression.right, target, 1);
-		this.patchJump(jumpEnd, this.code.length);
+		if (booleans.length !== 0) {
+			const done = this.emitJumpPlaceholder();
+			for (const jump of booleans) this.patchJump(jump, this.code.length);
+			this.emitLoadBool(target, truthy);
+			this.patchJump(done, this.code.length);
+		}
+		for (const jump of values) this.patchJump(jump, this.code.length);
 	}
 
 	private collectConcatOperands(expression: LuaExpression, out: LuaExpression[]): void {
@@ -6377,12 +6401,18 @@ export function compileLuaChunkToProgram(
 			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
 		}
 	}
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
+	const staticFunctionModules = canonicalModules.filter(module => {
 		const info = moduleCompileContext.modulesByPath.get(module.path);
-		if (info === undefined || info.staticFunctionExportByPathKey.size === 0) {
-			continue;
-		}
+		return info !== undefined && info.staticFunctionExportByPathKey.size > 0;
+	});
+	// Inlining needs compiled bodies. Publish runtime initialization roots
+	// separately, in the same canonical source order as the baseline.
+	const staticInitializerRequests = optLevel === 3 ? new Map<string, Set<string>>() : undefined;
+	const staticBodyOrder = optLevel === 3
+		? orderLuaModuleBodies(staticFunctionModules, moduleCompileContext.moduleDependenciesByPath)
+		: staticFunctionModules;
+	for (const module of staticBodyOrder) {
+		const info = moduleCompileContext.modulesByPath.get(module.path)!;
 		try {
 			const semantics = frontend.getFile(module.path);
 			const moduleProtoId = buildModuleProtoId(module.path);
@@ -6395,12 +6425,16 @@ export function compileLuaChunkToProgram(
 				moduleCompileContext,
 				moduleCompileInfo: info,
 				staticCallTargetScope: true,
+				staticInitializerRequests,
 			});
 			staticScope.compileStaticModuleScope(module.chunk);
 			const exports = collectStaticFunctionExports(module.chunk, semantics, info.staticFunctionExportByPathKey);
 			for (let exportIndex = 0; exportIndex < exports.length; exportIndex += 1) {
 				const fn = exports[exportIndex];
-				const protoId = buildProtoId(moduleProtoId, `static:${fn.symbolHandle}`);
+				// Semantic handles contain parser-local span units. A physical
+				// function uses its exported linkage name, not those identities.
+				const protoId = options.captureLayout?.functionId(module.chunk.locations.range(fn.expression.span))
+					?? buildProtoId(moduleProtoId, `static:${fn.slotNames[0]}`);
 				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, false, protoId, fn.displayName, module.path, semantics, frontend);
 				if (!programBuilder.protoHasNoUpvalues(protoIndex)) {
 					const capturedLocal = programBuilder.lexicalDeclarations[programBuilder.protoUpvalueBindings[protoIndex][0]];
@@ -6435,6 +6469,18 @@ export function compileLuaChunkToProgram(
 		frontend,
 		moduleCompileContext,
 	});
+	if (staticInitializerRequests !== undefined) {
+		for (const module of staticFunctionModules) {
+			const roots = staticInitializerRequests.get(module.path);
+			if (roots === undefined) continue;
+			try {
+				for (const path of roots) entryBuilder.markStaticModulePath(path);
+			} catch (error) {
+				compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
+			}
+		}
+		if (compileErrors.length > 0) throw new Error(buildCompileFailureMessage(compileErrors));
+	}
 	try {
 		for (const path of programBuilder.preloadModules) {
 			entryBuilder.markStaticModulePath(path);

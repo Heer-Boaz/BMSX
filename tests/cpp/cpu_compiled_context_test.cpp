@@ -120,7 +120,7 @@ void hotVarargFrames(int fixed) {
 	auto& page = *native.cpu.activeThread()->frameAtDepth(1)->decodedPage;
 	const u32 entry = ((native.rom.textAddress + 16u * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, entry);
-	const auto* block = page.nativeBlocks->entries[entry].get();
+	const auto* block = page.nativeBlocks->entry(entry).get();
 	require(block && block->sourceWords == 7, "varargs and following control flow really execute in a native block");
 #endif
 	for (const int count : {0, 2, 63}) {
@@ -154,7 +154,7 @@ void hotVarargFrames(int fixed) {
 		require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(1)->readControl(bmsx::FrameField::Top)) == count, "the final open VARARG replaces the former top exactly");
 		if (count == 63) require(native.cpu.activeThread()->frameAtDepth(1)->stackCapacity() > 16, "the hot capacity exit grows the real stack");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		require(page.nativeBlocks->entries[entry].get() == block, "the compiled varargs body survives frame and stack replacement");
+		require(page.nativeBlocks->entry(entry).get() == block, "the compiled varargs body survives frame and stack replacement");
 #endif
 	}
 	// Feed the lowered VARARG top directly into open RET, then the caller's
@@ -170,7 +170,7 @@ void hotVarargFrames(int fixed) {
 			"open return preserves every argument, including trailing nil");
 }
 
-void nativeGenericVarargCallLeavesInactiveControlUntouched() {
+void nativeGenericVarargCallRetiresPhysicalControl() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -217,10 +217,9 @@ void nativeGenericVarargCallLeavesInactiveControlUntouched() {
 	const std::array arguments{valueInteger(91), valueBool(false), valueFloatBits(0xffa12345u), valueNil()};
 	run(std::span(arguments).first(1));
 	requireParity(generated, scalar);
-	auto& inactive = *cpu.activeThread()->currentFrame->next;
-	std::array<u32, FRAME_CONTROL_BYTES / sizeof(u32)> words;
-	for (size_t i = 0; i < words.size(); ++i) words[i] = inactive.readControl(static_cast<FrameField>(i * sizeof(u32)));
-	require(inactive.readWindow(FrameField::VarargCount) == 0, "the earlier real call left an inactive no-extras frame record");
+	const auto& retired = *cpu.activeThread()->currentFrame->next;
+	const auto& scalarRetired = *scalar.cpu.activeThread()->currentFrame->next;
+	require(retired.readWindow(FrameField::VarargCount) == 0, "the earlier real call left a retired no-extras frame record");
 
 	cpu.prepareSystemNativeCode();
 	const u32 callPc = generated.rom.textAddress + callWord * INSTRUCTION_BYTES;
@@ -229,8 +228,8 @@ void nativeGenericVarargCallLeavesInactiveControlUntouched() {
 	const auto entry = [&](u32 pc) -> const NativeBlock& {
 		const auto* page = lookup.find(pc, 0u);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && page->nativeBlocks && page->nativeBlocks->entries[word], "both transfers have live native entries");
-		return *page->nativeBlocks->entries[word];
+		require(page && page->nativeBlocks && page->nativeBlocks->entry(word), "both transfers have live native entries");
+		return *page->nativeBlocks->entry(word);
 	};
 	const auto& call = entry(callPc).terminal;
 	const auto& vararg = entry(calleePc);
@@ -248,11 +247,15 @@ void nativeGenericVarargCallLeavesInactiveControlUntouched() {
 		"the returned caller publishes its exact open receiving top and halt continuation");
 	for (size_t i = 0; i < arguments.size(); ++i)
 		require(cpu.readFrameRegister(0, static_cast<int>(i)) == arguments[i], "open results retain every raw Value, including trailing nil");
-	for (size_t i = 0; i < words.size(); ++i)
-		require(inactive.readControl(static_cast<FrameField>(i * sizeof(u32))) == words[i],
-			"an entirely native generic call never writes the inactive architectural frame");
-	require(cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState() && test::sameActiveLanguageRam(cpu, scalar.cpu),
-		"only the retired frame record may differ from scalar execution");
+	require(retired.readWindow(FrameField::VarargCount) == static_cast<int>(arguments.size()) - 1
+		&& retired.readControl(FrameField::Pc) == calleePc + 2 * INSTRUCTION_BYTES,
+		"the retired record describes this call's extras and completed RET");
+	for (u32 offset = 0; offset < FRAME_CONTROL_BYTES; offset += sizeof(u32)) {
+		const auto field = static_cast<FrameField>(offset);
+		require(retired.readControl(field) == scalarRetired.readControl(field),
+			"the fully native call writes the same retired frame words as scalar dispatch");
+	}
+	requireParity(generated, scalar);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& after = cpu.nativeGateProfile().exits;
 	for (const auto kind : {NativeBlockExit::Call, NativeBlockExit::Vararg, NativeBlockExit::Return, NativeBlockExit::ScalarBoundary}) {
@@ -280,7 +283,7 @@ void hotEmptyVararg() {
 		"zero saved varargs change top without forming an out-of-range host slot or extending capacity");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->sourceWords == 2, "the empty copy executes through both the native path and scalar warmup");
 #endif
 }
@@ -299,8 +302,8 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, entry);
-	const auto* regionEntry = page.nativeBlocks->entries[entry].get();
-	const auto* continuation = page.nativeBlocks->entries[entry + 1u].get();
+	const auto* regionEntry = page.nativeBlocks->entry(entry).get();
+	const auto* continuation = page.nativeBlocks->entry(entry + 1u).get();
 	require(continuation && regionEntry->region == continuation->region,
 		"the vararg and its warm continuation share an admitted region");
 #endif
@@ -324,7 +327,7 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 	requireParity(native, scalar);
 	require(native.cpu.readFrameRegister(1, 0) == valueInteger(44), "the continuation reads the grown slot");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(page.nativeBlocks->entries[entry + 1u].get() == continuation, "growth retains the warm continuation");
+	require(page.nativeBlocks->entry(entry + 1u).get() == continuation, "growth retains the warm continuation");
 #endif
 }
 
@@ -345,7 +348,7 @@ void hotConstantTrap() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 		test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(block && std::any_of(block->sideExits.begin(), block->sideExits.end(), [&](const auto& exit) {
 			return exit.exit == NativeBlockExit::InvalidConstant && exit.currentPc == native.rom.textAddress + INSTRUCTION_BYTES
 				&& exit.nextPc == native.rom.textAddress + 3 * INSTRUCTION_BYTES;
@@ -375,7 +378,7 @@ void hotGlobalBanks() {
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, entry);
-	const auto* block = page.nativeBlocks->entries[entry].get(); require(block && block->sourceWords == 8, "global transfers stay in one native block");
+	const auto* block = page.nativeBlocks->entry(entry).get(); require(block && block->sourceWords == 8, "global transfers stay in one native block");
 #endif
 	for (auto* m : {&native, &scalar}) for (int i = 0; i < 257; ++i) {
 		m->cpu.setGlobalByKey(m->cpu.stringPool().intern("grown-" + std::to_string(i)), valueInteger(i));
@@ -396,7 +399,7 @@ void hotGlobalBanks() {
 			&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 3, "grown global banks remain live, distinct and do not extend top on stores");
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(page.nativeBlocks->entries[entry].get() == block, "guest bank relocation does not invalidate an unrelated compiled instruction page");
+	require(page.nativeBlocks->entry(entry).get() == block, "guest bank relocation does not invalidate an unrelated compiled instruction page");
 #endif
 }
 
@@ -424,13 +427,13 @@ void hotUpvalueAlias() {
 	const auto& first = *native.cpu.activeThread()->frameAtDepth(0);
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, *first.decodedPage, entry);
-	const auto& compiled = first.decodedPage->nativeBlocks->entries[entry];
+	const auto& compiled = first.decodedPage->nativeBlocks->entry(entry);
 	require(compiled && std::any_of(compiled->sideExits.begin(), compiled->sideExits.end(), [&](const auto& exit) {
 		return exit.exit == NativeBlockExit::WriteUpvalue && exit.currentPc == native.rom.textAddress + 3 * INSTRUCTION_BYTES
 			&& exit.nextPc == native.rom.textAddress + 4 * INSTRUCTION_BYTES;
 	}), "the compiled self-alias exit resumes after the captured write");
-	const auto& continuation = first.decodedPage->nativeBlocks->entries[entry + 4];
-	require(continuation && first.decodedPage->nativeBlocks->entries[entry + 7]
+	const auto& continuation = first.decodedPage->nativeBlocks->entry(entry + 4);
+	require(continuation && first.decodedPage->nativeBlocks->entry(entry + 7)
 		&& std::any_of(continuation->sideExits.begin(), continuation->sideExits.end(), [&](const auto& exit) {
 			return exit.exit == NativeBlockExit::WriteUpvalue && exit.currentPc == native.rom.textAddress + 6 * INSTRUCTION_BYTES
 				&& exit.nextPc == native.rom.textAddress + 7 * INSTRUCTION_BYTES;
@@ -510,7 +513,7 @@ void hotGlobalWritesForwardTheirWhiteChildren() {
 	const auto& page = *frame.decodedPage;
 	const u32 entry = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, page, entry);
-	const auto* block = page.nativeBlocks->entries[entry].get();
+	const auto* block = page.nativeBlocks->entry(entry).get();
 	require(block && block->sourceWords == ops.size(), "the actual global setters and their continuation are generated together");
 
 	auto cart = cpu.createTable(1, 0), system = cpu.createTable(1, 0), child = cpu.createTable();
@@ -840,7 +843,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 int main() {
 	try {
 		physicalVarargWindow(); hotVarargFrames(0); hotVarargFrames(5); hotEmptyVararg(); freshVarargActivationGrowsBeforeWarmContinuation();
-		nativeGenericVarargCallLeavesInactiveControlUntouched();
+		nativeGenericVarargCallRetiresPhysicalControl();
 		hotConstantTrap(); hotUpvalueAlias(); hotGlobalBanks();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		hotGlobalWritesForwardTheirWhiteChildren();

@@ -38,11 +38,28 @@ void CPU::synchronizeNativeHistoryWrites() {
 	m_nativeHistoryWrites = armed;
 }
 
+const std::unique_ptr<NativeBlock> NativeBlockPage::EMPTY_ENTRY;
+
 NativeBlockPage::~NativeBlockPage() {
-	// Images can disappear without individual source invalidation. The
-	// region may still be borrowed by an inspector, but is no longer resident.
-	if (!count) return;
-	occupied.forEach([&](u32 word) { entries[word]->region->withdrawFromCache(); });
+	// Images can disappear without individual source invalidation.
+	for (const auto& block : m_blocks) block->region->withdrawFromCache();
+}
+
+void NativeBlockPage::insert(u32 word, std::unique_ptr<NativeBlock> block) {
+	m_indices[word] = static_cast<u8>(m_blocks.size());
+	m_blocks.push_back(std::move(block));
+	occupied.set(word);
+}
+
+void NativeBlockPage::erase(u32 word) {
+	const size_t index = m_indices[word];
+	if (index + 1 != m_blocks.size()) {
+		const u32 movedWord = (m_blocks.back()->firstPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		m_indices[movedWord] = static_cast<u8>(index);
+		m_blocks[index] = std::move(m_blocks.back());
+	}
+	m_blocks.pop_back();
+	occupied.reset(word);
 }
 
 void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block) {
@@ -51,10 +68,8 @@ void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std
 	auto& head = block->region->m_pageEntries[regionPage];
 	block->m_nextPageEntry = head;
 	head = static_cast<u16>(word + 1u);
-	nativeCode[word] = block->m_body;
-	nativeBlocks->entries[word] = std::move(block);
-	nativeBlocks->occupied.set(word);
-	++nativeBlocks->count;
+	*nativeCode->cell(word) = block->m_body;
+	nativeBlocks->insert(word, std::move(block));
 	words[word].dispatchOp = static_cast<u8>(DecodedDispatchOp::NativeBlock);
 	refreshState[word] &= static_cast<u8>(~DECODED_REFRESH_FUSION);
 }
@@ -67,17 +82,15 @@ void NativeCodeRegion::retire(NativeRetirement reason) {
 		auto* page = m_pages[index];
 		while (member) {
 			const u32 entry = member - 1u;
-			auto& block = page->nativeBlocks->entries[entry];
+			auto* block = page->nativeBlocks->residentEntry(entry);
 			member = block->m_nextPageEntry;
 			if (!retiring) retiring = block->region;
-			page->nativeCode[entry] = nullptr;
-			block.reset();
-			page->nativeBlocks->occupied.reset(entry);
-			--page->nativeBlocks->count;
+			*page->nativeCode->cell(entry) = nullptr;
+			page->nativeBlocks->erase(entry);
 			page->words[entry].dispatchOp = nativeWarmDispatch(page->words[entry]);
 			page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
 		}
-		if (page->nativeBlocks->count == 0u) page->nativeBlocks.reset();
+		if (page->nativeBlocks->blocks().size() == 0u) page->nativeBlocks.reset();
 	}
 	retiring->withdrawFromCache();
 }
@@ -89,7 +102,7 @@ void DecodedInstructionPage::retireNativeBlocks(u32 firstWord, u32 endWord, Nati
 	const u32 endEntry = endWord < DECODED_PAGE_WORDS ? endWord : DECODED_PAGE_WORDS;
 	for (u32 word = nativeBlocks->occupied.next(firstEntry, endEntry); word < endEntry;
 		word = nativeBlocks->occupied.next(word + 1u, endEntry)) {
-		const auto& block = nativeBlocks->entries[word];
+		const auto& block = nativeBlocks->entry(word);
 		if (word + block->sourceWords <= firstWord) continue;
 		block->region->retire(reason);
 		if (!nativeBlocks) return;
@@ -163,7 +176,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 	if (!lookup) lookup = std::make_unique<NativeCodeLookup>();
 	for (const auto& source : sources) {
 		auto& page = *source.page;
-		page.nativeCode = lookup->install(source.pc, slot, page);
+		page.nativeCode = &lookup->install(source.pc, slot, page);
 	}
 	// Cartridge execution images pin instruction fetch to their physical bank.
 	// Only system code needs cells for both selectable cartridge mappings.
@@ -211,6 +224,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 					side.continuationCells[bank] = lookup->entrySlot(side.nextPc, bank);
 			}
 		}
+		lookup->entrySlot(*page.nativeCode, entry);
 		page.publishNativeEntry(&source - sources.data(), entry, std::move(block));
 	}
 	if (m_nativeCompilationProfiling) {

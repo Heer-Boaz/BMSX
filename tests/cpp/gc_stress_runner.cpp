@@ -63,7 +63,7 @@ void exercisePressure(bmsx::CPU& cpu, bool compiled) {
 		memory.bindMappedPage(prototype.entry.codeAddress & ~MAPPED_PAGE_BYTE_MASK, MAPPED_BUS_MASTER_CPU, binding);
 		auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(binding.key);
 		const u32 word = (prototype.entry.codeAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page.nativeBlocks && page.nativeBlocks->entries[word], "both mutations execute a real native entry");
+		require(page.nativeBlocks && page.nativeBlocks->entry(word), "both mutations execute a real native entry");
 	}
 #endif
 	constexpr std::array<std::string_view, 7> names{"owner", "array_owner", "change", "read", "weak", "entries", "old_text"};

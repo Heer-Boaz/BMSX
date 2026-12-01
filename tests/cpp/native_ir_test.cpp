@@ -52,12 +52,22 @@ void numericPlans() {
 		"integer operands to DIV produce a Float");
 
 	const auto modulo = planNativeNumeric(OpCode::MOD, integer, integer, std::nullopt, false);
-	require(modulo.action == NativeNumericAction::Kernel && modulo.result == integer,
-		"integer modulo keeps the result proof without bypassing the semantic kernel");
+	require(modulo.action == NativeNumericAction::IntegerDivMod && modulo.result == integer,
+		"integer modulo uses signed word division with the guest floor correction");
 
 	const auto bitwise = planNativeNumeric(OpCode::BNOT, floating, std::nullopt, std::nullopt, false);
 	require(bitwise.action == NativeNumericAction::Kernel && bitwise.result == integer,
 		"bitwise conversion is a kernel on Float and only yields an Integer");
+
+	for (const auto op : {OpCode::BAND, OpCode::BXOR, OpCode::BOR}) {
+		const auto word = planNativeNumeric(op, integer, integer, std::nullopt, false);
+		const auto converted = planNativeNumeric(op, floating, integer, std::nullopt, false);
+		const auto dynamic = planNativeNumeric(op, std::nullopt, integer, std::nullopt, false);
+		require(word.action == NativeNumericAction::Word && converted.action == NativeNumericAction::Kernel
+			&& dynamic.action == NativeNumericAction::DynamicWord && !dynamic.left && dynamic.right == integer
+			&& dynamic.result == integer && !dynamic.resultDependsOnInputs,
+			"an unknown logical operand selects a local integer arm without losing result proof");
+	}
 
 	const auto unary = planNativeNumeric(OpCode::UNM, floating, std::nullopt, std::nullopt, false);
 	require(unary.action == NativeNumericAction::Float && unary.result == floating,
@@ -560,6 +570,68 @@ void feedbackDoesNotDependOnStoreAdjacency() {
 	}
 }
 
+void loadAlignmentFollowsTheAddressValue() {
+	std::array<DecodedInstruction, 6> loads{};
+	std::array<NativeBlockInstruction, 6> rows{};
+	for (unsigned i = 0; i < loads.size(); ++i) {
+		auto& load = loads[i];
+		load.a = i == 3 ? 9 : 10;
+		load.b = 9;
+		load.c = static_cast<i16>(i == 0 ? MemoryAccessKind::U16LE : MemoryAccessKind::Word);
+		load.op = static_cast<u8>(i == 5 ? OpCode::STORE_MEM_D : OpCode::LOAD_MEM_D);
+		load.setBx(i);
+		load.width = 1;
+		rows[i] = {&load, 0x5400u + i * INSTRUCTION_BYTES};
+	}
+	const std::array runs{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
+	NativeRegisterUses uses;
+	NativeIrRegion region;
+	region.build(runs, uses);
+	const std::array expected{0, 0, 3, 3, 0, 3};
+	require(region.blocks().size() == expected.size(), "each memory continuation has a public entry");
+	for (unsigned i = 0; i < expected.size(); ++i)
+		require(region.blocks()[i].entryAlignment == expected[i],
+			"only a successful load from the unchanged base moves alignment to public admission");
+	DecodedInstruction alternate{.op = static_cast<u8>(OpCode::JMP), .width = 1};
+	alternate.setBx(rows[2].pc);
+	const std::array edge{NativeBlockInstruction{&alternate, 0x5600u}};
+	const std::array joined{runs[0], runs[1], NativeBlockSource{edge}};
+	region.build(joined, uses);
+	require(region.blocks()[2].entryAlignment == 0,
+		"an alternative predecessor cannot borrow the adjacent load's address proof");
+}
+
+void countedWordStoreProof() {
+	for (const auto producer : {OpCode::KSMI, OpCode::KFALSE, OpCode::MOV}) {
+		DecodedInstruction first{.a = 3, .op = static_cast<u8>(OpCode::KSMI)};
+		DecodedInstruction second{.a = 4, .b = 8, .op = static_cast<u8>(producer)};
+		DecodedInstruction store{.a = 3, .b = 7, .c = 2, .op = static_cast<u8>(OpCode::STORE_MEM_WORDS)};
+		const std::array source{NativeBlockInstruction{&first, 0x5300}, NativeBlockInstruction{&second, 0x5304},
+			NativeBlockInstruction{&store, 0x5308}};
+		const std::array runs{NativeBlockSource{source}};
+		NativeRegisterUses uses;
+		NativeIrRegion region;
+		region.build(runs, uses);
+		const auto& op = std::get<NativeMemoryAccess>(region.blocks().front().instructions.back().operation);
+		require(op.store == (producer == OpCode::KSMI ? NativeWordSource::Integer : NativeWordSource::Dynamic),
+			"a counted store omits tag admission only for a fully proven Integer range");
+	}
+	for (const i16 missing : {4, 6, 9}) {
+		DecodedInstruction first{.a = 3, .op = static_cast<u8>(OpCode::KSMI)};
+		DecodedInstruction second{.a = 5, .op = static_cast<u8>(OpCode::KSMI)};
+		DecodedInstruction store{.a = missing, .b = 7, .c = 1, .op = static_cast<u8>(OpCode::STORE_MEM_WORDS)};
+		const std::array source{NativeBlockInstruction{&first, 0x5300}, NativeBlockInstruction{&second, 0x5304},
+			NativeBlockInstruction{&store, 0x5308}};
+		const std::array runs{NativeBlockSource{source}};
+		NativeRegisterUses uses;
+		NativeIrRegion region;
+		region.build(runs, uses);
+		const auto& op = std::get<NativeMemoryAccess>(region.blocks().front().instructions.back().operation);
+		require(op.store == NativeWordSource::Dynamic,
+			"an untracked range slot cannot borrow a later Integer fact or read beyond the sparse map");
+	}
+}
+
 void decodedFieldsBecomeOperationsAndEffects() {
 	DecodedInstruction memory, call, rk;
 	memory.op = static_cast<u8>(OpCode::STORE_MEM_WORDS_D);
@@ -604,7 +676,7 @@ void undefinedMoveKindDoesNotBecomeANumericWordMove() {
 	move.op = static_cast<u8>(OpCode::MOV);
 	move.a = 2;
 	move.b = 1;
-	move.c = 3;
+	move.c = MAX_EXT_REGISTER_BC;
 	move.width = 2;
 	move.baseCycles = BASE_CYCLES[move.op];
 	const std::array instructions{NativeBlockInstruction{&move, 0x4100}};
@@ -1280,6 +1352,8 @@ int main() {
 		fieldAddressesStopAtDefinitionsAndEffects();
 		fieldAddressRetentionIsBoundedByLifetime();
 		feedbackDoesNotDependOnStoreAdjacency();
+		countedWordStoreProof();
+		loadAlignmentFollowsTheAddressValue();
 		decodedFieldsBecomeOperationsAndEffects();
 		undefinedMoveKindDoesNotBecomeANumericWordMove();
 		successorsImportLogicalTypesBeforeLowering();

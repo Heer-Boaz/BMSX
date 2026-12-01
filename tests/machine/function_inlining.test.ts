@@ -4,7 +4,8 @@ import { test } from 'node:test';
 
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import type { CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
+import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
+import { orderLuaModuleBodies } from '../../toolchain/ts/lua/compiler/module_graph';
 import {
 	optimizeInstructions,
 	type Instruction,
@@ -13,8 +14,9 @@ import {
 import {
 	disassembleTestBlua32Functions,
 	linkTestSystemBlua32,
+	runCompiledTestSystem,
 } from '../helpers/blua32';
-import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
+import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompiledLua } from '../helpers/cpu_test_harness';
 
 const INLINE_TEST_PATH = 'function_inlining.lua';
 const INLINE_TEST_RANGE: SourceRange = {
@@ -75,6 +77,76 @@ return value
 		resumePoints.some(point => point.inlineCallSites.length >= 2),
 		'inlined source must retain a tooling relocation point',
 	);
+});
+
+test('O3 keeps an entry loop rooted after inlining makes a branch unreachable', () => {
+	const source = `
+local run = function(count)
+	repeat
+		local choose<const> = function() return true end
+		if choose() then count = count - 1 else count = count + 100 end
+	until count == 0
+	return count
+end
+return run(3)
+`;
+	const expected = [valueInteger(0)];
+
+	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), expected);
+	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), expected);
+});
+
+test('O3 inlines a later-named static dependency and preserves initializer order', () => {
+	const modules = [
+		{ path: 'inline/alpha', source: `module<const>
+local dependency<const> = require('inline/zeta')
+local run<const> = function(a, b)
+	require('inline/alpha-init')
+	local x, y = dependency.pair(a, b)
+	return x * y, x - y
+end
+return { run = run }
+` },
+		{ path: 'inline/zeta', source: `module<const>
+local pair<const> = function(a, b)
+	require('inline/zeta-init')
+	return (a ~ b) + 9, (a << 1) - b
+end
+return { pair = pair }
+` },
+		{ path: 'inline/alpha-init', source: 'init_order = (init_order or 0) * 10 + 1' },
+		{ path: 'inline/zeta-init', source: 'init_order = (init_order or 0) * 10 + 2' },
+	].map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path) }));
+	const source = `
+local caller<const> = require('inline/alpha')
+local x, y = caller.run(11, 6)
+return x, y, init_order
+`;
+	for (const optLevel of [0, 3] as const) {
+		const compiled = compileLuaChunkToProgram(parseLuaChunk(source, INLINE_TEST_PATH), modules,
+			{ entrySource: source, optLevel, programDomain: 'system' });
+		const image = linkTestSystemBlua32(compiled), symbols = image.symbols;
+		const findExport = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/static:`));
+		const caller = findExport('inline/alpha'), callee = findExport('inline/zeta');
+		assert.notEqual(caller, -1);
+		assert.notEqual(callee, -1);
+		const disassembly = disassembleTestBlua32Functions(image, [symbols.functionAddresses[caller]]);
+		assert.equal(Array.from(disassembly.matchAll(/\bCALL\b/g)).length, optLevel === 0 ? 1 : 0);
+		if (optLevel === 3) assert.ok(symbols.metadata.statementPointsByFunction[caller].some(point => point.inlineCallSites.some(
+			site => site.calleeFunctionId === symbols.metadata.functionIds[callee],
+		)), 'inlining retains the authored source chain');
+		const cpu = runCompiledTestSystem(compiled, 4_194_304);
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(352), valueInteger(6), valueInteger(12)]);
+	}
+});
+
+test('static dependency ordering keeps recursive groups deterministic', () => {
+	const modules = ['caller', 'left', 'right', 'leaf'].map(path => ({ path }));
+	const dependencies = new Map([
+		['caller', ['left']], ['left', ['right', 'leaf']], ['right', ['left']], ['leaf', []],
+	]);
+	assert.deepEqual(orderLuaModuleBodies(modules, dependencies).map(module => module.path), ['leaf', 'left', 'right', 'caller']);
 });
 
 test('O3 fixes known single-result tail calls before recursive inlining', () => {

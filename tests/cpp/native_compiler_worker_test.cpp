@@ -41,6 +41,15 @@ NativeCompileSpecializationBuffer& captureRuns(NativeCompilerWorker& worker, std
 	return workspace.specializations;
 }
 
+void captureAdmissionPrecedesSnapshotAllocation() {
+	NativeCompilerWorker worker;
+	bool rejected = false;
+	try { worker.beginCapture(NATIVE_REGION_MAX_INSTRUCTIONS + 1u); }
+	catch (const std::length_error&) { rejected = true; }
+	require(rejected && worker.idle(),
+		"an oversized capture is rejected before snapshot allocation and leaves the worker idle");
+}
+
 void copiedSourceAndDeferredPublication() {
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
@@ -424,7 +433,7 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 		}
 		const auto completed = cpu.readNativeCompilationProfile();
 		require(completed.backgroundCancelled == 0u && completed.regionsPublished == 1u
-			&& page.nativeBlocks->entries[first + 5u],
+			&& page.nativeBlocks->entry(first + 5u),
 			"first learning at either the captured WIDE call or the sibling call does not invalidate a generic pending body");
 		require(page.words[first + 12u].nativeCallTarget() == machine.rom.functionAddresses[2]
 			&& page.words[first + 7u].nativeCallTarget() == (matching ? machine.rom.functionAddresses[1] : DecodedInstruction::CALL_TARGET_UNSEEN),
@@ -494,21 +503,21 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 	for (;;) {
 		const auto profile = generated.cpu.readNativeCompilationProfile();
 		const auto* page = generated.cpu.activeThread()->currentFrame->decodedPage;
-		if (page && page->nativeBlocks && page->nativeBlocks->entries[0]
-			&& page->nativeBlocks->entries[0]->sourceWords == 3
+		if (page && page->nativeBlocks && page->nativeBlocks->entry(0)
+			&& page->nativeBlocks->entry(0)->sourceWords == 3
 			&& profile.backgroundCompleted == profile.prepareRequests) break;
 		require(std::chrono::steady_clock::now() < deadline, "the complete original RAM loop becomes one idle compiled region");
 		test::runCpuParity(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
 	auto& page = *generated.cpu.activeThread()->currentFrame->decodedPage;
-	require(!page.nativeBlocks->entries[1], "the new entry is an interior instruction, not an existing segment");
+	require(!page.nativeBlocks->entry(1), "the new entry is an interior instruction, not an existing segment");
 	const auto before = generated.cpu.readNativeCompilationProfile();
 	for (auto* machine : {&generated, &reference})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], ramPc + INSTRUCTION_BYTES);
 	test::runCpuParity(generated.cpu, reference.cpu, 1);
 	require(generated.cpu.readNativeCompilationProfile().prepareRequests == before.prepareRequests + 1
-		&& page.nativeBlocks->entries[0] && !page.nativeBlocks->entries[1],
+		&& page.nativeBlocks->entry(0) && !page.nativeBlocks->entry(1),
 		"splitting an interior entry compiles a replacement without retiring live code first");
 	std::array<u8, 4> replacement;
 	writeInstruction(replacement, 0, static_cast<u8>(OpCode::KSMI), 0, 0, 7);
@@ -551,28 +560,28 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 	for (;;) {
 		const auto* page = generated.cpu.activeThread()->currentFrame->decodedPage;
 		const auto profile = generated.cpu.readNativeCompilationProfile();
-		if (page && page->nativeBlocks && page->nativeBlocks->entries[0]
-			&& page->nativeBlocks->entries[0]->sourceWords == 5
+		if (page && page->nativeBlocks && page->nativeBlocks->entry(0)
+			&& page->nativeBlocks->entry(0)->sourceWords == 5
 			&& profile.prepareRequests == profile.backgroundCompleted) break;
 		require(std::chrono::steady_clock::now() < deadline, "original wide loop publishes");
 		test::runCpuParity(generated.cpu, reference.cpu, 32);
 		std::this_thread::yield();
 	}
 	auto& page = *generated.cpu.activeThread()->currentFrame->decodedPage;
-	std::weak_ptr<NativeCodeRegion> oldRegion = page.nativeBlocks->entries[0]->region;
+	std::weak_ptr<NativeCodeRegion> oldRegion = page.nativeBlocks->entry(0)->region;
 	for (auto* machine : {&generated, &reference})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc + 2u * INSTRUCTION_BYTES);
-	while (!page.nativeBlocks->entries[2]) {
+	while (!page.nativeBlocks->entry(2)) {
 		require(std::chrono::steady_clock::now() < deadline, "wide body publishes as independent entry");
 		test::runCpuParity(generated.cpu, reference.cpu, 32);
 		for (auto* machine : {&generated, &reference})
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc + 2u * INSTRUCTION_BYTES);
 		std::this_thread::yield();
 	}
-	require(page.nativeBlocks->entries[0]->region == oldRegion.lock() && page.nativeBlocks->entries[2]->region != oldRegion.lock(),
+	require(page.nativeBlocks->entry(0)->region == oldRegion.lock() && page.nativeBlocks->entry(2)->region != oldRegion.lock(),
 		"new body entry preserves original executable owner");
 	for (int grant = 1; grant <= 64; ++grant) test::runCpuParity(generated.cpu, reference.cpu, grant);
-	require(page.nativeBlocks->entries[2]->terminal.link.target == page.nativeBlocks->entries[0].get(),
+	require(page.nativeBlocks->entry(2)->terminal.link.target == page.nativeBlocks->entry(0).get(),
 		"independent body region links back to the original entry");
 	std::array<u32, 2> observations{};
 	if (mutation < 3) {
@@ -581,11 +590,11 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 		writeInstruction(replacement, 0, static_cast<u8>(OpCode::KSMI), mutation == 2 ? 2 : 1, 0, 7);
 		for (auto* machine : {&generated, &reference}) machine->memory.writeBytes(pc + word * INSTRUCTION_BYTES, replacement.data(), replacement.size());
 		if (mutation == 0) {
-			require(page.nativeBlocks && !page.nativeBlocks->entries[0] && page.nativeBlocks->entries[2]
-				&& !page.nativeBlocks->entries[2]->terminal.link.target,
+			require(page.nativeBlocks && !page.nativeBlocks->entry(0) && page.nativeBlocks->entry(2)
+				&& !page.nativeBlocks->entry(2)->terminal.link.target,
 				"rewriting only the prefix disconnects the independent body and keeps its owner");
 		} else {
-			require(!page.nativeBlocks || (!page.nativeBlocks->entries[0] && !page.nativeBlocks->entries[2]),
+			require(!page.nativeBlocks || (!page.nativeBlocks->entry(0) && !page.nativeBlocks->entry(2)),
 				"rewriting the body or shared suffix retires both overlapping executable owners");
 		}
 		require(oldRegion.expired(), "the retired original region releases its executable owner");
@@ -617,6 +626,7 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 
 int main() {
 	try {
+		captureAdmissionPrecedesSnapshotAllocation();
 		copiedSourceAndDeferredPublication();
 		comparisonCapturesSkippedWideBody();
 		rejectedFieldProofIsFrozenForWorker();

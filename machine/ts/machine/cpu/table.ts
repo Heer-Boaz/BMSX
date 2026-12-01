@@ -602,10 +602,10 @@ export class TableRecords {
 		if (keyTag === ValueTag.Nil || memory.readRamRecordByte(tags + valueSlot) === ValueTag.Nil) {
 			this.writeSlot(words, tags, keySlot, tag, word); this.writeSlot(words, tags, valueSlot, nextTag, nextWord); return main;
 		}
-		const mainWord = memory.readRamRecordWord(words + keySlot * 4);
 		if (!rebuilding && hash > TableRecords.HASH_CENSUS_LIMIT && memory.readRamRecordWord(words + TableRecords.hashNodeBytes(hash)) === hash) return -1;
 		const free = this.findFreeIndex(record, hash, tags);
 		if (free < 0) return -1;
+		const mainWord = memory.readRamRecordWord(words + keySlot * 4);
 		this.writeHeader(record, TableHeader.Free, free - 1);
 		const freeKey = free, freeValue = freeKey + hash;
 		const occupiedMain = hashCanonicalTableKey(valueFromTag(keyTag, mainWord)) & (hash - 1);
@@ -1111,6 +1111,9 @@ export class TableRecords {
 	}
 	public length(record: number): number {
 		let low = this.lengthHint(record), high: number;
+		if (low === this.arrayCapacity(record) && this.hashSize(record) === 0) {
+			if (low === 0 || this.heap.memory.readRamRecordByte(this.arrayAddress(record) + low * 4 + low - 1) !== ValueTag.Nil) return low;
+		}
 		if (low !== 0 && !this.hasIntegerKey(record, low)) { high = low; low = 0; }
 		else if (low === TABLE_MAX_ARRAY_INDEX) return low;
 		else {
@@ -1141,15 +1144,19 @@ export class TableRecords {
 	}
 	public storedSlotCount(record: number): number { return this.arrayCapacity(record) + this.hashSize(record); }
 	public loadStoredEntry(record: number, slot: number, target: ValueWriteTarget, destination: number): boolean {
-		if (slot < this.arrayCapacity(record)) {
-			const element = this.arrayValue(record, slot);
-			if (isNil(element)) return false;
+		const memory = this.heap.memory, array = this.arrayCapacity(record);
+		if (slot < array) {
+			const words = this.arrayAddress(record), tag = memory.readRamRecordByte(words + array * 4 + slot);
+			if (tag === ValueTag.Nil) return false;
 			target.setEncoded(destination, ValueTag.Integer, slot + 1);
-			target.setEncoded(destination + 1, valueTag(element), valuePayload(element)); return true;
+			target.setEncoded(destination + 1, tag, memory.readRamRecordWord(words + slot * 4)); return true;
 		}
-		const index = slot - this.arrayCapacity(record), key = index, value = this.hashValueSlot(record, index);
-		if (this.tagAt(record, key) === ValueTag.Nil || this.tagAt(record, value) === ValueTag.Nil) return false;
-		target.setEncoded(destination, this.tagAt(record, key), this.wordAt(record, key)); target.setEncoded(destination + 1, this.tagAt(record, value), this.wordAt(record, value)); return true;
+		const key = slot - array, hash = this.hashSize(record), value = key + hash;
+		const words = this.hashAddress(record), tags = words + hash * 8;
+		const keyTag = memory.readRamRecordByte(tags + key), tag = memory.readRamRecordByte(tags + value);
+		if (keyTag === ValueTag.Nil || tag === ValueTag.Nil) return false;
+		target.setEncoded(destination, keyTag, memory.readRamRecordWord(words + key * 4));
+		target.setEncoded(destination + 1, tag, memory.readRamRecordWord(words + value * 4)); return true;
 	}
 	public scanSlots(record: number): number { return this.arrayCapacity(record) + 2 * this.hashSize(record); }
 	public forEachStoredEntry(record: number, visitor: StoredEntryVisitor, first = 0, last = 0x7fffffff): void {
@@ -1213,20 +1220,23 @@ export class TableRecords {
 		this.nextStoredEntry(record, position, target, destination, true);
 	}
 	public nextStoredEntry(record: number, position: number, target: ValueWriteTarget, destination: number, wantsValue: boolean): number {
-		const arraySize = this.arrayCapacity(record);
+		const memory = this.heap.memory, arraySize = this.arrayCapacity(record);
+		const arrayWords = this.arrayAddress(record), arrayTags = arrayWords + arraySize * 4;
 		for (; position < arraySize; ++position) {
-			const element = this.arrayValue(record, position), tag = valueTag(element);
+			const tag = memory.readRamRecordByte(arrayTags + position);
 			if (tag === ValueTag.Nil) continue;
 			target.setInteger(destination, position + 1);
-			if (wantsValue) target.setEncoded(destination + 1, tag, valuePayload(element));
+			if (wantsValue) target.setEncoded(destination + 1, tag, memory.readRamRecordWord(arrayWords + position * 4));
 			return position + 1;
 		}
-		const hashSize = this.hashSize(record);
-		for (let index = position - arraySize; index < hashSize; ++index) {
-			const key = index, value = key + hashSize;
-			if (this.tagAt(record, key) === ValueTag.Nil || this.tagAt(record, value) === ValueTag.Nil) continue;
-			target.setEncoded(destination, this.tagAt(record, key), this.wordAt(record, key));
-			if (wantsValue) target.setEncoded(destination + 1, this.tagAt(record, value), this.wordAt(record, value));
+		const hashSize = this.hashSize(record), words = this.hashAddress(record), tags = words + hashSize * 8;
+		for (let key = position - arraySize; key < hashSize; ++key) {
+			const keyTag = memory.readRamRecordByte(tags + key);
+			if (keyTag === ValueTag.Nil) continue;
+			const value = key + hashSize, tag = memory.readRamRecordByte(tags + value);
+			if (tag === ValueTag.Nil) continue;
+			target.setEncoded(destination, keyTag, memory.readRamRecordWord(words + key * 4));
+			if (wantsValue) target.setEncoded(destination + 1, tag, memory.readRamRecordWord(words + value * 4));
 			return arraySize + key + 1;
 		}
 		target.setNil(destination);

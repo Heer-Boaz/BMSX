@@ -114,9 +114,9 @@ NativeBlock* preparedCaller(Machine& machine) {
 	auto* frame = machine.cpu.rootThread()->currentFrame;
 	auto* page = frame->executionImage->nativeCodeLookup->find(machine.rom.textAddress, 0);
 	require(page && page->nativeBlocks, "the CPU owns actual prepared caller code");
-	auto* caller = page->nativeBlocks->entries[(machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+	auto* caller = page->nativeBlocks->entry((machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 	require(caller && caller->terminal.exit == NativeBlockExit::Call, "the original source operation really is CALL");
-	auto* successor = page->nativeBlocks->entries[(caller->terminal.nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+	auto* successor = page->nativeBlocks->entry((caller->terminal.nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 	require(successor && successor->region == caller->region, "CALL and its actual successor share a published allocation");
 	return caller;
 }
@@ -243,7 +243,7 @@ void inlineInterruptStop(bool nmi, bool wide) {
 	// The typed gate is an already-admitted native segment, not a fresh outer
 	// CPU IRQ admission. Its successful CALL must stop at the next instruction.
 	if(nmi) machine.cpu.requestNonMaskableInterrupt();else machine.irq.raise(1);
-	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, page->nativeCode[(rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES], &frame->registers);
+	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, (*page->nativeCode->cell((rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES)), &frame->registers);
 	if(run.error) std::rethrow_exception(run.error);
 	require(frame->registers.get(0)==machine.expected && frame->registers.get(8)==valueInteger(-8)
 		&& frame->readControl(bmsx::FrameField::Pc)==caller->terminal.nextPc && static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))==1,

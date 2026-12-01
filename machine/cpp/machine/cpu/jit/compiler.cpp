@@ -68,6 +68,18 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	std::span<const NativeBlockSource> sources,
 	const NativeCodeBindings& bindings, NativeCompilationOptions options, NativeCompileSpecializations specializations
 ) {
+	// A source run feeds fixed per-run proof and register scratch. Admit the
+	// complete region before constructing IR or reserving any proportional
+	// storage, including standalone/worker callers of this owner.
+	if (sources.size() > NATIVE_REGION_MAX_INSTRUCTIONS
+		|| bindings.sourcePages.size() > NATIVE_VERSION_REGION_MAX_PAGES) return {};
+	size_t instructionCount = 0;
+	for (const auto& source : sources) {
+		if (source.instructions.empty() || source.instructions.size() > NATIVE_BLOCK_MAX_INSTRUCTIONS
+			|| source.instructions.size() > NATIVE_REGION_MAX_INSTRUCTIONS - instructionCount) return {};
+		instructionCount += source.instructions.size();
+	}
+	if (instructionCount == 0) return {};
 	if (!m_workspace) m_workspace = std::make_unique<Workspace>();
 	auto& [uses, ir, lowering] = *m_workspace;
 	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations);

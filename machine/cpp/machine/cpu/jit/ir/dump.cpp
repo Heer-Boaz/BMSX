@@ -84,9 +84,12 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	switch (plan.action) {
 	case NativeNumericAction::Fault: out << " invalid"; break;
 	case NativeNumericAction::Kernel: out << " kernel"; break;
+	case NativeNumericAction::IntegerDivMod: out << " integer-divmod"; break;
 	case NativeNumericAction::Word: out << " word"; break;
+	case NativeNumericAction::Power: out << " power"; break;
 	case NativeNumericAction::Float: out << " float"; break;
 	case NativeNumericAction::DynamicNumber: out << " dynamic-number"; break;
+	case NativeNumericAction::DynamicWord: out << " dynamic-word"; break;
 	}
 	if (plan.left) out << " left-tag=" << unsigned(*plan.left);
 	if (plan.right && !arithmetic.unary()) out << " right-tag=" << unsigned(*plan.right);

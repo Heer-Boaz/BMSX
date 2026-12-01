@@ -161,7 +161,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
 		if (page && page->nativeBlocks) {
-			auto* target = page->nativeBlocks->entries[(exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+			auto* target = page->nativeBlocks->entry((exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 			// Like the already-linked edge, this cannot change the admitted
 			// frame, stack geometry, halt latch or write-watch epoch.
 			if (target) {
@@ -279,7 +279,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (state.remainingCycles > 0) {
 				auto* page = NativeCodeLookup::findInRoot(run->codeRoot, continuationPc);
 				if (page && page->nativeBlocks) {
-					const auto& target = page->nativeBlocks->entries[(continuationPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+					const auto& target = page->nativeBlocks->entry((continuationPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 					if (target) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 						++gateProfile.resumes;
@@ -558,7 +558,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		auto* target = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
+		auto* target = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 		if (!target) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;

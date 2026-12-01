@@ -169,8 +169,8 @@ void inactiveFrameMetadata() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto* page = oldImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
 	const u32 word = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeCode && page->nativeCode[word], "inactive hints can name a real published entry cell");
-	spare->nativeContinuationCells = {&page->nativeCode[word], &page->nativeCode[word]};
+	require(page && page->nativeCode && (*page->nativeCode->cell(word)), "inactive hints can name a real published entry cell");
+	spare->nativeContinuationCells = {&(*page->nativeCode->cell(word)), &(*page->nativeCode->cell(word))};
 #endif
 	const auto before = generated.cpu.captureRuntimeState(), reference = scalar.cpu.captureRuntimeState();
 	require((before == reference && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu)),
@@ -372,7 +372,7 @@ void haltedReceivingFrame() {
 			for (int offset : {2, 3, 4}) {
 				const u32 pc = machine.rom.textAddress + offset * INSTRUCTION_BYTES;
 				const auto* page = lookup.find(pc, 0);
-				require(page && page->nativeCode && page->nativeCode[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+				require(page && page->nativeCode && (*page->nativeCode->cell((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)),
 					"both frame destinations and CALL must have published code");
 			}
 		}
@@ -452,11 +452,11 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	auto* alternate = lookup.find(markerPc, 0);
 	const u32 word = (calleePc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const u32 markerWord = (markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(calleePage->nativeCode && calleePage->nativeCode[word] && alternate->nativeCode && alternate->nativeCode[markerWord],
+	require(calleePage->nativeCode && (*calleePage->nativeCode->cell(word)) && alternate->nativeCode && (*alternate->nativeCode->cell(markerWord)),
 		"callee and independent marker have live raw native entries");
 	// A cold body uses the original RET. Only the shared raw CALL gate can
 	// select the independently redirected native body.
-	calleePage->nativeCode[word] = coldTarget ? nullptr : alternate->nativeCode[markerWord];
+	(*calleePage->nativeCode->cell(word)) = coldTarget ? nullptr : (*alternate->nativeCode->cell(markerWord));
 	if (coldTarget) calleePage->words[word].dispatchOp = static_cast<u8>(OpCode::RET);
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress + 2 * INSTRUCTION_BYTES);
 	const int callerTop = static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top));
@@ -543,8 +543,8 @@ void wideNativeClosureCallResumesAfterItsBody() {
 	const auto& lookup = *caller.executionImage->nativeCodeLookup;
 	const auto* page = lookup.find(prefixPc, 0);
 	const u32 word = (prefixPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[word]
-		&& page->nativeBlocks->entries[word]->terminal.exit == NativeBlockExit::Call && page->nativeCode[word],
+	require(page && page->nativeBlocks && page->nativeBlocks->entry(word)
+		&& page->nativeBlocks->entry(word)->terminal.exit == NativeBlockExit::Call && (*page->nativeCode->cell(word)),
 		"the exact WIDE prefix has a published native CALL body");
 	const auto* calleeEntry = NativeCodeLookup::findEntryCellInRoot(lookup.root(0), calleePc);
 	const auto* fallthrough = NativeCodeLookup::findEntryCellInRoot(lookup.root(0), continuationPc);
@@ -625,11 +625,11 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const auto* owner = generated.cpu.activeThread()->currentFrame->executionImage;
 	auto* page = owner->nativeCodeLookup->find(pc, 0);
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[word]
-		&& page->nativeBlocks->entries[word]->terminal.callStrategy == NativeCallStrategy::Observe
+	require(page && page->nativeBlocks && page->nativeBlocks->entry(word)
+		&& page->nativeBlocks->entry(word)->terminal.callStrategy == NativeCallStrategy::Observe
 		&& page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN,
 		"cold generated CALL has no invented target identity");
-	const auto* original = page->nativeBlocks->entries[word].get();
+	const auto* original = page->nativeBlocks->entry(word).get();
 	const auto originalRegion = original->region;
 	const auto restart = [&](int selected) {
 		for (auto* machine : {&generated, &scalar}) {
@@ -648,25 +648,25 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		"first observation executes the actual ordinary CALL and its return");
 	requireParity(generated, scalar);
 	require(page->words[word].nativeCallTarget() == prototype && page->nativeBlocks
-		&& page->nativeBlocks->entries[word].get() == original && original->region == originalRegion,
+		&& page->nativeBlocks->entry(word).get() == original && original->region == originalRegion,
 		"compiled execution records the installed prototype without replacing its own valid body");
-	const auto& fixed = page->nativeBlocks->entries[word]->terminal;
-	const auto fixedRegion = page->nativeBlocks->entries[word]->region;
+	const auto& fixed = page->nativeBlocks->entry(word)->terminal;
+	const auto fixedRegion = page->nativeBlocks->entry(word)->region;
 	require(fixed.callStrategy == NativeCallStrategy::Fixed && fixed.fixedCall.plan.prototype == prototype
 		&& fixed.fixedCall.plan.copied == supplied && fixed.fixedCall.plan.padded == padded
 		&& fixed.fixedCall.entryCells[0] && *fixed.fixedCall.entryCells[0],
 		"the installed call learns its guarded layout and entry cell without eviction or recompilation");
-	auto& retired = *generated.cpu.activeThread()->currentFrame->next;
-	std::array<u32, FRAME_CONTROL_BYTES / sizeof(u32)> retiredWords;
-	for (size_t i = 0; i < retiredWords.size(); ++i)
-		retiredWords[i] = retired.readControl(static_cast<FrameField>(i * sizeof(u32)));
+	const auto& retired = *generated.cpu.activeThread()->currentFrame->next;
+	const auto& scalarRetired = *scalar.cpu.activeThread()->currentFrame->next;
 	restart(2);
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 		"a warmed closure with its own captures calls and returns within one native grant");
-	for (size_t i = 0; i < retiredWords.size(); ++i)
-		require(retired.readControl(static_cast<FrameField>(i * sizeof(u32))) == retiredWords[i],
-			"a fully native call never writes its inactive architectural frame record");
+	for (u32 offset = 0; offset < FRAME_CONTROL_BYTES; offset += sizeof(u32)) {
+		const auto field = static_cast<FrameField>(offset);
+		require(retired.readControl(field) == scalarRetired.readControl(field),
+			"a fully native call leaves the same retired architectural frame words as scalar dispatch");
+	}
 	requireParity(generated, scalar);
 	const int callCycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + padded;
 	const int throughGetup = callCycles + BASE_CYCLES[static_cast<u8>(OpCode::GETUP)];
@@ -704,7 +704,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(39), "a new prototype calls the actual semantic target");
 	require(page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_DISABLED
-		&& page->nativeBlocks->entries[word].get() == original && original->region == fixedRegion
+		&& page->nativeBlocks->entry(word).get() == original && original->region == fixedRegion
 		&& fixed.callStrategy == NativeCallStrategy::Generic,
 		"a different prototype removes the call guard without retiring or recompiling the region");
 
@@ -726,18 +726,18 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	generated.cpu.prepareSystemNativeCode();
 	const auto& newImage = *generated.cpu.activeThread()->currentFrame->executionImage;
 	auto* newPage = newImage.nativeCodeLookup->find(pc, 0);
-	const auto* newOriginal = newPage->nativeBlocks->entries[word].get();
+	const auto* newOriginal = newPage->nativeBlocks->entry(word).get();
 	const auto newRegion = newOriginal->region;
 	require(newPage->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN,
 		"the replacement source starts without feedback from the old code");
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(39), "the same live closure calls the replacement code");
 	require(newPage->words[word].nativeCallTarget() == prototype && newPage->nativeBlocks
-		&& newPage->nativeBlocks->entries[word].get() == newOriginal && newOriginal->region == newRegion,
+		&& newPage->nativeBlocks->entry(word).get() == newOriginal && newOriginal->region == newRegion,
 		"learning the replacement target leaves the published body installed");
 	newRegion->retire(NativeRetirement::Capacity);
 	generated.cpu.prepareSystemNativeCode();
-	const auto& newFixed = newPage->nativeBlocks->entries[word]->terminal;
+	const auto& newFixed = newPage->nativeBlocks->entry(word)->terminal;
 	require(newFixed.callStrategy == NativeCallStrategy::Fixed && newFixed.fixedCall.plan.entryPc == newEntry
 		&& newFixed.fixedCall.plan.capacity == 7u && newFixed.fixedCall.plan.padded == 0,
 		"replacement invalidates old feedback, code cells and specialized argument placement");
@@ -843,7 +843,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 		const u32 pc = generated.rom.textAddress + (i == 0 ? parentCall : middle) * INSTRUCTION_BYTES;
 		auto* page = lookup.find(pc, 0);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		const auto* block = page->nativeBlocks->entries[word].get();
+		const auto* block = page->nativeBlocks->entry(word).get();
 		require(block && block->terminal.callStrategy == (openOuter && i == 0
 			? NativeCallStrategy::Generic : NativeCallStrategy::Observe), "open arguments cannot specialize their placement");
 		calls[i] = {page, word, generated.rom.functionAddresses[i + 1u], block, block->region};
@@ -853,7 +853,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	for (u32 i = 0; i < calls.size(); ++i) {
 		const auto& call = calls[i];
 		require(((openOuter && i == 0) || call.page->words[call.word].nativeCallTarget() == call.prototype) && call.page->nativeBlocks
-			&& call.page->nativeBlocks->entries[call.word].get() == call.block && call.block->region == call.region,
+			&& call.page->nativeBlocks->entry(call.word).get() == call.block && call.block->region == call.region,
 			"passive observations preserve the exact published nested bodies");
 	}
 	for (u32 i = 0; i < calls.size(); ++i)
@@ -862,7 +862,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	generated.cpu.prepareSystemNativeCode();
 	for (u32 i = 0; i < calls.size(); ++i) {
 		const auto& call = calls[i];
-		const auto& block = call.page->nativeBlocks->entries[call.word];
+		const auto& block = call.page->nativeBlocks->entry(call.word);
 		require(block && block->terminal.callStrategy == (openOuter && i == 0
 			? NativeCallStrategy::Generic : NativeCallStrategy::Fixed),
 			"the inner call is fixed, even when the open outer call remains generic");
@@ -871,7 +871,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	const auto& coldCalls = generated.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Call)].entries;
 	const u64 before = coldCalls;
 #endif
-	// Without a mapped observer, neither callee needs its private frame words.
+	// Returning within one native grant still writes the retired RAM records.
 	auto& parkedMiddle = *generated.cpu.activeThread()->currentFrame->next;
 	auto& parkedLeaf = *parkedMiddle.next;
 	const u32 inactiveCallSite = generated.rom.textAddress;
@@ -881,9 +881,9 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.memory.readU32(DYNAMIC_RAM_BASE) == 73u && scalar.memory.readU32(DYNAMIC_RAM_BASE) == 73u
 		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
-		&& parkedMiddle.readControl(FrameField::CallSite) == inactiveCallSite
-		&& parkedLeaf.readControl(FrameField::CallSite) == inactiveCallSite,
-		"the complete native chain writes public RAM without materializing either retired frame");
+		&& parkedMiddle.readControl(FrameField::CallSite) == generated.rom.textAddress + parentCall * INSTRUCTION_BYTES
+		&& parkedLeaf.readControl(FrameField::CallSite) == generated.rom.textAddress + middle * INSTRUCTION_BYTES,
+		"the complete native chain leaves both retired call records without publishing an extra live frame");
 	requireParity(generated, scalar);
 	restart();
 	for (auto& device : devices) device.ready = false;
@@ -931,9 +931,9 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	auto& code = *thread.currentFrame->executionImage->nativeCodeLookup;
 	auto* page = code.find(receivingPc, 0);
 	const u32 word = (receivingPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeCode && page->nativeCode[word],
+	require(page && page->nativeCode && (*page->nativeCode->cell(word)),
 		"the real inner return would resume a published continuation");
-	page->nativeCode[word] = nullptr;
+	(*page->nativeCode->cell(word)) = nullptr;
 	page->words[word].dispatchOp = static_cast<u8>(OpCode::RET);
 	auto& retiredLeaf = *thread.currentFrame->next->next;
 	retiredLeaf.writeControl(FrameField::CallSite, inactiveCallSite);
@@ -942,8 +942,8 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
 		&& thread.currentFrame->next->readControl(FrameField::CallSite)
 			== generated.rom.textAddress + parentCall * INSTRUCTION_BYTES
-		&& retiredLeaf.readControl(FrameField::CallSite) == inactiveCallSite,
-		"the admitted cold RET publishes its still-live parent, not the retired leaf, and places the result once");
+		&& retiredLeaf.readControl(FrameField::CallSite) == generated.rom.textAddress + middle * INSTRUCTION_BYTES,
+		"the admitted cold RET publishes its still-live parent, writes the retired leaf and places the result once");
 	requireParity(generated, scalar);
 }
 
@@ -971,14 +971,16 @@ void pendingReturnPlacement(int produced, int requested, int first) {
 	generated.cpu.prepareSystemNativeCode();
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 120) == RunResult::Halted, "warm the actual CALL");
 	auto* child = generated.cpu.activeThread()->currentFrame->next;
-	const u32 inactive = 0x12345678u;
-	child->writeControl(FrameField::CallSite, inactive);
+	child->writeControl(FrameField::CallSite, 0x12345678u);
 	for (auto* m : {&generated, &scalar}) {
 		m->cpu.clearHaltUntilIrq();
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 	}
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 120) == RunResult::Halted
-		&& child->readControl(FrameField::CallSite) == inactive, "pending RET does not publish an inactive child");
+		&& generated.cpu.getFrameDepth() == 1
+		&& child->readControl(FrameField::CallSite) == generated.rom.textAddress + 5u * INSTRUCTION_BYTES
+		&& child->readControl(FrameField::Pc) == generated.rom.textAddress + 9u * INSTRUCTION_BYTES,
+		"pending RET retires its RAM record without increasing the live frame depth");
 	const int available = produced < 0 ? std::max(3 - first, 0) : produced;
 	const int count = requested < 0 ? available : requested;
 	const std::array values{valueInteger(23), valueBool(false), valueBool(true)};
@@ -1111,17 +1113,17 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 	auto* alternate = lookup.find(markerPc, 0);
 	const u32 word = (caller->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const u32 markerWord = (markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(continuation->nativeCode && continuation->nativeCode[word] && alternate->nativeCode && alternate->nativeCode[markerWord],
+	require(continuation->nativeCode && (*continuation->nativeCode->cell(word)) && alternate->nativeCode && (*alternate->nativeCode->cell(markerWord)),
 		"both ordinary continuation and independent marker have live native dispatch entries");
 	// Redirect only the raw code word, not the descriptor. A C++ RET dispatcher
 	// still selects the ordinary descriptor and cannot execute this marker.
 	// A cold successor also switches the decoded entry back to scalar JMP.
-	continuation->nativeCode[word] = coldTarget ? nullptr : alternate->nativeCode[markerWord];
+	(*continuation->nativeCode->cell(word)) = coldTarget ? nullptr : (*alternate->nativeCode->cell(markerWord));
 	if (coldTarget) continuation->words[word].dispatchOp = static_cast<u8>(OpCode::JMP);
 	// Bind the suspended caller to the real mutable entry cell. ReturnBase
 	// and the selected width still come from the physical frame, not CALL.
 	caller->nativeContinuationPc = coldTarget ? markerPc : caller->readControl(FrameField::Pc);
-	caller->nativeContinuationCells[0] = coldTarget ? &alternate->nativeCode[markerWord] : &continuation->nativeCode[word];
+	caller->nativeContinuationCells[0] = coldTarget ? &(*alternate->nativeCode->cell(markerWord)) : &(*continuation->nativeCode->cell(word));
 	const int oldTop = caller->readWindow(FrameField::Top);
 	if (extendTop) callee->addControlFlags(FRAME_EXTEND_RESULT_TOP);
 	const int copied = wanted == 0 ? produced : std::min(produced, wanted);
@@ -1129,13 +1131,13 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 	const bool grows = count != 0 && base + count > caller->stackCapacity();
 	const int returnBase = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 	const int markerAdmission = BASE_CYCLES[static_cast<u8>(OpCode::SETGL)];
-	require(alternate->nativeBlocks->entries[markerWord]->admissionCycles == markerAdmission
-		&& alternate->nativeBlocks->entries[markerWord]->terminal.cycles == markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
+	require(alternate->nativeBlocks->entry(markerWord)->admissionCycles == markerAdmission
+		&& alternate->nativeBlocks->entry(markerWord)->terminal.cycles == markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
 		"the independent marker admits its SETGL prefix before its terminal JMP");
 	if (grant < 0) grant = count + returnBase;
 	const auto* calleePublished = lookup.find(callee->readControl(bmsx::FrameField::Pc), 0);
 	require(calleePublished && calleePublished->nativeCode
-		&& calleePublished->nativeCode[(callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+		&& (*calleePublished->nativeCode->cell((callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)),
 		"the RET under test has a real published native entry before redirecting its caller");
 
 	const u32 callerPc = caller->readControl(bmsx::FrameField::Pc);
@@ -1609,17 +1611,17 @@ void rewriteActiveReturnAddress() {
 	// A zero-grant publication poll alone cannot submit a deferred suffix.
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (u32 pass = 0; pass < image.functions[0].wordCount
-		&& (!ramPage.nativeBlocks || !ramPage.nativeBlocks->entries[2] || !ramPage.nativeBlocks->entries[4]); ++pass) {
+		&& (!ramPage.nativeBlocks || !ramPage.nativeBlocks->entry(2) || !ramPage.nativeBlocks->entry(4)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, 4096);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
-	require(ramPage.nativeBlocks && ramPage.nativeBlocks->entries[2] && ramPage.nativeBlocks->entries[4],
+	require(ramPage.nativeBlocks && ramPage.nativeBlocks->entry(2) && ramPage.nativeBlocks->entry(4),
 		"the writable caller and continuation both have translations before suspending the caller");
 	const u32 calleePc = native.rom.textAddress + 6 * INSTRUCTION_BYTES;
 	const auto& romPage = *pages.find(calleePc & ~MAPPED_PAGE_BYTE_MASK);
 	require(romPage.nativeBlocks != nullptr, "the full backed ROM page publishes the planned callee");
-	const auto& calleeEntry = romPage.nativeBlocks->entries[(calleePc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& calleeEntry = romPage.nativeBlocks->entry((calleePc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(calleeEntry && calleeEntry->terminal.exit == NativeBlockExit::Return,
 		"callee has a generated return while the original RAM continuation is still live");
 #endif
@@ -1689,7 +1691,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 			auto& page = decodedEntry->page;
 			if (!page.nativeBlocks) continue;
-			for (const auto& block : page.nativeBlocks->entries) if (block) {
+			for (const auto& block : page.nativeBlocks->blocks()) if (block) {
 				call |= block->terminal.exit == NativeBlockExit::Call;
 				ret |= block->terminal.exit == NativeBlockExit::Return;
 			}
@@ -1705,7 +1707,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 		auto& page = decodedEntry->page;
 		if (!page.nativeBlocks) continue;
-		for (const auto& block : page.nativeBlocks->entries) if (block) {
+		for (const auto& block : page.nativeBlocks->blocks()) if (block) {
 			call |= block->terminal.exit == NativeBlockExit::Call; ret |= block->terminal.exit == NativeBlockExit::Return;
 		}
 	}
@@ -1910,8 +1912,8 @@ void rawClosureCallBinding(bool ramRecord, bool marker) {
 		auto* alternate = owner->nativeCodeLookup->find(markerPc, 0);
 		require(target && alternate && target->nativeCode && alternate->nativeCode,
 			"both raw target and independent marker have real native publications");
-		target->nativeCode[(targetPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]
-			= alternate->nativeCode[(markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		(*target->nativeCode->cell((targetPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES))
+			= (*alternate->nativeCode->cell((markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES));
 		cpu.runUntilDepth(0, 100);
 		require(cpu.getGlobalByKey(cpu.stringPool().intern("rawBindingMarker")) == valueInteger(73)
 			&& cpu.getFrameDepth() == 2, "native CALL reads the live raw binding and enters its independently redirected native target without general VM dispatch");

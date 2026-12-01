@@ -132,6 +132,27 @@ test('a loop crossing a fetch-page boundary binds each physical page once', () =
 	assert.deepEqual(bindings, []);
 });
 
+test('a fused pair reads its second operand word from the following ROM page', () => {
+	const entry = makePairImage().image.functions[0].codeAddress;
+	const boundary = (MAPPED_PAGE_BYTE_SIZE - (entry & MAPPED_PAGE_BYTE_MASK)) / INSTRUCTION_BYTES;
+	const text = new Uint8Array((boundary + 3) * INSTRUCTION_BYTES);
+	for (let i = 0; i < boundary - 1; ++i) writeInstruction(text, i, OpCode.K1, 0, 0, 0, 0);
+	writeInstruction(text, boundary - 1, OpCode.ADD, 1, 0, 0, 0);
+	writeInstruction(text, boundary, OpCode.SHL, 2, 1, 0, 0);
+	writeInstruction(text, boundary + 1, OpCode.HALT, 0, 0, 0, 0);
+	writeInstruction(text, boundary + 2, OpCode.RFE, 0, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({
+		text, functions: [{ firstWord: 0, wordCount: boundary + 2, maxStack: 3 }, { firstWord: boundary + 2, wordCount: 1 }],
+		functionIds: ['pairs', 'interrupt_return'], startupFunctionIndex: 0, irqFunctionIndex: 1, exceptionFunctionIndex: 1,
+	});
+	assert.equal((image.image.functions[0].codeAddress + boundary * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK, 0);
+	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+	const budget = (boundary - 1) * BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.SHL];
+	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Yielded);
+	assert.equal(cpu.readFrameRegister(0, 2), valueInteger(4));
+	assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + (boundary + 1) * INSTRUCTION_BYTES);
+});
+
 test('instrumented dispatch observes the second instruction of a normally fused pair', () => {
 	const image = makePairImage();
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);

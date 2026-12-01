@@ -399,11 +399,11 @@ u8 Memory::readU8(uint32_t addr) const {
 }
 
 u8 Memory::readMappedU8(uint32_t addr) const {
-	const int slot = ioAlignedSlot(addr);
-	if (slot >= 0) {
-		return static_cast<u8>(readIoSlot(slot, addr, MAPPED_BUS_MASTER_CPU) & 0xffu);
-	}
 	if (isIoRegionRange(addr, 1)) {
+		if ((addr & (IO_WORD_SIZE - 1)) == 0u) {
+			const int slot = (addr - IO_BASE) / IO_WORD_SIZE;
+			return static_cast<u8>(readIoSlot(slot, addr, MAPPED_BUS_MASTER_CPU) & 0xffu);
+		}
 		raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U8);
 		return 0;
 	}
@@ -502,18 +502,16 @@ uint32_t Memory::readMappedBusU32LE(
 	MappedBusSignals busSignals,
 	uint32_t faultAccess
 ) const {
-	const int slot = ioAlignedSlot(addr);
-	if (slot >= 0) {
+	if (isIoRegionRange(addr, 4)) {
 		if ((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) != 0u) {
 			raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
-			return 0u;
+			return 0;
 		}
-		return readIoSlot(slot, addr, busSignals);
-	}
-	if (isIoRegionRange(addr, 4)) {
-		raiseBusFault((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) != 0u
-			? BUS_FAULT_UNMAPPED : BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
-		return 0;
+		if ((addr & (IO_WORD_SIZE - 1)) != 0u) {
+			raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+			return 0;
+		}
+		return readIoSlot((addr - IO_BASE) / IO_WORD_SIZE, addr, busSignals);
 	}
 	if (addr < RAM_BASE) {
 		if (static_cast<size_t>(addr) + 4u <= m_systemRom.size()) {
@@ -698,18 +696,16 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 }
 
 void Memory::writeMappedBusU32LE(uint32_t addr, uint32_t value, MappedBusSignals busSignals, uint32_t faultAccess) {
-	const int slot = ioAlignedSlot(addr);
-	if (slot >= 0) {
+	if (isIoRegionRange(addr, 4)) {
 		if ((busSignals & MAPPED_BUS_DMA_MEMORY) != 0u) {
 			raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 			return;
 		}
-		writeIoSlot(slot, addr, value, faultAccess, busSignals);
-		return;
-	}
-	if (isIoRegionRange(addr, 4)) {
-		raiseBusFault((busSignals & MAPPED_BUS_DMA_MEMORY) != 0u
-			? BUS_FAULT_UNMAPPED : BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+		if ((addr & (IO_WORD_SIZE - 1)) != 0u) {
+			raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, faultAccess);
+			return;
+		}
+		writeIoSlot((addr - IO_BASE) / IO_WORD_SIZE, addr, value, faultAccess, busSignals);
 		return;
 	}
 	if (addr < CART_ROM_BASE) {

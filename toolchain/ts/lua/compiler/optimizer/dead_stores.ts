@@ -8,11 +8,11 @@ import {
 import type { InstructionSet, OptimizationContext } from './index';
 import { computeMaxRegister, isPureInstruction } from './instructions';
 import {
-	collectInstructionDefs,
-	collectInstructionUses,
 	computeBlockLiveOut,
 	computeBlockOpenUpvaluesIn,
+	visitInstructionDefs,
 	visitInstructionOpenUpvalueRegisters,
+	visitInstructionUses,
 } from './liveness';
 
 type FirstOpenState = {
@@ -24,6 +24,28 @@ const recordFirstOpen = (state: FirstOpenState, register: number): void => {
 	if (state.registers[register] > state.index) {
 		state.registers[register] = state.index;
 	}
+};
+
+type DeadStoreState = {
+	index: number;
+	live: Uint8Array;
+	firstOpen: Int32Array;
+	hasDefs: boolean;
+	observed: boolean;
+	killDefs: boolean;
+};
+
+const observeAndKillDefinition = (state: DeadStoreState, register: number): void => {
+	state.hasDefs = true;
+	state.observed ||= state.live[register] !== 0 || state.firstOpen[register] <= state.index;
+	// An eliminated instruction has only dead definitions, so these clears
+	// leave its incoming live set unchanged. Keep observation monotone even
+	// if a register is visited more than once.
+	if (state.killDefs) state.live[register] = 0;
+};
+
+const markLiveUse = (live: Uint8Array, register: number): void => {
+	live[register] = 1;
 };
 
 export const eliminateDeadStores = (
@@ -38,19 +60,19 @@ export const eliminateDeadStores = (
 	const maxRegister = computeMaxRegister(instructions);
 	const registerCount = maxRegister + 1;
 	const blocks = buildBasicBlocks(instructions);
-	const { predecessors, successors } = buildBlockGraph(instructions, blocks);
+	const graph = buildBlockGraph(instructions, blocks);
 	const resolveClosureUpvalues = context.getClosureUpvalues;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
-		successors,
+		graph,
 		maxRegister,
 		resolveClosureUpvalues,
 	);
 	const openIn = computeBlockOpenUpvaluesIn(
 		instructions,
 		blocks,
-		predecessors,
+		graph,
 		maxRegister,
 		resolveClosureUpvalues,
 	);
@@ -66,6 +88,7 @@ export const eliminateDeadStores = (
 	const keep = new Array<boolean>(count).fill(true);
 	const firstOpen = new Int32Array(registerCount);
 	const firstOpenState: FirstOpenState = { index: 0, registers: firstOpen };
+	const backward: DeadStoreState = { index: 0, live: liveOut[0], firstOpen, hasDefs: false, observed: false, killDefs: true };
 	let removed = 0;
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
@@ -88,38 +111,29 @@ export const eliminateDeadStores = (
 		}
 
 		const live = liveOut[blockIndex].slice();
+		backward.live = live;
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const instruction = instructions[index];
-			const defs = collectInstructionDefs(instruction, maxRegister);
-			let observed = false;
-			for (let defIndex = 0; defIndex < defs.length; defIndex += 1) {
-				const register = defs[defIndex];
-				if (live[register] !== 0 || firstOpen[register] <= index) {
-					observed = true;
-					break;
-				}
-			}
+			backward.index = index;
+			backward.hasDefs = false;
+			backward.observed = false;
+			backward.killDefs = instruction.op !== OpCode.ITERN;
+			visitInstructionDefs(instruction, maxRegister, backward, observeAndKillDefinition);
 			if (pinned[index] === 0
-				&& defs.length > 0
+				&& backward.hasDefs
 				&& isPureInstruction(instruction)
-				&& !observed) {
+				&& !backward.observed) {
 				keep[index] = false;
 				removed += 1;
 				continue;
 			}
-			if (instruction.op !== OpCode.ITERN) {
-				for (let defIndex = 0; defIndex < defs.length; defIndex += 1) {
-					live[defs[defIndex]] = 0;
-				}
-			}
-			const uses = collectInstructionUses(
+			visitInstructionUses(
 				instruction,
 				maxRegister,
 				resolveClosureUpvalues,
+				live,
+				markLiveUse,
 			);
-			for (let useIndex = 0; useIndex < uses.length; useIndex += 1) {
-				live[uses[useIndex]] = 1;
-			}
 		}
 	}
 

@@ -5,12 +5,13 @@ import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/thread';
+import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
 
-import { asStringId, asClosure, valueBool, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asStringId, asClosure, valueBool, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
+import { traceSinkFieldName, type TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import {
 	createTestBlua32PairCpu,
 	linkTestBlua32Pair,
@@ -269,7 +270,7 @@ function createActionEffectCpu(traceStatements: TraceStatementSelection): {
 	return { cpu, cart: compiled.cart };
 }
 
-test('ActionEffect fact stream preserves trigger and activity commits in producer order', () => {
+test('ActionEffect fact stream preserves trigger and activity commits in producer order', t => {
 	const { cpu } = createActionEffectCpu('emit');
 	runGuestToHalt(cpu, 10_000_000);
 	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
@@ -373,19 +374,35 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(strings.find('dispose')!), cpu.gc), []);
 	runGuestToHalt(cpu, 100_000);
+	// The nil sink is not cacheable. Its String identity follows the linked
+	// constants, so each absence lookup must pay the current table-chain cost.
+	const component = valuePayload(cpu.gc.tables.getStringKey(channel, strings.find('component')!));
+	const traceLookup: TableLookupResult = {
+		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
+	};
+	const traceLookupChainCycles = cpu.gc.tables.resolveStringIndexCached(
+		component, strings.find('__index')!, strings.find(traceSinkFieldName('actioneffect.fact'))!, -1, traceLookup,
+	);
+	assert.equal(traceLookup.status, TableLookupStatus.Resolved);
+	assert.equal(traceLookup.value, valueNil());
+	assert.equal(traceLookup.slot, -1);
 	const unselectedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(10_000)]);
 	const unselectedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(10_000)]);
-	// Same workload and opcode prices on the pre-migration core (aa1a4f285).
-	assert.ok(unselectedCycles <= 7_470_024, `unselected trace used ${unselectedCycles} cycles`);
+	// Preserve the instruction/call-work ceilings, and account separately for
+	// actual variable table work instead of pinning one historical String layout.
+	assert.ok(unselectedCycles <= 7_470_024 + 10_000 * traceLookupChainCycles,
+		`unselected trace used ${unselectedCycles} cycles`);
 	const recorderCycles = recordedCycles - unselectedCycles;
 	assert.ok(recorderCycles > 0);
 	assert.ok(recorderCycles <= 2_000_000, `recorder used ${recorderCycles} cycles`);
-	assert.ok(unselectedActivityCycles <= 4_020_024,
+	assert.ok(unselectedActivityCycles <= 4_020_024 + 20_000 * traceLookupChainCycles,
 		`unselected activity trace used ${unselectedActivityCycles} cycles`);
 	const activityRecorderCycles = activityRecordedCycles - unselectedActivityCycles;
 	assert.ok(activityRecorderCycles > 0);
 	assert.ok(activityRecorderCycles <= 3_960_000,
 		`activity recorder used ${activityRecorderCycles} cycles`);
+	t.diagnostic(JSON.stringify({ recordedCycles, unselectedCycles, recorderCycles,
+		activityRecordedCycles, unselectedActivityCycles, activityRecorderCycles, traceLookupChainCycles }));
 });
 
 test('ActionEffect activity facts observe the committed count and periodic lane', () => {

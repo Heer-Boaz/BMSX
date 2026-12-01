@@ -60,8 +60,12 @@ NativeValueId NativeSlotValues::slot(NativeSlot slot) {
 }
 
 NativeValueId NativeSlotValues::current(NativeSlot slot) const {
-	const auto& binding = *std::ranges::lower_bound(m_slots, slot, {}, &Binding::slot);
-	return binding.generation == m_generation ? binding.value : NativeValueId::None;
+	// Range consumers may query lanes which never had an individual read or
+	// definition. Such a hole has no value fact; the following tracked slot
+	// cannot establish the missing lane's type.
+	const auto binding = std::ranges::lower_bound(m_slots, slot, {}, &Binding::slot);
+	return binding != m_slots.end() && binding->slot == slot && binding->generation == m_generation
+		? binding->value : NativeValueId::None;
 }
 
 NativeRowValues NativeSlotValues::advance(const NativeInstruction& instruction, u16 row) {

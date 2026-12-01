@@ -19,7 +19,7 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 		const u32 pc = pagePc + cursor * INSTRUCTION_BYTES;
 		// Existing entry points retain their region; an edge to one becomes an
 		// ordinary external link. Interior entries compile a separate suffix.
-		if (page.nativeBlocks && page.nativeBlocks->entries[cursor]) continue;
+		if (page.nativeBlocks && page.nativeBlocks->entry(cursor)) continue;
 		// Hotness triggers a compilation request at its root. Within a
 		// verified body, use executed entries to select the region: two
 		// arms of one hot branch need not independently trigger compilation.

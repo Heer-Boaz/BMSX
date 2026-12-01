@@ -92,8 +92,10 @@ void NativeTypePropagation::require(Type type) {
 struct NativeTypePropagation::Transfer {
 	NativeTypePropagation& facts;
 	NativeRowValues values;
+	const NativeSlotValues& slots;
 	bool observesArithmetic;
 	bool inlineBuiltin;
+	std::optional<Value> rightConstant;
 	bool invalidOperand = false;
 
 	Type input(size_t ordinal) const { return facts.type(values.inputs[ordinal]); }
@@ -107,7 +109,7 @@ struct NativeTypePropagation::Transfer {
 		const auto left = input(0);
 		const auto right = input(1);
 		const auto tag = [](Type input) { return input ? std::optional(input->tag) : std::nullopt; };
-		auto plan = planNativeNumeric(op.operation, tag(left), tag(right), hint.feedback, values.inputs[0] == values.inputs[1], hint.mode);
+		auto plan = planNativeNumeric(op.operation, tag(left), tag(right), hint.feedback, values.inputs[0] == values.inputs[1], hint.mode, rightConstant);
 		bool needsLeft = true, needsRight = !op.unary();
 		if (plan.action == NativeNumericAction::Fault) {
 			invalidOperand = true;
@@ -304,6 +306,12 @@ struct NativeTypePropagation::Transfer {
 				? ValueTag::Float : ValueTag::Integer);
 		} else if (op.mode == NativeMemoryMode::Store && op.addressCheck != NativeTagCheck::Rejected) {
 			op.store = wordSource(1);
+		} else if (op.mode == NativeMemoryMode::StoreWords) {
+			for (int slot = op.slot; slot < op.slot + op.wordCount; ++slot) {
+				const auto type = facts.type(slots.current(slot));
+				if (!type || type->assumption != 0 || type->tag != ValueTag::Integer) return;
+			}
+			op.store = NativeWordSource::Integer;
 		}
 	}
 
@@ -328,14 +336,17 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 	for (u16 row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
 		const auto rowValues = values.advance(instruction, row);
+		std::optional<Value> rightConstant;
 		for (size_t operand = 0; operand < instruction.slots.reads.size(); ++operand) {
 			const int selector = instruction.slots.reads[operand];
 			if (selector < 0 && selector != NATIVE_NO_OPERAND) {
-				if (const auto constant = nativeImageConstant(constants, -1 - selector))
+				if (const auto constant = nativeImageConstant(constants, -1 - selector)) {
 					define(rowValues.inputs[operand], valueTag(*constant));
+					if (operand == 1) rightConstant = *constant;
+				}
 			}
 		}
-		Transfer transfer{*this, rowValues, observesArithmetic, block.inlineBuiltin};
+		Transfer transfer{*this, rowValues, values, observesArithmetic, block.inlineBuiltin, rightConstant};
 		std::visit(transfer, instruction.operation);
 		if (!transfer.invalidOperand) continue;
 		// A proven guest fault pays for the attempted instruction, but no

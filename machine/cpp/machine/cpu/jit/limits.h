@@ -3,6 +3,8 @@
 #include <cstddef>
 
 #include "common/primitives.h"
+#include "machine/memory/mapped_page.h"
+#include "spec/blua32/instruction_format.h"
 
 namespace bmsx {
 
@@ -12,6 +14,10 @@ inline constexpr u32 NATIVE_BLOCK_MAX_INSTRUCTIONS = 64u;
 inline constexpr u8 NATIVE_OWN_FIELD_TEMPORARIES = 2u;
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_PAGES = 32u;
 inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;
+// The preparation window, including immutable functions, bounds both input
+// snapshots and the proportional IR/emitter workspace before allocation.
+inline constexpr size_t NATIVE_REGION_MAX_INSTRUCTIONS =
+	NATIVE_VERSION_REGION_MAX_PAGES * (MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES);
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_HINTS = 256u;
 inline constexpr size_t NATIVE_CODE_CACHE_MAX_BYTES = 32u * 1024u * 1024u;
 

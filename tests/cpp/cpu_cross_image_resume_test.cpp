@@ -324,7 +324,7 @@ void oneStableGate(const Images& images, u32 slot, bool returning, bool cold, bo
 	const u32 sourceSlot = m.memory.cartridgeController().selectedSlot(m.cpu.readExecutionBusSignals());
 	auto* sourcePage = sourceImage->nativeCodeLookup->find(frame->readControl(bmsx::FrameField::Pc), sourceSlot);
 	require(sourcePage && sourcePage->nativeCode, "the gate starts at an actual published caller/RET entry");
-	void* body = sourcePage->nativeCode[(frame->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	void* body = (*sourcePage->nativeCode->cell((frame->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES));
 	require(body != nullptr, "the source entry is warm before the stable gate is entered");
 	if (cold) {
 		auto* targetImage = returning ? frame->previous->executionImage : systemImage;

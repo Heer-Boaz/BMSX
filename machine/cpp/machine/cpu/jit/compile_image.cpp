@@ -74,7 +74,7 @@ bool CPU::prepareNativeFunction(Blua32ExecutionImage& image, const Blua32RomFunc
 		if (!bindSource(index)) return false;
 	auto* root = bindSource(rootPage);
 	if (!root || (root->page.nativeBlocks
-		&& root->page.nativeBlocks->entries[(rootPc - root->pagePc) / INSTRUCTION_BYTES])) return false;
+		&& root->page.nativeBlocks->entry((rootPc - root->pagePc) / INSTRUCTION_BYTES))) return false;
 	root->enqueue(rootPc, true, nullptr, true);
 	u32 ready = 1u << rootPage;
 	if (warmup && version.entry.codeAddress >= firstPc) {
@@ -162,7 +162,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 		if (!warmup.requested.include(pagePc)) return nullptr;
 		auto& decoded = image.decodedPages.bind(binding);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		if (decoded.nativeBlocks && decoded.nativeBlocks->entries[word]) return nullptr;
+		if (decoded.nativeBlocks && decoded.nativeBlocks->entry(word)) return nullptr;
 		const auto [entry, added] = pages.try_emplace(binding.key,
 			decoded, pagePc, busSignals, slot, !functions.mappedCode);
 		auto& source = entry->second;

@@ -426,8 +426,12 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 			assert.ok(jumped); assert.equal(jumped.nextPc, DYNAMIC_RAM_BASE + 16 * INSTRUCTION_BYTES);
 			assert.equal(jumped.lastPc, DYNAMIC_RAM_BASE + jumpBody * INSTRUCTION_BYTES);
 			assert.equal(root.terminal, jumped);
-			assert.equal(root.exits.length, 3, 'an exhausted compare has its own deferred-JMP exit');
-			assert.equal(jumped.cycles, BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]); assert.equal(root.exits.find(exit => exit !== jumped)!.cycles, BASE_CYCLES[op]);
+			const controlExits = root.exits.filter(exit => exit.exit !== CompiledBlockExit.StringOrder);
+			assert.equal(controlExits.length, 3, 'an exhausted compare has its own deferred-JMP exit');
+			assert.equal(root.exits.length - controlExits.length, op === OpCode.EQ ? 0 : 1,
+				'ordered comparison also retains its string-helper side exit');
+			assert.equal(jumped.cycles, BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]);
+			for (const exit of controlExits) if (exit !== jumped) assert.equal(exit.cycles, BASE_CYCLES[op]);
 			assert.equal(cache.entries[jumpWord], null, 'a JMP reached only through its fused comparison has no redundant body');
 			for (const linked of [0, 1, 2]) {
 				const entryWord = linked === 1 ? 24 : linked === 2 ? crossPageWord : 0;

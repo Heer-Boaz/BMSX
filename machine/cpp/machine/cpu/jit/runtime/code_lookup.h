@@ -20,9 +20,26 @@ public:
 	static constexpr u32 ROOT_ENTRIES = 1u << (ADDRESS_BITS - ROOT_SHIFT);
 	static constexpr u32 CART_ROOT = CART_ROM_BASE >> ROOT_SHIFT;
 	static_assert((CART_ROM_BASE & ((1u << ROOT_SHIFT) - 1u)) == 0u);
+	static constexpr u32 CELL_CHUNK_SHIFT = 4u;
+	static constexpr u32 CELL_CHUNK_SIZE = 1u << CELL_CHUNK_SHIFT;
+	static constexpr u32 WORDS_PER_PAGE = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES;
 	struct DispatchPage {
-		void* code[MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES]{};
+		// One-based cell numbers. Before the page fills, zero is missing.
+		// On a full page the only zero denotes the 256th cell.
+		static_assert(WORDS_PER_PAGE == 256u);
+		u8 indices[WORDS_PER_PAGE]{};
+		struct Chunk { void* code[CELL_CHUNK_SIZE]{}; };
+		Chunk* chunks[WORDS_PER_PAGE / CELL_CHUNK_SIZE]{};
 		DecodedInstructionPage* decoded = nullptr;
+		u16 used = 0;
+		~DispatchPage() { for (auto* chunk : chunks) delete chunk; }
+
+		void** cell(u32 word) const {
+			const u32 number = indices[word];
+			if (number == 0u && used != WORDS_PER_PAGE) return nullptr;
+			const u32 index = static_cast<u8>(number - 1u);
+			return &chunks[index >> CELL_CHUNK_SHIFT]->code[index & (CELL_CHUNK_SIZE - 1u)];
+		}
 	};
 	struct Group {
 		DispatchPage* pages[GROUP_PAGES]{};
@@ -56,19 +73,28 @@ public:
 	static void* const* findEntryCellInRoot(Group* const* root, u32 pc) {
 		if ((pc & (INSTRUCTION_BYTES - 1u)) != 0u) return nullptr;
 		const auto* page = pageInRoot(root, pc);
-		return page ? &page->code[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] : nullptr;
+		return page ? page->cell((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) : nullptr;
 	}
 
-	// A cold continuation can reserve its zero cell without fetching/decoding
-	// guest memory. Later publication updates this same image-lifetime address.
+	void** entrySlot(DispatchPage& page, u32 word) {
+		if (auto** cell = page.cell(word)) return cell;
+		const auto index = page.used;
+		auto*& chunk = page.chunks[index >> CELL_CHUNK_SHIFT];
+		if ((index & (CELL_CHUNK_SIZE - 1u)) == 0u) {
+			chunk = new DispatchPage::Chunk;
+		}
+		page.indices[word] = static_cast<u8>(++page.used);
+		return &chunk->code[index & (CELL_CHUNK_SIZE - 1u)];
+	}
+
 	void** entrySlot(u32 pc, u32 slot) {
-		return &dispatchPage(pc, slot).code[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		return entrySlot(dispatchPage(pc, slot), (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	}
 
-	void** install(u32 pageAddress, u32 slot, DecodedInstructionPage& decoded) {
+	DispatchPage& install(u32 pageAddress, u32 slot, DecodedInstructionPage& decoded) {
 		auto& page = dispatchPage(pageAddress, slot);
 		page.decoded = &decoded;
-		return page.code;
+		return page;
 	}
 
 private:
@@ -87,7 +113,9 @@ private:
 				m_groups[bank][root] = group;
 		}
 		auto& page = group->pages[(pc >> MAPPED_PAGE_BYTE_SHIFT) & (GROUP_PAGES - 1u)];
-		if (!page) page = new DispatchPage;
+		if (!page) {
+			page = new DispatchPage;
+		}
 		return *page;
 	}
 	Root m_groups[CARTRIDGE_SLOT_COUNT]{};

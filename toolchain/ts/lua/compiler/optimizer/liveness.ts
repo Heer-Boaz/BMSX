@@ -1,5 +1,6 @@
 import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
-import { buildBasicBlocks, buildBlockGraph, type Block } from '../control_flow';
+import { nextSetBit } from '../../../../../machine/ts/common/bitset';
+import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
 import type { UpvalueDesc } from '../program';
 import type { Instruction } from './index';
 import { isRegisterOperand } from './instructions';
@@ -265,18 +266,30 @@ export function collectInstructionDefs(instruction: Instruction, maxRegister: nu
 }
 
 type BlockUseState = {
-	use: Uint8Array;
-	def: Uint8Array;
+	use: Uint32Array;
+	def: Uint32Array;
 };
 
 function markBlockUse(state: BlockUseState, register: number): void {
-	if (state.def[register] === 0) {
-		state.use[register] = 1;
+	const group = register >>> 5, bit = 1 << (register & 31);
+	if ((state.def[group] & bit) === 0) {
+		state.use[group] |= bit;
 	}
 }
 
 function markBlockDef(state: BlockUseState, register: number): void {
-	state.def[register] = 1;
+	state.def[register >>> 5] |= 1 << (register & 31);
+}
+
+function markRegisterBit(bits: Uint32Array, register: number): void {
+	bits[register >>> 5] |= 1 << (register & 31);
+}
+
+function expandRegisterBits(bits: Uint32Array, registerCount: number): Uint8Array {
+	const registers = new Uint8Array(registerCount);
+	for (let register = nextSetBit(bits, 0, registerCount); register < registerCount;
+		register = nextSetBit(bits, register + 1, registerCount)) registers[register] = 1;
+	return registers;
 }
 
 function clearLiveRegister(live: Uint8Array, register: number): void {
@@ -290,7 +303,7 @@ function markLiveRegister(live: Uint8Array, register: number): void {
 export function computeBlockLiveOut(
 	instructions: Instruction[],
 	blocks: Block[],
-	successors: number[][],
+	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 ): Uint8Array[] {
@@ -298,16 +311,15 @@ export function computeBlockLiveOut(
 		return [];
 	}
 	const registerCount = maxRegister + 1;
-	const blockUse: Uint8Array[] = new Array(blocks.length);
-	const blockDef: Uint8Array[] = new Array(blocks.length);
-	const liveIn: Uint8Array[] = new Array(blocks.length);
-	const liveOut: Uint8Array[] = new Array(blocks.length);
+	const wordCount = (registerCount + 31) >>> 5;
+	const blockUse: Uint32Array[] = new Array(blocks.length);
+	const blockDef: Uint32Array[] = new Array(blocks.length);
+	const liveIn: Uint32Array[] = new Array(blocks.length);
 
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		blockUse[blockIndex] = new Uint8Array(registerCount);
-		blockDef[blockIndex] = new Uint8Array(registerCount);
-		liveIn[blockIndex] = new Uint8Array(registerCount);
-		liveOut[blockIndex] = new Uint8Array(registerCount);
+		blockUse[blockIndex] = new Uint32Array(wordCount);
+		blockDef[blockIndex] = new Uint32Array(wordCount);
+		liveIn[blockIndex] = new Uint32Array(wordCount);
 	}
 	const blockState: BlockUseState = { use: blockUse[0], def: blockDef[0] };
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
@@ -322,46 +334,42 @@ export function computeBlockLiveOut(
 				blockState,
 				markBlockUse,
 			);
-			// ITERN can fall through without writing. It never kills a live-in value.
+			// ITERN can fall through without writing, retaining its input values.
 			if (instructions[index].op !== OpCode.ITERN) {
 				visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
 			}
 		}
 	}
 
-	const nextOut = new Uint8Array(registerCount);
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
-			const out = liveOut[blockIndex];
-			nextOut.fill(0);
-			const nextBlocks = successors[blockIndex];
-			for (let successorIndex = 0; successorIndex < nextBlocks.length; successorIndex += 1) {
-				const successorIn = liveIn[nextBlocks[successorIndex]];
-				for (let register = 0; register < registerCount; register += 1) {
-					if (successorIn[register] !== 0) {
-						nextOut[register] = 1;
-					}
-				}
-			}
-			for (let register = 0; register < registerCount; register += 1) {
-				if (out[register] !== nextOut[register]) {
-					out[register] = nextOut[register];
-					changed = true;
-				}
-			}
-			const use = blockUse[blockIndex];
-			const def = blockDef[blockIndex];
-			const inSet = liveIn[blockIndex];
-			for (let register = 0; register < registerCount; register += 1) {
-				const nextIn = use[register] !== 0 || (out[register] !== 0 && def[register] === 0) ? 1 : 0;
-				if (inSet[register] !== nextIn) {
-					inSet[register] = nextIn;
-					changed = true;
-				}
-			}
+	// Each bit is one register. A changed input can affect only predecessors;
+	// neither unrelated blocks nor individual register bytes need rescanning.
+	const pending = blocks.map((_block, index) => index);
+	const queued = new Uint8Array(blocks.length).fill(1);
+	while (pending.length !== 0) {
+		const blockIndex = pending.pop()!;
+		queued[blockIndex] = 0;
+		const use = blockUse[blockIndex], def = blockDef[blockIndex], inSet = liveIn[blockIndex];
+		const nextBlocks = successors[blockIndex];
+		let changed = false;
+		for (let group = 0; group < wordCount; ++group) {
+			let out = 0;
+			for (const successor of nextBlocks) out |= liveIn[successor][group];
+			const next = (use[group] | (out & ~def[group])) >>> 0;
+			if (inSet[group] !== next) { inSet[group] = next; changed = true; }
 		}
+		if (changed) for (const predecessor of predecessors[blockIndex]) {
+			if (!queued[predecessor]) { queued[predecessor] = 1; pending.push(predecessor); }
+		}
+	}
+	const liveOut: Uint8Array[] = new Array(blocks.length);
+	const out = new Uint32Array(wordCount);
+	for (let blockIndex = 0; blockIndex < blocks.length; ++blockIndex) {
+		out.fill(0);
+		for (const successor of successors[blockIndex]) {
+			const incoming = liveIn[successor];
+			for (let group = 0; group < wordCount; ++group) out[group] |= incoming[group];
+		}
+		liveOut[blockIndex] = expandRegisterBits(out, registerCount);
 	}
 	return liveOut;
 }
@@ -369,7 +377,7 @@ export function computeBlockLiveOut(
 export function computeBlockOpenUpvaluesIn(
 	instructions: Instruction[],
 	blocks: Block[],
-	predecessors: number[][],
+	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 ): Uint8Array[] {
@@ -377,54 +385,53 @@ export function computeBlockOpenUpvaluesIn(
 		return [];
 	}
 	const registerCount = maxRegister + 1;
-	const blockOpens: Uint8Array[] = new Array(blocks.length);
-	const openIn: Uint8Array[] = new Array(blocks.length);
+	const wordCount = (registerCount + 31) >>> 5;
+	const blockOpens: Uint32Array[] = new Array(blocks.length);
+	const openIn: Uint32Array[] = new Array(blocks.length);
+	const openOut: Uint32Array[] = new Array(blocks.length);
+	const limits = new Uint32Array(blocks.length);
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		const opens = new Uint8Array(registerCount);
+		const opens = new Uint32Array(wordCount);
 		blockOpens[blockIndex] = opens;
-		openIn[blockIndex] = new Uint8Array(registerCount);
+		openIn[blockIndex] = new Uint32Array(wordCount);
+		openOut[blockIndex] = new Uint32Array(wordCount);
 		const block = blocks[blockIndex];
+		const exit = instructions[block.end - 1];
+		limits[blockIndex] = exit.op === OpCode.JMP && exit.a !== 0 ? Math.min(registerCount, exit.a - 1) : registerCount;
 		for (let index = block.start; index < block.end; index += 1) {
 			visitInstructionOpenUpvalueRegisters(
 				instructions[index],
 				maxRegister,
 				resolveClosureUpvalues,
 				opens,
-				markLiveRegister,
+				markRegisterBit,
 			);
 		}
 	}
 
-	const nextIn = new Uint8Array(registerCount);
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-			nextIn.fill(0);
-			const previousBlocks = predecessors[blockIndex];
-			for (let predecessorIndex = 0; predecessorIndex < previousBlocks.length; predecessorIndex += 1) {
-				const predecessor = previousBlocks[predecessorIndex];
-				const predecessorIn = openIn[predecessor];
-				const predecessorOpens = blockOpens[predecessor];
-				const exit = instructions[blocks[predecessor].end - 1];
-				const limit = exit.op === OpCode.JMP && exit.a !== 0 ? Math.min(registerCount, exit.a - 1) : registerCount;
-				for (let register = 0; register < limit; register += 1) {
-					if (predecessorIn[register] !== 0 || predecessorOpens[register] !== 0) {
-						nextIn[register] = 1;
-					}
-				}
-			}
-			const inSet = openIn[blockIndex];
-			for (let register = 0; register < registerCount; register += 1) {
-				const next = nextIn[register];
-				if (inSet[register] !== next) {
-					inSet[register] = next;
-					changed = true;
-				}
-			}
+	const pending = blocks.map((_block, index) => blocks.length - index - 1);
+	const queued = new Uint8Array(blocks.length).fill(1);
+	while (pending.length !== 0) {
+		const blockIndex = pending.pop()!;
+		queued[blockIndex] = 0;
+		const previousBlocks = predecessors[blockIndex];
+		const inSet = openIn[blockIndex], outSet = openOut[blockIndex], opens = blockOpens[blockIndex];
+		const limit = limits[blockIndex];
+		let changed = false;
+		for (let group = 0; group < wordCount; ++group) {
+			let incoming = 0;
+			for (const predecessor of previousBlocks) incoming |= openOut[predecessor][group];
+			inSet[group] = incoming;
+			const remaining = limit - group * 32;
+			const mask = remaining >= 32 ? -1 : remaining <= 0 ? 0 : (1 << remaining) - 1;
+			const outgoing = ((incoming | opens[group]) & mask) >>> 0;
+			if (outSet[group] !== outgoing) { outSet[group] = outgoing; changed = true; }
+		}
+		if (changed) for (const successor of successors[blockIndex]) {
+			if (!queued[successor]) { queued[successor] = 1; pending.push(successor); }
 		}
 	}
-	return openIn;
+	return openIn.map(bits => expandRegisterBits(bits, registerCount));
 }
 
 /** The optional visitor borrows each live set in descending instruction order. */
@@ -440,11 +447,11 @@ export function computeInstructionLivenessAt(
 		return [];
 	}
 	const blocks = buildBasicBlocks(instructions);
-	const { successors } = buildBlockGraph(instructions, blocks);
+	const graph = buildBlockGraph(instructions, blocks);
 	const blockLiveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
-		successors,
+		graph,
 		maxRegister,
 		resolveClosureUpvalues,
 	);

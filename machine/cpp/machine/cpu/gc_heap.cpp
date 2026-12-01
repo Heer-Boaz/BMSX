@@ -586,16 +586,27 @@ size_t GcHeap::traceTable(u32 address, size_t limit, bool resumingMode) {
 }
 
 void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 end) {
-	switch (mode) {
-	case 0u:
-		table.forEachEntry([this](Value key, Value value) { markValue(key); markValue(value); }, first, end);
-		break;
-	case kTableWeakKeys:
-		table.forEachEntry([this](Value, Value value) { markValue(value); }, first, end);
-		break;
-	case kTableWeakValues:
-		table.forEachEntry([this](Value key, Value) { markValue(key); }, first, end);
-		break;
+	const bool keys = mode == 0u || mode == kTableWeakValues;
+	const bool values = mode == 0u || mode == kTableWeakKeys;
+	if (!keys && !values) return;
+	const u32 array = table.arrayCapacity(), hash = table.hashSlots();
+	const u8* arrayWords = memory.ramData() + (table.arrayAddress() & RAM_RECORD_WORD_MASK);
+	const u8* arrayTags = arrayWords + 4u * array;
+	if (values) for (u32 slot = first; slot < std::min(array, end); ++slot) {
+		const auto tag = static_cast<ValueTag>(arrayTags[slot]);
+		// Scalars still consume scan work; only reference tags need payloads.
+		// The implicit Integer array key never owns a collector edge.
+		if (valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(arrayWords + slot * 4u)));
+	}
+	const u8* words = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
+	const u8* tags = words + 8u * hash;
+	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
+		const u32 key = slot - array, value = key + hash;
+		const auto keyTag = static_cast<ValueTag>(tags[key]);
+		const auto tag = static_cast<ValueTag>(tags[value]);
+		if (keyTag == ValueTag::Nil || tag == ValueTag::Nil) continue;
+		if (keys && valueTagHasGcEdge(keyTag)) markValue(valueFromTag(keyTag, readLE32(words + key * 4u)));
+		if (values && valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(words + value * 4u)));
 	}
 }
 

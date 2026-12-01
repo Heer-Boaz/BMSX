@@ -35,14 +35,11 @@ type Phi = {
 	dest: number;
 };
 
-type UseOperand = {
+type UseSlot = {
 	field: 'a' | 'b' | 'c';
 	reg: number;
 	rkMaskBit: number | null;
 	allowRk: boolean;
-};
-
-type UseSlot = UseOperand & {
 	valueId: number;
 };
 
@@ -57,7 +54,6 @@ type DefSlot = {
 };
 
 const EMPTY_USE_SLOTS: UseSlot[] = [];
-const EMPTY_DEF_SLOTS: DefSlot[] = [];
 
 const RK_B = 1;
 const RK_C = 2;
@@ -683,36 +679,55 @@ const runSccp = (
 	return { reachable, valueKind, valueConst };
 };
 
-const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
-	const uses: UseOperand[] = [];
-	const add = (field: 'a' | 'b' | 'c', reg: number, rkMaskBit: number | null, allowRk: boolean): void => {
-		if (reg < 0) {
-			return;
-		}
-		uses.push({ field, reg, rkMaskBit, allowRk });
-	};
+type SsaUseState = {
+	current: Int32Array;
+	closureWrittenRegisters: ReadonlySet<number>;
+	valueReg: number[];
+	valueDef: ValueDef[];
+	uses: UseSlot[] | undefined;
+};
+
+// Resolve operands directly into the final graph. The instruction walk borrows
+// one state; no per-row closure, temporary operand objects or spread copies.
+function appendSsaUse(state: SsaUseState, field: 'a' | 'b' | 'c', reg: number,
+	rkMaskBit: number | null, allowRk: boolean): void {
+	if (reg < 0) return;
+	let valueId: number;
+	if (state.closureWrittenRegisters.has(reg)) {
+		// An IRQ closure may rewrite this open upvalue between any two instructions.
+		valueId = state.valueReg.length;
+		state.valueReg.push(reg);
+		state.valueDef.push({ kind: 'instr', index: -1 });
+	} else {
+		valueId = state.current[reg];
+	}
+	(state.uses ??= []).push({ field, reg, rkMaskBit, allowRk, valueId });
+}
+
+function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
+	state.uses = undefined;
 	switch (instruction.op) {
 		case OpCode.MOV:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
 		case OpCode.SELF:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.GETT:
-			add('b', instruction.b, null, false);
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'b', instruction.b, null, false);
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case OpCode.SETI:
 		case OpCode.SETFIELD:
-			add('a', instruction.a, null, false);
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case OpCode.SETT:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, RK_B, supportsRkB(instruction.op));
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case OpCode.ADD:
 		case OpCode.SUB:
@@ -730,14 +745,14 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.EQ:
 		case OpCode.LT:
 		case OpCode.LE:
-			add('b', instruction.b, RK_B, supportsRkB(instruction.op));
-			add('c', instruction.c, RK_C, supportsRkC(instruction.op));
+			appendSsaUse(state, 'b', instruction.b, RK_B, supportsRkB(instruction.op));
+			appendSsaUse(state, 'c', instruction.c, RK_C, supportsRkC(instruction.op));
 			break;
 		case OpCode.UNM:
 		case OpCode.NOT:
 		case OpCode.LEN:
 		case OpCode.BNOT:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
@@ -745,39 +760,38 @@ const collectUsesForSsa = (instruction: Instruction): UseOperand[] => {
 		case OpCode.SETGL:
 		case OpCode.SETUP:
 		case OpCode.MTC0:
-			add('a', instruction.a, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
 			break;
 		case OpCode.LOAD_MEM:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.LOAD_MEM_D:
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM_D:
-			add('a', instruction.a, null, false);
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'a', instruction.a, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM_WORDS:
 			for (let offset = 0; offset < instruction.c; offset += 1) {
-				add('a', instruction.a + offset, null, false);
+				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			}
-			add('b', instruction.b, RK_B, true);
+			appendSsaUse(state, 'b', instruction.b, RK_B, true);
 			break;
 		case OpCode.STORE_MEM_WORDS_D:
 			for (let offset = 0; offset < instruction.c; offset += 1) {
-				add('a', instruction.a + offset, null, false);
+				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			}
-			add('b', instruction.b, null, false);
+			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		default:
 			break;
 	}
-	return uses;
-};
+}
 
 const computeValueNumbers = (
 	instructions: Instruction[],
@@ -938,89 +952,122 @@ const computeValueNumbers = (
 	return valueNumber;
 };
 
+/** Walk without borrowing the host call stack from a deeply nested CFG. */
+function visitDominatorTree(domChildren: readonly number[][], enter: (block: number) => void, leave: (block: number) => void): void {
+	if (domChildren.length === 0) return;
+	const blocks = [0], nextChild = [0];
+	enter(0);
+	while (blocks.length !== 0) {
+		const depth = blocks.length - 1, block = blocks[depth], child = nextChild[depth];
+		if (child < domChildren[block].length) {
+			const next = domChildren[block][child];
+			nextChild[depth] += 1;
+			blocks.push(next);
+			nextChild.push(0);
+			enter(next);
+		} else {
+			leave(block);
+			blocks.pop();
+			nextChild.pop();
+		}
+	}
+}
+
+/** Borrow the reaching homes immediately before each reachable instruction.
+ * A single register vector follows the dominator tree: phis and definitions
+ * replace homes on entry, and an undo log restores them before sibling paths.
+ * The change visitor also sees initial homes (old id -1) and undo, allowing
+ * availability analysis to maintain its incremental index. */
+function visitSsaReachingValues(
+	graph: ReturnType<typeof buildRegisterSsa>,
+	beforeInstruction: (index: number, current: Int32Array) => void,
+	onValueChange: (register: number, previous: number, value: number) => void,
+): void {
+	const current = graph.initialValues.slice();
+	for (let reg = 0; reg < current.length; ++reg) onValueChange(reg, -1, current[reg]);
+	const undoRegisters: number[] = [], undoValues: number[] = [], checkpoints: number[] = [];
+	const write = (register: number, value: number): void => {
+		const previous = current[register];
+		undoRegisters.push(register);
+		undoValues.push(previous);
+		current[register] = value;
+		onValueChange(register, previous, value);
+	};
+	visitDominatorTree(graph.domChildren, block => {
+		checkpoints.push(undoRegisters.length);
+		for (const phi of graph.phiByBlock[block].values()) write(phi.reg, phi.dest);
+		const { start, end } = graph.blocks[block];
+		for (let index = start; index < end; ++index) {
+			beforeInstruction(index, current);
+			for (const def of graph.instrDefs[index]) write(def.reg, def.valueId);
+		}
+	}, () => {
+		const checkpoint = checkpoints.pop()!;
+		while (undoRegisters.length > checkpoint) {
+			const register = undoRegisters.pop()!, value = undoValues.pop()!, previous = current[register];
+			current[register] = value;
+			onValueChange(register, previous, value);
+		}
+	});
+}
+
 const applyAvailableValueNumbering = (
-	blocks: Block[],
-	entryValuesByBlock: number[][],
-	instrDefs: DefSlot[][],
-	instrPrimaryDef: Array<number | null>,
+	graph: ReturnType<typeof buildRegisterSsa>,
 	valueNumber: number[],
 	valueCopy: Array<number | null>,
 ): void => {
-	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		const entryValues = entryValuesByBlock[blockIndex];
-		if (!entryValues) {
-			continue;
+	const vnValues = new Map<number, Set<number>>();
+	const addValue = (vn: number, valueId: number): void => {
+		if (vn < 0) {
+			return;
 		}
-		const currentValues = entryValues.slice();
-		const vnValues = new Map<number, Set<number>>();
-		const addValue = (vn: number, valueId: number): void => {
-			if (vn < 0) {
-				return;
-			}
-			let set = vnValues.get(vn);
-			if (!set) {
-				set = new Set<number>();
-				vnValues.set(vn, set);
-			}
-			set.add(valueId);
-		};
-		const removeValue = (vn: number, valueId: number): void => {
-			if (vn < 0) {
-				return;
-			}
-			const set = vnValues.get(vn);
-			if (!set) {
-				return;
-			}
-			set.delete(valueId);
-			if (set.size === 0) {
-				vnValues.delete(vn);
-			}
-		};
-		const getRepresentative = (vn: number): number | null => {
-			const set = vnValues.get(vn);
-			if (!set) {
-				return null;
-			}
-			const iter = set.values().next();
-			if (iter.done) {
-				return null;
-			}
-			return iter.value;
-		};
-
-		for (let reg = 0; reg < currentValues.length; reg += 1) {
-			const valueId = currentValues[reg];
-			const vn = valueNumber[valueId];
-			addValue(vn, valueId);
+		let set = vnValues.get(vn);
+		if (!set) {
+			set = new Set<number>();
+			vnValues.set(vn, set);
 		}
+		set.add(valueId);
+	};
+	const removeValue = (vn: number, valueId: number): void => {
+		if (vn < 0) {
+			return;
+		}
+		const set = vnValues.get(vn);
+		if (!set) {
+			return;
+		}
+		set.delete(valueId);
+		if (set.size === 0) {
+			vnValues.delete(vn);
+		}
+	};
+	const getRepresentative = (vn: number): number | null => {
+		const set = vnValues.get(vn);
+		if (!set) {
+			return null;
+		}
+		const iter = set.values().next();
+		if (iter.done) {
+			return null;
+		}
+		return iter.value;
+	};
 
-		const block = blocks[blockIndex];
-		for (let index = block.start; index < block.end; index += 1) {
-			const defValue = instrPrimaryDef[index];
-			if (defValue !== null) {
-				const vn = valueNumber[defValue];
-				if (vn >= 0) {
-					const rep = getRepresentative(vn);
-					if (rep !== null && rep !== defValue) {
-						valueCopy[defValue] = rep;
-					}
+	visitSsaReachingValues(graph, index => {
+		const defValue = graph.instrPrimaryDef[index];
+		if (defValue !== null) {
+			const vn = valueNumber[defValue];
+			if (vn >= 0) {
+				const rep = getRepresentative(vn);
+				if (rep !== null && rep !== defValue) {
+					valueCopy[defValue] = rep;
 				}
 			}
-			const defs = instrDefs[index] ?? EMPTY_DEF_SLOTS;
-			for (let d = 0; d < defs.length; d += 1) {
-				const { reg, valueId } = defs[d];
-				const oldValue = currentValues[reg];
-				if (oldValue !== undefined) {
-					const oldVn = valueNumber[oldValue];
-					removeValue(oldVn, oldValue);
-				}
-				currentValues[reg] = valueId;
-				const newVn = valueNumber[valueId];
-				addValue(newVn, valueId);
-			}
 		}
-	}
+	}, (_register, previous, value) => {
+		if (previous >= 0) removeValue(valueNumber[previous], previous);
+		addValue(valueNumber[value], value);
+	});
 };
 
 const isControlFlowInstruction = (instruction: Instruction): boolean => {
@@ -1069,7 +1116,7 @@ const computeDominators = (
 	blocks: Block[],
 	predecessors: number[][],
 	successors: number[][],
-): { rpo: number[]; rpoIndex: number[]; idom: number[] } => {
+): { rpo: number[]; idom: number[] } => {
 	const rpo: number[] = [];
 	const visited = new Array<boolean>(blocks.length).fill(false);
 	const stack: Array<{ block: number; index: number }> = [{ block: 0, index: 0 }];
@@ -1090,11 +1137,7 @@ const computeDominators = (
 			stack.pop();
 		}
 	}
-	for (let i = 0; i < blocks.length; i += 1) {
-		if (!visited[i]) {
-			rpo.push(i);
-		}
-	}
+	// Forward dominators cover only the entry-reachable CFG, with entry first in RPO.
 	rpo.reverse();
 	const rpoIndex = new Array<number>(blocks.length);
 	for (let i = 0; i < rpo.length; i += 1) {
@@ -1135,7 +1178,7 @@ const computeDominators = (
 		}
 	}
 
-	return { rpo, rpoIndex, idom };
+	return { rpo, idom };
 };
 
 const applyLoopInvariantCodeMotion = (set: InstructionSet, context: OptimizationContext): InstructionSet => {
@@ -1148,13 +1191,14 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 	if (blocks.length === 0) {
 		return set;
 	}
-	const { predecessors, successors } = buildBlockGraph(instructions, blocks);
+	const graph = buildBlockGraph(instructions, blocks);
+	const { predecessors, successors } = graph;
 	const { idom } = computeDominators(blocks, predecessors, successors);
 	const resolveClosureUpvalues = context.getClosureUpvalues;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
-		successors,
+		graph,
 		maxRegister,
 		resolveClosureUpvalues,
 	);
@@ -1213,6 +1257,9 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 
 	const loopsByHeader = new Map<number, Set<number>>();
 	for (let b = 0; b < blocks.length; b += 1) {
+		if (idom[b] === -1) {
+			continue;
+		}
 		const succs = successors[b];
 		for (let s = 0; s < succs.length; s += 1) {
 			const succ = succs[s];
@@ -1226,7 +1273,7 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 				const preds = predecessors[node];
 				for (let p = 0; p < preds.length; p += 1) {
 					const pred = preds[p];
-					if (!loop.has(pred)) {
+					if (idom[pred] !== -1 && !loop.has(pred)) {
 						loop.add(pred);
 						stack.push(pred);
 					}
@@ -1248,7 +1295,7 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 	let movedAny = false;
 
 	for (const [header, loopBlocks] of loopsByHeader.entries()) {
-		const preds = predecessors[header].filter(pred => !loopBlocks.has(pred));
+		const preds = predecessors[header].filter(pred => idom[pred] !== -1 && !loopBlocks.has(pred));
 		if (preds.length !== 1) {
 			continue;
 		}
@@ -1692,86 +1739,12 @@ const applyLoopOptimizations = (set: InstructionSet, context: OptimizationContex
 	return current;
 };
 
-export const applyGlobalOptimizations = (
-	set: InstructionSet,
-	context: OptimizationContext,
-): InstructionSet => {
-	const { instructions, ranges } = set;
-	const count = instructions.length;
-	if (count === 0) {
-		return set;
-	}
+const buildRegisterSsa = (instructions: Instruction[], context: OptimizationContext) => {
 	const maxRegister = computeMaxRegister(instructions);
 	const blocks = buildBasicBlocks(instructions);
-	if (blocks.length === 0) {
-		return set;
-	}
 	const { blockForIndex, predecessors, successors } = buildBlockGraph(instructions, blocks);
 
-	const rpo: number[] = [];
-	const visited = new Array<boolean>(blocks.length).fill(false);
-	const stack: Array<{ block: number; index: number }> = [{ block: 0, index: 0 }];
-	while (stack.length > 0) {
-		const frame = stack[stack.length - 1];
-		if (!visited[frame.block]) {
-			visited[frame.block] = true;
-		}
-		const succs = successors[frame.block];
-		if (frame.index < succs.length) {
-			const next = succs[frame.index];
-			frame.index += 1;
-			if (!visited[next]) {
-				stack.push({ block: next, index: 0 });
-			}
-		} else {
-			rpo.push(frame.block);
-			stack.pop();
-		}
-	}
-	for (let i = 0; i < blocks.length; i += 1) {
-		if (!visited[i]) {
-			rpo.push(i);
-		}
-	}
-	rpo.reverse();
-	const rpoIndex = new Array<number>(blocks.length);
-	for (let i = 0; i < rpo.length; i += 1) {
-		rpoIndex[rpo[i]] = i;
-	}
-
-	const idom = new Array<number>(blocks.length).fill(-1);
-	idom[0] = 0;
-
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (let i = 1; i < rpo.length; i += 1) {
-			const blockIndex = rpo[i];
-			const preds = predecessors[blockIndex];
-			let newIdom = -1;
-			for (let p = 0; p < preds.length; p += 1) {
-				const pred = preds[p];
-				if (idom[pred] !== -1) {
-					newIdom = pred;
-					break;
-				}
-			}
-			if (newIdom === -1) {
-				continue;
-			}
-			for (let p = 0; p < preds.length; p += 1) {
-				const pred = preds[p];
-				if (pred === newIdom || idom[pred] === -1) {
-					continue;
-				}
-				newIdom = intersectImmediateDominator(idom, rpoIndex, pred, newIdom);
-			}
-			if (idom[blockIndex] !== newIdom) {
-				idom[blockIndex] = newIdom;
-				changed = true;
-			}
-		}
-	}
+	const { rpo, idom } = computeDominators(blocks, predecessors, successors);
 
 	const domChildren: number[][] = new Array(blocks.length);
 	for (let i = 0; i < blocks.length; i += 1) {
@@ -1867,66 +1840,40 @@ export const applyGlobalOptimizations = (
 	const instrUses: UseSlot[][] = new Array(instructions.length);
 	const instrPrimaryDef: Array<number | null> = new Array(instructions.length).fill(null);
 	const instrDefs: DefSlot[][] = new Array(instructions.length);
-	const entryValuesByBlock: number[][] = new Array(blocks.length);
-
-	const stacks: number[][] = new Array(maxRegister + 1);
+	const initialValues = new Int32Array(maxRegister + 1);
 	for (let reg = 0; reg <= maxRegister; reg += 1) {
-		stacks[reg] = [];
 		const valueId = valueReg.length;
 		valueReg.push(reg);
 		valueDef.push({ kind: 'instr', index: -1 });
-		stacks[reg].push(valueId);
+		initialValues[reg] = valueId;
 	}
-
+	const current = initialValues.slice();
+	const undoRegisters: number[] = [], undoValues: number[] = [], checkpoints: number[] = [];
 	const pushValue = (reg: number, def: ValueDef): number => {
 		const valueId = valueReg.length;
 		valueReg.push(reg);
 		valueDef.push(def);
-		stacks[reg].push(valueId);
+		undoRegisters.push(reg);
+		undoValues.push(current[reg]);
+		current[reg] = valueId;
 		return valueId;
 	};
 
-	const addUseSlot = (instructionIndex: number, slot: UseSlot): void => {
-		if (!instrUses[instructionIndex]) {
-			instrUses[instructionIndex] = [];
-		}
-		instrUses[instructionIndex].push(slot);
-	};
+	const useState: SsaUseState = { current, closureWrittenRegisters: context.closureWrittenRegisters,
+		valueReg, valueDef, uses: undefined };
 
-	const renameBlock = (blockIndex: number): void => {
-		const pushed: number[] = [];
+	visitDominatorTree(domChildren, blockIndex => {
+		checkpoints.push(undoRegisters.length);
 		const phiMap = phiByBlock[blockIndex];
-		phiMap.forEach((phi, reg) => {
-			const valueId = pushValue(reg, { kind: 'phi', index: blockIndex });
-			phi.dest = valueId;
-			pushed.push(reg);
-		});
-
-		const entryValues: number[] = new Array(maxRegister + 1);
-		for (let reg = 0; reg <= maxRegister; reg += 1) {
-			const regStack = stacks[reg];
-			entryValues[reg] = regStack[regStack.length - 1];
+		for (const phi of phiMap.values()) {
+			phi.dest = pushValue(phi.reg, { kind: 'phi', index: blockIndex });
 		}
-		entryValuesByBlock[blockIndex] = entryValues;
 
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
 			const instruction = instructions[i];
-			const uses = collectUsesForSsa(instruction);
-			for (let u = 0; u < uses.length; u += 1) {
-				const operand = uses[u];
-				let valueId: number;
-				if (context.closureWrittenRegisters.has(operand.reg)) {
-					// An IRQ closure may rewrite this open upvalue between any two instructions.
-					valueId = valueReg.length;
-					valueReg.push(operand.reg);
-					valueDef.push({ kind: 'instr', index: -1 });
-				} else {
-					const regStack = stacks[operand.reg];
-					valueId = regStack[regStack.length - 1];
-				}
-				addUseSlot(i, { ...operand, valueId });
-			}
+			collectUsesForSsa(instruction, useState);
+			if (useState.uses !== undefined) instrUses[i] = useState.uses;
 			const defs = collectInstructionDefs(instruction, maxRegister);
 			if (defs.length > 0) {
 				const slots: DefSlot[] = [];
@@ -1940,7 +1887,6 @@ export const applyGlobalOptimizations = (
 						instrPrimaryDef[i] = valueId;
 					}
 					slots.push({ reg, valueId });
-					pushed.push(reg);
 				}
 				instrDefs[i] = slots;
 			} else {
@@ -1955,25 +1901,31 @@ export const applyGlobalOptimizations = (
 			if (predIndex === undefined) {
 				throw new Error('[ProgramOptimizer] Missing predecessor index.');
 			}
-			phiByBlock[succ].forEach((phi, reg) => {
-				const regStack = stacks[reg];
-				const valueId = regStack[regStack.length - 1];
-				phi.args[predIndex] = valueId;
-			});
+			for (const phi of phiByBlock[succ].values()) phi.args[predIndex] = current[phi.reg];
 		}
-
-		const children = domChildren[blockIndex];
-		for (let c = 0; c < children.length; c += 1) {
-			renameBlock(children[c]);
+	}, () => {
+		const checkpoint = checkpoints.pop()!;
+		while (undoRegisters.length > checkpoint) {
+			current[undoRegisters.pop()!] = undoValues.pop()!;
 		}
+	});
 
-		for (let i = pushed.length - 1; i >= 0; i -= 1) {
-			const reg = pushed[i];
-			stacks[reg].pop();
-		}
-	};
+	return { blocks, blockForIndex, predecessors, successors, rpo, domChildren, phiByBlock,
+		valueReg, valueDef, instrUses, instrDefs, instrPrimaryDef, initialValues };
+};
 
-	renameBlock(0);
+export const applyGlobalOptimizations = (
+	set: InstructionSet,
+	context: OptimizationContext,
+): InstructionSet => {
+	const { instructions, ranges } = set;
+	const count = instructions.length;
+	if (count === 0) {
+		return set;
+	}
+	const graph = buildRegisterSsa(instructions, context);
+	const { blocks, blockForIndex, predecessors, rpo, domChildren, phiByBlock, valueReg, valueDef,
+		instrUses, instrPrimaryDef } = graph;
 
 	const enableSccp = true;
 	const sccp = enableSccp
@@ -2064,8 +2016,10 @@ export const applyGlobalOptimizations = (
 	propagateCopies();
 
 	const exprSlotByKey = new Map<string, number>();
-	const gvnVisit = (blockIndex: number): void => {
+	const addedByBlock: string[][] = [];
+	visitDominatorTree(domChildren, blockIndex => {
 		const localAdded: string[] = [];
+		addedByBlock.push(localAdded);
 		const block = blocks[blockIndex];
 		for (let i = block.start; i < block.end; i += 1) {
 			const instruction = instructions[i];
@@ -2128,17 +2082,12 @@ export const applyGlobalOptimizations = (
 			}
 		}
 
-		const children = domChildren[blockIndex];
-		for (let i = 0; i < children.length; i += 1) {
-			gvnVisit(children[i]);
-		}
-
+	}, () => {
+		const localAdded = addedByBlock.pop()!;
 		for (let i = 0; i < localAdded.length; i += 1) {
 			exprSlotByKey.delete(localAdded[i]);
 		}
-	};
-
-	gvnVisit(0);
+	});
 	const enableAvailableValueNumbering = true;
 	if (enableAvailableValueNumbering) {
 		const valueNumbers = computeValueNumbers(
@@ -2151,10 +2100,7 @@ export const applyGlobalOptimizations = (
 			valueConst,
 		);
 		applyAvailableValueNumbering(
-			blocks,
-			entryValuesByBlock,
-			instrDefs,
-			instrPrimaryDef,
+			graph,
 			valueNumbers,
 			valueCopy,
 		);

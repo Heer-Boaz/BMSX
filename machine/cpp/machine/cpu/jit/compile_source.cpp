@@ -103,7 +103,7 @@ void CPU::prepareNativeBlock(CallFrame& frame, DecodedInstructionPage& page,
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	publishNativeCompilation();
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	if (page.nativeBlocks && page.nativeBlocks->entries[word]) return;
+	if (page.nativeBlocks && page.nativeBlocks->entry(word)) return;
 	if (!m_nativeCompilerWorker) m_nativeCompilerWorker = std::make_unique<NativeCompilerWorker>();
 	if (!m_nativeDemand.empty() || !m_nativeCompilerWorker->idle()) {
 		const auto& job = m_pendingNativeCompilation;
@@ -150,14 +150,21 @@ void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, De
 
 void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeCompilationSource* const> pages, u32 rootPc, NativeWarmupPages* warmup) {
 	const bool coldImage = warmup != nullptr;
-	if (coldImage && m_nativeCode.full()) return;
+	// Discovery uses fixed page bitmaps. Keep that admission ahead of the
+	// worker snapshot and all source/IR vectors; ROM is subject to it too.
+	if (pages.empty() || pages.size() > NATIVE_VERSION_REGION_MAX_PAGES
+		|| (coldImage && m_nativeCode.full())) return;
 	const auto& first = *pages.front();
 	auto* profile = m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr;
 	NativeCompilationMeasurement measurement(profile, image.executionDomainId, first.slot, rootPc);
 	if (!coldImage && !pages.front()->discoveredCount) discoverNativeSource(image, *pages.front(), nullptr);
 
 	size_t pendingCount = 0;
-	for (auto* source : pages) pendingCount += source->pendingCount;
+	for (auto* source : pages) {
+		if (source->pendingCount > DECODED_PAGE_WORDS) return;
+		pendingCount += source->pendingCount;
+	}
+	if (pendingCount > NATIVE_REGION_MAX_INSTRUCTIONS) return;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	auto* pending = coldImage ? nullptr : &m_pendingNativeCompilation;
 	auto& workspace = pending ? m_nativeCompilerWorker->beginCapture(pendingCount) : m_nativeSourceWorkspace;

@@ -38,7 +38,7 @@ inline void waitForFixtureWorkerRequests(CPU& cpu) {
 inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32 word) {
 	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (!page.nativeBlocks || !page.nativeBlocks->entries[word]) {
+	while (!page.nativeBlocks || !page.nativeBlocks->entry(word)) {
 		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
 			throw std::runtime_error("native publication requires a runnable exhausted CPU");
 		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("requested native entry was not published");

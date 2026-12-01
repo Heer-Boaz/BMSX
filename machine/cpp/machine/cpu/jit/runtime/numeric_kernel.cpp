@@ -22,8 +22,6 @@ template <OpCode op> NativeNumericCompletion numericKernel(const Value* args, Va
 			*out = valueModulo(args[0], args[1]);
 		else if constexpr (op == OpCode::FLOORDIV)
 			*out = valueFloorDivide(args[0], args[1]);
-		else if constexpr (op == OpCode::POW)
-			*out = valuePower(args[0], args[1]);
 		else if constexpr (op == OpCode::UNM)
 			*out = valueNegate(args[0]);
 		else if constexpr (op == OpCode::BNOT)
@@ -65,7 +63,6 @@ NativeNumericKernel nativeNumericKernel(OpCode op) {
 	case OpCode::DIV: return &numericKernel<OpCode::DIV>;
 	case OpCode::MOD: return &numericKernel<OpCode::MOD>;
 	case OpCode::FLOORDIV: return &numericKernel<OpCode::FLOORDIV>;
-	case OpCode::POW: return &numericKernel<OpCode::POW>;
 	case OpCode::UNM: return &numericKernel<OpCode::UNM>;
 	case OpCode::BAND: return &numericKernel<OpCode::BAND>;
 	case OpCode::BOR: return &numericKernel<OpCode::BOR>;

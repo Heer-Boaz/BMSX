@@ -56,6 +56,14 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	fault(shortGrant, replay, m_cache.state());
 	for (const auto type : ir.entryTypes)
 		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
+	if (ir.entryAlignment) {
+		const auto& access = std::get<NativeMemoryAccess>(ir.instructions.front().operation);
+		emitPayload(access.address, SLJIT_R2);
+		if (access.displacement != 0)
+			sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, access.displacement);
+		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
+		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay, m_cache.state());
+	}
 	m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);
 }
 
@@ -89,7 +97,8 @@ void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge
 		}
 	}
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(target));
+	m_workspace.coldTransfers[target == gate.publishSegment ? Publish : Leave]
+		.push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
 	m_terminal = true;
 }
 
@@ -180,9 +189,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	auto* coldEntry = sljit_emit_label(m_compiler);
 	sljit_set_label(jump, coldEntry);
 	m_workspace.external.push_back({jump, coldEntry, &exit.link});
-	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().leaveSegment));
-	m_terminal = true;
+	emitPublishedLeave(exit, Charge::Paid);
 }
 
 } // namespace bmsx

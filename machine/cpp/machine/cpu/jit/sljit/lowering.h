@@ -74,7 +74,9 @@ private:
 	void emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, NativeOperandDemand demand = NativeOperandDemand::None);
 	NativeRegisterCache::Operand readTyped(
 		int selector, ValueTag tag, sljit_s32 wordScratch = SLJIT_R0, sljit_s32 floatScratch = SLJIT_FR0);
+	std::pair<sljit_s32, sljit_sw> readIntegerOperand(int selector, sljit_s32 scratch);
 	enum class Charge : u8 { Pending, Paid };
+	enum ColdTransfer { Leave, Publish, ColdTransferCount };
 	struct SemanticExit {
 		NativeBlockExitSite* site;
 		Charge charge;
@@ -84,9 +86,13 @@ private:
 	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending, NativeBlockExitSite* exhausted = nullptr);
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
+	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource);
 	void emitNumericKernel(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
+	void emitDynamicWord(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
+	void emitNumericWordMisses();
 	void emitDynamicNumeric(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
-	void emitFloatInput(int selector, ValueTag tag, sljit_s32 destination);
+	sljit_s32 readFloatOperand(int selector, ValueTag tag, sljit_s32 scratch);
+	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
 	sljit_jump* emitArrayRead(NativeBlockExitSite&, bool routeOutside = false);
@@ -94,6 +100,7 @@ private:
 	void emitOwnIndexRead(NativeBlockExitSite&, std::optional<ValueTag> keyTag = {});
 	void emitOwnIndexStore(int value, NativeBlockExitSite&, NativeHashStore key);
 	enum class StoreBarrierRecord : u8 { Table, ClosedUpvalue, Global };
+	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
 	void emitStoreBarrier(int value, NativeGcBarrier, StoreBarrierRecord, NativeBlockExitSite&);
 	void emitStoreBarriers();
 	void assignFieldAddressSpills(std::span<const NativeOwnFieldAddress>);
@@ -142,10 +149,19 @@ private:
 		sljit_label* coldEntry;
 		NativeBlockLink* link;
 	};
+	struct NumericWordMiss {
+		const NativeArithmetic* arithmetic;
+		NativeBlockExitSite* invalid;
+		std::array<sljit_jump*, 2> branches;
+		sljit_label* result;
+		State registers;
+	};
 	struct ColdExit {
 		SemanticExit target;
 		State state;
 		sljit_label* label = nullptr;
+		sljit_label* publication = nullptr;
+		std::optional<size_t> publicationOwner{};
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;
@@ -202,6 +218,8 @@ struct NativeLowering::Workspace {
 	std::vector<ExternalBranch> external;
 	std::vector<ColdExit> coldExits;
 	std::vector<Branch> coldBranches;
+	std::array<std::vector<sljit_jump*>, ColdTransferCount> coldTransfers;
+	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RomRead> romReads;
 	std::vector<LocalIoWrite> localIoWrites;
 	std::vector<StoreBarrier> storeBarriers;

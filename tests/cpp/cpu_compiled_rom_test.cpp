@@ -176,14 +176,14 @@ void romReplacementAndSelectionKeepRamCode() {
 		cpu.runUntilDepth(0, 1000);
 		auto& page = *frame.decodedPage;
 		if (!scalar) test::waitForNativeEntry(cpu, page, 0);
-		const NativeBlock* block = scalar ? nullptr : page.nativeBlocks->entries[0].get();
+		const NativeBlock* block = scalar ? nullptr : page.nativeBlocks->entry(0).get();
 		if (!scalar) require(block && block->sourceWords == 5, "ROM and arithmetic share an actual native RAM entry");
 		auto replacement = rom.bytes;
 		writeLE32(replacement.data() + data, 44);
 		machine.memory.installSystemRom(replacement);
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(44), "RAM code reads newly installed system ROM without a stale pointer");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block, "data replacement does not retire independent RAM code");
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block, "data replacement does not retire independent RAM code");
 		frame.registers.set(1, valueInteger(CART_ROM_BASE));
 		for (u32 select : {0xfffffffeu, 0xffffffffu, 0u, 1u}) {
 			machine.memory.writeMappedWord(IO_CART_SELECT, select);
@@ -194,7 +194,7 @@ void romReplacementAndSelectionKeepRamCode() {
 		machine.memory.cartridgeController().installRom(1, std::span<const u8>(replacement).subspan(data, 16));
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(55), "selected cartridge ROM replacement updates its existing storage identity");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block, "cartridge ROM replacement preserves unrelated RAM code");
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block, "cartridge ROM replacement preserves unrelated RAM code");
 		const std::array<u8, 3> tail{0x55, 0x33, 0x11};
 		machine.memory.cartridgeController().installRom(1, tail);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], DYNAMIC_RAM_BASE);
@@ -216,7 +216,7 @@ void romReplacementAndSelectionKeepRamCode() {
 		machine.memory.cartridgeController().installRom(1, std::span<const u8>(replacement).subspan(data, 16));
 		cpu.runUntilDepth(0, 9);
 		require(frame.registers.get(0) == valueInteger(55), "existing native code readmits a complete read after media growth");
-		if (!scalar) require(page.nativeBlocks->entries[0].get() == block,
+		if (!scalar) require(page.nativeBlocks->entry(0).get() == block,
 			"changing the selected data range never needs to retire the independent native RAM code");
 	}
 }
@@ -382,7 +382,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
 	for (const u32 slot : {0u, 1u}) {
 		const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, slot);
-		require(page && page->nativeBlocks && page->nativeBlocks->entries[2], "both post-MMIO physical continuations are native, not merely interpreted");
+		require(page && page->nativeBlocks && page->nativeBlocks->entry(2), "both post-MMIO physical continuations are native, not merely interpreted");
 	}
 	for (const u32 slot : {0u, 1u, 1u, 0u}) {
 		for (auto* machine : {&native, &scalar}) {
@@ -473,7 +473,7 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 				const auto available = [&] (u32 pc, u32 selected, u32 word) {
 					const auto* lookup = frame.executionImage->nativeCodeLookup.get();
 					const auto* page = lookup ? lookup->find(pc, selected) : nullptr;
-					return page && page->nativeBlocks && page->nativeBlocks->entries[word];
+					return page && page->nativeBlocks && page->nativeBlocks->entry(word);
 				};
 				const u32 codeWord = (card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 				for (int pass = 0; pass < 4 && (!available(DYNAMIC_RAM_BASE, 0, 0)
@@ -490,14 +490,14 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 		}
 	}
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
-	const auto* shared = lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[1].get();
+	const auto* shared = lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(1).get();
 	require(shared && static_cast<bool>(shared->terminal.link.target) == cartridgeBound,
 		"a RAM-to-cartridge edge links only when execution has pinned the physical instruction socket");
 	std::array<const NativeBlock*, 2> returns{};
 	for (u32 slot = 0; slot < (cartridgeBound ? 1u : 2u); ++slot) {
 		const auto* page = lookup.find(card0.textAddress, slot);
-		returns[slot] = page->nativeBlocks->entries[(card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].get();
-		require(returns[slot] && returns[slot]->terminal.link.target == lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entries[0].get(),
+		returns[slot] = page->nativeBlocks->entry((card0.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
+		require(returns[slot] && returns[slot]->terminal.link.target == lookup.find(DYNAMIC_RAM_BASE, 0)->nativeBlocks->entry(0).get(),
 			"cartridge-to-shared-RAM edges link directly for either physical socket");
 	}
 	for (const u32 select : {0u, 1u, 0xffffffffu, 0xfffffffeu, 1u}) {
@@ -601,7 +601,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		const auto published = [](const CallFrame* frame, u32 pc) {
 			const auto* lookup = frame->executionImage->nativeCodeLookup.get();
 			const auto* page = lookup ? lookup->find(pc, 0) : nullptr;
-			return page && page->nativeBlocks && page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+			return page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		};
 		const bool ready = published(root, card0.textAddress + callerWord * INSTRUCTION_BYTES)
 			&& published(calleeFrame, ramRecord ? code : card0.textAddress + calleeWord * INSTRUCTION_BYTES)
@@ -618,7 +618,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], entry);
 	}
 	const auto* root = native.cpu.rootThread()->frameAtDepth(0);
-	require(root->executionImage->nativeCodeLookup->find(entry, 0)->nativeBlocks->entries[(entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+	require(root->executionImage->nativeCodeLookup->find(entry, 0)->nativeBlocks->entry((entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 		"the repeated caller has a generated entry");
 	for (int grant = 1; grant <= 128; ++grant) {
 		test::runCpuParity(native.cpu, scalar.cpu, grant);
@@ -650,7 +650,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		require(native.cpu.readFrameExecutionDomain(1) == SYSTEM_EXECUTION_DOMAIN_ID, "the intermediate caller belongs to the system image");
 		const auto* relay = native.cpu.rootThread()->frameAtDepth(1);
 		const u32 relayEntry = system.textAddress + 5u * INSTRUCTION_BYTES;
-		require(relay->executionImage->nativeCodeLookup->find(relayEntry, 0)->nativeBlocks->entries[(relayEntry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+		require(relay->executionImage->nativeCodeLookup->find(relayEntry, 0)->nativeBlocks->entry((relayEntry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 			"the system relay is also generated");
 		for (int step = 0; step < 8 && native.cpu.getFrameDepth() != 3; ++step) test::runCpuParity(native.cpu, scalar.cpu, 1);
 	}
@@ -659,7 +659,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	require(callee->executionImage->executionDomainId == (ramRecord ? SYSTEM_EXECUTION_DOMAIN_ID : 0) && callee->stackCapacity() == 8
 		&& callee->readControl(bmsx::FrameField::Pc) == (ramRecord ? code : card0.textAddress + calleeWord * INSTRUCTION_BYTES),
 		"CALL uses the closure-bound domain and record, not SELECT metadata");
-	require(callee->executionImage->nativeCodeLookup->find(callee->readControl(bmsx::FrameField::Pc), 0)->nativeBlocks->entries[(callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES] != nullptr,
+	require(callee->executionImage->nativeCodeLookup->find(callee->readControl(bmsx::FrameField::Pc), 0)->nativeBlocks->entry((callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 		"the callee body is generated as well as its caller");
 	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
 	for (auto* machine : {&native, &scalar}) require(machine->cpu.rootThread()->frameAtDepth(0)->registers.get(0) == valueInteger(ramRecord ? 11 : 22),
@@ -680,7 +680,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	test::waitForNativeEntry(native.cpu, ramPage, 0);
 	test::runCpuParity(native.cpu, scalar.cpu, 100);
 	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
-	const auto* ramBlock = ramPage.nativeBlocks->entries[0].get();
+	const auto* ramBlock = ramPage.nativeBlocks->entry(0).get();
 	const auto& bindings = caller.executionImage->romCallBindings;
 	const u32 prototype = card0.functionAddresses[1];
 	const auto boundPrototype = [&](const auto& slots) {
@@ -709,7 +709,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		machine->memory.writeBytes(ramTarget, ramBody.data(), ramBody.size());
 		machine->memory.cartridgeController().installRom(0, replacement);
 	}
-	require(ramPage.nativeBlocks->entries[0].get() == ramBlock && boundPrototype(bindings) == bindings.end()
+	require(ramPage.nativeBlocks->entry(0).get() == ramBlock && boundPrototype(bindings) == bindings.end()
 		&& boundPrototype(scalarBindings) == scalarBindings.end(),
 		"reinstall invalidates the prototype decode, not the generated RAM caller");
 	for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], ramCaller);

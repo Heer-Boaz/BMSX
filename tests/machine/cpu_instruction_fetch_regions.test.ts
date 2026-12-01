@@ -16,7 +16,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_U32, BUS_FAULT_UNMAPPED, IO_CART_SELECT, IO_GX_GPU_GP0, IO_SLOT_COUNT, IO_SYS_BUS_FAULT_ACK, IO_SYS_BUS_FAULT_ACCESS, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
-import { CART_MMIO_BASE, CART_RAM_SIZE, CART_ROM_BASE, IO_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_MMIO_BASE, CART_RAM_BASE, CART_RAM_SIZE, CART_ROM_BASE, IO_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 
@@ -79,6 +79,26 @@ test('straight-line execution across a page publishes its exact grant before a f
 	assert.equal(cpu.readCauseWord(), 0);
 	assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 	fault(cpu, memory, CART_MMIO_BASE, CART_MMIO_BASE);
+});
+
+test('interpreter skips the current width of a rewritten cartridge RAM instruction', () => {
+	const { cpu, memory } = machine(CpuExecutionBackend.Interpreter, CART_RAM_SIZE);
+	const pc = CART_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
+	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, OpCode.EQ, 1, 0, 1);
+	writeInstruction(code, 2, OpCode.K1, 1, 0, 0);
+	const frame = cpu.rootThread.frameAtDepth(0);
+	frame.registers.setInteger(0, 0);
+	frame.registers.setInteger(1, 1);
+	const bus = mappedBusSignalsForCartridgeSlot(0);
+	for (const op of [OpCode.WIDE, OpCode.K1, OpCode.WIDE]) {
+		writeInstruction(code, 1, op, 0, 0, 0);
+		for (let offset = 0; offset < code.length; offset += INSTRUCTION_BYTES)
+			memory.cartridgeController.writeU32(pc + offset, readLE32(code, offset), bus);
+		jump(cpu, pc);
+		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(frame.pc, pc + (op === OpCode.WIDE ? 3 : 2) * INSTRUCTION_BYTES);
+	}
 });
 
 test('a warmed native comparison faults before fetching its skipped MMIO successor', () => {

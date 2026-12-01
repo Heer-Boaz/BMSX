@@ -94,9 +94,20 @@ struct NativeCodeSourcePage {
 
 struct NativeBlockPage {
 	~NativeBlockPage();
-	std::array<std::unique_ptr<NativeBlock>, DECODED_PAGE_WORDS> entries{};
+	const std::unique_ptr<NativeBlock>& entry(u32 word) const {
+		return occupied[word] ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
+	}
+	NativeBlock* residentEntry(u32 word) const { return m_blocks[m_indices[word]].get(); }
+	std::span<const std::unique_ptr<NativeBlock>> blocks() const { return m_blocks; }
+	void insert(u32 word, std::unique_ptr<NativeBlock> block);
+	void erase(u32 word);
+
 	NativePageWords occupied;
-	u32 count = 0;
+private:
+	static const std::unique_ptr<NativeBlock> EMPTY_ENTRY;
+	static_assert(DECODED_PAGE_WORDS <= 256);
+	std::array<u8, DECODED_PAGE_WORDS> m_indices{};
+	std::vector<std::unique_ptr<NativeBlock>> m_blocks;
 };
 
 // Resident source hints and one-shot cartridge scheduling, never guest or
@@ -127,7 +138,7 @@ struct DecodedInstructionPage {
 	NativeFieldProofFeedback fieldProofFeedback;
 	// Borrowed image-lifetime dispatch cells. Retiring regions zeros entries,
 	// but leaves the cells available to suspended native continuations.
-	void** nativeCode = nullptr;
+	NativeCodeLookup::DispatchPage* nativeCode = nullptr;
 	std::unique_ptr<NativeBlockPage> nativeBlocks;
 
 	void publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block);

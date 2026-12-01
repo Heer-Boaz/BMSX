@@ -71,8 +71,8 @@ int main(int argc, char** argv) {
 			if (!page.nativeBlocks) continue;
 			std::unordered_set<const bmsx::NativeCodeRegion*> codeRegions;
 			std::array<bmsx::u8, bmsx::DECODED_PAGE_WORDS> covered{};
-			for (size_t word = 0; word < page.nativeBlocks->entries.size(); ++word) {
-				const auto& block = page.nativeBlocks->entries[word];
+			for (size_t word = 0; word < page.DECODED_PAGE_WORDS; ++word) {
+				const auto& block = page.nativeBlocks->entry(word);
 				if (!block) continue;
 				++compiledBlocks;
 				if (codeRegions.insert(block->region.get()).second) codeBytes += block->region->codeBytes;

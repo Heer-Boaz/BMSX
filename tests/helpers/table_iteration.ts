@@ -23,6 +23,17 @@ ${body}`;
 }
 
 export const tableIterationVectors = {
+	mixed_scalar_values: `
+local mixed<const> = {false, nil, 3.5, named = true}
+local key, value = next(mixed)
+assert(key == 1 and value == false)
+key, value = next(mixed, key)
+assert(key == 3 and value == 3.5)
+mixed[key] = nil
+key, value = next(mixed, key)
+assert(key == 'named' and value == true and next(mixed, key) == nil)
+return true`,
+
 	invalid_continuation: `
 local function rejects(values, key)
  local ok, message = pcall(next, values, key)
@@ -126,6 +137,8 @@ drain()
 collectgarbage()
 for index = 1, 48 do assert(weak[index] == nil, 'deleted entry retained a collectable key or value') end
 return true`,
+	// Six MiB of unique discarded strings force collection within the four MiB
+	// guest RAM, even when the direct CPU runner does not pump scheduler GC work.
 	allocation_collection_during_deletion: `
 local function sentinel() return setmetatable({ {} }, { __mode = 'v' }) end
 local weak<const> = sentinel()
@@ -135,8 +148,8 @@ local suffix<const> = '${'x'.repeat(2048)}'
 local count = 0
 for key, value in pairs(values) do
  values[key] = nil
- for index = 1, 32 do
-  local garbage<const> = (value * 64 + index) .. suffix
+ for index = 1, 128 do
+  local garbage<const> = (value * 128 + index) .. suffix
   assert(#garbage > 2048)
  end
  assert(rawget(values, key) == nil)

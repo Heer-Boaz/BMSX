@@ -39,11 +39,11 @@ import { identityHotResumeRevision } from '../helpers/hot_resume';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { afterTest } from '../helpers/test_cleanup';
 
-async function fixture(t: TestContext, init = '') {
+async function fixture(t: TestContext, init = '', cartModules: readonly { path: string; source: string }[] = []) {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-hot-resume-'));
 	const source = `module<entry>\n${init}\nwhile true do halt_until_irq end`;
 	const media = await buildScenarioMediaFixture(directory, [], {
-		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [], cartSource: source,
+		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [], cartSource: source, cartModules,
 	});
 	const decoded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
 	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridgeSlots);
@@ -72,7 +72,7 @@ async function fixture(t: TestContext, init = '') {
 		target.dispose();
 		await rm(directory, { recursive: true, force: true });
 	});
-	return { service, sources, runtime, cpu, target, tasks, execution, debuggerState, model, source };
+	return { service, sources, runtime, cpu, target, tasks, execution, debuggerState, model, models, source };
 }
 
 test('Hot Resume captures admitted documents, not later typing; no-init installation completes explicitly', async t => {
@@ -172,6 +172,35 @@ retained_function = make_retained()`);
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
 	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(26)]);
+});
+
+test('Hot Resume preserves a static export identity across parser span changes', async t => {
+	const source = `module<const>
+local calculate<const> = function(x) return x + 3 end
+return { calculate = calculate }
+`;
+	const f = await fixture(t, `local api<const> = require('static-api')
+retained_function = function(x) return api.calculate(x) end`, [{ path: 'static-api', source }]);
+	for (let tick = 0; tick < 100 && !f.cpu.isHaltedUntilIrq(); ++tick) f.target.advanceGame(10_000);
+	assert.equal(f.cpu.isHaltedUntilIrq(), true);
+	const key = f.cpu.stringPool.intern('retained_function');
+	const reference = f.cpu.getGlobalByKey(key), retained = asClosure(reference, f.cpu.gc);
+	const depth = f.cpu.getFrameDepth();
+	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
+	assert.equal(f.cpu.runUntilDepth(depth, 10_000), RunResult.Halted);
+	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
+	const model = f.models.retain({ contextLabel: 'fixture-static-source', sourceFilePath: 'static-api.lua',
+		location: { kind: 'workspace' as const, path: 'static-api.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		path: 'static-api.lua', source: { resid: 'static-api', type: 'lua' } }, 'lua', source);
+	model.pushEditOperations([
+		{ offset: source.indexOf('local calculate'), deleteLength: 0, text: 'local unrelated<const> = 19\n' },
+		{ offset: source.indexOf('x + 3'), deleteLength: 'x + 3'.length, text: 'x + 7' },
+	]);
+	assert.deepEqual(await f.service.resume().completion, { status: 'completed', applied: true });
+	assert.equal(f.cpu.getGlobalByKey(key), reference);
+	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
+	assert.equal(f.cpu.runUntilDepth(depth, 10_000), RunResult.Halted);
+	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(9)]);
 });
 
 test('Hot Resume rejects an unmapped live closure before changing guest state', async t => {

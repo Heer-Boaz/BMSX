@@ -88,7 +88,7 @@ void grantedStringOrder(bool scalar, bool inclusive) {
 		auto& image = *cpu.activeThread()->currentFrame->executionImage;
 		require(image.nativeCodeLookup != nullptr, "long comparison has a prepared native image");
 		const auto* page = image.nativeCodeLookup->find(machine.rom.textAddress, 0);
-		require(page && page->nativeBlocks->entries[(machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+		require(page && page->nativeBlocks->entry((machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 			"long comparison starts at a published native entry");
 	}
 #endif
@@ -407,7 +407,7 @@ void stringSlice(bool wide) {
 	const auto& execution = *native.cpu.activeThread()->currentFrame->executionImage;
 	const auto* page = execution.nativeCodeLookup->find(native.rom.textAddress, 0);
 	const u32 entryWord = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[entryWord],
+	require(page && page->nativeBlocks && page->nativeBlocks->entry(entryWord),
 		"the tested StringSlice call has an installed native entry");
 #endif
 	struct Slice {

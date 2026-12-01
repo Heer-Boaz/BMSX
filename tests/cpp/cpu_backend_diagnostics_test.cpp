@@ -50,7 +50,7 @@ struct Fixture {
 			const auto& pages = frame->executionImage->decodedPages;
 			const auto page = pages.find(rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
 			require(page && page->nativeBlocks
-				&& page->nativeBlocks->entries[(rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
+				&& page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the diagnostic native case must execute an actually published native entry");
 		}
 #else
@@ -283,7 +283,19 @@ void directCalls() {
 	image.closureRelocations={{1,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
 		{4,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
 		{33,test::blua32TestFunctionAddress(RomImageDomain::System,4)}};
-	Fixture generated(image,false),scalar(image,true);
+	Fixture generated(image,false,false),scalar(image,true);
+	// Admit the same nested frame storage before either backend runs.
+	for (auto* fixture : {&generated, &scalar}) {
+		auto& cpu = fixture->runtime.machine.cpu;
+		auto& thread = *cpu.rootThread();
+		cpu.luaHeap().reserveThreadFrameStorage(thread.address, 0u, 4u, valueNil());
+		thread.bindStack();
+		thread.reserveFixedFrameViews();
+		for (auto index : {3u, 4u}) test::seedTestRomClosure(cpu, fixture->rom.functionAddresses[index]);
+	}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	generated.runtime.machine.cpu.prepareSystemNativeCode();
+#endif
 	for(int pass=0;pass<2;++pass) {
 		if(pass) { generated.restart(); scalar.restart(); }
 		[[maybe_unused]] const auto measured=runPair(generated,scalar,512);

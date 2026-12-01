@@ -135,8 +135,8 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 				const u32 pc = native.rom.textAddress;
 				const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 				const auto* page = frame.executionImage->nativeCodeLookup->find(pc, 0);
-				require(page && page->nativeBlocks && page->nativeBlocks->entries[word], "the trained source is still installed");
-				const auto& entry = page->nativeBlocks->entries[word];
+				require(page && page->nativeBlocks && page->nativeBlocks->entry(word), "the trained source is still installed");
+				const auto& entry = page->nativeBlocks->entry(word);
 				const auto read = std::ranges::find(entry->sideExits, NativeBlockExit::ReadField, &NativeBlockExitSite::exit);
 				require(read != entry->sideExits.end() && *read->tableRead.decoded >= 0,
 					"the published own-slot prediction still points to the formerly present field");
@@ -253,7 +253,7 @@ void genericArraysAndHashKeys() {
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, entry);
 	requireParity(native, scalar);
-	const auto* block = page.nativeBlocks->entries[entry].get();
+	const auto* block = page.nativeBlocks->entry(entry).get();
 	require(block && block->sourceWords == 7, "generic keys, integer stores and length execute in the same native body");
 	const auto region = block->region;
 #endif
@@ -289,7 +289,7 @@ void genericArraysAndHashKeys() {
 		test::runCpuParity(native.cpu, scalar.cpu, grant); requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(page.nativeBlocks->entries[entry]->region == region, "table relocation and helper returns retain the original executable owner");
+	require(page.nativeBlocks->entry(entry)->region == region, "table relocation and helper returns retain the original executable owner");
 #endif
 }
 
@@ -315,8 +315,8 @@ void inheritedTableFactsAreRecheckedOnCpuEntry() {
 	const u32 first = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, first);
 	test::waitForNativeEntry(native.cpu, page, first + 2u);
-	const auto& entry = page.nativeBlocks->entries[first + 2u];
-	require(entry && page.nativeBlocks->entries[first]->region == entry->region,
+	const auto& entry = page.nativeBlocks->entry(first + 2u);
+	require(entry && page.nativeBlocks->entry(first)->region == entry->region,
 		"the table continuation is an externally reachable native entry");
 #endif
 	for (auto* machine : {&native, &scalar}) {
@@ -365,9 +365,9 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 	cpu.prepareSystemNativeCode();
 	const auto* page = execution.nativeCodeLookup->find(pc, 0);
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[word]
-		&& page->nativeBlocks->entries[word + 3]
-		&& page->nativeBlocks->entries[word]->region == page->nativeBlocks->entries[word + 3]->region,
+	require(page && page->nativeBlocks && page->nativeBlocks->entry(word)
+		&& page->nativeBlocks->entry(word + 3)
+		&& page->nativeBlocks->entry(word)->region == page->nativeBlocks->entry(word + 3)->region,
 		"the separately admitted indexed stores and reads share the preceding Table proof");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& gate = cpu.nativeGateProfile();
@@ -611,7 +611,7 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
 	const auto* page = native.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(pc, 0);
-	const auto& entry = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& entry = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(entry && entry->terminal.exit == NativeBlockExit::Continue && entry->terminal.nextPc == pc + INSTRUCTION_BYTES
 		&& entry->sideExits.size() == 1 && entry->sideExits[0].exit == NativeBlockExit::Continue
 		&& entry->sideExits[0].nextPc == pc + 3 * INSTRUCTION_BYTES,
@@ -702,7 +702,7 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 		native.cpu.prepareSystemNativeCode();
 		const u32 pc = native.rom.textAddress + first * INSTRUCTION_BYTES;
 		const auto* page = native.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(pc, 0);
-		const auto& entry = page->nativeBlocks->entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& entry = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(entry && entry->terminal.exit == (nextPage ? NativeBlockExit::IterateTable : NativeBlockExit::Continue),
 			"a mapped-page skip without the next word retains the semantic exit");
 		test::runCpuParity(native.cpu, scalar.cpu, 1024);
@@ -754,7 +754,7 @@ void allocationChargesFixedCycles() {
 		const auto& page = *native.cpu.activeThread()->currentFrame->decodedPage;
 		const auto index = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(native.cpu, page, index);
-		require(page.nativeBlocks->entries[index]->terminal.exit == NativeBlockExit::AllocateTable,
+		require(page.nativeBlocks->entry(index)->terminal.exit == NativeBlockExit::AllocateTable,
 			"the charge is tested through the native allocation exit");
 #endif
 		for (auto* machine : {&native, &scalar}) {
@@ -818,7 +818,7 @@ void wideAllocationFailure() {
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 	test::waitForNativeEntry(native.cpu, *frame.decodedPage, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	requireParity(native, scalar);
-	const auto& block = frame.decodedPage->nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& block = frame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->terminal.exit == NativeBlockExit::AllocateTable, "the WIDE allocator is a real typed native exit, not interpreter dispatch");
 #endif
 	for (auto* m : {&native, &scalar}) {
@@ -944,9 +944,9 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 	native.cpu.prepareSystemNativeCode();
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	const auto installed = [&] { return page.nativeBlocks && page.nativeBlocks->entries[entry]; };
-	require(installed() && page.nativeBlocks->entries[entry]->admissionCycles == fieldCharge
-		&& page.nativeBlocks->entries[entry]->terminal.currentPc == arithmetic,
+	const auto installed = [&] { return page.nativeBlocks && page.nativeBlocks->entry(entry); };
+	require(installed() && page.nativeBlocks->entry(entry)->admissionCycles == fieldCharge
+		&& page.nativeBlocks->entry(entry)->terminal.currentPc == arithmetic,
 		"the two WIDE instructions are genuinely published in one admitted specializable region");
 #endif
 	for (int visit = 0; visit < 5; ++visit) read(valueInteger(12), valueFloat(10.5f), true, true);
@@ -1005,7 +1005,7 @@ void stringStoreGrowthRoots(bool generic, bool full) {
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(native.cpu, page, word);
 	requireParity(native, scalar);
-	const auto& block = page.nativeBlocks->entries[word];
+	const auto& block = page.nativeBlocks->entry(word);
 	require(block != nullptr, "growing string store starts from adopted native code");
 #endif
 	for (auto* m : {&native, &scalar}) {
@@ -1065,7 +1065,7 @@ void nativeFieldOperationsLearnTheDecodedSite() {
 	const auto& activeImage = *cpu.activeThread()->frameAtDepth(0)->executionImage;
 	cpu.prepareSystemNativeCode();
 	auto& page = *activeImage.nativeCodeLookup->find(pc, 0);
-	require(page.nativeBlocks->entries[word] && page.nativeBlocks->entries[word + 1],
+	require(page.nativeBlocks->entry(word) && page.nativeBlocks->entry(word + 1),
 		"both cold operations have independent generated entries");
 	require(page.words[word].tableCacheSlot() == -1 && page.words[word + 1].tableCacheSlot() == -1,
 		"preparation observes no table layout");
@@ -1081,8 +1081,8 @@ void nativeFieldOperationsLearnTheDecodedSite() {
 		"successful native lookups train the same source slots used by scalar execution and compilation");
 	page.retireNativeBlocks();
 	cpu.prepareSystemNativeCode();
-	const auto& read = page.nativeBlocks->entries[word]->sideExits.front().tableRead;
-	const auto& write = page.nativeBlocks->entries[word + 1]->sideExits.front().tableStore;
+	const auto& read = page.nativeBlocks->entry(word)->sideExits.front().tableRead;
+	const auto& write = page.nativeBlocks->entry(word + 1)->sideExits.front().tableStore;
 	require(read.decoded == &page.words[word].tableCacheSlot()
 		&& write.decoded == &page.words[word + 1].tableCacheSlot(),
 		"recompilation borrows the learned sites instead of creating independent writable seeds");
@@ -1135,7 +1135,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 	const auto& activeImage = *cpu.activeThread()->currentFrame->executionImage;
 	cpu.prepareSystemNativeCode();
 	auto& page = *activeImage.nativeCodeLookup->find(pc, 0);
-	const auto* installed = page.nativeBlocks->entries[word].get();
+	const auto* installed = page.nativeBlocks->entry(word).get();
 	require(installed != nullptr, "the fixed-key checkpoint is ready before observing a receiver");
 	const auto region = installed->region;
 	const auto fieldExit = std::ranges::find(installed->sideExits, NativeBlockExit::ReadField, &NativeBlockExitSite::exit);
@@ -1163,7 +1163,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 			&& cpu.readFrameRegister(0, 10) == valueInteger(73) && cpu.readFramePc(0) == pc + 2 * INSTRUCTION_BYTES
 			&& cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 10,
 			"the fixed read commits the live raw Value and its exact frontier without admitting the suffix");
-		require(page.nativeBlocks->entries[word].get() == installed && installed->region == region
+		require(page.nativeBlocks->entry(word).get() == installed && installed->region == region
 			&& page.words[word].tableCacheSlot() == prediction,
 			"the same installed checkpoint keeps only the live own prediction");
 		requireParity(native, scalar);
@@ -1221,8 +1221,8 @@ void coldRepeatedFieldsRecompileTheirSource() {
 	const u32 pc = native.rom.textAddress, word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	cpu.prepareSystemNativeCode();
 	auto& page = *frame.executionImage->nativeCodeLookup->find(pc, 0);
-	const auto& coldFirst = page.nativeBlocks->entries[word];
-	const auto& coldSecond = page.nativeBlocks->entries[word + 1];
+	const auto& coldFirst = page.nativeBlocks->entry(word);
+	const auto& coldSecond = page.nativeBlocks->entry(word + 1);
 	require(coldFirst && coldSecond && coldFirst->terminal.currentPc == pc
 		&& coldSecond->terminal.currentPc == pc + 2 * INSTRUCTION_BYTES,
 		"the two cold reads start at separate generated checkpoints");
@@ -1238,7 +1238,7 @@ void coldRepeatedFieldsRecompileTheirSource() {
 	require(page.words[word].tableCacheSlot() >= 0 && page.words[word].tableCacheSlot() == page.words[word + 2].tableCacheSlot(),
 		"both executed own reads learned the same owner slot");
 	test::waitForNativeEntry(cpu, page, word);
-	const auto& optimized = page.nativeBlocks->entries[word];
+	const auto& optimized = page.nativeBlocks->entry(word);
 	require(optimized && optimized->sideExits.size() == 2 && optimized->terminal.currentPc == pc + 5 * INSTRUCTION_BYTES,
 		"native feedback replaces the source root with both checked reads and the suffix in one entry");
 	for (auto* machine : {&native, &scalar})
@@ -1280,7 +1280,7 @@ void warmInheritedFieldReadsKeepTheirFrame() {
 		&& native.cpu.readFrameRegister(0, 6) == valueInteger(41), "the first inherited read follows the live table");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const auto& entry = page.nativeBlocks->entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& entry = page.nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(entry && entry->admissionCycles == prefix && entry->terminal.currentPc == field,
 		"the installed entry admits the prefix separately from its checked field read");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -1493,7 +1493,7 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 	for (auto [instruction, function] : {std::pair{parent, 3u}, std::pair{middle, 4u}}) {
 		const u32 pc = text + instruction * INSTRUCTION_BYTES, word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		auto& page = *lookup.find(pc, 0);
-		const auto& block = page.nativeBlocks->entries[word];
+		const auto& block = page.nativeBlocks->entry(word);
 		require(block && page.words[word].nativeCallTarget() == native.rom.functionAddresses[function], "the real CALLs have observed fixed targets");
 		const auto region = block->region;
 		region->retire(NativeRetirement::Capacity);
@@ -1501,25 +1501,33 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 	cpu.prepareSystemNativeCode();
 	for (const u32 instruction : {parent, middle}) {
 		const u32 pc = text + instruction * INSTRUCTION_BYTES, word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		const auto& block = lookup.find(pc, 0)->nativeBlocks->entries[word];
+		const auto& block = lookup.find(pc, 0)->nativeBlocks->entry(word);
 		require(block && block->terminal.callStrategy == NativeCallStrategy::Fixed, "both frames can stay pending");
 	}
-	const auto& leafBlock = lookup.find(leafPc, 0)->nativeBlocks->entries[(leafPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+	const auto& leafBlock = lookup.find(leafPc, 0)->nativeBlocks->entry((leafPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto fieldExit = std::ranges::find(leafBlock->sideExits, NativeBlockExit::ReadField, &NativeBlockExitSite::exit);
 	require(fieldExit != leafBlock->sideExits.end() && fieldExit->currentPc == leafPc
 		&& fieldExit->continuationCells[0] && *fieldExit->continuationCells[0], "the WIDE semantic lookup has a live native successor");
 
-	// Physical control words outside frameDepth are private scratch. An
-	// activation that returns before a real observer never writes that record.
-	constexpr u32 middleScratchPc = 0x10203040, leafScratchPc = 0x20304050;
+	// A resolved read can keep both callers pending, but both RETs must
+	// replace stale inactive words even when nothing materializes a live frame.
 	restart();
-	thread.frameAtDepth(1)->writeControl(FrameField::Pc, middleScratchPc);
-	thread.frameAtDepth(2)->writeControl(FrameField::Pc, leafScratchPc);
+	thread.frameAtDepth(1)->writeControl(FrameField::Pc, 0x10203040u);
+	thread.frameAtDepth(2)->writeControl(FrameField::Pc, 0x20304050u);
 	require(test::runCpuParity(cpu, scalar.cpu, 200) == RunResult::Halted && thread.frameDepth() == 1
 		&& cpu.readFrameRegister(0, 0) == valueInteger(41), "the result crosses both native returns before the caller halts");
-	require(thread.frameAtDepth(1)->readControl(FrameField::Pc) == middleScratchPc
-		&& thread.frameAtDepth(2)->readControl(FrameField::Pc) == leafScratchPc,
-		"the resolved native read did not publish either frame before it returned");
+	require(thread.frameAtDepth(1)->readControl(FrameField::Pc) == text + (middle + 2) * INSTRUCTION_BYTES
+		&& thread.frameAtDepth(2)->readControl(FrameField::Pc) == leafPc + 3 * INSTRUCTION_BYTES,
+		"both retired frame PCs record completed RETs rather than stale inactive words");
+	for (const u32 depth : {1u, 2u}) {
+		const auto& retired = *thread.frameAtDepth(depth);
+		const auto& scalarRetired = *scalar.cpu.activeThread()->frameAtDepth(depth);
+		for (u32 offset = 0; offset < FRAME_CONTROL_BYTES; offset += sizeof(u32)) {
+			const auto field = static_cast<FrameField>(offset);
+			require(retired.readControl(field) == scalarRetired.readControl(field),
+				"the retired words from both native returns match scalar dispatch");
+		}
+	}
 	requireParity(native, scalar);
 
 	const int calls = 2 * BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
@@ -1726,7 +1734,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	const auto& imageState = *cpu.activeThread()->currentFrame->executionImage;
 	cpu.prepareSystemNativeCode();
 	auto& page = *imageState.nativeCodeLookup->find(pc, 0);
-	const auto* installed = page.nativeBlocks->entries[word].get();
+	const auto* installed = page.nativeBlocks->entry(word).get();
 	require(installed != nullptr, "the WIDE dynamic read has a native checkpoint");
 	const auto region = installed->region;
 	const auto exit = std::ranges::find(installed->sideExits, NativeBlockExit::ReadIndex, &NativeBlockExitSite::exit);
@@ -1755,7 +1763,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 			&& cpu.readFrameRegister(0, 9) == (successor ? expected : valueInteger(99))
 			&& cpu.readFramePc(0) == pc + (successor ? 5 : 4) * INSTRUCTION_BYTES,
 			"the aliased result and live integer and float writes survive the returning lookup with no extra instruction");
-		require(page.nativeBlocks->entries[word].get() == installed && installed->region == region,
+		require(page.nativeBlocks->entry(word).get() == installed && installed->region == region,
 			"lookup variants reuse the same installed native region");
 		requireParity(native, scalar);
 	};
@@ -1879,7 +1887,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, page, word);
-	const auto* installed = page.nativeBlocks->entries[word].get();
+	const auto* installed = page.nativeBlocks->entry(word).get();
 	const auto exit = std::ranges::find(installed->sideExits, NativeBlockExit::WriteIndex, &NativeBlockExitSite::exit);
 	require(exit != installed->sideExits.end() && exit->currentPc == storePc && exit->nextPc == suffixPc,
 		"the warmed native body has the real WIDE store and its exact fallback frontier");
@@ -1918,7 +1926,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 		&& cpu.readFrameRegister(0, 9) == grows && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& receiver.get(inserted) == grows && cpu.luaHeap().usedBytes() == bytes,
 		"a live overwrite at full occupancy returns to the generated suffix, preserving both prefix values");
-	require(page.nativeBlocks->entries[word].get() == installed, "the complete grant reuses the warmed executable");
+	require(page.nativeBlocks->entry(word).get() == installed, "the complete grant reuses the warmed executable");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	require(writeExits == warmExits, "the in-capacity insert and overwrite avoid the materialized WriteIndex exit");
 #endif
@@ -2001,7 +2009,7 @@ void nativeArrayStoresFollowHistorySessions() {
 	const u32 pc = machine.rom.textAddress, word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	cpu.prepareSystemNativeCode();
 	const auto& page = *frame.executionImage->nativeCodeLookup->find(pc, 0);
-	const std::weak_ptr<NativeCodeRegion> unrecorded = page.nativeBlocks->entries[word]->region;
+	const std::weak_ptr<NativeCodeRegion> unrecorded = page.nativeBlocks->entry(word)->region;
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& storeExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteInteger)].entries;
@@ -2018,10 +2026,10 @@ void nativeArrayStoresFollowHistorySessions() {
 	RamHistory::PageMap first, second;
 	history.capture(memory, nullptr, first);
 	cpu.runUntilDepth(0, 0);
-	require(unrecorded.expired() && page.nativeCode[word] == nullptr,
+	require(unrecorded.expired() && (*page.nativeCode->cell(word)) == nullptr,
 		"the first checkpoint unpublishes every entry of the unrecorded region before execution");
 	cpu.prepareSystemNativeCode();
-	const std::weak_ptr<NativeCodeRegion> recorded = page.nativeBlocks->entries[word]->region;
+	const std::weak_ptr<NativeCodeRegion> recorded = page.nativeBlocks->entry(word)->region;
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
 		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
 		"the replacement history-aware store appends within the same grant");
@@ -2030,7 +2038,7 @@ void nativeArrayStoresFollowHistorySessions() {
 #endif
 	history.capture(memory, &first, second);
 	cpu.runUntilDepth(0, 0);
-	require(recorded.lock() == page.nativeBlocks->entries[word]->region,
+	require(recorded.lock() == page.nativeBlocks->entry(word)->region,
 		"checkpoint re-arming retains the recording-mode native region");
 	history.restore(memory, second, first);
 	require(isNil(table.getInteger(1)) && table.lengthHint() == 0,
@@ -2040,7 +2048,7 @@ void nativeArrayStoresFollowHistorySessions() {
 		"forward restoration recovers every lane of the native append");
 	watches.disarmHistoryWrites();
 	cpu.prepareSystemNativeCode();
-	require(recorded.expired() && page.nativeCode[word] != nullptr,
+	require(recorded.expired() && (*page.nativeCode->cell(word)) != nullptr,
 		"explicit preparation replaces the recording region when history ends");
 	table.setInteger(1, valueNil());
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
@@ -2103,9 +2111,9 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 	const auto& imageState = *cpu.activeThread()->currentFrame->executionImage;
 	cpu.prepareSystemNativeCode();
 	const auto* page = imageState.nativeCodeLookup->find(pc, 0);
-	require(page && page->nativeBlocks && page->nativeBlocks->entries[word],
+	require(page && page->nativeBlocks && page->nativeBlocks->entry(word),
 		"the verified integer stores enter an installed native body");
-	const auto* installed = page->nativeBlocks->entries[word].get();
+	const auto* installed = page->nativeBlocks->entry(word).get();
 	auto dynamic = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	auto immediate = asTable(cpu.readFrameRegister(0, 2), cpu.gcHeap());
 	auto signedHash = asTable(cpu.readFrameRegister(0, 7), cpu.gcHeap());
@@ -2145,7 +2153,7 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 		require(after[kind].entries == before[kind].entries, "ordinary integer growth needs no materialized store or scalar replay");
 	}
 #endif
-	require(page->nativeBlocks->entries[word].get() == installed, "all growth preserves the installed native body");
+	require(page->nativeBlocks->entry(word).get() == installed, "all growth preserves the installed native body");
 	requireParity(native, scalar);
 #endif
 }
@@ -2237,7 +2245,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, page, word);
-	const auto* installed = page.nativeBlocks->entries[word].get();
+	const auto* installed = page.nativeBlocks->entry(word).get();
 	const auto exit = std::ranges::find(installed->sideExits, NativeBlockExit::WriteField, &NativeBlockExitSite::exit);
 	require(exit != installed->sideExits.end() && exit->currentPc == storePc && exit->nextPc == suffixPc
 		&& exit->operands.table.extraHashSlots == extraHashSlots,
@@ -2299,7 +2307,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& warm.getStringKey(field) == raw && warm.getInteger(1) == valueInteger(61) && prediction == originalSlot,
 		"a stale slot recovers the live false field despite callable __newindex and continues natively");
-	require(page.nativeBlocks->entries[word].get() == installed, "store feedback keeps the original body");
+	require(page.nativeBlocks->entry(word).get() == installed, "store feedback keeps the original body");
 	requireParity(native, scalar);
 
 	const auto warmStorage = warm.hashAddress();
@@ -2385,7 +2393,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		* (nilThroughSuffix + cycles(OpCode::JMP))) == RunResult::Yielded, "the known-nil WIDE store warms separately");
 	const auto nilWord = (nilPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, page, nilWord);
-	const auto* nilBody = page.nativeBlocks->entries[nilWord].get();
+	const auto* nilBody = page.nativeBlocks->entry(nilWord).get();
 	const auto nilExit = std::ranges::find(nilBody->sideExits, NativeBlockExit::WriteField, &NativeBlockExitSite::exit);
 	require(nilExit != nilBody->sideExits.end() && nilExit->currentPc == nilPc + INSTRUCTION_BYTES,
 		"the compiled known-nil row has the actual WIDE checkpoint");
@@ -2605,8 +2613,8 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 	run(ordinary, resident, valueBool(false), true);
 	const auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page.nativeBlocks && page.nativeBlocks->entries[word], "the actual dynamic store entered a prepared native body");
-	const auto* installed = page.nativeBlocks->entries[word].get();
+	require(page.nativeBlocks && page.nativeBlocks->entry(word), "the actual dynamic store entered a prepared native body");
+	const auto* installed = page.nativeBlocks->entry(word).get();
 	const auto store = std::ranges::find(installed->sideExits, NativeBlockExit::WriteIndex, &NativeBlockExitSite::exit);
 	require(store != installed->sideExits.end() && store->currentPc == pc + INSTRUCTION_BYTES
 		&& store->nextPc == pc + 3u * INSTRUCTION_BYTES && *store->tableStore.decoded >= 0,
@@ -2661,7 +2669,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	require(writeIndex == warmExits + 1, "a real collector assist retains the materialized WriteIndex boundary");
 #endif
-	require(page.nativeBlocks->entries[word].get() == installed, "changing runtime keys does not retire the native body");
+	require(page.nativeBlocks->entry(word).get() == installed, "changing runtime keys does not retire the native body");
 #endif
 }
 } // namespace

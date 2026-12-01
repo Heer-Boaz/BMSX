@@ -307,7 +307,7 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	// ── Section 8: Memory I/O heavy functions ──────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST MEMORY I/O',
-		op => op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_WORDS, 20,
+		op => OPCODE_CATEGORY[op] === 'memory I/O', 20,
 		'MemOps', 'MemCycles', '%Mem',
 	);
 
@@ -339,10 +339,11 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	}
 	w('');
 
-	w('NOTE: These are STATIC costs from the current flat-cost ISA.');
-	w('Only a small number of dynamic add-ons remain visible in runtime execution:');
-	w('  - Native CALL: +native tier cost (0, 1, 2, or 4)');
-	w('  - STORE_MEM_WORDS: +ceil(wordCount/4)');
+	w('NOTE: These are STATIC BASE_CYCLES estimates for the recovered Lua-aware ISA.');
+	w('Executed guest work also includes path-dependent Table lookup/forwarding,');
+	w('GC/allocation, String operations, copied values and builtin/native call charges.');
+	w('WIDE prefixes occupy text words but are not separately retired instructions.');
+	w('This report does not measure executed guest cycles or host execution time.');
 	w('');
 	w('Runtime hotspots depend on call frequency. Functions inside tight update loops');
 	w('(e.g. per-frame tick, physics step, render prep) multiply their static cost');

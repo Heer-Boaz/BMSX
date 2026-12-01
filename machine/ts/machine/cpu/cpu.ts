@@ -108,7 +108,7 @@ import {
 } from '../../spec/blua32/execution_domain';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
+import { luaFloatResultBits, luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SIZE,
@@ -118,7 +118,7 @@ import { BuiltinFunctionId, GarbageCollectionOperation, LUA_BOOT_PRIMITIVES } fr
 import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
-	valueTable, valueClosure, valueNil, valueInteger, valueFloat, valueFloatBits, valuePayload, valueFromTag, valueToByteString, MAX_NON_STRING_TEXT_BYTES,
+	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, MAX_NON_STRING_TEXT_BYTES,
 	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
 	isNil, valueTag, valueToInteger,
 	valueTypeNameForLuaTag,
@@ -1359,9 +1359,10 @@ export class CPU implements MappedPageInvalidator {
 
 	private decodedPageForFrame(frame: CallFrame, pc: number): DecodedInstructionPage {
 		const pageAddress = (pc & ~MAPPED_PAGE_BYTE_MASK) >>> 0;
+		const cached = frame.decodedPage;
+		if (cached !== null && cached.key === pageAddress) return cached;
 		const slot = this.memory.cartridgeController.selectedSlot(this.executionBusSignals);
 		const key = mappedPageAddressKey(pageAddress, slot);
-		const cached = frame.decodedPage;
 		if (cached !== null && cached.key === key) {
 			return cached;
 		}
@@ -1383,16 +1384,19 @@ export class CPU implements MappedPageInvalidator {
 		let bodyPage: DecodedInstructionPage | null = null;
 		let width = 1;
 		let op: number;
-		const faultSequence = this.memory.readBusFaultSequence();
 		let wideA = 0;
 		let wideB = 0;
 		let wideC = 0;
-		const sourceWord = page.readBytes !== null
-			? readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES)
-			: this.memory.readMappedBusU32LE(pc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
-		if (this.memory.readBusFaultSequence() !== faultSequence) {
-			this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-			return false;
+		let sourceWord: number;
+		if (page.readBytes !== null) {
+			sourceWord = readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES);
+		} else {
+			const sequence = this.memory.readBusFaultSequence();
+			sourceWord = this.memory.readMappedBusU32LE(pc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
+			if (this.memory.readBusFaultSequence() !== sequence) {
+				this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+				return false;
+			}
 		}
 		let bodyWord = sourceWord;
 		op = instructionOpcode(sourceWord);
@@ -1408,12 +1412,15 @@ export class CPU implements MappedPageInvalidator {
 			wideC = sourceWord & 0x3f;
 			const bodySource = bodyPage ?? page;
 			const bodyPc = (pc + INSTRUCTION_BYTES) >>> 0;
-			bodyWord = bodySource.readBytes !== null
-				? readLE32(bodySource.readBytes, bodySource.readByteOffset + (bodyPc & MAPPED_PAGE_BYTE_MASK))
-				: this.memory.readMappedBusU32LE(bodyPc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
-			if (this.memory.readBusFaultSequence() !== faultSequence) {
-				this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-				return false;
+			if (bodySource.readBytes !== null) {
+				bodyWord = readLE32(bodySource.readBytes, bodySource.readByteOffset + (bodyPc & MAPPED_PAGE_BYTE_MASK));
+			} else {
+				const sequence = this.memory.readBusFaultSequence();
+				bodyWord = this.memory.readMappedBusU32LE(bodyPc, this.executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
+				if (this.memory.readBusFaultSequence() !== sequence) {
+					this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+					return false;
+				}
 			}
 			op = instructionOpcode(bodyWord);
 			ext = bodyWord >>> 24;
@@ -1532,12 +1539,12 @@ export class CPU implements MappedPageInvalidator {
 			return true;
 		}
 		const nextPc = (pc + width * INSTRUCTION_BYTES) >>> 0;
+		const nextPageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >>> 2;
 		if (observed?.has(nextPc)) return true;
-		const nextPage = this.decodedPageForFrame(frame, nextPc);
+		const nextPage = nextPageOffset > pageOffset ? page : this.decodedPageForFrame(frame, nextPc);
 		if (!nextPage.cacheable) {
 			return true;
 		}
-		const nextPageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >>> 2;
 		const nextRefreshState = nextPage.refreshState[nextPageOffset];
 		if ((nextRefreshState & DECODED_REFRESH_DECODE) !== 0) {
 			if (nextPageOffset === DECODED_PAGE_WORDS - 1) {
@@ -2280,12 +2287,17 @@ export class CPU implements MappedPageInvalidator {
 		const pc = frame.pc;
 		const page = this.decodedPageForFrame(frame, pc);
 		const pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
-		if ((page.refreshState[pageOffset] & DECODED_REFRESH_DECODE) !== 0
-			&& !this.decodeInstruction(frame, page, pageOffset, pc, false)) {
-			return;
+		let width: number;
+		if ((page.refreshState[pageOffset] & DECODED_REFRESH_DECODE) === 0) {
+			width = page.widths[pageOffset];
+		} else if (page.readBytes && pageOffset + 1 < DECODED_PAGE_WORDS) {
+			const head = readLE32(page.readBytes, page.readByteOffset + pageOffset * INSTRUCTION_BYTES);
+			width = instructionOpcode(head) === OpCode.WIDE ? 2 : 1;
+		} else {
+			if (!this.decodeInstruction(frame, page, pageOffset, pc, false)) return;
+			width = page.widths[pageOffset];
 		}
-		const nextPc = (pc + page.widths[pageOffset] * INSTRUCTION_BYTES) >>> 0;
-		frame.pc = nextPc;
+		frame.pc = (pc + width * INSTRUCTION_BYTES) >>> 0;
 	}
 
 	public readFrameExecutionDomain(frameIndex: number): ExecutionDomainId {
@@ -2485,8 +2497,8 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		const pc = frame.pc;
-		const secondPage = this.decodedPageForFrame(frame, pc);
 		const secondPageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
+		const secondPage = secondPageOffset > pageOffset ? page : this.decodedPageForFrame(frame, pc);
 		if ((secondPage.refreshState[secondPageOffset] & DECODED_REFRESH_DECODE) !== 0) {
 			if (!this.decodeInstruction(
 				frame,
@@ -2725,20 +2737,22 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		const faultSequence = this.memory.readBusFaultSequence();
-		let value: Value;
+		let payload: number;
+		let tag: ValueTag = ValueTag.Integer;
 		switch (kind) {
-			case MemoryAccessKind.Word: value = valueInteger(this.memory.readMappedWord(address) | 0); break;
-			case MemoryAccessKind.U8: value = valueInteger(this.memory.readMappedU8(address)); break;
-			case MemoryAccessKind.U16LE: value = valueInteger(this.memory.readMappedU16LE(address)); break;
-			case MemoryAccessKind.U32LE: value = valueInteger(this.memory.readMappedU32LE(address) | 0); break;
-			case MemoryAccessKind.F32LE: value = valueFloatBits(this.memory.readMappedU32LE(address)); break;
-			case MemoryAccessKind.F64LE: value = valueFloat(this.memory.readMappedF64LE(address)); break;
+			case MemoryAccessKind.Word: payload = this.memory.readMappedWord(address); break;
+			case MemoryAccessKind.U8: payload = this.memory.readMappedU8(address); break;
+			case MemoryAccessKind.U16LE: payload = this.memory.readMappedU16LE(address); break;
+			case MemoryAccessKind.U32LE: payload = this.memory.readMappedU32LE(address); break;
+			case MemoryAccessKind.F32LE: tag = ValueTag.Float; payload = this.memory.readMappedU32LE(address); break;
+			case MemoryAccessKind.F64LE: tag = ValueTag.Float; payload = luaFloatResultBits(this.memory.readMappedF64LE(address)); break;
 		}
 		if (this.memory.readBusFaultSequence() !== faultSequence) {
 			this.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			return;
 		}
-		this.setRegisterValueFast(frame, frame.registers, destination, value);
+		frame.registers.setEncoded(destination, tag, payload);
+		this.bumpRegisterTop(frame, destination);
 	}
 
 	private executeMemoryStore(frame: CallFrame, source: number, kind: MemoryAccessKind, address: number): void {

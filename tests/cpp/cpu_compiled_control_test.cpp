@@ -89,9 +89,9 @@ void rawReadsRetainFullWords() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 		test::waitForNativeEntry(native.cpu, page, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		require(page.nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]->sourceWords == 9,
+		require(page.nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)->sourceWords == 9,
 			"all six CP0 reads and dependent arithmetic execute in one native body");
-		require(std::ranges::count(page.nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]->sideExits, NativeBlockExit::ControlFault, &NativeBlockExitSite::exit) == 1,
+		require(std::ranges::count(page.nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)->sideExits, NativeBlockExit::ControlFault, &NativeBlockExitSite::exit) == 1,
 			"implemented CP0 reads share one privilege guard, without unused fault descriptors");
 #endif
 		const std::array expected{word & ~CPU_STATUS_USER_MODE_CURRENT, word, word ^ 0x13579bdfu, ~word, word, 0u};
@@ -128,7 +128,7 @@ void writesConvertWithoutChangingSources() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(page.nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]->sourceWords == 6,
+	require(page.nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)->sourceWords == 6,
 		"ordinary CP0 writes, reads and dependent values stay in one native body");
 
 #endif
@@ -258,7 +258,7 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 		for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 			auto& page = decodedEntry->page;
 			if (!page.nativeBlocks) continue;
-			for (const auto& block : page.nativeBlocks->entries) if (block) {
+			for (const auto& block : page.nativeBlocks->blocks()) if (block) {
 				compiled |= block->sideExits.size() != 0 && block->sideExits[0].currentPc == native.rom.textAddress + 2u * INSTRUCTION_BYTES;
 				returned |= block->terminal.exit == NativeBlockExit::ExceptionReturn && block->sourceWords == 2;
 			}
@@ -311,7 +311,7 @@ void execReplacesFramesAfterNativeReturn() {
 	const auto& decoded = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.find(
 		native.rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	for (int pass = 0; pass < 4 && (!decoded.nativeBlocks || !decoded.nativeBlocks->entries[entry]); ++pass) {
+	for (int pass = 0; pass < 4 && (!decoded.nativeBlocks || !decoded.nativeBlocks->entry(entry)); ++pass) {
 		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 800);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
@@ -321,7 +321,7 @@ void execReplacesFramesAfterNativeReturn() {
 	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 		auto& page = decodedEntry->page;
 		if (!page.nativeBlocks) continue;
-		const auto& block = page.nativeBlocks->entries[(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& block = page.nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		generated |= block && block->terminal.exit == NativeBlockExit::WriteControl && block->terminal.operands.control.field == COP0_EXEC && block->terminal.currentPc == native.rom.textAddress + INSTRUCTION_BYTES;
 	}
 	require(generated, "the context-replacing EXEC is a real generated exit, even when the new frame has not fetched yet");
@@ -388,13 +388,13 @@ void nmiReturnsRetainedWordsAndUsesActiveEpc() {
 	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
 		auto& page = decodedEntry->page;
 		if (!page.nativeBlocks) continue;
-		const auto& block = page.nativeBlocks->entries[((native.rom.textAddress + 16u * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		const auto& block = page.nativeBlocks->entry(((native.rom.textAddress + 16u * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		generated |= block && block->terminal.exit == NativeBlockExit::ExceptionReturn && block->sourceWords == 3;
 	}
 	require(generated, "the repeatedly entered NMI handler executes its CP0 read and WIDE RFE in a native body");
 	const u32 continuation = native.rom.textAddress + INSTRUCTION_BYTES;
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	require(static_cast<bool>(page.nativeBlocks->entries[(continuation & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]),
+	require(static_cast<bool>(page.nativeBlocks->entry((continuation & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)),
 		"a repeated RFE entry into the middle of a hot body is a translation entry, unlike an arbitrary grant resumption");
 #endif
 }

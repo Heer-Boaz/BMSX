@@ -8,6 +8,9 @@ import { compileCartlibProgram, createCartlibCaseRom, createCartlibProgramHarnes
 import { createTestBlua32PairCpu } from '../helpers/blua32';
 import { BT_COMPILATION_PROBE_SOURCE } from '../helpers/behavior_compilation_fixture';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { ALL_EXECUTION_DOMAINS_MASK, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 
 const recorderModule = {
 	path: 'testlib/behaviour_tree/compile_recorder',
@@ -271,6 +274,7 @@ assert(recorder.completed_bindings[actor] == outer)
 
 test('BT capture costs are cold; retained aliases are not a compiled definition snapshot', t => {
 	const measurements: { mode: string; code: number; setup: number; allocation: number; retained: number; objects: number; compileCycles: number; tickCycles: number }[] = [];
+	const captureCompilationWork: Map<string, number>[] = [];
 	// Share installed bytes within a trace mode, not the runtime being measured.
 	for (const [traceStatements, modes] of [
 		['erase', ['erased', 'retained']],
@@ -290,7 +294,32 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 			const before = cpu.collectTrackedHeapBytes();
 			const beforeRetained = before - logicalThreadBytes(cpu);
 			const beforeObjects = allocatedObjectRecords(cpu).length;
+			if (mode === 'captured' || mode === 'cold-only') {
+				// These images have different String identities and table collision
+				// chains. Compare executed source/opcode work, while retaining every
+				// real table-probe charge in the reported compileCycles total.
+				const work = new Map<string, number>();
+				const keysByPc = new Map<number, string>();
+				captureCompilationWork.push(work);
+				cpu.setExecutionHook((domain, pc) => {
+					let key = keysByPc.get(pc);
+					if (key === undefined) {
+						const image = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemImage : images.cartImage;
+						const symbols = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemSymbols : images.cartSymbols;
+						const word = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
+						let op = instructionOpcode(readInstructionWord(image.textBytes, word));
+						if (op === OpCode.WIDE) op = instructionOpcode(readInstructionWord(image.textBytes, word + 1));
+						const range = symbols.metadata.debugRanges[word];
+						key = range === null ? `generated:${op}`
+							: `${range.path}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}:${op}`;
+						keysByPc.set(pc, key);
+					}
+					work.set(key, (work.get(key) ?? 0) + 1);
+					return false;
+				}, ALL_EXECUTION_DOMAINS_MASK, 0);
+			}
 			const compileCycles = runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!), cpu.gc), [valueInteger(32), valueBool(mode === 'retained')]);
+			cpu.setExecutionHook(null, 0, 0);
 			const allocation = cpu.luaHeap.usedBytes() - before;
 			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu) - beforeRetained;
 			const objects = allocatedObjectRecords(cpu).length - beforeObjects;
@@ -313,7 +342,8 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 	assert.equal(measurements[3].objects - measurements[0].objects, 11, 'capture and nodes containers plus nine columns, not 65 node objects');
 	assert.ok(measurements[3].compileCycles > measurements[2].compileCycles);
 	assert.ok(measurements[4].code < measurements[3].code, 'cold-only capture must erase unrelated runtime channels');
-	assert.equal(measurements[4].compileCycles, measurements[3].compileCycles);
+	assert.deepEqual(captureCompilationWork[1], captureCompilationWork[0],
+		'erasing unrelated runtime channels preserves the executed compilation instruction work');
 	assert.equal(measurements[4].retained, measurements[3].retained);
 	assert.equal(measurements[4].objects, measurements[3].objects);
 });
