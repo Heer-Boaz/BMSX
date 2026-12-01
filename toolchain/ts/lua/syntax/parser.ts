@@ -68,6 +68,9 @@ import type {
 	LuaGotoStatement,
 	LuaUnaryExpression,
 	LuaTypeReference,
+	LuaCallableType,
+	LuaEffectSet,
+	LuaRawAbi,
 	LuaVarargExpression,
 	LuaWhileStatement,
 } from './ast';
@@ -196,8 +199,9 @@ export class LuaParser {
 			tokens: this.tokens,
 			syntaxError: null,
 			span,
-			constModule: moduleAttribute === 'const',
-			entryModule: moduleAttribute === 'entry',
+			constModule: moduleAttribute.kind === 'const',
+			entryModule: moduleAttribute.kind === 'entry',
+			unsafeModule: moduleAttribute.unsafe,
 			body: block.body,
 			skippedSyntax: block.skippedSyntax,
 		};
@@ -238,8 +242,9 @@ export class LuaParser {
 			tokens: this.tokens,
 			syntaxError,
 			span,
-			constModule: moduleAttribute === 'const',
-			entryModule: moduleAttribute === 'entry',
+			constModule: moduleAttribute.kind === 'const',
+			entryModule: moduleAttribute.kind === 'entry',
+			unsafeModule: moduleAttribute.unsafe,
 			body: block.body,
 			skippedSyntax: lexicalError === null ? block.skippedSyntax : [...block.skippedSyntax, {
 				span: this.createSpan(end, this.source.length - 1), units: [],
@@ -248,25 +253,25 @@ export class LuaParser {
 		return { path, syntaxError };
 	}
 
-	private parseModuleAttribute(): 'const' | 'entry' | null {
-		if (this.current().type !== LuaTokenType.Identifier || this.current().lexeme !== 'module') {
-			return null;
-		}
-		if (this.peekType(1) !== LuaTokenType.Less
-			|| this.peekType(2) !== LuaTokenType.Identifier
-			|| this.peekType(3) !== LuaTokenType.Greater) {
-			return null;
-		}
-		const attribute = this.peek(2)!.lexeme;
-		if (attribute !== 'const' && attribute !== 'entry') {
-			return null;
-		}
-		this.advance();
-		this.advance();
-		this.advance();
-		this.advance();
+	private parseModuleAttribute(): { kind: 'const' | 'entry' | null; unsafe: boolean } {
+		if (this.current().type !== LuaTokenType.Identifier || this.current().lexeme !== 'module'
+			|| this.peekType(1) !== LuaTokenType.Less) return { kind: null, unsafe: false };
+		this.advance(); this.advance();
+		let kind: 'const' | 'entry' | null = null, unsafe = false;
+		do {
+			const token = this.consume(LuaTokenType.Identifier, 'Expected module attribute.');
+			if (token.lexeme === 'unsafe') {
+				if (unsafe) throw this.error(token, 'Duplicate unsafe module attribute.');
+				unsafe = true;
+			} else if (token.lexeme === 'const' || token.lexeme === 'entry') {
+				if (kind !== null) throw this.error(token, 'A module has exactly one const or entry attribute.');
+				kind = token.lexeme;
+			} else throw this.error(token, `Unknown module attribute '${token.lexeme}'.`);
+		} while (this.match(LuaTokenType.Comma));
+		this.consume(LuaTokenType.Greater, 'Expected ">" after module attributes.');
+		if (kind === null) throw this.error(this.previous(), 'An unsafe module must declare const or entry.');
 		this.match(LuaTokenType.Semicolon);
-		return attribute;
+		return { kind, unsafe };
 	}
 
 	private parseBlock(terminators: ReadonlySet<LuaTokenType>): LuaBlock {
@@ -406,6 +411,11 @@ export class LuaParser {
 
 	private parseStatementBody(): LuaStatement {
 		const token = this.current();
+		if (token.type === LuaTokenType.Identifier && token.lexeme === 'unsafe' && this.peekType(1) === LuaTokenType.Do) {
+			this.advance();
+			const statement = this.parseDoStatement();
+			return { ...statement, unsafe: true, span: this.createSpan(this.spanStart(token), this.spanEnd(statement.span)) };
+		}
 		if (token.type === LuaTokenType.DoubleColon) {
 			return this.parseLabelStatement();
 		}
@@ -766,10 +776,12 @@ export class LuaParser {
 		this.consume(LuaTokenType.LeftParen, 'Expected "(" after function keyword.');
 		const parameters: LuaIdentifierExpression[] = [];
 		let hasVararg = false;
+		let varargType: LuaTypeReference | undefined;
 		if (!this.check(LuaTokenType.RightParen)) {
 			do {
 				if (this.match(LuaTokenType.Vararg)) {
 					hasVararg = true;
+					if (this.match(LuaTokenType.Colon)) varargType = this.parseValueTypeReference();
 					break;
 				}
 				const parameterToken = this.consume(LuaTokenType.Identifier, 'Expected parameter name.');
@@ -786,15 +798,21 @@ export class LuaParser {
 		}
 		this.consume(LuaTokenType.RightParen, 'Expected ")" after function parameters.');
 		let resultTypes: LuaTypeReference[] | undefined;
+		let openResults = false;
 		if (this.match(LuaTokenType.Colon)) {
 			this.markNominalTypes();
-			resultTypes = [];
-			if (this.match(LuaTokenType.LeftParen)) {
-				if (!this.check(LuaTokenType.RightParen)) {
-					do { resultTypes.push(this.parseTypeReference()); } while (this.match(LuaTokenType.Comma));
-				}
-				this.consume(LuaTokenType.RightParen, 'Expected ")" after result types.');
-			} else resultTypes.push(this.parseTypeReference());
+			const tuple = this.parseResultTypeTuple();
+			resultTypes = tuple.types; openResults = tuple.open;
+		}
+		let effects: LuaEffectSet | undefined, abi: LuaRawAbi | undefined;
+		while (this.check(LuaTokenType.Identifier) && (this.current().lexeme === 'effects' || this.current().lexeme === 'abi')) {
+			if (this.current().lexeme === 'effects') {
+				if (effects !== undefined) throw this.error(this.current(), 'Duplicate function effects.');
+				effects = this.parseEffects();
+			} else {
+				if (abi !== undefined) throw this.error(this.current(), 'Duplicate function ABI.');
+				abi = this.parseRawAbi();
+			}
 		}
 		const body = this.parseBlock(END_TERMINATORS);
 		const endToken = this.consume(LuaTokenType.End, 'Expected "end" after function body.');
@@ -804,9 +822,99 @@ export class LuaParser {
 			span,
 			parameters,
 			hasVararg,
+			...(varargType === undefined ? {} : { varargType }),
 			body,
 			...(resultTypes === undefined ? {} : { resultTypes }),
+			...(openResults ? { openResults: true as const } : {}),
+			...(effects === undefined ? {} : { effects }),
+			...(abi === undefined ? {} : { abi }),
 		};
+	}
+
+	private parseResultTypeTuple(): { types: LuaTypeReference[]; open: boolean } {
+		const tuple = this.match(LuaTokenType.LeftParen), types: LuaTypeReference[] = [];
+		let open = false;
+		if (!tuple || !this.check(LuaTokenType.RightParen)) do {
+			const type = this.parseTypeReference();
+			if (this.match(LuaTokenType.Vararg)) {
+				if (type.name !== 'value' || type.nullable || type.arrayLengths.length !== 0 || type.callable !== undefined)
+					throw this.error(this.previous(), 'Only value... is an open result tuple.');
+				open = true; break;
+			}
+			types.push(type);
+		} while (tuple && this.match(LuaTokenType.Comma));
+		if (tuple) this.consume(LuaTokenType.RightParen, 'Expected ")" after result types.');
+		return { types, open };
+	}
+
+	private parseEffects(): LuaEffectSet {
+		const start = this.consume(LuaTokenType.Identifier, 'Expected effects declaration.');
+		if (start.lexeme !== 'effects') throw this.error(start, 'Callable types require effects(...).');
+		this.consume(LuaTokenType.LeftParen, 'Expected "(" after effects.');
+		const names: string[] = [];
+		if (!this.check(LuaTokenType.RightParen)) do {
+			const effect = this.consume(LuaTokenType.Identifier, 'Expected effect name.');
+			if (names.includes(effect.lexeme)) throw this.error(effect, `Duplicate effect '${effect.lexeme}'.`);
+			names.push(effect.lexeme);
+		} while (this.match(LuaTokenType.Comma));
+		const end = this.consume(LuaTokenType.RightParen, 'Expected ")" after effects.');
+		return { names, span: this.spanFromTokenAndToken(start, end) };
+	}
+
+	private parseRawAbi(): LuaRawAbi {
+		const start = this.advance();
+		this.consume(LuaTokenType.LeftParen, 'Expected "(" after abi.');
+		const seen = new Set<string>();
+		let domain: LuaRawAbi['domain'] | undefined, entry: LuaRawAbi['entry'] | undefined;
+		let continuation: LuaRawAbi['continuation'] | undefined;
+		let inputs: LuaRawAbi['inputs'] | undefined, outputs: LuaRawAbi['outputs'] | undefined;
+		let clobbers: number[] | undefined;
+		const choice = <const T extends string>(allowed: readonly T[]): T => {
+			const token = this.advance();
+			if (!allowed.includes(token.lexeme as T)) throw this.error(token, `Expected ${allowed.join(' or ')}.`);
+			return token.lexeme as T;
+		};
+		const lane = (): number => {
+			const token = this.consume(LuaTokenType.Identifier, 'Expected laneN.');
+			if (!/^lane(?:0|[1-9][0-9]*)$/.test(token.lexeme)) throw this.error(token, 'Expected an explicit laneN name.');
+			const value = Number(token.lexeme.slice(4));
+			if (!Number.isSafeInteger(value)) throw this.error(token, 'ABI lane is out of range.');
+			return value;
+		};
+		do {
+			const key = this.consume(LuaTokenType.Identifier, 'Expected ABI field.');
+			if (seen.has(key.lexeme)) throw this.error(key, `Duplicate ABI field '${key.lexeme}'.`);
+			seen.add(key.lexeme);
+			this.consume(LuaTokenType.Equal, 'Expected "=" in ABI field.');
+			switch (key.lexeme) {
+				case 'domain': domain = choice(['system', 'cartridge']); break;
+				case 'entry': entry = choice(['irq', 'supervisor', 'raw']); break;
+				case 'continuation': continuation = choice(['rfe', 'return', 'suspend']); break;
+				case 'inputs': case 'outputs': case 'clobbers': {
+					this.consume(LuaTokenType.LeftParen, 'Expected "(" before ABI lanes.');
+					const lanes: number[] = [], typed: { lane: number; type: LuaTypeReference }[] = [];
+					if (!this.check(LuaTokenType.RightParen)) do {
+						const index = lane();
+						if (lanes.includes(index)) throw this.error(this.previous(), 'Duplicate ABI lane.');
+						lanes.push(index);
+						if (key.lexeme !== 'clobbers') {
+							this.consume(LuaTokenType.Colon, 'An ABI input/output requires a type.');
+							typed.push({ lane: index, type: this.parseTypeReference() });
+						}
+					} while (this.match(LuaTokenType.Comma));
+					this.consume(LuaTokenType.RightParen, 'Expected ")" after ABI lanes.');
+					if (key.lexeme === 'inputs') inputs = typed;
+					else if (key.lexeme === 'outputs') outputs = typed;
+					else clobbers = lanes;
+					break;
+				}
+				default: throw this.error(key, `Unknown ABI field '${key.lexeme}'.`);
+			}
+		} while (this.match(LuaTokenType.Comma));
+		const end = this.consume(LuaTokenType.RightParen, 'Expected ")" after ABI.');
+		if (domain === undefined || entry === undefined || inputs === undefined || outputs === undefined || clobbers === undefined || continuation === undefined)
+			throw this.error(end, 'ABI requires domain, entry, inputs, outputs, clobbers and continuation.');
+		return { domain, entry, inputs, outputs, clobbers, continuation, span: this.spanFromTokenAndToken(start, end) };
 	}
 
 	private parseReturnStatement(): LuaReturnStatement {
@@ -1541,6 +1649,27 @@ export class LuaParser {
 		const arrayLengths: Array<LuaExpression | null> = [];
 		let end = this.tokenEndOffset(nameToken);
 		let elementType: LuaTypeReference | undefined;
+		let callable: LuaCallableType | undefined;
+		if (nameToken.lexeme === 'fn' && this.match(LuaTokenType.LeftParen)) {
+			this.markNominalTypes();
+			const parameters: LuaTypeReference[] = [];
+			let variadic = false;
+			if (!this.check(LuaTokenType.RightParen)) do {
+				if (this.match(LuaTokenType.Vararg)) {
+					this.consume(LuaTokenType.Colon, 'An open callable parameter requires ...: value.');
+					const type = this.parseTypeReference();
+					if (type.name !== 'value' || type.nullable || type.arrayLengths.length !== 0)
+						throw this.error(this.previous(), 'Only value may be variadic.');
+					variadic = true; break;
+				}
+				parameters.push(this.parseTypeReference());
+			} while (this.match(LuaTokenType.Comma));
+			this.consume(LuaTokenType.RightParen, 'Expected ")" after callable parameters.');
+			this.consume(LuaTokenType.Colon, 'A callable type requires result types.');
+			const results = this.parseResultTypeTuple(), effects = this.parseEffects();
+			callable = { parameters, results: results.types, effects, variadic, openResults: results.open };
+			end = this.spanEnd(effects.span);
+		}
 		if ((nameToken.lexeme === 'array' || nameToken.lexeme === 'buffer') && this.match(LuaTokenType.Less)) {
 			this.markNominalTypes();
 			elementType = this.parseTypeReference();
@@ -1556,6 +1685,7 @@ export class LuaParser {
 		return {
 			name: nameToken.lexeme,
 			...(elementType === undefined ? {} : { elementType }),
+			...(callable === undefined ? {} : { callable }),
 			arrayLengths,
 			span: this.createSpan(this.spanStart(nameToken), end),
 			...(nullable ? { nullable: true as const } : {}),

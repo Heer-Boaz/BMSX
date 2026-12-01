@@ -9,6 +9,7 @@ import type { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { TraceStatementSelection } from './trace_statement';
 import type { ProgramStaticScopes } from './static_debug';
 import type { Blua32TypeRefKind } from '../../../../machine/ts/spec/blua32/type_format';
+import type { ProgramSignature } from './signature';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
 export function constantValueTag(value: ProgramConstant): ValueTag {
@@ -17,7 +18,8 @@ export function constantValueTag(value: ProgramConstant): ValueTag {
 }
 
 /** An immutable physical Function reference is introduced by the executable linker. */
-export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number } | { readonly kind: 'type_descriptor'; readonly word: number };
+export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number }
+	| { readonly kind: 'type_descriptor'; readonly word: number } | { readonly kind: 'signature_descriptor'; readonly word: number };
 
 export const STOCK_CALLBACK_PENDING_ADDRESS = 0x08040000;
 
@@ -163,6 +165,8 @@ export type ProgramModuleExport = {
 };
 
 export type ProgramFunctionSymbol = {
+	/** Installed source contract. Compiler-generated physical helpers bind their source module. */
+	signature?: ProgramSignature;
 	path: string;
 	exportPathKey: string;
 	/** Fixed-result physical calling convention; the exported entry receives its link in R0. */
@@ -176,6 +180,7 @@ export type ProgramFunctionSymbol = {
 export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2 };
 export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1 };
 export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0 };
+export const STOCK_FUNCTION_CONTRACT_ACCEPTS: ProgramFunctionSymbol = { path: 'kernel/function_contract', exportPathKey: 'accepts', softwareResults: 1 };
 export const STOCK_UNSIGNED_DIVIDE: ProgramFunctionSymbol = { path: 'kernel/word_arithmetic', exportPathKey: 'internal.divide_word', softwareResults: 1 };
 export const STOCK_UNSIGNED_MODULUS: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'modulus', softwareResults: 1 };
 export const STOCK_UNSIGNED_TO_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'to_f32', softwareResults: 1 };

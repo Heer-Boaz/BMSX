@@ -9,9 +9,6 @@ local operand_roots<const> = require('kernel/gc_operand_roots')
 local exception_report<const> = require('kernel/exception_report')
 local protected<const> = require('kernel/protected_return')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
-local retire<const> = require('kernel/thread_retire')
-local capture_access<const> = require('kernel/capture_access')
-local capture_cells<const> = require('kernel/gc_capture_trace').internal
 local events<const> = require('kernel/interrupts')
 local firmware_ids<const> = require('kernel/heap_control_ids')
 local fault_control<const> = require('kernel/fault_control')
@@ -158,23 +155,7 @@ local enter<const> = function()
 			words[0] = image_control.admit_cartridge(cop0.ebacking + 4 * (slot + 1))
 			blua32.rfe()
 		end
-		if request == firmware_ids.close_capture_scope and width == 2
-			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
-			retire.retire_open_cells(layout.management_offset + layout.control_offset,
-				layout.management_offset + layout.arena_offset, owner_address, words[1])
-			blua32.rfe()
-		end
-		if ((request == firmware_ids.read_open_capture and width == 2)
-			or (request == firmware_ids.write_open_capture and width == 4))
-			and ((cop0.epc - 4) ~ 0x80000000) < (abi.system_rom_size ~ 0x80000000) then
-			if request == firmware_ids.read_open_capture then
-				local tag<const>, word<const> = capture_cells.load_open_upvalue(words[1])
-				words[0], words[1] = word, tag
-			else
-				capture_access.write_open(words[1], words[2], words[3])
-			end
-			blua32.rfe()
-		end
+
 	end
 	local pending<const>: *word = events.monitor_pending
 	if (cause & nmi) ~= 0 then

@@ -3,7 +3,6 @@ module<const>
 struct thread_frontier
 	record: addr -- T:33 H:32
 	cursor: u32 -- T:34 H:33
-	open: addr -- T:35 H:34
 end
 
 

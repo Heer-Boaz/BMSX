@@ -111,14 +111,9 @@ DISPATCH_LABEL(KSMI) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(RESERVED_1D)
-DISPATCH_LABEL(RESERVED_1F)
-DISPATCH_LABEL(RESERVED_20)
-DISPATCH_LABEL(RESERVED_21)
 DISPATCH_LABEL(RESERVED_23)
 DISPATCH_LABEL(RESERVED_24)
 DISPATCH_LABEL(RESERVED_25)
-DISPATCH_LABEL(RESERVED_14)
 DISPATCH_LABEL(RESERVED_29)
 DISPATCH_LABEL(RESERVED_2A)
 DISPATCH_LABEL(RESERVED_0A) {
@@ -150,6 +145,22 @@ DISPATCH_LABEL(FNEG) {
 DISPATCH_LABEL(ITOF) {
 	const i32 word = static_cast<i32>(m_registers.payload(decoded->b));
 	m_registers.writeWord(decoded->a, numberToF32Bits(static_cast<float>(word)));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(UTOF) {
+	m_registers.writeWord(decoded->a, numberToF32Bits(static_cast<float>(m_registers.payload(decoded->b))));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(FTOU) {
+	u32 result;
+	if (!luaFloatToUnsigned(m_registers.payload(decoded->b), result)) {
+		PUBLISH_SCALAR_FRONTIER();
+		enterSynchronousException(CPU_CAUSE_CODE_TRAP);
+		DISPATCH_CONTINUE();
+	}
+	m_registers.writeWord(decoded->a, result);
 	DISPATCH_NEXT();
 }
 
@@ -194,6 +205,21 @@ DISPATCH_LABEL(MUL) {
 	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
 	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
 	m_registers.writeWord(decoded->a, toSignedWord(left * right));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(MULHU) {
+	m_registers.writeWord(decoded->a, unsignedMultiplyHigh(readRKPayload(IMAGE, m_registers, decoded->b),
+		readRKPayload(IMAGE, m_registers, decoded->c)));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(UDIV)
+DISPATCH_LABEL(UMOD) {
+	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
+	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
+	if (right == 0) throw IntegerDivideByZero{};
+	m_registers.writeWord(decoded->a, decoded->op == static_cast<u8>(OpCode::UDIV) ? left / right : left % right);
 	DISPATCH_NEXT();
 }
 

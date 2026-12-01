@@ -83,3 +83,17 @@ export function luaFloatToInteger(bits: number): number | null {
 	const value = f32BitsToNumber(bits);
 	return value >= -2147483648 && value < 2147483648 && Math.trunc(value) === value ? value | 0 : null;
 }
+
+export function luaFloatToUnsigned(bits: number): number | null {
+	const value = f32BitsToNumber(bits);
+	return value >= 0 && value < 4294967296 && Math.trunc(value) === value ? value >>> 0 : null;
+}
+
+/** Exact upper product word; every intermediate fits the exact Number integer range. */
+export function unsignedMultiplyHigh(left: number, right: number): number {
+	const lowLeft = left & 0xffff, highLeft = left >>> 16;
+	const lowRight = right & 0xffff, highRight = right >>> 16;
+	const middle = highLeft * lowRight + ((lowLeft * lowRight) >>> 16);
+	const upperLow = (middle & 0xffff) + lowLeft * highRight;
+	return (highLeft * highRight + (middle >>> 16) + (upperLow >>> 16)) >>> 0;
+}

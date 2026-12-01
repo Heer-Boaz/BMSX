@@ -31,7 +31,9 @@ inline unsigned fixedWordUses(const NativeComparison&) {
 }
 inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
 inline unsigned fixedWordUses(const NativeWordArithmetic& op) {
-	return op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV ? 0x7 : op.writesIntegerTag() ? 0x3 : 1;
+	if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV) return 0x7;
+	if (op.operation == OpCode::UDIV || op.operation == OpCode::UMOD || op.operation == OpCode::MULHU) return 0x3;
+	return op.writesIntegerTag() ? 0x3 : 1;
 }
 // Include the outgoing transfer, without assuming anything about its successor.
 inline void planWordConstraints(std::span<const NativeInstruction> rows, std::span<NativeWordConstraints> result) {

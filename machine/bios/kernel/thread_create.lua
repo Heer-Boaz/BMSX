@@ -45,7 +45,6 @@ struct new_thread_record
 	saved_status: u32
 	saved_domain: u32
 	saved_pc: addr
-	open_head: addr
 end
 
 local record_bytes<const> = sizeof(new_thread_record) -- T:173,179 C:185,191 I:28 H:13

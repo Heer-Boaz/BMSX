@@ -52,6 +52,9 @@ for (const [op, exit] of [
 
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant],
 	[OpCode.JREG, CompiledBlockExit.InstructionAddressFault],
+	[OpCode.MOD, CompiledBlockExit.IntegerDivideByZero], [OpCode.FLOORDIV, CompiledBlockExit.IntegerDivideByZero],
+	[OpCode.UDIV, CompiledBlockExit.IntegerDivideByZero], [OpCode.UMOD, CompiledBlockExit.IntegerDivideByZero],
+	[OpCode.FTOU, CompiledBlockExit.InvalidOperand],
 ] as const) sideExitKinds[op] = exit;
 
 
@@ -258,12 +261,7 @@ export function emitJavaScriptBlock(
 			else if (words) source.push(emitWordStores(page, word, address, memoryExit, registers));
 			else source.push(emitMemoryAccess(page, word, address, memoryExit, memory, registers));
 		} else if (arithmetic) {
-			let divideByZero = '';
-			if (op === OpCode.FLOORDIV || op === OpCode.MOD) {
-				divideByZero = registers.exit(exits.length);
-				exits.push({ ...exits[exits.length - 1], exit: CompiledBlockExit.IntegerDivideByZero });
-			}
-			source.push(emitArithmetic(page, word, registers, divideByZero));
+			source.push(emitArithmetic(page, word, registers, sideExit === undefined ? '' : registers.exit(exitIndex)));
 		} else {
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}

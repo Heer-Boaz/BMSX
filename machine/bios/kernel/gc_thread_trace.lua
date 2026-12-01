@@ -9,7 +9,6 @@ module<const>
 -- in ordinary argument windows, described by the stopped continuation.
 local control_layout<const> = require('kernel/gc_control') -- T:416 C:413
 local stack_maps<const> = require('kernel/gc_stack_map')
-local captures<const> = require('kernel/gc_capture_trace') -- T:436,442 C:435,442
 local mark<const> = require('kernel/gc_mark') -- T:413,417-419,431,453,474 C:414-416,430,456,482
 local layout<const> = require('kernel/gc_runtime_layout') -- M:6 R:30
 local ram_base<const> = layout.ram_base -- M:6
@@ -38,36 +37,19 @@ local trace_thread<const> = function(control, arena, metadata, address, atomic, 
 		work = (thread_bytes >> 2) + pending_string_work + strings -- T:420 C:417
 		pending_string_work = 0 -- T:420 C:417; native String latch drain
 	end
-	local frontier<const>: *thread_frontier = ram_base + control + trace_record_offset -- T:518,522-524 C:529,537-540
-	local open = thread.open_head
-	if resumed ~= 0 then open = frontier.open end
-	local backing<const> = thread.stack_block
-	while open ~= 0 and work < limit do
-		local cell<const>: *capture_cell = open
-		local cell_work<const>, strings<const> = captures.trace_open_slot(control, arena, metadata, backing, open, replace_color_byte)
-		open = cell.next
-		work = work + cell_work + pending_string_work + strings
-		pending_string_work = 0
+	-- Cells are ordinary descriptor-backed objects. A frame root map owns
+	-- every live cell; no thread register aliases or open-cell list remain.
+	-- The complete frame chain belongs to this one stopped continuation.
+	local status<const> = thread.status
+	if status ~= new_thread and status ~= dead_thread and status ~= failed_thread then
+		work = work + stack_maps.trace_stack(control, arena, metadata,
+			thread.stack_block, thread.saved_basis, thread.saved_pc, thread.saved_domain, replace_color_byte)
 	end
-	-- A stack map and its frame chain belong to a single suspension.
-	-- Do not retain an index into that chain across mutator execution.
-	if open == 0 then
-		local status<const> = thread.status
-		if status ~= new_thread and status ~= dead_thread and status ~= failed_thread then
-			work = work + stack_maps.trace_stack(control, arena, metadata,
-				backing, thread.saved_basis, thread.saved_pc, thread.saved_domain, replace_color_byte)
-		end
-		if resumed ~= 0 then -- T:495 C:505
-			frontier.record = 0 -- T:496 C:506
-			frontier.cursor = 0 -- T:496 C:506
-			frontier.open = 0 -- T:497 C:507
-		end
-		return work, pending_string_work -- T:499,535 C:509,553
+	if resumed ~= 0 then
+		local frontier<const>: *thread_frontier = ram_base + control + trace_record_offset
+		frontier.record, frontier.cursor = 0, 0
 	end
-	frontier.record = address -- T:501 C:511
-	frontier.cursor = 0 -- T:501 C:511
-	frontier.open = open -- T:502 C:512
-	return work, pending_string_work -- T:503,535 C:513,553
+	return work, pending_string_work
 end
 
 return { trace_thread = trace_thread }

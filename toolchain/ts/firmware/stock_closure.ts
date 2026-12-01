@@ -1,89 +1,62 @@
 import { ValueTag } from '../../../machine/ts/machine/cpu/value';
-import { readLE32 } from '../../../machine/ts/common/endian';
-import type { Memory, MemoryByteView } from '../../../machine/ts/machine/memory/memory';
+import type { Memory } from '../../../machine/ts/machine/memory/memory';
 import type { ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
-import { RAM_BASE, RAM_REFERENCE_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, RAM_BASE, RAM_REFERENCE_MASK } from '../../../machine/ts/spec/bmsx/memory_map';
 import {
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET,
+	BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET, BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_SIGNATURE_ADDRESS_OFFSET, BLUA32_FUNCTION_ENVIRONMENT_TYPE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_SOURCE_ID_OFFSET,
 } from '../../../machine/ts/spec/blua32/image_format';
+import { StockMetadata } from './stock_metadata';
 
-export type FunctionEntry = {
-	codeAddress: number;
-	numParams: number;
-	maxStack: number;
-	flags: number;
-};
-
+export type FunctionEntry = { codeAddress: number; numParams: number; maxStack: number; flags: number };
 export type FunctionPrototype = FunctionEntry & {
 	functionAddress: number;
-	upvalueTableAddress: number;
-	recordUpvalueCount: number;
-	executionDomainId: ExecutionDomainId;
+	captureTableAddress: number;
+	captureCount: number;
+	signatureAddress: number;
+	environmentTypeAddress: number;
+	sourceId: number;
+	executionDomainId: ExecutionDomainId | null;
 };
 
-export const CLOSURE_BINDING_FLAGS = 2;
-export const CLOSURE_BINDING_DOMAIN_MASK = 3;
-export const CLOSURE_LATCHED_PROTOTYPE = 8;
-const CLOSURE_COUNT_HIGH_BYTE = 3;
-export const CLOSURE_COUNT_WORD = 4;
-export const CLOSURE_COUNT_SHIFT = 19;
-export const CLOSURE_COUNT_LOW_BITS = 32 - CLOSURE_COUNT_SHIFT;
-export const CLOSURE_PROTOTYPE_ADDRESS = 8;
-export const CLOSURE_CODE_ADDRESS = 12;
-export const CLOSURE_CAPTURE_WORDS = 16;
-const CLOSURE_LATCHED_PROTOTYPE_BYTES = 5 * 4;
+export const CLOSURE_TYPE_ID = 8;
+export const CLOSURE_COUNT_WORD = 12;
+export const CLOSURE_PROTOTYPE_ADDRESS = 16;
+export const CLOSURE_CODE_ADDRESS = 20;
+export const CLOSURE_CAPTURE_WORDS = 24;
 
 export function recordAddress(memory: Memory, reference: number): number {
 	const offset = reference & RAM_REFERENCE_MASK;
 	return memory.readRamRecordByte(offset) === ValueTag.Closure ? RAM_BASE + offset : 0;
 }
-
-export function closureRecordBytes(captures: number, latched = false): number {
-	return CLOSURE_CAPTURE_WORDS + 4 * captures + (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0);
-}
-
-export function executionDomain(flags: number): ExecutionDomainId {
-	const bank = flags & CLOSURE_BINDING_DOMAIN_MASK;
-	return (bank >= 2 ? 1 : bank - 1) as ExecutionDomainId;
+export function executionDomain(functionAddress: number): ExecutionDomainId | null {
+	const raw = functionAddress & 0x3fffffff;
+	return raw < RAM_BASE ? -1 : raw < CART_ROM_BASE ? null : (functionAddress >>> 31) as 0 | 1;
 }
 export function captureCount(memory: Memory, address: number): number {
-	const low = memory.readRamRecordWord(address + CLOSURE_COUNT_WORD) >>> CLOSURE_COUNT_SHIFT;
-	const high = memory.readRamRecordByte(address + CLOSURE_COUNT_HIGH_BYTE) & 0x7f;
-	return low | (high << CLOSURE_COUNT_LOW_BITS);
+	return memory.readRamRecordWord(address + CLOSURE_COUNT_WORD);
 }
-export function captureAddress(memory: Memory, address: number, index: number): number {
-	return memory.readRamRecordWord(address + CLOSURE_CAPTURE_WORDS + index * 4);
-}
-function readLatchedEntry(memory: Memory, address: number, target: FunctionEntry): number {
-	const tail = address + CLOSURE_CAPTURE_WORDS + captureCount(memory, address) * 4;
-	target.numParams = memory.readRamRecordWord(tail);
-	target.maxStack = memory.readRamRecordWord(tail + 4);
-	target.flags = memory.readRamRecordWord(tail + 8);
-	return tail;
+export function closureRecordBytes(memory: Memory, address: number): number {
+	return new StockMetadata(memory).word(memory.readRamRecordWord(address + CLOSURE_TYPE_ID) + 4);
 }
 
-// Inspect firmware-owned records without selecting a CPU execution image.
+/** ROM and resident Functions share one immutable Function48 record.
+ * Resident metadata remains alive through the closure's ordinary owner capture. */
 export function readStockClosureBinding(memory: Memory, address: number): FunctionPrototype {
-	const flags = memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
-	const target: FunctionPrototype = {
-		functionAddress: memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS),
-		executionDomainId: executionDomain(flags),
-		codeAddress: memory.readRamRecordWord(address + CLOSURE_CODE_ADDRESS), numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0,
+	const metadata = new StockMetadata(memory);
+	const fn = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+	return {
+		functionAddress: fn, executionDomainId: executionDomain(fn),
+		codeAddress: memory.readRamRecordWord(address + CLOSURE_CODE_ADDRESS),
+		numParams: metadata.word(fn + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
+		maxStack: metadata.word(fn + BLUA32_FUNCTION_MAX_STACK_OFFSET),
+		flags: metadata.word(fn + BLUA32_FUNCTION_FLAGS_OFFSET),
+		captureTableAddress: metadata.reference(fn, fn + BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET),
+		captureCount: metadata.word(fn + BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET),
+		signatureAddress: metadata.reference(fn, fn + BLUA32_FUNCTION_SIGNATURE_ADDRESS_OFFSET),
+		environmentTypeAddress: metadata.reference(fn, fn + BLUA32_FUNCTION_ENVIRONMENT_TYPE_ADDRESS_OFFSET),
+		sourceId: metadata.word(fn + BLUA32_FUNCTION_SOURCE_ID_OFFSET),
 	};
-	if ((flags & CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-		const tail = readLatchedEntry(memory, address, target);
-		target.upvalueTableAddress = memory.readRamRecordWord(tail + 12);
-		target.recordUpvalueCount = memory.readRamRecordWord(tail + 16);
-	} else {
-		const recordView: MemoryByteView = { bytes: memory.ramData(), byteOffset: 0, byteLength: 0 };
-		if (!memory.bindRomByteView(target.functionAddress, BLUA32_FUNCTION_RECORD_SIZE, target.executionDomainId === 1 ? 1 : 0, recordView)) return target;
-		const { bytes, byteOffset } = recordView;
-		target.numParams = readLE32(bytes, byteOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-		target.maxStack = readLE32(bytes, byteOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET);
-		target.flags = readLE32(bytes, byteOffset + BLUA32_FUNCTION_FLAGS_OFFSET);
-		target.upvalueTableAddress = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-		target.recordUpvalueCount = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-	}
-	return target;
 }

@@ -355,7 +355,7 @@ function buildStaticLayoutToken(
 }
 
 function resolveConstValueRelocation(
-	reloc: Exclude<ProgramConstValueReloc, { kind: 'code_function' | 'global_slot' | 'record_type_addr' }>,
+	reloc: Exclude<ProgramConstValueReloc, { kind: 'code_function' | 'global_slot' | 'record_type_addr' | 'signature_addr' }>,
 	functionAddresses: ReadonlyArray<number>,
 	textAddress: number,
 	protos: ReadonlyArray<Proto>,
@@ -726,6 +726,12 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			constants[reloc.constIndex] = { kind: 'type_descriptor', word };
 			continue;
 		}
+		if (reloc.kind === 'signature_addr') {
+			const word = typeMetadata!.signatureAddresses.get(reloc.name);
+			if (word === undefined) throw new Error('BLua32 SignatureId relocation names an unbound contract.');
+			constants[reloc.constIndex] = { kind: 'signature_descriptor', word };
+			continue;
+		}
 		if (reloc.kind === 'global_slot') {
 			const index = (reloc.system ? systemGlobalNameLayout : globalNameLayout).slotByObjectSlot[reloc.objectSlot];
 			constants[reloc.constIndex] = integerConstant(input.domain === 'cart' ? ~index : index);
@@ -870,6 +876,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			writeLE32(bytes, recordOffset + BLUA32_CONSTANT_TAG_OFFSET,
 				value.kind === 'code_function' ? Blua32ConstantTag.CodeFunction
 					: value.kind === 'type_descriptor' ? Blua32ConstantTag.TypeDescriptor
+					: value.kind === 'signature_descriptor' ? Blua32ConstantTag.SignatureDescriptor
 					: value.kind === 'integer' ? Blua32ConstantTag.Integer : Blua32ConstantTag.Float);
 			writeLE32(bytes, recordOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
 		}

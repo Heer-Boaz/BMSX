@@ -19,7 +19,7 @@ export const enum OpCode {
 	ADD,
 	SUB,
 	MUL,
-	RESERVED_14,
+	UDIV,
 	MOD,
 	FLOORDIV,
 	FDIV,
@@ -28,11 +28,11 @@ export const enum OpCode {
 	BXOR,
 	SHL,
 	SHR,
-	RESERVED_1D,
+	UMOD,
 	SVC,
-	RESERVED_1F,
-	RESERVED_20,
-	RESERVED_21,
+	UTOF,
+	FTOU,
+	MULHU,
 	BNOT,
 	RESERVED_23,
 	RESERVED_24,
@@ -66,7 +66,7 @@ export const enum OpCode {
 }
 
 export function isReservedOpcode(op: OpCode): boolean {
-	return op === OpCode.RESERVED_14 || op === OpCode.RESERVED_0A || op === OpCode.RESERVED_1D || op === OpCode.RESERVED_1F || op === OpCode.RESERVED_20 || op === OpCode.RESERVED_21 || op === OpCode.RESERVED_23 || op === OpCode.RESERVED_24 || op === OpCode.RESERVED_25 || op === OpCode.RESERVED_29 || op === OpCode.RESERVED_2A;
+	return op === OpCode.RESERVED_0A || op === OpCode.RESERVED_23 || op === OpCode.RESERVED_24 || op === OpCode.RESERVED_25 || op === OpCode.RESERVED_29 || op === OpCode.RESERVED_2A;
 }
 
 export function opcodeCanSkip(op: OpCode): boolean {
@@ -86,8 +86,8 @@ export const TABLE_INDEX_VISIT_CYCLES = 8;
 export const BASE_CYCLES = new Uint8Array([
 	0, 2, 2, 2, 3, 2, 2, 2,
 	2, 2, 2, 2, 3, 3, 5, 5,
-	2, 2, 2, 2, 2, 34, 33, 32,
-	2, 2, 2, 2, 2, 2, 2, 2,
+	2, 2, 2, 2, 33, 34, 33, 32,
+	2, 2, 2, 2, 2, 34, 2, 2,
 	2, 2, 2, 2, 2, 2, 2, 2,
 	2, 2, 2, 2, 2, 2, 2, 2,
 	2, 3, 3, 3, 2, 2, 2, 2,
@@ -121,9 +121,9 @@ export const RK_OPERAND_C = 2;
 export const OPCODE_RK_OPERANDS = new Uint8Array([
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 1, 1,
-	0, 3, 3, 3, 0, 3, 3, 3,
-	3, 3, 3, 3, 3, 0, 0, 0,
-	0, 0, 0, 0, 0, 0, 0, 0,
+	0, 3, 3, 3, 3, 3, 3, 3,
+	3, 3, 3, 3, 3, 3, 0, 0,
+	0, 3, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 3, 3, 3, 3,
 	3, 1, 1, 1, 0, 0, 3, 3,
 	3, 0, 0, 0, 3, 3, 3, 0,
@@ -136,9 +136,9 @@ export const REGISTER_OPERAND_C = 4;
 export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 2, 0, 0, 2, 0, 0, 0,
 	0, 0, 0, 0, 3, 2, 2, 2,
-	1, 6, 6, 6, 0, 6, 6, 6,
-	6, 6, 6, 6, 6, 0, 1, 0,
-	0, 0, 2, 0, 0, 0, 0, 1,
+	1, 6, 6, 6, 6, 6, 6, 6,
+	6, 6, 6, 6, 6, 6, 1, 2,
+	2, 6, 2, 0, 0, 0, 0, 1,
 	0, 0, 0, 0, 6, 6, 6, 6,
 	6, 2, 3, 2, 0, 2, 6, 6,
 	6, 2, 2, 2, 6, 6, 6, 0,
@@ -146,9 +146,9 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	0, 1, 1, 0, 1, 1, 1, 1,
 	1, 1, 0, 1, 0, 0, 1, 0,
-	0, 1, 1, 1, 0, 1, 1, 1,
-	1, 1, 1, 1, 1, 0, 0, 0,
-	0, 0, 1, 0, 0, 0, 1, 0,
+	0, 1, 1, 1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1, 1, 0, 1,
+	1, 1, 1, 0, 0, 0, 1, 0,
 	0, 0, 0, 1, 0, 0, 0, 0,
 	0, 1, 0, 0, 0, 1, 1, 1,
 	1, 1, 1, 1, 0, 0, 0, 0,

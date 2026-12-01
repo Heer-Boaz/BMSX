@@ -1,12 +1,12 @@
 module<const>
 
--- The single admitted managed-object layout; metadata addresses are immutable
--- bus-qualified ROM addresses, including their physical cartridge socket.
+-- Managed headers carry live owner-bound TypeIds. Immutable descriptor words
+-- contain raw mapped references, resolved from that owner when traversed.
 struct managed_record_header
 	header: u32
 	gray: u32
 	type_id: addr
-	length: u32 -- zero for records, immutable element count for arrays
+	length: u32 -- zero for records/cells, array length or typed closure capture count
 end
 
 struct managed_type_descriptor
@@ -42,4 +42,17 @@ struct managed_type_reference
 	detail: addr
 end
 
-return { record_kind = 13, array_kind = 14, record_descriptor = 1, array_descriptor = 2, inline_descriptor = 5, header_bytes = 16, value_edge = 255 }
+struct managed_signature_descriptor
+	parameter_count: u32
+	result_count: u32
+	effects: u32
+	flags: u32
+	parameters: addr
+	results: addr
+	contract: addr
+	contract_bytes: u32
+end
+
+return { record_kind = 13, closure_kind = 7, array_kind = 14, record_descriptor = 1,
+	array_descriptor = 2, closure_descriptor = 3, cell_descriptor = 4, inline_descriptor = 5,
+	fixed_array_descriptor = 7, header_bytes = 16, callable_edge = 16, value_edge = 255 }

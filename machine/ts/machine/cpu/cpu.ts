@@ -81,7 +81,7 @@ import {
 	EXECUTION_IMAGE_BINDING_STRINGS_OFFSET,
 } from '../../spec/blua32/execution_domain';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MEMORY_ACCESS_KIND_BYTE_SIZES, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { luaIntegerFloorDivide, luaIntegerModulo, luaFloatAddBits, luaFloatDivideBits, luaFloatSubtractBits, luaFloatMultiplyBits, luaFloatNegateBits, luaFloatToInteger, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
+import { luaIntegerFloorDivide, luaIntegerModulo, luaFloatAddBits, luaFloatDivideBits, luaFloatSubtractBits, luaFloatMultiplyBits, luaFloatNegateBits, luaFloatToInteger, luaFloatToUnsigned, unsignedMultiplyHigh, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SIZE,
@@ -1843,8 +1843,7 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				}
 				case OpCode.HALT: this.haltUntilIrq(); return;
-				case OpCode.RESERVED_1D: case OpCode.RESERVED_14:
-				case OpCode.RESERVED_20: case OpCode.RESERVED_21: case OpCode.RESERVED_0A:
+				case OpCode.RESERVED_0A:
 					throw RESERVED_INSTRUCTION_SIGNAL;
 				case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV: {
 					const left = this.readRKWord(registers, image, page.b[pageOffset]);
@@ -1860,6 +1859,15 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.ITOF:
 					registers.writeWord(a, numberToF32Bits(registers.readWord(page.b[pageOffset]) | 0));
 					return;
+				case OpCode.UTOF:
+					registers.writeWord(a, numberToF32Bits(registers.readWord(page.b[pageOffset])));
+					return;
+				case OpCode.FTOU: {
+					const result = luaFloatToUnsigned(registers.readWord(page.b[pageOffset]));
+					if (result === null) this.enterSynchronousException(CPU_CAUSE_CODE_TRAP);
+					else registers.writeWord(a, result);
+					return;
+				}
 				case OpCode.FTOI: {
 					const result = luaFloatToInteger(registers.readWord(page.b[pageOffset]));
 					if (result === null) this.enterSynchronousException(CPU_CAUSE_CODE_TRAP);
@@ -1889,6 +1897,17 @@ export class CPU implements MappedPageInvalidator {
 					registers.writeWord(a, op === OpCode.ADD ? left + right : op === OpCode.SUB ? left - right : Math.imul(left, right));
 					return;
 				}
+				case OpCode.UDIV: case OpCode.UMOD: {
+					const left = this.readRKWord(registers, image, page.b[pageOffset]);
+					const right = this.readRKWord(registers, image, page.c[pageOffset]);
+					if (right === 0) throw INTEGER_DIVIDE_BY_ZERO;
+					registers.writeWord(a, op === OpCode.UDIV ? Math.trunc(left / right) : left % right);
+					return;
+				}
+				case OpCode.MULHU:
+					registers.writeWord(a, unsignedMultiplyHigh(this.readRKWord(registers, image, page.b[pageOffset]),
+						this.readRKWord(registers, image, page.c[pageOffset])));
+					return;
 				case OpCode.MOD: case OpCode.FLOORDIV: {
 					const left = this.readRKWord(registers, image, page.b[pageOffset]) | 0;
 					const right = this.readRKWord(registers, image, page.c[pageOffset]) | 0;

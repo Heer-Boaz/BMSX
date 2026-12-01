@@ -24,7 +24,7 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // ADD
 	2u, // SUB
 	2u, // MUL
-	2u, // RESERVED_14
+	33u, // UDIV
 	34u, // MOD
 	33u, // FLOORDIV
 	32u, // FDIV
@@ -33,11 +33,11 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // BXOR
 	2u, // SHL
 	2u, // SHR
-	2u, // RESERVED_1D
+	34u, // UMOD
 	2u, // SVC
-	2u, // RESERVED_1F
-	2u, // RESERVED_20
-	2u, // RESERVED_21
+	2u, // UTOF
+	2u, // FTOU
+	2u, // MULHU
 	2u, // BNOT
 	2u, // RESERVED_23
 	2u, // RESERVED_24
@@ -91,7 +91,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // ADD
 	0u, // SUB
 	0u, // MUL
-	0u, // RESERVED_14
+	0u, // UDIV
 	0u, // MOD
 	0u, // FLOORDIV
 	0u, // FDIV
@@ -100,11 +100,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // BXOR
 	0u, // SHL
 	0u, // SHR
-	0u, // RESERVED_1D
+	0u, // UMOD
 	0u, // SVC
-	0u, // RESERVED_1F
-	0u, // RESERVED_20
-	0u, // RESERVED_21
+	0u, // UTOF
+	0u, // FTOU
+	0u, // MULHU
 	0u, // BNOT
 	0u, // RESERVED_23
 	0u, // RESERVED_24
@@ -158,7 +158,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // ADD
 	0u, // SUB
 	0u, // MUL
-	0u, // RESERVED_14
+	0u, // UDIV
 	0u, // MOD
 	0u, // FLOORDIV
 	0u, // FDIV
@@ -167,11 +167,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // BXOR
 	0u, // SHL
 	0u, // SHR
-	0u, // RESERVED_1D
+	0u, // UMOD
 	0u, // SVC
-	0u, // RESERVED_1F
-	0u, // RESERVED_20
-	0u, // RESERVED_21
+	0u, // UTOF
+	0u, // FTOU
+	0u, // MULHU
 	0u, // BNOT
 	0u, // RESERVED_23
 	0u, // RESERVED_24
@@ -225,7 +225,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	3u, // ADD
 	3u, // SUB
 	3u, // MUL
-	0u, // RESERVED_14
+	3u, // UDIV
 	3u, // MOD
 	3u, // FLOORDIV
 	3u, // FDIV
@@ -234,11 +234,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	3u, // BXOR
 	3u, // SHL
 	3u, // SHR
-	0u, // RESERVED_1D
+	3u, // UMOD
 	0u, // SVC
-	0u, // RESERVED_1F
-	0u, // RESERVED_20
-	0u, // RESERVED_21
+	0u, // UTOF
+	0u, // FTOU
+	3u, // MULHU
 	0u, // BNOT
 	0u, // RESERVED_23
 	0u, // RESERVED_24
@@ -292,7 +292,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	6u, // ADD
 	6u, // SUB
 	6u, // MUL
-	0u, // RESERVED_14
+	6u, // UDIV
 	6u, // MOD
 	6u, // FLOORDIV
 	6u, // FDIV
@@ -301,11 +301,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	6u, // BXOR
 	6u, // SHL
 	6u, // SHR
-	0u, // RESERVED_1D
+	6u, // UMOD
 	1u, // SVC
-	0u, // RESERVED_1F
-	0u, // RESERVED_20
-	0u, // RESERVED_21
+	2u, // UTOF
+	2u, // FTOU
+	6u, // MULHU
 	2u, // BNOT
 	0u, // RESERVED_23
 	0u, // RESERVED_24
@@ -359,7 +359,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // ADD
 	1u, // SUB
 	1u, // MUL
-	0u, // RESERVED_14
+	1u, // UDIV
 	1u, // MOD
 	1u, // FLOORDIV
 	1u, // FDIV
@@ -368,11 +368,11 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // BXOR
 	1u, // SHL
 	1u, // SHR
-	0u, // RESERVED_1D
+	1u, // UMOD
 	0u, // SVC
-	0u, // RESERVED_1F
-	0u, // RESERVED_20
-	0u, // RESERVED_21
+	1u, // UTOF
+	1u, // FTOU
+	1u, // MULHU
 	1u, // BNOT
 	0u, // RESERVED_23
 	0u, // RESERVED_24

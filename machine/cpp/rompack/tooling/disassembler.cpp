@@ -254,7 +254,7 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 			return "LOADNIL r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.b);
 		case OpCode::ADD:
 		case OpCode::SUB:
-		case OpCode::MUL:
+		case OpCode::MUL: case OpCode::MULHU: case OpCode::UDIV: case OpCode::UMOD:
 		case OpCode::MOD:
 		case OpCode::FLOORDIV:
 		case OpCode::BAND:
@@ -266,7 +266,7 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
 
 		case OpCode::BNOT:
-		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
+		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI: case OpCode::UTOF: case OpCode::FTOU:
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
 		case OpCode::IEQ: case OpCode::ILT: case OpCode::ILE: case OpCode::LTU: case OpCode::LEU: case OpCode::FEQ: case OpCode::FLT: case OpCode::FLE:
 			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " " + formatBoolLiteral(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
@@ -343,7 +343,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("base", decoded.a), plainOperand("count", std::to_string(decoded.b))};
 		case OpCode::ADD:
 		case OpCode::SUB:
-		case OpCode::MUL:
+		case OpCode::MUL: case OpCode::MULHU: case OpCode::UDIV: case OpCode::UMOD:
 		case OpCode::MOD:
 		case OpCode::FLOORDIV:
 		case OpCode::BAND:
@@ -355,7 +355,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
 
 		case OpCode::BNOT:
-		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
+		case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI: case OpCode::UTOF: case OpCode::FTOU:
 			return {registerOperand("dst", decoded.a), registerOperand("value", decoded.b)};
 		case OpCode::IEQ: case OpCode::ILT: case OpCode::ILE: case OpCode::LTU: case OpCode::LEU: case OpCode::FEQ: case OpCode::FLT: case OpCode::FLE:
 			return {plainOperand("expect", formatBoolLiteral(decoded.a)), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};

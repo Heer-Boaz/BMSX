@@ -52,10 +52,10 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 			MemoryAccessKind::Word, NativeMemoryMode::StoreWords, static_cast<u16>(c)};
 	case OpCode::ADD: case OpCode::SUB: case OpCode::MUL:
 	case OpCode::BAND: case OpCode::BOR: case OpCode::BXOR: case OpCode::SHL: case OpCode::SHR:
-	case OpCode::MOD: case OpCode::FLOORDIV:
+	case OpCode::MOD: case OpCode::FLOORDIV: case OpCode::UDIV: case OpCode::UMOD: case OpCode::MULHU:
 	case OpCode::FADD: case OpCode::FSUB: case OpCode::FMUL: case OpCode::FDIV:
 		return NativeWordArithmetic{a, b, c, op};
-	case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI: case OpCode::BNOT:
+	case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI: case OpCode::UTOF: case OpCode::FTOU: case OpCode::BNOT:
 		return NativeWordArithmetic{a, b, NATIVE_NO_OPERAND, op};
 	case OpCode::JMP: return NativeJump{instruction.bx()};
 	case OpCode::JAL: return NativeJump{instruction.bx(), static_cast<NativeValueRef>(a)};

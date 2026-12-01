@@ -19,9 +19,10 @@ struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
 	NativeExitPlan operator()(const NativeWordArithmetic& op) const {
-		if (op.operation == OpCode::FTOI)
+		if (op.operation == OpCode::FTOI || op.operation == OpCode::FTOU)
 			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_TRAP}};
-		if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV)
+		if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV
+			|| op.operation == OpCode::UDIV || op.operation == OpCode::UMOD)
 			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO}};
 		return {};
 	}

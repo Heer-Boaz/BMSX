@@ -1,5 +1,5 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
-import { luaFloatResultBits, luaIntegerModulo, luaIntegerFloorDivide, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
+import { unsignedMultiplyHigh, luaFloatResultBits, luaIntegerModulo, luaIntegerFloorDivide, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import { RegisterWords } from './register_words';
 import { Memory } from '../memory/memory';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
@@ -110,10 +110,10 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1',
-		'bf', 'fb', 'fr', 'imod', 'idiv', 'shl', 'shr', 'cp', 'h', 'x', functionSource)(
+		'bf', 'fb', 'fr', 'mulhu', 'imod', 'idiv', 'shl', 'shr', 'cp', 'h', 'x', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1),
-		f32BitsToNumber, numberToF32Bits, luaFloatResultBits,
+		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, unsignedMultiplyHigh,
 		luaIntegerModulo, luaIntegerFloorDivide,
 		luaShiftLeft, luaShiftRight, cop0Words, memory, exits) as RegionBody;
 	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots);

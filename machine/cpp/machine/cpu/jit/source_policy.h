@@ -29,7 +29,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::SUB:
 		case OpCode::MUL:
 		case OpCode::MOD:
-		case OpCode::FLOORDIV:
+		case OpCode::FLOORDIV: case OpCode::UDIV: case OpCode::UMOD: case OpCode::MULHU: case OpCode::UTOF: case OpCode::FTOU:
 		case OpCode::FADD: case OpCode::FSUB: case OpCode::FMUL: case OpCode::FDIV: case OpCode::FNEG: case OpCode::ITOF: case OpCode::FTOI:
 
 		case OpCode::BAND:

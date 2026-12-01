@@ -5,7 +5,7 @@ module<const>
 -- A/B: allocator; D/E: dlmalloc; W: native Upvalue; M: RAM map;
 -- S/R: String work.
 local allocator<const> = require('kernel/dlmalloc') -- T:386 C:377 A:54 B:52 D:680-683
-local capture<const> = require('kernel/gc_capture_trace') -- T:390-406,525 C:388-405,542
+local mark<const> = require('kernel/gc_mark')
 local table_head<const> = require('kernel/gc_table_head') -- T:395,520 C:393,532
 local table_trace<const> = require('kernel/gc_table_trace') -- T:521 C:533-535
 local threads<const> = require('kernel/gc_thread_trace') -- T:408,522-524 C:407,537-540
@@ -28,9 +28,6 @@ local mode_pending<const> = 4 << cursor_bits -- T:60 C:73
 local table_kind<const> = 6 -- T:379 C:67-68,378
 local closure_kind<const> = 7 -- T:381 C:380
 local thread_kind<const> = 4 -- I:33 J:18
-local upvalue_kind<const> = 11 -- U:11 V:13
-local upvalue_flags<const> = 2 -- U:12 V:14
-local upvalue_open<const> = 1 -- U:13 V:15
 local record_kind<const> = 13
 local array_kind<const> = 14
 
@@ -58,18 +55,24 @@ local admit_head<const> = function(arena, offset, address, replace_color_byte) -
 		kind = *lane -- T:379
 	end
 	local table<const> = kind == table_kind -- T:380 C:378
-	local cell = kind == upvalue_kind -- T:381 C:379
-	if cell then -- T:381 C:379
-		local flags<const>: *u8 = address + upvalue_flags -- T:381 C:379 U:25-26 W:28-29
-		cell = (*flags & upvalue_open) == 0 -- T:381 C:379 U:25-26 W:28-29
-	end
 	local closure<const> = kind == closure_kind -- T:382 C:380
 	local thread<const> = kind == thread_kind -- T:383 C:381
-	if not table and not cell and not closure and not thread and kind ~= record_kind and kind ~= array_kind then return 0 end
+	if not table and not closure and not thread and kind ~= record_kind and kind ~= array_kind then return 0 end
 	local color<const>: *u8 = address + color_offset -- T:172,385 H:145 C:384
 	if (*color & color_mask) ~= gray then return 0 end -- T:172,385 C:384 H:145
 	if replace_color_byte == 0 and allocator.bmsx_dlmalloc_is_object(arena, offset - object_prefix) == 0 then return 0 end -- T:386-389 A:54 B:52 D:680-683
 	return kind -- T:395-408 C:393-407
+end
+
+-- The gray link is common to all admitted record kinds. Upper bits belong
+-- to Table/Thread visit lists; descriptor-backed objects leave them zero.
+local pop_admitted<const> = function(control, address, replace_color_byte)
+	local link<const>: *u32 = address + 4
+	local packed<const> = *link
+	local head<const>: *u32 = ram_base + control + trace_head_offset
+	*head = packed & gray_index_mask
+	*link = packed & ~gray_index_mask
+	mark.internal.set_color(address, 3, replace_color_byte)
 end
 
 local trace_quantum<const> = function(control, arena, metadata, quantum, mode_key, replace_color_byte, heap_only) -- T:528 C:546
@@ -97,11 +100,9 @@ local trace_quantum<const> = function(control, arena, metadata, quantum, mode_ke
 		elseif kind == thread_kind then -- T:522 C:537
 			if heap_only then return work, true end
 			added, pending = threads.trace_thread(control, arena, metadata, record, atomic, allowance, 1, pending, replace_color_byte) -- T:522-524 C:538-540
-		elseif kind == record_kind or kind == array_kind then
+		elseif kind == record_kind or kind == array_kind or kind == closure_kind then
 			added, pending = managed.trace(control, arena, metadata, record, cursor, 0, allowance, pending, replace_color_byte)
-		else -- T:525 C:541
-			local count<const> = capture.internal.capture_count(record) -- T:525 C:542
-			added, pending = capture.internal.trace_captures(control, arena, metadata, record, cursor, count, 0, allowance, pending, replace_color_byte) -- T:525 C:542
+
 		end
 		work = work + added -- T:531 C:548
 		if frontier.record ~= 0 then -- T:532 C:549
@@ -121,20 +122,19 @@ local trace_quantum<const> = function(control, arena, metadata, quantum, mode_ke
 		if kind == 0 then -- T:386 C:384
 			*head = 0 -- T:387 C:385; failed admission does not clock any link
 		elseif kind == table_kind then -- T:395 C:393
-			capture.internal.pop_admitted(control, record, false, replace_color_byte) -- T:390-394 C:388-392
+			pop_admitted(control, record, replace_color_byte) -- T:390-394 C:388-392
 			added, pending = table_head.trace_table(control, arena, metadata, record, mode_key, allowance, 0, pending, replace_color_byte) -- T:395 C:393
 		elseif kind == thread_kind then -- T:408 C:407
 			if heap_only then
 				state.pending_string_work = pending
 				return work, true
 			end
-			capture.internal.pop_admitted(control, record, false, replace_color_byte) -- T:390-394 C:388-392
+			pop_admitted(control, record, replace_color_byte) -- T:390-394 C:388-392
 			added, pending = threads.trace_thread(control, arena, metadata, record, atomic, allowance, 0, pending, replace_color_byte) -- T:408 C:407
-		elseif kind == record_kind or kind == array_kind then
-			capture.internal.pop_admitted(control, record, false, replace_color_byte)
+		elseif kind == record_kind or kind == array_kind or kind == closure_kind then
+			pop_admitted(control, record, replace_color_byte)
 			added, pending = managed.trace(control, arena, metadata, record, 0, 1, allowance, pending, replace_color_byte)
-		else -- T:396,400 C:394,398; only an admitted closed Upvalue or Closure
-			added, pending = capture.trace_admitted(control, arena, metadata, record, kind, allowance, pending, replace_color_byte) -- T:390-406 C:388-405
+
 		end
 		work = work + added + pending -- T:535 C:552-553
 		pending = 0 -- T:535 C:553 S:447-451 R:440; every new head drains the latch, including rejected heads

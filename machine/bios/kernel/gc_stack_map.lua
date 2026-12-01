@@ -61,7 +61,11 @@ local trace_frame<const> = function(control, arena, metadata, frame, list, repla
 			tag = *kinds
 			kinds = kinds + sizeof(u8)
 		end
-		local _<const>, strings<const> = mark.mark_value(control, arena, metadata, tag, slots[lane], trace_head, replace_color_byte)
+		local payload = slots[lane]
+		if tag == 16 then
+			if (payload & 1) ~= 0 then payload = 0 else tag = tags.closure_tag end
+		end
+		local _<const>, strings<const> = mark.mark_value(control, arena, metadata, tag, payload, trace_head, replace_color_byte)
 		work = work + 1 + strings
 	end
 	if (header & isa.stack_map_has_tuples) ~= 0 then

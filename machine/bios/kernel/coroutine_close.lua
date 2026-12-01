@@ -5,7 +5,6 @@ module<const>
 -- G/H: typed handle decode; O: object layout; B: tagged values; F: faults.
 local layout<const> = require('kernel/gc_runtime_layout') -- G:108 H:66
 local allocator<const> = require('kernel/dlmalloc') -- G:140 H:256
-local retire<const> = require('kernel/thread_retire') -- T:4687-4690 C:1427-1430
 local ram_base<const> = layout.ram_base -- G:140 H:256
 local record_mask<const> = 0x003ffff8 -- O:5-7 G:138 H:254
 local object_prefix<const> = 8 -- O:9 G:140 H:256
@@ -29,7 +28,6 @@ local close_value<const> = function(target, tag) -- T:4532-4545,4682-4696 C:1276
 	if status == running or status == normal then -- T:4684 C:1426
 		return invalid_argument -- T:4685 C:1426
 	end
-	retire.retire_open_cells(management + layout.control_offset, arena, thread, 0) -- T:4687-4690 C:1427-1430; guest instructions now pay for closing captures
 
 	local message
 	if status == failed then message = blua32.value_from_words(thread.error_word, thread.error_kind) end

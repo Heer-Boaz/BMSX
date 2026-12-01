@@ -13,7 +13,4 @@ return {
 	collect_explicit_step = 0x10013,
 	collect_full_quantum = 0x10014,
 	admit_cartridge = 0x10015,
-	close_capture_scope = 0x10016,
-	read_open_capture = 0x10017,
-	write_open_capture = 0x10018,
 }

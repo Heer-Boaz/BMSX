@@ -109,4 +109,15 @@ inline bool luaFloatToInteger(uint32_t bits, int32_t& integer) {
 	return true;
 }
 
+inline bool luaFloatToUnsigned(uint32_t bits, uint32_t& integer) {
+	const float value = f32BitsToNumber(bits);
+	if (!(value >= 0.0f && value < 4294967296.0f) || std::trunc(value) != value) return false;
+	integer = static_cast<uint32_t>(value);
+	return true;
+}
+
+inline uint32_t unsignedMultiplyHigh(uint32_t left, uint32_t right) {
+	return static_cast<uint32_t>((uint64_t{left} * right) >> 32);
+}
+
 } // namespace bmsx

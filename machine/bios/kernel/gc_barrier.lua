@@ -10,7 +10,6 @@ local control_layout<const> = require('kernel/gc_control') -- T:198,203,222,233 
 local layout<const> = require('kernel/gc_runtime_layout') -- L:67-70 R:41-43 A:8,10
 local mark<const> = require('kernel/gc_mark') -- T:192,213-214,223-224,226,234,236,246 C:122,127-130,138-142,148-151,163 H:127
 
-local _capture_layout<const> = require('kernel/gc_capture_trace')
 
 local ram_base<const> = 0x08000000 -- S:6
 local ram_word_mask<const> = 0x003ffffc -- S:7-9
@@ -106,7 +105,7 @@ local write_table_assignment<const> = function(control, arena, metadata, table, 
 	write_black_table_assignment(control, arena, metadata, table, tag, payload, inserted_key, key_tag, key_payload, cpp_mirror) -- T:222-226 C:137-142 H:131
 end
 
-local write_black_closed_value<const> = function(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:232 C:146 H:140
+local write_black_object_value<const> = function(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:232 C:146 H:140
 	if control_layout.internal.phase(control) == phase_mark_again then -- T:233 C:147
 		local _<const>, marked<const> = mark.mark_value(control, arena, metadata, tag, payload, trace_head, cpp_mirror) -- T:234 C:148 L:447-449 R:438-439
 		local latch<const>: *u32 = ram_base + control - layout.control_offset + layout.string_mark_work_offset -- L:67-70 R:41-43 A:8,10
@@ -121,23 +120,9 @@ local write_black_closed_value<const> = function(control, arena, metadata, cell,
 	end
 end
 
-local write_closed_value<const> = function(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:228 H:134
+local write_object_value<const> = function(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:228 H:134
 	if not has_edge(tag) or mark_color(cell) ~= black then return end -- T:229 H:135
-	write_black_closed_value(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:230-231 H:136-137
-end
-
--- The cell is closed; firmware owns the color test and any barrier.
-local store_closed_value<const> = function(control, arena, metadata, cell_offset, tag, payload, cpp_mirror) -- U:63-67 N:65-72
-	write_closed_value(control, arena, metadata, cell_offset, tag, payload, cpp_mirror) -- U:63-67 N:65-72
-	local value<const>: *closed_capture_cell = ram_base + cell_offset
-	value.payload, value.tag = payload, tag
-end
-
--- The caller supplies the cell address and the sampled software pair.
-local store_closed_upvalue<const> = function(cell, payload, tag) -- U:63-69 N:65-75
-	local management<const> = layout.management_offset -- A:8,10
-	store_closed_value(management + layout.control_offset, management + layout.arena_offset, -- T:232-236 N:72; canonical collector association
-		management + layout.metadata_offset, cell - ram_base, tag, payload, 1) -- U:63,67-69 N:65,72-75 C:146-153
+	write_black_object_value(control, arena, metadata, cell, tag, payload, cpp_mirror) -- T:230-231 H:136-137
 end
 
 local table_entries_moved<const> = function(control, address, cpp_mirror) -- T:238 C:155 H:141
@@ -173,9 +158,7 @@ return {
 	mark_global_write = mark_global_write,
 	write_black_table_assignment = write_black_table_assignment,
 	write_table_assignment = write_table_assignment,
-	write_black_closed_value = write_black_closed_value,
-	write_closed_value = write_closed_value,
-	store_closed_value = store_closed_value,
-	store_closed_upvalue = store_closed_upvalue,
+	write_black_object_value = write_black_object_value,
+	write_object_value = write_object_value,
 	table_entries_moved = table_entries_moved,
 }

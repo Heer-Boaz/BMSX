@@ -126,6 +126,7 @@ export type LuaChunk = LuaNode & {
 	readonly syntaxError: LuaSyntaxError | null;
 	readonly constModule: boolean;
 	readonly entryModule: boolean;
+	readonly unsafeModule: boolean;
 	readonly body: LuaStatementSequence;
 	readonly skippedSyntax: readonly LuaSkippedSyntax[];
 };
@@ -235,6 +236,30 @@ export type LuaForGenericStatement = LuaNode & {
 export type LuaDoStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.DoStatement;
 	readonly block: LuaBlock;
+	readonly unsafe?: true;
+};
+
+export type LuaEffectSet = {
+	readonly names: readonly string[];
+	readonly span: LuaSyntaxSpan;
+};
+
+export type LuaCallableType = {
+	readonly parameters: readonly LuaTypeReference[];
+	readonly results: readonly LuaTypeReference[];
+	readonly effects: LuaEffectSet;
+	readonly variadic: boolean;
+	readonly openResults: boolean;
+};
+
+export type LuaRawAbi = {
+	readonly domain: 'system' | 'cartridge';
+	readonly entry: 'irq' | 'supervisor' | 'raw';
+	readonly inputs: readonly { readonly lane: number; readonly type: LuaTypeReference }[];
+	readonly outputs: readonly { readonly lane: number; readonly type: LuaTypeReference }[];
+	readonly clobbers: readonly number[];
+	readonly continuation: 'rfe' | 'return' | 'suspend';
+	readonly span: LuaSyntaxSpan;
 };
 
 export type LuaHaltUntilIrqStatement = LuaNode & {
@@ -244,6 +269,7 @@ export type LuaHaltUntilIrqStatement = LuaNode & {
 export type LuaTypeReference = {
 	readonly name: string;
 	readonly elementType?: LuaTypeReference;
+	readonly callable?: LuaCallableType;
 	readonly arrayLengths: ReadonlyArray<LuaExpression | null>;
 	readonly span: LuaSyntaxSpan;
 	readonly nullable?: true;
@@ -396,8 +422,12 @@ export type LuaFunctionExpression = LuaNode & {
 	readonly kind: LuaSyntaxKind.FunctionExpression;
 	readonly parameters: ReadonlyArray<LuaIdentifierExpression>;
 	readonly hasVararg: boolean;
+	readonly varargType?: LuaTypeReference;
 	readonly body: LuaBlock;
 	readonly resultTypes?: ReadonlyArray<LuaTypeReference>;
+	readonly openResults?: true;
+	readonly effects?: LuaEffectSet;
+	readonly abi?: LuaRawAbi;
 };
 
 export const enum LuaBinaryOperator {

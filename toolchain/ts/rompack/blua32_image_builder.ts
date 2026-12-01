@@ -279,6 +279,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			entrySourceMap: entry.sourceMap,
 			biosFunctions: options.biosImports.functions,
 			biosRecordTypes: options.biosImports.recordTypes.map(entry => entry.type),
+			biosSignatures: options.biosImports.signatures.map(entry => entry.signature),
 			statementProbe: options.statementProbe,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,

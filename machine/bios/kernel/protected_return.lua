@@ -1,7 +1,5 @@
 module<const>
 
-local layout<const> = require('kernel/gc_runtime_layout')
-local retire<const> = require('kernel/thread_retire')
 local coroutine_transfer<const> = require('kernel/coroutine_transfer')
 local abi<const> = require('bmsx/blua32')
 local _scope_record<const> = require('kernel/protected_scope')
@@ -28,7 +26,6 @@ local catch_fault<const> = function(owner, raised, tag, deadline)
 	if head ~= 0 then
 		local scope<const>: *protected_scope_record = thread.stack_block + 4 * (head & window_mask)
 		local basis<const>, slot<const>, pc<const> = scope.basis, scope.output, scope.landing
-		retire.retire_open_cells(layout.management_offset + layout.control_offset, layout.management_offset + layout.arena_offset, owner, basis)
 		thread.protected_scope = scope.previous
 		local results<const>: *u32 = thread.stack_block + 4 * slot
 		results[0], results[1], results[2] = 0, raised, tag

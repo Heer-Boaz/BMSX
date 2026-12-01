@@ -379,6 +379,7 @@ export function buildBlua32Media(
 				entrySource: programSources.entry.source,
 				biosFunctions: biosImports.functions,
 				biosRecordTypes: biosImports.recordTypes.map(entry => entry.type),
+				biosSignatures: biosImports.signatures.map(entry => entry.signature),
 				programDomain: 'cart',
 				traceStatements: installed.symbols!.metadata.traceStatements,
 				preloadModules: installed.symbols!.metadata.preloadModules,
