@@ -30,7 +30,7 @@
 ## General design requirements
 
 These requirements apply to every architecture and language decision, including
-existing plans and migration steps. A plan is not evidence that its design is
+existing plans and implementation steps. A plan is not evidence that its design is
 sound. A violation must be corrected at its owner before integration.
 
 ### Target machines, data ownership and cost
@@ -64,21 +64,21 @@ sound. A violation must be corrected at its owner before integration.
   source syntax or library rituals.
 - New syntax or a mandatory programmer action needs a real semantic choice that
   the compiler cannot determine. Implementation convenience, a current compiler
-  limitation and a migration stage are not sufficient reasons.
+  limitation and an implementation stage are not sufficient reasons.
 - Explicit conversions remain appropriate when they choose numeric meaning,
   loss of information or an unsafe operation. They are not a substitute for
   ordinary typed assignment, calls, returns, conditions or operand selection.
 - Respect the recovered Lua type model, including its intentional dynamic values.
   For an explicit static guarantee, require evidence rather than silently
-  weakening that guarantee. Do not impose the cancelled L1 signature/effect
-  system as a prerequisite for ordinary baseline Lua code.
+  weakening that guarantee. Ordinary baseline Lua code keeps its dynamic
+  semantics without requiring a new signature/effect system.
 - Do not require handwritten facts that the compiler can infer. Preserve argument
   presence, tuple cardinality, ordinary Lua result adjustment, truthiness and
   receiver evaluation independently of physical lanes. Nullable is not the same
   property as optional argument presence.
 - Public names inherited from Lua follow the selected Lua semantic profile.
   Record intentional extensions and unsupported features explicitly. Existing
-  tests of a deviation are migration evidence, not its design justification.
+  tests of a deviation describe existing behavior, not its design justification.
 - Internal decisions consume existing semantic facts directly. Do not convert
   tags, identities or structured data to public text or a general container and
   then recognize or parse them again. Public formatting APIs keep their meaning;
@@ -89,8 +89,7 @@ sound. A violation must be corrected at its owner before integration.
 - The chosen target is the Lua-aware host-runtime architecture based on
   `c6ce4c19cade0466a6879e2d218d0e53e15b7e83`: heap state in guest RAM, Table,
   allocator and GC algorithms in TS/C++, and the matching Lua-aware CPU services,
-  compiler, JIT, IDE and hosts. The migration away from that architecture to a
-  guest BIOS runtime and a strictly language-independent RISC CPU is cancelled.
+  compiler, JIT, IDE and hosts.
 - Keep elementary operations on appropriate compiler/executor/JIT paths. Do not
   expand them into guest algorithms merely to remove Lua-aware CPU services.
   Lua builtins may use BIOS code where that is their legitimate owner. Select
@@ -99,8 +98,7 @@ sound. A violation must be corrected at its owner before integration.
 - Assess generated instructions, branches, calls, temporaries/spills, code size
   and cycles together. Count call setup and all callees. Inlining a long algorithm
   does not make it a short operation. Preserve numeric/error semantics and
-  deterministic guest work accounting; no historical A1 gate is a prerequisite
-  for the selected recovery.
+  deterministic guest work accounting.
 - Genuine multiword and variable-size algorithms may use typed shared software
   procedures. Compare specialization, bounded inlining and shared calls using
   both execution cost and code size. Do not duplicate whole algorithms at each
@@ -112,18 +110,17 @@ sound. A violation must be corrected at its owner before integration.
 
 ### Active design status
 
-- The user has cancelled the migration plan, including D1's future A1/A2/L1
-  sequence and the remaining R/C/I/M/G/Z migration phases. They are not paused
-  work awaiting resumption. Follow `plans/blua32-recovery-selection.md`, the
-  selected fixes in `plans/blua32-host-baseline-audit.md`, and
-  `plans/blua32-redesign-status.md` for the chosen recovery and actual progress.
+- Follow `plans/blua32-recovery-plan.md`, the selected fixes in
+  `plans/blua32-host-baseline-audit.md`, and `plans/blua32-recovery-status.md`
+  for the chosen recovery and actual progress. The reusable execution prompt is
+  `plans/blua32-recovery-prompt.md`.
 - Use C as a coherent product baseline and filter later changes by applicability.
-  Later IDE/host/test adaptations are not a mandatory port list. R1/R2 feature
-  rebuilding is excluded from recovery; preserve its history without importing
-  unsupported consumers. Old plans, contracts, inventories and L1 checkpoints are
-  historical evidence, not active prerequisites.
+  Later IDE/host/test adaptations are not a mandatory port list. Use the baseline
+  feature set plus the explicitly selected independent improvements; new language
+  or runtime features are outside this recovery. Keep consumers consistent with
+  the selected production model.
 - The architecture decision is effective now. Production remains on its current
-  R2 implementation until the complete recovery is validated and integrated; do
+  implementation until the complete recovery is validated and integrated; do
   not confuse adoption of the plan with a completed code change.
 - Keep one current format with coordinated producers and consumers. No runtime
   ABI versioning, backwards compatibility paths, dual-runtime switches or
@@ -134,7 +131,7 @@ sound. A violation must be corrected at its owner before integration.
 - Preserve other people's working changes. Develop the complete recovery in an
   isolated C-based worktree; integrate its reviewed target tree as a forward
   change on the then-current master, preserving history and unrelated new work.
-  Do not force-reset master or blindly merge a C-based branch over the migration.
+  Do not force-reset master or blindly merge a C-based branch into later master.
 - Commit and push coherent checkpoints regularly, including before long test
   runs or handoffs. Record basis, owner, incomplete work and checks actually run.
   Checkpoint branches are not accepted master deliveries. Do not publish partial

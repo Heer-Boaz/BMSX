@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> bmsx-workspace@1.0.0 test:exec
-> bash scripts/test.sh node --import tsx tests/benchmarks/blua32_redesign/frames.ts /tmp/blua32-r1/acceptance/final/cold-3/output/system/bmsx-bios.debug.rom /tmp/blua32-r1/acceptance/final/runtime-output/runtime_bench.debug.rom /tmp/blua32-r1/acceptance/final/frames.json
-
-{"status":"passed","output":"/tmp/blua32-r1/acceptance/final/frames.json","measuredPcrtcTicks":16,"completedUpdates":4,"completedWorkDelta":2048}

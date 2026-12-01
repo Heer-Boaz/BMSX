@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> bmsx-workspace@1.0.0 test:exec
-> bash scripts/test.sh node --input-type=module -e import ts from "typescript"; import path from "node:path"; const root=process.cwd(); const config=ts.readConfigFile("tsconfig.base.json",ts.sys.readFile); const parsed=ts.parseJsonConfigFileContent(config.config,ts.sys,root); const directory=path.join(root,"tests/conformance/managed_records"); const files=ts.sys.readDirectory(directory,[".ts"]); const program=ts.createProgram(files,{...parsed.options,noEmit:true}); const diagnostics=ts.getPreEmitDiagnostics(program); const own=diagnostics.filter(d=>d.file?.fileName.startsWith(directory+path.sep)); console.log(JSON.stringify({files:files.length,newOwnerDiagnostics:own.length,importedDiagnostics:diagnostics.length-own.length})); if(own.length){console.log(ts.formatDiagnosticsWithColorAndContext(own,{getCanonicalFileName:f=>f,getCurrentDirectory:()=>root,getNewLine:()=>"\n"}));process.exitCode=1;}
-
-{"files":2,"newOwnerDiagnostics":0,"importedDiagnostics":0}

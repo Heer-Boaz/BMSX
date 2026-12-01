@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> bmsx-workspace@1.0.0 test:exec
-> bash scripts/test.sh node tests/benchmarks/blua32_redesign/typecheck.mjs
-
-{"scope":"new benchmark owners only; not a full-project typecheck","newOwnerDiagnostics":0,"importedDiagnostics":38,"files":9}

@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> bmsx-workspace@1.0.0 test:exec
-> bash scripts/test.sh node --import tsx tests/benchmarks/blua32_redesign/inventory.mjs . /tmp/blua32-r1/acceptance/final/inventory.json
-
-{"carts":65,"dataOnlyCarts":2,"lua":761,"byRoot":{"cartlib":168,"carts":294,"machine":191,"testlib":5,"tests":103},"apiModules":359,"embeddedOwners":888,"embeddedTestOwners":869,"transitiveConsumers":2784,"nativeConsumers":643,"luaGeneratorOwners":44,"allTestSourceOwners":1714,"structuredAssets":152}

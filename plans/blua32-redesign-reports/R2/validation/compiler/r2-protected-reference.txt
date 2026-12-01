@@ -1,7 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> bmsx-workspace@1.0.0 test:exec
-> bash scripts/test.sh node --import tsx /tmp/r2-protected-probe.mts /workspace/scratch/0211f28d0ddb/BMSX-r2-reference
-
-{"root":"/workspace/scratch/0211f28d0ddb/BMSX-r2-reference","opt":0,"output":[[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17888,1,17888,17888],[1,17856,1,17856,17856],[1,17856,1,17856,17856]]}
-{"root":"/workspace/scratch/0211f28d0ddb/BMSX-r2-reference","opt":3,"output":[[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17888,138395136],[0,138395136,1,17856,138395136],[1,17856,1,17856,17856]]}
