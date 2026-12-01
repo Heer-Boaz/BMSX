@@ -234,9 +234,9 @@ and a fresh fetch/full-tree comparison; the handoff reports its actual SHA and r
 Reviewed delivery `085b82f8ce4b0551f735dc6be06a214e4df0d85d` against its
 parent/master `80e0db15dc9b7ee895ea7404bb9c497f25b2164f` and baseline C.
 A fresh fetch confirmed the delivery parent and tree
-`820db8e6fcf1751448c4bced22177a9084e1ef10`. Master still points to the
-recorded parent; delivery on the integration branch does not mean master
-has adopted the recovered runtime.
+`820db8e6fcf1751448c4bced22177a9084e1ef10`. At that review, master still
+pointed to the recorded parent; the integration branch had not yet been
+published to master.
 
 The review found an unwanted restoration of old manual content: 40 changed
 `docs/` paths, including two deleted PDFs totalling 50,597,709 bytes. The
@@ -278,5 +278,59 @@ The native code cap is still a published-code cap, not a total host-memory cap.
 No new game-performance, physical SNES Mini or ARM measurement was performed.
 Manual preservation is verified by Git object identity; the existing extra blank
 line at the end of master's `docs/book1/pcrtc.md` is preserved with its content.
+
+## SNES Mini follow-up and compiler compatibility
+
+The user subsequently reported a physical SNES Mini run of the release core,
+host, BIOS and Pietious from `e6e35db632cffbc628481e28834d495b34b3b7c4`, plus
+the integer-conversion fix described below. Configuration: GLES2, audio enabled,
+rewind disabled, `pietious_demo.json` with screenshots removed, 2,400 frames at
+49.76 Hz and a 20.1 ms frame budget.
+
+| Reported phase | Reported observation |
+| --- | --- |
+| Ordinary gameplay, approximately 2,340 frames | Mean 7.3 ms, p95 9 ms; nearly all frames between 3 and 9 ms |
+| Room transition 1 to 2, frame 828 | 19.2 ms; one observed transition, within the 20.1 ms budget |
+| Initial world construction, approximately frames 51 to 81 | One 153 ms frame at 51, then 16 to 51 ms frames; approximately 0.9 s total |
+| Budget/audio | 23 frames over budget, nearly all during construction; no dropped frames reported; 4 ALSA underruns without per-event timing correlation |
+
+These are user-supplied target measurements, not independently rerun or
+log-verified here. The reported log is
+`/home/boaz/.cache/bmsx/host-baseline-recovery/mini-pietious-e6e35db63.log`;
+that path, the user's local repository and its unknown `tmp/` directory are
+not available in this environment. No claim is made about that directory's
+contents, and no files on that machine were removed. The old 35 ms room-build
+observation is not an equivalent workload and is not used as a speedup ratio.
+The cause of the 153 ms construction frame and the timing of the underruns
+remain uninvestigated; JIT compilation is a candidate, not an established cause.
+
+The reported Mini build failure is present in the published source: two
+integer `std::bit_cast` calls require a library facility absent from the
+configured Mini C++ headers (`include/c++/10.2.0`). They are replaced by
+`static_cast<i32>` in `BinaryReader::vari32()` and `SymbolWords::write()`.
+C++20 is required by CMake, and its integral conversion rule preserves the
+corresponding 32-bit value modulo 2^32, including `0xffffffff`/`-1` and
+`0x80000000`/`INT_MIN`. The symbol format and canonical bytes are unchanged.
+The direct `<bit>` include is retained because `binary_stream.h` still uses
+`std::endian`. Floating-point bit reinterpretations in tests are unchanged.
+
+Fresh validation of this correction used the unchanged bounded npm gate:
+
+- Configured a separate Release build and rebuilt `bmsx_binary_stream_tests`
+  and `bmsx_symbols_conformance_runner` with the available host compiler.
+- The existing binary-stream CTest passed, including signed limits, exact
+  varint bytes and truncation checks.
+- The existing symbol conformance runner passed **7 complete TS/C++ graphs**
+  with exact canonical-byte equality, including full word patterns and the
+  recorded production BIOS/Pietious symbols.
+- No production `std::bit_cast` calls remain in `machine/`, `hosts/` or
+  `scripts/`. No Mini SDK or ARM toolchain is installed here; the physical
+  release build remains the user's supplied evidence.
+
+Only the two integer conversions change production source in this follow-up.
+The manual preservation from `e6e35db63` remains exact. The correction is a
+forward descendant of that reviewed recovery, prepared for non-force
+publication to master; the handoff records the actual commit and fresh-fetch
+verification. Large logs and build artifacts remain outside Git.
 
 No further feature or architecture work is part of this recovery assignment.

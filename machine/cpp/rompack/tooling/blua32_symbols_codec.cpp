@@ -31,7 +31,7 @@ struct SymbolWords {
 	template<class Sink>
 	void write(Sink& sink) const {
 		sink.varu32(static_cast<u32>(words.size()));
-		for (u32 word : words) sink.vari32(std::bit_cast<i32>(word));
+		for (u32 word : words) sink.vari32(static_cast<i32>(word));
 	}
 };
 

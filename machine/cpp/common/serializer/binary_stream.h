@@ -118,7 +118,7 @@ public:
 	}
 	bmsx::i32 vari32() {
 		const bmsx::u32 value = varu32();
-		return std::bit_cast<bmsx::i32>((value >> 1) ^ (0u - (value & 1)));
+		return static_cast<bmsx::i32>((value >> 1) ^ (0u - (value & 1)));
 	}
 	bmsx::u64 u64() { return readLE64(take(8).data()); }
 	bmsx::i64 i64() { return static_cast<bmsx::i64>(readLE64(take(8).data())); }

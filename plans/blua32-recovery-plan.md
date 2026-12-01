@@ -1,6 +1,6 @@
 # BLua32 host-runtime recovery
 
-Status: chosen architecture and executable recovery plan, 1 December 2026.
+Status: recovery implemented; retained scope and validation plan, 1 December 2026.
 Implementation progress is recorded in [the status file](blua32-recovery-status.md).
 The [source audit](blua32-host-baseline-audit.md) defines the selected repairs.
 
@@ -30,8 +30,9 @@ not expand or rebuild the manuals as part of recovery. Keep engineering progress
 and validation in `plans/`. The internal `docs/architecture.md` describes the
 recovered execution owners; it is separate from the published manuals.
 
-The current production tree has not yet been replaced. Adoption of this plan
-does not establish recovery correctness, faster execution or target frame times.
+The recovered product is implemented. Refer to the status file for validation,
+hardware observations and delivery history. Architecture selection alone does
+not establish recovery correctness, faster execution or target frame times.
 
 ## 2. Core work
 
