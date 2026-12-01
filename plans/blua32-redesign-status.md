@@ -4,7 +4,7 @@ Plan: [blua32-redesign.md](blua32-redesign.md)
 
 **R2 is afgerond: homogene typed arrays, de volledige Buffer-API, concrete unsigned scalars en de aangewezen echte consumers zijn geïntegreerd. De verse 153/153-budgetvergelijking en 75/75-Buffercontrole zijn geslaagd. De oplevercommit blijkt uit de gitgeschiedenis; publicatie wordt na verse fetch op commit en volledige tree gecontroleerd.**
 
-**Na R2: L1 — algemene verplichte signatures/effecten, expliciete dynamiek, typed callable/cell-layouts en systeemgrenzen. Niet gestart. De concrete u32-voorwaarde voor Buffer is al in R2 geïmplementeerd.**
+**Actieve opdracht: L1 — algemene verplichte signatures/effecten, expliciete dynamiek, typed callable/cell-layouts en systeemgrenzen. Gestart op 2026-12-01 vanaf gepubliceerde R2 `f3c090a417999263d605370192657ce9d27499d4`; inventarisatie en contractcontrole zijn in uitvoering. De concrete u32-voorwaarde voor Buffer is al in R2 geïmplementeerd.**
 
 R1 levert managed records in de bestaande productiecompiler en runtime, met de echte `runtime_bench`-producer en alle directe consumers. De [implementatie, metingen en acceptatie](blua32-redesign-reports/R1.md), [validatieregistratie](blua32-redesign-reports/R1-validation.json), [actuele consumerinventaris](blua32-redesign-consumers.md) en [layoutfixtures](blua32-redesign-layout-fixtures.json) horen bij dezelfde integratie. De vergelijkingsgate slaagt 133/133; alle koude medianen blijven binnen 110% van de verse referentie. De bestaande baselineafwijkingen zijn afzonderlijk geregistreerd en worden niet als groene tests gepresenteerd.
 
@@ -21,7 +21,7 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
 | R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
 | R2 | Typed arrays, Buffer, concrete u32 en echte consumers | R1 | Geïntegreerd | [R2.md](blua32-redesign-reports/R2.md) |
-| L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
+| L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | In uitvoering; nog niet geïntegreerd | Start vanaf `f3c090a417999263d605370192657ce9d27499d4` |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
 | C1 | Functieroots en bereikbaarheid | L1; standaard na R3 | Niet gestart | — |
 | C2 | Semantische calls en tuples | C1, R3 | Niet gestart | — |
@@ -80,3 +80,11 @@ De nieuwe owning selecties zijn afgerond: compiler 190/190, Buffer/preflight 27/
 De nieuwe ruwe wereldmeting is 272.663.371 guestcycli, 1.429.208 B fysieke piek, 687.384 B na levende collectie en 145.064 B eindheap. De exclusieve koude meetserie is volledig uitgevoerd: drie trials per target en zijde, alle zes medianen binnen 110% van verse R1. De actuele vergelijkingen slagen 153/153 voor de ongewijzigde array-/productiebudgetten en 75/75 voor het aanvullende Buffercontract. Alle drie onbelaste runs per zijde reproduceren exact de geobserveerde guestcycli, resultaten en eindheap. De finale bestaande record-/arrayuitvoering slaagt bovendien 10/10; de geïntegreerde toolchainbuild is groen. Historische arraymetingen blijven als afzonderlijke historie in git bewaard.
 
 De concrete API, componentuitslagen en grenzen staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md); de centrale [R2-rapportage](blua32-redesign-reports/R2.md) bevat de volledige verse metingen, kostenattributie, bewijsgrenzen en acceptatie. De volledige broncodecheckpoint `0f369ff9912bfe0c4e7974e7cddf3fdc2c5c34d4` is via de GitHub-app gepubliceerd en na verse fetch op tree `5b58bda9c15f724455686f9d76f93d7c1f2511f2` gecontroleerd, gelijk aan de lokale `714effe7b`-tree. Dit is een herstelcheckpoint. De definitieve oplevercommit wordt via dezelfde GitHub-app gepubliceerd; de remote commit en volledige tree worden daarna na verse fetch met de gecontroleerde lokale oplevering vergeleken. De overige L1-werkzaamheden zijn niet gestart.
+
+## L1 — start en eigenaarschap (2026-12-01)
+
+- Integratie-eigenaar: `/root`; basis is de gepubliceerde R2 `f3c090a417999263d605370192657ce9d27499d4`.
+- De eerste masterwijziging registreert uitsluitend de start van L1 en toetst de geautoriseerde GitHub-publicatie vroeg in de sessie. Zij verandert geen productiecontract en claimt geen L1-acceptatie.
+- Eerst actuele bronowners, contractregister, consumerinventaris en L1-gates controleren. Parallelle implementatietaken worden pas na een gedeelde syntax-/API-freeze met disjunct eigenaarschap geregistreerd.
+- Implementatiecheckpoints worden op `redesign/l1-checkpoint` bewaard. De volledige enforcement en alle getroffen consumers worden gezamenlijk naar master geïntegreerd na validatie.
+- R3 en latere opdrachten zijn niet gestart.
