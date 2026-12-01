@@ -3,6 +3,7 @@
 #include "common/primitives.h"
 #include "spec/blua32/type_format.h"
 #include <span>
+#include <optional>
 
 namespace bmsx {
 
@@ -18,17 +19,21 @@ struct Blua32RecordType {
 	std::vector<Blua32RecordField> fields;
 	std::vector<Blua32TypeEdge> edges;
 	bool exported;
+	std::optional<Blua32TypeReference> elementType;
 };
 struct Blua32TypeField {
 	std::string name;
 	u32 nameAddress, typeRefAddress, offset, kind, detail;
 };
+struct Blua32PhysicalTypeReference { u32 kind, detail; };
 struct Blua32TypeDescriptor {
 	u32 address, descriptorKind, bodyBytes, alignment, stride;
 	std::string name;
 	u32 nameAddress, fieldTableAddress, edgeTableAddress;
 	std::vector<Blua32TypeField> fields;
 	std::vector<Blua32TypeEdge> edges;
+	u32 elementTypeRefAddress = 0;
+	std::optional<Blua32PhysicalTypeReference> elementType;
 };
 struct Blua32ContractEntry {
 	u32 kind, ownerDomain;

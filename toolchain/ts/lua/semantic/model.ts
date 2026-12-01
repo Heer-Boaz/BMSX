@@ -1836,6 +1836,7 @@ class SemanticBuilder {
 	}
 
 	private visitTypeReference(typeRef: LuaTypeReference): void {
+		if (typeRef.elementType !== undefined) this.visitTypeReference(typeRef.elementType);
 		const syntax: LuaIdentifierExpression = {
 			kind: LuaSyntaxKind.IdentifierExpression, name: typeRef.name,
 			span: { unit: typeRef.span.unit, start: typeRef.span.start, end: typeRef.span.start + typeRef.name.length - 1 },

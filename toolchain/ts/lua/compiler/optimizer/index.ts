@@ -76,7 +76,7 @@ export type Instruction = {
 	softwarePairSelection?: 0 | typeof VALUE_MEMORY_TAG_OFFSET;
 	softwareCall?: ProgramCodeFunctionTarget;
 	/** Language type of a fixed, single-payload firmware return. */
-	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table | ValueTag.Record;
+	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table | ValueTag.Record | ValueTag.Array;
 	/** Language-level result ordinals, nil-padded across shorter RETs. This
 	 * proof does not imply a fixed count or a compact transfer. */
 	callResultTypes?: Uint16Array;

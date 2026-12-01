@@ -18,6 +18,7 @@ export function wordValueTag(type: SsaValueType): ValueTag {
 		case SsaValueType.Thread: return ValueTag.Thread;
 		case SsaValueType.CodeFunction: return ValueTag.CodeFunction;
 		case SsaValueType.Record: return ValueTag.Record;
+		case SsaValueType.Array: return ValueTag.Array;
 		default: throw new Error('BLua32 word has no fixed payload tag.');
 	}
 }

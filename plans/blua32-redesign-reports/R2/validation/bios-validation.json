@@ -1,0 +1,62 @@
+{
+  "component": "R2 BIOS",
+  "status": "ready for integration; final product acceptance belongs to root",
+  "candidateCommit": "36218de2a7d840b9a5db7025947f1f73b9d43983",
+  "dependencies": {
+    "compiler": "dc8f50088",
+    "parser": "44b78859d",
+    "images": "bb62860de351cbade1e984e29fadefb5015f217b"
+  },
+  "memoryCapBytes": 8589934592,
+  "wrapper": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests",
+  "gates": [
+    {
+      "command": "npm test -- tests/conformance/heap_allocator/managed_array_admission.test.ts tests/conformance/heap_allocator/managed_array_import_admission.test.ts tests/conformance/heap_allocator/managed_array_gc.test.ts tests/conformance/heap_allocator/managed_array_root_lifetimes.test.ts",
+      "passed": 124,
+      "failed": 0,
+      "exitCode": 0,
+      "log": "bios-arrays.log"
+    },
+    {
+      "command": "npm test -- tests/conformance/heap_allocator/managed_record_gc.test.ts tests/conformance/heap_allocator/managed_record_admission.test.ts tests/conformance/heap_allocator/managed_record_import_admission.test.ts tests/conformance/heap_allocator/managed_record_root_lifetimes.test.ts",
+      "passed": 116,
+      "failed": 0,
+      "exitCode": 0,
+      "log": "bios-record-regression.log"
+    }
+  ],
+  "sourceHashes": {
+    "machine/bios/base.lua": "a808eb670b283a5c45d4e040cac21259d9ee3eacc8b4b9724d058c74dc36fcdc",
+    "machine/bios/kernel/gc_barrier.lua": "1e201f854ecf7dea50cf7cfb3653be44b6882233c3384da282e9e55e054af139",
+    "machine/bios/kernel/gc_managed_trace.lua": "150ae544ebe0156cdb97baf93b726295ff5322902f42f75035ca516186f88b12",
+    "machine/bios/kernel/gc_mark.lua": "ea8d218fc335fb6e689776893f9e07f5b58c1d8437cbcbbf593e742fcbb028d5",
+    "machine/bios/kernel/gc_objects.lua": "3a64ecf01749cc7231e916b83001a88438354b4e1ec162b1cedccf7d6568f4d5",
+    "machine/bios/kernel/gc_trace.lua": "6435f9a1a09e931ff29f96efab1f3b633a31915b112e95fcd6618b7cd302a259",
+    "machine/bios/kernel/gc_weak_table.lua": "2c18e53b8fa89434d3efb90bf5c984d3fd079ffc3c5f2218c11be82ffb304739",
+    "machine/bios/kernel/image_imports.lua": "da21513d9370f87f5340610441f81869d02e8b21c27eb5234f571be223f2d825",
+    "machine/bios/kernel/image_type_descriptor.lua": "6dd6e66160d73bade8982cba17ee3f8f671ae999b6f1ac9f295054f00b918a4c",
+    "machine/bios/kernel/image_type_graph.lua": "78ccaf85016d7260ac6c08fcc658ecf39dad353662464a51028cb4c1ad554f63",
+    "machine/bios/kernel/image_type_manifest.lua": "998c1d8b6f9ff8eb18118621c40be6b4914d4e6743b6f21be59333e7f5e19709",
+    "machine/bios/kernel/image_type_retention.lua": "b034439e35e0bcf66084c79e04b4b5a1db44f33e33a1b33ee909ae122532510a",
+    "machine/bios/kernel/managed_object.lua": "e28458329072850f8b80127a9846c63803ae17d518c6ff526ebb54ed37347ed0",
+    "machine/bios/kernel/managed_record_layout.lua": "86790f50a8b6e480c4888043250a1dea55fa63c5eefd919baf501652b237ae5f",
+    "machine/bios/kernel/string_slice.lua": "e69a197ed1598e029b4597e288795b8fc34804308e2cf154b29490d95887e383",
+    "machine/bios/kernel/table_grow.lua": "eb45613ab397b8a14eb128cd2a87d7b95f30ba8e9b1602aa0bc9be461ab418fa",
+    "machine/bios/kernel/value_length.lua": "c42d0da76ffa279e0ade3df4afe316b09d1d61e34c3d123d93ebb0c5f158f8c3",
+    "machine/bios/kernel/value_type.lua": "2fe5919cc77fd17640b79ec100a7879c0802fe760362181fa3ac5865a89b8ad4",
+    "tests/conformance/heap_allocator/managed_array_admission.test.ts": "8bacac55a404cc42f168873d3ea80eb05243586df458f50ceba9e57ee74e4f85",
+    "tests/conformance/heap_allocator/managed_array_import_admission.test.ts": "4becb3b68d562a3c87002ea71c5916e99272ec62ef299b238f43de43871f72ef",
+    "tests/conformance/heap_allocator/managed_array_gc.test.ts": "847707417d46ad96a498e4efd59ed40c3ec23c286e8bfc4d87fa61c7a1a5f4fc",
+    "tests/conformance/heap_allocator/managed_array_root_lifetimes.test.ts": "5b3f545ac8143ac82db398efa15cfc29300932298e092bfd1aa31c21450375d5"
+  },
+  "evidence": {
+    "bios-arrays.log": {
+      "bytes": 7730,
+      "sha256": "3157d03d7ab3565adda6bc503174e8b7297619e895eb633f74ded86cb3fd3c51"
+    },
+    "bios-record-regression.log": {
+      "bytes": 6797,
+      "sha256": "65499c17a59216cd5f033823ea1ac99e04745499fa3cbc81627851999b4154fd"
+    }
+  }
+}

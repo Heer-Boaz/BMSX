@@ -31,6 +31,7 @@ std::vector<bmsx::u8> describe(const bmsx::Blua32ImageLayout& image, std::span<c
 		word(static_cast<u32>(record.contractBytes.size())); bytes.insert(bytes.end(), record.contractBytes.begin(), record.contractBytes.end());
 		word(physical.nameAddress); word(physical.fieldTableAddress); word(physical.edgeTableAddress); word(static_cast<u32>(physical.fields.size()));
 		for (const auto& field : physical.fields) { word(field.nameAddress); word(field.typeRefAddress); word(field.offset); word(field.kind); word(field.detail); }
+		if (physical.descriptorKind == 2) { word(physical.elementTypeRefAddress); word(physical.elementType->kind); word(physical.elementType->detail); }
 	}
 	word(static_cast<u32>(image.constants.size()));
 	for (const auto& constant : image.constants) word(std::get<Blua32TypeDescriptorConstant>(constant).address);

@@ -47,8 +47,11 @@ function simulation.reset(mode, size_index)
 	state.finished = false
 	state.payload.pulse = 0
 	local count<const>: i32 = unbox<i32>(state.count)
-	local rows<const> = array<row?>(mode == 1 and count or 0)
-	local actor_ids<const> = array<string?>(mode == 1 and 0 or count)
+	local row_count: i32 = 0
+	local actor_count: i32 = count
+	if mode == 1 then row_count, actor_count = count, 0 end
+	local rows<const> = array<row?>(row_count)
+	local actor_ids<const> = array<string?>(actor_count)
 	state.rows, state.actor_ids = box(rows), box(actor_ids)
 	world:clear()
 	clock_object = world:spawn('bench.clock', { id = 'bench.clock' })

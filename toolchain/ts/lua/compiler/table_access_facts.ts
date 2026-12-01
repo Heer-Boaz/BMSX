@@ -63,6 +63,7 @@ function tagsForType(type: SsaValueType): number {
 	if (type & SsaValueType.Thread) mask |= 1 << ValueTag.Thread;
 	if (type & SsaValueType.CodeFunction) mask |= 1 << ValueTag.CodeFunction;
 	if (type & SsaValueType.Record) mask |= 1 << ValueTag.Record;
+	if (type & SsaValueType.Array) mask |= 1 << ValueTag.Array;
 	return mask;
 }
 
@@ -78,6 +79,7 @@ function typeForTags(mask: number): SsaValueType {
 	if (mask & (1 << ValueTag.Thread)) type |= SsaValueType.Thread;
 	if (mask & (1 << ValueTag.CodeFunction)) type |= SsaValueType.CodeFunction;
 	if (mask & (1 << ValueTag.Record)) type |= SsaValueType.Record;
+	if (mask & (1 << ValueTag.Array)) type |= SsaValueType.Array;
 	return type;
 }
 

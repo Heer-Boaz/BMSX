@@ -70,6 +70,7 @@ enum class Blua32TypeRefKind : uint32_t {
 
 enum class Blua32DescriptorKind : uint32_t {
 	Record = 1u,
+	Array = 2u,
 	Struct = 5u,
 };
 

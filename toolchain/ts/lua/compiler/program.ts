@@ -170,9 +170,9 @@ export type ProgramFunctionSymbol = {
 	softwareWidth?: number;
 };
 
-export const STOCK_RECORD_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'reserve', softwareResults: 2 };
-export const STOCK_RECORD_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'publish', softwareResults: 1 };
-export const STOCK_RECORD_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_record', exportPathKey: 'barrier', softwareResults: 0 };
+export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2 };
+export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1 };
+export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0 };
 
 export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',

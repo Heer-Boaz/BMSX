@@ -49,25 +49,32 @@ function relocations(bytes: Uint8Array, imageAddress: number, domain: ExecutionD
 	patch(BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET, manifestBytes);
 	const count = readLE32(bytes, BLUA32_IMAGE_TYPE_COUNT_OFFSET);
 	const directory = table(BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET, count, 4);
+	const typeRef = (word: number): void => {
+		const ref = at(patch(word, BLUA32_TYPE_REF_SIZE), BLUA32_TYPE_REF_SIZE);
+		const kind = readLE32(bytes, ref) & ~BLUA32_TYPE_NULLABLE, detail = readLE32(bytes, ref + 4);
+		if (kind === Kind.Record || kind === Kind.Array || kind === Kind.Struct) {
+			if (detail === 0 || (detail & 7) !== 0) throw new Error('Invalid nominal TypeRef during relocation.');
+			if (detail >= SYSTEM_ROM_SIZE) patch(ref + 4, BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
+		} else if (detail !== 0) throw new Error('Primitive TypeRef has an address.');
+	};
 	for (let i = 0; i < count; ++i) {
 		const descriptor = at(patch(directory + i * 4, BLUA32_TYPE_DESCRIPTOR_SIZE, 8), BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
 		const kind = readLE32(bytes, descriptor);
-		if (kind !== 1 && kind !== 5) throw new Error('Unsupported R1 descriptor during relocation.');
+		if (kind !== 1 && kind !== 2 && kind !== 5) throw new Error('Unsupported managed descriptor during relocation.');
 		table(descriptor + 20, readLE32(bytes, descriptor + 16), 8);
 		patch(descriptor + 24, 16, 8);
 		const fieldCount = readLE32(bytes, descriptor + 28);
 		const fields = table(descriptor + 32, fieldCount, BLUA32_TYPE_FIELD_SIZE);
-		if (readLE32(bytes, descriptor + 36) !== 0 || readLE32(bytes, descriptor + 40) !== 0 || readLE32(bytes, descriptor + 44) !== 0)
-			throw new Error('Unsupported R1 descriptor metadata.');
+		if (kind === 2) {
+			if (fieldCount !== 0) throw new Error('BLua32 array descriptor has fields.');
+			typeRef(descriptor + 36);
+		} else if (readLE32(bytes, descriptor + 36) !== 0) throw new Error('Non-array BLua32 descriptor has element metadata.');
+		if (readLE32(bytes, descriptor + 40) !== 0 || readLE32(bytes, descriptor + 44) !== 0)
+			throw new Error('Unsupported managed descriptor metadata.');
 		for (let field = 0; field < fieldCount; ++field) {
 			const record = fields + field * BLUA32_TYPE_FIELD_SIZE;
 			patch(record, 16, 8);
-			const ref = at(patch(record + 4, BLUA32_TYPE_REF_SIZE), BLUA32_TYPE_REF_SIZE);
-			const kind = readLE32(bytes, ref) & ~BLUA32_TYPE_NULLABLE, detail = readLE32(bytes, ref + 4);
-			if (kind === Kind.Record || kind === Kind.Struct) {
-				if (detail === 0 || (detail & 7) !== 0) throw new Error('Invalid nominal TypeRef during relocation.');
-				if (detail >= SYSTEM_ROM_SIZE) patch(ref + 4, BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
-			} else if (detail !== 0) throw new Error('Primitive TypeRef has an address.');
+			typeRef(record + 4);
 		}
 	}
 	const constantAddress = readLE32(bytes, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);

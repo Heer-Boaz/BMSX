@@ -17,10 +17,10 @@ export type Image = { domain: -1 | 0; layout: Blua32ImageLayout; symbols: Blua32
 type Count = { instructions: number; cycles: number };
 const count = (): Count => ({ instructions: 0, cycles: 0 });
 const normalized = (path: string) => path.replace(/\.lua$/, '');
-const isReference = (tag: number) => tag === 5 || tag === 6 || tag === 7 || tag === 9 || tag === 13;
+const isReference = (tag: number) => tag === 5 || tag === 6 || tag === 7 || tag === 9 || tag === 13 || tag === 14;
 function category(path: string): string {
   if (/kernel\/gc_(root|operand|stopped|stack_map|thread_trace)/.test(path) || path === 'kernel/root_activation') return 'gc.roots';
-  if (/kernel\/gc_(table_trace|table_head|record_trace|capture_trace|trace)$/.test(path)) return 'gc.trace';
+  if (/kernel\/gc_(table_trace|table_head|managed_trace|capture_trace|trace)$/.test(path)) return 'gc.trace';
   if (path === 'kernel/gc_mark') return 'gc.marker';
   if (/kernel\/gc_(remark|atomic|weak|table_mode)/.test(path)) return 'gc.remark_weak';
   if (path === 'kernel/gc_strings') return 'gc.string_mark_and_sweep';
@@ -93,14 +93,14 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
     fixedFrameRoot: i => i.load && i.path === 'kernel/gc_stack_map' && i.decoded.c === MemoryAccessKind.U16LE && i.text.includes('local root<const> = roots[index]'),
   };
   const allInstructions = [...infoByDomain.values()].flatMap(map => [...map.values()]);
-  // The same observer can replay the frozen pre-R1 Table source/runtime. A
-  // linked record tracer must expose every anchor; a pre-R1 image has none.
-  if(allInstructions.some(i=>i.path==='kernel/gc_record_trace')){
-    anchorPredicates.recordEdge=i=>i.load&&i.path==='kernel/gc_record_trace'
-      &&i.decoded.c===MemoryAccessKind.U8&&i.text.includes('local tag = edge.kind');
-    anchorPredicates.recordValueTag=i=>i.load&&i.path==='kernel/gc_record_trace'&&i.text.includes('tag = value[1]');
-    anchorPredicates.recordPayload=i=>i.load&&i.path==='kernel/gc_record_trace'&&i.text.includes('local payload<const> = value[0]');
-  }
+  // The active production tracer handles both managed kinds. Classification is
+  // the executed immutable descriptor load, never a host guessed object shape.
+  anchorPredicates.managedKind=i=>i.load&&i.path==='kernel/gc_managed_trace'
+    &&i.text.includes('array<const> = descriptor.kind');
+  anchorPredicates.managedEdge=i=>i.load&&i.path==='kernel/gc_managed_trace'
+    &&i.decoded.c===MemoryAccessKind.U8&&i.text.includes('local tag = edge.kind');
+  anchorPredicates.managedValueTag=i=>i.load&&i.path==='kernel/gc_managed_trace'&&i.text.includes('tag = value[1]');
+  anchorPredicates.managedPayload=i=>i.load&&i.path==='kernel/gc_managed_trace'&&i.text.includes('local payload<const> = value[0]');
   const anchors = Object.fromEntries(Object.entries(anchorPredicates).map(([name, matches]) => {
     const sites = allInstructions.filter(matches).map(i => ({ domain:i.image.domain, pc:i.decoded.pc,
       path:i.path, line:i.line, opcode:OPCODE_NAMES[i.decoded.op] }));
@@ -115,7 +115,8 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
     tracing: { arraySlots: 0, hashTagLoads: 0, liveHashSlots: 0, referenceTagsInLiveTableSlots: 0,
       referenceMarkAttempts: 0, ramStringMarkVisits: 0, captureCellMarkAttempts: 0, openCaptureSlotVisits: 0,
       fixedFrameRootEntries: 0, sweepObjectVisits: 0, objectPops: 0, rescans: 0,
-      recordEdges: 0, recordValueTagWords: 0, recordPayloadWords: 0 },
+      recordEdges: 0, recordValueTagWords: 0, recordPayloadWords: 0,
+      arrayEdges: 0, arrayValueTagWords: 0, arrayPayloadWords: 0, arrayObjectPops: 0, scalarArrayPops: 0 },
     peakPhysicalBytes: 0, peakLogicalBytes: 0,
   }));
   const snapshot = () => ({ phase: byte(control), logicalBytes: word(management + 0x3f0),
@@ -142,6 +143,7 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
   let previous: { info: Instruction; phase: number; budget: number } | undefined;
   let totalCycles = 0, currentPhase = -1, gcPhase = byte(control), physical = word(management + STOCK_ARENA_OCCUPIED_OFFSET);
   let hashKeyTag: number | undefined;
+  let managedTraceKind = 0;
   const seenInEpoch = new Set<number>();
   const flush = () => {
     if (!previous) return;
@@ -173,9 +175,19 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
     if (anchorPredicates.captureMark(info)) p.tracing.captureCellMarkAttempts++;
     if (anchorPredicates.openCapture(info)) p.tracing.openCaptureSlotVisits++;
     if (anchorPredicates.fixedFrameRoot(info)) p.tracing.fixedFrameRootEntries++;
-    if (anchorPredicates.recordEdge?.(info)) p.tracing.recordEdges++;
-    if (anchorPredicates.recordValueTag?.(info)) p.tracing.recordValueTagWords++;
-    if (anchorPredicates.recordPayload?.(info)) p.tracing.recordPayloadWords++;
+    if (anchorPredicates.managedKind(info)) {
+      managedTraceKind = cpu.registers.readWord(info.decoded.a);
+      assert.ok(managedTraceKind === 1 || managedTraceKind === 2, 'admitted managed descriptor kind');
+    }
+    if (anchorPredicates.managedEdge(info)) {
+      if (managedTraceKind === 2) p.tracing.arrayEdges++; else p.tracing.recordEdges++;
+    }
+    if (anchorPredicates.managedValueTag(info)) {
+      if (managedTraceKind === 2) p.tracing.arrayValueTagWords++; else p.tracing.recordValueTagWords++;
+    }
+    if (anchorPredicates.managedPayload(info)) {
+      if (managedTraceKind === 2) p.tracing.arrayPayloadWords++; else p.tracing.recordPayloadWords++;
+    }
     if (!info.store || !info.path.startsWith('kernel/')) return;
     if (info.path === 'kernel/dlmalloc') {
       const next = word(management + STOCK_ARENA_OCCUPIED_OFFSET), delta = next - physical;
@@ -199,9 +211,10 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
         for (const offset of backingOffsets) { const backing = word(next + offset); if (backing) { backings++; backingBytes += word(backing - 4) & ~7; } }
         const o = p.objects[kind] ??= { count: 0, objectBytes: 0, backings: 0, backingBytes: 0, declaredBodyBytes: 0 };
         o.count++; o.objectBytes += objectBytes; o.backings += backings; o.backingBytes += backingBytes;
-        if(kind===13){
+        if(kind===13 || kind===14){
           const descriptor=word(next+8);
-          o.declaredBodyBytes+=memory.readMappedWord(descriptor+4);
+          o.declaredBodyBytes+=kind===13 ? memory.readMappedWord(descriptor+4)
+            : Math.ceil((16 + word(next+12) * memory.readMappedWord(descriptor+12))/8)*8;
         }
         const c = constructor(p, origin()); c.objects++; c.objectBytes += objectBytes; c.backings += backings; c.backingBytes += backingBytes;
       }
@@ -222,6 +235,11 @@ export function observe(cpu: CPU, images: Image[], phaseAddress: number, entryPa
     if (info.path === 'kernel/gc_capture_trace' && info.text.includes('*head = packed & gray_index_mask')) {
       p.tracing.objectPops++;
       const popped = previousTraceHead;
+      const object = popped << 3; // the gray head stores an eight-byte heap index
+      if (byte(object) === 14) {
+        p.tracing.arrayObjectPops++;
+        if (memory.readMappedWord(word(object + 8) + 16) === 0) p.tracing.scalarArrayPops++;
+      }
       if (seenInEpoch.has(popped)) p.tracing.rescans++; else seenInEpoch.add(popped);
     }
     previousTraceHead = word(control + 4);

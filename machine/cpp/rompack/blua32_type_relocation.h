@@ -58,24 +58,32 @@ inline std::vector<std::pair<size_t, u32>> relocations(std::span<const u8> bytes
 	patch(BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET, manifestBytes);
 	const u32 count = word(BLUA32_IMAGE_TYPE_COUNT_OFFSET);
 	const size_t directory = table(BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET, count, 4);
+	const auto typeRef = [&](size_t offset) {
+		const size_t ref = at(patch(offset, BLUA32_TYPE_REF_SIZE), BLUA32_TYPE_REF_SIZE);
+		const u32 kind = word(ref) & ~BLUA32_TYPE_NULLABLE, detail = word(ref + 4);
+		if (kind == static_cast<u32>(Blua32TypeRefKind::Record) || kind == static_cast<u32>(Blua32TypeRefKind::Array) || kind == static_cast<u32>(Blua32TypeRefKind::Struct)) {
+			if (detail == 0 || (detail & 7) != 0) throw BMSX_RUNTIME_ERROR("Invalid nominal TypeRef during relocation.");
+			if (detail >= SYSTEM_ROM_SIZE) patch(ref + 4, BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
+		} else if (detail != 0) throw BMSX_RUNTIME_ERROR("Primitive TypeRef has an address.");
+	};
 	for (u32 index = 0; index < count; ++index) {
 		const size_t descriptor = at(patch(directory + index * 4ull, BLUA32_TYPE_DESCRIPTOR_SIZE, 8), BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
-		if (word(descriptor) != 1 && word(descriptor) != 5) throw BMSX_RUNTIME_ERROR("Unsupported R1 descriptor during relocation.");
+		const u32 kind = word(descriptor);
+		if (kind != 1 && kind != 2 && kind != 5) throw BMSX_RUNTIME_ERROR("Unsupported managed descriptor during relocation.");
 		table(descriptor + 20, word(descriptor + 16), 8);
 		patch(descriptor + 24, 16, 8);
 		const u32 fieldCount = word(descriptor + 28);
 		const size_t fields = table(descriptor + 32, fieldCount, BLUA32_TYPE_FIELD_SIZE);
-		if (word(descriptor + 36) != 0 || word(descriptor + 40) != 0 || word(descriptor + 44) != 0)
-			throw BMSX_RUNTIME_ERROR("Unsupported R1 descriptor metadata.");
+		if (kind == 2) {
+			if (fieldCount != 0) throw BMSX_RUNTIME_ERROR("BLua32 array descriptor has fields.");
+			typeRef(descriptor + 36);
+		} else if (word(descriptor + 36) != 0) throw BMSX_RUNTIME_ERROR("Non-array BLua32 descriptor has element metadata.");
+		if (word(descriptor + 40) != 0 || word(descriptor + 44) != 0)
+			throw BMSX_RUNTIME_ERROR("Unsupported managed descriptor metadata.");
 		for (u32 field = 0; field < fieldCount; ++field) {
 			const size_t record = fields + field * static_cast<size_t>(BLUA32_TYPE_FIELD_SIZE);
 			patch(record, 16, 8);
-			const size_t ref = at(patch(record + 4, BLUA32_TYPE_REF_SIZE), BLUA32_TYPE_REF_SIZE);
-			const u32 kind = word(ref) & ~BLUA32_TYPE_NULLABLE, detail = word(ref + 4);
-			if (kind == static_cast<u32>(Blua32TypeRefKind::Record) || kind == static_cast<u32>(Blua32TypeRefKind::Struct)) {
-				if (detail == 0 || (detail & 7) != 0) throw BMSX_RUNTIME_ERROR("Invalid nominal TypeRef during relocation.");
-				if (detail >= SYSTEM_ROM_SIZE) patch(ref + 4, BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
-			} else if (detail != 0) throw BMSX_RUNTIME_ERROR("Primitive TypeRef has an address.");
+			typeRef(record + 4);
 		}
 	}
 	const u32 constantAddress = word(BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET), constantCount = word(BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);

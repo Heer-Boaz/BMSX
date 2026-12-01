@@ -200,12 +200,13 @@ function walkLuaExpressions(
 }
 
 function walkLuaTypeArrayLengths(
-	typeRef: { readonly arrayLengths: ReadonlyArray<LuaExpression | null> } | null | undefined,
+	typeRef: import('./index').LuaTypeReference | null | undefined,
 	visit: (node: LuaAstNode) => void | false,
 ): void {
 	if (!typeRef) {
 		return;
 	}
+	if (typeRef.elementType !== undefined) walkLuaTypeArrayLengths(typeRef.elementType, visit);
 	for (let index = 0; index < typeRef.arrayLengths.length; index += 1) {
 		const expression = typeRef.arrayLengths[index];
 		if (expression) {

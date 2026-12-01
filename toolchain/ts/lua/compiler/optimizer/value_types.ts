@@ -24,7 +24,8 @@ export const enum SsaValueType {
 	Thread = 128,
 	CodeFunction = 256,
 	Record = 512,
-	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction | Record,
+	Array = 1024,
+	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction | Record | Array,
 }
 
 type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { wordAddressConstants?: ReadonlySet<number>; incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
@@ -41,7 +42,7 @@ export const enum WordValueWidth { NoWord = 0, Single = 1, Pair = 2 }
 export function nullableWordReference(type: SsaValueType): boolean {
 	const reference = type & ~SsaValueType.Nil;
 	return (type & SsaValueType.Nil) !== 0 && reference !== 0 && (reference & (reference - 1)) === 0
-		&& (reference & (SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record)) !== 0;
+		&& (reference & (SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record | SsaValueType.Array)) !== 0;
 }
 
 export function wordValueWidth(type: SsaValueType): WordValueWidth {
@@ -65,6 +66,7 @@ export function tagMask(word: number): SsaValueType | undefined {
 		case ValueTag.Thread: return SsaValueType.Thread;
 		case ValueTag.CodeFunction: return SsaValueType.CodeFunction;
 		case ValueTag.Record: return SsaValueType.Record;
+		case ValueTag.Array: return SsaValueType.Array;
 	}
 }
 

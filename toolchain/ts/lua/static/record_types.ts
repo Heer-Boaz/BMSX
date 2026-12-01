@@ -18,7 +18,7 @@ const primitive = new Map<string, ProgramTypeReference>([
 	['string', { kind: K.String, name: '' }], ['table', { kind: K.Table, name: '' }], ['thread', { kind: K.Thread, name: '' }], ['value', RECORD_VALUE],
 ]);
 const i32 = primitive.get('i32')!, f32 = primitive.get('f32')!, bool = primitive.get('bool')!;
-const referenceKinds = new Set([K.String, K.Table, K.Thread, K.Record]);
+const referenceKinds = new Set([K.String, K.Table, K.Thread, K.Record, K.Array]);
 const compoundOperators: Readonly<Partial<Record<A, B>>> = {
 	[A.AddAssign]: B.Add, [A.SubtractAssign]: B.Subtract, [A.MultiplyAssign]: B.Multiply,
 	[A.DivideAssign]: B.Divide, [A.ModulusAssign]: B.Modulus, [A.ExponentAssign]: B.Exponent,
@@ -87,11 +87,41 @@ export class RecordTypes {
 	public active(_path: string): boolean { return this.enabled; }
 
 	public resolve(path: string, reference: LuaTypeReference): ProgramTypeReference {
-		if (reference.arrayLengths.length !== 0) this.fail(path, reference.span, 'Managed arrays and packed storage fields are not active in R1.');
-		const type = primitive.get(reference.name) ?? this.named(path, reference.name, reference.span);
+		if (reference.arrayLengths.length !== 0) this.fail(path, reference.span, 'Packed storage fields are not active in managed types; use array<T>.');
+		const type = reference.name === 'array' && reference.elementType !== undefined
+			? this.arrayType(this.resolve(path, reference.elementType))
+			: primitive.get(reference.name) ?? this.named(path, reference.name, reference.span);
 		if (!reference.nullable) return type;
 		if (!referenceKinds.has(recordBaseKind(type))) this.fail(path, reference.span, 'Only managed references may be nullable.');
 		return { kind: (type.kind | RECORD_NULLABLE) >>> 0, name: type.name };
+	}
+
+	private arrayType(elementType: ProgramTypeReference): ProgramTypeReference {
+		const name = `array<${recordTypeName(elementType)}>`;
+		const type = { kind: K.Array, name };
+		if (this.external.has(name)) { this.usedExternal.add(name); return type; }
+		if (!this.layouts.has(name)) {
+			const kind = recordBaseKind(elementType), inline = kind === K.Struct ? this.layout(elementType) : undefined;
+			const width = inline?.bodyBytes ?? (kind === K.Value ? 8 : 4);
+			const alignment = inline?.alignment ?? (kind === K.Value ? 8 : 4);
+			const edges = inline !== undefined ? inline.edges : kind === K.Value ? [{ offset: 0, kind: 255 }]
+				: referenceKinds.has(kind) ? [{ offset: 0, kind: recordReferenceTag(elementType) }] : [];
+			this.layouts.set(name, { name, descriptorKind: 2, elementType, bodyBytes: RECORD_HEADER_BYTES,
+				alignment, stride: align(width, alignment), fields: [], edges, exported: false });
+		}
+		return type;
+	}
+
+	public arrayConstructorType(path: string, expression: LuaCallExpression): ProgramTypeReference | undefined {
+		if (expression.callee.kind !== S.IdentifierExpression || expression.callee.name !== 'array'
+			|| expression.method !== null || expression.typeArgument === undefined) return undefined;
+		return this.arrayType(this.resolve(path, expression.typeArgument));
+	}
+
+	public defaultable(type: ProgramTypeReference): boolean {
+		const kind = recordBaseKind(type);
+		return kind === K.I32 || kind === K.F32 || kind === K.Bool || !!(type.kind & RECORD_NULLABLE)
+			|| kind === K.Struct && this.layout(type).fields.every(field => this.defaultable(field.type));
 	}
 
 	private named(path: string, name: string, span: LuaSyntaxSpan): ProgramTypeReference {
@@ -172,7 +202,7 @@ export class RecordTypes {
 			for (const write of file.declarationValuesByDeclaration.get(declaration.id) ?? []) {
 				const type = this.written(file, write, result);
 				result = result === undefined ? type : this.join(result, type);
-				if (recordBaseKind(result) === K.Record || recordBaseKind(result) === K.Struct) break;
+				if (recordBaseKind(result) === K.Record || recordBaseKind(result) === K.Struct || recordBaseKind(result) === K.Array) break;
 			}
 			result ??= RECORD_VALUE; this.declaredTypes.set(declaration.id, result); return result;
 		} finally { this.declarationBusy.delete(declaration.id); }
@@ -210,6 +240,11 @@ export class RecordTypes {
 			}
 			case S.MemberExpression: {
 				const base = this.expression(path, expression.base), kind = recordBaseKind(base);
+				if (kind === K.Array) {
+					if (base.kind & RECORD_NULLABLE) this.fail(path, expression.span, 'Unbox a nullable reference before array access.');
+					if (expression.member.name !== 'length') this.fail(path, expression.member.span, 'An array has only the readonly length property.');
+					return i32;
+				}
 				if (kind !== K.Record && kind !== K.Struct) {
 					return this.rawReadType(this.rawStorage(path, expression));
 				}
@@ -219,6 +254,12 @@ export class RecordTypes {
 				return field.type;
 			}
 			case S.IndexExpression: {
+				const base = this.expression(path, expression.base);
+				if (recordBaseKind(base) === K.Array) {
+					if (base.kind & RECORD_NULLABLE) this.fail(path, expression.span, 'Unbox a nullable reference before array access.');
+					this.require(path, expression.index, i32);
+					return this.layout(base).elementType!;
+				}
 				if (expression.base.kind === S.IdentifierExpression) {
 					const access = getMemoryAccessKindForName(expression.base.name);
 					if (access !== null) return access === 'binary32' || access === 'binary64' ? f32 : i32;
@@ -296,7 +337,7 @@ export class RecordTypes {
 	}
 
 	public callResults(path: string, expression: LuaCallExpression): readonly ProgramTypeReference[] {
-		const constructor = this.constructorType(path, expression);
+		const constructor = this.arrayConstructorType(path, expression) ?? this.constructorType(path, expression);
 		if (constructor !== undefined) return [constructor];
 		if (expression.callee.kind === S.IdentifierExpression && expression.method === null && this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') {
 			if (expression.callee.name === 'box') return [RECORD_VALUE];
@@ -382,14 +423,14 @@ export class RecordTypes {
 			for (const declaration of file.decls) {
 				if (declaration.typeRef === undefined) continue;
 				const expected = this.declared(declaration);
-				if (recordBaseKind(expected) === K.Struct) this.fail(path, declaration.span, 'Inline structs require a containing managed record in R1.');
+				if (recordBaseKind(expected) === K.Struct) this.fail(path, declaration.span, 'Inline structs require a containing managed record or array.');
 				for (const write of file.declarationValuesByDeclaration.get(declaration.id) ?? [])
 					this.requireType(path, write.syntax.span, expected, this.written(file, write, expected));
 			}
 			for (const flow of file.functionValueFlows) if (flow.expression.resultTypes !== undefined) {
 				const expected = this.results(flow.expression);
 				if (expected.some(type => recordBaseKind(type) === K.Struct))
-					this.fail(path, flow.expression.span, 'Inline structs cannot be function results in R1; copy them directly into a containing managed record.');
+					this.fail(path, flow.expression.span, 'Inline structs cannot be function results; copy them directly into a containing managed record or array.');
 				if (expected.length !== 0 && flow.completion & (LuaCompletion.Fallthrough | LuaCompletion.Unresolved))
 					this.fail(path, flow.expression.span, 'A function with declared results must return them on every completing path.');
 				for (const returned of flow.returns) {
@@ -403,10 +444,11 @@ export class RecordTypes {
 				if (node.kind === S.IndexExpression) {
 					const kind = recordBaseKind(this.expression(path, node.base));
 					if (kind === K.Record || kind === K.Struct) this.fail(path, node.span, 'Managed record fields require a declared field name.');
+					this.expression(path, node);
 				} else if (node.kind === S.MemberExpression) {
 					// Chained field selection names a payload region of the same owner.
 					// A standalone struct constructor followed by .field has no owner.
-					if (node.base.kind === S.MemberExpression && recordBaseKind(this.expression(path, node.base)) === K.Struct)
+					if ((node.base.kind === S.MemberExpression || node.base.kind === S.IndexExpression) && recordBaseKind(this.expression(path, node.base)) === K.Struct)
 						inlinePayloads.add(node.base);
 					this.expression(path, node);
 				} else if (node.kind === S.CallExpression) this.validateCall(path, node, inlinePayloads);
@@ -430,26 +472,32 @@ export class RecordTypes {
 								this.fail(path, target.span, 'Managed references cannot be stored in unregistered raw memory.');
 							continue;
 						}
-						if (target.kind !== S.IdentifierExpression && target.kind !== S.MemberExpression) continue;
+						if (target.kind !== S.IdentifierExpression && target.kind !== S.MemberExpression && target.kind !== S.IndexExpression) continue;
 						const expected = this.expression(path, target);
-						if (target.kind === S.MemberExpression) {
+						if (target.kind === S.MemberExpression || target.kind === S.IndexExpression) {
 							const owner = recordBaseKind(this.expression(path, target.base));
-							if (owner !== K.Record && owner !== K.Struct) continue;
+							if (owner === K.Array && target.kind === S.MemberExpression) this.fail(path, target.span, 'Array length is readonly.');
+							if (owner !== K.Record && owner !== K.Struct && owner !== K.Array) continue;
 							if (recordBaseKind(expected) === K.Struct) {
 								inlinePayloads.add(target);
 								if (node.right[index] !== undefined) inlinePayloads.add(node.right[index]);
 							}
-						} else if (recordBaseKind(expected) !== K.Record && recordBaseKind(expected) !== K.Struct) continue;
+						} else if (recordBaseKind(expected) !== K.Record && recordBaseKind(expected) !== K.Struct && recordBaseKind(expected) !== K.Array) continue;
 						const value = values[index] ?? RECORD_NIL;
 						this.requireType(path, target.span, expected, node.operator === A.Assign ? value
 							: this.binaryResult(compoundOperators[node.operator], expected, value));
 					}
 				}
 				const identifierReference = node.kind === S.IdentifierExpression ? file.referencesBySyntax.get(node)?.referenceKind : undefined;
-				if ((node.kind === S.CallExpression || node.kind === S.MemberExpression
+				if (node.kind === S.UnaryExpression && node.operator === U.Length) {
+					const operand = this.expression(path, node.operand);
+					if (recordBaseKind(operand) === K.Array && operand.kind & RECORD_NULLABLE)
+						this.fail(path, node.span, 'Unbox a nullable reference before array access.');
+				}
+				if ((node.kind === S.CallExpression || node.kind === S.MemberExpression || node.kind === S.IndexExpression
 					|| node.kind === S.IdentifierExpression && (identifierReference === 'identifier' || identifierReference === 'self'))
 					&& recordBaseKind(this.expression(path, node)) === K.Struct && !inlinePayloads.has(node))
-					this.fail(path, node.span, 'Inline structs have no standalone value in R1; copy them directly into a containing managed record.');
+					this.fail(path, node.span, 'Inline structs have no standalone value; copy them directly into a containing managed record or array.');
 			});
 		}
 	}
@@ -462,6 +510,28 @@ export class RecordTypes {
 	}
 
 	private validateCall(path: string, expression: LuaCallExpression, inlinePayloads: WeakSet<LuaExpression>): void {
+		const array = this.arrayConstructorType(path, expression);
+		if (array !== undefined) {
+			const element = this.layout(array).elementType!;
+			const requireElement = (value: LuaExpression): void => {
+				this.require(path, value, element);
+				if (recordBaseKind(element) === K.Struct) inlinePayloads.add(value);
+			};
+			if (expression.argumentList === null) {
+				const literal = expression.arguments[0];
+				if (literal?.kind !== S.TableConstructorExpression) this.fail(path, expression.span, 'An array literal requires positional elements.');
+				for (const field of literal.fields) {
+					if (field.kind !== LuaTableFieldKind.Array) this.fail(path, field.span, 'An array literal requires positional elements.');
+					requireElement(field.value);
+				}
+			} else {
+				if (expression.arguments.length < 1 || expression.arguments.length > 2) this.fail(path, expression.span, 'Array construction requires a length and optional fill value.');
+				this.require(path, expression.arguments[0], i32);
+				if (expression.arguments.length === 2) requireElement(expression.arguments[1]);
+				else if (!this.defaultable(element)) this.fail(path, expression.span, 'Array element type requires an explicit initializer.');
+			}
+			return;
+		}
 		const constructor = this.constructorType(path, expression);
 		if (constructor !== undefined) {
 			const fields = this.layout(constructor).fields, supplied = new Set<string>();
@@ -503,10 +573,16 @@ export class RecordTypes {
 			if (reference?.binding === undefined && reference?.target === undefined
 				&& (name === 'pairs' || name === 'ipairs' || name === 'next' || name === 'setmetatable' || name === 'getmetatable')) {
 				const argument = expression.arguments[0];
-				if (argument !== undefined && recordBaseKind(this.expression(path, argument)) === K.Record)
-					this.fail(path, expression.span, 'Table operations do not accept managed records.');
+				if (argument !== undefined) {
+					const kind = recordBaseKind(this.expression(path, argument));
+					if (kind === K.Record || kind === K.Array) this.fail(path, expression.span, 'Table operations do not accept managed records or arrays.');
+				}
 			}
 		}
+		if (expression.callee.kind === S.MemberExpression && expression.callee.base.kind === S.IdentifierExpression
+			&& expression.callee.base.name === 'table' && expression.arguments.length !== 0
+			&& recordBaseKind(this.expression(path, expression.arguments[0])) === K.Array)
+			this.fail(path, expression.span, 'Table operations do not accept managed arrays.');
 		for (const source of this.callees(expression)) {
 			const parameters = source.flow.expression.parameters;
 			if (!parameters.some(parameter => parameter.typeRef !== undefined)) continue;
@@ -525,8 +601,11 @@ export class RecordTypes {
 	public importedTypes(): readonly ProgramRecordType[] {
 		const queue = [...this.usedExternal];
 		for (let index = 0; index < queue.length; ++index) {
-			for (const field of this.external.get(queue[index])!.fields) if (field.type.name && this.external.has(field.type.name) && !this.usedExternal.has(field.type.name)) {
-				this.usedExternal.add(field.type.name); queue.push(field.type.name);
+			const type = this.external.get(queue[index])!;
+			const references = type.fields.map(field => field.type);
+			if (type.elementType !== undefined) references.push(type.elementType);
+			for (const reference of references) if (reference.name && this.external.has(reference.name) && !this.usedExternal.has(reference.name)) {
+				this.usedExternal.add(reference.name); queue.push(reference.name);
 			}
 		}
 		return [...this.usedExternal].sort().map(name => this.external.get(name)!);

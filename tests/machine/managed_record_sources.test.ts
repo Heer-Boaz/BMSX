@@ -42,7 +42,7 @@ const invalid: readonly [name: string, source: string, diagnostic: RegExp][] = [
 	['nullable scalar', 'record row x: i32? end\nreturn 1', /Only managed references may be nullable/],
 	['nullable field access', 'record row next: row? end\nlocal r: row? = nil\nreturn r.next', /nullable reference/],
 	['inactive unsigned source type', 'record row x: u32 end\nreturn 1', /Unknown or inactive managed type 'u32'/],
-	['inactive array field', 'record row values: i32[2] end\nreturn 1', /not active in R1/],
+	['inactive array field', 'record row values: i32[2] end\nreturn 1', /Packed storage fields/],
 	['inline recursion', 'struct part next: part end\nrecord owner part: part end\nreturn 1', /Recursive inline layout/],
 	['standalone inline value', 'struct point x: i32 end\nlocal p: point = point { x = 1 }\nreturn 1', /containing managed record/],
 	['boxed inline struct', 'struct point x: i32 end\nreturn box(point { x = 1 })', /Inline structs cannot be boxed/],

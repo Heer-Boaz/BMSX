@@ -243,6 +243,7 @@ export type LuaHaltUntilIrqStatement = LuaNode & {
 
 export type LuaTypeReference = {
 	readonly name: string;
+	readonly elementType?: LuaTypeReference;
 	readonly arrayLengths: ReadonlyArray<LuaExpression | null>;
 	readonly span: LuaSyntaxSpan;
 	readonly nullable?: true;

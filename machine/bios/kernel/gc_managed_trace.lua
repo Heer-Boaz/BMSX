@@ -21,15 +21,15 @@ local trace<const> = function(control, arena, metadata, address, cursor, work, l
 	local per_element<const> = descriptor.edge_count
 	local array<const> = descriptor.kind == format.array_descriptor
 	local count<const> = array and per_element * object.length or per_element
-	local element, edge_index, payload = 0, cursor, address + format.header_bytes
+	local element, edge_index, element_payload = 0, cursor, address + format.header_bytes
 	if array and per_element ~= 0 then
 		element = cursor // per_element
 		edge_index = cursor - element * per_element
-		payload = payload + element * descriptor.stride
+		element_payload = element_payload + element * descriptor.stride
 	end
 	while cursor < count and work < limit do
 		local edge<const>: *managed_record_edge = &edges[edge_index]
-		local value<const>: *u32 = payload + edge.offset
+		local value<const>: *u32 = element_payload + edge.offset
 		local tag = edge.kind
 		work = work + 1
 		if tag == format.value_edge then tag = value[1] work = work + 1 end
@@ -42,7 +42,7 @@ local trace<const> = function(control, arena, metadata, address, cursor, work, l
 		edge_index = edge_index + 1
 		if array and edge_index == per_element then
 			edge_index = 0
-			payload = payload + descriptor.stride
+			element_payload = element_payload + descriptor.stride
 		end
 		work = work + pending_string_work
 		pending_string_work = 0

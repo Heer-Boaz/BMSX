@@ -2,7 +2,6 @@ module<const>
 
 local format<const> = require('kernel/managed_record_layout')
 local address<const> = require('kernel/image_type_address')
-local strings<const> = require('kernel/string_record')
 
 local basic<const> = function(header, type_id)
 	if not address.range(header, type_id, 48, 8) then return false end
@@ -66,14 +65,25 @@ end
 -- Array names describe their concrete element contract. Nominal element
 -- spelling is already owner-qualified; a nullable suffix belongs to the
 -- element, never to the array descriptor itself.
+rodata primitive_spelling: u8[32] = {
+	98, 111, 111, 108, -- bool
+	105, 51, 50, -- i32
+	102, 51, 50, -- f32
+	115, 116, 114, 105, 110, 103, -- string
+	116, 97, 98, 108, 101, -- table
+	116, 104, 114, 101, 97, 100, -- thread
+	118, 97, 108, 117, 101, -- value
+}
+
 local primitive_name<const> = function(kind)
-	if kind == 1 then return 'bool' end
-	if kind == 2 then return 'i32' end
-	if kind == 4 then return 'f32' end
-	if kind == 7 then return 'string' end
-	if kind == 8 then return 'table' end
-	if kind == 9 then return 'thread' end
-	return 'value'
+	local first<const> = &primitive_spelling[0]
+	if kind == 1 then return first, 4 end
+	if kind == 2 then return first + 4, 3 end
+	if kind == 4 then return first + 7, 3 end
+	if kind == 7 then return first + 10, 6 end
+	if kind == 8 then return first + 16, 5 end
+	if kind == 9 then return first + 21, 6 end
+	return first + 27, 5
 end
 
 local array_name<const> = function(type_id)
@@ -87,8 +97,7 @@ local array_name<const> = function(type_id)
 		local element_name<const>: *u32 = element.name
 		expected, bytes = element.name + 16, element_name[2]
 	else
-		local word<const> = blua32.payload(primitive_name(reference.kind & 0x7fffffff))
-		expected, bytes = strings.rom_read_address(word) + 16, strings.byte_length(word)
+		expected, bytes = primitive_name(reference.kind & 0x7fffffff)
 	end
 	local nullable<const> = (reference.kind & 0x80000000) ~= 0
 	if name[2] ~= 7 + bytes + (nullable and 1 or 0)
@@ -154,4 +163,4 @@ local valid<const> = function(header, system, type_id)
 	return descriptor.body_bytes == body and descriptor.alignment == alignment and descriptor.edge_count == edge_index
 end
 
-return { basic = basic, valid = valid, storage_shape = storage_shape, internal = { matches_edge = matches_edge, array_name = array_name, array_valid = array_valid } }
+return { basic = basic, valid = valid, storage_shape = storage_shape, internal = { matches_edge = matches_edge, primitive_name = primitive_name, array_name = array_name, array_valid = array_valid } }

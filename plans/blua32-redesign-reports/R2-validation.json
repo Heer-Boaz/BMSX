@@ -8,6 +8,26 @@
       "failed": 0,
       "exitCode": 0,
       "scope": "host inspector transition; before array metadata integration"
+    },
+    {
+      "command": "npm test -- tests/studio/managed_array_inspection.test.ts tests/studio/managed_record_inspection.test.ts",
+      "passed": 12,
+      "failed": 0,
+      "exitCode": 0,
+      "scope": "host inspector values, direct pages, snapshots, aliases, cycles, binary32 payloads; all three image domains",
+      "evidence": "R2/validation/inspection.log"
+    },
+    {
+      "command": "npm run test:exec -- node tests/studio/managed_array_typecheck.mjs",
+      "ownDiagnostics": 0,
+      "importedDiagnostics": 3,
+      "exitCode": 0,
+      "scope": "17 owning files; imported unused declarations remain separately visible",
+      "evidence": "R2/validation/inspector-typecheck.log"
     }
+  ],
+  "componentValidation": [
+    "R2/validation/bios-validation.json",
+    "R2-images.md"
   ]
 }

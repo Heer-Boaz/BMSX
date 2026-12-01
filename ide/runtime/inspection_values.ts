@@ -25,7 +25,8 @@ type Container =
 	| { kind: 'globals'; names: ReadonlyMap<string, Blua32GlobalRegisterFile>; bindings?: readonly GlobalBinding[] }
 	| { kind: RuntimeLuaFrameScope['kind']; frame: RuntimeStackFrame; bindings: readonly RuntimeLuaFrameBinding[] }
 	| { kind: 'table'; value: SuspendedGuestValue; entries?: readonly (readonly [SuspendedGuestValue, SuspendedGuestValue])[] }
-	| { kind: 'record' | 'array'; value: SuspendedGuestValue };
+	| { kind: 'record'; value: SuspendedGuestValue }
+	| { kind: 'array'; value: SuspendedGuestValue };
 const VALUE_KINDS: Record<SuspendedGuestValueKind, InspectedValue['kind']> = {
 	[SuspendedGuestValueKind.Nil]: 'nil', [SuspendedGuestValueKind.Boolean]: 'boolean',
 	[SuspendedGuestValueKind.Integer]: 'integer', [SuspendedGuestValueKind.Float]: 'float', [SuspendedGuestValueKind.String]: 'string',

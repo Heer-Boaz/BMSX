@@ -74,6 +74,7 @@ std::unordered_set<std::string> typeClosure(std::span<const Blua32RecordTypeImpo
 		const auto entry = named.find(name);
 		if (entry == named.end()) throw BMSX_RUNTIME_ERROR("Incomplete BLua32 nominal type closure.");
 		for (const auto& field : entry->second->fields) if (!field.type.name.empty()) pending.push_back(field.type.name);
+		if (entry->second->elementType && !entry->second->elementType->name.empty()) pending.push_back(entry->second->elementType->name);
 	}
 	return seen;
 }
@@ -83,6 +84,10 @@ std::vector<u8> encodeBlua32TypeContract(const Blua32RecordType& type) {
 	ContractWriter writer;
 	writer.word(type.descriptorKind); writer.word(type.bodyBytes); writer.word(type.alignment); writer.word(type.stride);
 	writer.word(static_cast<u32>(type.fields.size())); writer.word(static_cast<u32>(type.edges.size()));
+	if (type.descriptorKind == 2) {
+		const auto& element = type.elementType.value();
+		writer.word(element.kind); writer.word(static_cast<u32>(element.name.size())); writer.name(element.name);
+	}
 	for (const auto& field : type.fields) {
 		checkName(field.name); writer.word(static_cast<u32>(field.name.size())); writer.word(field.offset); writer.word(0); writer.name(field.name);
 		writer.word(field.type.kind); writer.word(static_cast<u32>(field.type.name.size())); writer.name(field.type.name);
@@ -93,9 +98,11 @@ std::vector<u8> encodeBlua32TypeContract(const Blua32RecordType& type) {
 
 Blua32RecordType decodeBlua32TypeContract(std::string name, std::span<const u8> bytes, bool exported) {
 	ContractReader reader(bytes);
-	Blua32RecordType type{std::move(name), reader.word(), reader.word(), reader.word(), reader.word(), {}, {}, exported};
-	if (type.descriptorKind != 1 && type.descriptorKind != 5) throw BMSX_RUNTIME_ERROR("Unsupported R1 descriptor kind.");
-	const u32 fields = reader.word(), edges = reader.word(); reader.count(fields, 20);
+	Blua32RecordType type{std::move(name), reader.word(), reader.word(), reader.word(), reader.word(), {}, {}, exported, {}};
+	if (type.descriptorKind != 1 && type.descriptorKind != 2 && type.descriptorKind != 5) throw BMSX_RUNTIME_ERROR("Unsupported managed descriptor kind.");
+	const u32 fields = reader.word(), edges = reader.word();
+	if (type.descriptorKind == 2) { const u32 kind = reader.word(); type.elementType = Blua32TypeReference{kind, reader.name(reader.word(), true)}; }
+	reader.count(fields, 20);
 	for (u32 index = 0; index < fields; ++index) {
 		const u32 count = reader.word(), offset = reader.word(), flags = reader.word();
 		if (flags != 0) throw BMSX_RUNTIME_ERROR("BLua32 field flags are reserved.");
@@ -117,50 +124,81 @@ void validateBlua32TypeLayouts(std::span<const Blua32RecordType* const> types) {
 		checkName(type->name);
 		if (!named.emplace(type->name, type).second) throw BMSX_RUNTIME_ERROR("Duplicate nominal BLua32 type.");
 	}
+	const auto typeName = [](const Blua32TypeReference& type) {
+		std::string name = type.name;
+		if (name.empty()) switch (type.kind & ~BLUA32_TYPE_NULLABLE) {
+		case 1: name = "bool"; break;
+		case 2: name = "i32"; break;
+		case 4: name = "f32"; break;
+		case 7: name = "string"; break;
+		case 8: name = "table"; break;
+		case 9: name = "thread"; break;
+		case 15: name = "value"; break;
+		default: throw BMSX_RUNTIME_ERROR("Unsupported managed type name.");
+		}
+		if ((type.kind & BLUA32_TYPE_NULLABLE) != 0) name += '?';
+		return name;
+	};
 	std::unordered_map<std::string, u32> state;
 	std::function<void(const Blua32RecordType&)> validate = [&](const Blua32RecordType& type) {
 		const u32 status = state[type.name]; if (status == 2) return;
 		if (status == 1) throw BMSX_RUNTIME_ERROR("Recursive inline BLua32 layout.");
 		state[type.name] = 1;
-		if ((type.descriptorKind != 1 && type.descriptorKind != 5) || type.stride != 0 || type.bodyBytes > MAIN_RAM_SIZE)
-			throw BMSX_RUNTIME_ERROR("Invalid R1 type body or kind.");
+		if ((type.descriptorKind != 1 && type.descriptorKind != 2 && type.descriptorKind != 5) || type.bodyBytes > MAIN_RAM_SIZE)
+			throw BMSX_RUNTIME_ERROR("Invalid managed type body or kind.");
 		u64 cursor = 0; u32 alignment = 1;
 		std::unordered_set<std::string> fieldNames;
 		std::vector<Blua32TypeEdge> expected;
-		for (const auto& field : type.fields) {
-			checkName(field.name);
-			if (!fieldNames.insert(field.name).second) throw BMSX_RUNTIME_ERROR("Duplicate BLua32 field name.");
-			const u32 kind = field.type.kind & ~BLUA32_TYPE_NULLABLE;
-			if ((field.type.kind & BLUA32_TYPE_NULLABLE) != 0 && kind != 7 && kind != 8 && kind != 9 && kind != 11)
-				throw BMSX_RUNTIME_ERROR("Unsupported R1 nullable field.");
-			u32 width = 4, fieldAlignment = 4, edge = 0; const Blua32RecordType* nested = nullptr;
+		struct Storage { u32 width, alignment, edge; const Blua32RecordType* nested; };
+		const auto storage = [&](const Blua32TypeReference& ref) {
+			const u32 kind = ref.kind & ~BLUA32_TYPE_NULLABLE;
+			if ((ref.kind & BLUA32_TYPE_NULLABLE) != 0 && kind != 7 && kind != 8 && kind != 9 && kind != 11 && kind != 12)
+				throw BMSX_RUNTIME_ERROR("Unsupported managed nullable type.");
+			Storage result{4, 4, 0, nullptr};
 			switch (kind) {
 			case 1: case 2: case 4: break;
-			case 7: edge = 5; break;
-			case 8: edge = 6; break;
-			case 9: edge = 9; break;
-			case 11: case 13: {
-				const auto target = named.find(field.type.name);
-				if (target == named.end() || target->second->descriptorKind != (kind == 11 ? 1u : 5u))
-					throw BMSX_RUNTIME_ERROR("Unknown nominal BLua32 field type.");
-				if (kind == 11) edge = 13;
-				else { nested = target->second; validate(*nested); width = nested->bodyBytes; fieldAlignment = nested->alignment; }
+			case 7: result.edge = 5; break;
+			case 8: result.edge = 6; break;
+			case 9: result.edge = 9; break;
+			case 11: case 12: case 13: {
+				const auto target = named.find(ref.name);
+				const u32 descriptorKind = kind == 11 ? 1u : kind == 12 ? 2u : 5u;
+				if (target == named.end() || target->second->descriptorKind != descriptorKind)
+					throw BMSX_RUNTIME_ERROR("Unknown nominal BLua32 storage type.");
+				if (kind == 11 || kind == 12) result.edge = kind == 11 ? 13 : 14;
+				else { result.nested = target->second; validate(*result.nested); result.width = result.nested->bodyBytes; result.alignment = result.nested->alignment; }
 				break;
 			}
-			case 15: width = 8; fieldAlignment = 8; edge = 255; break;
-			default: throw BMSX_RUNTIME_ERROR("Unsupported R1 field type.");
+			case 15: result.width = result.alignment = 8; result.edge = 255; break;
+			default: throw BMSX_RUNTIME_ERROR("Unsupported managed storage type.");
 			}
-			if (kind != 11 && kind != 13 && !field.type.name.empty()) throw BMSX_RUNTIME_ERROR("Primitive BLua32 TypeRef has a nominal name.");
-			cursor = align(cursor, fieldAlignment);
-			if (field.offset != cursor) throw BMSX_RUNTIME_ERROR("BLua32 field offset disagrees with declared layout.");
-			alignment = std::max(alignment, fieldAlignment);
-			if (nested) for (const auto& child : nested->edges) expected.push_back({static_cast<u32>(cursor + child.offset), child.kind});
-			else if (edge != 0) expected.push_back({static_cast<u32>(cursor), edge});
-			cursor += width;
+			if (kind != 11 && kind != 12 && kind != 13 && !ref.name.empty()) throw BMSX_RUNTIME_ERROR("Primitive BLua32 TypeRef has a nominal name.");
+			return result;
+		};
+		const auto appendEdges = [&](const Storage& layout, u32 offset) {
+			if (layout.nested) for (const auto& child : layout.nested->edges) expected.push_back({offset + child.offset, child.kind});
+			else if (layout.edge != 0) expected.push_back({offset, layout.edge});
+		};
+		if (type.descriptorKind == 2) {
+			if (!type.elementType || !type.fields.empty() || type.bodyBytes != 16) throw BMSX_RUNTIME_ERROR("Invalid BLua32 array descriptor.");
+			const auto element = storage(*type.elementType);
+			if (type.name != "array<" + typeName(*type.elementType) + ">" || type.stride != align(element.width, element.alignment)
+				|| type.alignment != element.alignment) throw BMSX_RUNTIME_ERROR("BLua32 array name, stride or alignment disagrees with its element.");
+			appendEdges(element, 0);
+		} else {
+			if (type.elementType || type.stride != 0) throw BMSX_RUNTIME_ERROR("Non-array BLua32 descriptor has element metadata.");
+			for (const auto& field : type.fields) {
+				checkName(field.name);
+				if (!fieldNames.insert(field.name).second) throw BMSX_RUNTIME_ERROR("Duplicate BLua32 field name.");
+				const auto layout = storage(field.type);
+				cursor = align(cursor, layout.alignment);
+				if (field.offset != cursor) throw BMSX_RUNTIME_ERROR("BLua32 field offset disagrees with declared layout.");
+				alignment = std::max(alignment, layout.alignment); appendEdges(layout, static_cast<u32>(cursor)); cursor += layout.width;
+			}
+			const u64 bodyBytes = type.descriptorKind == 1 ? align(16 + cursor, 8) : align(cursor, alignment);
+			if (type.bodyBytes != bodyBytes || type.alignment != alignment) throw BMSX_RUNTIME_ERROR("BLua32 descriptor disagrees with its fields.");
 		}
-		const u64 bodyBytes = type.descriptorKind == 1 ? align(16 + cursor, 8) : align(cursor, alignment);
-		if (type.bodyBytes != bodyBytes || type.alignment != alignment || type.edges != expected)
-			throw BMSX_RUNTIME_ERROR("BLua32 descriptor or trace edges disagree with its fields.");
+		if (type.edges != expected) throw BMSX_RUNTIME_ERROR("BLua32 trace edges disagree with its storage.");
 		state[type.name] = 2;
 	};
 	for (const auto* type : types) validate(*type);
@@ -198,37 +236,46 @@ Blua32TypeMetadata readBlua32TypeMetadata(std::span<const u8> bytes, u32 imageAd
 	metadata.contractManifest = decodeManifest(bytes.subspan(manifest, header.contractManifestByteCount));
 	const size_t directory = table(header.typeDirectoryAddress, header.typeCount, 4);
 	std::unordered_set<std::string> names; std::unordered_set<u32> addresses;
+	const auto typeRef = [&](u32 address) {
+		const size_t ref = at(address, BLUA32_TYPE_REF_SIZE); const u32 kind = word(ref), detail = word(ref + 4), baseKind = kind & ~BLUA32_TYPE_NULLABLE;
+		if ((baseKind != 1 && baseKind != 2 && baseKind != 4 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 12 && baseKind != 13 && baseKind != 15)
+			|| ((kind & BLUA32_TYPE_NULLABLE) != 0 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 12))
+			throw BMSX_RUNTIME_ERROR("Unsupported managed TypeRef.");
+		if (baseKind == 11 || baseKind == 12 || baseKind == 13) {
+			if ((detail & 7) != 0 || detail == 0) throw BMSX_RUNTIME_ERROR("Invalid BLua32 nominal type address.");
+			if (system || detail >= SYSTEM_ROM_SIZE) at(detail, BLUA32_TYPE_DESCRIPTOR_SIZE, 8, false);
+		} else if (detail != 0) throw BMSX_RUNTIME_ERROR("Primitive BLua32 TypeRef has a detail address.");
+		return Blua32PhysicalTypeReference{kind, detail};
+	};
 	for (u32 index = 0; index < header.typeCount; ++index) {
 		const u32 address = word(directory + index * 4ull); const size_t offset = at(address, BLUA32_TYPE_DESCRIPTOR_SIZE, 8);
 		if (!addresses.insert(address).second) throw BMSX_RUNTIME_ERROR("Duplicate BLua32 descriptor address.");
-		Blua32TypeDescriptor type{address, word(offset), word(offset + 4), word(offset + 8), word(offset + 12), {}, word(offset + 24), word(offset + 32), word(offset + 20), {}, {}};
-		if ((type.descriptorKind != 1 && type.descriptorKind != 5) || type.bodyBytes > MAIN_RAM_SIZE
+		Blua32TypeDescriptor type{address, word(offset), word(offset + 4), word(offset + 8), word(offset + 12), {}, word(offset + 24), word(offset + 32), word(offset + 20), {}, {}, 0, {}};
+		type.elementTypeRefAddress = word(offset + 36);
+		if ((type.descriptorKind != 1 && type.descriptorKind != 2 && type.descriptorKind != 5) || type.bodyBytes > MAIN_RAM_SIZE
 			|| (type.descriptorKind == 1 && (type.bodyBytes < 16 || (type.bodyBytes & 7) != 0))
 			|| (type.alignment != 1 && type.alignment != 2 && type.alignment != 4 && type.alignment != 8)
-			|| type.stride != 0 || word(offset + 36) != 0 || word(offset + 40) != 0 || word(offset + 44) != 0)
-			throw BMSX_RUNTIME_ERROR("Invalid R1 descriptor body, alignment or reserved fields.");
+			|| type.stride > MAIN_RAM_SIZE
+			|| (type.descriptorKind == 2 ? type.bodyBytes != 16 || type.elementTypeRefAddress == 0 : type.stride != 0 || type.elementTypeRefAddress != 0)
+			|| word(offset + 40) != 0 || word(offset + 44) != 0)
+			throw BMSX_RUNTIME_ERROR("Invalid managed descriptor body, alignment or reserved fields.");
+		if (type.descriptorKind == 2) type.elementType = typeRef(type.elementTypeRefAddress);
 		type.name = string(type.nameAddress);
 		if (!names.insert(type.name).second) throw BMSX_RUNTIME_ERROR("Duplicate nominal BLua32 descriptor.");
 		const u32 fieldCount = word(offset + 28), edgeCount = word(offset + 16);
+		if (type.descriptorKind == 2 && fieldCount != 0) throw BMSX_RUNTIME_ERROR("BLua32 array descriptor has fields.");
 		const size_t fields = table(type.fieldTableAddress, fieldCount, BLUA32_TYPE_FIELD_SIZE), edges = table(type.edgeTableAddress, edgeCount, BLUA32_TYPE_EDGE_SIZE);
 		std::unordered_set<std::string> fieldNames;
 		for (u32 field = 0; field < fieldCount; ++field) {
 			const size_t record = fields + field * static_cast<size_t>(BLUA32_TYPE_FIELD_SIZE);
 			const u32 nameAddress = word(record), refAddress = word(record + 4); std::string name = string(nameAddress);
 			if (!fieldNames.insert(name).second || word(record + 12) != 0) throw BMSX_RUNTIME_ERROR("Duplicate field or nonzero BLua32 field flags.");
-			const size_t ref = at(refAddress, BLUA32_TYPE_REF_SIZE); const u32 kind = word(ref), detail = word(ref + 4), baseKind = kind & ~BLUA32_TYPE_NULLABLE;
-			if ((baseKind != 1 && baseKind != 2 && baseKind != 4 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11 && baseKind != 13 && baseKind != 15)
-				|| ((kind & BLUA32_TYPE_NULLABLE) != 0 && baseKind != 7 && baseKind != 8 && baseKind != 9 && baseKind != 11))
-				throw BMSX_RUNTIME_ERROR("Unsupported R1 TypeRef.");
-			if (baseKind == 11 || baseKind == 13) {
-				if ((detail & 7) != 0 || detail == 0) throw BMSX_RUNTIME_ERROR("Invalid BLua32 nominal type address.");
-				if (system || detail >= SYSTEM_ROM_SIZE) at(detail, BLUA32_TYPE_DESCRIPTOR_SIZE, 8, false);
-			} else if (detail != 0) throw BMSX_RUNTIME_ERROR("Primitive BLua32 TypeRef has a detail address.");
-			type.fields.push_back({std::move(name), nameAddress, refAddress, word(record + 8), kind, detail});
+			const auto ref = typeRef(refAddress);
+			type.fields.push_back({std::move(name), nameAddress, refAddress, word(record + 8), ref.kind, ref.detail});
 		}
 		for (u32 edge = 0; edge < edgeCount; ++edge) {
 			const size_t record = edges + edge * static_cast<size_t>(BLUA32_TYPE_EDGE_SIZE); const u32 kind = word(record + 4);
-			if (kind != 5 && kind != 6 && kind != 9 && kind != 13 && kind != 255) throw BMSX_RUNTIME_ERROR("Unsupported R1 trace edge or reserved bytes.");
+			if (kind != 5 && kind != 6 && kind != 9 && kind != 13 && kind != 14 && kind != 255) throw BMSX_RUNTIME_ERROR("Unsupported managed trace edge or reserved bytes.");
 			type.edges.push_back({word(record), kind});
 		}
 		metadata.types.push_back(std::move(type));
@@ -260,17 +307,21 @@ std::vector<Blua32RecordTypeImport> bindBlua32ImageTypes(const Blua32ImageLayout
 		if (actual.type.exported) roots.push_back(actual.type.name);
 	}
 	if (typeClosure(imports, std::move(roots)) != importedNames) throw BMSX_RUNTIME_ERROR("BLua32 import manifest is not a complete reachable public closure.");
+	const auto bindType = [&](u32 kind, u32 detail) {
+		const u32 baseKind = kind & ~BLUA32_TYPE_NULLABLE; std::string name;
+		if (baseKind == 11 || baseKind == 12 || baseKind == 13) {
+			const auto found = byAddress.find(detail);
+			if (found == byAddress.end()) throw BMSX_RUNTIME_ERROR("BLua32 TypeRef is not bound to a declared descriptor owner.");
+			name = found->second;
+		}
+		return Blua32TypeReference{kind, std::move(name)};
+	};
 	std::vector<Blua32RecordTypeImport> own; own.reserve(image.types.size());
 	for (const auto& descriptor : image.types) {
-		Blua32RecordType type{descriptor.name, descriptor.descriptorKind, descriptor.bodyBytes, descriptor.alignment, descriptor.stride, {}, descriptor.edges, exports.contains(descriptor.name)};
+		Blua32RecordType type{descriptor.name, descriptor.descriptorKind, descriptor.bodyBytes, descriptor.alignment, descriptor.stride, {}, descriptor.edges, exports.contains(descriptor.name), {}};
+		if (descriptor.elementType) type.elementType = bindType(descriptor.elementType->kind, descriptor.elementType->detail);
 		for (const auto& field : descriptor.fields) {
-			const u32 kind = field.kind & ~BLUA32_TYPE_NULLABLE; std::string name;
-			if (kind == 11 || kind == 13) {
-				const auto found = byAddress.find(field.detail);
-				if (found == byAddress.end()) throw BMSX_RUNTIME_ERROR("BLua32 TypeRef is not bound to a declared descriptor owner.");
-				name = found->second;
-			}
-			type.fields.push_back({field.name, field.offset, {field.kind, std::move(name)}});
+			type.fields.push_back({field.name, field.offset, bindType(field.kind, field.detail)});
 		}
 		auto contract = encodeBlua32TypeContract(type);
 		if (type.exported && exports.at(type.name)->contractBytes != contract) throw BMSX_RUNTIME_ERROR("BLua32 public contract differs from its physical descriptor.");

@@ -12,9 +12,9 @@ const keys = Array.from({length:64},(_,i)=>-i-1);
 const home = (key:number) => hashCanonicalTableKey(valueInteger(key)) & 3;
 const [anchor,displaced] = keys.filter(key=>home(key)===0);
 const incoming = keys.find(key=>home(key)===3)!;
-const variant = process.argv[3] ?? 'record';
-assert.ok(['record','table','table-original'].includes(variant), 'expected record, table or table-original variant');
-const sourceFile = `tests/benchmarks/blua32_redesign/${variant === 'record' ? 'kernels.lua' : 'kernels-table.lua'}`;
+const variant = process.argv[3] ?? 'array';
+assert.ok(['array','record','table','table-original'].includes(variant), 'expected array, record, table or table-original variant');
+const sourceFile = `tests/benchmarks/blua32_redesign/${variant === 'array' ? 'kernels.lua' : variant === 'record' ? 'kernels-records.lua' : 'kernels-table.lua'}`;
 const original = readFileSync(sourceFile,'utf8');
 let fixture = original;
 const retainedConstructor = variant !== 'table-original';
@@ -28,11 +28,11 @@ if (retainedConstructor) {
   const constructor = fixture.match(/^local constructed<const> = .+$/m);
   assert.ok(constructor, 'the retained constructor observation has an exact source anchor');
   fixture = fixture.replace(constructor[0], constructor[0] + '\ninspected[5] = blua32.payload('
-    + (variant === 'record' ? 'box(constructed)' : 'constructed') + ')');
+    + ((variant === 'record' || variant === 'array') ? 'box(constructed)' : 'constructed') + ')');
   const suspended = fixture.match(/^  local only_here<const> = .+$/m);
   assert.ok(suspended, 'the suspended-frame root observation has an exact source anchor');
   fixture = fixture.replace(suspended[0], suspended[0] + '\n  inspected[6] = blua32.payload('
-    + (variant === 'record' ? 'box(only_here)' : 'only_here') + ')');
+    + ((variant === 'record' || variant === 'array') ? 'box(only_here)' : 'only_here') + ')');
 }
 const source = fixture
   .replaceAll('__anchor__',String(anchor)).replaceAll('__displaced__',String(displaced)).replaceAll('__incoming__',String(incoming));
@@ -40,7 +40,7 @@ const {cpu,images,cart} = createCartlibProgramHarness(source,{optLevel:3});
 const memory=cpu.memory;
 const address = (name:string) => images.cartImage.header.bssAddress + cart.bss.symbols.find(s=>s.name.endsWith(`/bss:${name}`))!.offset;
 type Observation = {record:number;kind:number;color:number;hash?:number;array?:number;hashCapacity?:number;arrayCapacity?:number;
-  descriptor?:number;bodyBytes?:number;reserved?:number};
+  descriptor?:number;bodyBytes?:number;reserved?:number;length?:number;stride?:number};
 const extra = () => Array.from({length:retainedConstructor?7:5},(_,i):Observation|null=>{
   const record=memory.readMappedWord(address('inspected')+4*i);
   if(record===0)return null;
@@ -50,6 +50,10 @@ const extra = () => Array.from({length:retainedConstructor?7:5},(_,i):Observatio
   if(kind===13){
     const descriptor=memory.readMappedWord(record+8);
     return {record,kind,color,descriptor,bodyBytes:memory.readMappedWord(descriptor+4),reserved:memory.readMappedWord(record+12)};
+  }
+  if(kind===14){
+    const descriptor=memory.readMappedWord(record+8),length=memory.readMappedWord(record+12),stride=memory.readMappedWord(descriptor+12);
+    return {record,kind,color,descriptor,length,stride,bodyBytes:Math.ceil((16+length*stride)/8)*8};
   }
   return {record,kind,color}; // an observed raw address can have been swept
 });
@@ -77,11 +81,11 @@ assert.notEqual((report.boundaries.find(b=>b.phase===17)!.heap.observations as R
   'new reference is not already black before the overwrite');
 if(retainedConstructor){
   const constructed=(report.boundaries.find(b=>b.phase===8)!.heap.observations as ReturnType<typeof extra>)[5]!;
-  assert.equal(constructed.kind,variant==='record'?13:6,'the containing constructor has a real allocated body');
-  const kind=variant==='record'?'13':'6';
+  assert.equal(constructed.kind,(variant==='record'||variant==='array')?13:6,'the containing constructor has a real allocated body');
+  const kind=(variant==='record'||variant==='array')?'13':'6';
   assert.equal(report.phases[19].objects[kind].count,1,'the suspended frame retains a real heap object across collection');
 }
-if(variant==='record'){
+if(variant==='record'||variant==='array'){
   for(const phase of [3,4])assert.equal(report.phases[phase].allocation.allocations,0,'fixed record field access allocates nothing');
   const constructed=report.phases[7].objects['13'];
   assert.equal(constructed.count,3,'two allocating RHS records plus their containing record');
@@ -91,6 +95,17 @@ if(variant==='record'){
   const black=(report.boundaries.find(b=>b.phase===17)!.heap.observations as ReturnType<typeof extra>)[2]!;
   assert.equal(black.kind,13);assert.equal(black.bodyBytes,32);assert.equal(black.reserved,0);
   assert.ok(report.phases.some(phase=>phase.tracing.recordEdges>0),'the collector traces declared record edges');
+}
+if(variant==='array'){
+  const refs=(report.boundaries.find(b=>b.phase===1)!.heap.observations as ReturnType<typeof extra>)[3]!;
+  assert.equal(refs.kind,14);assert.equal(refs.length,2);assert.equal(refs.stride,4);assert.equal(refs.bodyBytes,24);
+  for(const phase of [5,6]){
+    assert.equal(report.phases[phase].allocation.allocations,0,'fixed array access allocates nothing');
+    assert.equal(report.phases[phase].categories.table?.cycles??0,0,'typed array access has no Table path');
+  }
+  assert.equal(report.phases[5].categories['gc.barrier']?.cycles??0,0,'scalar array store has no reference barrier');
+  assert.ok(report.phases.some(p=>p.tracing.arrayEdges>0),'reference arrays are traced');
+  assert.ok(report.phases.some(p=>p.tracing.scalarArrayPops>0),'scalar arrays receive an accounted object visit');
 }
 const output={baseCommit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),environment:environment(),
   variant,sourceFile,retainedConstructor,retainedSuspendedRoot,originalSourceSha256:createHash('sha256').update(original).digest('hex'),

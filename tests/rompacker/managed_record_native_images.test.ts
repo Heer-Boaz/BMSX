@@ -92,7 +92,7 @@ test('native readers, canonical private closure and mounted immutable bytes matc
 		const mutations: Array<[string, number, number]> = [
 			['reserved descriptor word', descriptor + 44, 1], ['false payload alignment', descriptor + 8, 8],
 			['foreign nominal owner', ref + 4, imports.find(entry => entry.type.name === 'model.unrelated')!.address],
-			['inactive array field', ref, 12], ['unaligned descriptor directory', 92, cart.header.typeDirectoryAddress + 4],
+			['array field bound to record descriptor', ref, 12], ['unaligned descriptor directory', 92, cart.header.typeDirectoryAddress + 4],
 			['unbound TypeId constant', 116, readLE32(cart.bytes, 116) + 8],
 		];
 		for (const [label, offset, word] of mutations) {

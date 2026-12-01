@@ -2,7 +2,7 @@ import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
 import { utf8FatalDecoder } from '../../../machine/ts/common/serializer/binencoder';
 import { MAIN_RAM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { Blua32ManifestKind, Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE } from '../../../machine/ts/spec/blua32/type_format';
-import type { ProgramRecordType, ProgramRecordTypeRef } from '../lua/compiler/record_types';
+import { recordTypeName, type ProgramRecordType, type ProgramRecordTypeRef } from '../lua/compiler/record_types';
 
 const encoder = new TextEncoder();
 const align = (value: number, alignment: number): number => Math.ceil(value / alignment) * alignment;
@@ -101,6 +101,7 @@ export function encodeBlua32TypeContract(type: ProgramRecordType): Uint8Array {
 	const writer = new ContractWriter();
 	writer.word(type.descriptorKind); writer.word(type.bodyBytes); writer.word(type.alignment); writer.word(type.stride);
 	writer.word(type.fields.length); writer.word(type.edges.length);
+	if (type.descriptorKind === 2) writeTypeRef(writer, type.elementType!);
 	for (const field of type.fields) {
 		const name = nameBytes(field.name);
 		writer.word(name.length); writer.word(field.offset); writer.word(0);
@@ -113,9 +114,10 @@ export function encodeBlua32TypeContract(type: ProgramRecordType): Uint8Array {
 export function decodeBlua32TypeContract(name: string, bytes: Uint8Array, exported: boolean): ProgramRecordType {
 	const reader = new ContractReader(bytes);
 	const descriptorKind = reader.word();
-	if (descriptorKind !== 1 && descriptorKind !== 5) throw new Error('Unsupported R1 descriptor kind.');
+	if (descriptorKind !== 1 && descriptorKind !== 2 && descriptorKind !== 5) throw new Error('Unsupported managed descriptor kind.');
 	const bodyBytes = reader.word(), alignment = reader.word(), stride = reader.word();
 	const fieldCount = reader.word(), edgeCount = reader.word();
+	const elementType = descriptorKind === 2 ? readTypeRef(reader) : undefined;
 	reader.count(fieldCount, 20);
 	const fields: ProgramRecordType['fields'][number][] = [];
 	for (let i = 0; i < fieldCount; ++i) {
@@ -132,7 +134,8 @@ export function decodeBlua32TypeContract(name: string, bytes: Uint8Array, export
 		edges.push({ offset, kind });
 	}
 	reader.finish();
-	return { name, descriptorKind, bodyBytes, alignment, stride, fields, edges, exported };
+	return { name, descriptorKind, bodyBytes, alignment, stride, fields, edges, exported,
+		...(elementType === undefined ? {} : { elementType }) };
 }
 
 export function encodeBlua32ContractManifest(entries: readonly Blua32ContractEntry[]): Uint8Array {
@@ -159,7 +162,7 @@ export function decodeBlua32ContractManifest(bytes: Uint8Array): Blua32ContractE
 	for (let i = 0; i < count; ++i) {
 		const kind = reader.word(), nameCount = reader.word(), contractCount = reader.word(), ownerDomain = reader.word();
 		if (kind !== Blua32ManifestKind.ExportType && kind !== Blua32ManifestKind.ImportType)
-			throw new Error('Unsupported R1 manifest entry kind.');
+			throw new Error('Unsupported managed manifest entry kind.');
 		if (ownerDomain !== 0 && ownerDomain !== 1) throw new Error('Invalid BLua32 contract owner domain.');
 		const rawName = reader.payload(nameCount), name = utf8FatalDecoder.decode(rawName);
 		if (name.length === 0 || previous !== undefined && compareBytes(previous, rawName) >= 0)
@@ -186,18 +189,15 @@ export function validateBlua32TypeLayouts(types: readonly ProgramRecordType[]): 
 		if (status === 2) return;
 		if (status === 1) throw new Error('Recursive inline BLua32 layout.');
 		state.set(type.name, 1);
-		if (type.descriptorKind !== 1 && type.descriptorKind !== 5 || type.stride !== 0
+		if (type.descriptorKind !== 1 && type.descriptorKind !== 2 && type.descriptorKind !== 5
 			|| !Number.isInteger(type.bodyBytes) || type.bodyBytes < 0 || type.bodyBytes > MAIN_RAM_SIZE)
-			throw new Error('Invalid R1 type body or kind.');
+			throw new Error('Invalid managed type body or kind.');
 		let cursor = 0, alignment = 1;
 		const names = new Set<string>(), expected: { offset: number; kind: number }[] = [];
-		for (const field of type.fields) {
-			nameBytes(field.name);
-			if (names.has(field.name)) throw new Error('Duplicate BLua32 field name.');
-			names.add(field.name);
-			const nullable = (field.type.kind & BLUA32_TYPE_NULLABLE) !== 0, kind = field.type.kind & ~BLUA32_TYPE_NULLABLE;
-			if (nullable && kind !== Kind.String && kind !== Kind.Table && kind !== Kind.Thread && kind !== Kind.Record)
-				throw new Error('Unsupported R1 nullable field.');
+		const storage = (ref: ProgramRecordTypeRef): { width: number; alignment: number; edges: readonly { offset: number; kind: number }[] } => {
+			const nullable = (ref.kind & BLUA32_TYPE_NULLABLE) !== 0, kind = ref.kind & ~BLUA32_TYPE_NULLABLE;
+			if (nullable && kind !== Kind.String && kind !== Kind.Table && kind !== Kind.Thread && kind !== Kind.Record && kind !== Kind.Array)
+				throw new Error('Unsupported managed nullable type.');
 			let width = 4, fieldAlignment = 4, edge = 0;
 			let inline: ProgramRecordType | undefined;
 			switch (kind) {
@@ -205,30 +205,49 @@ export function validateBlua32TypeLayouts(types: readonly ProgramRecordType[]): 
 				case Kind.String: edge = 5; break;
 				case Kind.Table: edge = 6; break;
 				case Kind.Thread: edge = 9; break;
-				case Kind.Record: {
-					const target = named.get(field.type.name);
-					if (target === undefined || target.descriptorKind !== 1) throw new Error('Unknown nominal BLua32 record field.');
-					edge = 13; break;
+				case Kind.Record: case Kind.Array: {
+					const target = named.get(ref.name);
+					if (target === undefined || target.descriptorKind !== (kind === Kind.Record ? 1 : 2))
+						throw new Error('Unknown managed BLua32 reference type.');
+					edge = kind === Kind.Record ? 13 : 14; break;
 				}
 				case Kind.Struct:
-					inline = named.get(field.type.name);
+					inline = named.get(ref.name);
 					if (inline === undefined || inline.descriptorKind !== 5) throw new Error('Unknown inline BLua32 struct field.');
 					validate(inline); width = inline.bodyBytes; fieldAlignment = inline.alignment; break;
 				case Kind.Value: width = 8; fieldAlignment = 8; edge = 255; break;
-				default: throw new Error('Unsupported R1 field type.');
+				default: throw new Error('Unsupported managed storage type.');
 			}
-			if (kind !== Kind.Record && kind !== Kind.Struct && field.type.name !== '')
+			if (kind !== Kind.Record && kind !== Kind.Array && kind !== Kind.Struct && ref.name !== '')
 				throw new Error('Primitive BLua32 TypeRef has a nominal name.');
-			cursor = align(cursor, fieldAlignment);
-			if (field.offset !== cursor) throw new Error('BLua32 field offset disagrees with declared layout.');
-			alignment = Math.max(alignment, fieldAlignment);
-			if (inline !== undefined) for (const nested of inline.edges) expected.push({ offset: cursor + nested.offset, kind: nested.kind });
-			else if (edge !== 0) expected.push({ offset: cursor, kind: edge });
-			cursor += width;
+			return { width, alignment: fieldAlignment, edges: inline !== undefined ? inline.edges : edge === 0 ? [] : [{ offset: 0, kind: edge }] };
+		};
+		if (type.descriptorKind === 2) {
+			if (type.elementType === undefined || type.fields.length !== 0 || type.bodyBytes !== 16)
+				throw new Error('Invalid BLua32 array descriptor.');
+			const element = storage(type.elementType);
+			if (type.name !== `array<${recordTypeName(type.elementType)}>` || type.stride !== align(element.width, element.alignment)
+				|| type.alignment !== element.alignment)
+				throw new Error('BLua32 array name, stride or alignment disagrees with its element.');
+			for (const edge of element.edges) expected.push(edge);
+		} else {
+			if (type.elementType !== undefined || type.stride !== 0) throw new Error('Non-array BLua32 descriptor has element metadata.');
+			for (const field of type.fields) {
+				nameBytes(field.name);
+				if (names.has(field.name)) throw new Error('Duplicate BLua32 field name.');
+				names.add(field.name);
+				const layout = storage(field.type);
+				cursor = align(cursor, layout.alignment);
+				if (field.offset !== cursor) throw new Error('BLua32 field offset disagrees with declared layout.');
+				alignment = Math.max(alignment, layout.alignment);
+				for (const nested of layout.edges) expected.push({ offset: cursor + nested.offset, kind: nested.kind });
+				cursor += layout.width;
+			}
+			const bodyBytes = type.descriptorKind === 1 ? align(16 + cursor, 8) : align(cursor, alignment);
+			if (type.bodyBytes !== bodyBytes || type.alignment !== alignment)
+				throw new Error('BLua32 descriptor disagrees with its fields.');
 		}
-		const bodyBytes = type.descriptorKind === 1 ? align(16 + cursor, 8) : align(cursor, alignment);
-		if (type.bodyBytes !== bodyBytes || type.alignment !== alignment || type.edges.length !== expected.length)
-			throw new Error('BLua32 descriptor disagrees with its fields.');
+		if (type.edges.length !== expected.length) throw new Error('BLua32 trace edges disagree with its storage.');
 		for (let i = 0; i < expected.length; ++i)
 			if (type.edges[i].offset !== expected[i].offset || type.edges[i].kind !== expected[i].kind)
 				throw new Error('BLua32 trace edges disagree with its fields.');
@@ -248,6 +267,7 @@ export function blua32TypeClosure(types: readonly ProgramRecordType[], roots: re
 		if (type === undefined) throw new Error('Incomplete BLua32 nominal type closure.');
 		seen.add(name); result.push(type);
 		for (const field of type.fields) if (field.type.name !== '') pending.push(field.type.name);
+		if (type.elementType !== undefined && type.elementType.name !== '') pending.push(type.elementType.name);
 	}
 	result.sort((a, b) => blua32Utf8Order(a.name, b.name));
 	return result;

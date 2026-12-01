@@ -158,6 +158,7 @@ export class LuaParser {
 	private readonly source: string;
 	private index: number;
 	private previousToken: LuaToken;
+	private pendingTypeToken: LuaToken | undefined;
 	private recoverStatements = false;
 	private recoveredSyntaxError: LuaSyntaxError | { span: LuaSyntaxSpan; message: string } | null = null;
 	private currentUnit: LuaSourceUnitPlacement = { unit: createLuaSourceUnit(), offset: 0 };
@@ -1203,12 +1204,13 @@ export class LuaParser {
 				expression = this.parseNamedAccess(expression, this.previous());
 				continue;
 			}
-			if (expression.kind === LuaSyntaxKind.IdentifierExpression && expression.name === 'unbox'
-				&& this.match(LuaTokenType.Less)) {
+			if (expression.kind === LuaSyntaxKind.IdentifierExpression && (expression.name === 'unbox' || expression.name === 'array')
+				&& (expression.name === 'unbox' || this.startsArrayTypeArguments()) && this.match(LuaTokenType.Less)) {
 				this.markNominalTypes();
 				const typeArgument = this.parseTypeReference();
-				this.consume(LuaTokenType.Greater, 'Expected ">" after unbox type.');
-				if (!this.check(LuaTokenType.LeftParen)) throw this.error(this.current(), 'Expected "(" after unbox type.');
+				this.consumeTypeGreater();
+				if (!this.check(LuaTokenType.LeftParen) && !(expression.name === 'array' && this.check(LuaTokenType.LeftBrace)))
+					throw this.error(this.current(), 'Expected constructor arguments after type argument.');
 				expression = { ...this.createCallExpression(expression, this.parseCallArguments(), null), typeArgument };
 				continue;
 			}
@@ -1220,6 +1222,33 @@ export class LuaParser {
 			break;
 		}
 		return expression;
+	}
+
+	/** `array` remains a valid legacy identifier in ordinary comparisons. */
+	private startsArrayTypeArguments(): boolean {
+		if (!this.check(LuaTokenType.Less)) return false;
+		let offset = 1, remaining: LuaTokenType | undefined;
+		const kind = (): LuaTokenType => remaining ?? this.peekType(offset);
+		const advance = (): void => { if (remaining !== undefined) remaining = undefined; else ++offset; };
+		const close = (): boolean => {
+			const token = kind();
+			if (token === LuaTokenType.Greater) { advance(); return true; }
+			if (token === LuaTokenType.ShiftRight || token === LuaTokenType.GreaterEqual) {
+				advance(); remaining = token === LuaTokenType.ShiftRight ? LuaTokenType.Greater : LuaTokenType.Equal; return true;
+			}
+			return false;
+		};
+		const type = (): boolean => {
+			if (remaining !== undefined || kind() !== LuaTokenType.Identifier && kind() !== LuaTokenType.Nil) return false;
+			const name = this.peek(offset)!.lexeme;
+			advance();
+			if (name === 'array' && kind() === LuaTokenType.Less) {
+				advance(); if (!type() || !close()) return false;
+			}
+			if (kind() === LuaTokenType.Question) advance();
+			return true;
+		};
+		return type() && close() && (kind() === LuaTokenType.LeftParen || kind() === LuaTokenType.LeftBrace);
 	}
 
 	private parseNamedAccess(expression: LuaExpression, operatorToken: LuaToken): LuaExpression {
@@ -1508,6 +1537,12 @@ export class LuaParser {
 		const nameToken = this.check(LuaTokenType.Nil) ? this.advance() : this.consume(LuaTokenType.Identifier, 'Expected type name.');
 		const arrayLengths: Array<LuaExpression | null> = [];
 		let end = this.tokenEndOffset(nameToken);
+		let elementType: LuaTypeReference | undefined;
+		if (nameToken.lexeme === 'array' && this.match(LuaTokenType.Less)) {
+			this.markNominalTypes();
+			elementType = this.parseTypeReference();
+			end = this.tokenEndOffset(this.consumeTypeGreater());
+		}
 		while (this.match(LuaTokenType.LeftBracket)) {
 			arrayLengths.push(this.check(LuaTokenType.RightBracket) ? null : this.parseExpression());
 			const rightBracket = this.consume(LuaTokenType.RightBracket, 'Expected "]" after type array length.');
@@ -1517,10 +1552,25 @@ export class LuaParser {
 		if (nullable) end = this.tokenEndOffset(this.previous());
 		return {
 			name: nameToken.lexeme,
+			...(elementType === undefined ? {} : { elementType }),
 			arrayLengths,
 			span: this.createSpan(this.spanStart(nameToken), end),
 			...(nullable ? { nullable: true as const } : {}),
 		};
+	}
+
+	/** Split only a generic close; the lexer keeps ordinary shift operators intact. */
+	private consumeTypeGreater(): LuaToken {
+		if (this.check(LuaTokenType.ShiftRight) || this.check(LuaTokenType.GreaterEqual)) {
+			const token = this.advance();
+			const first: LuaToken = { ...token, type: LuaTokenType.Greater, lexeme: '>', end: token.start, width: 1 };
+			this.pendingTypeToken = { ...first, start: token.start + 1, end: token.end,
+				type: token.type === LuaTokenType.GreaterEqual ? LuaTokenType.Equal : LuaTokenType.Greater,
+				lexeme: token.type === LuaTokenType.GreaterEqual ? '=' : '>' };
+			this.previousToken = first;
+			return first;
+		}
+		return this.consume(LuaTokenType.Greater, 'Expected ">" after type argument.');
 	}
 
 	private parseValueTypeReference(): LuaTypeReference {
@@ -1665,7 +1715,7 @@ export class LuaParser {
 	}
 
 	private current(): LuaToken {
-		return this.cursor.token!;
+		return this.pendingTypeToken ?? this.cursor.token!;
 	}
 
 	private previous(): LuaToken {
@@ -1674,6 +1724,11 @@ export class LuaParser {
 
 	private advance(): LuaToken {
 		const token = this.current();
+		if (this.pendingTypeToken !== undefined) {
+			this.pendingTypeToken = undefined;
+			this.previousToken = token;
+			return token;
+		}
 		if (token.type !== LuaTokenType.Eof) {
 			this.index += 1;
 			this.startsNewLine = false;

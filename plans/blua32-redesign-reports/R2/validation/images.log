@@ -1,0 +1,34 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/rompacker/managed_record_metadata.test.ts tests/rompacker/managed_array_metadata.test.ts tests/rompacker/managed_record_native_images.test.ts tests/rompacker/managed_array_native_images.test.ts
+
+✔ scalar, reference, nested and inline-struct array contracts have exact current layouts (12.061004ms)
+✔ array schema validation rejects false strides, edges, nullable scalars and nominal identities (1.29209ms)
+✔ array element TypeRefs retain exact System identity and relocate local descriptors in both sockets (5.075273ms)
+✔ physical array metadata rejects malformed extents and false element/edge contracts (5.346283ms)
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-images/build-cpp-tests
+ninja: no work to do.
+✔ native array metadata, exact imports and socket relocation match TS bytes and rejections (483.567688ms)
+✔ type contracts round-trip exact nominal layouts including natural record and Value alignment (4.84272ms)
+✔ public type imports bind exact private inline and managed closure to System TypeIds (2.673342ms)
+✔ empty inline structs remain zero-sized while recursive and malformed layouts are rejected (0.823605ms)
+✔ Hot Resume retains descriptor addresses and their exact transitive immutable metadata (1.092ms)
+✔ one-time socket mounting relocates all owned metadata words and TypeId constants while retaining System identities (3.207369ms)
+-- BMSX: Default BMSX_ENABLE_GLES2=ON
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/scratch/0211f28d0ddb/BMSX-r2-images/build-cpp-tests
+ninja: no work to do.
+✔ native readers, canonical private closure and mounted immutable bytes match TS for both sockets (381.930744ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2013.739903
