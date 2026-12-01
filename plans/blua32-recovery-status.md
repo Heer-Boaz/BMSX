@@ -11,7 +11,7 @@ Date: 1 December 2026.
 | Implementation | Not started |
 | Recovery worktree / integration owner | Register when execution starts |
 | Production tree | Unchanged by the planning/documentation work |
-| User browser patch | Exact uncommitted backend diff not yet supplied; locate/preserve before browser-bundle integration |
+| Publication | No requirement to publish to `origin/master`; use only available, authorized write access |
 | Recovery builds/tests/replay/measurements | Not run |
 
 ## Next action
@@ -19,10 +19,6 @@ Date: 1 December 2026.
 Execute the complete recovery plan from C, including the applicable independent
 repairs, product/tooling improvements, matching consumers and validation. Maintain
 this status with real branch/checkpoint SHAs, completed work and remaining work.
-
-The missing local browser diff does not block independent core work. Do not guess
-that patch or claim it recovered. Report its concrete absence if it cannot be
-obtained when the browser bundle is ready.
 
 The reusable prompt for a new conversation is
 [blua32-recovery-prompt.md](blua32-recovery-prompt.md).

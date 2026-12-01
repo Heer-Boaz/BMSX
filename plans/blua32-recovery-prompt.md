@@ -40,17 +40,13 @@ AGENTS.md en herstelbestanden daarin over. Registreer branch, basis en
 integratie-eigenaar in het statusbestand. Gebruik parallelle agents voor
 werk dat onafhankelijk kan, met expliciete file- en contractownership.
 
-Er is een afzonderlijke niet-gecommitte browserbackendfix genoemd. De diff
-was bij de overdracht nog niet beschikbaar. Zoek en bewaar de echte patch
-voordat je die bundel integreert; raad de inhoud niet en overschrijf geen
-lokale wijzigingen. Ga ondertussen door met het onafhankelijke herstelwerk.
-
 Je hebt toestemming voor het noodzakelijke implementatiewerk, gerichte
-tests, builds, commits, checkpointpushes en publicatie op origin/master.
-Vraag daarvoor niet opnieuw om bevestiging. Push vroeg een zinvol checkpoint
-zodat een eventuele GitHub-autorisatie vroeg in de sessie zichtbaar wordt.
-Commit en push daarna regelmatig samenhangende tussenstanden; houd de
-voortgang bij. Een checkpoint is niet hetzelfde als een voltooide oplevering.
+tests, builds en commits. Vraag daarvoor niet opnieuw om bevestiging.
+Commit regelmatig samenhangende tussenstanden en houd de voortgang bij.
+Push checkpoints als daarvoor geautoriseerde toegang beschikbaar is.
+Ontbrekende pushrechten mogen de uitvoering, validatie of lokale oplevering
+niet blokkeren. Publicatie op origin/master is geen voorwaarde voor deze
+opdracht. Een checkpoint is niet hetzelfde als een voltooide oplevering.
 
 KWALITEIT EN VALIDATIE
 Handhaaf de doelhardware-, geheugen-, eigenaarschaps- en taalregels in
@@ -67,12 +63,13 @@ juiste betekenis. Start geen voorafgaande historische A/B/C-buildcampagne.
 Presenteer oude meetcijfers of niet-uitgevoerde proeven niet als nieuw bewijs.
 
 OPLEVERING
-Integreer de complete gecontroleerde eindtree als een nieuwe voorwaartse
-commit op de dan actuele master, met behoud van geschiedenis en onverwante
-tussentijdse wijzigingen. Geen force-reset naar de oude commit en geen
-blind vertrouwen op een gewone merge van de baselinebranch.
-Gebruik expected-head/non-force-publicatie. Fetch daarna opnieuw en
-controleer de remote commit en de volledige tree tegen de oplevering.
+Lever de complete gecontroleerde eindtree op als een nieuwe voorwaartse
+commit op een integratiebranch gebaseerd op de dan actuele master, met
+behoud van geschiedenis en onverwante tussentijdse wijzigingen. Geen
+force-reset naar de oude commit en geen blind vertrouwen op een gewone
+merge van de baselinebranch. Als je publiceert, gebruik dan
+expected-head/non-force-publicatie. Fetch daarna opnieuw en controleer
+de remote commit en de volledige tree tegen de oplevering.
 
 Werk de herstelstatus bij. Meld wat is hersteld, welke verbeteringen zijn
 meegenomen, welke tests/meting daadwerkelijk zijn uitgevoerd, eventuele

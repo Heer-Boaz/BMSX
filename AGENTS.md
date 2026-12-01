@@ -129,15 +129,20 @@ sound. A violation must be corrected at its owner before integration.
 ## Git and handoff
 
 - Preserve other people's working changes. Develop the complete recovery in an
-  isolated C-based worktree; integrate its reviewed target tree as a forward
-  change on the then-current master, preserving history and unrelated new work.
-  Do not force-reset master or blindly merge a C-based branch into later master.
-- Commit and push coherent checkpoints regularly, including before long test
-  runs or handoffs. Record basis, owner, incomplete work and checks actually run.
-  Checkpoint branches are not accepted master deliveries. Do not publish partial
+  isolated C-based worktree; prepare its reviewed target tree as a forward commit
+  on an integration branch based on the then-current master, preserving history
+  and unrelated new work. Do not force-reset master or blindly merge a C-based
+  branch into later master.
+- Commit coherent checkpoints regularly, including before long test runs or
+  handoffs. Push checkpoints when authorized write access is available.
+  Record basis, owner, incomplete work and checks actually run.
+  A checkpoint is not a completed recovery delivery. Do not publish partial
   owner/consumer transitions as completed recovery.
-- Use expected-head/non-force updates and verify publication with a fresh fetch
-  and comparison of the complete remote tree to the reviewed local result.
+- Publishing to `origin/master` is not required to complete the recovery. Do not
+  assume remote write access or block implementation, validation or local delivery
+  on it. Report the local branch/commit and actual publication status separately.
+- For any publication, use expected-head/non-force updates and verify with a fresh
+  fetch and comparison of the complete remote tree to the reviewed local result.
 
 ## Tests
 

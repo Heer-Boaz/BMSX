@@ -49,7 +49,6 @@ because a similarly named newer implementation exists.
 | Selection | Source and integration boundary |
 | --- | --- |
 | Browser software presentation | `307663575aa7fdbeb8843b2a2050933fff186e17`: browser factory plus CanvasSoftwareBackend. Include the actual Canvas2D-pixel regression hunk from `fbaaa204ed60e8c1cbe52df81198d61c6a27884b`. |
-| User's uncommitted browser fix | Locate and preserve the exact diff before integrating the browser bundle. It has not been supplied in this environment. Do not guess its contents or overwrite the user's work. |
 | VS Code launch/tasks | `7156d2de0e753b5839041ba41272391cb40dd119`: launch, tasks and extension configuration together, reconciled with recovered build targets. Account for the referenced local `.vscode/carts.txt` input. |
 | Compact debug symbols | `3eaac380d1758158a680270b8ce1dfd5afcca0d9`: compact exact runs/varints with baseline metadata, TS/C++ readers, source/inline maps, codec regressions and real debug-ROM capacity/source-lookup coverage. |
 | Static cycle-cost analysis | `44c9ca59df13e99a37609c08476d15dc481fe935`: central opcode decoding, WIDE and text-word reporting for the recovered ISA and meaningful Table/call categories. |
@@ -99,7 +98,7 @@ not a cycle measurement. Compare only matching workloads and cost models. Do not
 start a preliminary multi-revision historical build campaign or assign a universal
 cycles-per-room threshold. Physical SNES Mini claims require an actual target run.
 
-## 5. Worktree, checkpoints and publication
+## 5. Worktree, checkpoints and delivery
 
 Fetch current master and the required baseline/change history. Preserve all user
 changes. Create an isolated C-based recovery worktree and record its branch, basis,
@@ -108,16 +107,20 @@ these recovery documents into that worktree so its instructions remain current.
 Keep the resulting documentation set in the final product tree.
 
 Perform the complete repair; do not stop after another analysis. Use independent
-parallel work where it helps, with explicit file/contract ownership. Commit and
-push coherent checkpoints regularly, including before long validations or handoffs.
-State what remains incomplete and which checks actually ran. A checkpoint is not
-a completed product release.
+parallel work where it helps, with explicit file/contract ownership. Commit coherent
+checkpoints regularly, including before long validations or handoffs. Push them when
+authorized write access is available. Missing push rights must not block implementation,
+validation or local delivery. State what remains incomplete and which checks actually
+ran. A checkpoint is not a completed product release.
 
-When complete, integrate the reviewed target tree as a forward commit on the
-then-current master, preserving history and unrelated intervening work. A normal
-merge from C can retain unwanted later contents, so verify the complete target
-tree. Never force-reset master. Use expected-head/non-force publication and verify
-the actual remote commit and complete tree after a fresh fetch.
+When complete, prepare the reviewed target tree as a forward commit on an integration
+branch based on the then-current master, preserving history and unrelated intervening
+work. A normal merge from C can retain unwanted later contents, so verify the complete
+target tree. Never force-reset master.
+
+Publishing to `origin/master` is not required to complete this assignment. Use only
+available, authorized write access. For any publication, use expected-head/non-force
+updates and verify the actual remote commit and complete tree after a fresh fetch.
 
 Report selected changes, relevant validation, unresolved concrete limitations,
 commit/push status and the exact next action. Keep raw logs, generated ROMs,
