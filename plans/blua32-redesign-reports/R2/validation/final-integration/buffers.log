@@ -1,0 +1,18 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx tests/benchmarks/blua32_redesign/buffers.ts /workspace/scratch/0211f28d0ddb/r2-buffer-results/arrays/buffers.json
+
+{"phase":"setup"}
+{"phase":"scalar-construction"}
+{"phase":"scalar-grow-8-to-32"}
+{"phase":"scalar-access"}
+{"phase":"scalar-shrink-32-to-4"}
+{"phase":"reference-construction"}
+{"phase":"reference-grow-2-to-1024"}
+{"phase":"reference-access"}
+{"phase":"inline-construction"}
+{"phase":"inline-grow-1-to-4"}
+{"phase":"collect-aliases"}
+{"phase":"halt"}
+{"result":[8,0,32,7,11,4,43,1024,2,1,17,13,43,1],"cycles":2833057,"phases":[{"name":"setup","cycles":1908491,"allocations":563},{"name":"scalar-construction","cycles":2250,"allocations":2},{"name":"scalar-grow-8-to-32","cycles":1618,"allocations":1},{"name":"scalar-access","cycles":53,"allocations":0},{"name":"scalar-shrink-32-to-4","cycles":1283,"allocations":1},{"name":"reference-construction","cycles":2146,"allocations":2},{"name":"reference-grow-2-to-1024","cycles":14901,"allocations":1},{"name":"reference-access","cycles":174,"allocations":0},{"name":"inline-construction","cycles":2162,"allocations":2},{"name":"inline-grow-1-to-4","cycles":1373,"allocations":1},{"name":"collect-aliases","cycles":898604,"allocations":0},{"name":"halt","cycles":2,"allocations":0}]}

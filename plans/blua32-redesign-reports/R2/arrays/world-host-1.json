@@ -1,5 +1,5 @@
 {
-  "baseCommit": "e58243b8533b86ce7783105c5896be1e9d019400",
+  "baseCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
   "environment": {
     "node": "v24.22.3",
     "platform": "linux",
@@ -13,7 +13,7 @@
   },
   "workload": "runtime_bench world/reset(2,3), start, update, reset(2,3), update, live collection, clear, dead collection",
   "sourceSha256": "c9c513b15468472e7fc22647c42c0cb177232f5250eabf7e3ba8e82526b87174",
-  "compileBootMs": 18799.355995,
+  "compileBootMs": 18686.798601000002,
   "result": [
     512,
     3030768,
@@ -25,15 +25,15 @@
     512
   ],
   "codeBytes": {
-    "system": 2015224,
+    "system": 2014348,
     "cart": 1625380
   },
   "mode": "unobserved-fresh-process",
   "grantCycles": 1000000,
   "maximumGrants": 2000,
-  "grants": 279,
-  "totalCycles": 277903597,
-  "hostUnobservedMs": 5557.145281000001,
+  "grants": 273,
+  "totalCycles": 272663371,
+  "hostUnobservedMs": 5844.951043000001,
   "finalHeap": {
     "logicalBytes": 108495,
     "physicalBytes": 145064

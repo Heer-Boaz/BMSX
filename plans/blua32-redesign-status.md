@@ -2,9 +2,9 @@
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Actieve opdracht: R2 — homogene typed arrays. Buffer en zijn unsigned voorwaarde worden nu afgerond; arrays geïmplementeerd en gemeten, niet op master geïntegreerd.**
+**R2 is afgerond: homogene typed arrays, de volledige Buffer-API, concrete unsigned scalars en de aangewezen echte consumers zijn geïntegreerd. De verse 153/153-budgetvergelijking en 75/75-Buffercontrole zijn geslaagd. De oplevercommit blijkt uit de gitgeschiedenis; publicatie wordt na verse fetch op commit en volledige tree gecontroleerd.**
 
-**Na R2: L1 — verplichte signatures, expliciete dynamiek en systeemgrenzen. Niet gestart.**
+**Na R2: L1 — algemene verplichte signatures/effecten, expliciete dynamiek, typed callable/cell-layouts en systeemgrenzen. Niet gestart. De concrete u32-voorwaarde voor Buffer is al in R2 geïmplementeerd.**
 
 R1 levert managed records in de bestaande productiecompiler en runtime, met de echte `runtime_bench`-producer en alle directe consumers. De [implementatie, metingen en acceptatie](blua32-redesign-reports/R1.md), [validatieregistratie](blua32-redesign-reports/R1-validation.json), [actuele consumerinventaris](blua32-redesign-consumers.md) en [layoutfixtures](blua32-redesign-layout-fixtures.json) horen bij dezelfde integratie. De vergelijkingsgate slaagt 133/133; alle koude medianen blijven binnen 110% van de verse referentie. De bestaande baselineafwijkingen zijn afzonderlijk geregistreerd en worden niet als groene tests gepresenteerd.
 
@@ -20,7 +20,7 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
 | R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
-| R2 | Typed arrays en echte consumer | R1 | In uitvoering: Buffer/u32 | [R2.md](blua32-redesign-reports/R2.md) |
+| R2 | Typed arrays, Buffer, concrete u32 en echte consumers | R1 | Geïntegreerd | [R2.md](blua32-redesign-reports/R2.md) |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
 | C1 | Functieroots en bereikbaarheid | L1; standaard na R3 | Niet gestart | — |
@@ -43,14 +43,17 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 
 ## Uitgevoerde parallelle componenten
 
-R2 heeft één integratie-eigenaar (`/root`) op de werkbranch `redesign/r2-work` en remote checkpointref `redesign/r2-checkpoint`. De oorspronkelijke lokale ontwikkelgeschiedenis blijft op `redesign/r2-local-history`. Master blijft de gepubliceerde R1. Uitgangsbasis is `a764ad10daa1904660784e01639d1b2cbd35d811`. De onderstaande disjuncte componenten zijn uitgevoerd na de gedeelde contractfreeze; zij zijn samen één R2-productintegratie, geen losse masterfasen.
+R2 heeft één integratie-eigenaar (`/root`) op de werkbranch `redesign/r2-work` en remote checkpointref `redesign/r2-checkpoint`. De oorspronkelijke lokale ontwikkelgeschiedenis blijft op `redesign/r2-local-history`; de aanvullende Buffer/u32-integratiegeschiedenis blijft op `redesign/r2-buffer-local-history`. Uitgangsbasis is `a764ad10daa1904660784e01639d1b2cbd35d811`. De onderstaande componenten zijn na de gedeelde arraycontractfreeze en de gezamenlijke Buffer/u32-voortzetting uitgevoerd en op integratiestand `534af7902` samengevoegd. Zij vormen één R2-productintegratie, geen losse masterfasen. De Buffer/u32-componenten starten vanaf arraycheckpoint `1f42a98aadfe356584a73286bf2356e0d919ad14`.
 
 | Component | Branch / worktree | Eigenaarschap | Integratie |
 | --- | --- | --- | --- |
 | Frontend/compiler | `redesign/r2-compiler`, `BMSX-r2-compiler` | `toolchain/ts/lua`, compiler/source-gates | `/root` |
 | Guest runtime | `redesign/r2-bios`, `BMSX-r2-bios` | `machine/bios`, allocator/GC/admission-gates | `/root` |
 | Images/native metadata | `redesign/r2-images`, `BMSX-r2-images` | ROMpack type contracts, TS/C++ image readers/relocation, metadata-gates | `/root` |
-| Integratie/product/tooling | `redesign/r2-work` | Shared spec freeze, `runtime_bench`, debugger/stock readers, acceptance, docs | `/root` |
+| Unsigned frontend/compiler | `redesign/r2-u32-compiler`, `BMSX-r2-u32-compiler` | Concrete u32-semantiek, source-/SSA-/debugproducenten en owning compilerproeven | `/root` |
+| Buffer/unsigned guest runtime | `redesign/r2-buffer-bios`, `BMSX-r2-buffer-bios` | Unsigned helperentries, guestmetadata, Buffer-GC/roots en BIOS-regressie | `/root` |
+| Buffer/unsigned images en observatie | `redesign/r2-u32-images`, `BMSX-r2-u32-images` | TS/C++ metadata/symbolen, typed unsigned observatie, native/browser/replay | `/root` |
+| Integratie/product/tooling | `redesign/r2-work` | Gedeelde freeze, Bufferconstructie/resize, `runtime_bench`, debugger/stock readers, acceptatie, docs | `/root` |
 
 Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdracht-ID, basis-SHA, branch/worktree, bestanden/contracten en integratie-eigenaar. Branchgereed is niet mastergereed.
 
@@ -60,16 +63,20 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 - Datamodel en GC-contracten gaan vóór de compilerkern; R1/R2 bewijzen complete definitieve capabilities met de bestaande productiecompiler.
 - Na C4 is I1 de volgende hoofdopdracht. C5/C6/C7 zijn paralleliseerbare componenten met één gezamenlijke productintegratie; geen losse halfwerkende masterversies.
 - blua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
-- blua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïntegreerd. R2-arrays zijn op de checkpointbranch geïmplementeerd; de Buffer-activering staat open. L1-signatures/effecten, typed callables/cells en unsigned semantics zijn niet gestart.
+- blua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïntegreerd. R2-arrays, de ingebouwde Buffer en concrete unsigned scalars zijn geïmplementeerd en geaccepteerd. Algemene L1-signatures/effecten, typed callables/cells, managed `word`/`addr` en systeemtaalmigratie zijn niet gestart.
 - Browsercompilatie, TS/C++-pariteit en bestaande hardwarelimieten blijven productvoorwaarden.
 - De opdracht-00-worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
 - ROM-contenthash bestaat al; het Table-buckethashcontract wordt afzonderlijk beslist.
 - De Pietious/Float/DBE-onderzoekslijn is geparkeerd, behalve een aantoonbaar noodzakelijke owning-gatecorrectie.
 
-## Afgeronde R1 en grens naar R2
+## Afgeronde R1/R2 en grens naar L1
 
 R1 heeft `runtime_bench/model.lua` naar `row`/`velocity`/`stats` gemigreerd: i32-scalars, bodies van 40/24/32 bytes, één allocatie per record en alle readers/writers gezamenlijk aangepast. Gewone roots, barriers, objectaccounting, begrensde tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit zijn onderdeel van die integratie. De 16/128/512-oracles, alle drie modes en restart zijn behouden en geslaagd; de bestaande afwijkingen blijven in het rapport zichtbaar.
 
-Op master blijft de gepubliceerde R1 staan. De R2-checkpointbranch migreert `history` naar `array<i32>`, rows naar `array<model.row?>` en actor_ids naar `array<string?>`, inclusief alle directe consumers. De vaste performancevergelijking slaagt 153/153; de compilerselectie eveneens 153/153. BIOS-, image-, native/browser/replay-, inspectie- en productieoracles zijn uitgevoerd en in R2.md geregistreerd.
+De R2-integratie bouwt voort op de gepubliceerde R1 en migreert `history` naar `array<i32>`, rows naar `array<model.row?>` en actor_ids naar `array<string?>`, inclusief alle directe consumers. De vaste arrays behouden hun extent; de afzonderlijke ingebouwde `buffer<T>` met `length:u32` en `buffer.resize` maakt en publiceert een nieuwe vaste backing. Oude aliases behouden hun oorspronkelijke array. De oorspronkelijke Buffer/u32-activeringsgrens is inhoudelijk opgelost; de overige L1-verplichtingen zijn niet gestart.
 
-**Voortzetting na de gemelde fasegrens:** de gebruiker heeft opnieuw opdracht gegeven door te gaan. De oorspronkelijke complete R2-scope blijft behouden: Buffer wordt afgerond met de noodzakelijke volledige typed u32-voorwaarde. Er komt geen i32-facade en Buffer wordt niet uitgesteld. De overige L1-verplichtingen blijven niet gestart. De concrete freeze, actieve componenten en nog ontbrekende gates staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md). De eerdere arraymetingen bewijzen hun vastgelegde bronstand en zijn geen acceptatie van de nieuwe Buffer-kandidaat.
+De nieuwe owning selecties zijn afgerond: compiler 190/190, Buffer/preflight 27/27, BIOS 258/258 en geïntegreerde unsigned observatie/native/browser/replay 24/24. De productieoracles zijn opnieuw 3/3 geslaagd; 16 echte PCRTC-ticks leveren vier voltooide updates en 2048 extra work. De brede compiler/debugselectie blijft 87/95, met dezelfde acht geregistreerde failurenamen als op de referentie. Deze afwijkingen blijven zichtbaar en tellen niet mee als geslaagde tests. Selecties overlappen en worden niet opgeteld.
+
+De nieuwe ruwe wereldmeting is 272.663.371 guestcycli, 1.429.208 B fysieke piek, 687.384 B na levende collectie en 145.064 B eindheap. De exclusieve koude meetserie is volledig uitgevoerd: drie trials per target en zijde, alle zes medianen binnen 110% van verse R1. De actuele vergelijkingen slagen 153/153 voor de ongewijzigde array-/productiebudgetten en 75/75 voor het aanvullende Buffercontract. Alle drie onbelaste runs per zijde reproduceren exact de geobserveerde guestcycli, resultaten en eindheap. De finale bestaande record-/arrayuitvoering slaagt bovendien 10/10; de geïntegreerde toolchainbuild is groen. Historische arraymetingen blijven als afzonderlijke historie in git bewaard.
+
+De concrete API, componentuitslagen en grenzen staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md); de centrale [R2-rapportage](blua32-redesign-reports/R2.md) bevat de volledige verse metingen, kostenattributie, bewijsgrenzen en acceptatie. De volledige broncodecheckpoint `0f369ff9912bfe0c4e7974e7cddf3fdc2c5c34d4` is via de GitHub-app gepubliceerd en na verse fetch op tree `5b58bda9c15f724455686f9d76f93d7c1f2511f2` gecontroleerd, gelijk aan de lokale `714effe7b`-tree. Dit is een herstelcheckpoint. De definitieve oplevercommit wordt via dezelfde GitHub-app gepubliceerd; de remote commit en volledige tree worden daarna na verse fetch met de gecontroleerde lokale oplevering vergeleken. De overige L1-werkzaamheden zijn niet gestart.

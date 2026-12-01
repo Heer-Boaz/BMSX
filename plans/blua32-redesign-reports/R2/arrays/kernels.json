@@ -1,5 +1,5 @@
 {
-  "baseCommit": "6989fc2f1a6c37295e82b9897f8632c81c510428",
+  "baseCommit": "714effe7b7ae7368d113bd1f26a499b836b6215b",
   "environment": {
     "node": "v24.22.3",
     "platform": "linux",
@@ -47,8 +47,8 @@
     73
   ],
   "codeBytes": {
-    "system": 2015224,
-    "cart": 17236
+    "system": 2014348,
+    "cart": 17232
   },
   "mode": "instruction-observed",
   "grantCycles": 1000000,
@@ -57,7 +57,7 @@
     "arraySlot": [
       {
         "domain": -1,
-        "pc": 376676,
+        "pc": 375112,
         "path": "kernel/gc_table_trace",
         "line": 48,
         "opcode": "LOAD_MEM_D"
@@ -66,14 +66,14 @@
     "hashTagPair": [
       {
         "domain": -1,
-        "pc": 378256,
+        "pc": 376692,
         "path": "kernel/gc_table_trace",
         "line": 62,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 378264,
+        "pc": 376700,
         "path": "kernel/gc_table_trace",
         "line": 62,
         "opcode": "LOAD_MEM_D"
@@ -82,7 +82,7 @@
     "referenceMark": [
       {
         "domain": -1,
-        "pc": 337928,
+        "pc": 337776,
         "path": "kernel/gc_mark",
         "line": 57,
         "opcode": "LOAD_MEM_D"
@@ -91,238 +91,238 @@
     "ramStringMark": [
       {
         "domain": -1,
-        "pc": 333152,
+        "pc": 333000,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 339800,
+        "pc": 339648,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 377408,
+        "pc": 375844,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 379000,
+        "pc": 377436,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 385172,
+        "pc": 383608,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 386048,
+        "pc": 384484,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 389580,
+        "pc": 388016,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 391560,
+        "pc": 389996,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 396732,
+        "pc": 395168,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 396896,
+        "pc": 395332,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 397056,
+        "pc": 395492,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 397216,
+        "pc": 395652,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 397376,
+        "pc": 395812,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 397580,
+        "pc": 396016,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 397916,
+        "pc": 396352,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 418168,
+        "pc": 416604,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 419756,
+        "pc": 418192,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 420464,
+        "pc": 418900,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 421904,
+        "pc": 420340,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 429828,
+        "pc": 428264,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 430572,
+        "pc": 429008,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 475536,
+        "pc": 473972,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 476684,
+        "pc": 475120,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 482420,
+        "pc": 480856,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 482804,
+        "pc": 481240,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 484256,
+        "pc": 482692,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 484776,
+        "pc": 483212,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 494420,
+        "pc": 492856,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 494592,
+        "pc": 493028,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 495908,
+        "pc": 494344,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 496140,
+        "pc": 494576,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 549712,
+        "pc": 548148,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 594344,
+        "pc": 592916,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 612376,
+        "pc": 610948,
         "path": "kernel/gc_strings",
         "line": 49,
         "opcode": "LOAD_MEM_D"
@@ -331,7 +331,7 @@
     "objectSweep": [
       {
         "domain": -1,
-        "pc": 438996,
+        "pc": 437432,
         "path": "kernel/gc_objects",
         "line": 95,
         "opcode": "LOAD_MEM_D"
@@ -340,35 +340,35 @@
     "objectPop": [
       {
         "domain": -1,
-        "pc": 347640,
+        "pc": 347488,
         "path": "kernel/gc_capture_trace",
         "line": 152,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 349956,
+        "pc": 349804,
         "path": "kernel/gc_capture_trace",
         "line": 152,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 393728,
+        "pc": 392164,
         "path": "kernel/gc_capture_trace",
         "line": 152,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 394136,
+        "pc": 392572,
         "path": "kernel/gc_capture_trace",
         "line": 152,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 394496,
+        "pc": 392932,
         "path": "kernel/gc_capture_trace",
         "line": 152,
         "opcode": "STORE_MEM_D"
@@ -377,56 +377,56 @@
     "objectPublish": [
       {
         "domain": -1,
-        "pc": 625792,
+        "pc": 624364,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 327252,
+        "pc": 327100,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 356560,
+        "pc": 356408,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 356792,
+        "pc": 356640,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 451992,
+        "pc": 450428,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 453120,
+        "pc": 451556,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 453468,
+        "pc": 451904,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
       },
       {
         "domain": -1,
-        "pc": 629656,
+        "pc": 628228,
         "path": "kernel/gc_control",
         "line": 126,
         "opcode": "STORE_MEM_D"
@@ -435,7 +435,7 @@
     "allocation": [
       {
         "domain": -1,
-        "pc": 322428,
+        "pc": 322276,
         "path": "kernel/dlmalloc",
         "line": 708,
         "opcode": "STORE_MEM_D"
@@ -444,7 +444,7 @@
     "free": [
       {
         "domain": -1,
-        "pc": 322680,
+        "pc": 322528,
         "path": "kernel/dlmalloc",
         "line": 719,
         "opcode": "STORE_MEM_D"
@@ -453,14 +453,14 @@
     "captureMark": [
       {
         "domain": -1,
-        "pc": 348092,
+        "pc": 347940,
         "path": "kernel/gc_capture_trace",
         "line": 91,
         "opcode": "LOAD_MEM"
       },
       {
         "domain": -1,
-        "pc": 351020,
+        "pc": 350868,
         "path": "kernel/gc_capture_trace",
         "line": 91,
         "opcode": "LOAD_MEM"
@@ -469,14 +469,14 @@
     "openCapture": [
       {
         "domain": -1,
-        "pc": 349208,
+        "pc": 349056,
         "path": "kernel/gc_capture_trace",
         "line": 80,
         "opcode": "LOAD_MEM"
       },
       {
         "domain": -1,
-        "pc": 388776,
+        "pc": 387212,
         "path": "kernel/gc_capture_trace",
         "line": 80,
         "opcode": "LOAD_MEM"
@@ -485,7 +485,7 @@
     "fixedFrameRoot": [
       {
         "domain": -1,
-        "pc": 384448,
+        "pc": 382884,
         "path": "kernel/gc_stack_map",
         "line": 54,
         "opcode": "LOAD_MEM_D"
@@ -494,7 +494,7 @@
     "managedKind": [
       {
         "domain": -1,
-        "pc": 390416,
+        "pc": 388852,
         "path": "kernel/gc_managed_trace",
         "line": 22,
         "opcode": "LOAD_MEM_D"
@@ -503,7 +503,7 @@
     "managedEdge": [
       {
         "domain": -1,
-        "pc": 390660,
+        "pc": 389096,
         "path": "kernel/gc_managed_trace",
         "line": 33,
         "opcode": "LOAD_MEM_D"
@@ -512,7 +512,7 @@
     "managedValueTag": [
       {
         "domain": -1,
-        "pc": 390784,
+        "pc": 389220,
         "path": "kernel/gc_managed_trace",
         "line": 35,
         "opcode": "LOAD_MEM_D"
@@ -521,38 +521,38 @@
     "managedPayload": [
       {
         "domain": -1,
-        "pc": 390904,
+        "pc": 389340,
         "path": "kernel/gc_managed_trace",
         "line": 36,
         "opcode": "LOAD_MEM_D"
       }
     ]
   },
-  "hostProfiledMs": 3709.0456219999996,
-  "totalCycles": 15428013,
+  "hostProfiledMs": 3831.260997000001,
+  "totalCycles": 15424635,
   "phases": [
     {
       "name": "setup",
-      "instructions": 856742,
-      "cycles": 1940391,
+      "instructions": 855143,
+      "cycles": 1937029,
       "raw": {
-        "instructions": 856745,
-        "cycles": 1940398
+        "instructions": 855146,
+        "cycles": 1937036
       },
       "markers": {
         "instructions": 3,
         "cycles": 7
       },
-      "staticSourceBytes": 6256,
-      "executedCodeBytes": 160196,
+      "staticSourceBytes": 6252,
+      "executedCodeBytes": 160024,
       "categories": {
         "program_and_library": {
-          "instructions": 125797,
-          "cycles": 402705
+          "instructions": 125731,
+          "cycles": 402577
         },
         "firmware.other": {
-          "instructions": 322867,
-          "cycles": 683552
+          "instructions": 322834,
+          "cycles": 683482
         },
         "gc.pacing_dispatch": {
           "instructions": 39833,
@@ -563,12 +563,12 @@
           "cycles": 299473
         },
         "gc.barrier": {
-          "instructions": 11915,
-          "cycles": 24370
+          "instructions": 11827,
+          "cycles": 24180
         },
         "table": {
-          "instructions": 179973,
-          "cycles": 370649
+          "instructions": 178561,
+          "cycles": 367675
         },
         "gc.trace": {
           "instructions": 35651,
@@ -605,9 +605,9 @@
           "entries": 1
         },
         "module:main/section_init/indirect_transfer": {
-          "instructions": 9387,
-          "cycles": 19402,
-          "entries": 628
+          "instructions": 9357,
+          "cycles": 19340,
+          "entries": 626
         },
         "module:kernel/function_binding/module/static:kernel__function_binding__construct": {
           "instructions": 12056,
@@ -770,29 +770,29 @@
           "entries": 6
         },
         "module:kernel/bios_table_store/module/static:kernel__bios_table_store__assign": {
-          "instructions": 24368,
-          "cycles": 48819,
-          "entries": 325
+          "instructions": 24216,
+          "cycles": 48515,
+          "entries": 323
         },
         "module:kernel/table_grow/module/static:kernel__table_grow__internal__store_own": {
-          "instructions": 18478,
-          "cycles": 37542,
-          "entries": 325
+          "instructions": 18370,
+          "cycles": 37324,
+          "entries": 323
         },
         "module:kernel/table_grow/module/static:kernel__table_grow__internal__store_hash": {
-          "instructions": 35586,
-          "cycles": 71822,
-          "entries": 324
+          "instructions": 35354,
+          "cycles": 71354,
+          "entries": 322
         },
         "module:kernel/table_grow/module/static:kernel__table_grow__internal__find_hash_node": {
-          "instructions": 16577,
-          "cycles": 34203,
-          "entries": 349
+          "instructions": 16503,
+          "cycles": 34042,
+          "entries": 347
         },
         "module:kernel/table_insert_existing/module/static:kernel__table_insert_existing__insert_hash_without_growth": {
-          "instructions": 25941,
-          "cycles": 55367,
-          "entries": 314
+          "instructions": 25122,
+          "cycles": 53606,
+          "entries": 312
         },
         "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__set_hash_next": {
           "instructions": 990,
@@ -800,9 +800,9 @@
           "entries": 198
         },
         "module:kernel/gc_barrier/module/static:kernel__gc_barrier__write_table_assignment": {
-          "instructions": 7770,
-          "cycles": 15791,
-          "entries": 324
+          "instructions": 7736,
+          "cycles": 15721,
+          "entries": 322
         },
         "module:string/byte/module": {
           "instructions": 42,
@@ -875,9 +875,9 @@
           "entries": 28
         },
         "module:kernel/gc_barrier/module/static:kernel__gc_barrier__table_entries_moved": {
-          "instructions": 513,
-          "cycles": 1140,
-          "entries": 57
+          "instructions": 459,
+          "cycles": 1020,
+          "entries": 51
         },
         "module:kernel/table_finish_resize/module/static:kernel__table_finish_resize__finish_table_resize": {
           "instructions": 6988,
@@ -890,8 +890,8 @@
           "entries": 83
         },
         "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__insert_absent_hash_key": {
-          "instructions": 3854,
-          "cycles": 8270,
+          "instructions": 3827,
+          "cycles": 8208,
           "entries": 83
         },
         "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_free": {
@@ -930,8 +930,8 @@
           "entries": 2
         },
         "module:coroutine/module": {
-          "instructions": 813,
-          "cycles": 1701,
+          "instructions": 811,
+          "cycles": 1696,
           "entries": 1
         },
         "module:kernel/current_thread/module/static:kernel__current_thread__running": {
@@ -940,8 +940,8 @@
           "entries": 1
         },
         "module:table/module": {
-          "instructions": 597,
-          "cycles": 1217,
+          "instructions": 595,
+          "cycles": 1212,
           "entries": 1
         },
         "module:string/char/module": {
@@ -965,8 +965,8 @@
           "entries": 1
         },
         "module:utf8/module": {
-          "instructions": 304,
-          "cycles": 622,
+          "instructions": 290,
+          "cycles": 599,
           "entries": 1
         },
         "module:string/pattern/module": {
@@ -1005,8 +1005,8 @@
           "entries": 1
         },
         "module:compiler/syntax/module": {
-          "instructions": 2340,
-          "cycles": 4958,
+          "instructions": 2338,
+          "cycles": 4953,
           "entries": 1
         },
         "module:compiler/semantic/module": {
@@ -1055,8 +1055,8 @@
           "entries": 1
         },
         "module:compiler/syntax_factory/module": {
-          "instructions": 2368,
-          "cycles": 4893,
+          "instructions": 2366,
+          "cycles": 4888,
           "entries": 1
         },
         "module:compiler/api/module": {
@@ -1075,8 +1075,8 @@
           "entries": 1
         },
         "module:math/module": {
-          "instructions": 1979,
-          "cycles": 4177,
+          "instructions": 1966,
+          "cycles": 4156,
           "entries": 1
         },
         "module:main/entry": {
@@ -1140,8 +1140,8 @@
           "entries": 2
         },
         "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__storage_shape": {
-          "instructions": 590,
-          "cycles": 1252,
+          "instructions": 591,
+          "cycles": 1254,
           "entries": 8
         },
         "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__internal__array_name": {
@@ -1180,8 +1180,8 @@
           "entries": 6
         },
         "module:kernel/system_image_bind/module/static:kernel__system_image_bind__internal__bind_name_table": {
-          "instructions": 1375,
-          "cycles": 2838,
+          "instructions": 1426,
+          "cycles": 2946,
           "entries": 2
         },
         "module:kernel/system_image_bind/module/static:kernel__system_image_bind__internal__resolve_initial_string": {
@@ -1210,8 +1210,8 @@
           "entries": 34
         },
         "module:kernel/global_bank/module/static:kernel__global_bank__commit_name": {
-          "instructions": 569,
-          "cycles": 1222,
+          "instructions": 484,
+          "cycles": 1042,
           "entries": 5
         },
         "module:kernel/exception_bridge/module/static:kernel__exception_bridge__internal__park_continuation": {
@@ -1240,8 +1240,8 @@
           "entries": 1
         },
         "module:entry.lua/entry": {
-          "instructions": 634,
-          "cycles": 1304,
+          "instructions": 633,
+          "cycles": 1302,
           "entries": 1
         },
         "module:entry.lua/section_init/indirect_transfer": {
@@ -1266,34 +1266,34 @@
         }
       },
       "opcodes": {
-        "LOADK": 16121,
-        "KSMI": 64100,
-        "MOV": 223912,
-        "JAL": 8059,
-        "K1": 9914,
-        "IEQ": 84593,
+        "LOADK": 16093,
+        "KSMI": 64002,
+        "MOV": 223373,
+        "JAL": 8041,
+        "K1": 9898,
+        "IEQ": 84506,
         "LOAD_MEM": 371,
         "STORE_MEM": 179,
-        "ADD": 88251,
-        "SUB": 35094,
-        "JMP": 95315,
-        "K0": 16832,
+        "ADD": 88042,
+        "SUB": 35044,
+        "JMP": 95183,
+        "K0": 16808,
         "STORE_MEM_WORDS": 16429,
-        "JREG": 8727,
-        "ILT": 30229,
-        "SHL": 13226,
-        "LOAD_MEM_D": 50657,
-        "SHR": 5329,
+        "JREG": 8707,
+        "ILT": 30179,
+        "SHL": 13170,
+        "LOAD_MEM_D": 50548,
+        "SHR": 5316,
         "MFC0": 474,
-        "BAND": 22737,
-        "ILE": 15421,
+        "BAND": 22712,
+        "ILE": 15373,
         "BOR": 4623,
         "FLOORDIV": 311,
-        "BXOR": 25170,
-        "BNOT": 299,
-        "STORE_MEM_D": 18197,
+        "BXOR": 25149,
+        "BNOT": 297,
+        "STORE_MEM_D": 18142,
         "MUL": 1343,
-        "LEU": 26,
+        "LEU": 27,
         "SVC": 21,
         "KFALSE": 31,
         "KTRUE": 307,
@@ -4381,11 +4381,11 @@
     },
     {
       "name": "allocating-rhs-constructor",
-      "instructions": 285344,
-      "cycles": 586885,
+      "instructions": 285341,
+      "cycles": 586879,
       "raw": {
-        "instructions": 285347,
-        "cycles": 586892
+        "instructions": 285344,
+        "cycles": 586886
       },
       "markers": {
         "instructions": 3,
@@ -4415,8 +4415,8 @@
           "cycles": 44227
         },
         "gc.roots": {
-          "instructions": 11780,
-          "cycles": 24597
+          "instructions": 11777,
+          "cycles": 24591
         },
         "gc.string_mark_and_sweep": {
           "instructions": 2097,
@@ -4622,8 +4622,8 @@
           "entries": 3
         },
         "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__rom_function": {
-          "instructions": 753,
-          "cycles": 1578,
+          "instructions": 750,
+          "cycles": 1572,
           "entries": 3
         },
         "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__trace_frame": {
@@ -4752,8 +4752,8 @@
         "LOAD_MEM_D": 12421,
         "JREG": 1694,
         "ILT": 16999,
-        "JMP": 30579,
-        "ADD": 30035,
+        "JMP": 30582,
+        "ADD": 30032,
         "LOAD_MEM": 541,
         "BAND": 12694,
         "SVC": 7,
@@ -4770,7 +4770,7 @@
         "BOR": 783,
         "BNOT": 3,
         "FLOORDIV": 8,
-        "KTRUE": 1418,
+        "KTRUE": 1415,
         "KFALSE": 1130
       },
       "allocation": {
@@ -6584,11 +6584,11 @@
     },
     {
       "name": "collect-and-observe",
-      "instructions": 1297136,
-      "cycles": 2657752,
+      "instructions": 1297131,
+      "cycles": 2657742,
       "raw": {
-        "instructions": 1297139,
-        "cycles": 2657759
+        "instructions": 1297134,
+        "cycles": 2657749
       },
       "markers": {
         "instructions": 3,
@@ -6610,8 +6610,8 @@
           "cycles": 35044
         },
         "gc.roots": {
-          "instructions": 15902,
-          "cycles": 33147
+          "instructions": 15897,
+          "cycles": 33137
         },
         "allocator": {
           "instructions": 39272,
@@ -6814,8 +6814,8 @@
           "entries": 5
         },
         "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__rom_function": {
-          "instructions": 1255,
-          "cycles": 2630,
+          "instructions": 1250,
+          "cycles": 2620,
           "entries": 5
         },
         "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__trace_frame": {
@@ -6907,9 +6907,9 @@
         "K0": 85181,
         "ILT": 150515,
         "LOAD_MEM_D": 53142,
-        "ADD": 146660,
+        "ADD": 146655,
         "BNOT": 4,
-        "JMP": 177575,
+        "JMP": 177580,
         "SHL": 4980,
         "JAL": 3301,
         "IEQ": 139734,
@@ -6926,7 +6926,7 @@
         "MUL": 828,
         "BOR": 1761,
         "RFE": 13,
-        "KTRUE": 2779,
+        "KTRUE": 2774,
         "KFALSE": 2207,
         "LOAD_MEM": 1070,
         "LTU": 6
@@ -8915,7 +8915,7 @@
         "from": 0,
         "to": 1,
         "phase": 7,
-        "cycles": 1943565,
+        "cycles": 1940203,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:55",
@@ -8978,7 +8978,7 @@
         "from": 1,
         "to": 2,
         "phase": 7,
-        "cycles": 2453963,
+        "cycles": 2450599,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:64",
@@ -9040,7 +9040,7 @@
         "from": 2,
         "to": 3,
         "phase": 7,
-        "cycles": 2466921,
+        "cycles": 2463555,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:110",
@@ -9101,7 +9101,7 @@
         "from": 3,
         "to": 4,
         "phase": 7,
-        "cycles": 2486631,
+        "cycles": 2483263,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_epoch:71",
@@ -9163,7 +9163,7 @@
         "from": 4,
         "to": 5,
         "phase": 7,
-        "cycles": 2524901,
+        "cycles": 2521533,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:60",
@@ -9226,7 +9226,7 @@
         "from": 5,
         "to": 0,
         "phase": 7,
-        "cycles": 2525239,
+        "cycles": 2521871,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/heap_admission:116",
@@ -9289,7 +9289,7 @@
         "from": 0,
         "to": 1,
         "phase": 16,
-        "cycles": 11043198,
+        "cycles": 11039830,
         "triggerKind": "explicit-step",
         "trigger": [
           "kernel/gc_strings:55",
@@ -9360,7 +9360,7 @@
         "from": 1,
         "to": 2,
         "phase": 18,
-        "cycles": 12425964,
+        "cycles": 12422596,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:64",
@@ -9436,7 +9436,7 @@
         "from": 2,
         "to": 3,
         "phase": 18,
-        "cycles": 12439714,
+        "cycles": 12436344,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:110",
@@ -9511,7 +9511,7 @@
         "from": 3,
         "to": 4,
         "phase": 18,
-        "cycles": 12458478,
+        "cycles": 12455106,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_epoch:71",
@@ -9587,7 +9587,7 @@
         "from": 4,
         "to": 5,
         "phase": 18,
-        "cycles": 12498869,
+        "cycles": 12495497,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:60",
@@ -9664,7 +9664,7 @@
         "from": 5,
         "to": 0,
         "phase": 18,
-        "cycles": 12499207,
+        "cycles": 12495835,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/heap_admission:116",
@@ -9741,7 +9741,7 @@
         "from": 0,
         "to": 1,
         "phase": 18,
-        "cycles": 12499909,
+        "cycles": 12496537,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:55",
@@ -9818,7 +9818,7 @@
         "from": 1,
         "to": 2,
         "phase": 18,
-        "cycles": 13881339,
+        "cycles": 13877965,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:64",
@@ -9894,7 +9894,7 @@
         "from": 2,
         "to": 3,
         "phase": 18,
-        "cycles": 13893325,
+        "cycles": 13889949,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:110",
@@ -9969,7 +9969,7 @@
         "from": 3,
         "to": 4,
         "phase": 18,
-        "cycles": 13912071,
+        "cycles": 13908693,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_epoch:71",
@@ -10045,7 +10045,7 @@
         "from": 4,
         "to": 5,
         "phase": 18,
-        "cycles": 13950426,
+        "cycles": 13947048,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:60",
@@ -10122,7 +10122,7 @@
         "from": 5,
         "to": 0,
         "phase": 18,
-        "cycles": 13950764,
+        "cycles": 13947386,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/heap_admission:116",
@@ -10199,7 +10199,7 @@
         "from": 0,
         "to": 1,
         "phase": 19,
-        "cycles": 13970981,
+        "cycles": 13967603,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:55",
@@ -10283,7 +10283,7 @@
         "from": 1,
         "to": 2,
         "phase": 19,
-        "cycles": 15347829,
+        "cycles": 15344451,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:64",
@@ -10366,7 +10366,7 @@
         "from": 2,
         "to": 3,
         "phase": 19,
-        "cycles": 15361370,
+        "cycles": 15357992,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_mark_quantum:110",
@@ -10448,7 +10448,7 @@
         "from": 3,
         "to": 4,
         "phase": 19,
-        "cycles": 15381732,
+        "cycles": 15378354,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_epoch:71",
@@ -10531,7 +10531,7 @@
         "from": 4,
         "to": 5,
         "phase": 19,
-        "cycles": 15424837,
+        "cycles": 15421459,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/gc_strings:60",
@@ -10600,7 +10600,7 @@
         "from": 5,
         "to": 0,
         "phase": 19,
-        "cycles": 15425175,
+        "cycles": 15421797,
         "triggerKind": "explicit-full-quantum",
         "trigger": [
           "kernel/heap_admission:116",

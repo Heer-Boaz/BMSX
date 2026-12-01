@@ -1,9 +1,10 @@
 # blua32 redesign reference probes (00, R1 and R2)
 
 This directory retains the assignment-00 Table and published R1 record sources,
-and measures the R2 array transition through the ordinary compiler/guest BIOS.
-R2 is implemented and in acceptance; this recipe does not claim that its final
-acceptance or master publication has completed. L1 remains inactive. The normative
+and measures the complete R2 array/Buffer transition through the ordinary
+compiler and guest BIOS. R2 includes its concrete typed u32 prerequisite; the
+remaining general L1 work is not started. Final acceptance and publication
+status are recorded in the R2 report and validation manifest. The normative
 language/layout fixtures are in
 [`plans/blua32-redesign-layout-fixtures.json`](../../../plans/blua32-redesign-layout-fixtures.json).
 `kernels-table.lua` is byte-for-byte the original `573e333502073c295e62ef3f09c10a12d8241858`
@@ -167,6 +168,28 @@ cgroups uses the plain commands above. On Windows use the prescribed
 Linux reference host. Native execution, browser compilation and save/replay use
 their owning R2 integration suites and reports. The timing probes here establish
 no mobile-hardware result.
+
+## Buffer construction and resize
+
+`buffers.lua` exercises scalar, reference and inline-struct Buffers through their
+public constructors and `buffer.resize`, including old aliases, copied prefixes,
+initialized tails, post-resize accesses and full collection. The driver uses the
+same instruction and physical allocator observer as the array probes. It asserts
+all 14 result words and writes full phase ledgers.
+
+```sh
+npm run test:exec -- node --import tsx tests/benchmarks/blua32_redesign/buffers.ts /tmp/blua32-r2/buffers.json
+npm run test:exec -- node tests/benchmarks/blua32_redesign/compare-buffers.mjs /tmp/blua32-r2/buffers.json /tmp/blua32-r2/buffer-comparison.json
+```
+
+The additional comparison checks the measured public contract: one record and
+one array per constructor, exactly one new array per resize, no in-place resize
+or Table path, allocation-free access, ordinary reference barriers and collector
+visits. Its cycle figures are observations, not newly chosen acceptance ceilings.
+The original 153 array/production budget checks in `compare-r2.mjs` remain binding
+and unchanged. Fault atomicity, reentrant argument effects, unsigned conversion
+limits, suspended roots and native/browser/replay parity have separate owning
+suites recorded in the component reports.
 
 ## What the observer counts
 

@@ -1,0 +1,586 @@
+{
+  "status": "passed",
+  "sourceCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
+  "measuredSource": "tests/benchmarks/blua32_redesign/buffers.lua",
+  "sourceSha256": "fdcbb40af8996b5eae901ee05b46f8cf2725a60b6bc85a3d5259ad8bf8605515",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "6.18.64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "memoryMax": "8589934592",
+    "optLevel": 3,
+    "debug": true,
+    "cpuBackend": "typescript-interpreter"
+  },
+  "scope": "Additional Buffer contract checks; the original 153 array and production budget checks remain separate and unchanged.",
+  "phases": [
+    {
+      "name": "setup",
+      "cycles": 1908484,
+      "allocations": 563,
+      "allocatedBytes": 24400,
+      "tableCycles": 363438
+    },
+    {
+      "name": "scalar-construction",
+      "cycles": 2243,
+      "allocations": 2,
+      "allocatedBytes": 104,
+      "tableCycles": 0
+    },
+    {
+      "name": "scalar-grow-8-to-32",
+      "cycles": 1611,
+      "allocations": 1,
+      "allocatedBytes": 160,
+      "tableCycles": 0
+    },
+    {
+      "name": "scalar-access",
+      "cycles": 46,
+      "allocations": 0,
+      "allocatedBytes": 0,
+      "tableCycles": 0
+    },
+    {
+      "name": "scalar-shrink-32-to-4",
+      "cycles": 1276,
+      "allocations": 1,
+      "allocatedBytes": 48,
+      "tableCycles": 0
+    },
+    {
+      "name": "reference-construction",
+      "cycles": 2139,
+      "allocations": 2,
+      "allocatedBytes": 80,
+      "tableCycles": 0
+    },
+    {
+      "name": "reference-grow-2-to-1024",
+      "cycles": 14894,
+      "allocations": 1,
+      "allocatedBytes": 4128,
+      "tableCycles": 0
+    },
+    {
+      "name": "reference-access",
+      "cycles": 167,
+      "allocations": 0,
+      "allocatedBytes": 0,
+      "tableCycles": 0
+    },
+    {
+      "name": "inline-construction",
+      "cycles": 2155,
+      "allocations": 2,
+      "allocatedBytes": 88,
+      "tableCycles": 0
+    },
+    {
+      "name": "inline-grow-1-to-4",
+      "cycles": 1364,
+      "allocations": 1,
+      "allocatedBytes": 96,
+      "tableCycles": 0
+    },
+    {
+      "name": "collect-aliases",
+      "cycles": 898597,
+      "allocations": 0,
+      "allocatedBytes": 0,
+      "tableCycles": 0
+    },
+    {
+      "name": "halt",
+      "cycles": 2,
+      "allocations": 0,
+      "allocatedBytes": 0,
+      "tableCycles": 0
+    }
+  ],
+  "checks": [
+    {
+      "name": "source hash",
+      "actual": "fdcbb40af8996b5eae901ee05b46f8cf2725a60b6bc85a3d5259ad8bf8605515",
+      "expected": "fdcbb40af8996b5eae901ee05b46f8cf2725a60b6bc85a3d5259ad8bf8605515",
+      "passed": true
+    },
+    {
+      "name": "memory cap",
+      "actual": "8589934592",
+      "expected": "8589934592",
+      "passed": true
+    },
+    {
+      "name": "ordinary compiler optimization",
+      "actual": 3,
+      "expected": 3,
+      "passed": true
+    },
+    {
+      "name": "alias, prefix, fill, inline Value and collection results",
+      "actual": [
+        8,
+        0,
+        32,
+        7,
+        11,
+        4,
+        43,
+        1024,
+        2,
+        1,
+        17,
+        13,
+        43,
+        1
+      ],
+      "expected": [
+        8,
+        0,
+        32,
+        7,
+        11,
+        4,
+        43,
+        1024,
+        2,
+        1,
+        17,
+        13,
+        43,
+        1
+      ],
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: two physical allocations",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: one Buffer record",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: ordinary 24-byte record body",
+      "actual": 24,
+      "expected": 24,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: one array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: array body bytes",
+      "actual": 48,
+      "expected": 48,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-construction: no separate backings",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: two physical allocations",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: one Buffer record",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: ordinary 24-byte record body",
+      "actual": 24,
+      "expected": 24,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: one array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: array body bytes",
+      "actual": 24,
+      "expected": 24,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-construction: no separate backings",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: two physical allocations",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: one Buffer record",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: ordinary 24-byte record body",
+      "actual": 24,
+      "expected": 24,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: one array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: array body bytes",
+      "actual": 32,
+      "expected": 32,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-construction: no separate backings",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: one physical allocation",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: no in-place allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: existing Buffer identity",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: one replacement array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: replacement body bytes",
+      "actual": 144,
+      "expected": 144,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: no separate backing",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-grow-8-to-32: ordinary publication barrier executed",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: one physical allocation",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: no in-place allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: existing Buffer identity",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: one replacement array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: replacement body bytes",
+      "actual": 32,
+      "expected": 32,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: no separate backing",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-shrink-32-to-4: ordinary publication barrier executed",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: one physical allocation",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: no in-place allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: existing Buffer identity",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: one replacement array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: replacement body bytes",
+      "actual": 4112,
+      "expected": 4112,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: no separate backing",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-grow-2-to-1024: ordinary publication barrier executed",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: one physical allocation",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: no in-place allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: existing Buffer identity",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: one replacement array",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: replacement body bytes",
+      "actual": 80,
+      "expected": 80,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: no Table objects",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: no separate backing",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "inline-grow-1-to-4: ordinary publication barrier executed",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "scalar-access: no allocation",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-access: no allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar-access: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-access: no allocation",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-access: no allocator resize",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference-access: no Table dispatch",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "scalar access needs no reference barrier",
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    {
+      "name": "reference access uses the ordinary barrier",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "collection visits Buffer record edges",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "collection visits the reference-array extent",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "name": "collection accounts for scalar arrays",
+      "actual": true,
+      "expected": true,
+      "passed": true
+    }
+  ]
+}

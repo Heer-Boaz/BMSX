@@ -1,0 +1,826 @@
+{
+  "component": "R2 final source and world-counter reconciliation",
+  "status": "reconciled at the stated source snapshot; final three-trial acceptance belongs to the central comparison",
+  "auditedAtUtc": "2026-12-01T14:15:21.564829+00:00",
+  "evaluatedRootCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
+  "evaluatedRootTree": "707d6a45bcf6e0ce03aa2e749cd31b0530eb6e61",
+  "rootHeadAtAudit": "16cc3fa1ebf7253e7e025e7117701ece7bdbc16d",
+  "laterDocumentationOnlyPaths": [
+    "plans/blua32-redesign-reports/R2-buffer.md",
+    "plans/blua32-redesign-reports/R2.md",
+    "plans/blua32-redesign-status.md"
+  ],
+  "measuredProductionCommit": "b5af5de5b0d5d31763a4307789d0457216eb1904",
+  "method": "Read existing files, SHA-256/byte counts, Git objects and diffs only. No compiler, build, benchmark, test or acceptance verifier was run for this reconciliation.",
+  "historicalComponentRegistrations": {
+    "note": "These hashes continue to describe their original component runs. Their mismatches are deliberate later changes, not claims that historical tests ran on current source. Current sourceFreeze must use current hashes and retain this reconciliation.",
+    "registeredSources": 57,
+    "currentMatched": 37,
+    "currentChanged": 20,
+    "changesByClassification": {
+      "guest-bios": 1,
+      "compiler": 8,
+      "host-observation-or-ui": 4,
+      "test-or-validation": 7
+    },
+    "registrations": [
+      {
+        "registration": "plans/blua32-redesign-reports/R2/validation/array-inspection-validation.json",
+        "registrationDigest": {
+          "bytes": 4266,
+          "sha256": "d147d1ab4308b07984b10de8c439905776a87107dd27e305bb19159baf84e13d"
+        },
+        "registeredSourceCommit": "a68647e3bcb54756339e5e881a56bf74ce55560b",
+        "registeredSources": 10,
+        "registeredHashesMatchRegisteredCommit": true,
+        "currentMatched": 4,
+        "currentChanged": 6,
+        "missingSources": 0,
+        "differences": [
+          {
+            "path": "ide/workbench/contrib/behavior_lens/runtime_properties.ts",
+            "classification": "host-observation-or-ui",
+            "registeredSha256": "51861d3692ab3e0d5d91d59e3d1c667ce89ec9c2df267ed237ce559f50d96a22",
+            "current": {
+              "bytes": 21239,
+              "sha256": "2ddea183328be467cff240d503c3568dcedb67c58fb993ecf515d5d5a536db8e"
+            },
+            "explanation": "Replaces Value-only kind/payload operations with typed observation operations, allowing exact U32 fields in retained property rows without changing guest object identities.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "ide/workbench/contrib/debugger/runtime_value_tree.ts",
+            "classification": "host-observation-or-ui",
+            "registeredSha256": "00c4d8c371d5a67b83d0ad1a639c1b779f6212f05fd994195729ddadef78eebd",
+            "current": {
+              "bytes": 6783,
+              "sha256": "8ec80b872fe4726e21f80bf17d798ee89431b21827f110d178c723e9185f2809"
+            },
+            "explanation": "Reads observation kinds/words and U32 scalar identities while preserving managed reference expansion and cycle identity.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "tests/studio/managed_array_typecheck.mjs",
+            "classification": "test-or-validation",
+            "registeredSha256": "63c3c22239f08a953283f0003d0689f7e7a1bd610ee3083f30a81f55e998903d",
+            "current": {
+              "bytes": 3514,
+              "sha256": "16b93ac4db8d1fae30f3053949f687f524d6b0c30041bc7a2f64d1939cf38d6d"
+            },
+            "explanation": "Extends the owning typecheck selection from array readers to unsigned observation/debug/UI consumers and their tests.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "toolchain/ts/firmware/stock_managed.ts",
+            "classification": "host-observation-or-ui",
+            "registeredSha256": "4df52bda0902c3dc4e6052ca05f31fad3e8b5262a33078a011f9f2f280e07d14",
+            "current": {
+              "bytes": 7874,
+              "sha256": "f9e1ab684b3325e84a40186c3e984425a82ffd62b9ac9091a1083a20fd3a28d4"
+            },
+            "explanation": "Returns typed observations from managed fields; adds TypeRef U32 decoding with the full unsigned word. Existing Bool/I32/F32/reference decoding is unchanged.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "tests/studio/managed_array_inspection.test.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "827f2f7f99ebcabd0f3288a60c4fce7990ba4a666c0853d3656ba8c56a4c5550",
+            "current": {
+              "bytes": 7905,
+              "sha256": "f8049f6b52bb0b8ee18bae17382d1a968b7d9da151de326149956f29383352a5"
+            },
+            "explanation": "Updates assertions and visitor types to ObservedValue; retains existing array inspection, RAM immutability and alias/snapshot checks.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "tests/helpers/managed_type_images.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "ae4bf96bb12ca8f190aed2355c2cbe8f5258932da588aea9cd9b773f18884441",
+            "current": {
+              "bytes": 8393,
+              "sha256": "2d763004d047f95fc690c2979c7f66f05a061e2961f8c41fd26a2805a29d1a3f"
+            },
+            "explanation": "Adds ordinary canonical buffer<u32> and cross-socket unsigned-view descriptor fixtures; existing array fixtures remain unchanged.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          }
+        ],
+        "classification": "historical array-era registration"
+      },
+      {
+        "registration": "plans/blua32-redesign-reports/R2/validation/bios-validation.json",
+        "registrationDigest": {
+          "bytes": 4240,
+          "sha256": "3f428b3446e2006b0afbd3e7ef557d7123fc77e353f5605ddec084609840bbdb"
+        },
+        "registeredSourceCommit": "36218de2a7d840b9a5db7025947f1f73b9d43983",
+        "registeredSources": 22,
+        "registeredHashesMatchRegisteredCommit": true,
+        "currentMatched": 20,
+        "currentChanged": 2,
+        "missingSources": 0,
+        "differences": [
+          {
+            "path": "machine/bios/kernel/image_type_descriptor.lua",
+            "classification": "guest-bios",
+            "registeredSha256": "6dd6e66160d73bade8982cba17ee3f8f671ae999b6f1ac9f295054f00b918a4c",
+            "current": {
+              "bytes": 8174,
+              "sha256": "79dc738b4f9e477ac193733bd193f613d7e85e71028c1e84409ee02cf4c8ce1c"
+            },
+            "explanation": "Admits nonnullable U32 TypeRef kind 3 as a four-byte aligned scalar without edges; adds canonical u32 spelling. The only changed historical BIOS source; identical to the integrated 258-test BIOS regression source and to the measured production commit.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "tests/conformance/heap_allocator/managed_array_admission.test.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "8bacac55a404cc42f168873d3ea80eb05243586df458f50ceba9e57ee74e4f85",
+            "current": {
+              "bytes": 11554,
+              "sha256": "4e7b97b696b453452e9ecfed5d4eda0e61ae2e12d21c7390bfe65f0e98118ee7"
+            },
+            "explanation": "Adds array<u32>, canonical buffer<u32> and mixed inline U32/reference fixtures plus invalid nullable/detail/edge/layout/name cases. Replaces inactive-U32 rejection with canonical-name disagreement.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          }
+        ],
+        "classification": "historical array-era registration"
+      },
+      {
+        "registration": "plans/blua32-redesign-reports/R2/validation/compiler/validation.json",
+        "registrationDigest": {
+          "bytes": 8679,
+          "sha256": "31462cc62be69c47f467cadc48c8f387d13a60b3af4bc74b7c63ed4a0672210c"
+        },
+        "registeredSourceCommit": "7743f2370220d6d95bce8879cd6522117f30c96c",
+        "registeredSources": 22,
+        "registeredHashesMatchRegisteredCommit": true,
+        "currentMatched": 11,
+        "currentChanged": 11,
+        "missingSources": 0,
+        "differences": [
+          {
+            "path": "tests/machine/managed_array_sources.test.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "3e795f2f7784170eff7f994171536df1bafd4ed5a970dfa73657ea50bcc7bea6",
+            "current": {
+              "bytes": 7504,
+              "sha256": "4e07634eb6fb31d385e8db9eccd142f7ba3e801d5cef5eab765e48fc2681168b"
+            },
+            "explanation": "Removes obsolete rejection of array<u32>; valid unsigned semantics are now covered by the final unsigned compiler selection.",
+            "registeredBytes": 7599,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "tests/machine/managed_record_preflight.test.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "b983f1ada1375327ab4bab91e84ad31438fec6fc7acfe76b0eed4737e9569c9f",
+            "current": {
+              "bytes": 5859,
+              "sha256": "b0aa4829fb0d0821dce3d08dd434394119a294909194d0335a1951eaac17e206"
+            },
+            "explanation": "Adds Buffer construction, data access and resize to O0/O3 final-firmware-extent preflight. This is a test-only source change.",
+            "registeredBytes": 5483,
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          },
+          {
+            "path": "tests/machine/managed_record_sources.test.ts",
+            "classification": "test-or-validation",
+            "registeredSha256": "5518ddfbc16e40e825993a6d0cc0e5897be4732fbe72c31da2182d4eaa09d2cd",
+            "current": {
+              "bytes": 21542,
+              "sha256": "c2d2543c78360398f0cb71ff7a140fcd9f2518109a8d48633f7c2b6d505332fb"
+            },
+            "explanation": "Changes the inactive-type rejection fixture from now-supported u32 to still-inactive word.",
+            "registeredBytes": 21544,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/compiler.ts",
+            "classification": "compiler",
+            "registeredSha256": "74df1f9e327d0c949da6216762f5f251e2168ac7f204b7091718f938add5a91c",
+            "current": {
+              "bytes": 376858,
+              "sha256": "9f08f4c291d90d228f2692076dbe58a7bd99a300780b6884d5018ad35d74205a"
+            },
+            "explanation": "Adds Buffer construction/resize lowering and unsigned scalar lowering, explicit unsigned SSA facts, arithmetic/conversions and lexical/local unsigned debug ownership. All production changes predate the b5af5de5b world measurement and exactly match the final unsigned compiler source registration.",
+            "registeredBytes": 365619,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/compiler/optimizer/value_types.ts",
+            "classification": "compiler",
+            "registeredSha256": "52fdb1352e3e3dae57389cd401e84aa32f81dd3209a5b51d6e581295cd212bb7",
+            "current": {
+              "bytes": 24311,
+              "sha256": "d890bc777c40f3dd78d55d573051ecb2259bd0148a5fe153d0b0340162458801"
+            },
+            "explanation": "Adds SsaValueType.Unsigned outside the public dynamic Value mask and respects explicit valueResultType producer facts.",
+            "registeredBytes": 24140,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/compiler/program.ts",
+            "classification": "compiler",
+            "registeredSha256": "02ca29a4fae19587617ed22a26e279a4f73ddae270e729e071aa9de92314ba4e",
+            "current": {
+              "bytes": 12670,
+              "sha256": "9f5513e0be0e0bb9fdc7b575e0cb2a295c90b3defe3f58cc2be21e3ec4a7e391"
+            },
+            "explanation": "Adds U32 scalarType to local/lexical debug records and registers unsigned arithmetic/conversion firmware symbols.",
+            "registeredBytes": 11759,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/compiler/word_values.ts",
+            "classification": "compiler",
+            "registeredSha256": "867ff9c84e5008653ae4c68151db2b41c13198a2bb62da8060b623b236b67636",
+            "current": {
+              "bytes": 7336,
+              "sha256": "a43895aeead9f4450da59556bea3284e2de8ec21d22fea080dd98d2d149099a7"
+            },
+            "explanation": "Uses the existing nonroot Integer carrier for a statically unsigned capture/activation lane; source checking still rejects conversion of that lane to a dynamic Value.",
+            "registeredBytes": 7068,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/semantic/model.ts",
+            "classification": "compiler",
+            "registeredSha256": "410622d609b3f78ca95f03533b877ba66fcddd29a054533b76de6aa3233cfc87",
+            "current": {
+              "bytes": 89706,
+              "sha256": "e33b575ae1cdc9684c9250080f97707f80cd21757cecdc12f5ee1c5e7e6fd9ca"
+            },
+            "explanation": "Recognizes unshadowed buffer.resize and scalar conversion/bit intrinsics while visiting their arguments.",
+            "registeredBytes": 87642,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/static/record_types.ts",
+            "classification": "compiler",
+            "registeredSha256": "c27b7f6b610b9968abb70fdf8496788114793d3248c9ef38dcdbfec593a90894",
+            "current": {
+              "bytes": 60061,
+              "sha256": "ea0b113f891955e8304fc57ac37ccc0f93d7473bc81adc36d4d1670816327471"
+            },
+            "explanation": "Adds canonical Buffer record types, unsigned concrete typing and contextual literals, Buffer readonly fields/resize validation, explicit conversions, and unsigned dynamic-boundary/callable escape rejection.",
+            "registeredBytes": 39205,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/syntax/ast/index.ts",
+            "classification": "compiler",
+            "registeredSha256": "eea95da3ac2b67b987cb66c80766a91c75e6faf808c47a07e4cdc4aaef8e58e3",
+            "current": {
+              "bytes": 14195,
+              "sha256": "457a3401bcc293a2b728c2a68e7da3e2a3ca0a8d239bef2a0d3073bec0163f8c"
+            },
+            "explanation": "Preserves exact numeric literal spelling for typed unsigned contexts.",
+            "registeredBytes": 14082,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          },
+          {
+            "path": "toolchain/ts/lua/syntax/parser.ts",
+            "classification": "compiler",
+            "registeredSha256": "2324381008da4ccfb15ee0675492acaa1a63faf5e53a5ff932331451550d6f41",
+            "current": {
+              "bytes": 72588,
+              "sha256": "5e5993896cf37cda7b4eee3ed4a80456af8b25c2a232d69b764d5833d48f2105"
+            },
+            "explanation": "Accepts Buffer generic constructors/types and initializers, preserves numeric literal spelling, and marks Buffer member calls for nominal type processing.",
+            "registeredBytes": 72278,
+            "alsoCoveredByExactFinalUnsignedSourceHash": true
+          }
+        ],
+        "classification": "historical array-era registration"
+      },
+      {
+        "registration": "plans/blua32-redesign-reports/R2/validation/watch-validation.json",
+        "registrationDigest": {
+          "bytes": 1003,
+          "sha256": "d25af011a6759e6cc7a7a7cdb784389109226c8713ae19de3e712064fc1bac79"
+        },
+        "registeredSourceCommit": "8af867462494e268f6096bd325e4ad091eb309ea",
+        "registeredSources": 3,
+        "registeredHashesMatchRegisteredCommit": true,
+        "currentMatched": 2,
+        "currentChanged": 1,
+        "missingSources": 0,
+        "differences": [
+          {
+            "path": "ide/runtime/value_presentation.ts",
+            "classification": "host-observation-or-ui",
+            "registeredSha256": "b453420fecca0d1d86af33ca68b0b79203ff43543ec4007004cfc8c371a74ece",
+            "current": {
+              "bytes": 5065,
+              "sha256": "de3423e4d635a4039f51e6ea38f126e9ef2d751f87d5091b85be7524b086065e"
+            },
+            "explanation": "Uses observed kind/word helpers for watch/presentation caching. Existing complete managed watch enumeration is retained and now supports unsigned scalar values.",
+            "alsoCoveredByExactFinalUnsignedSourceHash": false
+          }
+        ],
+        "classification": "historical array-era registration"
+      }
+    ]
+  },
+  "finalUnsignedCompilerRegistration": {
+    "registration": "plans/blua32-redesign-reports/R2/validation/u32-compiler/validation.json",
+    "registrationDigest": {
+      "bytes": 7094,
+      "sha256": "6b3fe6fbd4df507e23380e246bec1ca163efc8bdc3c4ca74c0f792cf4d60a2c7"
+    },
+    "registeredSourceCommit": "32fad2bde278d5563a113b3eeb52c33eb14d65f1",
+    "registeredSources": 26,
+    "registeredHashesMatchRegisteredCommit": true,
+    "currentMatched": 26,
+    "currentChanged": 0,
+    "missingSources": 0,
+    "differences": [],
+    "classification": "final unsigned compiler registration",
+    "allSourcesMatchCurrentRoot": true,
+    "sources": [
+      {
+        "path": "machine/bios/kernel/word_arithmetic.lua",
+        "bytes": 2860,
+        "sha256": "95770d9b9abe07181546dd6251a7be3e235d184250d2390815a4e2e7cbe5ea38"
+      },
+      {
+        "path": "machine/bios/kernel/word_unsigned.lua",
+        "bytes": 1554,
+        "sha256": "5201c89c5294b2b1edd5ca9ecf022f224fb836d458b91996f2d698b615757c93"
+      },
+      {
+        "path": "scripts/test.sh",
+        "bytes": 2484,
+        "sha256": "202be52f56dbd588fd3a3b7ea03a275c60262f533c0f271041623cb58ec4a1a5"
+      },
+      {
+        "path": "scripts/test_node_areas.sh",
+        "bytes": 3853,
+        "sha256": "d7fa3c6f8b4bbc7e98f0664c4a50989cb54cff642e76760096d1a0baba05a297"
+      },
+      {
+        "path": "tests/helpers/cpu_execution.ts",
+        "bytes": 5190,
+        "sha256": "b30f3094c01bad0407ba676589eee971f17140013e75b6b13cc4367d5b64160f"
+      },
+      {
+        "path": "tests/helpers/firmware_modules.ts",
+        "bytes": 540,
+        "sha256": "9570d4d6ff57cabc930247a0fc038537c3207a17cecd52c296ce0d97728de709"
+      },
+      {
+        "path": "tests/helpers/managed_system.ts",
+        "bytes": 6122,
+        "sha256": "b8755aca907fe4bdb8081ece33e06e63b2ebc9def7209bb7bb2d20ba7b5da2bd"
+      },
+      {
+        "path": "tests/machine/managed_array_sources.test.ts",
+        "bytes": 7504,
+        "sha256": "4e07634eb6fb31d385e8db9eccd142f7ba3e801d5cef5eab765e48fc2681168b"
+      },
+      {
+        "path": "tests/machine/managed_record_sources.test.ts",
+        "bytes": 21542,
+        "sha256": "c2d2543c78360398f0cb71ff7a140fcd9f2518109a8d48633f7c2b6d505332fb"
+      },
+      {
+        "path": "tests/machine/typed_unsigned_faults.test.ts",
+        "bytes": 4127,
+        "sha256": "ce61a2ddaf1b9e7243907bcd033f7633da83e5070910c28c7a07904dabbf4cba"
+      },
+      {
+        "path": "tests/machine/typed_unsigned_sources.test.ts",
+        "bytes": 8266,
+        "sha256": "6534beb41b002a9e9bda749d0378e000a61b641e816e425c7727080d54100a68"
+      },
+      {
+        "path": "tests/machine/typed_unsigned_values.test.ts",
+        "bytes": 4802,
+        "sha256": "bc25eca15f12664f8976307f4d5006840716abafab90f65316e153b057f0b712"
+      },
+      {
+        "path": "toolchain/ts/lua/builtin_descriptors.ts",
+        "bytes": 20382,
+        "sha256": "2a41fb7bf37bed7190f2f98f1daf61b053d9f1ee53b1774fd93ad700a663d77a"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler.ts",
+        "bytes": 376858,
+        "sha256": "9f08f4c291d90d228f2692076dbe58a7bd99a300780b6884d5018ad35d74205a"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/execution_points.ts",
+        "bytes": 12674,
+        "sha256": "72f963c6b66c52fe34a8090c465fe633eeb0454e4424a597e7516cc466ba5aee"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/optimizer/debug_word_values.ts",
+        "bytes": 8906,
+        "sha256": "571159f14a05e536383bccdd5c3442681773129646b8d6541d514ec85c29b4b4"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/optimizer/value_types.ts",
+        "bytes": 24311,
+        "sha256": "d890bc777c40f3dd78d55d573051ecb2259bd0148a5fe153d0b0340162458801"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/program.ts",
+        "bytes": 12670,
+        "sha256": "9f5513e0be0e0bb9fdc7b575e0cb2a295c90b3defe3f58cc2be21e3ec4a7e391"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/record_types.ts",
+        "bytes": 2394,
+        "sha256": "45ba95f99797145444338c7b30ca45b6990b0b52acbae4eda4fc56d35b49b7fd"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/word_values.ts",
+        "bytes": 7336,
+        "sha256": "a43895aeead9f4450da59556bea3284e2de8ec21d22fea080dd98d2d149099a7"
+      },
+      {
+        "path": "toolchain/ts/lua/scalar_intrinsics.ts",
+        "bytes": 937,
+        "sha256": "ca86f9599db4af7f6d75ecbdea344cbc29a4dddd765b7d85d256460635020375"
+      },
+      {
+        "path": "toolchain/ts/lua/semantic/model.ts",
+        "bytes": 89706,
+        "sha256": "e33b575ae1cdc9684c9250080f97707f80cd21757cecdc12f5ee1c5e7e6fd9ca"
+      },
+      {
+        "path": "toolchain/ts/lua/static/record_types.ts",
+        "bytes": 60061,
+        "sha256": "ea0b113f891955e8304fc57ac37ccc0f93d7473bc81adc36d4d1670816327471"
+      },
+      {
+        "path": "toolchain/ts/lua/syntax/ast/index.ts",
+        "bytes": 14195,
+        "sha256": "457a3401bcc293a2b728c2a68e7da3e2a3ca0a8d239bef2a0d3073bec0163f8c"
+      },
+      {
+        "path": "toolchain/ts/lua/syntax/parser.ts",
+        "bytes": 72588,
+        "sha256": "5e5993896cf37cda7b4eee3ed4a80456af8b25c2a232d69b764d5833d48f2105"
+      },
+      {
+        "path": "toolchain/ts/rompack/system.ts",
+        "bytes": 6647,
+        "sha256": "1cb6f226fee53c23118100d15a07e30ef66073adc68f4730f89407cf0c94e890"
+      }
+    ]
+  },
+  "historicalBiosRevalidation": {
+    "report": "plans/blua32-redesign-reports/R2-bios-regression.md",
+    "testedCommit": "b80c69b009a67813aa15f68ef59e00714417ae70",
+    "recordedPassingTests": 258,
+    "currentBiosTreeAndChangedAdmissionFixtureIdenticalToTestedCommit": true,
+    "log": {
+      "path": "plans/blua32-redesign-reports/R2/validation/bios-regression/bios-regression.log",
+      "bytes": 15632,
+      "sha256": "6e79ad9ce46a83f52bc8ba621d129b674d0fdec92a73c1a9202d1f7cad561b97"
+    },
+    "note": "Reconciliation of existing 258-test evidence, not a new test execution."
+  },
+  "productionSinceWorldMeasurement": {
+    "guestCompilerBiosMachineOrWorkloadChangedPaths": 0,
+    "changedPathCounts": {
+      "guestCompilerBiosMachineOrWorkload": 0,
+      "hostFirmwareObservation": 3,
+      "ideObservationAndConsumers": 39,
+      "testsAndValidation": 13,
+      "documentationContractsAndEvidence": 16
+    },
+    "changedPaths": {
+      "guestCompilerBiosMachineOrWorkload": [],
+      "hostFirmwareObservation": [
+        "toolchain/ts/firmware/observed_value.ts",
+        "toolchain/ts/firmware/stock_managed.ts",
+        "toolchain/ts/firmware/stock_upvalue.ts"
+      ],
+      "ideObservationAndConsumers": [
+        "ide/editor/contrib/intellisense/engine.ts",
+        "ide/runtime/debug_values.ts",
+        "ide/runtime/fault_state.ts",
+        "ide/runtime/function_probe.ts",
+        "ide/runtime/inspection_values.ts",
+        "ide/runtime/lua_inspection.ts",
+        "ide/runtime/suspended_guest.ts",
+        "ide/runtime/value_presentation.ts",
+        "ide/runtime/value_snapshot.ts",
+        "ide/testing/execution.ts",
+        "ide/testing/fixture_machine.ts",
+        "ide/testing/fixture_operations.ts",
+        "ide/testing/guest_fixture.ts",
+        "ide/testing/observations/actioneffect.ts",
+        "ide/testing/observations/fsm_transition.ts",
+        "ide/testing/play_fixture.ts",
+        "ide/testing/unit_fixture.ts",
+        "ide/workbench/contrib/actor_lab/inspection.ts",
+        "ide/workbench/contrib/actor_lab/member_choices.ts",
+        "ide/workbench/contrib/actor_lab/methods.ts",
+        "ide/workbench/contrib/actor_lab/render_geometry.ts",
+        "ide/workbench/contrib/actor_lab/runtime.ts",
+        "ide/workbench/contrib/actor_lab/runtime_inspection.ts",
+        "ide/workbench/contrib/actor_lab/timeline.ts",
+        "ide/workbench/contrib/actor_lab/world_geometry.ts",
+        "ide/workbench/contrib/actor_lab/world_outliner.ts",
+        "ide/workbench/contrib/behavior_lens/action_effect_runtime.ts",
+        "ide/workbench/contrib/behavior_lens/behavior_tree_runtime.ts",
+        "ide/workbench/contrib/behavior_lens/runtime_components.ts",
+        "ide/workbench/contrib/behavior_lens/runtime_definitions.ts",
+        "ide/workbench/contrib/behavior_lens/runtime_inspection.ts",
+        "ide/workbench/contrib/behavior_lens/runtime_properties.ts",
+        "ide/workbench/contrib/behavior_lens/state_machine_runtime.ts",
+        "ide/workbench/contrib/debugger/runtime_value_tree.ts",
+        "ide/workbench/contrib/lua_program/runtime.ts",
+        "ide/workbench/contrib/scene_editor/live.ts",
+        "ide/workbench/contrib/scene_editor/live_positions.ts",
+        "ide/workbench/contrib/scene_editor/registration_provenance.ts",
+        "ide/workbench/services/play/evidence.ts"
+      ],
+      "testsAndValidation": [
+        "tests/benchmarks/blua32_redesign/verify-r2.mjs",
+        "tests/conformance/heap_allocator/managed_array_native.test.ts",
+        "tests/conformance/heap_allocator/managed_array_replay.test.ts",
+        "tests/conformance/managed_records/browser.test.ts",
+        "tests/conformance/managed_records/browser_runner.ts",
+        "tests/machine/typed_unsigned_sources.test.ts",
+        "tests/machine/typed_unsigned_values.test.ts",
+        "tests/studio/debug_word_values.test.ts",
+        "tests/studio/function_probe.test.ts",
+        "tests/studio/managed_array_inspection.test.ts",
+        "tests/studio/managed_array_typecheck.mjs",
+        "tests/studio/managed_record_inspection.test.ts",
+        "tests/studio/managed_unsigned_inspection.test.ts"
+      ],
+      "documentationContractsAndEvidence": [
+        "plans/blua32-redesign-consumers.md",
+        "plans/blua32-redesign-contracts.md",
+        "plans/blua32-redesign-layout-fixtures.json",
+        "plans/blua32-redesign-reports/R2-bios-regression.md",
+        "plans/blua32-redesign-reports/R2-buffer-images.md",
+        "plans/blua32-redesign-reports/R2-u32-compiler.md",
+        "plans/blua32-redesign-reports/R2/validation/bios-regression/bios-regression.log",
+        "plans/blua32-redesign-reports/R2/validation/buffer-function-probe.log",
+        "plans/blua32-redesign-reports/R2/validation/buffer-integrated-observation-parity.log",
+        "plans/blua32-redesign-reports/R2/validation/buffer-observation-regression.log",
+        "plans/blua32-redesign-reports/R2/validation/buffer-observation-replay.log",
+        "plans/blua32-redesign-reports/R2/validation/buffer-observation-typecheck.log",
+        "plans/blua32-redesign-reports/R2/validation/u32-compiler/compile-toolchain.txt",
+        "plans/blua32-redesign-reports/R2/validation/u32-compiler/selected.txt",
+        "plans/blua32-redesign-reports/R2/validation/u32-compiler/validation.json",
+        "plans/blua32-redesign.md"
+      ]
+    },
+    "identicalGitObjects": [
+      {
+        "path": "machine",
+        "identicalGitObject": "5f8883f8012a0c20f1c7d27abe1b5c5416594681"
+      },
+      {
+        "path": "toolchain/ts/lua",
+        "identicalGitObject": "f996ec80812b770c93c0753b3247d10a5059d748"
+      },
+      {
+        "path": "toolchain/ts/rompack",
+        "identicalGitObject": "0ffa55fc9b142624f1360e0154f27d6001824f57"
+      },
+      {
+        "path": "cartlib",
+        "identicalGitObject": "39d57097920a1ab846e94b0f7e1a13e0941e9685"
+      },
+      {
+        "path": "carts",
+        "identicalGitObject": "cc675d8908aaf8be14dd3c0070ec3fd99585977c"
+      },
+      {
+        "path": "scripts",
+        "identicalGitObject": "23b952de5faae3718684de526841bb424845ef1a"
+      },
+      {
+        "path": "tests/helpers",
+        "identicalGitObject": "274cc8e675c884bac2047624848a84d372984152"
+      },
+      {
+        "path": "package.json",
+        "identicalGitObject": "afa10741c56073f6852cd3786696a46c5a4c334b"
+      },
+      {
+        "path": "package-lock.json",
+        "identicalGitObject": "96a2c6d61cd467ac94dbea28c277db102b554f1b"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/run.ts",
+        "identicalGitObject": "e188b3af899d68ce2f90bede91a553f7f1a2a279"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/world.lua",
+        "identicalGitObject": "b569c9fe86be99a5ee83a574be062e4099d053a7"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/observe.ts",
+        "identicalGitObject": "0cb3499e5086699cb9fd55f87caed9d0568b8566"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/host.ts",
+        "identicalGitObject": "9b2d6978f68f3db9881013595d2bc625e250747b"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/build.mts",
+        "identicalGitObject": "a1e62aa6d51ae3c22827d7eb22dbad2ee20a2137"
+      }
+    ],
+    "hostFirmwareDiffMeaning": {
+      "toolchain/ts/firmware/observed_value.ts": "Adds detached host-side unsigned observation data and explicit observation operations; introduces no guest Value tag, object, root or code-generation path.",
+      "toolchain/ts/firmware/stock_managed.ts": "Returns typed observations from managed fields; adds TypeRef U32 decoding with the full unsigned word. Existing Bool/I32/F32/reference decoding is unchanged.",
+      "toolchain/ts/firmware/stock_upvalue.ts": "Only adds loadWord for a debugger-owned typed capture. Existing load, isOpen, constants and layout are unchanged."
+    },
+    "importReview": {
+      "searchedPaths": [
+        "tests/benchmarks/blua32_redesign",
+        "tests/helpers",
+        "toolchain/ts/lua",
+        "toolchain/ts/rompack",
+        "machine"
+      ],
+      "matches": [
+        "tests/helpers/upvalue_store_reference.ts:5:import { UPVALUE_ADDRESS_MASK, UPVALUE_CLOSED_LINK, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD } from '../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/cpu_execution.ts:6:import { isOpen, UPVALUE_ADDRESS_MASK, UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_RECORD_KIND } from '../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/native_heap/thread_record.ts:13:import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/native_heap/gc_heap.ts:11:import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_CLOSED_LINK, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_OPEN_SLOT } from '../../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/native_heap/gc_heap.ts:12:import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/native_heap/upvalue_record.ts:8:} from '../../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/captured_closure_reference.ts:13:import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';",
+        "tests/helpers/captured_closure_reference.ts:14:import { UPVALUE_CHAIN_LIMIT, UPVALUE_NEXT, UPVALUE_OPEN_SLOT } from '../../toolchain/ts/firmware/stock_upvalue';"
+      ],
+      "conclusion": "The searched world/compiler/machine scope has no imports of observed_value or stock_managed. Its stock_upvalue imports are in unchanged test helpers; all referenced exports remain unchanged. The new loadWord is unused by these helpers and no namespace enumeration was found in the importing files."
+    },
+    "workingTreeChangesAtAudit": {
+      "count": 59,
+      "documentationAndValidationArtifacts": 57,
+      "benchmarkReportingOnlyPaths": [
+        "tests/benchmarks/blua32_redesign/README.md",
+        "tests/benchmarks/blua32_redesign/compare-buffers.mjs"
+      ],
+      "note": "Parent was assembling final reports and cold-result artifacts during this audit. No machine, compiler, BIOS, cartlib, cart or script source was modified in the worktree."
+    },
+    "workingTreeGuestCompilerBiosOrProductSourceChanges": 0
+  },
+  "worldCounterEvidence": {
+    "claim": "At the initial inventory, candidate host trials 1 and 2 were present. They exactly match the b5af5de5b instruction-observed world in guest cycles, source hash, System/cart code byte counts and result words. This report does not claim complete cold-series acceptance.",
+    "measurements": {
+      "arrays": {
+        "observed": {
+          "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/arrays/world.json",
+          "publicationPath": "plans/blua32-redesign-reports/R2/arrays/world.json",
+          "bytes": 404284,
+          "sha256": "5877df96dd315c81f935e9b1e92abe71dcfb3240a04a76ddcd23ab181726029f",
+          "baseCommit": "b5af5de5b0d5d31763a4307789d0457216eb1904",
+          "sourceSha256": "c9c513b15468472e7fc22647c42c0cb177232f5250eabf7e3ba8e82526b87174",
+          "codeBytes": {
+            "system": 2014348,
+            "cart": 1625380
+          },
+          "result": [
+            512,
+            3030768,
+            1,
+            1,
+            512,
+            0,
+            1,
+            512
+          ],
+          "totalCycles": 272663371,
+          "mode": "instruction-observed"
+        },
+        "reviewedHostTrials": [
+          1,
+          2
+        ],
+        "hosts": [
+          {
+            "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/arrays/world-host-1.json",
+            "publicationPath": "plans/blua32-redesign-reports/R2/arrays/world-host-1.json",
+            "bytes": 991,
+            "sha256": "6577f1e8dde0ff42246667af5c2077225d7402357c88be75a4577201e3354866",
+            "baseCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
+            "totalCycles": 272663371,
+            "mode": "unobserved-fresh-process",
+            "trial": 1,
+            "matchesObserved": {
+              "sourceSha256": true,
+              "codeBytes": true,
+              "result": true,
+              "totalCycles": true
+            }
+          },
+          {
+            "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/arrays/world-host-2.json",
+            "publicationPath": "plans/blua32-redesign-reports/R2/arrays/world-host-2.json",
+            "bytes": 985,
+            "sha256": "9e08619c3330cf0142da68cfa8517b19e2b5bf30072ff318623f67a303c9806e",
+            "baseCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
+            "totalCycles": 272663371,
+            "mode": "unobserved-fresh-process",
+            "trial": 2,
+            "matchesObserved": {
+              "sourceSha256": true,
+              "codeBytes": true,
+              "result": true,
+              "totalCycles": true
+            }
+          }
+        ]
+      },
+      "reference": {
+        "observed": {
+          "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/reference/world.json",
+          "publicationPath": "plans/blua32-redesign-reports/R2/reference/world.json",
+          "bytes": 402517,
+          "sha256": "b01895b2b50a56f4edf01e5a3d9fc3aff8d51d126ada05d7520ce6e60caba263",
+          "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+          "sourceSha256": "685465e8c19dd21c739cf7571e3c0f13ae2d8a4bd1d74a61d30330b024354395",
+          "codeBytes": {
+            "system": 2011448,
+            "cart": 1618736
+          },
+          "result": [
+            512,
+            3030768,
+            1,
+            1,
+            512,
+            0,
+            1,
+            512
+          ],
+          "totalCycles": 273218350,
+          "mode": "instruction-observed"
+        },
+        "reviewedHostTrials": [
+          1,
+          2,
+          3
+        ],
+        "hosts": [
+          {
+            "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/reference/world-host-1.json",
+            "publicationPath": "plans/blua32-redesign-reports/R2/reference/world-host-1.json",
+            "bytes": 985,
+            "sha256": "490eaf2889dbdcb4ad771bdad072f2404ea93dc36a3668664c04c8589d113f2a",
+            "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+            "totalCycles": 273218350,
+            "mode": "unobserved-fresh-process",
+            "trial": 1,
+            "matchesObserved": {
+              "sourceSha256": true,
+              "codeBytes": true,
+              "result": true,
+              "totalCycles": true
+            }
+          },
+          {
+            "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/reference/world-host-2.json",
+            "publicationPath": "plans/blua32-redesign-reports/R2/reference/world-host-2.json",
+            "bytes": 985,
+            "sha256": "beaba2a94cb54a6033641bb0bf6418b793bfa8ef62a4e02e847b86dcd45b55fe",
+            "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+            "totalCycles": 273218350,
+            "mode": "unobserved-fresh-process",
+            "trial": 2,
+            "matchesObserved": {
+              "sourceSha256": true,
+              "codeBytes": true,
+              "result": true,
+              "totalCycles": true
+            }
+          },
+          {
+            "readPath": "/workspace/scratch/0211f28d0ddb/r2-buffer-results/reference/world-host-3.json",
+            "publicationPath": "plans/blua32-redesign-reports/R2/reference/world-host-3.json",
+            "bytes": 985,
+            "sha256": "7390d6b3a44f0ba42d539b60e894dde4dd6f759ebfa8d691e2012df9a301bf46",
+            "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+            "totalCycles": 273218350,
+            "mode": "unobserved-fresh-process",
+            "trial": 3,
+            "matchesObserved": {
+              "sourceSha256": true,
+              "codeBytes": true,
+              "result": true,
+              "totalCycles": true
+            }
+          }
+        ]
+      }
+    },
+    "candidateTrial3": {
+      "reviewed": false,
+      "reason": "Not present at the initial inventory; intentionally excluded from this point-in-time claim. The central compare-r2 run must verify all three final trials."
+    },
+    "finalAuthority": "tests/benchmarks/blua32_redesign/compare-r2.mjs compares every final host trial totalCycles to its observed world before complete R2 acceptance.",
+    "limit": "Matching code byte counts are not represented as a binary-image hash comparison. Exact source-tree equality for the execution path and independently recorded cycle/result equality are the evidence used here."
+  },
+  "conclusion": "All 26 final unsigned compiler sources match current root exactly. The 20 historical mismatches comprise one BIOS source, eight compiler sources, four host observation/UI sources and seven tests. Every guest/compiler/BIOS change predates the b5af5de5b world measurement. Post-measurement changes are confined to host observation/UI, tests and documentation/evidence; no long workload rerun is justified by those source differences alone."
+}

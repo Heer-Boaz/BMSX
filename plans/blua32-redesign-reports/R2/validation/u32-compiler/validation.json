@@ -1,0 +1,195 @@
+{
+  "sourceCommit": "32fad2bde278d5563a113b3eeb52c33eb14d65f1",
+  "sourceTree": "9219f590a998eb3ac1754c4322615d55b73677d8",
+  "referenceCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "cwd": "/workspace/scratch/0211f28d0ddb/BMSX-r2-u32-compiler",
+  "scope": "Concrete unsigned compiler prerequisite for complete R2 Buffer; selected compiler validation, not complete R2 acceptance or cold-performance evidence.",
+  "sources": [
+    {
+      "path": "machine/bios/kernel/word_arithmetic.lua",
+      "bytes": 2860,
+      "sha256": "95770d9b9abe07181546dd6251a7be3e235d184250d2390815a4e2e7cbe5ea38"
+    },
+    {
+      "path": "machine/bios/kernel/word_unsigned.lua",
+      "bytes": 1554,
+      "sha256": "5201c89c5294b2b1edd5ca9ecf022f224fb836d458b91996f2d698b615757c93"
+    },
+    {
+      "path": "scripts/test.sh",
+      "bytes": 2484,
+      "sha256": "202be52f56dbd588fd3a3b7ea03a275c60262f533c0f271041623cb58ec4a1a5"
+    },
+    {
+      "path": "scripts/test_node_areas.sh",
+      "bytes": 3853,
+      "sha256": "d7fa3c6f8b4bbc7e98f0664c4a50989cb54cff642e76760096d1a0baba05a297"
+    },
+    {
+      "path": "tests/helpers/cpu_execution.ts",
+      "bytes": 5190,
+      "sha256": "b30f3094c01bad0407ba676589eee971f17140013e75b6b13cc4367d5b64160f"
+    },
+    {
+      "path": "tests/helpers/firmware_modules.ts",
+      "bytes": 540,
+      "sha256": "9570d4d6ff57cabc930247a0fc038537c3207a17cecd52c296ce0d97728de709"
+    },
+    {
+      "path": "tests/helpers/managed_system.ts",
+      "bytes": 6122,
+      "sha256": "b8755aca907fe4bdb8081ece33e06e63b2ebc9def7209bb7bb2d20ba7b5da2bd"
+    },
+    {
+      "path": "tests/machine/managed_array_sources.test.ts",
+      "bytes": 7504,
+      "sha256": "4e07634eb6fb31d385e8db9eccd142f7ba3e801d5cef5eab765e48fc2681168b"
+    },
+    {
+      "path": "tests/machine/managed_record_sources.test.ts",
+      "bytes": 21542,
+      "sha256": "c2d2543c78360398f0cb71ff7a140fcd9f2518109a8d48633f7c2b6d505332fb"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_faults.test.ts",
+      "bytes": 4127,
+      "sha256": "ce61a2ddaf1b9e7243907bcd033f7633da83e5070910c28c7a07904dabbf4cba"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_sources.test.ts",
+      "bytes": 8266,
+      "sha256": "6534beb41b002a9e9bda749d0378e000a61b641e816e425c7727080d54100a68"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_values.test.ts",
+      "bytes": 4802,
+      "sha256": "bc25eca15f12664f8976307f4d5006840716abafab90f65316e153b057f0b712"
+    },
+    {
+      "path": "toolchain/ts/lua/builtin_descriptors.ts",
+      "bytes": 20382,
+      "sha256": "2a41fb7bf37bed7190f2f98f1daf61b053d9f1ee53b1774fd93ad700a663d77a"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler.ts",
+      "bytes": 376858,
+      "sha256": "9f08f4c291d90d228f2692076dbe58a7bd99a300780b6884d5018ad35d74205a"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/execution_points.ts",
+      "bytes": 12674,
+      "sha256": "72f963c6b66c52fe34a8090c465fe633eeb0454e4424a597e7516cc466ba5aee"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/optimizer/debug_word_values.ts",
+      "bytes": 8906,
+      "sha256": "571159f14a05e536383bccdd5c3442681773129646b8d6541d514ec85c29b4b4"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/optimizer/value_types.ts",
+      "bytes": 24311,
+      "sha256": "d890bc777c40f3dd78d55d573051ecb2259bd0148a5fe153d0b0340162458801"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/program.ts",
+      "bytes": 12670,
+      "sha256": "9f5513e0be0e0bb9fdc7b575e0cb2a295c90b3defe3f58cc2be21e3ec4a7e391"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/record_types.ts",
+      "bytes": 2394,
+      "sha256": "45ba95f99797145444338c7b30ca45b6990b0b52acbae4eda4fc56d35b49b7fd"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/word_values.ts",
+      "bytes": 7336,
+      "sha256": "a43895aeead9f4450da59556bea3284e2de8ec21d22fea080dd98d2d149099a7"
+    },
+    {
+      "path": "toolchain/ts/lua/scalar_intrinsics.ts",
+      "bytes": 937,
+      "sha256": "ca86f9599db4af7f6d75ecbdea344cbc29a4dddd765b7d85d256460635020375"
+    },
+    {
+      "path": "toolchain/ts/lua/semantic/model.ts",
+      "bytes": 89706,
+      "sha256": "e33b575ae1cdc9684c9250080f97707f80cd21757cecdc12f5ee1c5e7e6fd9ca"
+    },
+    {
+      "path": "toolchain/ts/lua/static/record_types.ts",
+      "bytes": 60061,
+      "sha256": "ea0b113f891955e8304fc57ac37ccc0f93d7473bc81adc36d4d1670816327471"
+    },
+    {
+      "path": "toolchain/ts/lua/syntax/ast/index.ts",
+      "bytes": 14195,
+      "sha256": "457a3401bcc293a2b728c2a68e7da3e2a3ca0a8d239bef2a0d3073bec0163f8c"
+    },
+    {
+      "path": "toolchain/ts/lua/syntax/parser.ts",
+      "bytes": 72588,
+      "sha256": "5e5993896cf37cda7b4eee3ed4a80456af8b25c2a232d69b764d5833d48f2105"
+    },
+    {
+      "path": "toolchain/ts/rompack/system.ts",
+      "bytes": 6647,
+      "sha256": "1cb6f226fee53c23118100d15a07e30ef66073adc68f4730f89407cf0c94e890"
+    }
+  ],
+  "primaryValidation": [
+    {
+      "command": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests npm test -- tests/machine/typed_unsigned_sources.test.ts tests/machine/typed_unsigned_values.test.ts tests/machine/typed_unsigned_faults.test.ts tests/machine/managed_record_sources.test.ts tests/machine/managed_array_sources.test.ts",
+      "exitCode": 0,
+      "tests": 190,
+      "pass": 190,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/u32-compiler/selected.txt",
+        "bytes": 14380,
+        "sha256": "d54394ebb075a6ea34530f4eb2f409b7c27e332d0f68fdc7def7c9c3ccb7cabd"
+      }
+    },
+    {
+      "command": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests npm run compile:toolchain",
+      "exitCode": 0,
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/u32-compiler/compile-toolchain.txt",
+        "bytes": 403,
+        "sha256": "33a23c49e327cd1decf570bfd50fcee861f126645674c17c804ba87238ac38a3"
+      }
+    }
+  ],
+  "selectedUnsignedCoverage": {
+    "sourceCases": 48,
+    "executionCases": {
+      "optimizationLevels": [
+        0,
+        3
+      ],
+      "exactResultWordsPerCase": 56,
+      "contracts": [
+        "modulo arithmetic and shifts",
+        "unsigned comparisons, divide and remainder",
+        "checked numeric and bit conversions",
+        "typed parameters and tuple returns",
+        "record, array and inline unsigned storage",
+        "mutable and closed captures",
+        "coroutine suspension across GC",
+        "closed unsigned upvalue after protected unwind"
+      ]
+    },
+    "faultCases": {
+      "optimizationLevels": [
+        0,
+        3
+      ],
+      "invalidConversionsPerCase": 16,
+      "acceptedBoundaryWordsPerCase": 6,
+      "divideByZeroProbesPerCase": 8,
+      "trap": "CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO"
+    },
+    "note": "These details describe assertions inside the 190 registered tests; they are not additional test counts."
+  }
+}

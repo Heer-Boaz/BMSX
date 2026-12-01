@@ -1,6 +1,6 @@
 {
   "basis": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
-  "status": "r2-arrays-implemented-phase-blocked-buffer-activation",
+  "status": "r2-arrays-buffer-u32-implemented-in-acceptance",
   "objectAlignment": 8,
   "allocationPrefixBytes": 8,
   "headerBytes": 16,
@@ -151,7 +151,39 @@
         }
       ],
       "edges": [],
-      "activation": "L1"
+      "activation": "R2"
+    },
+    {
+      "name": "buffer<u32>",
+      "canonicalType": "buffer<u32>",
+      "descriptorKind": 1,
+      "valueTag": 13,
+      "bodyBytes": 24,
+      "alignment": 4,
+      "allocationRequestBytes": 32,
+      "fields": [
+        {
+          "name": "data",
+          "type": "array<u32>",
+          "offset": 16,
+          "bytes": 4,
+          "readonly": true
+        },
+        {
+          "name": "length",
+          "type": "u32",
+          "offset": 20,
+          "bytes": 4,
+          "readonly": true
+        }
+      ],
+      "edges": [
+        {
+          "offset": 0,
+          "kind": 14
+        }
+      ],
+      "activation": "R2"
     }
   ],
   "arrays": [
@@ -225,6 +257,27 @@
       "activation": "R2",
       "descriptorKind": 2,
       "descriptorBodyBytes": 16
+    },
+    {
+      "name": "Unsigned3",
+      "canonicalType": "array<u32>",
+      "element": "u32",
+      "length": 3,
+      "initialWords": [
+        0,
+        2147483648,
+        4294967295
+      ],
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytes": 32,
+      "allocationRequestBytes": 40,
+      "edgesPerElement": [],
+      "publicLengthType": "i32",
+      "activation": "R2",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16
     }
   ],
   "nullable": {
@@ -266,7 +319,7 @@
       "contractManifest": 108,
       "manifestBytes": 112
     },
-    "activationNote": "R1/R2 use the 116-byte header with 32-byte Function records and an empty signature directory. R2 activates descriptor kind 2 and its exact element TypeRef/import closure. typedFunctionBytes remains the inactive L1 target.",
+    "activationNote": "R1/R2 use the 116-byte header with 32-byte Function records and an empty signature directory. R2 activates descriptor kind 2, its exact element TypeRef/import closure, U32 TypeRef kind 3, and buffer<T> as ordinary descriptor kind 1 with its canonical backing-array closure. typedFunctionBytes remains the inactive L1 target.",
     "activeTypeDescriptorKinds": [
       1,
       2,
@@ -301,9 +354,11 @@
     "interfaces": false,
     "userGenericFunctions": false,
     "activeBuiltinCollections": [
-      "array<T>"
+      "array<T>",
+      "buffer<T>"
     ],
-    "activationNote": "builtinCollections and concreteCallbacks describe the final target; only array<T> is active in R2. buffer<T> has no active source syntax, intrinsic or grow API; its u32/signature conditions remain L1."
+    "activationNote": "R2 activates array<T>, buffer<T>, and the concrete typed u32 prerequisite. They use concrete descriptors and existing records/arrays, without user-generic function cloning. General typed callbacks/cells, mandatory signatures/effects and the system-language migration remain inactive L1 targets.",
+    "concreteCallbacksActivation": "L1"
   },
   "activation": {
     "R1": [
@@ -317,13 +372,16 @@
       "value"
     ],
     "R2": [
-      "Array"
+      "Array",
+      "buffer<T>",
+      "u32"
     ],
     "L1": [
-      "u32",
       "typed Callable",
       "typed Cell",
-      "mandatory signatures and effects"
+      "mandatory signatures and effects",
+      "managed word/addr system types",
+      "general untyped-literal and raw-storage migration"
     ]
   },
   "syntaxCases": [
@@ -407,10 +465,12 @@
     },
     {
       "id": "unsigned-range",
-      "activation": "L1",
+      "activation": "R2",
       "accept": false,
-      "source": "i32(u32(0xffffffff))",
-      "reason": "checked numeric conversion overflows"
+      "source": "local bad=i32(u32(0xffffffff))",
+      "reason": "checked numeric conversion overflows",
+      "failureStage": "runtime",
+      "fault": "INVALID_ARGUMENT"
     },
     {
       "id": "array-bounds",
@@ -541,6 +601,115 @@
       "accept": true,
       "source": "record owner data:array<i32> end\nlocal current=owner{data=array<i32>{3,5}}\nlocal previous=current.data\nlocal replacement=array<i32>(4)\nfor index=1,#previous do replacement[index]=previous[index] end\ncurrent.data=replacement",
       "expected": "previous retains length2 and values3,5; current.data has length4; ordinary owner barrier publishes the new reference"
+    },
+    {
+      "id": "unsigned-context-literals",
+      "activation": "R2",
+      "accept": true,
+      "source": "local high:u32=4294967295\nlocal a=array<u32>{0,2147483648,4294967295}\nlocal wrapped:u32=high+1",
+      "expected": "exact unsigned words; wrapped is zero; no scalar GC edges"
+    },
+    {
+      "id": "unsigned-literal-overflow",
+      "activation": "R2",
+      "accept": false,
+      "source": "local high:u32=4294967296",
+      "failureStage": "source",
+      "reason": "known u32 literal context requires exact range"
+    },
+    {
+      "id": "unsigned-bit-interpretation",
+      "activation": "R2",
+      "accept": true,
+      "source": "local high=u32.bits(-1)\nlocal signed=i32.bits(high)\nlocal negative_zero=f32.from_bits(u32(2147483648))\nlocal bits=f32.bits(negative_zero)",
+      "expected": "high is 4294967295, signed is -1, bits is 2147483648"
+    },
+    {
+      "id": "unsigned-implicit-mixing",
+      "activation": "R2",
+      "accept": false,
+      "source": "local a:u32=1 local b:i32=2 local c=a+b",
+      "failureStage": "source",
+      "reason": "no implicit mixing of concrete i32 and u32"
+    },
+    {
+      "id": "unsigned-no-box",
+      "activation": "R2",
+      "accept": false,
+      "source": "local value=box(u32(1))",
+      "failureStage": "source",
+      "reason": "u32 has no public Value tag"
+    },
+    {
+      "id": "unsigned-no-unbox",
+      "activation": "R2",
+      "accept": false,
+      "source": "local number=unbox<u32>(box(1))",
+      "failureStage": "source",
+      "reason": "u32 has no public Value tag"
+    },
+    {
+      "id": "unsigned-callable-no-erasure",
+      "activation": "R2",
+      "accept": false,
+      "source": "local f=function():u32 return 4294967295 end\nlocal t={f=f}",
+      "failureStage": "source",
+      "reason": "unsigned parameter/result signatures cannot cross a dynamic Value boundary"
+    },
+    {
+      "id": "buffer-unsigned-resize-alias",
+      "activation": "R2",
+      "accept": true,
+      "source": "local b=buffer<u32>{0,2147483648,4294967295}\nlocal old=b.data\nbuffer.resize(b,5,u32(7))",
+      "expected": "b.length is u32 5, new data is [0,2147483648,4294967295,7,7]; old keeps length3 and original words"
+    },
+    {
+      "id": "buffer-default",
+      "activation": "R2",
+      "accept": true,
+      "source": "local b=buffer<u32>(2)\nbuffer.resize(b,4)",
+      "expected": "new array contains four unsigned zeros; logical length is u32 4"
+    },
+    {
+      "id": "buffer-readonly-data",
+      "activation": "R2",
+      "accept": false,
+      "source": "local b=buffer<i32>{1}\nb.data=array<i32>{2}",
+      "failureStage": "source",
+      "reason": "only buffer.resize owns backing replacement"
+    },
+    {
+      "id": "buffer-readonly-length",
+      "activation": "R2",
+      "accept": false,
+      "source": "local b=buffer<i32>{1}\nb.length=2",
+      "failureStage": "source",
+      "reason": "logical length and backing extent are updated by the same intrinsic"
+    },
+    {
+      "id": "buffer-no-default-grow",
+      "activation": "R2",
+      "accept": false,
+      "source": "local b=buffer<table>{{}}\nbuffer.resize(b,2)",
+      "failureStage": "runtime",
+      "fault": "INVALID_ARGUMENT",
+      "reason": "growth requires an element default or explicit fill; the resize does not replace the old backing"
+    },
+    {
+      "id": "buffer-no-default-shrink",
+      "activation": "R2",
+      "accept": true,
+      "source": "local b=buffer<table>{{},{}}\nlocal old=b.data\nbuffer.resize(b,1)",
+      "expected": "a new backing retains the first table; old keeps both table references and length2"
+    },
+    {
+      "id": "buffer-zero-stride-extent-overflow",
+      "activation": "R2",
+      "accept": false,
+      "source": "struct empty end\nlocal b=buffer<empty>(2147483648)",
+      "failureStage": "runtime",
+      "fault": "OUT_OF_MEMORY",
+      "reason": "u32 logical length must fit the i32 fixed-array extent even when stride is zero"
     }
   ],
   "productLayouts": [
@@ -711,7 +880,7 @@
       "publication": "boxed array reference in the existing state Table; replacements change elements, not the extent"
     }
   ],
-  "fixtureUse": "Normative language/layout acceptance data introduced in assignment 00, reconciled with implemented R1/R2 source. The R2 array feature is measured; full-phase acceptance is blocked by the original Buffer/u32 activation conflict. No completed publication claim. Illustrative records/arrays and actual runtime_bench productLayouts are separate schemas. Fixture names are stable case labels, not authored type declarations. Explicit L1/future entries remain inactive.",
+  "fixtureUse": "Normative language/layout acceptance data introduced in assignment 00, reconciled with implemented R1/R2 source. R2 includes arrays, buffer<T> and its concrete typed u32 prerequisite. This file records source/layout contracts, not final performance acceptance or publication. Illustrative records/arrays and actual runtime_bench productLayouts are separate schemas. Fixture names are stable case labels, not authored type declarations. Explicit L1/future entries remain inactive.",
   "contract": "blua32-redesign-00-layout",
   "tableChargesAt00": {
     "headerPhysicalBytes": 36,
@@ -724,8 +893,8 @@
     "binsExtraAtLeast1024": 128
   },
   "sourceNameConvention": "All authored BLua identifiers and nominal/builtin type names are lowercase. Metadata enum keys and layout fixture IDs are labels, not source identifiers.",
-  "activationNote": "R1 is published. R2 immutable arrays and selected consumers are implemented and measured on the checkpoint branch. The separate Buffer obligation is unresolved: original assignment00 assigns its growth operation to R2, while u32 typed fields are forbidden until L1. No Buffer API, interim i32 facade or early u32 activation is implemented; R2 is not integrated on master.",
-  "reconciledSource": "95c482d301cfc4305a366563fc32d5b6d61edf97",
+  "activationNote": "R1 is published. The reconciled R2 execution source implements immutable-extent typed arrays and selected real consumers, complete buffer<T> construction/resize, and concrete typed u32 semantics. Buffer uses an ordinary Record with data:array<T> and length:u32, not an i32 facade. General L1 signatures/effects, typed closure/cell layouts, managed word/addr and global literal/raw-storage migration remain inactive. Final acceptance, measurements and publication are tracked separately in R2.md and status.",
+  "reconciledSource": "714effe7b7ae7368d113bd1f26a499b836b6215b",
   "arrayReplacement": {
     "activation": "R2",
     "inPlaceResize": false,
@@ -735,7 +904,63 @@
       "publish its reference in the ordinary owner field using the owner barrier"
     ],
     "oldAlias": "keeps its original array identity, extent and contents",
-    "bufferApiActive": false,
-    "lengthType": "i32"
+    "bufferApiActive": true,
+    "lengthType": "i32",
+    "bufferLogicalLengthType": "u32"
+  },
+  "bufferResize": {
+    "activation": "R2",
+    "ownerRepresentation": "Record tag13, descriptor kind1, body24",
+    "source": "buffer.resize(owner,new_length[,fill])",
+    "resultArity": 0,
+    "lengthType": "u32",
+    "backingExtentType": "i32",
+    "maximumLength": 2147483647,
+    "extentOverflowFault": "OUT_OF_MEMORY",
+    "argumentOrder": [
+      "owner",
+      "new_length",
+      "fill when supplied"
+    ],
+    "oldBackingRead": "after all arguments, including any nested resize of the same owner",
+    "alwaysNewArray": true,
+    "inPlaceResize": false,
+    "copiedPrefix": "min(current_old_length,new_length)",
+    "tail": "explicit fill or valid element default",
+    "growthWithoutDefaultOrFill": "INVALID_ARGUMENT",
+    "shrinkWithoutDefaultOrFill": "allowed",
+    "privateInitialization": "complete copy and tail initialization without callbacks, poll or GC",
+    "publicationOrder": [
+      "publish complete new array",
+      "ordinary owner barrier",
+      "store data reference",
+      "store u32 logical length"
+    ],
+    "roots": "ordinary compiler/runtime roots for owner, arguments, old backing and published new backing when live",
+    "oldAlias": "keeps its original array identity, extent and contents",
+    "failureBeforeOwnerWrite": "this resize does not modify the published owner; previously evaluated argument effects remain visible"
+  },
+  "unsignedScalar": {
+    "activation": "R2",
+    "type": "u32",
+    "range": [
+      0,
+      4294967295
+    ],
+    "typeRefKind": 3,
+    "storageBytes": 4,
+    "alignment": 4,
+    "nullable": false,
+    "edges": [],
+    "publicValueTag": null,
+    "boxable": false,
+    "unboxable": false,
+    "dynamicCallableSignatureErasure": false,
+    "literalContext": "exact original spelling in a known i32/u32 context; out-of-range literals rejected",
+    "generalUntypedLiteralCodec": "unchanged; broader default migration remains L1",
+    "rawU32StorageCodec": "unchanged signed word datapath, separate from the concrete unsigned source type",
+    "managedWordAddrActive": false,
+    "ordinaryCaptureAbi": "existing nonroot carrier with unsigned source/SSA and lexical scalarType U32 debug facts",
+    "inspection": "typed unsigned observation, not a guest Value or synthetic identity"
   }
 }

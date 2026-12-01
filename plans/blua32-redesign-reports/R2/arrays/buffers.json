@@ -1,0 +1,6384 @@
+{
+  "baseCommit": "534af7902f602d1e59a01d122c8b50117ca85a28",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "6.18.64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "memoryMax": "8589934592",
+    "optLevel": 3,
+    "debug": true,
+    "cpuBackend": "typescript-interpreter"
+  },
+  "sourceFile": "tests/benchmarks/blua32_redesign/buffers.lua",
+  "sourceSha256": "fdcbb40af8996b5eae901ee05b46f8cf2725a60b6bc85a3d5259ad8bf8605515",
+  "result": [
+    8,
+    0,
+    32,
+    7,
+    11,
+    4,
+    43,
+    1024,
+    2,
+    1,
+    17,
+    13,
+    43,
+    1
+  ],
+  "codeBytes": {
+    "system": 2014348,
+    "cart": 5452
+  },
+  "mode": "instruction-observed",
+  "grantCycles": 1000000,
+  "maximumGrants": 2000,
+  "anchors": {
+    "arraySlot": [
+      {
+        "domain": -1,
+        "pc": 375112,
+        "path": "kernel/gc_table_trace",
+        "line": 48,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "hashTagPair": [
+      {
+        "domain": -1,
+        "pc": 376692,
+        "path": "kernel/gc_table_trace",
+        "line": 62,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 376700,
+        "path": "kernel/gc_table_trace",
+        "line": 62,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "referenceMark": [
+      {
+        "domain": -1,
+        "pc": 337776,
+        "path": "kernel/gc_mark",
+        "line": 57,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "ramStringMark": [
+      {
+        "domain": -1,
+        "pc": 333000,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 339648,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 375844,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 377436,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 383608,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 384484,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 388016,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 389996,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 395168,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 395332,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 395492,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 395652,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 395812,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 396016,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 396352,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 416604,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 418192,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 418900,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 420340,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 428264,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 429008,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 473972,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 475120,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 480856,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 481240,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 482692,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 483212,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 492856,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 493028,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 494344,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 494576,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 548148,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 592916,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 610948,
+        "path": "kernel/gc_strings",
+        "line": 49,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "objectSweep": [
+      {
+        "domain": -1,
+        "pc": 437432,
+        "path": "kernel/gc_objects",
+        "line": 95,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "objectPop": [
+      {
+        "domain": -1,
+        "pc": 347488,
+        "path": "kernel/gc_capture_trace",
+        "line": 152,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 349804,
+        "path": "kernel/gc_capture_trace",
+        "line": 152,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 392164,
+        "path": "kernel/gc_capture_trace",
+        "line": 152,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 392572,
+        "path": "kernel/gc_capture_trace",
+        "line": 152,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 392932,
+        "path": "kernel/gc_capture_trace",
+        "line": 152,
+        "opcode": "STORE_MEM_D"
+      }
+    ],
+    "objectPublish": [
+      {
+        "domain": -1,
+        "pc": 624364,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 327100,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 356408,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 356640,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 450428,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 451556,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 451904,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      },
+      {
+        "domain": -1,
+        "pc": 628228,
+        "path": "kernel/gc_control",
+        "line": 126,
+        "opcode": "STORE_MEM_D"
+      }
+    ],
+    "allocation": [
+      {
+        "domain": -1,
+        "pc": 322276,
+        "path": "kernel/dlmalloc",
+        "line": 708,
+        "opcode": "STORE_MEM_D"
+      }
+    ],
+    "free": [
+      {
+        "domain": -1,
+        "pc": 322528,
+        "path": "kernel/dlmalloc",
+        "line": 719,
+        "opcode": "STORE_MEM_D"
+      }
+    ],
+    "captureMark": [
+      {
+        "domain": -1,
+        "pc": 347940,
+        "path": "kernel/gc_capture_trace",
+        "line": 91,
+        "opcode": "LOAD_MEM"
+      },
+      {
+        "domain": -1,
+        "pc": 350868,
+        "path": "kernel/gc_capture_trace",
+        "line": 91,
+        "opcode": "LOAD_MEM"
+      }
+    ],
+    "openCapture": [
+      {
+        "domain": -1,
+        "pc": 349056,
+        "path": "kernel/gc_capture_trace",
+        "line": 80,
+        "opcode": "LOAD_MEM"
+      },
+      {
+        "domain": -1,
+        "pc": 387212,
+        "path": "kernel/gc_capture_trace",
+        "line": 80,
+        "opcode": "LOAD_MEM"
+      }
+    ],
+    "fixedFrameRoot": [
+      {
+        "domain": -1,
+        "pc": 382884,
+        "path": "kernel/gc_stack_map",
+        "line": 54,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "managedKind": [
+      {
+        "domain": -1,
+        "pc": 388852,
+        "path": "kernel/gc_managed_trace",
+        "line": 22,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "managedEdge": [
+      {
+        "domain": -1,
+        "pc": 389096,
+        "path": "kernel/gc_managed_trace",
+        "line": 33,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "managedValueTag": [
+      {
+        "domain": -1,
+        "pc": 389220,
+        "path": "kernel/gc_managed_trace",
+        "line": 35,
+        "opcode": "LOAD_MEM_D"
+      }
+    ],
+    "managedPayload": [
+      {
+        "domain": -1,
+        "pc": 389340,
+        "path": "kernel/gc_managed_trace",
+        "line": 36,
+        "opcode": "LOAD_MEM_D"
+      }
+    ]
+  },
+  "hostProfiledMs": 1354.2589950000001,
+  "totalCycles": 2833057,
+  "phases": [
+    {
+      "name": "setup",
+      "instructions": 840918,
+      "cycles": 1908484,
+      "raw": {
+        "instructions": 840921,
+        "cycles": 1908491
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 556,
+      "executedCodeBytes": 156996,
+      "categories": {
+        "program_and_library": {
+          "instructions": 125006,
+          "cycles": 401071
+        },
+        "firmware.other": {
+          "instructions": 315405,
+          "cycles": 669047
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 38427,
+          "cycles": 81010
+        },
+        "allocator": {
+          "instructions": 138114,
+          "cycles": 294436
+        },
+        "gc.barrier": {
+          "instructions": 11720,
+          "cycles": 23966
+        },
+        "table": {
+          "instructions": 176492,
+          "cycles": 363438
+        },
+        "gc.trace": {
+          "instructions": 35651,
+          "cycles": 75295
+        },
+        "gc.string_mark_and_sweep": {
+          "instructions": 16,
+          "cycles": 32
+        },
+        "gc.roots": {
+          "instructions": 87,
+          "cycles": 189
+        }
+      },
+      "functions": {
+        "module:main/startup": {
+          "instructions": 1296,
+          "cycles": 2592,
+          "entries": 1
+        },
+        "module:main/section_init": {
+          "instructions": 82143,
+          "cycles": 312112,
+          "entries": 1
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__read_system_global": {
+          "instructions": 3270,
+          "cycles": 7085,
+          "entries": 109
+        },
+        "module:kernel/raise/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:main/section_init/indirect_transfer": {
+          "instructions": 9357,
+          "cycles": 19340,
+          "entries": 626
+        },
+        "module:kernel/function_binding/module/static:kernel__function_binding__construct": {
+          "instructions": 11880,
+          "cycles": 24030,
+          "entries": 270
+        },
+        "module:kernel/function_binding/module/static:kernel__function_binding__internal__bind": {
+          "instructions": 46539,
+          "cycles": 106254,
+          "entries": 270
+        },
+        "module:kernel/allocate_record/module/static:kernel__allocate_record__allocate_record": {
+          "instructions": 33143,
+          "cycles": 66286,
+          "entries": 175
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 20358,
+          "cycles": 41418,
+          "entries": 351
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 2808,
+          "cycles": 5967,
+          "entries": 351
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 8027,
+          "cycles": 16403,
+          "entries": 349
+        },
+        "module:kernel/closure_create/module/static:kernel__closure_create__create_closure": {
+          "instructions": 10899,
+          "cycles": 23625,
+          "entries": 126
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 22453,
+          "cycles": 47091,
+          "entries": 563
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 13264,
+          "cycles": 26553,
+          "entries": 563
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 36179,
+          "cycles": 77898,
+          "entries": 563
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__write_system_global": {
+          "instructions": 3744,
+          "cycles": 7644,
+          "entries": 78
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__write_slot": {
+          "instructions": 4116,
+          "cycles": 8610,
+          "entries": 105
+        },
+        "module:kernel/gc_barrier/module/static:kernel__gc_barrier__mark_global_write": {
+          "instructions": 693,
+          "cycles": 1449,
+          "entries": 63
+        },
+        "module:kernel/table_next/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/canonical_closure_index/module/static:kernel__canonical_closure_index__find": {
+          "instructions": 1742,
+          "cycles": 3626,
+          "entries": 63
+        },
+        "module:kernel/canonical_closure_index/module/static:kernel__canonical_closure_index__bucket": {
+          "instructions": 1386,
+          "cycles": 2772,
+          "entries": 126
+        },
+        "module:kernel/bios_copy_table/module": {
+          "instructions": 50,
+          "cycles": 100,
+          "entries": 1
+        },
+        "module:kernel/set_global_entry/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/get_global_entry/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/set_metatable/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/get_metatable/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/rawget/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/image_string_bindings/module": {
+          "instructions": 12,
+          "cycles": 24,
+          "entries": 1
+        },
+        "module:kernel/bios_create_table/module/static:kernel__bios_create_table__construct": {
+          "instructions": 3038,
+          "cycles": 6076,
+          "entries": 49
+        },
+        "module:kernel/table_create/module/static:kernel__table_create__internal__hash_node_bytes": {
+          "instructions": 1352,
+          "cycles": 2704,
+          "entries": 169
+        },
+        "module:kernel/table_create/module/static:kernel__table_create__create_table": {
+          "instructions": 5096,
+          "cycles": 10976,
+          "entries": 49
+        },
+        "module:kernel/dlmalloc_record/module/static:kernel__dlmalloc_record__bmsx_dlmalloc_reserve_record": {
+          "instructions": 5284,
+          "cycles": 10766,
+          "entries": 50
+        },
+        "module:kernel/table_create/module/static:kernel__table_create__internal__initialize_array": {
+          "instructions": 172,
+          "cycles": 351,
+          "entries": 49
+        },
+        "module:kernel/table_create/module/static:kernel__table_create__internal__initialize_hash": {
+          "instructions": 12363,
+          "cycles": 26300,
+          "entries": 77
+        },
+        "module:tty/console/module": {
+          "instructions": 156,
+          "cycles": 325,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__tmalloc_small": {
+          "instructions": 628,
+          "cycles": 1352,
+          "entries": 6
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__unlink_large_chunk": {
+          "instructions": 414,
+          "cycles": 888,
+          "entries": 6
+        },
+        "module:kernel/bios_table_store/module/static:kernel__bios_table_store__assign": {
+          "instructions": 23912,
+          "cycles": 47907,
+          "entries": 319
+        },
+        "module:kernel/table_grow/module/static:kernel__table_grow__internal__store_own": {
+          "instructions": 18148,
+          "cycles": 36875,
+          "entries": 319
+        },
+        "module:kernel/table_grow/module/static:kernel__table_grow__internal__store_hash": {
+          "instructions": 35018,
+          "cycles": 70679,
+          "entries": 319
+        },
+        "module:kernel/table_grow/module/static:kernel__table_grow__internal__find_hash_node": {
+          "instructions": 16295,
+          "cycles": 33616,
+          "entries": 343
+        },
+        "module:kernel/table_insert_existing/module/static:kernel__table_insert_existing__insert_hash_without_growth": {
+          "instructions": 24881,
+          "cycles": 53096,
+          "entries": 309
+        },
+        "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__set_hash_next": {
+          "instructions": 980,
+          "cycles": 2156,
+          "entries": 196
+        },
+        "module:kernel/gc_barrier/module/static:kernel__gc_barrier__write_table_assignment": {
+          "instructions": 7649,
+          "cycles": 15547,
+          "entries": 319
+        },
+        "module:string/byte/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:number/decimal/module": {
+          "instructions": 124,
+          "cycles": 248,
+          "entries": 1
+        },
+        "module:kernel/allocate_captured_closure/module/static:kernel__allocate_captured_closure__allocate_captured_closure": {
+          "instructions": 24336,
+          "cycles": 48960,
+          "entries": 144
+        },
+        "module:kernel/closure_capture_create/module/static:kernel__closure_capture_create__prepare_closure": {
+          "instructions": 149678,
+          "cycles": 316832,
+          "entries": 144
+        },
+        "module:kernel/closure_capture_create/module/static:kernel__closure_capture_create__create_prepared_closure": {
+          "instructions": 73926,
+          "cycles": 159251,
+          "entries": 144
+        },
+        "module:kernel/thread_retire/module/static:kernel__thread_retire__close_scope": {
+          "instructions": 200,
+          "cycles": 440,
+          "entries": 20
+        },
+        "module:kernel/exception_bridge/module/static:kernel__exception_bridge__enter": {
+          "instructions": 1481,
+          "cycles": 3026,
+          "entries": 21
+        },
+        "module:kernel/thread_retire/module/static:kernel__thread_retire__retire_open_cells": {
+          "instructions": 16025,
+          "cycles": 35274,
+          "entries": 21
+        },
+        "module:number/parse/module": {
+          "instructions": 421,
+          "cycles": 851,
+          "entries": 1
+        },
+        "module:kernel/table_grow/module/static:kernel__table_grow__grow_table": {
+          "instructions": 8932,
+          "cycles": 18284,
+          "entries": 28
+        },
+        "module:kernel/table_plan/module/static:kernel__table_plan__plan_rehash": {
+          "instructions": 2454,
+          "cycles": 5102,
+          "entries": 28
+        },
+        "module:kernel/table_create/module/static:kernel__table_create__internal__hash_storage_bytes": {
+          "instructions": 476,
+          "cycles": 952,
+          "entries": 28
+        },
+        "module:kernel/table_resize/module/static:kernel__table_resize__execute_table_resize": {
+          "instructions": 4928,
+          "cycles": 10332,
+          "entries": 28
+        },
+        "module:kernel/table_reserve_growth/module/static:kernel__table_reserve_growth__reserve_table_growth": {
+          "instructions": 1428,
+          "cycles": 2968,
+          "entries": 28
+        },
+        "module:kernel/gc_barrier/module/static:kernel__gc_barrier__table_entries_moved": {
+          "instructions": 459,
+          "cycles": 1020,
+          "entries": 51
+        },
+        "module:kernel/table_finish_resize/module/static:kernel__table_finish_resize__finish_table_resize": {
+          "instructions": 6988,
+          "cycles": 14572,
+          "entries": 28
+        },
+        "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__reinsert_mapping": {
+          "instructions": 5229,
+          "cycles": 10458,
+          "entries": 83
+        },
+        "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__insert_absent_hash_key": {
+          "instructions": 3827,
+          "cycles": 8208,
+          "entries": 83
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_free": {
+          "instructions": 589,
+          "cycles": 1235,
+          "entries": 19
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__dispose_chunk": {
+          "instructions": 1573,
+          "cycles": 3399,
+          "entries": 19
+        },
+        "module:base/module": {
+          "instructions": 702,
+          "cycles": 1404,
+          "entries": 1
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__write_global": {
+          "instructions": 1296,
+          "cycles": 2646,
+          "entries": 27
+        },
+        "module:debug/frame_scopes/module": {
+          "instructions": 378,
+          "cycles": 784,
+          "entries": 1
+        },
+        "module:kernel/set_metatable/module/anon:4:8:8:3": {
+          "instructions": 90,
+          "cycles": 182,
+          "entries": 2
+        },
+        "module:kernel/gc_barrier/module/static:kernel__gc_barrier__write_barrier": {
+          "instructions": 16,
+          "cycles": 34,
+          "entries": 2
+        },
+        "module:coroutine/module": {
+          "instructions": 811,
+          "cycles": 1696,
+          "entries": 1
+        },
+        "module:kernel/current_thread/module/static:kernel__current_thread__running": {
+          "instructions": 16,
+          "cycles": 37,
+          "entries": 1
+        },
+        "module:table/module": {
+          "instructions": 595,
+          "cycles": 1212,
+          "entries": 1
+        },
+        "module:string/char/module": {
+          "instructions": 54,
+          "cycles": 108,
+          "entries": 1
+        },
+        "module:number/tointeger/module": {
+          "instructions": 42,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:string/from_bytes/module": {
+          "instructions": 63,
+          "cycles": 126,
+          "entries": 1
+        },
+        "module:string/base/module": {
+          "instructions": 718,
+          "cycles": 1472,
+          "entries": 1
+        },
+        "module:utf8/module": {
+          "instructions": 290,
+          "cycles": 599,
+          "entries": 1
+        },
+        "module:string/pattern/module": {
+          "instructions": 1088,
+          "cycles": 2227,
+          "entries": 1
+        },
+        "module:kernel/table_read/module/static:kernel__table_read__index": {
+          "instructions": 2720,
+          "cycles": 5610,
+          "entries": 34
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__read_global": {
+          "instructions": 240,
+          "cycles": 520,
+          "entries": 8
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__prepend_alloc": {
+          "instructions": 285,
+          "cycles": 610,
+          "entries": 5
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__insert_large_chunk": {
+          "instructions": 315,
+          "cycles": 690,
+          "entries": 5
+        },
+        "module:compiler/stack_maps/module": {
+          "instructions": 217,
+          "cycles": 453,
+          "entries": 1
+        },
+        "module:compiler/bytecode/module": {
+          "instructions": 611,
+          "cycles": 1251,
+          "entries": 1
+        },
+        "module:compiler/syntax/module": {
+          "instructions": 2338,
+          "cycles": 4953,
+          "entries": 1
+        },
+        "module:compiler/semantic/module": {
+          "instructions": 833,
+          "cycles": 1738,
+          "entries": 1
+        },
+        "module:compiler/call/module": {
+          "instructions": 718,
+          "cycles": 1475,
+          "entries": 1
+        },
+        "module:compiler/compiler/module": {
+          "instructions": 2601,
+          "cycles": 5297,
+          "entries": 1
+        },
+        "module:compiler/arena/module": {
+          "instructions": 3382,
+          "cycles": 7321,
+          "entries": 1
+        },
+        "module:compiler/linker/module": {
+          "instructions": 117,
+          "cycles": 235,
+          "entries": 1
+        },
+        "module:compiler/token/module": {
+          "instructions": 8868,
+          "cycles": 18779,
+          "entries": 1
+        },
+        "module:compiler/lexer/module": {
+          "instructions": 1085,
+          "cycles": 2203,
+          "entries": 1
+        },
+        "module:compiler/parser/module": {
+          "instructions": 3399,
+          "cycles": 7046,
+          "entries": 1
+        },
+        "module:compiler/load/module": {
+          "instructions": 278,
+          "cycles": 561,
+          "entries": 1
+        },
+        "module:compiler/syntax_factory/module": {
+          "instructions": 2366,
+          "cycles": 4888,
+          "entries": 1
+        },
+        "module:compiler/api/module": {
+          "instructions": 245,
+          "cycles": 513,
+          "entries": 1
+        },
+        "module:math/trig/reduce/module": {
+          "instructions": 43,
+          "cycles": 86,
+          "entries": 1
+        },
+        "module:math/trig/module": {
+          "instructions": 213,
+          "cycles": 450,
+          "entries": 1
+        },
+        "module:math/module": {
+          "instructions": 1966,
+          "cycles": 4156,
+          "entries": 1
+        },
+        "module:main/entry": {
+          "instructions": 464,
+          "cycles": 955,
+          "entries": 1
+        },
+        "module:base/module/assign:assert": {
+          "instructions": 51,
+          "cycles": 102,
+          "entries": 1
+        },
+        "module:kernel/heap_floor/module/static:kernel__heap_floor__internal__reserve_floor": {
+          "instructions": 23,
+          "cycles": 46,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_set_floor": {
+          "instructions": 8,
+          "cycles": 18,
+          "entries": 1
+        },
+        "module:kernel/system_image_bind/module/static:kernel__system_image_bind__internal__bind_image": {
+          "instructions": 1824,
+          "cycles": 3934,
+          "entries": 1
+        },
+        "module:kernel/image_types/module/static:kernel__image_types__valid": {
+          "instructions": 2765,
+          "cycles": 5918,
+          "entries": 1
+        },
+        "module:kernel/image_type_address/module/static:kernel__image_type_address__valid_header": {
+          "instructions": 179,
+          "cycles": 453,
+          "entries": 2
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__basic": {
+          "instructions": 3104,
+          "cycles": 8228,
+          "entries": 22
+        },
+        "module:kernel/image_type_address/module/static:kernel__image_type_address__name_length": {
+          "instructions": 2272,
+          "cycles": 4736,
+          "entries": 32
+        },
+        "module:kernel/image_type_address/module/static:kernel__image_type_address__internal__utf8": {
+          "instructions": 6811,
+          "cycles": 13967,
+          "entries": 32
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__valid": {
+          "instructions": 1302,
+          "cycles": 2714,
+          "entries": 8
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__internal__array_valid": {
+          "instructions": 276,
+          "cycles": 608,
+          "entries": 3
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__storage_shape": {
+          "instructions": 1041,
+          "cycles": 2207,
+          "entries": 13
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__internal__array_name": {
+          "instructions": 432,
+          "cycles": 966,
+          "entries": 3
+        },
+        "module:kernel/image_type_descriptor/module/static:kernel__image_type_descriptor__internal__matches_edge": {
+          "instructions": 65,
+          "cycles": 140,
+          "entries": 5
+        },
+        "module:kernel/image_type_address/module/static:kernel__image_type_address__equal_names": {
+          "instructions": 54,
+          "cycles": 120,
+          "entries": 6
+        },
+        "module:kernel/image_type_graph/module/static:kernel__image_type_graph__internal__acyclic": {
+          "instructions": 854,
+          "cycles": 1935,
+          "entries": 1
+        },
+        "module:kernel/image_type_manifest/module/static:kernel__image_type_manifest__valid": {
+          "instructions": 30,
+          "cycles": 99,
+          "entries": 1
+        },
+        "module:kernel/image_imports/module/static:kernel__image_imports__internal__references_bound": {
+          "instructions": 540,
+          "cycles": 1196,
+          "entries": 1
+        },
+        "module:kernel/boot_image_admission/module/static:kernel__boot_image_admission__reserve": {
+          "instructions": 237,
+          "cycles": 474,
+          "entries": 3
+        },
+        "module:kernel/system_image_bind/module/static:kernel__system_image_bind__internal__bind_name_table": {
+          "instructions": 708,
+          "cycles": 1468,
+          "entries": 2
+        },
+        "module:kernel/system_image_bind/module/static:kernel__system_image_bind__internal__resolve_initial_string": {
+          "instructions": 648,
+          "cycles": 1308,
+          "entries": 4
+        },
+        "module:kernel/string_slice/module/static:kernel__string_slice__lookup_ram": {
+          "instructions": 28,
+          "cycles": 60,
+          "entries": 4
+        },
+        "module:kernel/string_slice/module/static:kernel__string_slice__lookup_rom_directories": {
+          "instructions": 228,
+          "cycles": 456,
+          "entries": 4
+        },
+        "module:kernel/string_slice/module/static:kernel__string_slice__internal__lookup_rom": {
+          "instructions": 1151,
+          "cycles": 2396,
+          "entries": 4
+        },
+        "module:kernel/value_order/module/static:kernel__value_order__equal": {
+          "instructions": 352,
+          "cycles": 704,
+          "entries": 8
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__commit_name": {
+          "instructions": 248,
+          "cycles": 532,
+          "entries": 2
+        },
+        "module:kernel/exception_bridge/module/static:kernel__exception_bridge__internal__park_continuation": {
+          "instructions": 10,
+          "cycles": 24,
+          "entries": 1
+        },
+        "module:kernel/root_activation/module/static:kernel__root_activation__start": {
+          "instructions": 3712,
+          "cycles": 7955,
+          "entries": 1
+        },
+        "module:kernel/thread_frame_storage/module/static:kernel__thread_frame_storage__reserve_backing": {
+          "instructions": 9,
+          "cycles": 19,
+          "entries": 1
+        },
+        "module:entry.lua/startup": {
+          "instructions": 16,
+          "cycles": 32,
+          "entries": 1
+        },
+        "module:entry.lua/section_init": {
+          "instructions": 33,
+          "cycles": 90,
+          "entries": 1
+        },
+        "module:entry.lua/entry": {
+          "instructions": 40,
+          "cycles": 83,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 164,
+          "cycles": 333,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 62,
+          "cycles": 136,
+          "entries": 1
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 23,
+          "cycles": 49,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "LOADK": 15647,
+        "KSMI": 62209,
+        "MOV": 217448,
+        "JAL": 7845,
+        "K1": 10004,
+        "IEQ": 83282,
+        "LOAD_MEM": 374,
+        "STORE_MEM": 178,
+        "ADD": 87156,
+        "SUB": 34959,
+        "JMP": 93971,
+        "K0": 16170,
+        "STORE_MEM_WORDS": 16428,
+        "JREG": 8473,
+        "ILT": 29750,
+        "SHL": 12789,
+        "LOAD_MEM_D": 50454,
+        "SHR": 5223,
+        "MFC0": 463,
+        "BAND": 22595,
+        "ILE": 15467,
+        "BOR": 4470,
+        "FLOORDIV": 321,
+        "BXOR": 24904,
+        "BNOT": 294,
+        "STORE_MEM_D": 17842,
+        "MUL": 1296,
+        "LEU": 27,
+        "SVC": 21,
+        "KFALSE": 33,
+        "KTRUE": 385,
+        "RFE": 21,
+        "LTU": 220,
+        "LOAD_PAIR": 1,
+        "LOADKR": 188,
+        "MTC0": 10
+      },
+      "allocation": {
+        "allocations": 563,
+        "allocatedBytes": 24400,
+        "frees": 19,
+        "freedBytes": 848,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "6": {
+          "count": 49,
+          "objectBytes": 2352,
+          "backings": 37,
+          "backingBytes": 5008,
+          "declaredBodyBytes": 0
+        },
+        "7": {
+          "count": 270,
+          "objectBytes": 9712,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 0
+        },
+        "11": {
+          "count": 176,
+          "objectBytes": 5640,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 0
+        },
+        "13": {
+          "count": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 24
+        }
+      },
+      "constructors": {
+        "main:3": {
+          "allocations": 9,
+          "allocatedBytes": 312,
+          "objects": 9,
+          "objectBytes": 312,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "tty/console:1": {
+          "allocations": 4,
+          "allocatedBytes": 144,
+          "objects": 3,
+          "objectBytes": 112,
+          "backings": 1,
+          "backingBytes": 32
+        },
+        "string/byte:6": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/decimal:13": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/decimal:23": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/decimal:80": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:3": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:14": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:26": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:49": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:60": {
+          "allocations": 4,
+          "allocatedBytes": 128,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:68": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:136": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:199": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/parse:214": {
+          "allocations": 3,
+          "allocatedBytes": 120,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:12": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:22": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:40": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:58": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:69": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:74": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:79": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:104": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:119": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:129": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:134": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "base:138": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "debug/frame_scopes:5": {
+          "allocations": 3,
+          "allocatedBytes": 120,
+          "objects": 2,
+          "objectBytes": 96,
+          "backings": 1,
+          "backingBytes": 24
+        },
+        "debug/frame_scopes:6": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "debug/frame_scopes:9": {
+          "allocations": 3,
+          "allocatedBytes": 96,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "debug/frame_scopes:15": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "debug/frame_scopes:20": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:11": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:27": {
+          "allocations": 3,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 2,
+          "backingBytes": 48
+        },
+        "coroutine:31": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "coroutine:36": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:37": {
+          "allocations": 2,
+          "allocatedBytes": 128,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:38": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:46": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:58": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "coroutine:65": {
+          "allocations": 4,
+          "allocatedBytes": 144,
+          "objects": 4,
+          "objectBytes": 144,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:2": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "table:5": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:14": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:30": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:67": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:83": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:108": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:119": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "table:163": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/char:3": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "number/tointeger:4": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/from_bytes:6": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:10": {
+          "allocations": 2,
+          "allocatedBytes": 232,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 184
+        },
+        "string/base:20": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:48": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:53": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:58": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:63": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:96": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/base:108": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "utf8:5": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "utf8:19": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "utf8:31": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "utf8:56": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "utf8:71": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "string/pattern:11": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:24": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 32
+        },
+        "string/pattern:82": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:107": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:141": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:167": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:183": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:199": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:206": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:227": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:240": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:255": {
+          "allocations": 6,
+          "allocatedBytes": 232,
+          "objects": 6,
+          "objectBytes": 232,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:355": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:367": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:389": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:420": {
+          "allocations": 6,
+          "allocatedBytes": 192,
+          "objects": 5,
+          "objectBytes": 176,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:442": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:452": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:483": {
+          "allocations": 6,
+          "allocatedBytes": 216,
+          "objects": 6,
+          "objectBytes": 216,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:516": {
+          "allocations": 3,
+          "allocatedBytes": 128,
+          "objects": 2,
+          "objectBytes": 80,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "string/pattern:550": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/stack_maps:6": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/stack_maps:18": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/stack_maps:36": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/stack_maps:75": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "compiler/bytecode:3": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:61": {
+          "allocations": 2,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:83": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:92": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:108": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:116": {
+          "allocations": 2,
+          "allocatedBytes": 128,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:127": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:141": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/bytecode:164": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax:1": {
+          "allocations": 2,
+          "allocatedBytes": 760,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 712
+        },
+        "compiler/semantic:3": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:5": {
+          "allocations": 2,
+          "allocatedBytes": 232,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 184
+        },
+        "compiler/semantic:20": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:192": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:215": {
+          "allocations": 4,
+          "allocatedBytes": 144,
+          "objects": 4,
+          "objectBytes": 144,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:302": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:325": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:342": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:350": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:361": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:368": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:384": {
+          "allocations": 7,
+          "allocatedBytes": 248,
+          "objects": 7,
+          "objectBytes": 248,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:409": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:422": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/semantic:443": {
+          "allocations": 2,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:14": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:49": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:90": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:100": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:219": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:238": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:257": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:264": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:272": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:295": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:317": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:324": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/call:366": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "compiler/compiler:12": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:22": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:33": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "compiler/compiler:43": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "compiler/compiler:53": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:66": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:75": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:96": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:136": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:211": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:261": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:268": {
+          "allocations": 3,
+          "allocatedBytes": 112,
+          "objects": 3,
+          "objectBytes": 112,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:329": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:336": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:387": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:402": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:421": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:445": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:469": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:487": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:508": {
+          "allocations": 4,
+          "allocatedBytes": 144,
+          "objects": 4,
+          "objectBytes": 144,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:590": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:599": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:615": {
+          "allocations": 4,
+          "allocatedBytes": 152,
+          "objects": 4,
+          "objectBytes": 152,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:719": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:726": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:755": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:765": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:771": {
+          "allocations": 5,
+          "allocatedBytes": 192,
+          "objects": 5,
+          "objectBytes": 192,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:834": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 2,
+          "objectBytes": 80,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:951": {
+          "allocations": 6,
+          "allocatedBytes": 232,
+          "objects": 6,
+          "objectBytes": 232,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1076": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1145": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1156": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1200": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1315": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1346": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1357": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1390": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1405": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 2,
+          "objectBytes": 96,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1511": {
+          "allocations": 7,
+          "allocatedBytes": 248,
+          "objects": 7,
+          "objectBytes": 248,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1542": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1553": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1656": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1676": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1734": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1772": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/compiler:1812": {
+          "allocations": 6,
+          "allocatedBytes": 192,
+          "objects": 5,
+          "objectBytes": 176,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/arena:3": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/arena:11": {
+          "allocations": 3,
+          "allocatedBytes": 112,
+          "objects": 2,
+          "objectBytes": 96,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/arena:25": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/arena:30": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/arena:52": {
+          "allocations": 3,
+          "allocatedBytes": 112,
+          "objects": 3,
+          "objectBytes": 112,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/arena:81": {
+          "allocations": 3,
+          "allocatedBytes": 88,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/linker:8": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/linker:10": {
+          "allocations": 2,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/token:1": {
+          "allocations": 2,
+          "allocatedBytes": 760,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 712
+        },
+        "compiler/token:54": {
+          "allocations": 2,
+          "allocatedBytes": 408,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 360
+        },
+        "compiler/token:75": {
+          "allocations": 2,
+          "allocatedBytes": 408,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 360
+        },
+        "compiler/token:99": {
+          "allocations": 2,
+          "allocatedBytes": 760,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 712
+        },
+        "compiler/lexer:9": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:82": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:100": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:126": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:132": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:144": {
+          "allocations": 4,
+          "allocatedBytes": 136,
+          "objects": 4,
+          "objectBytes": 136,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:158": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:178": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:198": {
+          "allocations": 2,
+          "allocatedBytes": 232,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 184
+        },
+        "compiler/lexer:211": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:222": {
+          "allocations": 4,
+          "allocatedBytes": 144,
+          "objects": 4,
+          "objectBytes": 144,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:283": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:302": {
+          "allocations": 2,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/lexer:322": {
+          "allocations": 7,
+          "allocatedBytes": 256,
+          "objects": 6,
+          "objectBytes": 224,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:5": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:12": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:20": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:32": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:48": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:70": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/parser:74": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "compiler/parser:80": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "compiler/parser:88": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/parser:92": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 32
+        },
+        "compiler/parser:97": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "compiler/parser:104": {
+          "allocations": 2,
+          "allocatedBytes": 144,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 96
+        },
+        "compiler/parser:113": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/parser:117": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/parser:121": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/parser:125": {
+          "allocations": 4,
+          "allocatedBytes": 136,
+          "objects": 4,
+          "objectBytes": 136,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:153": {
+          "allocations": 4,
+          "allocatedBytes": 152,
+          "objects": 4,
+          "objectBytes": 152,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:235": {
+          "allocations": 3,
+          "allocatedBytes": 112,
+          "objects": 3,
+          "objectBytes": 112,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:288": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:346": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:354": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:362": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:375": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:383": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:391": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:399": {
+          "allocations": 3,
+          "allocatedBytes": 104,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:407": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:411": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:438": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:473": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 2,
+          "objectBytes": 80,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:491": {
+          "allocations": 4,
+          "allocatedBytes": 152,
+          "objects": 4,
+          "objectBytes": 152,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:521": {
+          "allocations": 1,
+          "allocatedBytes": 56,
+          "objects": 1,
+          "objectBytes": 56,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:550": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:567": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:577": {
+          "allocations": 8,
+          "allocatedBytes": 280,
+          "objects": 8,
+          "objectBytes": 280,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:599": {
+          "allocations": 2,
+          "allocatedBytes": 72,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:616": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/parser:654": {
+          "allocations": 3,
+          "allocatedBytes": 88,
+          "objects": 2,
+          "objectBytes": 72,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/load:5": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/load:9": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/load:21": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/load:26": {
+          "allocations": 3,
+          "allocatedBytes": 80,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/load:39": {
+          "allocations": 4,
+          "allocatedBytes": 136,
+          "objects": 3,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:6": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 16
+        },
+        "compiler/syntax_factory:12": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:21": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:30": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:42": {
+          "allocations": 2,
+          "allocatedBytes": 128,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:46": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:55": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:64": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:73": {
+          "allocations": 2,
+          "allocatedBytes": 216,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:82": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:90": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:99": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "compiler/syntax_factory:105": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:109": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:119": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:129": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:140": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:152": {
+          "allocations": 2,
+          "allocatedBytes": 392,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:163": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:173": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:184": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:194": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:205": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:214": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:221": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:227": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:236": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:246": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:265": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/syntax_factory:274": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "compiler/api:5": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 32
+        },
+        "compiler/api:10": {
+          "allocations": 3,
+          "allocatedBytes": 112,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math/trig/reduce:143": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math/trig:73": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math/trig:87": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math/trig:100": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math/trig:109": {
+          "allocations": 2,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 48
+        },
+        "math:28": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:36": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:53": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:61": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:71": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:85": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:91": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:105": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:119": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:123": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:127": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:156": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:166": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:193": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:197": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:211": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:226": {
+          "allocations": 2,
+          "allocatedBytes": 64,
+          "objects": 2,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:242": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:299": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:305": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:335": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:360": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "math:371": {
+          "allocations": 2,
+          "allocatedBytes": 408,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 1,
+          "backingBytes": 360
+        },
+        "math:399": {
+          "allocations": 1,
+          "allocatedBytes": 32,
+          "objects": 1,
+          "objectBytes": 32,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "main:26": {
+          "allocations": 2,
+          "allocatedBytes": 136,
+          "objects": 0,
+          "objectBytes": 0,
+          "backings": 0,
+          "backingBytes": 0
+        },
+        "entry:8": {
+          "allocations": 1,
+          "allocatedBytes": 40,
+          "objects": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31496,
+      "peakLogicalBytes": 21151
+    },
+    {
+      "name": "scalar-construction",
+      "instructions": 1062,
+      "cycles": 2243,
+      "raw": {
+        "instructions": 1065,
+        "cycles": 2250
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 412,
+      "executedCodeBytes": 2324,
+      "categories": {
+        "program_and_library": {
+          "instructions": 126,
+          "cycles": 264
+        },
+        "firmware.other": {
+          "instructions": 358,
+          "cycles": 765
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 230,
+          "cycles": 480
+        },
+        "allocator": {
+          "instructions": 330,
+          "cycles": 694
+        },
+        "gc.roots": {
+          "instructions": 18,
+          "cycles": 40
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 126,
+          "cycles": 264,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 334,
+          "cycles": 709,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 116,
+          "cycles": 236,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 16,
+          "cycles": 34,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 46,
+          "cycles": 94,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 80,
+          "cycles": 168,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 46,
+          "cycles": 92,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 128,
+          "cycles": 276,
+          "entries": 2
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 124,
+          "cycles": 272,
+          "entries": 2
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 46,
+          "cycles": 98,
+          "entries": 2
+        }
+      },
+      "opcodes": {
+        "KSMI": 142,
+        "LTU": 1,
+        "JMP": 89,
+        "MOV": 335,
+        "LOADK": 41,
+        "JREG": 22,
+        "BAND": 25,
+        "IEQ": 65,
+        "K0": 20,
+        "ILE": 20,
+        "ILT": 54,
+        "K1": 4,
+        "ADD": 85,
+        "LOAD_MEM_D": 47,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 2,
+        "JAL": 14,
+        "SUB": 16,
+        "BXOR": 20,
+        "SHR": 4,
+        "STORE_MEM_D": 41,
+        "BOR": 10,
+        "SHL": 3
+      },
+      "allocation": {
+        "allocations": 2,
+        "allocatedBytes": 104,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "13": {
+          "count": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 24
+        },
+        "14": {
+          "count": 1,
+          "objectBytes": 64,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 48
+        }
+      },
+      "constructors": {
+        "entry:11": {
+          "allocations": 2,
+          "allocatedBytes": 104,
+          "objects": 2,
+          "objectBytes": 104,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31552,
+      "peakLogicalBytes": 21223
+    },
+    {
+      "name": "scalar-grow-8-to-32",
+      "instructions": 748,
+      "cycles": 1611,
+      "raw": {
+        "instructions": 751,
+        "cycles": 1618
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 416,
+      "executedCodeBytes": 2392,
+      "categories": {
+        "program_and_library": {
+          "instructions": 248,
+          "cycles": 541
+        },
+        "firmware.other": {
+          "instructions": 192,
+          "cycles": 424
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 115,
+          "cycles": 240
+        },
+        "allocator": {
+          "instructions": 165,
+          "cycles": 347
+        },
+        "gc.roots": {
+          "instructions": 9,
+          "cycles": 20
+        },
+        "gc.barrier": {
+          "instructions": 19,
+          "cycles": 39
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 248,
+          "cycles": 541,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 170,
+          "cycles": 376,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 58,
+          "cycles": 118,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 8,
+          "cycles": 17,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 23,
+          "cycles": 47,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 40,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 23,
+          "cycles": 46,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 64,
+          "cycles": 138,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 62,
+          "cycles": 136,
+          "entries": 1
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 23,
+          "cycles": 49,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__barrier": {
+          "instructions": 29,
+          "cycles": 59,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "MOV": 189,
+        "KSMI": 75,
+        "LTU": 1,
+        "JMP": 80,
+        "LOAD_MEM_D": 35,
+        "LOADK": 21,
+        "JREG": 13,
+        "BAND": 15,
+        "IEQ": 39,
+        "K0": 11,
+        "ILE": 12,
+        "ILT": 59,
+        "K1": 2,
+        "ADD": 109,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 1,
+        "JAL": 7,
+        "SUB": 8,
+        "BXOR": 10,
+        "SHR": 2,
+        "STORE_MEM_D": 49,
+        "BOR": 5,
+        "SHL": 3
+      },
+      "allocation": {
+        "allocations": 1,
+        "allocatedBytes": 160,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "14": {
+          "count": 1,
+          "objectBytes": 160,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 144
+        }
+      },
+      "constructors": {
+        "entry:15": {
+          "allocations": 1,
+          "allocatedBytes": 160,
+          "objects": 1,
+          "objectBytes": 160,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31712,
+      "peakLogicalBytes": 21367
+    },
+    {
+      "name": "scalar-access",
+      "instructions": 20,
+      "cycles": 46,
+      "raw": {
+        "instructions": 23,
+        "cycles": 53
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 152,
+      "executedCodeBytes": 80,
+      "categories": {
+        "program_and_library": {
+          "instructions": 20,
+          "cycles": 46
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 20,
+          "cycles": 46,
+          "entries": 0
+        }
+      },
+      "opcodes": {
+        "LOAD_MEM_D": 5,
+        "MOV": 3,
+        "SUB": 2,
+        "LTU": 2,
+        "JMP": 2,
+        "SHL": 2,
+        "KSMI": 1,
+        "ADD": 2,
+        "STORE_MEM_D": 1
+      },
+      "allocation": {
+        "allocations": 0,
+        "allocatedBytes": 0,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {},
+      "constructors": {},
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31712,
+      "peakLogicalBytes": 21367
+    },
+    {
+      "name": "scalar-shrink-32-to-4",
+      "instructions": 597,
+      "cycles": 1276,
+      "raw": {
+        "instructions": 600,
+        "cycles": 1283
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 388,
+      "executedCodeBytes": 2356,
+      "categories": {
+        "program_and_library": {
+          "instructions": 97,
+          "cycles": 206
+        },
+        "firmware.other": {
+          "instructions": 192,
+          "cycles": 424
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 115,
+          "cycles": 240
+        },
+        "allocator": {
+          "instructions": 165,
+          "cycles": 347
+        },
+        "gc.roots": {
+          "instructions": 9,
+          "cycles": 20
+        },
+        "gc.barrier": {
+          "instructions": 19,
+          "cycles": 39
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 97,
+          "cycles": 206,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 170,
+          "cycles": 376,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 58,
+          "cycles": 118,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 8,
+          "cycles": 17,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 23,
+          "cycles": 47,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 40,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 23,
+          "cycles": 46,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 64,
+          "cycles": 138,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 62,
+          "cycles": 136,
+          "entries": 1
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 23,
+          "cycles": 49,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__barrier": {
+          "instructions": 29,
+          "cycles": 59,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "MOV": 185,
+        "KSMI": 77,
+        "LTU": 1,
+        "JMP": 52,
+        "LOAD_MEM_D": 30,
+        "LOADK": 21,
+        "JREG": 13,
+        "BAND": 15,
+        "IEQ": 38,
+        "K0": 11,
+        "ILE": 12,
+        "ILT": 31,
+        "K1": 2,
+        "ADD": 50,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 1,
+        "JAL": 7,
+        "SUB": 8,
+        "BXOR": 10,
+        "SHR": 2,
+        "STORE_MEM_D": 21,
+        "BOR": 5,
+        "SHL": 3
+      },
+      "allocation": {
+        "allocations": 1,
+        "allocatedBytes": 48,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "14": {
+          "count": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 32
+        }
+      },
+      "constructors": {
+        "entry:21": {
+          "allocations": 1,
+          "allocatedBytes": 48,
+          "objects": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31760,
+      "peakLogicalBytes": 21399
+    },
+    {
+      "name": "reference-construction",
+      "instructions": 1013,
+      "cycles": 2139,
+      "raw": {
+        "instructions": 1016,
+        "cycles": 2146
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 336,
+      "executedCodeBytes": 2284,
+      "categories": {
+        "program_and_library": {
+          "instructions": 77,
+          "cycles": 160
+        },
+        "firmware.other": {
+          "instructions": 358,
+          "cycles": 765
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 230,
+          "cycles": 480
+        },
+        "allocator": {
+          "instructions": 330,
+          "cycles": 694
+        },
+        "gc.roots": {
+          "instructions": 18,
+          "cycles": 40
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 77,
+          "cycles": 160,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 334,
+          "cycles": 709,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 116,
+          "cycles": 236,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 16,
+          "cycles": 34,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 46,
+          "cycles": 94,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 80,
+          "cycles": 168,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 46,
+          "cycles": 92,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 128,
+          "cycles": 276,
+          "entries": 2
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 124,
+          "cycles": 272,
+          "entries": 2
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 46,
+          "cycles": 98,
+          "entries": 2
+        }
+      },
+      "opcodes": {
+        "K0": 19,
+        "LOADK": 41,
+        "KSMI": 141,
+        "MOV": 333,
+        "JREG": 22,
+        "BAND": 24,
+        "IEQ": 65,
+        "JMP": 79,
+        "ILE": 20,
+        "ILT": 45,
+        "K1": 4,
+        "ADD": 68,
+        "LOAD_MEM_D": 47,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 2,
+        "JAL": 14,
+        "SUB": 16,
+        "BXOR": 20,
+        "SHR": 4,
+        "STORE_MEM_D": 35,
+        "BOR": 10,
+        "SHL": 2
+      },
+      "allocation": {
+        "allocations": 2,
+        "allocatedBytes": 80,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "13": {
+          "count": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 24
+        },
+        "14": {
+          "count": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 24
+        }
+      },
+      "constructors": {
+        "entry:23": {
+          "allocations": 2,
+          "allocatedBytes": 80,
+          "objects": 2,
+          "objectBytes": 80,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 31840,
+      "peakLogicalBytes": 21447
+    },
+    {
+      "name": "reference-grow-2-to-1024",
+      "instructions": 6888,
+      "cycles": 14894,
+      "raw": {
+        "instructions": 6891,
+        "cycles": 14901
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 416,
+      "executedCodeBytes": 3076,
+      "categories": {
+        "program_and_library": {
+          "instructions": 6216,
+          "cycles": 13462
+        },
+        "firmware.other": {
+          "instructions": 192,
+          "cycles": 424
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 115,
+          "cycles": 240
+        },
+        "allocator": {
+          "instructions": 337,
+          "cycles": 709
+        },
+        "gc.roots": {
+          "instructions": 9,
+          "cycles": 20
+        },
+        "gc.barrier": {
+          "instructions": 19,
+          "cycles": 39
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 6216,
+          "cycles": 13462,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 170,
+          "cycles": 376,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 58,
+          "cycles": 118,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 8,
+          "cycles": 17,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 23,
+          "cycles": 47,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 40,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 86,
+          "cycles": 177,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 53,
+          "cycles": 109,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__prepend_alloc": {
+          "instructions": 57,
+          "cycles": 122,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__insert_large_chunk": {
+          "instructions": 63,
+          "cycles": 138,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 62,
+          "cycles": 136,
+          "entries": 1
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 23,
+          "cycles": 49,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__barrier": {
+          "instructions": 29,
+          "cycles": 59,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "MOV": 1256,
+        "KSMI": 87,
+        "LTU": 1,
+        "JMP": 1096,
+        "LOAD_MEM_D": 38,
+        "LOADK": 24,
+        "JREG": 14,
+        "BAND": 20,
+        "IEQ": 58,
+        "K0": 14,
+        "ILE": 13,
+        "ILT": 1055,
+        "K1": 2,
+        "ADD": 2102,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 1,
+        "JAL": 8,
+        "SUB": 11,
+        "BXOR": 16,
+        "STORE_MEM_D": 1049,
+        "BOR": 6,
+        "SHR": 8,
+        "SHL": 7
+      },
+      "allocation": {
+        "allocations": 1,
+        "allocatedBytes": 4128,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "14": {
+          "count": 1,
+          "objectBytes": 4128,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 4112
+        }
+      },
+      "constructors": {
+        "entry:27": {
+          "allocations": 1,
+          "allocatedBytes": 4128,
+          "objects": 1,
+          "objectBytes": 4128,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 35968,
+      "peakLogicalBytes": 25559
+    },
+    {
+      "name": "reference-access",
+      "instructions": 79,
+      "cycles": 167,
+      "raw": {
+        "instructions": 82,
+        "cycles": 174
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 316,
+      "executedCodeBytes": 316,
+      "categories": {
+        "program_and_library": {
+          "instructions": 51,
+          "cycles": 110
+        },
+        "firmware.other": {
+          "instructions": 10,
+          "cycles": 20
+        },
+        "gc.barrier": {
+          "instructions": 18,
+          "cycles": 37
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 51,
+          "cycles": 110,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__barrier": {
+          "instructions": 28,
+          "cycles": 57,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "LOAD_MEM_D": 8,
+        "MOV": 28,
+        "SUB": 2,
+        "LTU": 2,
+        "JMP": 7,
+        "SHL": 2,
+        "KSMI": 6,
+        "LOADK": 2,
+        "JREG": 2,
+        "IEQ": 8,
+        "ILE": 2,
+        "K0": 2,
+        "ILT": 1,
+        "ADD": 4,
+        "BAND": 2,
+        "STORE_MEM_D": 1
+      },
+      "allocation": {
+        "allocations": 0,
+        "allocatedBytes": 0,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {},
+      "constructors": {},
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 35968,
+      "peakLogicalBytes": 25559
+    },
+    {
+      "name": "inline-construction",
+      "instructions": 1020,
+      "cycles": 2155,
+      "raw": {
+        "instructions": 1023,
+        "cycles": 2162
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 380,
+      "executedCodeBytes": 2328,
+      "categories": {
+        "program_and_library": {
+          "instructions": 84,
+          "cycles": 176
+        },
+        "firmware.other": {
+          "instructions": 358,
+          "cycles": 765
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 230,
+          "cycles": 480
+        },
+        "allocator": {
+          "instructions": 330,
+          "cycles": 694
+        },
+        "gc.roots": {
+          "instructions": 18,
+          "cycles": 40
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 84,
+          "cycles": 176,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 334,
+          "cycles": 709,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 116,
+          "cycles": 236,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 16,
+          "cycles": 34,
+          "entries": 2
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 46,
+          "cycles": 94,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 80,
+          "cycles": 168,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 46,
+          "cycles": 92,
+          "entries": 2
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 128,
+          "cycles": 276,
+          "entries": 2
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 124,
+          "cycles": 272,
+          "entries": 2
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 46,
+          "cycles": 98,
+          "entries": 2
+        }
+      },
+      "opcodes": {
+        "KSMI": 140,
+        "MOV": 337,
+        "LOADK": 41,
+        "K1": 7,
+        "JREG": 22,
+        "BAND": 24,
+        "IEQ": 65,
+        "JMP": 79,
+        "K0": 18,
+        "ILE": 20,
+        "ILT": 45,
+        "ADD": 68,
+        "LOAD_MEM_D": 47,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 2,
+        "JAL": 14,
+        "SUB": 16,
+        "BXOR": 20,
+        "SHR": 4,
+        "STORE_MEM_D": 37,
+        "BOR": 10,
+        "SHL": 2
+      },
+      "allocation": {
+        "allocations": 2,
+        "allocatedBytes": 88,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "13": {
+          "count": 1,
+          "objectBytes": 40,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 24
+        },
+        "14": {
+          "count": 1,
+          "objectBytes": 48,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 32
+        }
+      },
+      "constructors": {
+        "entry:32": {
+          "allocations": 2,
+          "allocatedBytes": 88,
+          "objects": 2,
+          "objectBytes": 88,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 36056,
+      "peakLogicalBytes": 25615
+    },
+    {
+      "name": "inline-grow-1-to-4",
+      "instructions": 635,
+      "cycles": 1364,
+      "raw": {
+        "instructions": 639,
+        "cycles": 1373
+      },
+      "markers": {
+        "instructions": 4,
+        "cycles": 9
+      },
+      "staticSourceBytes": 420,
+      "executedCodeBytes": 2408,
+      "categories": {
+        "program_and_library": {
+          "instructions": 135,
+          "cycles": 294
+        },
+        "firmware.other": {
+          "instructions": 192,
+          "cycles": 424
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 115,
+          "cycles": 240
+        },
+        "allocator": {
+          "instructions": 165,
+          "cycles": 347
+        },
+        "gc.roots": {
+          "instructions": 9,
+          "cycles": 20
+        },
+        "gc.barrier": {
+          "instructions": 19,
+          "cycles": 39
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 135,
+          "cycles": 294,
+          "entries": 0
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__reserve": {
+          "instructions": 170,
+          "cycles": 376,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__allocation_debt": {
+          "instructions": 58,
+          "cycles": 118,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__heap_capacity": {
+          "instructions": 8,
+          "cycles": 17,
+          "entries": 1
+        },
+        "module:kernel/heap_admission/module/static:kernel__heap_admission__reservation_assist_allowance": {
+          "instructions": 23,
+          "cycles": 47,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_allocate": {
+          "instructions": 40,
+          "cycles": 84,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__allocate_from_ram": {
+          "instructions": 23,
+          "cycles": 46,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__mspace_malloc": {
+          "instructions": 64,
+          "cycles": 138,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__publish": {
+          "instructions": 62,
+          "cycles": 136,
+          "entries": 1
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__finish_result": {
+          "instructions": 23,
+          "cycles": 49,
+          "entries": 1
+        },
+        "module:kernel/managed_object/module/static:kernel__managed_object__barrier": {
+          "instructions": 29,
+          "cycles": 59,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "MOV": 201,
+        "KSMI": 73,
+        "LTU": 1,
+        "JMP": 54,
+        "LOAD_MEM_D": 30,
+        "LOADK": 21,
+        "JREG": 13,
+        "BAND": 14,
+        "IEQ": 38,
+        "K0": 10,
+        "ILE": 12,
+        "ILT": 34,
+        "K1": 2,
+        "ADD": 61,
+        "FLOORDIV": 1,
+        "MUL": 1,
+        "MFC0": 1,
+        "JAL": 7,
+        "SUB": 8,
+        "BXOR": 10,
+        "SHR": 2,
+        "STORE_MEM_D": 33,
+        "BOR": 5,
+        "SHL": 3
+      },
+      "allocation": {
+        "allocations": 1,
+        "allocatedBytes": 96,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {
+        "14": {
+          "count": 1,
+          "objectBytes": 96,
+          "backings": 0,
+          "backingBytes": 0,
+          "declaredBodyBytes": 80
+        }
+      },
+      "constructors": {
+        "entry:36": {
+          "allocations": 1,
+          "allocatedBytes": 96,
+          "objects": 1,
+          "objectBytes": 96,
+          "backings": 0,
+          "backingBytes": 0
+        }
+      },
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 36152,
+      "peakLogicalBytes": 25695
+    },
+    {
+      "name": "collect-aliases",
+      "instructions": 438188,
+      "cycles": 898597,
+      "raw": {
+        "instructions": 438191,
+        "cycles": 898604
+      },
+      "markers": {
+        "instructions": 3,
+        "cycles": 7
+      },
+      "staticSourceBytes": 1172,
+      "executedCodeBytes": 27144,
+      "categories": {
+        "program_and_library": {
+          "instructions": 207,
+          "cycles": 457
+        },
+        "firmware.other": {
+          "instructions": 6873,
+          "cycles": 13859
+        },
+        "gc.pacing_dispatch": {
+          "instructions": 8155,
+          "cycles": 16999
+        },
+        "gc.roots": {
+          "instructions": 10241,
+          "cycles": 21381
+        },
+        "allocator": {
+          "instructions": 20919,
+          "cycles": 44994
+        },
+        "gc.string_mark_and_sweep": {
+          "instructions": 2081,
+          "cycles": 4183
+        },
+        "gc.remark_weak": {
+          "instructions": 2956,
+          "cycles": 6164
+        },
+        "gc.marker": {
+          "instructions": 179185,
+          "cycles": 363501
+        },
+        "gc.trace": {
+          "instructions": 189635,
+          "cycles": 389653
+        },
+        "gc.sweep": {
+          "instructions": 17936,
+          "cycles": 37406
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 171,
+          "cycles": 384,
+          "entries": 0
+        },
+        "module:kernel/global_bank/module/static:kernel__global_bank__read_global": {
+          "instructions": 35,
+          "cycles": 77,
+          "entries": 1
+        },
+        "module:entry.lua/section_init/indirect_transfer": {
+          "instructions": 4,
+          "cycles": 9,
+          "entries": 1
+        },
+        "module:base/module/assign:collectgarbage": {
+          "instructions": 32,
+          "cycles": 64,
+          "entries": 1
+        },
+        "module:kernel/value_order/module/static:kernel__value_order__equal": {
+          "instructions": 108,
+          "cycles": 216,
+          "entries": 2
+        },
+        "module:kernel/gc_full/module/static:kernel__gc_full__collect_full": {
+          "instructions": 159,
+          "cycles": 458,
+          "entries": 1
+        },
+        "module:kernel/gc_root_inputs/module/static:kernel__gc_root_inputs__borrow_string_work": {
+          "instructions": 9,
+          "cycles": 20,
+          "entries": 1
+        },
+        "module:kernel/exception_bridge/module/static:kernel__exception_bridge__enter": {
+          "instructions": 312,
+          "cycles": 636,
+          "entries": 4
+        },
+        "module:kernel/exception_bridge/module/static:kernel__exception_bridge__internal__park_continuation": {
+          "instructions": 40,
+          "cycles": 96,
+          "entries": 4
+        },
+        "module:kernel/gc_step/module/static:kernel__gc_step__step": {
+          "instructions": 263,
+          "cycles": 539,
+          "entries": 4
+        },
+        "module:kernel/gc_mark_quantum/module/static:kernel__gc_mark_quantum__mark_quantum": {
+          "instructions": 635,
+          "cycles": 1318,
+          "entries": 2
+        },
+        "module:kernel/gc_remark/module/static:kernel__gc_remark__mark_root_head": {
+          "instructions": 1260,
+          "cycles": 2593,
+          "entries": 3
+        },
+        "module:kernel/gc_mark/module/static:kernel__gc_mark__mark_value": {
+          "instructions": 19903,
+          "cycles": 39806,
+          "entries": 373
+        },
+        "module:kernel/gc_pace/module/static:kernel__gc_pace__update_pace_credit": {
+          "instructions": 417,
+          "cycles": 846,
+          "entries": 4
+        },
+        "module:kernel/word_arithmetic/module/static:kernel__word_arithmetic__divide_words_by_word": {
+          "instructions": 1038,
+          "cycles": 2138,
+          "entries": 4
+        },
+        "module:kernel/gc_root_banks/module/static:kernel__gc_root_banks__trace_root_banks": {
+          "instructions": 1090,
+          "cycles": 2281,
+          "entries": 3
+        },
+        "module:kernel/gc_root_banks/module/static:kernel__gc_root_banks__internal__mark_namespace": {
+          "instructions": 10169,
+          "cycles": 20683,
+          "entries": 2
+        },
+        "module:kernel/gc_mark/module/static:kernel__gc_mark__mark_record": {
+          "instructions": 81069,
+          "cycles": 167692,
+          "entries": 1459
+        },
+        "module:kernel/gc_trace/module/static:kernel__gc_trace__trace_quantum": {
+          "instructions": 38686,
+          "cycles": 78020,
+          "entries": 4
+        },
+        "module:kernel/gc_trace/module/static:kernel__gc_trace__internal__admit_head": {
+          "instructions": 20447,
+          "cycles": 42589,
+          "entries": 339
+        },
+        "module:kernel/gc_thread_trace/module/static:kernel__gc_thread_trace__trace_thread": {
+          "instructions": 1056,
+          "cycles": 2163,
+          "entries": 6
+        },
+        "module:kernel/gc_control/module/static:kernel__gc_control__append_visit": {
+          "instructions": 346,
+          "cycles": 759,
+          "entries": 10
+        },
+        "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__trace_stack": {
+          "instructions": 3372,
+          "cycles": 6966,
+          "entries": 3
+        },
+        "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__rom_function": {
+          "instructions": 750,
+          "cycles": 1572,
+          "entries": 3
+        },
+        "module:kernel/gc_stack_map/module/static:kernel__gc_stack_map__trace_frame": {
+          "instructions": 2595,
+          "cycles": 5292,
+          "entries": 12
+        },
+        "module:kernel/gc_managed_trace/module/static:kernel__gc_managed_trace__trace": {
+          "instructions": 118899,
+          "cycles": 242152,
+          "entries": 11
+        },
+        "module:kernel/gc_capture_trace/module/static:kernel__gc_capture_trace__trace_admitted": {
+          "instructions": 53213,
+          "cycles": 111151,
+          "entries": 270
+        },
+        "module:kernel/gc_table_head/module/static:kernel__gc_table_head__trace_table": {
+          "instructions": 6592,
+          "cycles": 13370,
+          "entries": 52
+        },
+        "module:kernel/gc_table_trace/module/static:kernel__gc_table_trace__trace_table_edges": {
+          "instructions": 49473,
+          "cycles": 100606,
+          "entries": 52
+        },
+        "module:kernel/gc_table_mode/module/static:kernel__gc_table_mode__probe_table_mode": {
+          "instructions": 468,
+          "cycles": 948,
+          "entries": 6
+        },
+        "module:kernel/gc_table_mode/module/static:kernel__gc_table_mode__internal__advance_string_probe": {
+          "instructions": 444,
+          "cycles": 924,
+          "entries": 6
+        },
+        "module:kernel/gc_weak_mode/module/static:kernel__gc_weak_mode__weak_mode_bits": {
+          "instructions": 512,
+          "cycles": 1040,
+          "entries": 8
+        },
+        "module:kernel/gc_capture_trace/module/static:kernel__gc_capture_trace__internal__trace_captures": {
+          "instructions": 3293,
+          "cycles": 6625,
+          "entries": 9
+        },
+        "module:kernel/gc_capture_trace/module/static:kernel__gc_capture_trace__mark_cell": {
+          "instructions": 742,
+          "cycles": 1526,
+          "entries": 7
+        },
+        "module:kernel/gc_epoch/module/static:kernel__gc_epoch__finish_step": {
+          "instructions": 197,
+          "cycles": 418,
+          "entries": 3
+        },
+        "module:kernel/gc_remark/module/static:kernel__gc_remark__remark_visits": {
+          "instructions": 296,
+          "cycles": 616,
+          "entries": 2
+        },
+        "module:kernel/gc_remark/module/static:kernel__gc_remark__internal__visit_list_for_remark": {
+          "instructions": 958,
+          "cycles": 2042,
+          "entries": 4
+        },
+        "module:kernel/gc_control/module/static:kernel__gc_control__internal__phase": {
+          "instructions": 9,
+          "cycles": 19,
+          "entries": 1
+        },
+        "module:kernel/gc_atomic_quantum/module/static:kernel__gc_atomic_quantum__atomic_work": {
+          "instructions": 257,
+          "cycles": 541,
+          "entries": 1
+        },
+        "module:kernel/gc_weak_quantum/module/static:kernel__gc_weak_quantum__clear_weak_quantum": {
+          "instructions": 371,
+          "cycles": 786,
+          "entries": 1
+        },
+        "module:kernel/gc_weak_quantum/module/static:kernel__gc_weak_quantum__internal__detach_weak_visit": {
+          "instructions": 184,
+          "cycles": 397,
+          "entries": 2
+        },
+        "module:kernel/gc_epoch/module/static:kernel__gc_epoch__finish_atomic_collection": {
+          "instructions": 73,
+          "cycles": 159,
+          "entries": 1
+        },
+        "module:kernel/gc_sweep_quantum/module/static:kernel__gc_sweep_quantum__sweep_quantum": {
+          "instructions": 140,
+          "cycles": 289,
+          "entries": 1
+        },
+        "module:kernel/gc_objects/module/static:kernel__gc_objects__sweep_objects": {
+          "instructions": 17848,
+          "cycles": 37232,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__bmsx_dlmalloc_free": {
+          "instructions": 31,
+          "cycles": 65,
+          "entries": 1
+        },
+        "module:kernel/dlmalloc/module/static:kernel__dlmalloc__internal__dispose_chunk": {
+          "instructions": 81,
+          "cycles": 175,
+          "entries": 1
+        },
+        "module:kernel/gc_strings/module/static:kernel__gc_strings__sweep_step": {
+          "instructions": 63,
+          "cycles": 129,
+          "entries": 1
+        },
+        "module:kernel/gc_strings/module/static:kernel__gc_strings__sweep_buckets": {
+          "instructions": 32,
+          "cycles": 73,
+          "entries": 1
+        },
+        "module:kernel/gc_epoch/module/static:kernel__gc_epoch__finish_strings": {
+          "instructions": 46,
+          "cycles": 97,
+          "entries": 1
+        }
+      },
+      "opcodes": {
+        "LOADK": 5248,
+        "KSMI": 50709,
+        "MOV": 131298,
+        "JREG": 2678,
+        "K0": 25242,
+        "ILT": 24928,
+        "LOAD_MEM_D": 18362,
+        "ADD": 41919,
+        "BNOT": 1,
+        "JMP": 45769,
+        "SHL": 3392,
+        "JAL": 2673,
+        "IEQ": 42260,
+        "ILE": 1697,
+        "K1": 6915,
+        "SUB": 3275,
+        "BAND": 16650,
+        "STORE_MEM_D": 2954,
+        "MFC0": 40,
+        "FLOORDIV": 12,
+        "SVC": 4,
+        "SHR": 2863,
+        "BXOR": 5038,
+        "MUL": 382,
+        "BOR": 797,
+        "KTRUE": 1407,
+        "KFALSE": 1129,
+        "LOAD_MEM": 533,
+        "RFE": 4,
+        "LTU": 9
+      },
+      "allocation": {
+        "allocations": 0,
+        "allocatedBytes": 0,
+        "frees": 1,
+        "freedBytes": 48,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {},
+      "constructors": {},
+      "tracing": {
+        "arraySlots": 5,
+        "hashTagLoads": 990,
+        "liveHashSlots": 385,
+        "referenceTagsInLiveTableSlots": 455,
+        "referenceMarkAttempts": 1459,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 354,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 30,
+        "sweepObjectVisits": 508,
+        "objectPops": 339,
+        "rescans": 8,
+        "recordEdges": 3,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 3,
+        "arrayEdges": 1036,
+        "arrayValueTagWords": 5,
+        "arrayPayloadWords": 1036,
+        "arrayObjectPops": 7,
+        "scalarArrayPops": 3,
+        "hashSlots": 495
+      },
+      "peakPhysicalBytes": 36152,
+      "peakLogicalBytes": 25695
+    },
+    {
+      "name": "halt",
+      "instructions": 1,
+      "cycles": 2,
+      "raw": {
+        "instructions": 1,
+        "cycles": 2
+      },
+      "markers": {
+        "instructions": 0,
+        "cycles": 0
+      },
+      "staticSourceBytes": 236,
+      "executedCodeBytes": 4,
+      "categories": {
+        "program_and_library": {
+          "instructions": 1,
+          "cycles": 2
+        }
+      },
+      "functions": {
+        "module:entry.lua/entry": {
+          "instructions": 1,
+          "cycles": 2,
+          "entries": 0
+        }
+      },
+      "opcodes": {
+        "HALT": 1
+      },
+      "allocation": {
+        "allocations": 0,
+        "allocatedBytes": 0,
+        "frees": 0,
+        "freedBytes": 0,
+        "resizes": 0,
+        "resizedBytes": 0
+      },
+      "objects": {},
+      "constructors": {},
+      "tracing": {
+        "arraySlots": 0,
+        "hashTagLoads": 0,
+        "liveHashSlots": 0,
+        "referenceTagsInLiveTableSlots": 0,
+        "referenceMarkAttempts": 0,
+        "ramStringMarkVisits": 0,
+        "captureCellMarkAttempts": 0,
+        "openCaptureSlotVisits": 0,
+        "fixedFrameRootEntries": 0,
+        "sweepObjectVisits": 0,
+        "objectPops": 0,
+        "rescans": 0,
+        "recordEdges": 0,
+        "recordValueTagWords": 0,
+        "recordPayloadWords": 0,
+        "arrayEdges": 0,
+        "arrayValueTagWords": 0,
+        "arrayPayloadWords": 0,
+        "arrayObjectPops": 0,
+        "scalarArrayPops": 0,
+        "hashSlots": 0
+      },
+      "peakPhysicalBytes": 36104,
+      "peakLogicalBytes": 25663
+    }
+  ],
+  "boundaries": [
+    {
+      "phase": 0,
+      "name": "setup",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 5992,
+        "physicalBytes": 7896,
+        "capacityBytes": 3387392,
+        "freeBytes": 3379496,
+        "objects": 2,
+        "targetBytes": 1048576,
+        "observations": [
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 1,
+      "name": "scalar-construction",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21151,
+        "physicalBytes": 31448,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355944,
+        "objects": 498,
+        "targetBytes": 1048576,
+        "observations": [
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 2,
+      "name": "scalar-grow-8-to-32",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21223,
+        "physicalBytes": 31552,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355840,
+        "objects": 500,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366056,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 8,
+            "arrayKind": 14,
+            "arrayLength": 8
+          },
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 3,
+      "name": "scalar-access",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21367,
+        "physicalBytes": 31712,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355680,
+        "objects": 501,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366160,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 32,
+            "arrayKind": 14,
+            "arrayLength": 32
+          },
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 4,
+      "name": "scalar-shrink-32-to-4",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21367,
+        "physicalBytes": 31712,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355680,
+        "objects": 501,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366160,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 32,
+            "arrayKind": 14,
+            "arrayLength": 32
+          },
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 5,
+      "name": "reference-construction",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21399,
+        "physicalBytes": 31760,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355632,
+        "objects": 502,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "phase": 6,
+      "name": "reference-grow-2-to-1024",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 21447,
+        "physicalBytes": 31840,
+        "capacityBytes": 3387392,
+        "freeBytes": 3355552,
+        "objects": 504,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138366368,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 2,
+            "arrayKind": 14,
+            "arrayLength": 2
+          },
+          null
+        ]
+      }
+    },
+    {
+      "phase": 7,
+      "name": "reference-access",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 25559,
+        "physicalBytes": 35968,
+        "capacityBytes": 3387392,
+        "freeBytes": 3351424,
+        "objects": 505,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138354704,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1024,
+            "arrayKind": 14,
+            "arrayLength": 1024
+          },
+          null
+        ]
+      }
+    },
+    {
+      "phase": 8,
+      "name": "inline-construction",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 25559,
+        "physicalBytes": 35968,
+        "capacityBytes": 3387392,
+        "freeBytes": 3351424,
+        "objects": 505,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138354704,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1024,
+            "arrayKind": 14,
+            "arrayLength": 1024
+          },
+          null
+        ]
+      }
+    },
+    {
+      "phase": 9,
+      "name": "inline-grow-1-to-4",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 25615,
+        "physicalBytes": 36056,
+        "capacityBytes": 3387392,
+        "freeBytes": 3351336,
+        "objects": 507,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138354704,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1024,
+            "arrayKind": 14,
+            "arrayLength": 1024
+          },
+          {
+            "owner": 138366496,
+            "data": 138366448,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1,
+            "arrayKind": 14,
+            "arrayLength": 1
+          }
+        ]
+      }
+    },
+    {
+      "phase": 10,
+      "name": "collect-aliases",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 25695,
+        "physicalBytes": 36152,
+        "capacityBytes": 3387392,
+        "freeBytes": 3351240,
+        "objects": 508,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138354704,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1024,
+            "arrayKind": 14,
+            "arrayLength": 1024
+          },
+          {
+            "owner": 138366496,
+            "data": 138366536,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          }
+        ]
+      }
+    },
+    {
+      "phase": 11,
+      "name": "halt",
+      "heap": {
+        "phase": 0,
+        "logicalBytes": 25663,
+        "physicalBytes": 36104,
+        "capacityBytes": 3387392,
+        "freeBytes": 3351288,
+        "objects": 507,
+        "targetBytes": 1048576,
+        "observations": [
+          {
+            "owner": 138366120,
+            "data": 138366320,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          },
+          {
+            "owner": 138366408,
+            "data": 138354704,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 1024,
+            "arrayKind": 14,
+            "arrayLength": 1024
+          },
+          {
+            "owner": 138366496,
+            "data": 138366536,
+            "kind": 13,
+            "bodyBytes": 24,
+            "length": 4,
+            "arrayKind": 14,
+            "arrayLength": 4
+          }
+        ]
+      }
+    }
+  ],
+  "finalHeap": {
+    "phase": 0,
+    "logicalBytes": 25663,
+    "physicalBytes": 36104,
+    "capacityBytes": 3387392,
+    "freeBytes": 3351288,
+    "objects": 507,
+    "targetBytes": 1048576,
+    "observations": [
+      {
+        "owner": 138366120,
+        "data": 138366320,
+        "kind": 13,
+        "bodyBytes": 24,
+        "length": 4,
+        "arrayKind": 14,
+        "arrayLength": 4
+      },
+      {
+        "owner": 138366408,
+        "data": 138354704,
+        "kind": 13,
+        "bodyBytes": 24,
+        "length": 1024,
+        "arrayKind": 14,
+        "arrayLength": 1024
+      },
+      {
+        "owner": 138366496,
+        "data": 138366536,
+        "kind": 13,
+        "bodyBytes": 24,
+        "length": 4,
+        "arrayKind": 14,
+        "arrayLength": 4
+      }
+    ]
+  },
+  "gc": {
+    "starts": 1,
+    "completions": 1,
+    "transitions": [
+      {
+        "from": 0,
+        "to": 1,
+        "phase": 10,
+        "cycles": 1935248,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/gc_strings:55",
+          "kernel/gc_epoch:23",
+          "kernel/gc_mark_quantum:79",
+          "kernel/gc_step:59",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 1,
+          "logicalBytes": 25695,
+          "physicalBytes": 36152,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351240,
+          "objects": 508,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "phase": 10,
+        "cycles": 2765514,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/gc_mark_quantum:64",
+          "kernel/gc_mark_quantum:114",
+          "kernel/gc_step:59",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 2,
+          "logicalBytes": 25695,
+          "physicalBytes": 36152,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351240,
+          "objects": 508,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "phase": 10,
+        "cycles": 2776330,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/gc_mark_quantum:110",
+          "kernel/gc_step:59",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 3,
+          "logicalBytes": 25695,
+          "physicalBytes": 36152,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351240,
+          "objects": 508,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "phase": 10,
+        "cycles": 2793906,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/gc_epoch:71",
+          "kernel/gc_atomic_quantum:91",
+          "kernel/gc_step:46",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 4,
+          "logicalBytes": 25695,
+          "physicalBytes": 36152,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351240,
+          "objects": 508,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "phase": 10,
+        "cycles": 2831957,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/gc_strings:60",
+          "kernel/gc_epoch:80",
+          "kernel/gc_sweep_quantum:30",
+          "kernel/gc_step:51",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 5,
+          "logicalBytes": 25663,
+          "physicalBytes": 36104,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351288,
+          "objects": 507,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "phase": 10,
+        "cycles": 2832295,
+        "triggerKind": "explicit-full-quantum",
+        "trigger": [
+          "kernel/heap_admission:116",
+          "kernel/gc_epoch:87",
+          "kernel/gc_sweep_quantum:36",
+          "kernel/gc_step:51",
+          "kernel/exception_bridge:111"
+        ],
+        "heap": {
+          "phase": 0,
+          "logicalBytes": 25663,
+          "physicalBytes": 36104,
+          "capacityBytes": 3387392,
+          "freeBytes": 3351288,
+          "objects": 507,
+          "targetBytes": 1048576,
+          "observations": [
+            {
+              "owner": 138366120,
+              "data": 138366320,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            },
+            {
+              "owner": 138366408,
+              "data": 138354704,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 1024,
+              "arrayKind": 14,
+              "arrayLength": 1024
+            },
+            {
+              "owner": 138366496,
+              "data": 138366536,
+              "kind": 13,
+              "bodyBytes": 24,
+              "length": 4,
+              "arrayKind": 14,
+              "arrayLength": 4
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

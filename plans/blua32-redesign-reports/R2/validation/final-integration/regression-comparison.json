@@ -1,0 +1,30 @@
+{
+  "reference": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "candidate": "714effe7b7ae7368d113bd1f26a499b836b6215b",
+  "compilerBaseline": {
+    "tests": 90,
+    "pass": 82,
+    "fail": 8,
+    "source": "../R1-validation.json"
+  },
+  "candidateSelection": {
+    "tests": 95,
+    "pass": 87,
+    "fail": 8,
+    "exitCode": 1
+  },
+  "addedDirectDebugAndEventTests": 5,
+  "baselineFailuresUnchanged": true,
+  "log": "compiler-regression-final.log",
+  "note": "The existing 90-case compiler selection remains82/90, with exactly the eight baseline failure names. Five direct debug/event tests pass, now including typed unsigned locals/captures. Raw failures are retained and are not counted as passed.",
+  "unchangedFailureNames": [
+    "BIOS maps a numeric hardware trap to the protected call diagnostic",
+    "O3 emits a batch of fixed fields without sharing the resulting tables",
+    "O3 replaces private tables without dropping effects, escapes, or old register values",
+    "a call result can release its last table reference before the next collection",
+    "debug locations for two locals sharing a slot do not overlap",
+    "each iteration and re-entered block owns a distinct captured cell",
+    "scoped locals reuse the frame window, and O3 returns an existing argument directly",
+    "tests/machine/compiler_table_constructor.test.ts"
+  ]
+}

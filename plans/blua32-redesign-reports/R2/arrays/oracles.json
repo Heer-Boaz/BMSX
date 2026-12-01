@@ -1,5 +1,5 @@
 {
-  "baseCommit": "6989fc2f1a6c37295e82b9897f8632c81c510428",
+  "baseCommit": "b5af5de5b0d5d31763a4307789d0457216eb1904",
   "environment": {
     "node": "v24.22.3",
     "platform": "linux",
@@ -17,11 +17,11 @@
   },
   "systemRom": {
     "file": "bmsx-bios.debug.rom",
-    "sha256": "38145b778f7f960a41757ec5fbf87a98177164d64174121087fbe39424fd7951"
+    "sha256": "57bb312b4e455d93d63c9f3c18aee02e4a963b04fe63115291ad6568dfc9505b"
   },
   "cartridgeRom": {
     "file": "runtime_bench.debug.rom",
-    "sha256": "e8d3f6efeefad32285b1a47e0418c266bb35d477766207fdfe840fa939ae10b6"
+    "sha256": "d1aa15a4f724d664b0d87dd63f5e5b7e8c3934868e4252858eb590f1bdaad459"
   },
   "workload": {
     "rows": [
@@ -54,26 +54,26 @@
     {
       "name": "small: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 46335396,
-      "machineCycles": 831011946,
-      "logicalTicks": 1109
+      "bootCycles": 47860220,
+      "phaseCycles": 45599126,
+      "machineCycles": 833216251,
+      "logicalTicks": 1113
     },
     {
       "name": "medium: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 68607177,
-      "machineCycles": 1323916147,
-      "logicalTicks": 1829
+      "bootCycles": 47860220,
+      "phaseCycles": 72702025,
+      "machineCycles": 1338836791,
+      "logicalTicks": 1850
     },
     {
       "name": "broad: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 155193893,
-      "machineCycles": 3177655467,
-      "logicalTicks": 4537
+      "bootCycles": 47860220,
+      "phaseCycles": 173512508,
+      "machineCycles": 3161108480,
+      "logicalTicks": 4506
     }
   ]
 }

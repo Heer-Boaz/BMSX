@@ -1,5 +1,5 @@
 {
-  "baseCommit": "1d3c5796d2f64586bab8e81d51532801c3723f34",
+  "baseCommit": "16cc3fa1ebf7253e7e025e7117701ece7bdbc16d",
   "method": {
     "tracked": "git ls-files -z",
     "lua": "All tracked .lua; parsed using the current Lua parser. Top-level API inventory is conservative: declarations + assignments + returned surfaces, including private aliases; no API may be omitted by claiming it is currently unreachable.",
@@ -12,21 +12,21 @@
   "counts": {
     "carts": 65,
     "dataOnlyCarts": 2,
-    "lua": 762,
+    "lua": 764,
     "byRoot": {
       "cartlib": 168,
       "carts": 294,
-      "machine": 191,
+      "machine": 192,
       "testlib": 5,
-      "tests": 104
+      "tests": 105
     },
-    "apiModules": 359,
-    "embeddedOwners": 900,
-    "embeddedTestOwners": 879,
-    "transitiveConsumers": 2799,
+    "apiModules": 360,
+    "embeddedOwners": 909,
+    "embeddedTestOwners": 888,
+    "transitiveConsumers": 2811,
     "nativeConsumers": 643,
     "luaGeneratorOwners": 44,
-    "allTestSourceOwners": 1733,
+    "allTestSourceOwners": 1744,
     "structuredAssets": 152
   },
   "carts": [
@@ -16992,7 +16992,7 @@
     },
     {
       "path": "machine/bios/kernel/image_type_descriptor.lua",
-      "sha256": "6dd6e66160d73bade8982cba17ee3f8f671ae999b6f1ac9f295054f00b918a4c",
+      "sha256": "79dc738b4f9e477ac193733bd193f613d7e85e71028c1e84409ee02cf4c8ce1c",
       "phase": "L1,M1",
       "runtimeSourcePath": true,
       "requires": [
@@ -18372,6 +18372,25 @@
       "constModule": true
     },
     {
+      "path": "machine/bios/kernel/word_unsigned.lua",
+      "sha256": "5201c89c5294b2b1edd5ca9ecf022f224fb836d458b91996f2d698b615757c93",
+      "phase": "L1,M1",
+      "runtimeSourcePath": true,
+      "requires": [
+        {
+          "line": 3,
+          "module": "kernel/word_arithmetic"
+        },
+        {
+          "line": 4,
+          "module": "kernel/fault_control"
+        }
+      ],
+      "functions": 3,
+      "entryModule": false,
+      "constModule": true
+    },
+    {
       "path": "machine/bios/main.lua",
       "sha256": "b5ddf7febc396fccfe1a6d3e6ebd4f083487af8221d75b584cefac784116bdde",
       "phase": "L1,M1",
@@ -19365,6 +19384,16 @@
       ],
       "functions": 3,
       "entryModule": false,
+      "constModule": false
+    },
+    {
+      "path": "tests/benchmarks/blua32_redesign/buffers.lua",
+      "sha256": "fdcbb40af8996b5eae901ee05b46f8cf2725a60b6bc85a3d5259ad8bf8605515",
+      "phase": "L1,owning-contract-gate",
+      "runtimeSourcePath": true,
+      "requires": [],
+      "functions": 0,
+      "entryModule": true,
       "constModule": false
     },
     {
@@ -50245,6 +50274,47 @@
       ]
     },
     {
+      "path": "machine/bios/kernel/word_unsigned.lua",
+      "topLevelFunctions": [],
+      "topLevelAssignments": [],
+      "returnedSurfaces": [
+        {
+          "name": "return[1]",
+          "kind": "table",
+          "members": [
+            {
+              "name": "modulus",
+              "kind": "function",
+              "parameters": [
+                "left",
+                "right"
+              ],
+              "vararg": false,
+              "local": "modulus"
+            },
+            {
+              "name": "to_f32",
+              "kind": "function",
+              "parameters": [
+                "word"
+              ],
+              "vararg": false,
+              "local": "to_f32"
+            },
+            {
+              "name": "from_f32",
+              "kind": "function",
+              "parameters": [
+                "bits"
+              ],
+              "vararg": false,
+              "local": "from_f32"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "path": "machine/bios/main.lua",
       "topLevelFunctions": [
         {
@@ -53258,7 +53328,7 @@
     },
     {
       "path": "tests/conformance/heap_allocator/managed_array_admission.test.ts",
-      "sha256": "8bacac55a404cc42f168873d3ea80eb05243586df458f50ceba9e57ee74e4f85",
+      "sha256": "4e7b97b696b453452e9ecfed5d4eda0e61ae2e12d21c7390bfe65f0e98118ee7",
       "lines": [
         16
       ],
@@ -53282,7 +53352,7 @@
     },
     {
       "path": "tests/conformance/heap_allocator/managed_array_native.test.ts",
-      "sha256": "c07cf962a6621dbb2eaa09144158644c680a235c27b567eab343e50a00505183",
+      "sha256": "c5d49b90386650f9e52d0df907e3112dc36d7b3a0f5e3124026c0bbee8433b49",
       "lines": [
         18
       ],
@@ -53290,9 +53360,9 @@
     },
     {
       "path": "tests/conformance/heap_allocator/managed_array_replay.test.ts",
-      "sha256": "80c690325b15e2df4373688f571d938e1a4d20d4a401ff997d744075907875b6",
+      "sha256": "9ca8b1873ab9a6b711a3f66279ce966d5a13109ce9e424a55ec837efc18596b6",
       "lines": [
-        16
+        20
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -53302,6 +53372,17 @@
       "lines": [
         8,
         110
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/conformance/heap_allocator/managed_buffer_gc.test.ts",
+      "sha256": "ccbc445734646f45f0145cdf2ce008ea2fc5402fa9d579115f70d5af4b04327e",
+      "lines": [
+        10,
+        42,
+        104,
+        136
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -53850,7 +53931,7 @@
     },
     {
       "path": "tests/conformance/managed_records/browser.test.ts",
-      "sha256": "72072c0f06987f7fe2a86aa6b372fd987a06eebaf4eefb16b9bfeb058ac09f28",
+      "sha256": "edd6546bca8f84f281e36e16ea1d55847a60e73efa83d24fca70fb81be90db2d",
       "lines": [
         23
       ],
@@ -53858,11 +53939,11 @@
     },
     {
       "path": "tests/conformance/managed_records/browser_runner.ts",
-      "sha256": "8ec32b1569c3dfe7734301d95e8cd53ada87ba66b4618e351a7e3f24cb3d28c7",
+      "sha256": "1adfb868ee3cded8991a9f9953d4683a471036ed7990a932a6e89f40a4e60900",
       "lines": [
-        24,
-        34,
-        47
+        29,
+        39,
+        52
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -54290,9 +54371,9 @@
     },
     {
       "path": "tests/conformance/symbols/run.ts",
-      "sha256": "2e941833d89d4489dfd22e1734514be9b2b84efba777bfbb1adff537d49a2e62",
+      "sha256": "d4e1f7646707b12b1995832a5a7c25a13cde62317dbb5c564fc787180183b058",
       "lines": [
-        15
+        16
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -55674,6 +55755,14 @@
       "phase": "L1,owning-contract-gate"
     },
     {
+      "path": "tests/machine/bios_word_unsigned.test.ts",
+      "sha256": "b193b87d1fcc920fad19db70b5ac544376c6ae7558ffecb2bb8a0b365e14f3d9",
+      "lines": [
+        12
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
       "path": "tests/machine/capture_bindings.test.ts",
       "sha256": "ec3a7a142cbbf8641dc3f12c6a96f0afb4e8ba99146ad8799acf74d8b0f54bd0",
       "lines": [
@@ -56593,7 +56682,7 @@
     },
     {
       "path": "tests/machine/managed_array_sources.test.ts",
-      "sha256": "3e795f2f7784170eff7f994171536df1bafd4ed5a970dfa73657ea50bcc7bea6",
+      "sha256": "4e07634eb6fb31d385e8db9eccd142f7ba3e801d5cef5eab765e48fc2681168b",
       "lines": [
         18,
         19,
@@ -56615,15 +56704,14 @@
         41,
         42,
         43,
-        44,
-        50,
-        79,
-        85,
-        95,
-        102,
-        107,
-        114,
-        123
+        49,
+        78,
+        84,
+        94,
+        101,
+        106,
+        113,
+        122
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -56636,17 +56724,55 @@
       "phase": "L1,owning-contract-gate"
     },
     {
+      "path": "tests/machine/managed_buffer_faults.test.ts",
+      "sha256": "e5942b185e979260c173c50ea01d876a93d63c9ac32b1862b516796fcf9a1929",
+      "lines": [
+        8,
+        54
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/machine/managed_buffer_sources.test.ts",
+      "sha256": "ab1ea9f1bceca0da53841218ffdbbe8d50ed3d3be8317339a6dcce6afa8e16f5",
+      "lines": [
+        17,
+        18,
+        19,
+        20,
+        27,
+        29,
+        35,
+        56,
+        57,
+        63,
+        69,
+        72
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/machine/managed_buffer_values.test.ts",
+      "sha256": "c91d833aaefc387571b52f38e8f47c714fd943feae7e4d2880d6ef051e422656",
+      "lines": [
+        7,
+        57
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
       "path": "tests/machine/managed_record_preflight.test.ts",
-      "sha256": "b983f1ada1375327ab4bab91e84ad31438fec6fc7acfe76b0eed4737e9569c9f",
+      "sha256": "b0aa4829fb0d0821dce3d08dd434394119a294909194d0335a1951eaac17e206",
       "lines": [
         12,
-        22
+        22,
+        32
       ],
       "phase": "L1,owning-contract-gate"
     },
     {
       "path": "tests/machine/managed_record_sources.test.ts",
-      "sha256": "5518ddfbc16e40e825993a6d0cc0e5897be4732fbe72c31da2182d4eaa09d2cd",
+      "sha256": "c2d2543c78360398f0cb71ff7a140fcd9f2518109a8d48633f7c2b6d505332fb",
       "lines": [
         40,
         49,
@@ -57214,6 +57340,70 @@
         129,
         144,
         159
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_faults.test.ts",
+      "sha256": "ce61a2ddaf1b9e7243907bcd033f7633da83e5070910c28c7a07904dabbf4cba",
+      "lines": [
+        24
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_sources.test.ts",
+      "sha256": "6534beb41b002a9e9bda749d0378e000a61b641e816e425c7727080d54100a68",
+      "lines": [
+        17,
+        19,
+        20,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        34,
+        35,
+        36,
+        38,
+        39,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        63,
+        111,
+        112,
+        116,
+        129,
+        134
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/machine/typed_unsigned_values.test.ts",
+      "sha256": "bc25eca15f12664f8976307f4d5006840716abafab90f65316e153b057f0b712",
+      "lines": [
+        7,
+        94
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -59149,12 +59339,13 @@
     },
     {
       "path": "tests/studio/debug_word_values.test.ts",
-      "sha256": "0ec09701b570cf65ab03d4c538cee246f3ca10dd3659d67071d634369faaae6c",
+      "sha256": "3cd1801c7f5e6268b63cb257294abb30a9ed715bd57c07b510a214af3be88e3a",
       "lines": [
-        27,
-        47,
-        101,
-        127
+        28,
+        48,
+        102,
+        128,
+        151
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -59663,12 +59854,12 @@
     },
     {
       "path": "tests/studio/function_probe.test.ts",
-      "sha256": "c2b8ab3be6319d23a35aa4ed9dfa5e71283c59dc3e57ef4465c5aae5951cae30",
+      "sha256": "b0219284dcb7685838f30a2f2ae72e68a608fe6f8c722200ae19b3e61ab99d28",
       "lines": [
-        14,
-        54,
-        76,
-        98
+        18,
+        58,
+        80,
+        102
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -60481,6 +60672,17 @@
         186,
         187,
         188
+      ],
+      "phase": "L1,owning-contract-gate"
+    },
+    {
+      "path": "tests/studio/managed_unsigned_inspection.test.ts",
+      "sha256": "738af0f26be582adbbce80e0eb34172781978bb5dcf9cfd47952154a5aedbb06",
+      "lines": [
+        35,
+        36,
+        145,
+        183
       ],
       "phase": "L1,owning-contract-gate"
     },
@@ -64755,9 +64957,9 @@
     },
     {
       "path": "toolchain/ts/lua/builtin_descriptors.ts",
-      "sha256": "4cd0395354587670265fadfd4440b65ebe9471bc94ec51f52b81e0a26673927b",
+      "sha256": "2a41fb7bf37bed7190f2f98f1daf61b053d9f1ee53b1774fd93ad700a663d77a",
       "lines": [
-        122
+        129
       ],
       "phase": "L1,M1,M2,I1"
     },
@@ -64888,7 +65090,9 @@
     "bmsx/gx_registers"
   ],
   "allTestSourceOwners": [
+    "tests/benchmarks/blua32_redesign/buffers.ts",
     "tests/benchmarks/blua32_redesign/build.mts",
+    "tests/benchmarks/blua32_redesign/compare-buffers.mjs",
     "tests/benchmarks/blua32_redesign/compare-r1.mjs",
     "tests/benchmarks/blua32_redesign/compare-r2.mjs",
     "tests/benchmarks/blua32_redesign/frames.ts",
@@ -65015,6 +65219,7 @@
     "tests/conformance/heap_allocator/managed_array_native.test.ts",
     "tests/conformance/heap_allocator/managed_array_replay.test.ts",
     "tests/conformance/heap_allocator/managed_array_root_lifetimes.test.ts",
+    "tests/conformance/heap_allocator/managed_buffer_gc.test.ts",
     "tests/conformance/heap_allocator/managed_fixed_irq.ts",
     "tests/conformance/heap_allocator/managed_record_admission.test.ts",
     "tests/conformance/heap_allocator/managed_record_gc.test.ts",
@@ -65614,6 +65819,7 @@
     "tests/machine/bios_time32.test.ts",
     "tests/machine/bios_warm_bindings_source.test.ts",
     "tests/machine/bios_word_arithmetic.test.ts",
+    "tests/machine/bios_word_unsigned.test.ts",
     "tests/machine/capture_bindings.test.ts",
     "tests/machine/cartlib_bin.test.ts",
     "tests/machine/cartlib_case_rom.test.ts",
@@ -65749,6 +65955,9 @@
     "tests/machine/managed_array_faults.test.ts",
     "tests/machine/managed_array_sources.test.ts",
     "tests/machine/managed_array_values.test.ts",
+    "tests/machine/managed_buffer_faults.test.ts",
+    "tests/machine/managed_buffer_sources.test.ts",
+    "tests/machine/managed_buffer_values.test.ts",
     "tests/machine/managed_record_preflight.test.ts",
     "tests/machine/managed_record_sources.test.ts",
     "tests/machine/managed_record_unbox.test.ts",
@@ -65791,6 +66000,9 @@
     "tests/machine/timeline_registration.test.ts",
     "tests/machine/timeline_spatial_channels.test.ts",
     "tests/machine/trace_statement.test.ts",
+    "tests/machine/typed_unsigned_faults.test.ts",
+    "tests/machine/typed_unsigned_sources.test.ts",
+    "tests/machine/typed_unsigned_values.test.ts",
     "tests/machine/value32.test.ts",
     "tests/machine/value_storage.test.ts",
     "tests/machine/webgl_backend_state.test.ts",
@@ -66259,6 +66471,7 @@
     "tests/studio/managed_record_fault.test.ts",
     "tests/studio/managed_record_inspection.test.ts",
     "tests/studio/managed_type_frontend.test.ts",
+    "tests/studio/managed_unsigned_inspection.test.ts",
     "tests/studio/markdown.test.ts",
     "tests/studio/markdown_render.test.ts",
     "tests/studio/markdown_source.test.ts",
@@ -66623,6 +66836,55 @@
     "tests/toolchain/token_sequence.test.ts"
   ],
   "builtinAuthoringDescriptors": [
+    {
+      "name": "i32",
+      "params": [
+        "number"
+      ],
+      "signature": "i32(number)"
+    },
+    {
+      "name": "u32",
+      "params": [
+        "number"
+      ],
+      "signature": "u32(number)"
+    },
+    {
+      "name": "f32",
+      "params": [
+        "number"
+      ],
+      "signature": "f32(number)"
+    },
+    {
+      "name": "i32.bits",
+      "params": [
+        "word"
+      ],
+      "signature": "i32.bits(word)"
+    },
+    {
+      "name": "u32.bits",
+      "params": [
+        "word"
+      ],
+      "signature": "u32.bits(word)"
+    },
+    {
+      "name": "f32.bits",
+      "params": [
+        "number"
+      ],
+      "signature": "f32.bits(number)"
+    },
+    {
+      "name": "f32.from_bits",
+      "params": [
+        "bits"
+      ],
+      "signature": "f32.from_bits(bits)"
+    },
     {
       "name": "assert",
       "params": [
@@ -67641,6 +67903,26 @@
   "bios": {
     "publishedFunctionSlots": [
       {
+        "path": "kernel/word_arithmetic",
+        "exportPathKey": "internal.divide_word",
+        "softwareResults": 1
+      },
+      {
+        "path": "kernel/word_unsigned",
+        "exportPathKey": "modulus",
+        "softwareResults": 1
+      },
+      {
+        "path": "kernel/word_unsigned",
+        "exportPathKey": "to_f32",
+        "softwareResults": 1
+      },
+      {
+        "path": "kernel/word_unsigned",
+        "exportPathKey": "from_f32",
+        "softwareResults": 1
+      },
+      {
         "path": "math/sin",
         "exportPathKey": ""
       },
@@ -68010,6 +68292,7 @@
       "kernel/gc_pace",
       "kernel/heap_admission",
       "kernel/word_arithmetic",
+      "kernel/word_unsigned",
       "kernel/value_type",
       "kernel/allocate_string_slice",
       "kernel/string_slice",
@@ -69206,6 +69489,7 @@
     "scripts/rompacker/value_type_census.ts",
     "scripts/rompacker/worker.ts",
     "scripts/serve-dist.mjs",
+    "tests/benchmarks/blua32_redesign/buffers.ts",
     "tests/benchmarks/blua32_redesign/frames.ts",
     "tests/benchmarks/blua32_redesign/host.ts",
     "tests/benchmarks/blua32_redesign/kernels.ts",
@@ -69309,6 +69593,7 @@
     "tests/conformance/heap_allocator/managed_array_native.test.ts",
     "tests/conformance/heap_allocator/managed_array_replay.test.ts",
     "tests/conformance/heap_allocator/managed_array_root_lifetimes.test.ts",
+    "tests/conformance/heap_allocator/managed_buffer_gc.test.ts",
     "tests/conformance/heap_allocator/managed_fixed_irq.ts",
     "tests/conformance/heap_allocator/managed_record_admission.test.ts",
     "tests/conformance/heap_allocator/managed_record_gc.test.ts",
@@ -69721,6 +70006,7 @@
     "tests/machine/bios_time32.test.ts",
     "tests/machine/bios_warm_bindings_source.test.ts",
     "tests/machine/bios_word_arithmetic.test.ts",
+    "tests/machine/bios_word_unsigned.test.ts",
     "tests/machine/capture_bindings.test.ts",
     "tests/machine/cartlib_bin.test.ts",
     "tests/machine/cartlib_case_rom.test.ts",
@@ -69850,6 +70136,9 @@
     "tests/machine/managed_array_faults.test.ts",
     "tests/machine/managed_array_sources.test.ts",
     "tests/machine/managed_array_values.test.ts",
+    "tests/machine/managed_buffer_faults.test.ts",
+    "tests/machine/managed_buffer_sources.test.ts",
+    "tests/machine/managed_buffer_values.test.ts",
     "tests/machine/managed_record_preflight.test.ts",
     "tests/machine/managed_record_sources.test.ts",
     "tests/machine/managed_record_unbox.test.ts",
@@ -69891,6 +70180,9 @@
     "tests/machine/timeline_registration.test.ts",
     "tests/machine/timeline_spatial_channels.test.ts",
     "tests/machine/trace_statement.test.ts",
+    "tests/machine/typed_unsigned_faults.test.ts",
+    "tests/machine/typed_unsigned_sources.test.ts",
+    "tests/machine/typed_unsigned_values.test.ts",
     "tests/machine/value32.test.ts",
     "tests/machine/value_storage.test.ts",
     "tests/machine/webgl_backend_state.test.ts",
@@ -70271,6 +70563,7 @@
     "tests/studio/managed_record_fault.test.ts",
     "tests/studio/managed_record_inspection.test.ts",
     "tests/studio/managed_type_frontend.test.ts",
+    "tests/studio/managed_unsigned_inspection.test.ts",
     "tests/studio/markdown.test.ts",
     "tests/studio/markdown_render.test.ts",
     "tests/studio/markdown_source.test.ts",
@@ -70616,6 +70909,7 @@
     "tests/toolchain/statement_sequence.test.ts",
     "tests/toolchain/syntax_update.test.ts",
     "tests/toolchain/token_sequence.test.ts",
+    "toolchain/ts/firmware/observed_value.ts",
     "toolchain/ts/firmware/stock_closure.ts",
     "toolchain/ts/firmware/stock_global_bank.ts",
     "toolchain/ts/firmware/stock_heap_layout.ts",
@@ -70709,6 +71003,7 @@
     "toolchain/ts/lua/module_path.ts",
     "toolchain/ts/lua/number.ts",
     "toolchain/ts/lua/opcode_metadata.ts",
+    "toolchain/ts/lua/scalar_intrinsics.ts",
     "toolchain/ts/lua/semantic/assignment_values.ts",
     "toolchain/ts/lua/semantic/authored_sources.ts",
     "toolchain/ts/lua/semantic/body_facts.ts",

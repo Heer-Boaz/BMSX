@@ -1,7 +1,7 @@
 {
   "status": "passed",
   "baselineCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
-  "candidateCommit": "6989fc2f1a6c37295e82b9897f8632c81c510428",
+  "candidateCommit": "b5af5de5b0d5d31763a4307789d0457216eb1904",
   "environment": {
     "node": "v24.22.3",
     "platform": "linux",
@@ -32,16 +32,16 @@
       "epochsCompleted": 3
     },
     "candidate": {
-      "guestCycles": 277903597,
-      "markerFreeInstructions": 133628862,
+      "guestCycles": 272663371,
+      "markerFreeInstructions": 131148372,
       "peakPhysicalBytes": 1429208,
       "peakLogicalBytes": 1076196,
       "afterLiveCollectionPhysicalBytes": 687384,
       "finalPhysicalBytes": 145064,
       "finalLogicalBytes": 108495,
       "allocations": 28049,
-      "arraySlots": 15080,
-      "hashSlots": 56436,
+      "arraySlots": 15592,
+      "hashSlots": 57001,
       "recordEdges": 3072,
       "arrayEdges": 1536,
       "scalarArrayPops": 1024,
@@ -81,45 +81,45 @@
     {
       "target": "system",
       "baseline": {
-        "luaMs": 13409.368801999999,
-        "buildMs": 15129.81652,
-        "peakRssKiB": 1136304
+        "luaMs": 14036.439433000001,
+        "buildMs": 16455.633076,
+        "peakRssKiB": 1144124
       },
       "candidate": {
-        "luaMs": 13101.970007,
-        "buildMs": 14702.996001000001,
-        "peakRssKiB": 1161108
+        "luaMs": 13737.151544,
+        "buildMs": 15579.434631,
+        "peakRssKiB": 1155932
       },
       "ratios": {
-        "luaMs": 0.9770758191873915,
-        "buildMs": 0.971789445137303,
-        "peakRssKiB": 1.021828665568369
+        "luaMs": 0.9786777914421539,
+        "buildMs": 0.9467538902360491,
+        "peakRssKiB": 1.0103205596596174
       }
     },
     {
       "target": "pietious",
       "baseline": {
-        "luaMs": 39884.70280499999,
-        "buildMs": 46229.401139999994,
-        "peakRssKiB": 2225116
+        "luaMs": 43455.780245,
+        "buildMs": 51164.772351,
+        "peakRssKiB": 2211000
       },
       "candidate": {
-        "luaMs": 41172.704262,
-        "buildMs": 47597.421351,
-        "peakRssKiB": 2221660
+        "luaMs": 43756.451425,
+        "buildMs": 51241.569201,
+        "peakRssKiB": 2207892
       },
       "ratios": {
-        "luaMs": 1.0322931190761824,
-        "buildMs": 1.029591995078135,
-        "peakRssKiB": 0.9984468225476784
+        "luaMs": 1.0069190146467246,
+        "buildMs": 1.0015009712048195,
+        "peakRssKiB": 0.9985943012211669
       }
     }
   ],
   "host": {
-    "baselineMedianMs": 5585.475351000001,
-    "candidateMedianMs": 5785.0956320000005,
-    "baselineCompileBootMedianMs": 17559.007637,
-    "candidateCompileBootMedianMs": 17758.759002000003
+    "baselineMedianMs": 5973.060418999998,
+    "candidateMedianMs": 5844.951043000001,
+    "baselineCompileBootMedianMs": 18543.727233,
+    "candidateCompileBootMedianMs": 18686.798601000002
   },
   "frames": {
     "measuredPcrtcTicks": 16,
@@ -129,8 +129,8 @@
     "ticksWithoutCompletedUpdate": 12,
     "boundariesWithDueDeviceTimer": 0,
     "guestElapsedCycles": 10890038,
-    "cpuChargedCycles": 8995466,
-    "executionHostMs": 150.4750129999984,
+    "cpuChargedCycles": 9094183,
+    "executionHostMs": 155.84931099999721,
     "peakTickBudgetDebtCycles": 0,
     "minimumSampledFreeHeapBytes": 1926784
   },
@@ -138,26 +138,26 @@
     {
       "name": "small: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 46335396,
-      "machineCycles": 831011946,
-      "logicalTicks": 1109
+      "bootCycles": 47860220,
+      "phaseCycles": 45599126,
+      "machineCycles": 833216251,
+      "logicalTicks": 1113
     },
     {
       "name": "medium: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 68607177,
-      "machineCycles": 1323916147,
-      "logicalTicks": 1829
+      "bootCycles": 47860220,
+      "phaseCycles": 72702025,
+      "machineCycles": 1338836791,
+      "logicalTicks": 1850
     },
     {
       "name": "broad: physical selection, render independence and restart",
       "state": "passed",
-      "bootCycles": 47863116,
-      "phaseCycles": 155193893,
-      "machineCycles": 3177655467,
-      "logicalTicks": 4537
+      "bootCycles": 47860220,
+      "phaseCycles": 173512508,
+      "machineCycles": 3161108480,
+      "logicalTicks": 4506
     }
   ],
   "checks": [
@@ -241,13 +241,13 @@
     },
     {
       "name": "world guestCycles",
-      "actual": 277903597,
+      "actual": 272663371,
       "maximum": 293050987,
       "passed": true
     },
     {
       "name": "world markerFreeInstructions",
-      "actual": 133628862,
+      "actual": 131148372,
       "maximum": 140843109,
       "passed": true
     },
@@ -703,8 +703,8 @@
     },
     {
       "name": "system R2 trial 2 artifact",
-      "actual": "11907aa1cdff78874cf3fb76b44c97a80f722f6d60d7b6c15b5d9bae326066e8",
-      "expected": "11907aa1cdff78874cf3fb76b44c97a80f722f6d60d7b6c15b5d9bae326066e8",
+      "actual": "bd70710b05a6137db34fe681053937f14f6131d36798aaaa8e9bc811c7549dba",
+      "expected": "bd70710b05a6137db34fe681053937f14f6131d36798aaaa8e9bc811c7549dba",
       "passed": true
     },
     {
@@ -741,8 +741,8 @@
     },
     {
       "name": "system R2 trial 3 artifact",
-      "actual": "11907aa1cdff78874cf3fb76b44c97a80f722f6d60d7b6c15b5d9bae326066e8",
-      "expected": "11907aa1cdff78874cf3fb76b44c97a80f722f6d60d7b6c15b5d9bae326066e8",
+      "actual": "bd70710b05a6137db34fe681053937f14f6131d36798aaaa8e9bc811c7549dba",
+      "expected": "bd70710b05a6137db34fe681053937f14f6131d36798aaaa8e9bc811c7549dba",
       "passed": true
     },
     {
@@ -779,19 +779,19 @@
     },
     {
       "name": "system median luaMs ratio",
-      "actual": 0.9770758191873915,
+      "actual": 0.9786777914421539,
       "maximum": 1.1,
       "passed": true
     },
     {
       "name": "system median buildMs ratio",
-      "actual": 0.971789445137303,
+      "actual": 0.9467538902360491,
       "maximum": 1.1,
       "passed": true
     },
     {
       "name": "system median peakRssKiB ratio",
-      "actual": 1.021828665568369,
+      "actual": 1.0103205596596174,
       "maximum": 1.1,
       "passed": true
     },
@@ -937,8 +937,8 @@
     },
     {
       "name": "pietious R2 trial 2 artifact",
-      "actual": "e787a13a1944516b6c6b9ba2731a172d33c7eb67257be73d9fea8397f57473f5",
-      "expected": "e787a13a1944516b6c6b9ba2731a172d33c7eb67257be73d9fea8397f57473f5",
+      "actual": "4b8b2ace1c7626669ca13b5ba85352324eb31e5595b4eff1cfbaef8fd8778f9a",
+      "expected": "4b8b2ace1c7626669ca13b5ba85352324eb31e5595b4eff1cfbaef8fd8778f9a",
       "passed": true
     },
     {
@@ -975,8 +975,8 @@
     },
     {
       "name": "pietious R2 trial 3 artifact",
-      "actual": "e787a13a1944516b6c6b9ba2731a172d33c7eb67257be73d9fea8397f57473f5",
-      "expected": "e787a13a1944516b6c6b9ba2731a172d33c7eb67257be73d9fea8397f57473f5",
+      "actual": "4b8b2ace1c7626669ca13b5ba85352324eb31e5595b4eff1cfbaef8fd8778f9a",
+      "expected": "4b8b2ace1c7626669ca13b5ba85352324eb31e5595b4eff1cfbaef8fd8778f9a",
       "passed": true
     },
     {
@@ -1013,19 +1013,19 @@
     },
     {
       "name": "pietious median luaMs ratio",
-      "actual": 1.0322931190761824,
+      "actual": 1.0069190146467246,
       "maximum": 1.1,
       "passed": true
     },
     {
       "name": "pietious median buildMs ratio",
-      "actual": 1.029591995078135,
+      "actual": 1.0015009712048195,
       "maximum": 1.1,
       "passed": true
     },
     {
       "name": "pietious median peakRssKiB ratio",
-      "actual": 0.9984468225476784,
+      "actual": 0.9985943012211669,
       "maximum": 1.1,
       "passed": true
     },
@@ -1157,8 +1157,8 @@
     },
     {
       "name": "R2 host 1 cycles",
-      "actual": 277903597,
-      "expected": 277903597,
+      "actual": 272663371,
+      "expected": 272663371,
       "passed": true
     },
     {
@@ -1199,8 +1199,8 @@
     },
     {
       "name": "R2 host 2 cycles",
-      "actual": 277903597,
-      "expected": 277903597,
+      "actual": 272663371,
+      "expected": 272663371,
       "passed": true
     },
     {
@@ -1241,8 +1241,8 @@
     },
     {
       "name": "R2 host 3 cycles",
-      "actual": 277903597,
-      "expected": 277903597,
+      "actual": 272663371,
+      "expected": 272663371,
       "passed": true
     },
     {

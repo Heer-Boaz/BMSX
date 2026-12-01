@@ -11,7 +11,7 @@ for r2_trial in 1 2 3; do
       r2_repository=/workspace/scratch/56c33c8e5dbd/BMSX
     fi
     cd "$r2_repository"
-    r2_destination=/workspace/scratch/0211f28d0ddb/r2-results/$r2_side
+    r2_destination=/workspace/scratch/0211f28d0ddb/r2-buffer-results/$r2_side
     r2_trial_root=$r2_destination/cold-$r2_trial
     mkdir -p "$r2_trial_root"
     for r2_target in system pietious; do

@@ -13,36 +13,36 @@
   },
   "store": "empty-store",
   "process": "fresh",
-  "buildMs": 15682.25208,
-  "totalMs": 15705.229773000001,
-  "peakRssKiB": 1163104,
+  "buildMs": 16455.633076,
+  "totalMs": 16475.570125,
+  "peakRssKiB": 1187204,
   "cpu": {
-    "user": 23823919,
-    "system": 3835481
+    "user": 25760258,
+    "system": 4200913
   },
   "artifact": "241ecfa6c6dbc9eedbd908ad06035cbb5a7205f9717bb3d9b0d24b2a44d42d1f",
   "reused": false,
   "phases": [
     {
       "name": "Capture inputs",
-      "at": 6.59252099999992,
-      "heapUsed": 41025704,
-      "rss": 135393280,
+      "at": 16.657583000000045,
+      "heapUsed": 34176528,
+      "rss": 117927936,
       "v8Heap": {
-        "total_heap_size": 62783488,
-        "total_heap_size_executable": 2097152,
-        "total_physical_size": 59641856,
-        "total_available_size": 2307736704,
-        "used_heap_size": 41033216,
+        "total_heap_size": 65339392,
+        "total_heap_size_executable": 1310720,
+        "total_physical_size": 65552384,
+        "total_available_size": 2314584488,
+        "used_heap_size": 34184768,
         "heap_size_limit": 2348810240,
-        "malloced_memory": 819304,
-        "peak_malloced_memory": 5152408,
+        "malloced_memory": 557136,
+        "peak_malloced_memory": 2985760,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 16384,
-        "used_global_handles_size": 14944,
-        "external_memory": 7950376
+        "used_global_handles_size": 10656,
+        "external_memory": 5555199
       },
       "v8Spaces": [
         {
@@ -55,23 +55,23 @@
         {
           "space_name": "new_space",
           "space_size": 33554432,
-          "space_used_size": 13353088,
-          "space_available_size": 3423104,
-          "physical_space_size": 30199808
+          "space_used_size": 3937688,
+          "space_available_size": 12838504,
+          "physical_space_size": 33554432
         },
         {
           "space_name": "old_space",
-          "space_size": 20627456,
-          "space_used_size": 20096976,
-          "space_available_size": 519296,
-          "physical_space_size": 20709376
+          "space_size": 24035328,
+          "space_used_size": 23068872,
+          "space_available_size": 954200,
+          "physical_space_size": 24117248
         },
         {
           "space_name": "code_space",
-          "space_size": 2097152,
-          "space_used_size": 1551744,
-          "space_available_size": 545152,
-          "physical_space_size": 2097152
+          "space_size": 1310720,
+          "space_used_size": 1130688,
+          "space_available_size": 179872,
+          "physical_space_size": 1310720
         },
         {
           "space_name": "shared_space",
@@ -82,10 +82,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 4063232,
-          "space_used_size": 3639480,
-          "space_available_size": 422960,
-          "physical_space_size": 4194304
+          "space_size": 3538944,
+          "space_used_size": 3196504,
+          "space_available_size": 342032,
+          "physical_space_size": 3670016
         },
         {
           "space_name": "shared_trusted_space",
@@ -103,10 +103,10 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 2441216,
-          "space_used_size": 2414080,
+          "space_size": 2899968,
+          "space_used_size": 2872832,
           "space_available_size": 0,
-          "physical_space_size": 2441216
+          "physical_space_size": 2899968
         },
         {
           "space_name": "code_large_object_space",
@@ -137,28 +137,28 @@
           "physical_space_size": 0
         }
       ],
-      "milliseconds": 1443.5128919999997
+      "milliseconds": 1191.9020879999998
     },
     {
       "name": "Lint system",
-      "at": 1450.1054129999998,
-      "heapUsed": 95191688,
-      "rss": 263057408,
+      "at": 1208.559671,
+      "heapUsed": 81337384,
+      "rss": 219295744,
       "v8Heap": {
-        "total_heap_size": 202153984,
-        "total_heap_size_executable": 2359296,
-        "total_physical_size": 136306688,
-        "total_available_size": 2253489576,
-        "used_heap_size": 95195000,
+        "total_heap_size": 201564160,
+        "total_heap_size_executable": 1835008,
+        "total_physical_size": 118427648,
+        "total_available_size": 2267353752,
+        "used_heap_size": 81340696,
         "heap_size_limit": 2348810240,
         "malloced_memory": 1073224,
-        "peak_malloced_memory": 20482760,
+        "peak_malloced_memory": 20482280,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 19808,
-        "external_memory": 48294183
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 12480,
+        "external_memory": 43638922
       },
       "v8Spaces": [
         {
@@ -171,23 +171,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 28662120,
-          "space_available_size": 38442648,
-          "physical_space_size": 68157440
+          "space_used_size": 15769104,
+          "space_available_size": 51335664,
+          "physical_space_size": 50868224
         },
         {
           "space_name": "old_space",
           "space_size": 45006848,
-          "space_used_size": 44611480,
-          "space_available_size": 327296,
+          "space_used_size": 43902464,
+          "space_available_size": 1045432,
           "physical_space_size": 45088768
         },
         {
           "space_name": "code_space",
-          "space_size": 2359296,
-          "space_used_size": 1869632,
-          "space_available_size": 489376,
-          "physical_space_size": 2359296
+          "space_size": 1835008,
+          "space_used_size": 1489792,
+          "space_available_size": 344992,
+          "physical_space_size": 1835008
         },
         {
           "space_name": "shared_space",
@@ -198,10 +198,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 5111808,
-          "space_used_size": 4646784,
-          "space_available_size": 463848,
-          "physical_space_size": 5242880
+          "space_size": 4587520,
+          "space_used_size": 4315600,
+          "space_available_size": 271432,
+          "physical_space_size": 4718592
         },
         {
           "space_name": "shared_trusted_space",
@@ -219,10 +219,10 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 15003648,
-          "space_used_size": 14956672,
+          "space_size": 15462400,
+          "space_used_size": 15415424,
           "space_available_size": 0,
-          "physical_space_size": 15003648
+          "physical_space_size": 15462400
         },
         {
           "space_name": "code_large_object_space",
@@ -253,28 +253,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 744.9115320000001
+      "milliseconds": 745.391615
     },
     {
       "name": "Scan system resources",
-      "at": 2195.016945,
-      "heapUsed": 126131800,
-      "rss": 381677568,
+      "at": 1953.951286,
+      "heapUsed": 113306640,
+      "rss": 354037760,
       "v8Heap": {
-        "total_heap_size": 219865088,
-        "total_heap_size_executable": 6029312,
-        "total_physical_size": 220078080,
-        "total_available_size": 2222532936,
-        "used_heap_size": 126132192,
+        "total_heap_size": 220585984,
+        "total_heap_size_executable": 5505024,
+        "total_physical_size": 220798976,
+        "total_available_size": 2235345624,
+        "used_heap_size": 113307032,
         "heap_size_limit": 2348810240,
-        "malloced_memory": 7016240,
-        "peak_malloced_memory": 28154632,
+        "malloced_memory": 9064248,
+        "peak_malloced_memory": 25334248,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 16480,
-        "external_memory": 46590247
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 10720,
+        "external_memory": 43573386
       },
       "v8Spaces": [
         {
@@ -287,22 +287,370 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 41951280,
-          "space_available_size": 25153488,
+          "space_used_size": 28485512,
+          "space_available_size": 38619256,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54688080,
-          "space_available_size": 458808,
-          "physical_space_size": 55312384
+          "space_size": 56541184,
+          "space_used_size": 55649640,
+          "space_available_size": 794856,
+          "physical_space_size": 56623104
+        },
+        {
+          "space_name": "code_space",
+          "space_size": 5505024,
+          "space_used_size": 5326336,
+          "space_available_size": 178016,
+          "physical_space_size": 5505024
+        },
+        {
+          "space_name": "shared_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_space",
+          "space_size": 8257536,
+          "space_used_size": 7835792,
+          "space_available_size": 419432,
+          "physical_space_size": 8388608
+        },
+        {
+          "space_name": "shared_trusted_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 67108864,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "large_object_space",
+          "space_size": 15609856,
+          "space_used_size": 15561096,
+          "space_available_size": 0,
+          "physical_space_size": 15609856
+        },
+        {
+          "space_name": "code_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_trusted_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_large_object_space",
+          "space_size": 454656,
+          "space_used_size": 449600,
+          "space_available_size": 0,
+          "physical_space_size": 454656
+        }
+      ],
+      "milliseconds": 17.672500000000127
+    },
+    {
+      "name": "Load system resources",
+      "at": 1971.623786,
+      "heapUsed": 116435920,
+      "rss": 355479552,
+      "v8Heap": {
+        "total_heap_size": 220848128,
+        "total_heap_size_executable": 5767168,
+        "total_physical_size": 221061120,
+        "total_available_size": 2232216312,
+        "used_heap_size": 116436312,
+        "heap_size_limit": 2348810240,
+        "malloced_memory": 6095208,
+        "peak_malloced_memory": 25334248,
+        "does_zap_garbage": 0,
+        "number_of_native_contexts": 1,
+        "number_of_detached_contexts": 0,
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 10752,
+        "external_memory": 43573386
+      },
+      "v8Spaces": [
+        {
+          "space_name": "read_only_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_space",
+          "space_size": 134217728,
+          "space_used_size": 31379616,
+          "space_available_size": 35725152,
+          "physical_space_size": 134217728
+        },
+        {
+          "space_name": "old_space",
+          "space_size": 56541184,
+          "space_used_size": 55678008,
+          "space_available_size": 766488,
+          "physical_space_size": 56623104
+        },
+        {
+          "space_name": "code_space",
+          "space_size": 5767168,
+          "space_used_size": 5431936,
+          "space_available_size": 334528,
+          "physical_space_size": 5767168
+        },
+        {
+          "space_name": "shared_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_space",
+          "space_size": 8257536,
+          "space_used_size": 7938672,
+          "space_available_size": 316552,
+          "physical_space_size": 8388608
+        },
+        {
+          "space_name": "shared_trusted_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 67108864,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "large_object_space",
+          "space_size": 15609856,
+          "space_used_size": 15561096,
+          "space_available_size": 0,
+          "physical_space_size": 15609856
+        },
+        {
+          "space_name": "code_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_trusted_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_large_object_space",
+          "space_size": 454656,
+          "space_used_size": 449600,
+          "space_available_size": 0,
+          "physical_space_size": 454656
+        }
+      ],
+      "milliseconds": 2.641607000000022
+    },
+    {
+      "name": "Build system textures",
+      "at": 1974.2653930000001,
+      "heapUsed": 116747112,
+      "rss": 356212736,
+      "v8Heap": {
+        "total_heap_size": 220848128,
+        "total_heap_size_executable": 5767168,
+        "total_physical_size": 221061120,
+        "total_available_size": 2231905120,
+        "used_heap_size": 116747504,
+        "heap_size_limit": 2348810240,
+        "malloced_memory": 5935496,
+        "peak_malloced_memory": 25334248,
+        "does_zap_garbage": 0,
+        "number_of_native_contexts": 1,
+        "number_of_detached_contexts": 0,
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 14208,
+        "external_memory": 43573386
+      },
+      "v8Spaces": [
+        {
+          "space_name": "read_only_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_space",
+          "space_size": 134217728,
+          "space_used_size": 31631776,
+          "space_available_size": 35472992,
+          "physical_space_size": 134217728
+        },
+        {
+          "space_name": "old_space",
+          "space_size": 56541184,
+          "space_used_size": 55695488,
+          "space_available_size": 749008,
+          "physical_space_size": 56623104
+        },
+        {
+          "space_name": "code_space",
+          "space_size": 5767168,
+          "space_used_size": 5449536,
+          "space_available_size": 316928,
+          "physical_space_size": 5767168
+        },
+        {
+          "space_name": "shared_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_space",
+          "space_size": 8257536,
+          "space_used_size": 7960952,
+          "space_available_size": 294272,
+          "physical_space_size": 8388608
+        },
+        {
+          "space_name": "shared_trusted_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 67108864,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "large_object_space",
+          "space_size": 15609856,
+          "space_used_size": 15561096,
+          "space_available_size": 0,
+          "physical_space_size": 15609856
+        },
+        {
+          "space_name": "code_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "shared_trusted_large_object_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "trusted_large_object_space",
+          "space_size": 454656,
+          "space_used_size": 449600,
+          "space_available_size": 0,
+          "physical_space_size": 454656
+        }
+      ],
+      "milliseconds": 17.91083099999969
+    },
+    {
+      "name": "Compile system audio events",
+      "at": 1992.1762239999998,
+      "heapUsed": 127356760,
+      "rss": 356986880,
+      "v8Heap": {
+        "total_heap_size": 221634560,
+        "total_heap_size_executable": 6029312,
+        "total_physical_size": 221847552,
+        "total_available_size": 2221295328,
+        "used_heap_size": 127357152,
+        "heap_size_limit": 2348810240,
+        "malloced_memory": 1262336,
+        "peak_malloced_memory": 25334248,
+        "does_zap_garbage": 0,
+        "number_of_native_contexts": 1,
+        "number_of_detached_contexts": 0,
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 14336,
+        "external_memory": 43588938
+      },
+      "v8Spaces": [
+        {
+          "space_name": "read_only_space",
+          "space_size": 0,
+          "space_used_size": 0,
+          "space_available_size": 0,
+          "physical_space_size": 0
+        },
+        {
+          "space_name": "new_space",
+          "space_size": 134217728,
+          "space_used_size": 42009904,
+          "space_available_size": 25094864,
+          "physical_space_size": 134217728
+        },
+        {
+          "space_name": "old_space",
+          "space_size": 56541184,
+          "space_used_size": 55714896,
+          "space_available_size": 729600,
+          "physical_space_size": 56623104
         },
         {
           "space_name": "code_space",
           "space_size": 6029312,
-          "space_used_size": 5739264,
-          "space_available_size": 289312,
+          "space_used_size": 5553088,
+          "space_available_size": 475488,
           "physical_space_size": 6029312
         },
         {
@@ -315,8 +663,8 @@
         {
           "space_name": "trusted_space",
           "space_size": 8781824,
-          "space_used_size": 8202568,
-          "space_available_size": 576368,
+          "space_used_size": 8069512,
+          "space_available_size": 709888,
           "physical_space_size": 8912896
         },
         {
@@ -335,10 +683,10 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
+          "space_size": 15609856,
+          "space_used_size": 15561096,
           "space_available_size": 0,
-          "physical_space_size": 15151104
+          "physical_space_size": 15609856
         },
         {
           "space_name": "code_large_object_space",
@@ -369,376 +717,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 19.376672000000326
-    },
-    {
-      "name": "Load system resources",
-      "at": 2214.393617,
-      "heapUsed": 129198416,
-      "rss": 383643648,
-      "v8Heap": {
-        "total_heap_size": 220127232,
-        "total_heap_size_executable": 6291456,
-        "total_physical_size": 220340224,
-        "total_available_size": 2219466288,
-        "used_heap_size": 129198808,
-        "heap_size_limit": 2348810240,
-        "malloced_memory": 3157240,
-        "peak_malloced_memory": 28154632,
-        "does_zap_garbage": 0,
-        "number_of_native_contexts": 1,
-        "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 16512,
-        "external_memory": 46590247
-      },
-      "v8Spaces": [
-        {
-          "space_name": "read_only_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_space",
-          "space_size": 134217728,
-          "space_used_size": 44819016,
-          "space_available_size": 22285752,
-          "physical_space_size": 134217728
-        },
-        {
-          "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54715768,
-          "space_available_size": 431120,
-          "physical_space_size": 55312384
-        },
-        {
-          "space_name": "code_space",
-          "space_size": 6291456,
-          "space_used_size": 5827776,
-          "space_available_size": 462912,
-          "physical_space_size": 6291456
-        },
-        {
-          "space_name": "shared_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_space",
-          "space_size": 8781824,
-          "space_used_size": 8285248,
-          "space_available_size": 493688,
-          "physical_space_size": 8912896
-        },
-        {
-          "space_name": "shared_trusted_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
-          "space_available_size": 0,
-          "physical_space_size": 15151104
-        },
-        {
-          "space_name": "code_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_trusted_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_large_object_space",
-          "space_size": 454656,
-          "space_used_size": 449600,
-          "space_available_size": 0,
-          "physical_space_size": 454656
-        }
-      ],
-      "milliseconds": 2.4844239999997626
-    },
-    {
-      "name": "Build system textures",
-      "at": 2216.878041,
-      "heapUsed": 129525968,
-      "rss": 384360448,
-      "v8Heap": {
-        "total_heap_size": 220127232,
-        "total_heap_size_executable": 6291456,
-        "total_physical_size": 220340224,
-        "total_available_size": 2219138736,
-        "used_heap_size": 129526360,
-        "heap_size_limit": 2348810240,
-        "malloced_memory": 1073224,
-        "peak_malloced_memory": 28154632,
-        "does_zap_garbage": 0,
-        "number_of_native_contexts": 1,
-        "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 19968,
-        "external_memory": 46590247
-      },
-      "v8Spaces": [
-        {
-          "space_name": "read_only_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_space",
-          "space_size": 134217728,
-          "space_used_size": 45082960,
-          "space_available_size": 22021808,
-          "physical_space_size": 134217728
-        },
-        {
-          "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54733360,
-          "space_available_size": 413528,
-          "physical_space_size": 55312384
-        },
-        {
-          "space_name": "code_space",
-          "space_size": 6291456,
-          "space_used_size": 5849344,
-          "space_available_size": 441344,
-          "physical_space_size": 6291456
-        },
-        {
-          "space_name": "shared_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_space",
-          "space_size": 8781824,
-          "space_used_size": 8309696,
-          "space_available_size": 469240,
-          "physical_space_size": 8912896
-        },
-        {
-          "space_name": "shared_trusted_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
-          "space_available_size": 0,
-          "physical_space_size": 15151104
-        },
-        {
-          "space_name": "code_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_trusted_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_large_object_space",
-          "space_size": 454656,
-          "space_used_size": 449600,
-          "space_available_size": 0,
-          "physical_space_size": 454656
-        }
-      ],
-      "milliseconds": 11.032357999999931
-    },
-    {
-      "name": "Compile system audio events",
-      "at": 2227.910399,
-      "heapUsed": 140488752,
-      "rss": 385105920,
-      "v8Heap": {
-        "total_heap_size": 220389376,
-        "total_heap_size_executable": 6291456,
-        "total_physical_size": 220602368,
-        "total_available_size": 2208175936,
-        "used_heap_size": 140489144,
-        "heap_size_limit": 2348810240,
-        "malloced_memory": 2250232,
-        "peak_malloced_memory": 28154632,
-        "does_zap_garbage": 0,
-        "number_of_native_contexts": 1,
-        "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 20096,
-        "external_memory": 46605799
-      },
-      "v8Spaces": [
-        {
-          "space_name": "read_only_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_space",
-          "space_size": 134217728,
-          "space_used_size": 55468472,
-          "space_available_size": 11636296,
-          "physical_space_size": 134217728
-        },
-        {
-          "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54849656,
-          "space_available_size": 297232,
-          "physical_space_size": 55312384
-        },
-        {
-          "space_name": "code_space",
-          "space_size": 6291456,
-          "space_used_size": 6135904,
-          "space_available_size": 154784,
-          "physical_space_size": 6291456
-        },
-        {
-          "space_name": "shared_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_space",
-          "space_size": 9043968,
-          "space_used_size": 8484112,
-          "space_available_size": 556952,
-          "physical_space_size": 9175040
-        },
-        {
-          "space_name": "shared_trusted_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
-          "space_available_size": 0,
-          "physical_space_size": 15151104
-        },
-        {
-          "space_name": "code_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "shared_trusted_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 0,
-          "physical_space_size": 0
-        },
-        {
-          "space_name": "trusted_large_object_space",
-          "space_size": 454656,
-          "space_used_size": 449600,
-          "space_available_size": 0,
-          "physical_space_size": 454656
-        }
-      ],
-      "milliseconds": 0.42411500000025626
+      "milliseconds": 0.6729130000003352
     },
     {
       "name": "Build system assets",
-      "at": 2228.334514,
-      "heapUsed": 140077512,
-      "rss": 385236992,
+      "at": 1992.8491370000002,
+      "heapUsed": 127372712,
+      "rss": 356986880,
       "v8Heap": {
-        "total_heap_size": 220389376,
-        "total_heap_size_executable": 6291456,
-        "total_physical_size": 220602368,
-        "total_available_size": 2208587176,
-        "used_heap_size": 140077904,
+        "total_heap_size": 221634560,
+        "total_heap_size_executable": 6029312,
+        "total_physical_size": 221847552,
+        "total_available_size": 2221279376,
+        "used_heap_size": 127373104,
         "heap_size_limit": 2348810240,
-        "malloced_memory": 1902872,
-        "peak_malloced_memory": 28154632,
+        "malloced_memory": 1361352,
+        "peak_malloced_memory": 25334248,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
-        "total_global_handles_size": 32768,
-        "used_global_handles_size": 20096,
-        "external_memory": 46605799
+        "total_global_handles_size": 40960,
+        "used_global_handles_size": 14336,
+        "external_memory": 43588938
       },
       "v8Spaces": [
         {
@@ -751,23 +751,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 55474704,
-          "space_available_size": 11630064,
+          "space_used_size": 42015928,
+          "space_available_size": 25088840,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54755376,
-          "space_available_size": 391512,
-          "physical_space_size": 55312384
+          "space_size": 56541184,
+          "space_used_size": 55717632,
+          "space_available_size": 726864,
+          "physical_space_size": 56623104
         },
         {
           "space_name": "code_space",
-          "space_size": 6291456,
-          "space_used_size": 5919680,
-          "space_available_size": 371008,
-          "physical_space_size": 6291456
+          "space_size": 6029312,
+          "space_used_size": 5556992,
+          "space_available_size": 471584,
+          "physical_space_size": 6029312
         },
         {
           "space_name": "shared_space",
@@ -778,10 +778,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 9043968,
-          "space_used_size": 8377144,
-          "space_available_size": 663920,
-          "physical_space_size": 9175040
+          "space_size": 8781824,
+          "space_used_size": 8072800,
+          "space_available_size": 706600,
+          "physical_space_size": 8912896
         },
         {
           "space_name": "shared_trusted_space",
@@ -799,10 +799,10 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
+          "space_size": 15609856,
+          "space_used_size": 15561096,
           "space_available_size": 0,
-          "physical_space_size": 15151104
+          "physical_space_size": 15609856
         },
         {
           "space_name": "code_large_object_space",
@@ -833,28 +833,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 6.157369999999901
+      "milliseconds": 6.555499999999938
     },
     {
       "name": "Compile system Lua",
-      "at": 2234.491884,
-      "heapUsed": 141894904,
-      "rss": 385499136,
+      "at": 1999.404637,
+      "heapUsed": 129184008,
+      "rss": 357117952,
       "v8Heap": {
-        "total_heap_size": 220389376,
-        "total_heap_size_executable": 6291456,
-        "total_physical_size": 220602368,
-        "total_available_size": 2206769752,
-        "used_heap_size": 141895328,
+        "total_heap_size": 221634560,
+        "total_heap_size_executable": 6029312,
+        "total_physical_size": 221847552,
+        "total_available_size": 2219468048,
+        "used_heap_size": 129184432,
         "heap_size_limit": 2348810240,
         "malloced_memory": 1073224,
-        "peak_malloced_memory": 28154632,
+        "peak_malloced_memory": 25334248,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 40960,
-        "used_global_handles_size": 33920,
-        "external_memory": 46722391
+        "used_global_handles_size": 28160,
+        "external_memory": 43639994
       },
       "v8Spaces": [
         {
@@ -867,23 +867,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 57176432,
-          "space_available_size": 9928336,
+          "space_used_size": 43721872,
+          "space_available_size": 23382896,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 55230464,
-          "space_used_size": 54780856,
-          "space_available_size": 366032,
-          "physical_space_size": 55312384
+          "space_size": 56541184,
+          "space_used_size": 55745888,
+          "space_available_size": 698608,
+          "physical_space_size": 56623104
         },
         {
           "space_name": "code_space",
-          "space_size": 6291456,
-          "space_used_size": 5969856,
-          "space_available_size": 320832,
-          "physical_space_size": 6291456
+          "space_size": 6029312,
+          "space_used_size": 5600000,
+          "space_available_size": 428576,
+          "physical_space_size": 6029312
         },
         {
           "space_name": "shared_space",
@@ -894,10 +894,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 9043968,
-          "space_used_size": 8417184,
-          "space_available_size": 623880,
-          "physical_space_size": 9175040
+          "space_size": 8781824,
+          "space_used_size": 8106920,
+          "space_available_size": 672480,
+          "physical_space_size": 8912896
         },
         {
           "space_name": "shared_trusted_space",
@@ -915,10 +915,10 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 15151104,
-          "space_used_size": 15102344,
+          "space_size": 15609856,
+          "space_used_size": 15561096,
           "space_available_size": 0,
-          "physical_space_size": 15151104
+          "physical_space_size": 15609856
         },
         {
           "space_name": "code_large_object_space",
@@ -949,28 +949,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 13015.030036
+      "milliseconds": 14026.550931000002
     },
     {
       "name": "Write system ROM",
-      "at": 15249.521920000001,
-      "heapUsed": 788638616,
-      "rss": 1168359424,
+      "at": 16025.955568000001,
+      "heapUsed": 809626544,
+      "rss": 1200209920,
       "v8Heap": {
-        "total_heap_size": 915427328,
-        "total_heap_size_executable": 31125504,
-        "total_physical_size": 915640320,
-        "total_available_size": 1559576880,
-        "used_heap_size": 788642344,
+        "total_heap_size": 943534080,
+        "total_heap_size_executable": 31797248,
+        "total_physical_size": 943747072,
+        "total_available_size": 1538413816,
+        "used_heap_size": 809630272,
         "heap_size_limit": 2348810240,
         "malloced_memory": 1073224,
-        "peak_malloced_memory": 70363232,
+        "peak_malloced_memory": 125291976,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 40960,
-        "used_global_handles_size": 23488,
-        "external_memory": 69177431
+        "used_global_handles_size": 17440,
+        "external_memory": 66024012
       },
       "v8Spaces": [
         {
@@ -983,23 +983,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 11277256,
-          "space_available_size": 55827512,
+          "space_used_size": 5552944,
+          "space_available_size": 61551824,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 641646592,
-          "space_used_size": 640427456,
-          "space_available_size": 846696,
-          "physical_space_size": 641728512
+          "space_size": 666550272,
+          "space_used_size": 665464104,
+          "space_available_size": 533872,
+          "physical_space_size": 666632192
         },
         {
           "space_name": "code_space",
-          "space_size": 27000832,
-          "space_used_size": 25468160,
-          "space_available_size": 1529376,
-          "physical_space_size": 27000832
+          "space_size": 27262976,
+          "space_used_size": 24748608,
+          "space_available_size": 2511040,
+          "physical_space_size": 27262976
         },
         {
           "space_name": "shared_space",
@@ -1010,10 +1010,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 35258368,
-          "space_used_size": 34373336,
-          "space_available_size": 880056,
-          "physical_space_size": 35389440
+          "space_size": 35782656,
+          "space_used_size": 34348008,
+          "space_available_size": 1430592,
+          "physical_space_size": 35913728
         },
         {
           "space_name": "shared_trusted_space",
@@ -1031,17 +1031,17 @@
         },
         {
           "space_name": "large_object_space",
-          "space_size": 72724480,
-          "space_used_size": 72575040,
+          "space_size": 74731520,
+          "space_used_size": 74599736,
           "space_available_size": 0,
-          "physical_space_size": 72724480
+          "physical_space_size": 74731520
         },
         {
           "space_name": "code_large_object_space",
-          "space_size": 4124672,
-          "space_used_size": 4072960,
+          "space_size": 4534272,
+          "space_used_size": 4468736,
           "space_available_size": 0,
-          "physical_space_size": 4124672
+          "physical_space_size": 4534272
         },
         {
           "space_name": "shared_large_object_space",
@@ -1065,28 +1065,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 399.6139889999977
+      "milliseconds": 399.0308809999988
     },
     {
       "name": "Publish artifact",
-      "at": 15649.135908999999,
-      "heapUsed": 793671960,
-      "rss": 1189707776,
+      "at": 16424.986449,
+      "heapUsed": 859904400,
+      "rss": 1215172608,
       "v8Heap": {
-        "total_heap_size": 926601216,
-        "total_heap_size_executable": 31649792,
-        "total_physical_size": 926814208,
-        "total_available_size": 1554540784,
-        "used_heap_size": 793672288,
+        "total_heap_size": 949772288,
+        "total_heap_size_executable": 32583680,
+        "total_physical_size": 949985280,
+        "total_available_size": 1484680496,
+        "used_heap_size": 859904728,
         "heap_size_limit": 2348810240,
-        "malloced_memory": 1073224,
-        "peak_malloced_memory": 70363232,
+        "malloced_memory": 1146976,
+        "peak_malloced_memory": 125291976,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 40960,
-        "used_global_handles_size": 20096,
-        "external_memory": 77509183
+        "used_global_handles_size": 14048,
+        "external_memory": 74355764
       },
       "v8Spaces": [
         {
@@ -1099,23 +1099,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 4955136,
-          "space_available_size": 62149632,
+          "space_used_size": 49622056,
+          "space_available_size": 17482712,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 649248768,
-          "space_used_size": 648184256,
-          "space_available_size": 691504,
-          "physical_space_size": 649330688
+          "space_size": 667336704,
+          "space_used_size": 666203520,
+          "space_available_size": 580712,
+          "physical_space_size": 667418624
         },
         {
           "space_name": "code_space",
-          "space_size": 27525120,
-          "space_used_size": 26097216,
-          "space_available_size": 1424544,
-          "physical_space_size": 27525120
+          "space_size": 28049408,
+          "space_used_size": 25496768,
+          "space_available_size": 2549216,
+          "physical_space_size": 28049408
         },
         {
           "space_name": "shared_space",
@@ -1126,10 +1126,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 36044800,
-          "space_used_size": 35083256,
-          "space_available_size": 956480,
-          "physical_space_size": 36175872
+          "space_size": 36569088,
+          "space_used_size": 35203736,
+          "space_available_size": 1361104,
+          "physical_space_size": 36700160
         },
         {
           "space_name": "shared_trusted_space",
@@ -1140,24 +1140,24 @@
         },
         {
           "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
+          "space_size": 3457024,
+          "space_used_size": 3440800,
+          "space_available_size": 63668064,
+          "physical_space_size": 3457024
         },
         {
           "space_name": "large_object_space",
-          "space_size": 74985472,
-          "space_used_size": 74830600,
+          "space_size": 75153408,
+          "space_used_size": 75020248,
           "space_available_size": 0,
-          "physical_space_size": 74985472
+          "physical_space_size": 75153408
         },
         {
           "space_name": "code_large_object_space",
-          "space_size": 4124672,
-          "space_used_size": 4072960,
+          "space_size": 4534272,
+          "space_used_size": 4468736,
           "space_available_size": 0,
-          "physical_space_size": 4124672
+          "physical_space_size": 4534272
         },
         {
           "space_name": "shared_large_object_space",
@@ -1181,28 +1181,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 2.514904999999999
+      "milliseconds": 3.171798999999737
     },
     {
       "name": "Export artifact",
-      "at": 15651.650813999999,
-      "heapUsed": 793763632,
-      "rss": 1189707776,
+      "at": 16428.158248,
+      "heapUsed": 860013016,
+      "rss": 1215172608,
       "v8Heap": {
-        "total_heap_size": 926601216,
-        "total_heap_size_executable": 31649792,
-        "total_physical_size": 926814208,
-        "total_available_size": 1554448824,
-        "used_heap_size": 793764248,
+        "total_heap_size": 949772288,
+        "total_heap_size_executable": 32583680,
+        "total_physical_size": 949985280,
+        "total_available_size": 1484571592,
+        "used_heap_size": 860013632,
         "heap_size_limit": 2348810240,
         "malloced_memory": 1073224,
-        "peak_malloced_memory": 70363232,
+        "peak_malloced_memory": 125291976,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 40960,
-        "used_global_handles_size": 20224,
-        "external_memory": 77509183
+        "used_global_handles_size": 14176,
+        "external_memory": 74355764
       },
       "v8Spaces": [
         {
@@ -1215,23 +1215,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 5037136,
-          "space_available_size": 62067632,
+          "space_used_size": 49709608,
+          "space_available_size": 17395160,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 649248768,
-          "space_used_size": 648187352,
-          "space_available_size": 688408,
-          "physical_space_size": 649330688
+          "space_size": 667336704,
+          "space_used_size": 666211624,
+          "space_available_size": 572608,
+          "physical_space_size": 667418624
         },
         {
           "space_name": "code_space",
-          "space_size": 27525120,
-          "space_used_size": 26098176,
-          "space_available_size": 1423584,
-          "physical_space_size": 27525120
+          "space_size": 28049408,
+          "space_used_size": 25498496,
+          "space_available_size": 2547488,
+          "physical_space_size": 28049408
         },
         {
           "space_name": "shared_space",
@@ -1242,10 +1242,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 36044800,
-          "space_used_size": 35089792,
-          "space_available_size": 949944,
-          "physical_space_size": 36175872
+          "space_size": 36569088,
+          "space_used_size": 35215888,
+          "space_available_size": 1348952,
+          "physical_space_size": 36700160
         },
         {
           "space_name": "shared_trusted_space",
@@ -1256,24 +1256,24 @@
         },
         {
           "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
+          "space_size": 3457024,
+          "space_used_size": 3440800,
+          "space_available_size": 63668064,
+          "physical_space_size": 3457024
         },
         {
           "space_name": "large_object_space",
-          "space_size": 74985472,
-          "space_used_size": 74830600,
+          "space_size": 75153408,
+          "space_used_size": 75020248,
           "space_available_size": 0,
-          "physical_space_size": 74985472
+          "physical_space_size": 75153408
         },
         {
           "space_name": "code_large_object_space",
-          "space_size": 4124672,
-          "space_used_size": 4072960,
+          "space_size": 4534272,
+          "space_used_size": 4468736,
           "space_available_size": 0,
-          "physical_space_size": 4124672
+          "physical_space_size": 4534272
         },
         {
           "space_name": "shared_large_object_space",
@@ -1297,28 +1297,28 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 30.607725000001665
+      "milliseconds": 27.48265900000115
     },
     {
       "name": "Collect offline artifacts",
-      "at": 15682.258539,
-      "heapUsed": 793851312,
-      "rss": 1189707776,
+      "at": 16455.640907,
+      "heapUsed": 860117464,
+      "rss": 1215172608,
       "v8Heap": {
-        "total_heap_size": 926601216,
-        "total_heap_size_executable": 31649792,
-        "total_physical_size": 926814208,
-        "total_available_size": 1554361336,
-        "used_heap_size": 793851736,
+        "total_heap_size": 949772288,
+        "total_heap_size_executable": 32583680,
+        "total_physical_size": 949985280,
+        "total_available_size": 1484467336,
+        "used_heap_size": 860117888,
         "heap_size_limit": 2348810240,
         "malloced_memory": 1073224,
-        "peak_malloced_memory": 70363232,
+        "peak_malloced_memory": 125291976,
         "does_zap_garbage": 0,
         "number_of_native_contexts": 1,
         "number_of_detached_contexts": 0,
         "total_global_handles_size": 40960,
-        "used_global_handles_size": 20320,
-        "external_memory": 77509183
+        "used_global_handles_size": 14272,
+        "external_memory": 74355764
       },
       "v8Spaces": [
         {
@@ -1331,23 +1331,23 @@
         {
           "space_name": "new_space",
           "space_size": 134217728,
-          "space_used_size": 5100504,
-          "space_available_size": 62004264,
+          "space_used_size": 49774848,
+          "space_available_size": 17329920,
           "physical_space_size": 134217728
         },
         {
           "space_name": "old_space",
-          "space_size": 649248768,
-          "space_used_size": 648195712,
-          "space_available_size": 680048,
-          "physical_space_size": 649330688
+          "space_size": 667336704,
+          "space_used_size": 666223488,
+          "space_available_size": 560744,
+          "physical_space_size": 667418624
         },
         {
           "space_name": "code_space",
-          "space_size": 27525120,
-          "space_used_size": 26103168,
-          "space_available_size": 1418592,
-          "physical_space_size": 27525120
+          "space_size": 28049408,
+          "space_used_size": 25509568,
+          "space_available_size": 2536416,
+          "physical_space_size": 28049408
         },
         {
           "space_name": "shared_space",
@@ -1358,10 +1358,10 @@
         },
         {
           "space_name": "trusted_space",
-          "space_size": 36044800,
-          "space_used_size": 35100152,
-          "space_available_size": 939584,
-          "physical_space_size": 36175872
+          "space_size": 36569088,
+          "space_used_size": 35231560,
+          "space_available_size": 1333280,
+          "physical_space_size": 36700160
         },
         {
           "space_name": "shared_trusted_space",
@@ -1372,24 +1372,24 @@
         },
         {
           "space_name": "new_large_object_space",
-          "space_size": 0,
-          "space_used_size": 0,
-          "space_available_size": 67108864,
-          "physical_space_size": 0
+          "space_size": 3457024,
+          "space_used_size": 3440800,
+          "space_available_size": 63668064,
+          "physical_space_size": 3457024
         },
         {
           "space_name": "large_object_space",
-          "space_size": 74985472,
-          "space_used_size": 74830600,
+          "space_size": 75153408,
+          "space_used_size": 75020248,
           "space_available_size": 0,
-          "physical_space_size": 74985472
+          "physical_space_size": 75153408
         },
         {
           "space_name": "code_large_object_space",
-          "space_size": 4124672,
-          "space_used_size": 4072960,
+          "space_size": 4534272,
+          "space_used_size": 4468736,
           "space_available_size": 0,
-          "physical_space_size": 4124672
+          "physical_space_size": 4534272
         },
         {
           "space_name": "shared_large_object_space",
@@ -1413,7 +1413,7 @@
           "physical_space_size": 454656
         }
       ],
-      "milliseconds": 8.72671800000171
+      "milliseconds": 8.95031299999755
     }
   ]
 }
