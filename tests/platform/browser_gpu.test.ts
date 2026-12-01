@@ -11,7 +11,7 @@ let backendBundle: string;
 let acceleratedBrowser: Promise<Browser> | undefined;
 
 async function acceleratedPage(t: TestContext) {
-	acceleratedBrowser ??= chromium.launch({ args: [
+	acceleratedBrowser ??= chromium.launch({ channel: 'chromium', args: [
 		'--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--use-vulkan=swiftshader',
 		'--use-webgpu-adapter=swiftshader', '--disable-vulkan-surface',
 	] });
