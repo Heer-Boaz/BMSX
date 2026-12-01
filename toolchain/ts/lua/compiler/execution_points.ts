@@ -243,6 +243,7 @@ export function buildProgramDebugPoints(
 	for (const ranges of reusedRanges.values()) ranges.reverse();
 	const valueLocations = (register: number, live: readonly ProgramWordRange[]): Blua32DebugValueRange[] => {
 		const result: Blua32DebugValueRange[] = [];
+		let firstLive = 0;
 		for (const fact of debugWordValues?.get(logical(register)) ?? []) {
 			// Borrowed windows bias their logical lanes after value analysis.
 			const original = fact.location;
@@ -251,7 +252,11 @@ export function buildProgramDebugPoints(
 					? { ...original, registerIndex: original.registerIndex + physicalRegisterBase, tagRegisterIndex: original.tagRegisterIndex + physicalRegisterBase }
 					: { ...original, registerIndex: original.registerIndex + physicalRegisterBase };
 			const start = instructionWordOffsets[fact.start], end = fact.end < instructions.length ? instructionWordOffsets[fact.end] : wordCount;
-			for (const range of live) {
+			// Both interval lists are ordered and disjoint. Retain a live range
+			// spanning several facts, while skipping every completed prefix once.
+			while (firstLive < live.length && live[firstLive].end <= start) ++firstLive;
+			for (let index = firstLive; index < live.length && live[index].start < end; ++index) {
+				const range = live[index];
 				const first = Math.max(start, range.start), last = Math.min(end, range.end);
 				if (first >= last) continue;
 				const previous = result[result.length - 1];

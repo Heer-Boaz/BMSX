@@ -7,7 +7,7 @@ import type { Instruction } from './index';
 import type { FrameSlotAllocation } from './frame_slots';
 import type { WordLanes } from './word_frame';
 import { SsaValueType, nullableWordReference, wordValueWidth, WordValueWidth, type inferSsaValueTypes } from './value_types';
-import { visitSsaReachingValues } from './ssa';
+import { visitDominatorTree } from './ssa';
 
 export { blua32DebugValueLocationsEqual as debugValueLocationsEqual } from '../../../../../machine/ts/spec/blua32/debug_value';
 
@@ -20,6 +20,7 @@ type SelectedWord = {
 	registerIndex: number;
 	width: WordValueWidth;
 	homeType: SsaValueType;
+	value: number;
 	type: SsaValueType | undefined;
 	typedLocation: Blua32DebugValueLocation | undefined;
 	pairLocation: Blua32DebugValueLocation | undefined;
@@ -40,7 +41,7 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 	const select = (reg: number): void => {
 		const logical = allocation && reg < allocation.slots.length ? allocation.slots[reg] : reg;
 		if (!(logical >= 0 && logical < frame.bases.length) || byLogical[logical] !== undefined) return;
-		const word: SelectedWord = { logical, registerIndex: frame.bases[logical], width: frame.widths[logical], homeType: frame.homeTypes[logical],
+		const word: SelectedWord = { logical, registerIndex: frame.bases[logical], width: frame.widths[logical], homeType: frame.homeTypes[logical], value: -1,
 			type: undefined, typedLocation: undefined, pairLocation: undefined, location: undefined, range: undefined, ranges: undefined };
 		selected.push(word);
 		byLogical[logical] = word;
@@ -71,9 +72,9 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 			}
 		}
 	}
-	const observe = (word: SelectedWord, index: number, end: number, current: Int32Array, enteringBlock: boolean): void => {
+	const observe = (word: SelectedWord, index: number, end: number, enteringBlock: boolean): void => {
 		const { logical, width, registerIndex } = word;
-		const id = current[logical], type = id < 0 ? word.homeType : analysis.useType(index, id);
+		const id = word.value, type = id < 0 ? word.homeType : analysis.useType(index, id);
 		if (word.type !== type) {
 			word.type = type;
 			if (type === SsaValueType.Nil) word.typedLocation = nilLocation;
@@ -110,32 +111,41 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 			word.range = range;
 		}
 	};
-	// Reaching values change only at definitions/phis; type refinements change
-	// only at block boundaries. Keep each range open to the end of its block,
-	// shortening it when the existing SSA visitor reports a new materialization.
+	// Only source-visible homes need reaching values. Reuse the existing SSA
+	// graph, but do not copy, log or undo definitions of compiler temporaries.
+	// A definition becomes visible immediately before the next instruction;
+	// refinements and phis are observed on entry to each dominator block.
+	const undoWords: SelectedWord[] = [], undoValues: number[] = [], checkpoints: number[] = [];
 	const pending = new Uint8Array(frame.bases.length), changed: SelectedWord[] = [];
-	let block = -1, blockEnd = 0;
-	visitSsaReachingValues(graph, (index, current) => {
-		const nextBlock = graph.blockForIndex[index];
-		if (block !== nextBlock) {
-			for (const word of changed) pending[word.logical] = 0;
-			changed.length = 0;
-			block = nextBlock;
-			blockEnd = graph.blocks[block].end;
-			for (const word of selected) observe(word, index, blockEnd, current, true);
-		} else {
+	for (const word of selected) word.value = graph.initialValues[word.logical];
+	const write = (word: SelectedWord, value: number): void => {
+		undoWords.push(word); undoValues.push(word.value); word.value = value;
+	};
+	visitDominatorTree(graph.domChildren, block => {
+		checkpoints.push(undoWords.length);
+		for (const phi of graph.phiByBlock[block].values()) {
+			const word = byLogical[phi.reg];
+			if (word !== undefined) write(word, phi.dest);
+		}
+		const { start, end } = graph.blocks[block];
+		for (const word of selected) observe(word, start, end, true);
+		for (let index = start; index < end; ++index) {
+			for (const def of graph.instrDefs[index]) {
+				const word = byLogical[def.reg];
+				if (word === undefined || word.value === def.valueId) continue;
+				write(word, def.valueId);
+				if (pending[def.reg] !== 0) continue;
+				pending[def.reg] = 1; changed.push(word);
+			}
 			for (const word of changed) {
 				pending[word.logical] = 0;
-				observe(word, index, blockEnd, current, false);
+				if (index + 1 < end) observe(word, index + 1, end, false);
 			}
 			changed.length = 0;
 		}
-	}, (logical, previous, value) => {
-		if (block < 0 || previous === value || pending[logical] !== 0) return;
-		const word = byLogical[logical];
-		if (word === undefined) return;
-		pending[logical] = 1;
-		changed.push(word);
+	}, () => {
+		const checkpoint = checkpoints.pop()!;
+		while (undoWords.length > checkpoint) undoWords.pop()!.value = undoValues.pop()!;
 	});
 	// Dominator traversal is not necessarily instruction order. Keep the public
 	// PC map sorted and coalesce only equal adjacent materializations.

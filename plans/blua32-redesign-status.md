@@ -50,6 +50,7 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 - Datamodel en GC-contracten gaan vóór de compilerkern; R1/R2 bewijzen complete definitieve capabilities met de bestaande productiecompiler.
 - Na C4 is I1 de volgende hoofdopdracht. C5/C6/C7 zijn paralleliseerbare componenten met één gezamenlijke productintegratie; geen losse halfwerkende masterversies.
 - blua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
+- BLua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïmplementeerd; R2-arrays en L1-signatures/effecten, typed callables/cells en unsigned semantics blijven niet gestart.
 - Browsercompilatie, TS/C++-pariteit en bestaande hardwarelimieten blijven productvoorwaarden.
 - De actuele worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
 - ROM-contenthash bestaat al; het Table-buckethashcontract wordt afzonderlijk beslist.
@@ -57,7 +58,7 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 
 ## Precieze overdracht naar R1
 
-Implementeer managed records in de bestaande productiepipeline volgens het register. Migreer `runtime_bench/model.lua` naar Row/Velocity/Stats (i32-scalars; bodies 40/24/32 bytes) met alle readers/writers in actor, simulation, presentation, entry en de determinisme-oracle. `history` blijft in R1 een Table; R2 bezit typed arrays. Nieuwe kinds krijgen direct correcte roots, barriers, objectaccounting, bounded tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit. Geen handmatige testroots en geen record-as-Table.
+Implementeer managed records in de bestaande productiepipeline volgens het register. Migreer `runtime_bench/model.lua` naar `row`/`velocity`/`stats` (i32-scalars; bodies 40/24/32 bytes) met alle readers/writers in actor, simulation, presentation, entry en de determinisme-oracle. `history` blijft in R1 een Table; R2 bezit typed arrays. Nieuwe kinds krijgen direct correcte roots, barriers, objectaccounting, bounded tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit. Geen handmatige testroots en geen record-as-Table.
 
 Meet dezelfde 00-proeven vóór/na en behoud de bestaande 16/128/512-oracles, alle drie modes en restart. Los geraakte owning gates volledig op; neem de bekende baselinefailure niet als groen over. De volledige owner-/consumerclosure en concrete budgetten staan in [00.md](blua32-redesign-reports/00.md). Werk op master en stop na R1 vóór R2; opdracht 00 heeft R1 niet aangevangen.
 

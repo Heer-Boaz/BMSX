@@ -1,6 +1,6 @@
 {
   "basis": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
-  "status": "target-contract-not-implemented-in-00",
+  "status": "target-contract-with-r1-active",
   "objectAlignment": 8,
   "allocationPrefixBytes": 8,
   "headerBytes": 16,
@@ -58,7 +58,7 @@
   ],
   "records": [
     {
-      "name": "Velocity",
+      "name": "velocity",
       "bodyBytes": 24,
       "allocationRequestBytes": 32,
       "fields": [
@@ -75,10 +75,11 @@
           "bytes": 4
         }
       ],
-      "edges": []
+      "edges": [],
+      "activation": "R1"
     },
     {
-      "name": "Row",
+      "name": "row",
       "bodyBytes": 32,
       "allocationRequestBytes": 40,
       "fields": [
@@ -90,13 +91,13 @@
         },
         {
           "name": "velocity",
-          "type": "Velocity",
+          "type": "velocity",
           "offset": 20,
           "bytes": 4
         },
         {
           "name": "next",
-          "type": "Row?",
+          "type": "row?",
           "offset": 24,
           "bytes": 4
         }
@@ -116,10 +117,11 @@
           "offset": 8,
           "kind": 13
         }
-      ]
+      ],
+      "activation": "R1"
     },
     {
-      "name": "Stats",
+      "name": "stats",
       "bodyBytes": 32,
       "allocationRequestBytes": 40,
       "fields": [
@@ -148,7 +150,8 @@
           "bytes": 4
         }
       ],
-      "edges": []
+      "edges": [],
+      "activation": "L1"
     }
   ],
   "arrays": [
@@ -166,7 +169,7 @@
     },
     {
       "name": "RowRefs8",
-      "element": "Row?",
+      "element": "row?",
       "length": 8,
       "indexBase": 1,
       "stride": 4,
@@ -182,7 +185,7 @@
     },
     {
       "name": "ExplicitDynamic8",
-      "element": "Value",
+      "element": "value",
       "length": 8,
       "indexBase": 1,
       "stride": 8,
@@ -233,7 +236,8 @@
       "signatureCount": 104,
       "contractManifest": 108,
       "manifestBytes": 112
-    }
+    },
+    "activationNote": "R1 uses targetHeaderBytes with 32-byte Function records and an empty signature directory; typedFunctionBytes is the L1 target, not an active R1 layout."
   },
   "typeRefBytes": 8,
   "signatureDescriptorBytes": 32,
@@ -242,8 +246,8 @@
   "polymorphism": {
     "concreteCallbacks": true,
     "builtinCollections": [
-      "Array<T>",
-      "Buffer<T>"
+      "array<T>",
+      "buffer<T>"
     ],
     "interfaces": false,
     "userGenericFunctions": false
@@ -253,11 +257,11 @@
       "i32",
       "f32",
       "bool",
-      "String",
-      "Table",
-      "Thread",
+      "string",
+      "table",
+      "thread",
       "Record",
-      "Value"
+      "value"
     ],
     "R2": [
       "Array"
@@ -274,14 +278,14 @@
       "id": "record-fields",
       "activation": "R1",
       "accept": true,
-      "source": "record Point\n x: i32\n y: i32\nend\nlocal p = Point { x=7, y=9 }\np.x = p.x + 1"
+      "source": "record point\n x: i32\n y: i32\nend\nlocal p = point { x=7, y=9 }\np.x = p.x + 1"
     },
     {
       "id": "record-type-import",
       "activation": "R1",
       "accept": true,
-      "source": "import type { Row, Velocity } from 'model'\nlocal row = Row { id=1, velocity=Velocity{x=0.0,y=0.0}, next=nil }",
-      "note": "Row/Velocity must be exported/imported or in scope; imports carry no runtime Table slots"
+      "source": "import type { row, velocity } from 'model'\nlocal row = row { id=1, velocity=velocity{x=0.0,y=0.0}, next=nil }",
+      "note": "row/velocity must be exported/imported or in scope; imports carry no runtime Table slots"
     },
     {
       "id": "array-scalar",
@@ -315,14 +319,14 @@
       "id": "table-cast",
       "activation": "R1",
       "accept": false,
-      "source": "unbox<Point>(box({x=1,y=2}))",
+      "source": "unbox<point>(box({x=1,y=2}))",
       "reason": "runtime exact kind and TypeId mismatch"
     },
     {
       "id": "nullable-reference",
       "activation": "R1",
       "accept": true,
-      "source": "local next: Point? = nil",
+      "source": "local next: point? = nil",
       "words": [
         0
       ]
@@ -379,8 +383,8 @@
       "activation": "R1",
       "accept": false,
       "input": {
-        "importType": "Point{x:i32,y:i32}",
-        "exportType": "Point{x:f32,y:i32}"
+        "importType": "point{x:i32,y:i32}",
+        "exportType": "point{x:f32,y:i32}"
       },
       "reason": "exact current nominal type/layout contents mismatch; no historical format accepted"
     },
@@ -405,7 +409,7 @@
       "id": "uninitialized-safepoint",
       "activation": "R1",
       "accept": false,
-      "source": "u=reserve_object<Point>(type,8); collectgarbage(); init_object(u,fields)",
+      "source": "u=reserve_object<point>(type,8); collectgarbage(); init_object(u,fields)",
       "reason": "Uninit may not cross a safepoint"
     },
     {
@@ -426,13 +430,13 @@
       "id": "interfaces-excluded",
       "activation": "L1",
       "accept": false,
-      "source": "interface Tickable end",
+      "source": "interface tickable end",
       "reason": "concrete callbacks and common records are the bounded polymorphism contract"
     }
   ],
   "productLayouts": [
     {
-      "name": "runtime_bench.Velocity",
+      "name": "runtime_bench.velocity",
       "activation": "R1",
       "bodyBytes": 24,
       "allocationRequestBytes": 32,
@@ -449,7 +453,7 @@
       "edges": []
     },
     {
-      "name": "runtime_bench.Stats",
+      "name": "runtime_bench.stats",
       "activation": "R1",
       "bodyBytes": 32,
       "allocationRequestBytes": 40,
@@ -470,7 +474,7 @@
       "edges": []
     },
     {
-      "name": "runtime_bench.Row",
+      "name": "runtime_bench.row",
       "activation": "R1",
       "bodyBytes": 40,
       "allocationRequestBytes": 48,
@@ -488,15 +492,15 @@
           "offset": 24
         },
         "velocity": {
-          "type": "runtime_bench.Velocity",
+          "type": "runtime_bench.velocity",
           "offset": 28
         },
         "stats": {
-          "type": "runtime_bench.Stats",
+          "type": "runtime_bench.stats",
           "offset": 32
         },
         "history": {
-          "type": "Table",
+          "type": "table",
           "offset": 36
         }
       },
@@ -516,7 +520,7 @@
       ]
     }
   ],
-  "fixtureUse": "Normative future-language acceptance data; not compiled by the current compiler in assignment 00.",
+  "fixtureUse": "Normative language/layout acceptance data, introduced without implementation in assignment 00. R1 forms are now implemented; explicit R2/L1 cases remain future contracts. Illustrative records and actual runtime_bench productLayouts are separate schemas. Array fixture names are stable case labels, not authored type declarations.",
   "contract": "blua32-redesign-00-layout",
   "tableChargesAt00": {
     "headerPhysicalBytes": 36,
@@ -527,5 +531,7 @@
     "hashPhysicalBytesPerSlotAbove128": 14,
     "censusExtraAbove64": 4,
     "binsExtraAtLeast1024": 128
-  }
+  },
+  "sourceNameConvention": "All authored BLua identifiers and nominal/builtin type names are lowercase. Metadata enum keys and layout fixture IDs are labels, not source identifiers.",
+  "activationNote": "R1 record, type-import, field, root, barrier, GC and image/tooling contracts are implemented; publication and final acceptance remain tracked in blua32-redesign-status.md. R2 arrays and L1 signatures/effects, typed callables/cells and u32 source semantics are not active."
 }

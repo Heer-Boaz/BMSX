@@ -60,6 +60,8 @@ class SymbolTables {
 	public readonly intervals = new SymbolWords();
 	public readonly registers = new SymbolWords();
 	public readonly values = new SymbolWords();
+	// These key builders never nest; destination pools copy the scratch words.
+	private readonly keyWords: number[] = [];
 	private readonly valueIds = new Map<string, number>();
 	private readonly valueIdentity = new WeakMap<readonly Blua32DebugValueRange[], number>();
 	private readonly stringIds = new Map<string, number>();
@@ -75,7 +77,8 @@ class SymbolTables {
 	public valueLocations(value: readonly Blua32DebugValueRange[]): number {
 		let id = this.valueIdentity.get(value);
 		if (id !== undefined) return id;
-		const words: number[] = [];
+		const words = this.keyWords;
+		words.length = 0;
 		for (const range of value) {
 			const location = range.location;
 			words.push(range.start, range.end, location.kind);
@@ -142,7 +145,8 @@ class SymbolTables {
 	public wordRanges(value: readonly ProgramWordRange[]): number {
 		let id = this.intervalIdentity.get(value);
 		if (id !== undefined) return id;
-		const words: number[] = [];
+		const words = this.keyWords;
+		words.length = 0;
 		for (const range of value) words.push(range.start, range.end);
 		const key = words.join(',');
 		id = this.intervalIds.get(key);

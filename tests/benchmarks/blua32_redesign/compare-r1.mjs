@@ -12,6 +12,7 @@ const beforeKernels = read(baselineDirectory, 'kernels.json'), afterKernels = re
 const median = values => [...values].sort((a, b) => a - b)[1];
 const checks = [];
 const check = (name, actual, limit) => checks.push({ name, actual, maximum: limit, passed: actual <= limit });
+const atLeast = (name, actual, limit) => checks.push({ name, actual, minimum: limit, passed: actual >= limit });
 const same = (name, actual, expected) => checks.push({ name, actual, expected, passed: JSON.stringify(actual) === JSON.stringify(expected) });
 const phase = (data, name) => { const result = data.phases.find(row => row.name === name); assert.ok(result, name); return result; };
 const physicalAfter = (data, name) => data.boundaries[data.phases.findIndex(row => row.name === name) + 1].heap.physicalBytes;
@@ -98,8 +99,8 @@ for (const [side, rows, observed] of [['baseline', originalHosts, baseline], ['R
 const frames = read(candidateDirectory, 'frames.json'), oracles = read(candidateDirectory, 'oracles.json');
 same('production frames status', frames.status, 'passed');
 same('production PCRTC ticks', frames.totals.measuredPcrtcTicks, 16);
-check('production minimum completed updates', 2, frames.totals.completedUpdates);
-check('production minimum completed work', 1024, frames.totals.completedWorkDelta);
+atLeast('production minimum completed updates', frames.totals.completedUpdates, 2);
+atLeast('production minimum completed work', frames.totals.completedWorkDelta, 1024);
 same('production due timers', frames.totals.boundariesWithDueDeviceTimer, 0);
 same('production grant debt', frames.totals.peakTickBudgetDebtCycles, 0);
 same('production oracles status', oracles.status, 'passed');
