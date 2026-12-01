@@ -1,0 +1,20 @@
+name: Host runtime recovery validation
+on:
+  push:
+    branches: [recovery/validation-20261201]
+permissions:
+  contents: read
+concurrency:
+  group: recovery-validation
+  cancel-in-progress: true
+jobs:
+  bounded-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm the existing 8 GiB test gate
+        run: |
+          sudo systemd-run --scope --quiet --property=MemoryMax=8589934592 --property=MemorySwapMax=0 -- runuser --user "$USER" --preserve-environment -- npm run test:exec -- true
