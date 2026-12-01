@@ -1,6 +1,5 @@
-import type { SourceMemoryAccessKind } from '../memory_access_syntax';
 import { numberConstantValue } from '../number';
-import { MemoryAccessKind, VALUE_MEMORY_SIZE } from '../../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { LuaSyntaxKind, type LuaOffsetOfExpression, type LuaTypeReference } from '../syntax/ast';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID } from '../semantic/model';
@@ -8,10 +7,10 @@ import { StaticConstants, type StaticBindings } from './constants';
 import { StaticSourceError } from './errors';
 
 export type StructScalarAccess =
-	| { kind: 'memory'; memoryKind: SourceMemoryAccessKind }
+	| { kind: 'memory'; memoryKind: MemoryAccessKind }
 	| { kind: 'const_pool' };
 
-type PrimitiveStructType = { size: number; alignment: number; access: StructScalarAccess | null };
+type PrimitiveStructType = { size: number; alignment: number; access: StructScalarAccess };
 
 export type StructResolvedType = {
 	name: string;
@@ -49,12 +48,10 @@ const PRIMITIVE_STRUCT_TYPES: ReadonlyMap<string, PrimitiveStructType> = new Map
 	['i16', { size: 2, alignment: 2, access: { kind: 'memory', memoryKind: MemoryAccessKind.U16LE } }],
 	['u32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
 	['i32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
-	['f32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: 'binary32' } }],
-	['f64', { size: 8, alignment: 4, access: { kind: 'memory', memoryKind: 'binary64' } }],
+	['f32', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.F32LE } }],
+	['f64', { size: 8, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.F64LE } }],
 	['addr', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.U32LE } }],
 	['word', { size: 4, alignment: 4, access: { kind: 'memory', memoryKind: MemoryAccessKind.Word } }],
-	['pair', { size: 8, alignment: 8, access: null }],
-	['value', { size: VALUE_MEMORY_SIZE, alignment: VALUE_MEMORY_SIZE, access: { kind: 'memory', memoryKind: 'value' } }],
 	['string', { size: 4, alignment: 4, access: { kind: 'const_pool' } }],
 ]);
 
@@ -65,11 +62,6 @@ function makeStructResolvedType(name: string, baseSize: number, baseAlignment: n
 	const isElement = dimensions.length === 0;
 	return { name, baseSize, baseAlignment, baseAccess, baseStruct, size, alignment: baseAlignment,
 		access: isElement ? baseAccess : null, struct: isElement ? baseStruct : null, dimensions };
-}
-
-export function wordArrayType(count: number): StructResolvedType {
-	const word = PRIMITIVE_STRUCT_TYPES.get('word')!;
-	return makeStructResolvedType('word', word.size, word.alignment, word.access, null, [count]);
 }
 
 export function indexedStructType(type: StructResolvedType): StructResolvedType {

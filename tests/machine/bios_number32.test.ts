@@ -1,21 +1,19 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { parseHexFloat32Bits } from '../../machine/ts/common/parse_float32';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import * as v from '../../machine/ts/machine/cpu/value';
 
 const paths = ['base', 'number/decimal', 'number/parse', 'table', 'string/base',
 	'compiler/api', 'compiler/arena', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
-	'compiler/linker', 'compiler/stack_maps', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
+	'compiler/linker', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
 const modules = paths.map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 // Console output is outside this CPU/loader fixture, as in firmware_call_results.
 modules.push({ path: 'tty/console', source: 'return {write=function() end,end_line=function() end}' },
@@ -24,10 +22,12 @@ modules.push({ path: 'tty/console', source: 'return {write=function() end,end_li
 const parsedModules = modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`).chunk }));
 const budget = 10000000;
 function run(source: string, optLevel: 0 | 3, backend: CpuExecutionBackend) {
-	const program = compileTestSystemWithHeap(parseLuaChunk(source, 'number32.lua').chunk, parsedModules, { entrySource: source, optLevel, programDomain: 'system' });
+	const program = compileLuaChunkToProgram(parseLuaChunk(source, 'number32.lua').chunk, parsedModules, { entrySource: source, optLevel, programDomain: 'system' });
 	const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image, backend);
-	runGuestToHalt(cpu, budget);
+	cpu.installBootPrimitives();
+	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
 	const results: v.Value[] = []; cpu.readCompletionValues(results);
+	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	return { image, cpu, results };
 }
 const source = readFileSync('tests/fixtures/compiler32/parse.lua','utf8');
@@ -44,7 +44,7 @@ const native = process.env.BMSX_CPU32_RUNNER;
 for (const opt of [3] as const) test(`BIOS Number32 O${opt}: C++ and TS execute the same parser with identical guest cycles`, { skip: !native }, () => {
 	const { image,cpu,results } = run(source,opt,CpuExecutionBackend.Interpreter);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
-	assert.equal(execFileSync(native!,['--execute-rom',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
+	assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
 });
 
 const loadSource = readFileSync('tests/fixtures/compiler32/load.lua','utf8');
@@ -67,7 +67,7 @@ tonumber('nan'),tonumber('infinity'),tonumber('12x'),tonumber('  +.25e1  '),tonu
 
 for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS decimal ${backend}: exact midpoint tails through normal, subnormal and overflow boundaries`, () => {
 	const { cpu,results } = run("require('base');return tonumber",3,backend);
-	const closure = asClosure(results[0],nativeHeapReference(cpu).gc);
+	const closure = v.asClosure(results[0],cpu.gc);
 	const lowerWords = [0,1,0x7ffffe,0x7fffff,0x800000,0x800001,0x3f7fffff,0x3f800000,0x3f800001,0x7f7fffff];
 	for (const exponent of [2,32,64,128,190,253]) lowerWords.push((exponent << 23) | 0x3fffff);
 	for (const lower of lowerWords) {
@@ -79,8 +79,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS decimal ${ba
 			const digits = (middle+delta).toString().padStart(places+1,'0');
 			const text = digits.slice(0,-places)+'.'+digits.slice(-places);
 			const expected = delta < 0n ? lower : delta > 0n ? lower+1 : (lower & 1) === 0 ? lower : lower+1;
-			cpu.beginCompletionCall(closure,[v.valueString(nativeHeapReference(cpu).stringPool.intern(text))]);
-			runGuestToHalt(cpu, budget);
+			cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
+			assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
 			const actual: v.Value[] = []; cpu.readCompletionValues(actual);
 			assert.deepEqual(actual,[v.valueFloatBits(expected)],text);
 		}
@@ -104,12 +104,12 @@ for (const [name,source] of [['load',loadSource],['syntax',syntaxSource]]) for (
 	test(`BIOS ${name} O${opt}: native scalar CPU consumes the runtime-compiled RAM program`, { skip: !native }, () => {
 		const { image,cpu,results } = run(source,opt,CpuExecutionBackend.Interpreter);
 		const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
-		assert.equal(execFileSync(native!,['--execute-rom',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
+		assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
 	});
 
 for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS literal ${backend}: hexadecimal exponents and long significands cancel without a wide accumulator`, () => {
 	const { cpu,results } = run("require('base');return require('number/parse').literal",3,backend);
-	const closure = asClosure(results[0],nativeHeapReference(cpu).gc);
+	const closure = v.asClosure(results[0],cpu.gc);
 	const texts = ['0x1'+'0'.repeat(200)+'p-800','0x0.'+'0'.repeat(300)+'1p1204','0x1p-149','0x1.fffffep127'];
 	let word = 0x12345678;
 	for (let i=0;i<64;++i) {
@@ -119,8 +119,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS literal ${ba
 		texts.push(`0x${mantissa.toString(16)}p${exponent === 0 ? -149 : exponent-150}`);
 	}
 	for (const text of texts) {
-		cpu.beginCompletionCall(closure,[v.valueString(nativeHeapReference(cpu).stringPool.intern(text))]);
-		runGuestToHalt(cpu, budget);
+		cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
+		assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
 		const actual: v.Value[] = [];cpu.readCompletionValues(actual);
 		assert.deepEqual(actual,[v.valueFloatBits(parseHexFloat32Bits(text))],text);
 	}
@@ -146,5 +146,5 @@ for (const opt of [3] as const) test(`BIOS word moves O${opt}: C++ executes runt
  const {image,cpu,results} = run(wordMovesSource,opt,CpuExecutionBackend.Interpreter);
  assert.deepEqual(results,[v.valueInteger(0xffa12345),v.valueInteger(5),v.valueFloatBits(0x80000000),v.valueInteger(0x40000000)]);
  const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
- assert.equal(execFileSync(native!,['--execute-rom',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
+ assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
 });

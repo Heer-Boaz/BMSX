@@ -13,7 +13,7 @@ import {
 } from '../runtime/sources';
 import type { RuntimeIdeState } from '../workbench/state';
 import type { StackTraceFrame } from '../runtime/stack_trace';
-import { stockHeapLogicalBytes } from '../runtime/stock_heap_inspection';
+import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
 import type { EditorCommandId } from '../common/commands';
 import type { ContextMenuController } from '../workbench/services/context_menu/controller';
 import type { LuaSignatureHelp } from '../../toolchain/ts/lua/semantic/signature_help';
@@ -69,6 +69,17 @@ export type HeadlessIdeHarness = {
 	executeCommand(command: EditorCommandId): void;
 	openLuaSource(path: string, contextId?: string): void;
 	replaceActiveCodeSource(source: string): void;
+	/** Diagnostic breakdown of tracked-heap contributors, for leak hunting. */
+	debugStats(): HeadlessIdeHeapStats;
+};
+
+export type HeadlessIdeHeapStats = {
+	tracked: number;
+	moduleFunctions: number;
+	functions: number;
+	constants: number;
+	codeBytes: number;
+	globals: number;
 };
 
 export function createHeadlessIdeHarness(
@@ -81,7 +92,7 @@ export function createHeadlessIdeHarness(
 		getSourceState: () => ide.sources,
 		isWorkbenchActive: () => ide.overlayRenderer.active,
 		isCartActive: () => runtime.machine.cpu.isCartridgeExecutionActive(),
-		getTrackedLuaHeapBytes: () => stockHeapLogicalBytes(runtime.machine.memory),
+		getTrackedLuaHeapBytes: () => runtime.machine.cpu.luaHeap.usedBytes(),
 		getLogMessageCount: () => logOutput.messages.length,
 		getLogMessage: index => logOutput.messages[index],
 		getFaultStack: () => ide.fault.lastLuaCallStack,
@@ -143,6 +154,21 @@ export function createHeadlessIdeHarness(
 				buffer.getLineEndOffset(lastRow) - buffer.getLineStartOffset(lastRow),
 			);
 			insertText(code, source);
+		},
+		debugStats: () => {
+			const cpu = runtime.machine.cpu;
+			const slot = cpu.activeCartridgeSlot();
+			const sourceState = ide.sources;
+			const executable = blua32ToolingImageForDomain(sourceState.currentBlua32Media, slot)!;
+			cpu.collectTrackedHeapBytes();
+			return {
+				tracked: cpu.luaHeap.usedBytes(),
+				moduleFunctions: executable.symbols!.moduleFunctions.length,
+				functions: executable.layout.functions.length,
+				constants: executable.layout.constants.length,
+				codeBytes: executable.layout.header.textByteCount,
+				globals: cpu.globalSlotCount,
+			};
 		},
 	};
 }

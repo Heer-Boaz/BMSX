@@ -126,19 +126,15 @@ export function eventProperties(event: HistoricalEvent): InspectedProperty[] {
 }
 
 function appendSnapshot(properties: InspectedProperty[], path: string, value: ValueSnapshot, pathOmitted: boolean): void {
-	const omitted = (value.kind === 'string' || value.kind === 'table' || value.kind === 'record' || value.kind === 'array') && value.omitted;
+	const omitted = (value.kind === 'string' || value.kind === 'table') && value.omitted;
 	const description = pathOmitted
 		? omitted ? 'Snapshot budget reached; key path and contents may be incomplete.' : 'Snapshot budget reached; key path may be incomplete.'
 		: omitted ? 'Snapshot budget reached; contents may be incomplete.' : '';
 	properties.push({ compact: true, label: path, value: formatValueSnapshot(value) + (value.kind === 'table' ? ` (${value.entries.length} stored entries)` : ''),
 		description, warning: omitted || pathOmitted });
-	if (value.kind === 'record' || value.kind === 'array') {
-		for (const field of value.fields) appendSnapshot(properties, `${path}${value.kind === 'array' ? '' : '.'}${field.name}`, field.value, pathOmitted);
-		return;
-	}
 	if (value.kind !== 'table') return;
 	for (const entry of value.entries) {
-		const omittedKey = (entry.key.kind === 'string' || entry.key.kind === 'table' || entry.key.kind === 'record' || entry.key.kind === 'array') && entry.key.omitted;
+		const omittedKey = (entry.key.kind === 'string' || entry.key.kind === 'table') && entry.key.omitted;
 		const key = formatValueSnapshot(entry.key) + (omittedKey ? ' [truncated key]' : '');
 		appendSnapshot(properties, `${path}[${key}]`, entry.value, pathOmitted || omittedKey);
 	}

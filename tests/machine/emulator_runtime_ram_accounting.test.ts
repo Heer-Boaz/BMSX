@@ -1,17 +1,9 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes, createReferenceTable } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import { ValueTag, valueBuiltinFunction, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';
 import { test } from 'node:test';
-import { GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
-import { readNamespaceBank } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
-import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { closureRecordBytes } from '../../toolchain/ts/firmware/stock_closure';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -30,7 +22,7 @@ const EMPTY_TEST_IMAGE = linkRawTestSystemBlua32({
 });
 
 function createCpuWithProgram(source: string): CPU {
-	const compiled = compileHeapServiceSystem(source, 0, [], 'ram_accounting.lua');
+	const compiled = compileLuaSource(source, 'ram_accounting.lua');
 	const finalized = linkTestSystemBlua32(compiled);
 	return createTestSystemCpu(finalized).cpu;
 }
@@ -38,29 +30,29 @@ function createCpuWithProgram(source: string): CPU {
 function collectHeapDeltaAfterRun(source: string): { before: number; after: number } {
 	const cpu = createCpuWithProgram(source);
 	runGuestToHalt(cpu, 100000);
-	const after = collectReferenceHeapBytes(cpu);
-	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('saved')!, valueNil());
-	return { before: collectReferenceHeapBytes(cpu), after };
+	const after = cpu.collectTrackedHeapBytes();
+	cpu.setGlobalByKey(cpu.stringPool.find('saved')!, valueNil());
+	return { before: cpu.collectTrackedHeapBytes(), after };
 }
 
 test('tracked heap bytes include rooted tables', () => {
 	const { cpu } = createTestSystemCpu(EMPTY_TEST_IMAGE);
-	const key = nativeHeapReference(cpu).stringPool.intern('state');
-	setReferenceGlobal(cpu, key, valueNil());
+	const key = cpu.stringPool.intern('state');
+	cpu.setGlobalByKey(key, valueNil());
 
-	const before = collectReferenceHeapBytes(cpu);
+	const before = cpu.collectTrackedHeapBytes();
 
-	const table = createReferenceTable(cpu, 2, 2);
-	nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(11));
-	nativeHeapReference(cpu).gc.tables.setStringKey(table, key, valueInteger(7));
-	setReferenceGlobal(cpu, key, valueTable(table));
+	const table = cpu.createTable(2, 2);
+	cpu.gc.tables.setInteger(table, 1, valueInteger(11));
+	cpu.gc.tables.setStringKey(table, key, valueInteger(7));
+	cpu.setGlobalByKey(key, valueTable(table));
 
-	const afterTable = collectReferenceHeapBytes(cpu);
+	const afterTable = cpu.collectTrackedHeapBytes();
 	assert.ok(afterTable > before, `expected table bytes to increase heap usage (${afterTable} <= ${before})`);
 
-	setReferenceGlobal(cpu, key, valueNil());
+	cpu.setGlobalByKey(key, valueNil());
 
-	const afterCleanup = collectReferenceHeapBytes(cpu);
+	const afterCleanup = cpu.collectTrackedHeapBytes();
 	assert.ok(afterCleanup < afterTable, `expected cleanup to drop rooted heap usage (${afterCleanup} >= ${afterTable})`);
 	assert.ok(afterCleanup >= before, `expected registered name to remain tracked (${afterCleanup} < ${before})`);
 });
@@ -68,18 +60,18 @@ test('tracked heap bytes include rooted tables', () => {
 test('builtin primitives are static VM slots outside Lua heap accounting', () => {
 	const { cpu } = createTestSystemCpu(EMPTY_TEST_IMAGE);
 	const next = valueBuiltinFunction(BuiltinFunctionId.Next);
-	const before = collectReferenceHeapBytes(cpu);
+	const before = cpu.collectTrackedHeapBytes();
 
 	assert.equal(valueBuiltinFunction(BuiltinFunctionId.Next), next);
-	assert.equal(collectReferenceHeapBytes(cpu), before);
+	assert.equal(cpu.collectTrackedHeapBytes(), before);
 });
 
 test('builtin primitive save-state uses VM id instead of stable global path', () => {
 	const { cpu } = createTestSystemCpu(EMPTY_TEST_IMAGE);
-	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.intern('foo'), valueBuiltinFunction(BuiltinFunctionId.Next));
+	cpu.setGlobalByKey(cpu.stringPool.intern('foo'), valueBuiltinFunction(BuiltinFunctionId.Next));
 
 	const state = cpu.captureRuntimeState();
-	const bank = readNamespaceBank(cpu.memory, nativeHeapReference(cpu).heapAllocator.managementOffset() + GLOBAL_BANK_OFFSET);
+	const bank = state.globals;
 	const words = bank.base + 12 * bank.capacity;
 	assert.equal(bank.count, 1);
 	assert.equal(cpu.memory.readRamRecordWord(words), BuiltinFunctionId.Next);
@@ -89,7 +81,7 @@ test('builtin primitive save-state uses VM id instead of stable global path', ()
 	restoredCpu.memory.restoreSaveState(cpu.memory.captureSaveState());
 	restoredCpu.restoreRuntimeState(state);
 	assert.equal(
-		readStockGlobalValue(restoredCpu.memory, nativeHeapReference(restoredCpu).stringPool.intern('foo')),
+		restoredCpu.getGlobalByKey(restoredCpu.stringPool.intern('foo')),
 		valueBuiltinFunction(BuiltinFunctionId.Next),
 	);
 });
@@ -102,31 +94,31 @@ test('ROM text length does not change decoded constants or global bank allocatio
 			`return local_${part}`,
 		].join('\n');
 		const compiled = compileLuaSource(source, `debug_${part}.lua`);
-		return collectReferenceHeapBytes(createTestSystemCpu(linkTestSystemBlua32(compiled)).cpu);
+		return createTestSystemCpu(linkTestSystemBlua32(compiled)).cpu.collectTrackedHeapBytes();
 	};
 	assert.equal(bootBytes('a'), bootBytes('long_text_'.repeat(48)));
 });
 
 test('runtime interning reuses a matching ROM record without allocating RAM', () => {
 	const cpu = createCpuWithProgram('return "rom literal"');
-	const before = nativeHeapReference(cpu).luaHeap.usedBytes();
-	const literal = nativeHeapReference(cpu).stringPool.find('rom literal');
+	const before = cpu.luaHeap.usedBytes();
+	const literal = cpu.stringPool.find('rom literal');
 	assert.notEqual(literal, undefined);
-	assert.equal(nativeHeapReference(cpu).stringPool.intern('rom literal'), literal);
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), before);
+	assert.equal(cpu.stringPool.intern('rom literal'), literal);
+	assert.equal(cpu.luaHeap.usedBytes(), before);
 });
 
 test('unreachable runtime strings are reclaimed by the heap collector', () => {
 	const { cpu } = createTestSystemCpu(EMPTY_TEST_IMAGE);
-	const before = collectReferenceHeapBytes(cpu);
+	const before = cpu.collectTrackedHeapBytes();
 
 	// No VM value owns this text. Collection must free the intern entry as
 	// well as its RAM debit; stale text must not accumulate in save states.
-	nativeHeapReference(cpu).stringPool.intern('transient garbage string');
+	cpu.stringPool.intern('transient garbage string');
 
-	assert.equal(collectReferenceHeapBytes(cpu), before);
-	assert.equal(nativeHeapReference(cpu).stringPool.find('transient garbage string'), undefined);
-	assert.notEqual(nativeHeapReference(cpu).stringPool.intern('new runtime string'), 0);
+	assert.equal(cpu.collectTrackedHeapBytes(), before);
+	assert.equal(cpu.stringPool.find('transient garbage string'), undefined);
+	assert.notEqual(cpu.stringPool.intern('new runtime string'), 0);
 });
 
 test('non-capturing const functions materialize as static proto references', () => {
@@ -136,14 +128,13 @@ test('non-capturing const functions materialize as static proto references', () 
 		'end',
 		'return f',
 	].join('\n'));
-	const before = collectReferenceHeapBytes(cpu);
+	const before = cpu.collectTrackedHeapBytes();
 	const backingBefore = logicalThreadBytes(cpu);
 
 	runGuestToHalt(cpu, 100000);
 
-	assert.equal(collectReferenceHeapBytes(cpu) - before,
-		logicalThreadBytes(cpu) - backingBefore + closureRecordBytes(0),
-		'the returned captureless function is one real Closure, independently of the reset activation');
+	assert.equal(cpu.collectTrackedHeapBytes() - before,
+		logicalThreadBytes(cpu) - backingBefore);
 });
 
 test('restored static closures reuse the static proto cache', () => {
@@ -155,12 +146,12 @@ test('restored static closures reuse the static proto cache', () => {
 	].join('\n'));
 	runGuestToHalt(cpu, 100000);
 	const closure = materializeCpuCompletionValues(cpu)[0];
-	const before = collectReferenceHeapBytes(cpu);
+	const before = cpu.collectTrackedHeapBytes();
 
 	cpu.restoreRuntimeState(cpu.captureRuntimeState());
 
 	assert.equal(materializeCpuCompletionValues(cpu)[0], closure);
-	assert.equal(collectReferenceHeapBytes(cpu), before);
+	assert.equal(cpu.collectTrackedHeapBytes(), before);
 });
 
 test('non-const function materialization allocates a runtime closure', () => {

@@ -1,9 +1,5 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { valueBool, valueNil, asStringId } from '../../machine/ts/machine/cpu/value';
+import { valueBool, asClosure, valueNil, asStringId } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -230,7 +226,7 @@ return true
 test(`Rectangle geometry owns its dimensions and composes the retained visual affine (O${optLevel})`, t => {
 	const cpu = rom.run(rectangleAffine);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	const kernel = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('kernel')!), nativeHeapReference(cpu).gc);
+	const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
 	const profile = profileWarmGuestKernel(cpu, kernel, 256);
 	assert.equal(profile.reservations, 0);
 	assert.equal(profile.reservedBytes, 0);
@@ -285,7 +281,7 @@ return assertion_failed
 test(`Visual placement composes physical, attachment and presentation without moving the object (O${optLevel})`, () => {
 	const cpu = rom.run(visualPlacement);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
 });
 
 const gxBatch = rom.add(checks + `
@@ -353,7 +349,7 @@ return assertion_failed
 test(`GX affine batches preserve source records and dense native packets (O${optLevel})`, () => {
 	const cpu = rom.run(gxBatch);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
 });
 
 const tilePackets = rom.add(WORLD_CPU_SETUP + checks + `
@@ -433,7 +429,7 @@ return assertion_failed
 test('GX tile packets track sparse and wrapped rows without changing visible order or drawing state', () => {
 	const cpu = rom.run(tilePackets, 1_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
 });
 
 const tapePackets = rom.add(WORLD_CPU_SETUP + checks + `
@@ -502,7 +498,7 @@ return assertion_failed
 test('fixed room tape preserves tile placement and GPU state across holes, texture pages and draw pages', () => {
 	const cpu = rom.run(tapePackets, 1_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
 });
 
 test('A large image catalog keeps compact source records and both native format draw contracts', () => {
@@ -569,10 +565,10 @@ return {
 	}] });
 	runGuestToHalt(cpu, 20_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
-	const sources = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('sources')!));
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	const sources = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('sources')!));
 	let sourceBytes = 0;
-	for (let index = 1; index <= 1024; index += 1) sourceBytes += nativeHeapReference(cpu).gc.tables.getTrackedHeapBytes(valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(sources, index)));
+	for (let index = 1; index <= 1024; index += 1) sourceBytes += cpu.gc.tables.getTrackedHeapBytes(valuePayload(cpu.gc.tables.getInteger(sources, index)));
 	// The thousand-image stage exhausted RAM with 672-byte source descriptors.
 	// This is a retained-memory budget, independent of the sharing mechanism.
 	assert.ok(sourceBytes < 400 * 1024, `image source descriptors retained ${sourceBytes} bytes`);
@@ -611,9 +607,9 @@ probe = {
 }
 `, { optLevel: 3, modules });
 	runGuestToHalt(cpu, 20_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	for (const lane of ['translation', 'affine']) {
-		const kernel = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(lane)!), nativeHeapReference(cpu).gc);
+		const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!), cpu.gc);
 		const profile = profileWarmGuestKernel(cpu, kernel, 256);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

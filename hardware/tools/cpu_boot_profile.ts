@@ -1,13 +1,10 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
-import { CPU_FIXED_STACK_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { GLOBAL_BANK_OFFSET, GlobalBankField } from '../../machine/ts/spec/blua32/execution_domain';
-import { Closure, CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, UPVALUE_RECORD_KIND } from '../../toolchain/ts/firmware/stock_closure';
+import { Closure, CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, UPVALUE_RECORD_KIND } from '../../machine/ts/machine/cpu/closure';
 // Bounded sampling of guest RAM allocations and selected frame boundaries
 // in the headless runtime, not a whole-game peak or host RSS measurement.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { TableHeader } from '../../toolchain/ts/firmware/stock_tables';
+import { TableHeader } from '../../machine/ts/machine/cpu/table';
+import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BLUA32_STRING_RECORD_KIND } from '../../machine/ts/spec/blua32/image_format';
 import type { InputControllerSnapshot } from '../../machine/ts/machine/devices/input/contracts';
@@ -30,7 +27,6 @@ function main(): void {
 	const gpu = runtime.machine.gxGpu;
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const cpu = runtime.machine.cpu;
-	const strings = new StringPool(cpu.memory);
 	// Instrument the physical producer in this process only. Include temporary
 	// blocks present while a record is resized or a multi-block request runs.
 	const arena = cpu.heapAllocator;
@@ -53,7 +49,7 @@ function main(): void {
 	runtime.boot();
 	let peakTracked = cpu.luaHeap.usedBytes(), peakActiveFrames = cpu.activeThread.frameDepth;
 	let peakActiveStackCapacity = cpu.activeThread.stackRegisters.capacity(), firstCart = -1;
-	const baselineGlobals = cpu.memory.readRamRecordWord(CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET + GlobalBankField.Count);
+	const baselineGlobals = cpu.globalSlotCount;
 	const snapshots = [];
 	for (let frame = 1; frame <= frameCount; frame += 1) {
 		profileFrame = frame;
@@ -72,7 +68,7 @@ function main(): void {
 		peakTracked = Math.max(peakTracked, cpu.luaHeap.usedBytes());
 		peakActiveFrames = Math.max(peakActiveFrames, cpu.activeThread.frameDepth);
 		peakActiveStackCapacity = Math.max(peakActiveStackCapacity, cpu.activeThread.stackRegisters.capacity());
-		const newCart = firstCart < 0 && cpu.memory.readRamRecordWord(CPU_FIXED_STACK_BASE + GLOBAL_BANK_OFFSET + GlobalBankField.Count) > baselineGlobals;
+		const newCart = firstCart < 0 && cpu.globalSlotCount > baselineGlobals;
 		if (newCart) firstCart = frame;
 		if (frame === 1 || frame === frameCount || newCart) {
 			const state = cpu.captureRuntimeState();
@@ -105,7 +101,7 @@ function main(): void {
 					}
 					case BLUA32_STRING_RECORD_KIND:
 						++objects.ramStrings;
-						ramStringBytes += strings.byteLength(record);
+						ramStringBytes += cpu.stringPool.byteLength(record);
 						break;
 				}
 				return 1;

@@ -1,7 +1,7 @@
 local numeric_parse<const> = require('number/parse')
 local huge<const> = 1.0 / 0.0
-local byte<const> = require('string/byte')
-local char<const> = require('string/char')
+local byte<const> = __bmsx_string_byte
+local char<const> = __bmsx_string_char
 local concat<const> = require('table').concat
 local sub<const> = require('string/base').sub
 local token<const> = require('compiler/token')
@@ -344,24 +344,11 @@ function lexer.next(state)
 		state.token_literal = scan_number(state, line, column)
 		return
 	end
-	if code == ascii_dot and state.index < state.length then
-		local following<const> = byte(state.source, state.index + 1)
-		if is_digit(following) then
-			state.token_kind = token.number
-			state.token_literal = scan_number(state, line, column)
-			return
-		end
-		if following == ascii_dot then
-			advance(state)
-			advance(state)
-			if state.current_code == ascii_dot then
-				advance(state)
-				state.token_kind = token.ellipsis
-			else
-				state.token_kind = token.concat
-			end
-			return
-		end
+	if code == ascii_dot and state.index < state.length
+		and is_digit(byte(state.source, state.index + 1)) then
+		state.token_kind = token.number
+		state.token_literal = scan_number(state, line, column)
+		return
 	end
 	advance(state)
 	if code == ascii_double_quote or code == ascii_single_quote then

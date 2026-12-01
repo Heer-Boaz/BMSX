@@ -1,22 +1,39 @@
-import { TableOperation } from '../ir_opcode';
-import type { InstructionOperation } from '../ir_opcode';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OPCODE_NAMES } from '../../opcode_metadata';
 import type { Instruction, InstructionSet } from '../optimizer';
 import type { ProgramConstant } from '../program';
 
-export const staticLaneForbiddenOpcodeReason = (op: InstructionOperation): string | null => {
+export const staticLaneForbiddenOpcodeReason = (op: OpCode): string | null => {
 	switch (op) {
 		// LOADKR only materializes an already-interned program constant selected
 		// by immutable typed .rodata; it performs no table or string allocation.
 		case OpCode.LOADKR:
 			return null;
-		case TableOperation.Get:
-		case TableOperation.Set:
-		case TableOperation.GetInteger:
-		case TableOperation.SetInteger:
-		case TableOperation.GetField:
-		case TableOperation.SetField:
+		case OpCode.GETSYS:
+		case OpCode.SETSYS:
+		case OpCode.GETGL:
+		case OpCode.SETGL:
+			return 'runtime global slot';
+		case OpCode.NEWT:
+			return 'table allocation';
+		case OpCode.GETT:
+		case OpCode.SETT:
+		case OpCode.GETI:
+		case OpCode.SETI:
+		case OpCode.GETFIELD:
+		case OpCode.SETFIELD:
+		case OpCode.SELF:
+		case OpCode.ITERN:
 			return 'table dispatch';
+		case OpCode.LEN:
+			return 'Lua object length';
+		case OpCode.CLOSURE:
+			return 'runtime closure allocation';
+		case OpCode.VARARG:
+			return 'vararg dispatch';
+		case OpCode.CONCAT:
+		case OpCode.CONCATN:
+			return 'dynamic string concatenation';
 		default:
 			return null;
 	}
@@ -43,7 +60,7 @@ export const assertStaticFunctionInstructionSet = (
 		const instruction = instructions[index];
 		const reason = staticLaneForbiddenOpcodeReason(instruction.op) ?? instructionLoadKReason(instruction, constPool);
 		if (reason !== null) {
-			throw new Error(`Module function export '${modulePath}:${symbolHandle}' emits forbidden static operation: ${reason}. Const-module function exports must compile to scalar/static code using numeric and boolean constants, parameters, function-local words, static calls, branches, and memory loads/stores only.`);
+			throw new Error(`Module function export '${modulePath}:${symbolHandle}' emits forbidden static opcode ${OPCODE_NAMES[instruction.op]} (${reason}). Const-module function exports must compile to scalar/static code using numeric and boolean constants, parameters, function-local words, static calls, branches, and memory loads/stores only.`);
 		}
 	}
 };

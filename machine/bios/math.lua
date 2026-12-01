@@ -1,9 +1,6 @@
-local remainder_bits<const> = require('number/remainder').bits
-local check_number_tags<const> = require('number/arithmetic').internal.check_number_tags
-local rounding<const> = require('number/rounding')
 local trig<const> = require('math/trig')
-local tointeger<const> = require('number/tointeger')
-local types<const> = require('kernel/value_type')
+local tointeger<const> = __bmsx_tointeger
+local type_name<const> = __bmsx_number_type
 local time_ms<const>: *word = 0x08010228
 
 local pi<const> = 3.141592653589793238462643383279502884
@@ -26,36 +23,28 @@ local two_pow_16<const> = 65536.0
 data rng_state: word = 0x12345678
 
 local floor<const> = function(value)
-	local tag<const> = blua32.tag(value)
-	if tag == types.integer_tag then return value end
-	if tag ~= types.float_tag then error('number expected.') end
-	local rounded<const> = blua32.float_from_bits(rounding.floor_bits(blua32.float_bits(value)))
+	local rounded<const> = value // 1
 	return tointeger(rounded) or rounded
 end
 
 local ceil<const> = function(value)
-	local tag<const> = blua32.tag(value)
-	if tag == types.integer_tag then return value end
-	if tag ~= types.float_tag then error('number expected.') end
-	local sign<const> = 0x80000000
-	local rounded<const> = blua32.float_from_bits(rounding.floor_bits(blua32.float_bits(value) ~ sign) ~ sign)
+	local integer<const> = tointeger(value)
+	if integer ~= nil then return integer end
+	local rounded<const> = -((-value) // 1)
 	return tointeger(rounded) or rounded
 end
 
 local trunc<const> = function(value)
-	local tag<const> = blua32.tag(value)
-	if tag == types.integer_tag then return value end
-	if tag ~= types.float_tag then error('number expected.') end
-	local rounded<const> = blua32.float_from_bits(rounding.trunc_bits(blua32.float_bits(value)))
-	return tointeger(rounded) or rounded
+	if value < 0 then return ceil(value) end
+	return floor(value)
 end
 
 local abs<const> = function(value)
-	local tag<const> = blua32.tag(value)
-	if tag == types.float_tag then return blua32.float_from_bits(blua32.float_bits(value) & 0x7fffffff) end
-	if tag ~= types.integer_tag then error('number expected.') end
-	local word<const> = blua32.payload(value)
-	return word < 0 and -word or word
+	local kind<const> = type_name(value)
+	if kind == nil then error('number expected.') end
+	if value < 0 then return -value end
+	if value == 0 and kind == 'float' then return 0.0 end
+	return value
 end
 
 local round<const> = function(value)
@@ -69,17 +58,19 @@ local round<const> = function(value)
 end
 
 local fmod<const> = function(left, right)
-	local lt<const>, rt<const> = blua32.tag(left), blua32.tag(right)
-	check_number_tags(lt, rt)
-	local lw<const>, rw<const> = blua32.payload(left), blua32.payload(right)
-	if lt == types.integer_tag and rt == types.integer_tag then
-		local residue<const> = lw % rw
-		if residue ~= 0 and (lw < 0) ~= (rw < 0) then return residue - rw end
-		return residue
+	if type_name(left) == 'integer' and type_name(right) == 'integer' then
+		local remainder = left % right
+		if remainder ~= 0 and (left < 0) ~= (right < 0) then
+			remainder = remainder - right
+		end
+		return remainder
 	end
-	local lb<const> = lt == types.float_tag and lw or blua32.float_bits(lw + 0.0)
-	local rb<const> = rt == types.float_tag and rw or blua32.float_bits(rw + 0.0)
-	return blua32.float_from_bits(remainder_bits(lb, rb))
+	local negative<const> = left < 0 or (left == 0 and 1.0 / left < 0)
+	left = left + 0.0
+	right = right + 0.0
+	local remainder<const> = abs(left) % abs(right)
+	if negative then return -remainder end
+	return remainder
 end
 
 local modf<const> = function(value)
@@ -239,11 +230,39 @@ local exp<const> = function(value)
 	return exp_positive(value)
 end
 
+local log_e<const> = function(value)
+	if value < 0 then
+		return nan
+	end
+	if value == 0 then
+		return -huge
+	end
+	if value == huge then
+		return huge
+	end
+	local exponent = 0
+	local mantissa = value
+	while mantissa >= sqrt_two do
+		mantissa = mantissa * 0.5
+		exponent = exponent + 1
+	end
+	while mantissa < sqrt_half do
+		mantissa = mantissa * 2.0
+		exponent = exponent - 1
+	end
+	local z<const> = (mantissa - 1.0) / (mantissa + 1.0)
+	local z2<const> = z * z
+	local term = z
+	local sum = term
+	for denominator = 3, 31, 2 do
+		term = term * z2
+		sum = sum + (term / denominator)
+	end
+	return (2.0 * sum) + (exponent * ln2)
+end
+
 local log<const> = function(value, base)
-	local link, answer
-	blua32.jump_link(link, 'natural_log')
-	::value_ready::
-	local natural<const> = answer
+	local natural<const> = log_e(value)
 	if base == nil then
 		return natural
 	end
@@ -253,47 +272,7 @@ local log<const> = function(value, base)
 	if base == 2 then
 		return natural / ln2
 	end
-	value = base
-	blua32.jump_link(link, 'natural_log')
-	::base_ready::
-	do return natural / answer end
-
-	::natural_log::
-	do
-		if value < 0 then
-			answer = nan
-			goto kernel_return
-		end
-		if value == 0 then
-			answer = -huge
-			goto kernel_return
-		end
-		if value == huge then
-			answer = huge
-			goto kernel_return
-		end
-		local exponent = 0
-		local mantissa = value
-		while mantissa >= sqrt_two do
-			mantissa = mantissa * 0.5
-			exponent = exponent + 1
-		end
-		while mantissa < sqrt_half do
-			mantissa = mantissa * 2.0
-			exponent = exponent - 1
-		end
-		local z<const> = (mantissa - 1.0) / (mantissa + 1.0)
-		local z2<const> = z * z
-		local term = z
-		local sum = term
-		for denominator = 3, 31, 2 do
-			term = term * z2
-			sum = sum + (term / denominator)
-		end
-		answer = (2.0 * sum) + (exponent * ln2)
-	end
-	::kernel_return::
-	blua32.jump_register(link, 'value_ready', 'base_ready')
+	return natural / log_e(base)
 end
 
 local ult<const> = function(left, right)
@@ -303,8 +282,7 @@ local ult<const> = function(left, right)
 end
 
 local sign<const> = function(value)
-	local tag<const> = blua32.tag(value)
-	if tag ~= types.integer_tag and tag ~= types.float_tag then error('number expected.') end
+	if type_name(value) == nil then error('number expected.') end
 	if value > 0 then
 		return 1
 	end
@@ -396,11 +374,6 @@ return {
 	sqrt = sqrt,
 	tan = trig.tan,
 	tointeger = tointeger,
-	type = function(value)
-		local tag<const> = blua32.tag(value)
-		if tag == types.integer_tag then return 'integer' end
-		if tag == types.float_tag then return 'float' end
-		return nil
-	end,
+	type = type_name,
 	ult = ult,
 }

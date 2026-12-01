@@ -112,7 +112,6 @@ export async function createLiveStudioFixture(t: TestContext, { presentation = '
 		edit(resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource));
 	}
 	const boot = ide.boots.start(edits === undefined ? 'installed' : 'workspace').result!;
-	if (boot.status === 'rejected') throw boot.error;
 	assert.equal(boot.status, 'reset', 'Studio admitted its initial authored sources');
 	await until(() => ide.guest.global('studio_test_ready') === valueBool(true) && (ready === undefined || ready(ide)));
 	ide.transport.pause();

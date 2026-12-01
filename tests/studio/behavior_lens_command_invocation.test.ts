@@ -171,3 +171,38 @@ for (const route of ['native', 'application'] as const) {
 		assert.equal(f.model.buffer.getText(), EFFECT_SOURCE);
 	});
 }
+
+for (const route of ['native', 'application'] as const) for (const change of ['inner-selection', 'definition-return', 'image', 'admission', 'attachment'] as const)
+	test(`${route} Test Effect retains authored definition and installed attachment across ${change}`, t => {
+		const f = fixture(t, EFFECT_SOURCE), picker = f.editor.editorParts.partForGroup(f.firstGroup).quickInput;
+		t.mock.method(f.editor.actorLab, 'canInteract', () => true);
+		const testEffect = t.mock.method(f.editor.actorLab, 'testEffect', () => {});
+		invoke(f, route, 'behaviorLens.testEffect');
+		assert.equal(picker.visible, true);
+		if (change === 'inner-selection') f.selectProperty();
+		else if (change === 'definition-return') {
+			selectBehaviorLensDefinition(f.input.view, f.input.view.document.definitions[1].rowKey);
+			selectBehaviorLensDefinition(f.input.view, f.input.view.document.definitions[0].rowKey);
+		} else if (change === 'image') f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media,
+			system: { ...f.sources.currentBlua32Media.system! } };
+		else if (change === 'admission') t.mock.method(f.editor.actorLab, 'canInteract', () => false);
+		else { f.firstGroup.activate(f.firstInput.id); f.firstGroup.activate(f.input.id); }
+		if (picker.visible) picker.accept();
+		assert.equal(testEffect.mock.callCount(), change === 'inner-selection' ? 1 : 0);
+		if (change === 'inner-selection') assert.deepEqual(testEffect.mock.calls[0].arguments, [f.firstGroup, -1]);
+	});
+
+for (const route of ['native', 'application'] as const) for (const valid of [true, false])
+	test(`${route} Test Effect chooser uses ordinary ${valid ? 'valid' : 'invalid'} property blur without draft precommit`, t => {
+		const f = fixture(t, EFFECT_SOURCE), picker = f.editor.editorParts.partForGroup(f.firstGroup).quickInput;
+		t.mock.method(f.editor.actorLab, 'canInteract', () => true);
+		const testEffect = t.mock.method(f.editor.actorLab, 'testEffect', () => {});
+		f.selectProperty(); invoke(f, route, 'behaviorLens.editProperty');
+		setFieldText(f.pane.propertyEdit.control.field, valid ? '123' : '-', true);
+		invoke(f, route, 'behaviorLens.testEffect');
+		assert.equal(f.pane.propertyEdit.active, false);
+		assert.equal(picker.visible, true);
+		assert.equal(f.model.buffer.getText(), valid ? EFFECT_SOURCE.replace('cooldown_ms = 10', 'cooldown_ms = 123') : EFFECT_SOURCE);
+		picker.accept();
+		assert.equal(testEffect.mock.callCount(), 1);
+	});

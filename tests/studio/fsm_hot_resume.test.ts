@@ -1,14 +1,12 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { asStringId, valueBool, valueInteger, valueNil, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asStringId, valueBool, valueInteger, valueNil, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
+import { traceSinkFieldName } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { FSM_PATH_CASES, FSM_SCOPE_SOURCE } from '../helpers/fsm_source_fixture';
@@ -280,11 +278,9 @@ return target.value, active_data.retained, blackboard_instance:get(ticks_key), b
 	machine.current_id == 'active', target.tags.new_active, target.tags.old_active
 `;
 
-// 10,000 real transitions under the current opcode/placement tariffs: 20,320,024
-// cycles detached; recording adds 2,620,000. Keep both bounds independent of
-// this implementation's results. The detached figure belongs to the harness's
-// module set: it rose by 2 cycles per transition when the harness began to
-// compile only the cart modules the entry requires (cause not verified).
+// Instruction/call-work ceiling for 10,000 real transitions, plus an independent
+// recorder overhead bound. Variable String-chain work is charged additionally
+// according to the linked tables, rather than one historical String layout.
 const DETACHED_TRANSITION_CYCLES = 20_320_024;
 const RECORDER_TRANSITION_CYCLES = 2_620_000;
 const TRANSITION_CALL_GRANT = DETACHED_TRANSITION_CYCLES + RECORDER_TRANSITION_CYCLES + 1;
@@ -637,13 +633,13 @@ test('cold BT channel selection leaves actual FSM transition work identical to e
 		});
 		runGuestToHalt(cpu, 10_000_000);
 		const [runValue, , recorderValue] = materializeCpuCompletionValues(cpu);
-		const run = asClosure(runValue, nativeHeapReference(cpu).gc);
+		const run = asClosure(runValue, cpu.gc);
 		const recorder = valuePayload(recorderValue);
 		runCompletionClosure(cpu, run, [valueInteger(20)]);
-		const warmBytes = nativeHeapReference(cpu).luaHeap.usedBytes();
+		const warmBytes = cpu.luaHeap.usedBytes();
 		const cycles = runCompletionClosure(cpu, run, [valueInteger(10_000)], TRANSITION_CALL_GRANT);
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), warmBytes);
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(recorder, 4), valueInteger(mode === 'emit' ? 10_023 : 0));
+		assert.equal(cpu.luaHeap.usedBytes(), warmBytes);
+		assert.equal(cpu.gc.tables.getInteger(recorder, 4), valueInteger(mode === 'emit' ? 10_023 : 0));
 		measurements.push({ mode, cycles });
 	}
 	assert.equal(measurements[1].cycles, measurements[0].cycles);
@@ -651,56 +647,73 @@ test('cold BT channel selection leaves actual FSM transition work identical to e
 	for (const row of measurements) t.diagnostic(JSON.stringify(row));
 });
 
-test('FSM transition recorder publishes ordered fixed-capacity facts without steady-state allocation', () => {
+test('FSM transition recorder publishes ordered fixed-capacity facts without steady-state allocation', t => {
 	const { cpu } = createCartlibProgramHarness(TRANSITION_RECORDER_ENTRY_SOURCE, { traceStatements: 'emit' });
 	runGuestToHalt(cpu, 10_000_000);
 	const [runValue, detachValue, channelValue] = materializeCpuCompletionValues(cpu);
-	const run = asClosure(runValue, nativeHeapReference(cpu).gc);
-	const detach = asClosure(detachValue, nativeHeapReference(cpu).gc);
+	const run = asClosure(runValue, cpu.gc);
+	const detach = asClosure(detachValue, cpu.gc);
 	const channel = valuePayload(channelValue);
-	const records = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(channel, 5));
-	const recordSlots = Array.from({ length: 4 }, (_, i) => nativeHeapReference(cpu).gc.tables.getInteger(records, i + 1));
-	const strings = new StringPool(cpu.memory);
+	const records = valuePayload(cpu.gc.tables.getInteger(channel, 5));
+	const recordSlots = Array.from({ length: 4 }, (_, i) => cpu.gc.tables.getInteger(records, i + 1));
+	const strings = cpu.stringPool;
 	const text = (value: Value): string => strings.toString(asStringId(value));
 
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(channel, 1)), 'trace_target.trace_machine');
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(channel, 2)), 'trace_machine');
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 3), valueInteger(4));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 4), valueInteger(3));
-	const rejected = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 1));
-	const committed = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 2));
-	const nested = valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(records, 3));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(rejected, 1), valueInteger(1));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(rejected, 6), valueBool(false));
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(rejected, 3)), 'trace_machine');
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(rejected, 4)), 'trace_machine:/idle');
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(rejected, 5)), 'trace_machine:/active');
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(committed, 1), valueInteger(2));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(committed, 6), valueBool(true));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(nested, 1), valueInteger(3));
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(nested, 4)), 'trace_machine:/active');
-	assert.equal(text(nativeHeapReference(cpu).gc.tables.getInteger(nested, 5)), 'trace_machine:/done');
+	assert.equal(text(cpu.gc.tables.getInteger(channel, 1)), 'trace_target.trace_machine');
+	assert.equal(text(cpu.gc.tables.getInteger(channel, 2)), 'trace_machine');
+	assert.equal(cpu.gc.tables.getInteger(channel, 3), valueInteger(4));
+	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(3));
+	const rejected = valuePayload(cpu.gc.tables.getInteger(records, 1));
+	const committed = valuePayload(cpu.gc.tables.getInteger(records, 2));
+	const nested = valuePayload(cpu.gc.tables.getInteger(records, 3));
+	assert.equal(cpu.gc.tables.getInteger(rejected, 1), valueInteger(1));
+	assert.equal(cpu.gc.tables.getInteger(rejected, 6), valueBool(false));
+	assert.equal(text(cpu.gc.tables.getInteger(rejected, 3)), 'trace_machine');
+	assert.equal(text(cpu.gc.tables.getInteger(rejected, 4)), 'trace_machine:/idle');
+	assert.equal(text(cpu.gc.tables.getInteger(rejected, 5)), 'trace_machine:/active');
+	assert.equal(cpu.gc.tables.getInteger(committed, 1), valueInteger(2));
+	assert.equal(cpu.gc.tables.getInteger(committed, 6), valueBool(true));
+	assert.equal(cpu.gc.tables.getInteger(nested, 1), valueInteger(3));
+	assert.equal(text(cpu.gc.tables.getInteger(nested, 4)), 'trace_machine:/active');
+	assert.equal(text(cpu.gc.tables.getInteger(nested, 5)), 'trace_machine:/done');
 
 	runCompletionClosure(cpu, run, [valueInteger(20)]);
 	// The returned handles are borrowed by the scenario driver, not GC roots.
-	const heapBefore = collectReferenceHeapBytes(cpu, runValue, detachValue, channelValue);
+	const heapBefore = cpu.collectTrackedHeapBytes(runValue, detachValue, channelValue);
 	const recordedCycles = runCompletionClosure(cpu, run, [valueInteger(10_000)], TRANSITION_CALL_GRANT);
 	// A full collection may shrink a retained stack; it must not retain extra storage.
-	assert.ok(collectReferenceHeapBytes(cpu, runValue, detachValue, channelValue) <= heapBefore);
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(channel, 4), valueInteger(10_023));
+	assert.ok(cpu.collectTrackedHeapBytes(runValue, detachValue, channelValue) <= heapBefore);
+	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(10_023));
 	for (let sequence = 10_020; sequence <= 10_023; sequence += 1) {
 		const slot = ((sequence - 1) % 4) + 1;
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(records, slot), recordSlots[slot - 1], 'the recorder overwrites the original slot in place');
+		assert.equal(cpu.gc.tables.getInteger(records, slot), recordSlots[slot - 1], 'the recorder overwrites the original slot in place');
 		const record = valuePayload(recordSlots[slot - 1]);
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(record, 1), valueInteger(sequence));
+		assert.equal(cpu.gc.tables.getInteger(record, 1), valueInteger(sequence));
 	}
 
 	runCompletionClosure(cpu, detach, []);
+	const machine = valuePayload(cpu.gc.tables.getStringKey(channel, strings.find('machine')!));
+	const lookup: TableLookupResult = {
+		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
+	};
+	let transitionLookupChainCycles = 0;
+	// This fixture calls both inherited methods and reads the detached sink
+	// once per transition. Their hash-chain costs depend on String identity.
+	for (const name of ['check_state_guard_conditions', 'enter_critical_section', traceSinkFieldName('fsm.transition')]) {
+		transitionLookupChainCycles += cpu.gc.tables.resolveStringIndexCached(
+			machine, strings.find('__index')!, strings.find(name)!, -1, lookup,
+		);
+		assert.equal(lookup.status, TableLookupStatus.Resolved);
+	}
+	assert.equal(lookup.value, valueNil());
+	assert.equal(lookup.slot, -1, 'a detached sink must not publish a cached presence');
 	const unselectedCycles = runCompletionClosure(cpu, run, [valueInteger(10_000)], TRANSITION_CALL_GRANT);
-	assert.ok(unselectedCycles <= DETACHED_TRANSITION_CYCLES, `unselected trace used ${unselectedCycles} cycles`);
+	assert.ok(unselectedCycles <= DETACHED_TRANSITION_CYCLES + 10_000 * transitionLookupChainCycles,
+		`unselected trace used ${unselectedCycles} cycles`);
 	const recorderCycles = recordedCycles - unselectedCycles;
 	assert.ok(recorderCycles > 0);
 	assert.ok(recorderCycles <= RECORDER_TRANSITION_CYCLES, `recorder used ${recorderCycles} cycles`);
+	t.diagnostic(JSON.stringify({ recordedCycles, unselectedCycles, recorderCycles, transitionLookupChainCycles }));
 });
 
 

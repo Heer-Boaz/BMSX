@@ -12,7 +12,6 @@ const visitTypeReference = (
 	typeRef: LuaTypeReference,
 	visitExpression: (expression: LuaExpression) => void,
 ): void => {
-	if (typeRef.elementType !== undefined) visitTypeReference(typeRef.elementType, visitExpression);
 	for (let index = 0; index < typeRef.arrayLengths.length; index += 1) {
 		const length = typeRef.arrayLengths[index];
 		if (length !== null) {

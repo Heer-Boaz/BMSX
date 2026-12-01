@@ -58,8 +58,8 @@ export function advanceStudioFrame(
 	if (action === HostFrameAction.Execute) {
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
-		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs);
-		systemOutput.flush(runtime, logOutput);
+		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs, workbench.debugger.plans.devicesOnly);
+		systemOutput.flush(runtime, logOutput, workbench.luaEvaluation.receiveOutput);
 		workbench.frame.outputDrained = true;
 		const supervisorFaultSequence = runtime.machine.memory.readMappedU32LE(
 			IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
@@ -67,6 +67,7 @@ export function advanceStudioFrame(
 		if (supervisorFaultSequence !== workbench.fault.supervisorFaultSequence) {
 			session.execution.finishFrameStep();
 			workbench.fault.supervisorFaultSequence = supervisorFaultSequence;
+			workbench.debugger.plans.faultCompletionBatches(supervisorFaultSequence);
 			handleSupervisorFault(
 				logOutput,
 				workbench.fault,
@@ -79,6 +80,7 @@ export function advanceStudioFrame(
 			}
 		} else {
 			if (workbench.debugger.plans.controlActive) didExecuteRuntimeDebuggerPlan(workbench.debugger);
+			workbench.debugger.plans.pruneCompletedCompletionBatches();
 		}
 		if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 		action = HostFrameAction.PresentPending;
@@ -104,7 +106,10 @@ export function finishStudioFrame(
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	workbench.frameNavigation.afterHostFrame();
 	workbench.debuggerExecution.afterHostFrame();
-	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput);
+	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput, workbench.luaEvaluation.receiveOutput);
+	workbench.luaEvaluation.afterHostFrame();
+	workbench.actorExecution.afterHostFrame();
+	workbench.scenePositions.afterHostFrame();
 }
 
 /** A viewless Studio host uses the same physical phases, with its own explicit input/presentation policy. */

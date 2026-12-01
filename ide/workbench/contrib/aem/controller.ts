@@ -1,4 +1,3 @@
-import type { BootService } from '../../services/execution/boot';
 import { isMap, isSeq } from 'yaml';
 import { DisposableStore } from '../../../common/lifecycle';
 import { showEditorWarningBanner } from '../../../common/feedback_state';
@@ -8,6 +7,9 @@ import { editorTextModelService } from '../../../editor/model/model_service';
 import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type RuntimeResource } from '../../../common/resource';
 import type { Blua32SourceImage } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
+import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
+import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
+import { applyAemSourceRevision } from '../../../runtime/aem';
 import { getTextSnapshot } from '../../../editor/text/source_text';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { RuntimeSourceState } from '../../../runtime/sources';
@@ -21,6 +23,8 @@ import { AemEditorInput, type AemProperty } from './editor_input';
 import { aemFieldTemplates, aemSequenceTemplate, aemSequenceValueTemplate } from './schema';
 import { aemPropertyEditState, type AemSourceIdentity } from './source_selection';
 import { mapTrackedTextRange } from '../../../editor/text/text_change';
+import type { ActorLabController } from '../actor_lab/controller';
+import { getTextFileRuntimeSourceInstallations } from '../../services/working_copy/runtime_source_status';
 
 export async function resolveAemEditorInput(catalog: WorkspaceSourceCatalog, resource: RuntimeResource): Promise<AemEditorInput> {
 	return new AemEditorInput(await resolveTextFileModel(editorTextModelService, catalog, resource));
@@ -29,7 +33,8 @@ export async function resolveAemEditorInput(catalog: WorkspaceSourceCatalog, res
 export class AemEditorController {
 	public constructor(private readonly sources: RuntimeSourceState,
 		private readonly guest: SuspendedGuestSession,
-		private readonly boots: BootService) {}
+		private readonly runtime: Runtime, private readonly tasks: RuntimeTaskQueue,
+		private readonly actorLab: ActorLabController) {}
 	public open(group: EditorGroupView, quickInput: QuickInputController): void {
 		quickInput.pick('AUDIO EVENT MAPS', 'Canonical YAML / JSON', (_origin, lifetime) => {
 			const retire = () => quickInput.hide();
@@ -71,15 +76,44 @@ export class AemEditorController {
 		});
 		projectAemSource(input);
 	}
+	public canTestEvent(input: AemEditorInput): boolean {
+		if (input.sourceSelection.event === undefined) return false;
+		for (const installation of getTextFileRuntimeSourceInstallations(this.sources, input.workingCopy))
+			if (installation.status === 'applied' && this.actorLab.canInteract(installation.domain)) return true;
+		return false;
+	}
+	/** Audition the captured applied event, not the pending authoring buffer accepted by ordinary blur. */
+	public testEvent(input: AemEditorInput, event: AemSourceIdentity, isCurrent: () => boolean,
+		group: EditorGroupView, quickInput: QuickInputController): void {
+		if (!isCurrent()) return;
+		const name = event.property!.eventName!;
+		const choices = getTextFileRuntimeSourceInstallations(this.sources, input.workingCopy)
+			.filter(installation => installation.status === 'applied' && this.actorLab.canInteract(installation.domain))
+			.map(installation => ({ ...installation, label: `Physical ${installation.domain}`,
+				description: input.workingCopy.resource.contextLabel, detail: name }));
+		if (!isCurrent()) return;
+		const provider = new TextQuickPickProvider(choices);
+		quickInput.pick('AUDITION APPLIED EVENT', 'Choose the actual installed attachment', (_origin, lifetime) => {
+			if (!isCurrent()) quickInput.hide();
+			lifetime.add({ dispose: input.onWillDispose(() => quickInput.hide()) });
+			return provider;
+		}, choice => {
+			if (!isCurrent()) return;
+			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
+			const rom = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.systemRom.bytes : this.sources.cartridgeSlots[choice.domain]?.rom.bytes;
+			if (image !== choice.image || rom !== choice.rom || !this.actorLab.canInteract(choice.domain) || !isCurrent()) return;
+			this.actorLab.auditionEvent(group, choice.domain, name);
+		});
+	}
 	public apply(input: AemEditorInput, quickInput: QuickInputController): void {
 		const resource = input.workingCopy.resource;
-		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage; rom: Uint8Array }> = [];
+		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage }> = [];
 		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
 			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
 			if (image === null || image.sourceContextId !== resource.contextId) continue;
-			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Rebuild this audio map and reset the machine', domain, image, rom: domain === -1 ? this.sources.systemRom.bytes : this.sources.cartridgeSlots[domain]!.rom.bytes });
+			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Apply the current source buffer to this installed attachment', domain, image });
 		}
-		quickInput.pick('REBUILD AUDIO MAP AND REBOOT', 'Choose an attachment. The running game will reset; Save only writes source.', (_origin, lifetime) => {
+		quickInput.pick('APPLY AUDIO EVENT MAP', 'Choose the actual installed execution attachment; Save only writes source', (_origin, lifetime) => {
 			lifetime.add({ dispose: this.guest.onDidInvalidate(() => quickInput.hide()) });
 			lifetime.add({ dispose: input.onWillDispose(() => quickInput.hide()) });
 			return new TextQuickPickProvider(choices);
@@ -90,10 +124,10 @@ export class AemEditorController {
 			input.applying = true;
 			input.applyStatus = `Applying source v${version} to physical ${choice.domain}`;
 			try {
-				const result = await this.boots.rebootWithAudioMap(resource, choice.domain, choice.image, choice.rom, source).completion;
-				input.applyStatus = result.status === 'reset' ? `Rebooted with source v${version} in physical ${choice.domain}`
-					: result.status === 'cancelled' ? 'Audio map reboot cancelled.'
-						: `Audio map reboot failed: ${String(result.error)}`;
+				const result = await applyAemSourceRevision(this.sources, this.guest, this.runtime, this.tasks, resource, choice.domain, choice.image, source);
+				input.applyStatus = result.status === 'applied' ? `Applied source v${version} to physical ${choice.domain}`
+					: result.status === 'not-applied' ? `Not applied to physical ${choice.domain}: ${result.reason}`
+						: `Apply failed in ${result.phase}: ${result.error instanceof Error ? result.error.message : String(result.error)}`;
 			} finally { input.applying = false; }
 		});
 	}

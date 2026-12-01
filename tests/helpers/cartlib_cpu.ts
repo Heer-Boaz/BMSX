@@ -1,26 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
-import { createTestBlua32PairCpu, linkTestCartBlua32, writeTestBlua32Rom } from './blua32';
-import { linkManagedTestSystem, TEST_CART_TRANSFER_SOURCE } from './managed_system';
-import { loadTestBiosUtilityModules } from './heap_service_system';
-import { BIOS_FUNCTION_EXPORTS, BIOS_USER_IRQ_ENTRY } from '../../toolchain/ts/rompack/system';
-import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
-import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
+import { createTestBlua32PairCpu, linkTestBlua32Pair } from './blua32';
 import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
-import { parseLuaChunk, runGuestToHalt } from './cpu_test_harness';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuWithinBudget } from './cpu_execution';
+import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from './cpu_test_harness';
+import { captureCpuCheckpoint, restoreCpuCheckpoint } from './cpu_execution';
 import { WORLD_CPU_MODULES } from './world_cpu';
-import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { StockStringIndex } from '../../toolchain/ts/firmware/stock_string_index';
+import type { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 
 /** Real cartlib/compiler/CPU and BIOS math; no host, ICU or world scheduler. */
 type CartlibProgramOptions = {
@@ -34,17 +27,14 @@ type CartlibProgramOptions = {
 const SYSTEM_MODULE_FILES = [
 	['table', 'machine/bios/table.lua'],
 	['string/base', 'machine/bios/string/base.lua'],
-	['string/char', 'machine/bios/string/char.lua'],
 	['utf8', 'machine/bios/utf8.lua'],
 	['string/pattern', 'machine/bios/string/pattern.lua'],
 	['compiler/api', 'machine/bios/compiler/api.lua'],
 	['compiler/arena', 'machine/bios/compiler/arena.lua'],
 	['compiler/bytecode', 'machine/bios/compiler/bytecode.lua'],
-	['compiler/call', 'machine/bios/compiler/call.lua'],
 	['compiler/compiler', 'machine/bios/compiler/compiler.lua'],
 	['compiler/lexer', 'machine/bios/compiler/lexer.lua'],
 	['compiler/linker', 'machine/bios/compiler/linker.lua'],
-	['compiler/stack_maps', 'machine/bios/compiler/stack_maps.lua'],
 	['compiler/load', 'machine/bios/compiler/load.lua'],
 	['compiler/parser', 'machine/bios/compiler/parser.lua'],
 	['compiler/semantic', 'machine/bios/compiler/semantic.lua'],
@@ -144,22 +134,21 @@ const CART_STUB_MODULES = [
 
 let defaultCartSources: ReadonlyMap<string, string> | undefined;
 
-// Author and link the real cold reset once per optimization level; each
-// independent cart links against that mounted System ROM.
-const systemImages = new Map<0 | 3, {
-	linked: ReturnType<typeof linkManagedTestSystem>; romBytes: Uint8Array; managedStartupPc: number;
-}>();
-function linkCartlibSystem(optLevel: 0 | 3) {
-	const cached = systemImages.get(optLevel);
-	if (cached !== undefined) return cached;
+// The firmware half depends only on fixed sources and the optimization level,
+// so one test process compiles it once per level and links that program into
+// every cart image.
+const systemPrograms = new Map<0 | 3, CompiledSystemProgram>();
+function compileCartlibSystem(optLevel: 0 | 3) {
+	let compiled = systemPrograms.get(optLevel);
+	if (compiled !== undefined) return compiled;
 	const systemSources = new Map<string, string>(SYSTEM_MODULE_FILES.map(([path, file]) => [path, readFileSync(file, 'utf8')]));
 	for (const module of BASE_FIRMWARE_MODULES) systemSources.set(module.path, module.source);
 	for (const module of SYSTEM_STUB_MODULES) systemSources.set(module.path, module.source);
 	for (const module of COROUTINE_FIRMWARE_MODULES) systemSources.set(module.path, module.source);
 	for (const path of ['math', 'math/trig', 'math/trig/reduce']) systemSources.set(path, readFileSync(`machine/bios/${path}.lua`, 'utf8'));
-	for (const module of loadTestBiosUtilityModules()) {
-		if (!systemSources.has(module.path)) systemSources.set(module.path, module.source);
-	}
+	const systemModules = Array.from(systemSources, ([path, source]) => ({
+		path, source, chunk: parseLuaChunk(source, `${path}.lua`),
+	}));
 	const systemEntry = `
 require('base')
 coroutine = require('coroutine')
@@ -171,17 +160,15 @@ lua_compiler = require('compiler/api')
 load = lua_compiler.load
 math = require('math')
 assert(setmetatable ~= nil)
-local startup<const> = require('bmsx/startup')
-cop0.irq_vector = startup.user_irq
-${TEST_CART_TRANSFER_SOURCE}
+cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
 `;
-	const linked = linkManagedTestSystem(systemEntry, optLevel,
-		Array.from(systemSources, ([path, source]) => ({ path, source })), BIOS_FUNCTION_EXPORTS, 'main', { userIrqEntry: BIOS_USER_IRQ_ENTRY });
-	const startup = linked.symbols.metadata.functionIds.indexOf('module:main/startup');
-	assert.notEqual(startup, -1, 'the authored BIOS links the ordinary System startup');
-	const system = { linked, romBytes: writeTestBlua32Rom(linked), managedStartupPc: linked.layout.functions[startup].codeAddress };
-	systemImages.set(optLevel, system);
-	return system;
+	compiled = compileLuaChunkToProgram(parseLuaChunk(systemEntry, 'boot.lua'), systemModules, {
+		entrySource: systemEntry,
+		optLevel,
+		programDomain: 'system',
+	});
+	systemPrograms.set(optLevel, compiled);
+	return compiled;
 }
 
 export function compileCartlibProgram(
@@ -213,36 +200,22 @@ export function compileCartlibProgram(
 		const chunk = parsed.get(path);
 		if (chunk !== undefined) cartModules.push({ path, source, chunk });
 	}
-	const system = linkCartlibSystem(optLevel);
+	const systemCompiled = compileCartlibSystem(optLevel);
 	const cartCompiled = compileLuaChunkToProgram(entry, cartModules, {
 		entrySource: cartEntrySource,
 		optLevel,
 		programDomain: 'cart',
-		biosFunctions: system.linked.biosImports.functions,
 		traceStatements,
 		preloadModules,
 	});
-	const images = {
-		systemImage: system.linked.layout,
-		systemSymbols: system.linked.symbols,
-		systemBiosImports: system.linked.biosImports,
-		systemRomBytes: system.romBytes,
-		...linkTestCartBlua32(system.linked.biosImports, cartCompiled),
-	};
-	return { images, cart: cartCompiled, cartSources, managedStartupPc: system.managedStartupPc };
+	const images = linkTestBlua32Pair(systemCompiled, cartCompiled);
+	return { images, cart: cartCompiled, cartSources };
 }
 
 export function createCartlibProgramHarness(cartEntrySource: string, options: CartlibProgramOptions = {}) {
-	const { images, cart, managedStartupPc } = compileCartlibProgram(cartEntrySource, options);
-	const { cpu, memory, irqController } = createTestBlua32PairCpu(images);
-	const scheduler = new DeviceScheduler(cpu);
-	memory.cartridgeController.connect(memory, irqController, new DmaController(memory, cpu, irqController, scheduler));
-	// Observe the first managed instruction after firmware's RFE, before the
-	// program initializes its modules or transfers to the mounted cartridge.
-	cpu.setExecutionHook((_domain, pc) => pc === managedStartupPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	// Bound startup by its readiness hook, not by the cost of the old tagged ISA.
-	assert.equal(runCpuWithinBudget(cpu, 2_000_000), RunResult.ExecutionStopped);
-	cpu.setExecutionHook(null, 0, 0);
+	const { images, cart } = compileCartlibProgram(cartEntrySource, options);
+	const { cpu } = createTestBlua32PairCpu(images);
+	cpu.installBootPrimitives();
 	return { cpu, images, cart };
 }
 
@@ -254,7 +227,7 @@ export function createCartlibProgramHarness(cartEntrySource: string, options: Ca
  */
 export function createCartlibCaseRom(prelude: string, options: CartlibProgramOptions = {}) {
 	const bodies: string[] = [];
-	let booted: { cpu: CPU; selector: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
+	let booted: { cpu: CPU; runner: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
 	const rom = {
 		add(body: string): number {
 			assert.equal(booted, undefined, 'cases are added before the first case runs');
@@ -268,38 +241,19 @@ export function createCartlibCaseRom(prelude: string, options: CartlibProgramOpt
 		run(index: number, budget = 20_000_000): CPU {
 			if (booted === undefined) {
 				const cases = bodies.map(body => `function()\n${body}\nend,`).join('\n');
-				const { cpu, cart, images } = createCartlibProgramHarness(`bss test_selector: u32
-local pack_case_results<const> = table.pack
-${prelude}
+				const { cpu } = createCartlibProgramHarness(`${prelude}
 local test_cases<const> = {
 ${cases}
 }
-local selector<const>: *u32 = test_selector
-*selector = 0xffffffff
-test_case_results = pack_case_results(test_cases[*selector]())
-*selector = 0
-halt_until_irq
+return function(index) return test_cases[index]() end
 `, options);
-				const selector = images.cartImage.header.bssAddress + cart.bss.symbols.find(symbol => symbol.name.endsWith('/bss:test_selector'))!.offset;
-				cpu.setExecutionHook(() => cpu.memory.readRamRecordWord(selector) === 0xffffffff, executionDomainBit(0), 0);
-				assert.equal(runCpuWithinBudget(cpu, budget), RunResult.ExecutionStopped);
-				cpu.setExecutionHook(null, 0, 0);
-				booted = { cpu, selector, checkpoint: captureCpuCheckpoint(cpu) };
+				runGuestToHalt(cpu, budget);
+				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc), checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);
-			booted.cpu.memory.writeRamRecordWord(booted.selector, index);
-			runGuestToHalt(booted.cpu, budget);
-			assert.equal(booted.cpu.memory.readRamRecordWord(booted.selector), 0, 'the case did not return to its guest runner');
+			runCompletionClosure(booted.cpu, booted.runner, [valueInteger(index)], budget);
+			assert.equal(booted.cpu.completionCallPending(), false, 'the guest case returned to its runner');
 			return booted.cpu;
 		},
 	};
 	return rom;
-}
-
-/** Read the tuple the test cartridge published, including its trailing nils. */
-export function readCartlibCaseResults(cpu: CPU) {
-	const pool = new StockStringIndex(cpu.memory);
-	const table = valuePayload(readStockGlobalValue(cpu.memory, pool.find('test_case_results')!));
-	const tables = stockTables(cpu.memory);
-	const count = valuePayload(tables.getStringKey(table, pool.find('n')!));
-	return Array.from({ length: count }, (_, index) => tables.getInteger(table, index + 1));
 }

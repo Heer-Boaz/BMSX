@@ -1,8 +1,7 @@
 local syntax<const> = require('compiler/syntax')
 
 local semantic<const> = {}
--- Statement-only operations use the complement of their argument count.
-local intrinsic_arity<const> = { float_bits = 1, float_from_bits = 1, payload = 1, tag = 1, argument_count = 0, register_basis = 0, argument_suffix = 1, svc = -2, rfe = -1 }
+local numeric_word_moves<const> = { float_bits = true, float_from_bits = true }
 
 local fail<const> = function(chunk_name, message, node)
 	error('[load:' .. chunk_name .. '] ' .. message .. ' at '
@@ -61,16 +60,22 @@ local end_scope<const> = function(state, scope)
 	state.scope = scope.previous
 end
 
+local reserve_local_slot<const> = function(state)
+	local slot<const> = state.local_count
+	state.local_count = slot + 1
+	return slot
+end
+
 local bind_local_identifier<const> = function(state, identifier, is_const)
 	local key<const> = identifier.name
 	local binding<const> = {
 		key = key,
 		function_state = state,
 		kind = 'local',
+		slot = reserve_local_slot(state),
 		is_const = is_const,
 		previous = state.local_binding_by_key[key],
 	}
-	state.locals[#state.locals + 1] = binding
 	state.local_binding_by_key[key] = binding
 	local bindings<const> = state.scope.bindings
 	bindings[#bindings + 1] = binding
@@ -94,6 +99,7 @@ local bind_parameters<const> = function(state)
 			key = key,
 			function_state = state,
 			kind = 'parameter',
+			register = index - 1,
 			is_const = false,
 		}
 		state.parameter_binding_by_key[key] = binding
@@ -212,7 +218,7 @@ bind_path = function(state, expression)
 	fail(state.chunk_name, 'paths must start at a visible binding', expression)
 end
 
-bind_value = function(state, expression, context)
+bind_value = function(state, expression)
 	local kind<const> = expression.kind
 	if kind == syntax.identifier_expression
 		or kind == syntax.member_expression
@@ -226,23 +232,8 @@ bind_value = function(state, expression, context)
 		bind_function(state, expression)
 		return
 	end
-	if kind == syntax.table_constructor_expression then
-		local fields<const> = expression.fields
-		for index = 1, #fields do
-			local field<const> = fields[index]
-			if field.key ~= nil then bind_value(state, field.key) end
-			bind_value(state, field.value)
-		end
-		return
-	end
 	if kind == syntax.nil_literal_expression
 		or kind == syntax.boolean_literal_expression then
-		return
-	end
-	if kind == syntax.vararg_expression then
-		if not state.function_expression.is_vararg then
-			fail(state.chunk_name, 'cannot use ... outside a variadic function', expression)
-		end
 		return
 	end
 	if kind == syntax.binary_expression then
@@ -251,7 +242,7 @@ bind_value = function(state, expression, context)
 		return
 	end
 	if kind == syntax.call_expression then
-		expression.intrinsic = nil
+		expression.word_move = nil
 		bind_value(state, expression.callee)
 		local arguments<const> = expression.arguments
 		for index = 1, #arguments do bind_value(state, arguments[index]) end
@@ -259,26 +250,10 @@ bind_value = function(state, expression, context)
 		if expression.method_name == nil and callee.kind == syntax.member_expression then
 			local base<const> = callee.base
 			if base.kind == syntax.identifier_expression
-				and (base.global_key == 'blua32' or base.environment_key == 'blua32') then
-				local operation<const> = callee.identifier
-				local arity = intrinsic_arity[operation]
-				if arity ~= nil then
-					if operation == 'argument_suffix' and (context ~= 'return' or not expression.expands_results) then
-						fail(state.chunk_name, 'blua32.argument_suffix must be the sole expression of a return statement', expression)
-					end
-					if arity < 0 then
-						if context ~= 'statement' then
-							fail(state.chunk_name, 'blua32.' .. operation .. ' is a statement-only compiler intrinsic', expression)
-						end
-						arity = ~arity
-					end
-					if operation == 'svc' then
-						if #arguments == 0 then fail(state.chunk_name, 'blua32.svc requires an operand', expression) end
-					elseif #arguments ~= arity then
-						fail(state.chunk_name, 'blua32.' .. operation .. ' expects ' .. arity .. ' arguments', expression)
-					end
-					expression.intrinsic = operation
-				end
+				and (base.global_key == 'blua32' or base.environment_key == 'blua32')
+				and numeric_word_moves[callee.identifier] then
+				if #arguments ~= 1 then fail(state.chunk_name, 'numeric word move expects one argument', expression) end
+				expression.word_move = callee.identifier
 			end
 		end
 		return
@@ -341,9 +316,8 @@ end
 
 local bind_return_statement<const> = function(state, statement)
 	local expressions<const> = statement.expressions
-	local context<const> = #expressions == 1 and 'return'
 	for index = 1, #expressions do
-		bind_value(state, expressions[index], context)
+		bind_value(state, expressions[index])
 	end
 end
 
@@ -374,7 +348,8 @@ local bind_numeric_for_statement<const> = function(state, statement)
 	end
 	local scope<const> = begin_scope(state)
 	bind_local_identifier(state, statement.variable, false)
-	statement.variable.binding.numeric_for = statement
+	statement.limit_local_slot = reserve_local_slot(state)
+	statement.step_local_slot = reserve_local_slot(state)
 	state.loop_depth = state.loop_depth + 1
 	bind_block(state, statement.block)
 	state.loop_depth = state.loop_depth - 1
@@ -386,7 +361,7 @@ bind_statement = function(state, statement)
 	if kind == syntax.assignment_statement then
 		bind_assignment(state, statement)
 	elseif kind == syntax.call_statement then
-		bind_value(state, statement.expression, 'statement')
+		bind_value(state, statement.expression)
 	elseif kind == syntax.local_statement then
 		bind_local_statement(state, statement)
 	elseif kind == syntax.return_statement then
@@ -427,7 +402,7 @@ bind_function = function(parent, function_expression)
 		children = {},
 		parameter_binding_by_key = {},
 		local_binding_by_key = {},
-		locals = {},
+		local_count = 0,
 		scope = nil,
 		has_environment = parent.has_environment,
 		external_names = parent.external_names,
@@ -438,6 +413,7 @@ bind_function = function(parent, function_expression)
 	function_expression.semantic_state = state
 	bind_parameters(state)
 	bind_block(state, function_expression.body)
+	function_expression.local_count = state.local_count
 end
 
 function semantic.bind(chunk, chunk_name, has_environment, external_names)
@@ -455,7 +431,7 @@ function semantic.bind(chunk, chunk_name, has_environment, external_names)
 		children = {},
 		parameter_binding_by_key = {},
 		local_binding_by_key = {},
-		locals = {},
+		local_count = 0,
 		scope = nil,
 		has_environment = has_environment,
 		external_names = external_names,
@@ -465,6 +441,7 @@ function semantic.bind(chunk, chunk_name, has_environment, external_names)
 	}
 	root_function.semantic_state = root_state
 	bind_block(root_state, root_function.body)
+	root_function.local_count = root_state.local_count
 	return root_function
 end
 

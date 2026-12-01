@@ -1,11 +1,10 @@
-import { nativeHeapReference } from './native_heap/reference';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 
 /** Apply allocation pressure before the shared admission decision, including
  * table membership that grows without reserving another backing block. */
 export function installAllocationStress(cpu: CPU): { allocations: number } {
 	const counter = { allocations: 0 };
-	const heap = nativeHeapReference(cpu).luaHeap;
+	const heap = cpu.luaHeap;
 	const prepareAllocation = heap.prepareAllocation;
 	heap.prepareAllocation = (...args: Parameters<typeof prepareAllocation>): ReturnType<typeof prepareAllocation> => {
 		heap.setCollectionTarget(0);
@@ -53,14 +52,13 @@ for round = 1, 12 do
   local captured = deep(32, round)
   local table = {}
   for i = 1, 48 do table['field:' .. i] = captured end
-  local before = collectgarbage('count')
-  local capacity = collectgarbage('capacity')
+  local before, capacity = collectgarbage(1)
   assert(before > 0 and capacity > before)
   local ok = pcall(collectgarbage, 1.5)
   assert(not ok)
-  assert(not pcall(collectgarbage, 'unknown'))
+  assert(not pcall(collectgarbage, 'count'))
   local finished = false
-  for i = 1, 256 do if collectgarbage('step') then finished = true break end end
+  for i = 1, 256 do if collectgarbage(2) then finished = true break end end
   assert(finished)
   local a, f = table['field:48']()
   assert(a == round and f == round + 5)

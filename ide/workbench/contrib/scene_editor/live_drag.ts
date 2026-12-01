@@ -32,7 +32,7 @@ export class SceneLivePositionDrag implements PointerCaptureTarget {
 		snapshot: PointerInputSnapshot, bounds: Readonly<RectBounds>, width: number, height: number,
 		focus: InputFocusTarget, isCurrent: () => boolean): boolean {
 		const request = binding.authoring.captureLocalPosition(), local = binding.authoring.selectedLocalTransform;
-		if (request === undefined || local?.family !== '2d'
+		if (!binding.linked || binding.operation !== undefined || request === undefined || local?.family !== '2d'
 			|| local.ox !== quad.localX || local.oy !== quad.localY || binding.parentHashId !== quad.parentHashId) return false;
 		const inverse = { xx: 1, xy: 0, yx: 0, yy: 1, ox: 0, oy: 0 };
 		if (!relativeAffine2(inverse, inverse, { xx: quad.parentXX, xy: quad.parentXY, yx: quad.parentYX, yy: quad.parentYY, ox: 0, oy: 0 })) return false;

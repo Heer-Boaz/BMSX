@@ -37,6 +37,7 @@ struct SystemControllerState {
 	u32 supervisorFaultCauseWord = 0u;
 	u32 supervisorFaultEpcWord = 0u;
 	u32 supervisorFaultBadAddressWord = 0u;
+	u32 supervisorFaultLuaReasonWord = 0u;
 	u32 supervisorFaultDomainWord = 0u;
 };
 
@@ -66,8 +67,6 @@ public:
 	bool supervisorContextActive() const {
 		return m_supervisorPhase != SYSTEM_SUPERVISOR_PHASE_USER;
 	}
-	void requestReset();
-	bool hasResetRequest() const;
 	bool takeResetRequest();
 	SystemControllerState captureState() const;
 	void restoreState(const SystemControllerState& state);
@@ -96,6 +95,7 @@ private:
 	GxGpu& m_gpu;
 	ImgDecController& m_imgDec;
 	AudioController& m_audio;
+	bool m_resetRequested = false;
 	u8 m_supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	u8 m_supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	bool m_supervisorResumable = false;

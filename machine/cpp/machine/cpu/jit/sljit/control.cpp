@@ -7,7 +7,7 @@ namespace bmsx {
 void NativeLowering::lowerOperation(const NativeControlAccess& access, const NativeInstruction& instruction) {
 	auto* slow = sideExit(instruction.slow);
 	// Operations requiring the CPU's control path already carry a precise
-	// exit. That path owns privilege and register admission.
+	// exit. That path owns admission and conversion, in that order.
 	if (access.mode == NativeControlMode::ReadFault || access.mode == NativeControlMode::WriteSemantic) {
 		emitLeave(*slow, Charge::Pending);
 		return;
@@ -16,8 +16,9 @@ void NativeLowering::lowerOperation(const NativeControlAccess& access, const Nat
 	const bool readsWord = access.mode == NativeControlMode::ReadWord;
 	const bool readsZero = access.mode == NativeControlMode::ReadZero;
 	const bool writesWord = access.mode == NativeControlMode::WriteWord;
+	const bool integer = access.operand == NativeWordSource::Integer;
 	constexpr auto bank = offsetof(NativeBlockRunState, cop0Words);
-	if (access.checkPrivilege || (readsWord && access.field != COP0_RAM_END) || writesWord)
+	if (access.checkPrivilege || readsWord || (integer && writesWord))
 		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), bank);
 	if (access.checkPrivilege) {
 		sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), COP0_STATUS * sizeof(u32), SLJIT_IMM,
@@ -27,20 +28,32 @@ void NativeLowering::lowerOperation(const NativeControlAccess& access, const Nat
 
 	const sljit_sw offset = access.field * sizeof(u32);
 	if (readsWord || readsZero) {
-		const auto target = m_cache.write(access.slot);
+		const auto target = m_cache.write(access.slot, ValueTag::Integer);
 		if (readsZero)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_IMM, 0);
-		else if (access.field == COP0_RAM_END)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0,
-				SLJIT_MEM0(), reinterpret_cast<sljit_sw>(m_bindings.ramBusEnd));
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_IMM, 0);
 		else
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, target, 0, SLJIT_MEM1(SLJIT_R2), offset);
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_R2), offset);
 		return;
 	}
 
-	if (!writesWord) return;
-	emitPayload(access.slot, SLJIT_R0);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offset, SLJIT_R0, 0);
+	if (access.operand == NativeWordSource::Invalid) {
+		emitLeave(*slow, Charge::Pending);
+		return;
+	}
+	sljit_s32 word;
+	if (integer) {
+		if (!writesWord) return;
+		word = readTyped(access.slot, ValueTag::Integer).reg;
+	} else {
+		// Ignored writes still consume the word operand. A failed conversion
+		// uses the semantic exit before any CP0 mutation.
+		emitWordOperand(access.slot, access.operand, *slow);
+		if (!writesWord) return;
+		word = SLJIT_R0;
+		// Conversion can call the numeric leaf and clobber R2.
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), bank);
+	}
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offset, word, 0);
 }
 
 } // namespace bmsx

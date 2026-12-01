@@ -3,8 +3,6 @@
 #include "common/scope_exit.h"
 #include "machine/cpu/cpu.h"
 
-#include <algorithm>
-
 
 namespace bmsx {
 
@@ -30,10 +28,10 @@ i64 DeviceScheduler::currentNowCycles() const {
 	if (!m_schedulerSliceActive) {
 		return m_schedulerNowCycles;
 	}
-	return m_activeSliceBaseCycle + (static_cast<i64>(m_activeSliceBudgetCycles) - m_cpu.instructionBudgetRemaining);
+	return m_activeSliceBaseCycle + (m_activeSliceBudgetCycles - m_cpu.instructionBudgetRemaining);
 }
 
-RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
+RunResult DeviceScheduler::runCpuSlice(int targetDepth, int sliceBudget, u32 targetThread, CpuRunKind kind) {
 	beginCpuSlice(sliceBudget);
 	ScopeExit activeSlice([this]() { endCpuSlice(); });
 #if defined(BMSX_DIAGNOSTIC_CPU_TIMING)
@@ -43,7 +41,7 @@ RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
 	// Same admission/consumption boundary as CpuTopologyDiagnostic::scheduler;
 	// this bounded probe needs the cumulative count/sum, not its histograms.
 	const DiagnosticExecutionProfile before = m_cpu.diagnosticExecutionProfile();
-	const auto result = m_cpu.run(sliceBudget, kind, this);
+	const auto result = m_cpu.runUntilDepth(targetDepth, sliceBudget, targetThread, kind);
 	const auto& after = m_cpu.diagnosticExecutionProfile();
 	const i64 consumed = static_cast<i64>(sliceBudget) - m_cpu.instructionBudgetRemaining;
 	const i64 native = after.nativeOriginCycles - before.nativeOriginCycles;
@@ -51,17 +49,19 @@ RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
 	diagnosticCpuSliceConsumedCycles += consumed;
 	diagnosticNativeOriginCycles += native;
 	diagnosticInterpreterRuntimeCycles += consumed - native;
+	diagnosticNativeOpcodes.newt += after.nativeOpcodes.newt - before.nativeOpcodes.newt;
 	diagnosticNativeOpcodes.call += after.nativeOpcodes.call - before.nativeOpcodes.call;
 	diagnosticNativeOpcodes.setfield += after.nativeOpcodes.setfield - before.nativeOpcodes.setfield;
 	diagnosticNativeOpcodes.concat += after.nativeOpcodes.concat - before.nativeOpcodes.concat;
 	diagnosticNativeOpcodes.concatn += after.nativeOpcodes.concatn - before.nativeOpcodes.concatn;
+	diagnosticInterpreterOpcodes.newt += after.interpreterOpcodes.newt - before.interpreterOpcodes.newt;
 	diagnosticInterpreterOpcodes.call += after.interpreterOpcodes.call - before.interpreterOpcodes.call;
 	diagnosticInterpreterOpcodes.setfield += after.interpreterOpcodes.setfield - before.interpreterOpcodes.setfield;
 	diagnosticInterpreterOpcodes.concat += after.interpreterOpcodes.concat - before.interpreterOpcodes.concat;
 	diagnosticInterpreterOpcodes.concatn += after.interpreterOpcodes.concatn - before.interpreterOpcodes.concatn;
 	return result;
 #else
-	return m_cpu.run(sliceBudget, kind, this);
+	return m_cpu.runUntilDepth(targetDepth, sliceBudget, targetThread, kind);
 #endif
 }
 
@@ -71,17 +71,6 @@ void DeviceScheduler::advanceTo(i64 nowCycles) {
 
 i64 DeviceScheduler::nextDeadline() const {
 	return m_deviceTimers[m_deviceTimers[0].next].deadline;
-}
-
-// Sample the hardware clock, not the host fragment used to run the CPU.
-int DeviceScheduler::cyclesUntilDeadline() const {
-	constexpr auto maxCycles = std::numeric_limits<i32>::max();
-	const auto head = m_deviceTimers[0].next;
-	if (head == 0) return maxCycles;
-	const i64 deadline = m_deviceTimers[head].deadline;
-	const i64 now = currentNowCycles();
-	if (deadline <= now) return 0;
-	return static_cast<int>(std::min<u64>(static_cast<u64>(deadline) - static_cast<u64>(now), maxCycles));
 }
 
 bool DeviceScheduler::hasDueTimer() const {

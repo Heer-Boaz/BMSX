@@ -1,4 +1,4 @@
-import { CallOperation } from '../ir_opcode';
+import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { OuterBindingDebug, UpvalueDesc } from '../program';
 import type { Instruction } from './index';
 
@@ -20,16 +20,21 @@ export function compactUnusedUpvalues(
 	const childProtos = new Set<number>();
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];
-		if (instruction.op === CallOperation.ReadCapture || instruction.op === CallOperation.WriteCapture) {
-			remap[instruction.b] = 1;
-			continue;
+		switch (instruction.op) {
+			case OpCode.GETUP:
+			case OpCode.SETUP:
+				remap[instruction.b] = 1;
+				continue;
+			case OpCode.CLOSURE:
+				break;
+			default:
+				continue;
 		}
-		if (instruction.unknownFunctionBinding) {
+		if (instruction.closureAddressRegister) {
 			// An indirectly addressed function record can capture any upvalue in the creating frame.
 			return;
 		}
-		const protoIndex = instruction.boundFunctionProto;
-		if (protoIndex === undefined) continue;
+		const protoIndex = instruction.b;
 		childProtos.add(protoIndex);
 		const childDescriptors = closureUpvalues(protoIndex);
 		for (let descriptorIndex = 0; descriptorIndex < childDescriptors.length; descriptorIndex += 1) {
@@ -71,8 +76,8 @@ export function compactUnusedUpvalues(
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];
 		switch (instruction.op) {
-			case CallOperation.ReadCapture:
-			case CallOperation.WriteCapture:
+			case OpCode.GETUP:
+			case OpCode.SETUP:
 				instruction.b = remap[instruction.b];
 				break;
 			default:

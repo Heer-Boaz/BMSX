@@ -1,8 +1,4 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { valueNil, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueNil, asClosure, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -93,9 +89,9 @@ return failed
 	const { cpu } = createCartlibProgramHarness(source, { optLevel, modules });
 	runGuestToHalt(cpu, 20_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : new StringPool(cpu.memory).toString(asStringId(failure)));
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-	const profile = profileWarmGuestKernel(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('steady')), nativeHeapReference(cpu).gc), 128);
+	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
+	const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')), cpu.gc), 128);
 	assert.equal(profile.reservations, 0, 'warm clipping/order/residency paths allocate no guest heap');
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(4)]);
 	t.diagnostic(JSON.stringify(profile));

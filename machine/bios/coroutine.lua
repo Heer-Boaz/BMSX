@@ -1,59 +1,30 @@
-local running<const> = require('kernel/current_thread').running
-local raise<const> = require('kernel/raise')
+local create<const> = __bmsx_coroutine_create
+local resume<const> = __bmsx_coroutine_resume
+local yield<const> = __bmsx_coroutine_yield
+local status<const> = __bmsx_coroutine_status
+local running<const> = __bmsx_coroutine_running
+local close<const> = __bmsx_coroutine_close
+local isyieldable<const> = __bmsx_coroutine_isyieldable
+local raise<const> = __bmsx_error
 local frame_scopes<const> = require('debug/frame_scopes')
-local entries<const> = require('bmsx/startup')
-local fault<const> = require('kernel/fault_control')
-local tags<const> = require('kernel/value_type')
-local create_thread<const> = require('kernel/thread_create').create_from_value
-local close_value<const> = require('kernel/coroutine_close').close_value
-local yieldable<const> = require('kernel/coroutine_yieldable')
 
-local create<const> = function(entry)
-	local address<const>, reason<const> = create_thread(blua32.payload(entry), blua32.tag(entry), cop0.event_cycles)
-	if reason ~= nil then blua32.svc_value(fault.raised, reason) end
-	local self<const>: *value = address + offsetof(new_thread_record.self_word)
-	return *self
-end
-
-local status<const> = function(thread)
-	if blua32.tag(thread) ~= tags.thread_tag then
-		blua32.svc_value(fault.raised, fault.invalid_argument)
-		return
-	end
-	local record<const>: *new_thread_record = blua32.payload(thread)
-	return record.status
-end
-
+-- The status primitive preserves the CPU ThreadStatus ordinal, including Failed.
 local status_names<const> = { [0] = 'suspended', 'running', 'normal', 'suspended', 'dead', 'dead' }
 local failed_status<const> = 5
-local main_thread<const> = running()
 
 local coroutine<const> = {}
-coroutine.create = create
-coroutine.resume = blua32.code_function(entries.coroutine_resume)
-coroutine.yield = blua32.code_function(entries.coroutine_yield)
-local resume<const> = coroutine.resume
+function coroutine.create(fn) return create(fn) end
+function coroutine.resume(thread, ...) return resume(thread, ...) end
+function coroutine.yield(...) return yield(...) end
 function coroutine.status(thread) return status_names[status(thread)] end
 function coroutine.running() return running() end
-local close_thread<const> = function(thread)
-	local result<const>, message<const> = close_value(blua32.payload(thread), blua32.tag(thread))
-	if result > 0 then blua32.svc_value(fault.raised, result) end
-	frame_scopes.retire(thread)
-	if result == 0 then return true end
-	return false, message
+local closed<const> = function(thread, ...)
+	frame_scopes.retire(thread, 0)
+	return ...
 end
+local close_thread<const> = function(thread) return closed(thread, close(thread)) end
 coroutine.close = close_thread
-function coroutine.isyieldable(...)
-	local thread = ...
-	if blua32.argument_count() == 0 then thread = running() end
-	if thread == main_thread then return false end
-	if blua32.tag(thread) ~= tags.thread_tag then
-		blua32.svc_value(fault.raised, fault.invalid_argument)
-		return
-	end
-	local allowed<const> = yieldable(blua32.payload(thread))
-	return allowed
-end
+function coroutine.isyieldable(...) return isyieldable(...) end
 
 local unwrap<const> = function(thread, ok, ...)
 	if not ok then

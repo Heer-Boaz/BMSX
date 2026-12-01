@@ -1,7 +1,6 @@
-import { decodeBlua32InstructionAtPc, type DecodedInstruction } from './blua32_instruction_decode';
 import { extractSourceRangeText } from './source_text';
-import { INSTRUCTION_BYTES, RegisterJumpMode, ValueMoveKind, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { CLOSURE_ADDRESS_REGISTER_FLAG, EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_OPERAND_BITS, instructionFieldExtraHashSlots, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
+import { OpCode, OPCODE_USES_BX, OPCODE_USES_DISP, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
 import { numberConstantText } from '../lua/number';
@@ -9,6 +8,9 @@ import {
 	type Blua32EncodedConstant,
 	type Blua32ImageLayout,
 } from './blua32_image';
+import {
+	BLUA32_FUNCTION_RECORD_SIZE,
+} from '../../../machine/ts/spec/blua32/image_format';
 import {
 	blua32SourceRangeAtPc,
 	type Blua32SymbolsImage,
@@ -21,6 +23,20 @@ export type DisassemblyOptions = {
 	pcSuffix?: string;
 	pcRadix?: 10 | 16;
 	pcFormatter?: (pc: number, width: number) => string;
+};
+
+export type DecodedInstruction = {
+	pc: number;
+	op: OpCode;
+	a: number;
+	b: number;
+	c: number;
+	bx: number;
+	sbx: number;
+	rkBitsB: number;
+	rkBitsC: number;
+	disp: number;
+	extraHashSlots: number;
 };
 
 type Blua32DisassemblySource = {
@@ -69,6 +85,7 @@ const SOURCE_COMMENT_MAX_CHARS = 120;
 
 const formatBool = (value: number): string => (value !== 0 ? 'true' : 'false');
 
+const formatValueCount = (value: number): string => (value === 0 ? '*' : decodeValueCount(value, 0).toString());
 
 const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 	switch (constant) {
@@ -79,9 +96,7 @@ const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 		case true:
 			return 'true';
 	}
-	return typeof constant === 'string' ? JSON.stringify(constant)
-		: constant.kind === 'code_function' ? `code(0x${constant.word.toString(16)})`
-		: constant.kind === 'type_descriptor' ? `type(0x${constant.word.toString(16)})` : numberConstantText(constant);
+	return typeof constant === 'string' ? JSON.stringify(constant) : numberConstantText(constant);
 };
 
 const formatSourceConst = (
@@ -152,6 +167,111 @@ export const formatSourceSnippet = (range: SourceRange, sourceText: string, maxC
 	return compact.slice(0, maxChars - 3) + '...';
 };
 
+const decodeInstruction = (code: Uint8Array, codeAddress: number, pc: number): DecodedInstruction => {
+	const wordIndex = (pc - codeAddress) / INSTRUCTION_BYTES;
+	const word = readInstructionWord(code, wordIndex);
+	const ext = word >>> 24;
+	const op = (word >>> 18) & 0x3f;
+	const aLow = (word >>> 12) & 0x3f;
+	const bLow = (word >>> 6) & 0x3f;
+	const cLow = word & 0x3f;
+	if (op === OpCode.WIDE) {
+		const wideB = bLow;
+		const hasWide = true;
+		const nextWord = readInstructionWord(code, wordIndex + 1);
+		const nextExt = nextWord >>> 24;
+		const nextOp = (nextWord >>> 18) & 0x3f;
+		const nextA = (nextWord >>> 12) & 0x3f;
+		const nextB = (nextWord >>> 6) & 0x3f;
+		const nextC = nextWord & 0x3f;
+		const usesDisp = OPCODE_USES_DISP[nextOp] !== 0;
+		const usesBx = !usesDisp && OPCODE_USES_BX[nextOp] !== 0;
+		const extA = usesBx || usesDisp ? 0 : (nextExt >>> 6) & 0x3;
+		const extB = usesBx || usesDisp ? 0 : (nextExt >>> 3) & 0x7;
+		const extC = usesBx || usesDisp ? 0 : (nextExt & 0x7);
+		const aShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + (usesBx ? 0 : EXT_A_BITS);
+		const bShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_B_BITS;
+		const cShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_C_BITS;
+		const a = (aLow << aShift) | (extA << MAX_OPERAND_BITS) | nextA;
+		const b = (wideB << bShift) | (extB << MAX_OPERAND_BITS) | nextB;
+		const c = (cLow << cShift) | (extC << MAX_OPERAND_BITS) | nextC;
+		const bxLow = (nextB << 6) | nextC;
+		const bxExt = usesBx ? nextExt : 0;
+		const bx = (wideB << (MAX_BX_BITS + EXT_BX_BITS)) | (bxExt << MAX_BX_BITS) | bxLow;
+		const sbxBits = MAX_BX_BITS + EXT_BX_BITS + (hasWide ? MAX_OPERAND_BITS : 0);
+		const sbx = signExtend(bx, sbxBits);
+		const rkBitsB = MAX_OPERAND_BITS + EXT_B_BITS + (hasWide ? MAX_OPERAND_BITS : 0);
+		const rkBitsC = MAX_OPERAND_BITS + EXT_C_BITS + (hasWide ? MAX_OPERAND_BITS : 0);
+		return {
+			pc: pc + INSTRUCTION_BYTES,
+			op: nextOp as OpCode,
+			a,
+			b,
+			c,
+			bx,
+			sbx,
+			rkBitsB,
+			rkBitsC,
+			disp: nextExt,
+			extraHashSlots: nextOp === OpCode.SETFIELD ? instructionFieldExtraHashSlots(word, 2) : 0,
+		};
+	}
+	const usesDisp = OPCODE_USES_DISP[op] !== 0;
+	const usesBx = !usesDisp && OPCODE_USES_BX[op] !== 0;
+	const extA = usesBx || usesDisp ? 0 : (ext >>> 6) & 0x3;
+	const extB = usesBx || usesDisp ? 0 : (ext >>> 3) & 0x7;
+	const extC = usesBx || usesDisp ? 0 : (ext & 0x7);
+	const a = (extA << MAX_OPERAND_BITS) | aLow;
+	const b = (extB << MAX_OPERAND_BITS) | bLow;
+	const c = (extC << MAX_OPERAND_BITS) | cLow;
+	const bxLow = (bLow << 6) | cLow;
+	const bxExt = usesBx ? ext : 0;
+	const bx = (bxExt << MAX_BX_BITS) | bxLow;
+	const sbx = signExtend(bx, MAX_BX_BITS + EXT_BX_BITS);
+	const rkBitsB = MAX_OPERAND_BITS + EXT_B_BITS;
+	const rkBitsC = MAX_OPERAND_BITS + EXT_C_BITS;
+	return {
+		pc,
+		op: op as OpCode,
+		a,
+		b,
+		c,
+		bx,
+		sbx,
+		rkBitsB,
+		rkBitsC,
+		disp: ext,
+		extraHashSlots: 0,
+	};
+};
+
+export const decodeBlua32InstructionAtPc = (
+	code: Uint8Array,
+	codeAddress: number,
+	pc: number,
+): DecodedInstruction => {
+	if ((pc % INSTRUCTION_BYTES) !== 0) {
+		throw new Error(`[Disassembler] Instruction pc ${pc} is not aligned.`);
+	}
+	if (pc < codeAddress || pc >= codeAddress + code.length) {
+		throw new Error(`[Disassembler] Instruction pc ${pc} is out of bounds.`);
+	}
+	const wordIndex = (pc - codeAddress) / INSTRUCTION_BYTES;
+	const word = readInstructionWord(code, wordIndex);
+	const op = (word >>> 18) & 0x3f;
+	if (op === OpCode.WIDE) {
+		return decodeInstruction(code, codeAddress, pc);
+	}
+	if (wordIndex > 0) {
+		const previous = readInstructionWord(code, wordIndex - 1);
+		const previousOp = (previous >>> 18) & 0x3f;
+		if (previousOp === OpCode.WIDE) {
+			return decodeInstruction(code, codeAddress, pc - INSTRUCTION_BYTES);
+		}
+	}
+	return decodeInstruction(code, codeAddress, pc);
+};
+
 const registerOperand = (field: 'a' | 'b' | 'c', label: string, registerIndex: number): InstructionOperandDebugInfo => ({
 	field,
 	label,
@@ -182,6 +302,28 @@ const sourceRkOperand = (
 	};
 };
 
+const formatSourceGlobalSlotOperand = (
+	source: Blua32DisassemblySource,
+	slot: number,
+	system: boolean,
+): string => {
+	const prefix = system ? 'sys' : 'gl';
+	const names = system ? source.image.systemGlobalNames : source.image.globalNames;
+	return `${prefix}${slot} (${names[slot]})`;
+};
+
+const formatSourceFunctionOperand = (source: Blua32DisassemblySource, encodedAddress: number): string => {
+	const address = (encodedAddress << 4) >>> 0;
+	let text = `function@${address.toString(16).padStart(8, '0')}`;
+	const first = source.image.header.functionTableAddress;
+	const end = first + source.image.header.functionCount * BLUA32_FUNCTION_RECORD_SIZE;
+	if (source.symbols !== null && address >= first && address < end) {
+		const functionIndex = (address - first) / BLUA32_FUNCTION_RECORD_SIZE;
+		text += ` (${source.symbols.metadata.functionIds[functionIndex]})`;
+	}
+	return text;
+};
+
 const sourceRangeAtPc = (source: Blua32DisassemblySource, pc: number): SourceRange | null => {
 	return source.symbols === null
 		? null
@@ -197,14 +339,7 @@ const buildInstructionOperands = (
 	const { op, a, b, c, bx, sbx, pc } = decoded;
 	switch (op) {
 		case OpCode.MOV:
-			switch (c) {
-				case ValueMoveKind.ReadBase: return [registerOperand('a', 'dst', a)];
-				case ValueMoveKind.ReadIndexed: return [registerOperand('a', 'dst', a), registerOperand('b', 'index', b)];
-				case ValueMoveKind.WriteIndexed: return [registerOperand('a', 'index', a), registerOperand('b', 'src', b)];
-				case ValueMoveKind.SetBase: return [registerOperand('b', 'basis', b)];
-				case ValueMoveKind.AddBase: return [plainOperand('b', 'basis offset', formatInteger(signExtend(b, decoded.rkBitsB)))];
-				default: return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b), plainOperand('c', 'move kind', formatInteger(c))];
-			}
+			return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b), plainOperand('c', 'move kind', formatInteger(c))];
 		case OpCode.KNIL:
 			return [registerOperand('a', 'dst', a)];
 		case OpCode.KFALSE:
@@ -215,6 +350,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a)];
 		case OpCode.K1:
 			return [registerOperand('a', 'dst', a)];
+		case OpCode.ITERN:
+			return [registerOperand('a', 'iterator base', a), registerOperand('b', 'result base', b), plainOperand('c', 'count', c.toString())];
 		case OpCode.KSMI:
 			return [registerOperand('a', 'dst', a), plainOperand('bx', 'imm', formatInteger(sbx))];
 		case OpCode.LOADK:
@@ -223,24 +360,57 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'const_index', b)];
 		case OpCode.LOADNIL:
 			return [registerOperand('a', 'base', a), plainOperand('b', 'count', b.toString())];
+		case OpCode.GETSYS:
+			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
+		case OpCode.SETSYS:
+			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
+		case OpCode.GETGL:
+			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
+		case OpCode.SETGL:
+			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
+		case OpCode.GETI:
+			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), plainOperand('c', 'index', c.toString())];
+		case OpCode.SETI:
+			return [registerOperand('a', 'table', a), plainOperand('b', 'index', b.toString()), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
+		case OpCode.GETFIELD:
+			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), plainOperand('c', 'field', formatSourceConst(source, c, options))];
+		case OpCode.SETFIELD: {
+			const operands = [registerOperand('a', 'table', a), plainOperand('b', 'field', formatSourceConst(source, b, options)), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
+			if (decoded.extraHashSlots !== 0) operands.push(plainOperand('hash', 'extra hash slots', decoded.extraHashSlots.toString()));
+			return operands;
+		}
+		case OpCode.SELF:
+			return [registerOperand('a', 'fn_dst', a), plainOperand('a', 'self_dst', `r${a + 1}`), registerOperand('b', 'table', b), plainOperand('c', 'field', formatSourceConst(source, c, options))];
+		case OpCode.GETT:
+			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), sourceRkOperand('c', 'key', source, c, decoded.rkBitsC, options)];
+		case OpCode.SETT:
+			return [registerOperand('a', 'table', a), sourceRkOperand('b', 'key', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'value', source, c, decoded.rkBitsC, options)];
+		case OpCode.NEWT:
+			return [registerOperand('a', 'dst', a), plainOperand('b', 'array', b.toString()), plainOperand('c', 'hash', c.toString())];
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
+		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
+		case OpCode.POW:
 		case OpCode.BAND:
 		case OpCode.BOR:
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
-		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
+		case OpCode.CONCAT:
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'left', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'right', source, c, decoded.rkBitsC, options)];
-
-
+		case OpCode.CONCATN:
+			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString())];
+		case OpCode.UNM:
+		case OpCode.NOT:
+		case OpCode.LEN:
 		case OpCode.BNOT:
-		case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'value', b)];
-		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
+		case OpCode.EQ:
+		case OpCode.LT:
+		case OpCode.LE:
 			return [plainOperand('a', 'expect', formatBool(a)), sourceRkOperand('b', 'left', source, b, decoded.rkBitsB, options), sourceRkOperand('c', 'right', source, c, decoded.rkBitsC, options)];
 		case OpCode.MFC0:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'cp0', `c${b}`)];
@@ -248,29 +418,33 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'src', a), plainOperand('b', 'cp0', `c${b}`)];
 		case OpCode.RFE:
 			return [];
-		case OpCode.JMP:
-			return [plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
-		case OpCode.JREG:
-			switch (c) {
-				case RegisterJumpMode.Jump: return [registerOperand('a', 'target', a)];
-				case RegisterJumpMode.Link: return [registerOperand('a', 'target', a), registerOperand('b', 'link', b)];
-				default: return [plainOperand('c', 'reserved mode', c.toString())];
-			}
-		case OpCode.JAL:
-			return [registerOperand('a', 'link', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
-		case OpCode.SVC:
-			return b === 0 ? [registerOperand('a', 'src', a)]
-				: [registerOperand('a', 'base', a), plainOperand('b', 'args', (b - 1).toString())];
+		case OpCode.JMP: {
+			const jump = plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options));
+			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
+		}
+		case OpCode.JMPIF:
+		case OpCode.JMPIFNOT:
+			return [registerOperand('a', 'cond', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
+		case OpCode.CLOSURE:
+			return (c & CLOSURE_ADDRESS_REGISTER_FLAG) !== 0
+				? [registerOperand('a', 'dst', a), registerOperand('b', 'function_address', bx)]
+				: [registerOperand('a', 'dst', a), plainOperand('bx', 'function', formatSourceFunctionOperand(source, bx))];
+		case OpCode.GETUP:
+			return [registerOperand('a', 'dst', a), plainOperand('b', 'upvalue', `u${b}`)];
+		case OpCode.SETUP:
+			return [registerOperand('a', 'src', a), plainOperand('b', 'upvalue', `u${b}`)];
+		case OpCode.VARARG:
+			return [registerOperand('a', 'dst', a), plainOperand('b', 'count', formatValueCount(b))];
+		case OpCode.CALL:
+			return [registerOperand('a', 'callee', a), plainOperand('b', 'args', formatValueCount(b)), plainOperand('c', 'returns', formatValueCount(c))];
+		case OpCode.RET:
+			return [registerOperand('a', 'base', a), plainOperand('b', 'count', formatValueCount(b))];
 		case OpCode.LOAD_MEM_D:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
 		case OpCode.STORE_MEM_D:
 			return [registerOperand('a', 'src', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
 		case OpCode.STORE_MEM_WORDS_D:
 			return [registerOperand('a', 'src_base', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
-		case OpCode.LOAD_PAIR:
-			return [registerOperand('a', 'dst_pair', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
-		case OpCode.STORE_PAIR:
-			return [registerOperand('a', 'src_pair', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
 		case OpCode.LOAD_MEM:
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
 		case OpCode.STORE_MEM:
@@ -362,15 +536,7 @@ const formatInstruction = (
 	const { op, a, b, c, bx, sbx, pc } = decoded;
 	switch (op) {
 		case OpCode.MOV:
-			switch (c) {
-				case ValueMoveKind.ReadIndexed: return `MOV r${a}, r[r${b}]`;
-				case ValueMoveKind.WriteIndexed: return `MOV r[r${a}], r${b}`;
-				case ValueMoveKind.Payload: return `MOV r${a}, payload(r${b})`;
-				case ValueMoveKind.ReadBase: return `MOV r${a}, basis`;
-				case ValueMoveKind.SetBase: return `MOV basis, r${b}`;
-				case ValueMoveKind.AddBase: return `MOV basis, basis + ${signExtend(b, decoded.rkBitsB)}`;
-				default: return `MOV r${a}, r${b}${c === 0 ? "" : `, ${c}`}`;
-			}
+			return `MOV r${a}, r${b}${c === 0 ? "" : `, ${c}`}`;
 		case OpCode.KNIL:
 			return `KNIL r${a}`;
 		case OpCode.KFALSE:
@@ -381,6 +547,8 @@ const formatInstruction = (
 			return `K0 r${a}`;
 		case OpCode.K1:
 			return `K1 r${a}`;
+		case OpCode.ITERN:
+			return `ITERN r${a}, r${b}, ${c}`;
 		case OpCode.KSMI:
 			return `KSMI r${a}, ${formatInteger(sbx)}`;
 		case OpCode.LOADK:
@@ -389,16 +557,45 @@ const formatInstruction = (
 			return `LOADKR r${a}, r${b}`;
 		case OpCode.LOADNIL:
 			return `LOADNIL r${a}, ${b}`;
+		case OpCode.GETSYS:
+			return `GETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
+		case OpCode.SETSYS:
+			return `SETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
+		case OpCode.GETGL:
+			return `GETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
+		case OpCode.SETGL:
+			return `SETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
+		case OpCode.GETI:
+			return `GETI r${a}, r${b}, ${c}`;
+		case OpCode.SETI:
+			return `SETI r${a}, ${b}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.GETFIELD:
+			return `GETFIELD r${a}, r${b}, ${formatSourceConst(source, c, options)}`;
+		case OpCode.SETFIELD:
+			return `SETFIELD r${a}, ${formatSourceConst(source, b, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`
+				+ (decoded.extraHashSlots === 0 ? '' : ` ; +${decoded.extraHashSlots} hash slots`);
+		case OpCode.SELF:
+			return `SELF r${a}, r${a + 1}, r${b}, ${formatSourceConst(source, c, options)}`;
+		case OpCode.GETT:
+			return `GETT r${a}, r${b}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.SETT:
+			return `SETT r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.NEWT:
+			return `NEWT r${a}, ${b}, ${c}`;
 		case OpCode.ADD:
 			return `ADD r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.SUB:
 			return `SUB r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.MUL:
 			return `MUL r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.DIV:
+			return `DIV r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.MOD:
 			return `MOD r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.FLOORDIV:
 			return `FLOORDIV r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.POW:
+			return `POW r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.BAND:
 			return `BAND r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.BOR:
@@ -407,31 +604,46 @@ const formatInstruction = (
 			return `BXOR r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.SHL:
 			return `SHL r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
-			return `${OPCODE_NAMES[op]} r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
-			return `${OPCODE_NAMES[op]} r${a}, r${b}`;
-		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
-			return `${OPCODE_NAMES[op]} ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
-		case OpCode.LOAD_PAIR: case OpCode.STORE_PAIR:
-			return `${OPCODE_NAMES[op]} r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}`;
 		case OpCode.SHR:
 			return `SHR r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.CONCAT:
+			return `CONCAT r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.CONCATN:
+			return `CONCATN r${a}, r${b}, ${c}`;
+		case OpCode.UNM:
+			return `UNM r${a}, r${b}`;
+		case OpCode.NOT:
+			return `NOT r${a}, r${b}`;
+		case OpCode.LEN:
+			return `LEN r${a}, r${b}`;
 		case OpCode.BNOT:
 			return `BNOT r${a}, r${b}`;
+		case OpCode.EQ:
 			return `EQ ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.LT:
+			return `LT ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
+		case OpCode.LE:
+			return `LE ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.JMP:
-			return `JMP ${formatJump(pc, sbx, pcWidth, options)}`;
-		case OpCode.JREG:
-			switch (c) {
-				case RegisterJumpMode.Jump: return `JREG r${a}`;
-				case RegisterJumpMode.Link: return `JREG r${a}, r${b}`;
-				default: return `JREG (reserved mode ${c})`;
-			}
-		case OpCode.JAL:
-			return `JAL r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
-		case OpCode.SVC:
-			return b === 0 ? `SVC r${a}` : `SVC r${a}, ${(b - 1).toString()}`;
+			return `JMP ${a === 0 ? '' : `close r${a - 1}, `}${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.JMPIF:
+			return `JMPIF r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.JMPIFNOT:
+			return `JMPIFNOT r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.CLOSURE:
+			return (c & CLOSURE_ADDRESS_REGISTER_FLAG) !== 0
+				? `CLOSURE.R r${a}, r${bx}`
+				: `CLOSURE r${a}, ${formatSourceFunctionOperand(source, bx)}`;
+		case OpCode.GETUP:
+			return `GETUP r${a}, u${b}`;
+		case OpCode.SETUP:
+			return `SETUP r${a}, u${b}`;
+		case OpCode.VARARG:
+			return `VARARG r${a}, ${formatValueCount(b)}`;
+		case OpCode.CALL:
+			return `CALL r${a}, ${formatValueCount(b)}, ${formatValueCount(c)}`;
+		case OpCode.RET:
+			return `RET r${a}, ${formatValueCount(b)}`;
 		case OpCode.MFC0:
 			return `MFC0 r${a}, c${b}`;
 		case OpCode.MTC0:

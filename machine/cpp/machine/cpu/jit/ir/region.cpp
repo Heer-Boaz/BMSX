@@ -17,18 +17,21 @@ struct OperationFlow {
 	Flow operator()(const auto&) const { return Flow::Linear; }
 	Flow operator()(const auto& op) const requires requires { op.terminalExit; } { return Flow::Terminal; }
 	Flow operator()(const NativeJump&) const { return Flow::Terminal; }
+	Flow operator()(const NativeTruthBranch&) const { return Flow::Terminal; }
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
 	Flow operator()(const NativeReplay&) const { return Flow::LeavesNative; }
-	Flow operator()(const NativeWindowMove& move) const {
-		if (move.kind == ValueMoveKind::AddBase) return Flow::Checkpoint;
-		return move.kind == ValueMoveKind::SetBase ? Flow::LeavesNative : Flow::Linear;
-	}
 
+	Flow operator()(const NativeTableAccess& op) const { return op.readPlan == NativeTableReadPlan::OwnSlot ? Flow::Linear : Flow::Checkpoint; }
+	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
+	Flow operator()(const NativeLength&) const { return Flow::Checkpoint; }
 	Flow operator()(const NativeMemoryAccess&) const { return Flow::Checkpoint; }
+	Flow operator()(const NativeUpvalueAccess& op) const {
+		return op.access == NativeAccess::Write ? Flow::Checkpoint : Flow::Linear;
+	}
 	Flow operator()(const NativeControlAccess& op) const {
 		switch (op.mode) {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero: return Flow::Linear;
-		case NativeControlMode::WriteWord: return Flow::Checkpoint;
+		case NativeControlMode::WriteWord: return op.field == COP0_STATUS ? Flow::Terminal : Flow::Checkpoint;
 		case NativeControlMode::ConsumeWord: return Flow::Checkpoint;
 		case NativeControlMode::ReadFault: case NativeControlMode::WriteSemantic: return Flow::LeavesNative;
 		}
@@ -42,8 +45,17 @@ struct NativeWindowExtent {
 
 	u32 operator()(const auto&) const { return slots.fixedExtent(); }
 	u32 operator()(const auto& op) const requires requires { op.terminalExit; } { return cpuOwned ? slots.fixedExtent() : 0; }
+	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
+	u32 operator()(const NativeClosure&) const { return 0; } // CLOSURE admits its optional Bx register in the owner.
+	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
+	u32 operator()(const NativeVararg&) const { return 0; } // Placement admits its own range.
 	u32 operator()(const NativeControlAccess& op) const {
 		return op.mode == NativeControlMode::WriteSemantic ? 0 : slots.fixedExtent();
+	}
+	u32 operator()(const NativeCallSite& op) const {
+		// The shared gate reads the callee. The return owner admits the
+		// destination; only an in-region leaf also needs its arguments here.
+		return cpuOwned ? u32{op.callee} + 1u : 0u;
 	}
 };
 
@@ -54,35 +66,48 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 }
 
 void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeRegisterUses& uses, bool cpuOwned,
-	NativeCompilationOptions, std::span<const NativeImageConstant> imageConstants) {
+	NativeCompilationOptions options, NativeCompileSpecializations specializations) {
 	m_blocks.clear();
 	m_instructions.clear();
 	m_entryTypes.clear();
 	m_sideExits.clear();
 	m_admissionReplays.clear();
+	m_records.clear();
+	m_ownFieldAddresses.clear();
 	size_t instructionCount = 0;
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
+	size_t fixedFieldReads = 0;
 	for (const auto& source : sources) {
 		for (const auto& inst : source.instructions) {
 			auto operation = translateNativeOperation(*inst.decoded);
-			if (const auto* move = std::get_if<NativeWindowMove>(&operation); !cpuOwned && move
-				&& (move->kind == ValueMoveKind::ReadBase || move->kind == ValueMoveKind::SetBase || move->kind == ValueMoveKind::AddBase))
-				operation = NativeReplay{};
+			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
+				if (field->readsFixedField()) ++fixedFieldReads;
+				else if (field->mode == NativeTableMode::Write) {
+					const auto hints = specializations.fieldGrowth;
+					const auto hint = std::ranges::lower_bound(hints, inst.pc, {}, &NativeFieldGrowth::pc);
+					if (hint != hints.end() && hint->pc == inst.pc) field->extraHashSlots = hint->extraHashSlots;
+				}
+			}
 			if (const auto* load = std::get_if<NativeConstantLoad>(&operation)) {
-				if (const auto constant = nativeImageConstant(imageConstants, load->index))
+				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))
 					operation = NativeLiteral{load->result, *constant};
 			}
 			m_instructions.emplace_back(std::move(operation));
 		}
 	}
+	// Each fixed read can contribute one address definition. Keep the
+	// backing buffer stable while the blocks borrow their address ranges.
+	m_ownFieldAddresses.reserve(fixedFieldReads);
 	m_values.beginRegion(m_instructions);
+	std::array<NativeFieldAddressUse, NATIVE_BLOCK_MAX_INSTRUCTIONS> addressUses;
 	size_t first = 0;
 	for (const auto& source : sources) {
 		const size_t count = source.instructions.size();
 		auto operations = std::span(m_instructions).subspan(first, count);
 		first += count;
+		planNativeFieldReads(operations, source.instructions, m_values, addressUses, specializations);
 
 		const size_t firstEntry = m_blocks.size();
 		size_t segment = 0;
@@ -92,8 +117,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			const size_t length = index - segment + 1;
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
 				last ? source.skippedInstruction : nullptr};
-			buildBlock(slice, operations.subspan(segment, length));
+			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			m_blocks.back().sourcePc = source.instructions.front().pc;
+			bindOwnFieldAddresses(m_blocks.back(), std::span(addressUses).subspan(segment, length), segment);
 			segment = index + 1;
 		}
 		u16 coveredWords = 0;
@@ -107,42 +133,60 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 
 	// Emission order can differ from guest address order. Only a published
 	// entry at the exact PC is a local successor.
-	m_byAddress.resize(m_blocks.size());
-	const auto directory = std::span(m_byAddress);
-	std::iota(directory.begin(), directory.end(), size_t{0});
-	std::ranges::sort(directory, {}, [&](size_t index) { return m_blocks[index].firstPc; });
+	std::array<u16, DECODED_PAGE_WORDS * NATIVE_VERSION_REGION_MAX_PAGES> byAddress;
+	const auto directory = std::span(byAddress).first(m_blocks.size());
+	std::iota(directory.begin(), directory.end(), u16{0});
+	std::ranges::sort(directory, {}, [&](u16 index) { return m_blocks[index].firstPc; });
 	const auto entryForPc = [&](u32 pc) -> size_t {
-		const auto entry = std::ranges::lower_bound(directory, pc, {}, [&](size_t index) { return m_blocks[index].firstPc; });
+		const auto entry = std::ranges::lower_bound(directory, pc, {}, [&](u16 index) { return m_blocks[index].firstPc; });
 		return entry != directory.end() && m_blocks[*entry].firstPc == pc ? *entry : m_blocks.size();
 	};
 	for (auto& block : m_blocks) {
 		const auto& final = block.instructions.back();
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (block.skippedWidth != 0)
+			if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation))
+				alternate = entryForPc(branch->target);
+			else if (block.skippedWidth != 0)
 				alternate = entryForPc(final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {
-			block.nativeSuccessor ? entryForPc(block.terminal.nextPc) : m_blocks.size(),
+			block.nativeSuccessor || block.inlineBuiltin ? entryForPc(block.terminal.nextPc) : m_blocks.size(),
 			alternate,
 		};
+		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
-	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, imageConstants);
+	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
 	for (auto& block : m_blocks) {
+		auto& final = block.instructions.back();
+		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
+			branch && branch->sourceTruthy) {
+			const bool taken = *branch->sourceTruthy == branch->takeOnTruthy;
+			const auto target = block.successors[taken];
+			const bool proven = block.provesEntryTo(target);
+			if (taken) block.terminal.nextPc = branch->target;
+			final.operation = NativeJump{block.terminal.nextPc};
+			final.slots = {};
+			block.successors = {target, m_blocks.size()};
+			block.provesSuccessorTypes = {proven, false};
+		}
 		finalizeBlockExits(block);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
 		for (const auto& instruction : block.instructions) {
 			block.requiredSlots = std::max(block.requiredSlots,
 				std::visit(NativeWindowExtent{instruction.slots, cpuOwned}, instruction.operation));
+			if (const auto* access = std::get_if<NativeUpvalueAccess>(&instruction.operation))
+				block.requiredCaptures = std::max(block.requiredCaptures, static_cast<u16>(access->capture + 1u));
 		}
-
+		if (block.completedCall)
+			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());
 	}
-	// Hoist a repeated alignment check to the public entry. Only the
-	// successful load edge may bypass it; any other local predecessor
-	// invalidates the offer. Displacements are multiples of four.
+	// Reuse a successful load's alignment only for the same, unmodified
+	// address value and equivalent byte-displacement residue. An independent
+	// entry retains its own effective-address check.
 	for (size_t target = 1; target < m_blocks.size(); ++target) {
 		const auto& previous = m_blocks[target - 1];
 		if (previous.successors[0] != target || !previous.nativeSuccessor) continue;
@@ -150,30 +194,31 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		auto& next = m_blocks[target];
 		const auto* to = std::get_if<NativeMemoryAccess>(&next.instructions.front().operation);
 		if (!from || !to || from->mode != NativeMemoryMode::Load
-			|| to->mode == NativeMemoryMode::LoadPair || to->mode == NativeMemoryMode::StorePair
 			|| from->address != to->address || to->address < 0 || from->slot == to->address) continue;
 		const auto mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(to->format)];
-		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)])
+		if (mask <= MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(from->format)]
+			&& ((from->displacement - to->displacement) & mask) == 0)
 			next.entryAlignment = mask;
 	}
 	for (size_t i = 0; i < m_blocks.size(); ++i)
 		for (const auto target : m_blocks[i].successors)
 			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
-	// Inherit the window only while its logical origin stays fixed. A rebased
-	// edge admits the new range itself, even around a basis-changing cycle.
+	// Only local edges inherit a window. Unrelated functions can share an
+	// executable allocation, and semantic continuations bind a fresh window.
 	m_flow.solve([&](size_t index) {
 		auto& block = m_blocks[index];
 		const auto slots = block.requiredSlots;
-		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
-			const auto target = block.successors[edge];
+		const auto captures = block.requiredCaptures;
+		for (const auto target : block.successors) {
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
-			if (edge != 0 || block.basisDelta == 0)
-				block.requiredSlots = std::max(block.requiredSlots, successor.requiredSlots);
+			block.requiredSlots = std::max(block.requiredSlots, successor.requiredSlots);
+			block.requiredCaptures = std::max(block.requiredCaptures, successor.requiredCaptures);
 		}
-		return slots != block.requiredSlots;
+		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
 	planAdmissionReplays();
+	if (options.immutableSource) planRecordConstructors(directory);
 }
 
 } // namespace bmsx

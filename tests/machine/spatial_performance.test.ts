@@ -1,18 +1,14 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
-import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 import { ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import { createTestBlua32PairCpu, createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileCartlibProgram } from '../helpers/cartlib_cpu';
@@ -164,39 +160,40 @@ for (const optLevel of [3] as const) {
 		// Both measurements use the same linked code, but boot fresh RAM and CPU state.
 		const images = worldImages ??= compileCartlibProgram(worldFixture, { optLevel, modules: WORLD_CPU_MODULES }).images;
 		const { cpu } = createTestBlua32PairCpu(images);
+		cpu.installBootPrimitives();
 		return { cpu, images };
 	};
 	test(`spatial CPU: unrelated World size does not tax a changed leaf or dirty branch (O${optLevel})`, t => {
 		const { cpu, images } = newWorldCpu();
-		const initialHeap = nativeHeapReference(cpu).luaHeap.usedBytes();
+		const initialHeap = cpu.luaHeap.usedBytes();
 		runGuestToHalt(cpu, 20_000_000);
 		const bootCycles = 20_000_000 - cpu.instructionBudgetRemaining;
-		const bootAllocatedBytes = nativeHeapReference(cpu).luaHeap.usedBytes() - initialHeap;
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const before = collectReferenceHeapBytes(cpu);
+		const bootAllocatedBytes = cpu.luaHeap.usedBytes() - initialHeap;
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const before = cpu.collectTrackedHeapBytes();
 		const beforeObjects = heapObjects(cpu);
-		const admissionCycles = runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('admit')!), nativeHeapReference(cpu).gc), []);
-		const admittedAllocated = nativeHeapReference(cpu).luaHeap.usedBytes() - before;
-		const admittedRetained = collectReferenceHeapBytes(cpu) - before;
+		const admissionCycles = runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!), cpu.gc), []);
+		const admittedAllocated = cpu.luaHeap.usedBytes() - before;
+		const admittedRetained = cpu.collectTrackedHeapBytes() - before;
 		const admittedObjects = heapObjects(cpu);
-		const graph = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('graph')!));
-		const baseCount = nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_count')!);
+		const graph = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('graph')!));
+		const baseCount = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_count')!);
 		const rows = [];
 		for (const unrelated of [0, 256]) {
-			if (unrelated !== 0) runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('unrelated')!), nativeHeapReference(cpu).gc), [valueInteger(unrelated)]);
+			if (unrelated !== 0) runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('unrelated')!), cpu.gc), [valueInteger(unrelated)]);
 			const leafCycles = [];
 			const branchCycles: number[][] = [];
 			for (const dimension of [2, 3]) {
-				const leaf = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(`leaf${dimension}`)!), nativeHeapReference(cpu).gc);
+				const leaf = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`leaf${dimension}`)!), cpu.gc);
 				const leafProfile = profileWarmGuestKernel(cpu, leaf, 128);
 				assert.equal(leafProfile.reservations, 0);
 				assert.equal(leafProfile.reservedBytes, 0);
 				assert.equal(leafProfile.retainedAfter, leafProfile.retainedBefore);
 				leafCycles.push(leafProfile.cycles);
-				const branch = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(`branch${dimension}`)!), nativeHeapReference(cpu).gc);
+				const branch = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`branch${dimension}`)!), cpu.gc);
 				const widths = [];
 				for (let index = 1; index <= 3; index += 1) {
-					runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('select_width')!), nativeHeapReference(cpu).gc), [valueInteger(index)]);
+					runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('select_width')!), cpu.gc), [valueInteger(index)]);
 					const branchProfile = profileWarmGuestKernel(cpu, branch, 128);
 					widths.push(branchProfile.cycles);
 					assert.equal(branchProfile.reservations, 0);
@@ -213,45 +210,45 @@ for (const optLevel of [3] as const) {
 		}
 		assert.deepEqual(rows[1].leafCycles, rows[0].leafCycles);
 		assert.deepEqual(rows[1].branchCycles, rows[0].branchCycles);
-		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check')!), nativeHeapReference(cpu).gc), []);
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), cpu.gc), []);
 		t.diagnostic(JSON.stringify({ optLevel, iterations: 128, widths: [1, 8, 32], baseCount, rows,
 			bootCycles, bootAllocatedBytes, bootRetainedBytes: before - initialHeap, admissionCycles, admittedAllocated, admittedRetained,
 			admittedObjects: admittedObjects.objects - beforeObjects.objects,
 			admittedTables: admittedObjects.tables - beforeObjects.tables,
 			linkedCodeBytes: images.cartImage.textBytes.byteLength, configuredBssBytes: images.cartImage.header.bssByteCount,
-			scratchSlots: nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_scratch_capacity')!) }));
+			scratchSlots: cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!) }));
 	});
 
 	test(`spatial CPU: World churn retires identities and reuses bounded retained storage (O${optLevel})`, t => {
 		const { cpu, images } = newWorldCpu();
 		runGuestToHalt(cpu, 20_000_000);
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('admit')!), nativeHeapReference(cpu).gc), []);
-		const churn = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('churn')!), nativeHeapReference(cpu).gc);
-		const graph = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('graph')!));
-		const scratch = nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_scratch')!);
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!), cpu.gc), []);
+		const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!), cpu.gc);
+		const graph = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('graph')!));
+		const scratch = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch')!);
 		// Warm the actual measurement shape, including managed queues and the
 		// event-port weak-key cache's rehash/collection cycle. A shorter warmup
 		// can leave that cache at a different capacity despite equal live keys.
 		profileWarmGuestKernel(cpu, churn, 16);
-		const retained = collectReferenceHeapBytes(cpu);
+		const retained = cpu.collectTrackedHeapBytes();
 		const objects = heapObjects(cpu);
-		const scratchSlots = nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_scratch_capacity')!);
+		const scratchSlots = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!);
 		const measurements = [];
 		for (let batch = 0; batch < 3; batch += 1) {
 			const profile = profileWarmGuestKernel(cpu, churn, 16);
 			assert.ok(profile.reservations > 0, 'public gameplay identities have real allocation costs');
 			assert.ok(profile.reservedBytes > 0);
-			assert.equal(collectReferenceHeapBytes(cpu), retained, 'retired instances must not accumulate in queues or scratch');
+			assert.equal(cpu.collectTrackedHeapBytes(), retained, 'retired instances must not accumulate in queues or scratch');
 			assert.deepEqual(heapObjects(cpu), objects);
-			assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_scratch')!), scratch);
-			assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(graph, nativeHeapReference(cpu).stringPool.find('_scratch_capacity')!), scratchSlots);
-			const retired = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('retired')!));
-			for (let index = 1; index <= 2; index += 1) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(retired, index), valueNil());
-			runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check')!), nativeHeapReference(cpu).gc), []);
+			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch')!), scratch);
+			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!), scratchSlots);
+			const retired = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retired')!));
+			for (let index = 1; index <= 2; index += 1) assert.equal(cpu.gc.tables.getInteger(retired, index), valueNil());
+			runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), cpu.gc), []);
 			measurements.push({ ...profile, collectedRetained: retained });
 		}
-		const steady = profileWarmGuestKernel(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('steady')!), nativeHeapReference(cpu).gc), 512);
+		const steady = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')!), cpu.gc), 512);
 		assert.equal(steady.reservations, 0);
 		assert.equal(steady.reservedBytes, 0);
 		assert.equal(steady.retainedAfter, steady.retainedBefore);
@@ -330,35 +327,38 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 		const rows = [];
 		for (const typed of [false, true]) {
 			const source = storageFixture(dimension, typed);
-			const compiled = compileHeapServiceSystem(source, optLevel, [], 'storage-kernels');
+			const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'storage-kernels').chunk, [], {
+				entrySource: source, programDomain: 'system', optLevel,
+			});
 			const linked = linkTestSystemBlua32(compiled);
 			const { cpu } = createTestSystemCpu(linked);
-			const initialHeap = nativeHeapReference(cpu).luaHeap.usedBytes();
+			const initialHeap = cpu.luaHeap.usedBytes();
 			runGuestToHalt(cpu, 10_000_000);
 			const admissionCycles = 10_000_000 - cpu.instructionBudgetRemaining;
-			const allocatedBytes = nativeHeapReference(cpu).luaHeap.usedBytes() - initialHeap;
-			const retainedBytes = collectReferenceHeapBytes(cpu) - initialHeap;
+			const allocatedBytes = cpu.luaHeap.usedBytes() - initialHeap;
+			const retainedBytes = cpu.collectTrackedHeapBytes() - initialHeap;
 			const objects = heapObjects(cpu);
-			const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
+			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			const kernels = [];
 			for (const name of ['clean', 'motion', 'compose', 'traverse']) {
-				const kernel = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)!), nativeHeapReference(cpu).gc);
-				const emitted = linked.image.functions.find(fn => fn.address === readStockClosureBinding(cpu.memory, kernel).functionAddress)!;
-				let typedWordAccesses = 0;
+				const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!), cpu.gc);
+				const emitted = linked.image.functions.find(fn => fn.address === cpu.captureClosureBinding(kernel).functionAddress)!;
+				let f64Accesses = 0;
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);
-					assert.notEqual(instruction.op, OpCode.SVC, 'synthetic kernels do not enter allocating firmware');
+					assert.notEqual(instruction.op, OpCode.NEWT);
+					assert.notEqual(instruction.op, OpCode.CLOSURE);
 					assert.notEqual(instruction.op, OpCode.CALL, 'synthetic kernels contain no per-coefficient accessor calls');
 					if ((instruction.op === OpCode.LOAD_MEM_D || instruction.op === OpCode.STORE_MEM_D)
-						&& instruction.operands.some(operand => operand.field === 'c' && operand.text === String(MemoryAccessKind.U32LE))) typedWordAccesses += 1;
+						&& instruction.operands.some(operand => operand.field === 'c' && operand.text === String(MemoryAccessKind.F64LE))) f64Accesses += 1;
 				}
-				if (typed) assert.ok(typedWordAccesses > 0, `${name} must execute ordinary word accesses to typed memory`);
+				if (typed) assert.ok(f64Accesses > 0, `${name} must execute actual f64 memory access`);
 				const profile = profileWarmGuestKernel(cpu, kernel, 256);
 				assert.equal(profile.reservations, 0);
 				assert.equal(profile.reservedBytes, 0);
 				assert.equal(profile.retainedAfter, profile.retainedBefore);
 				kernels.push({ name, ...profile, completion: materializeCpuCompletionValues(cpu),
-					kernelCodeBytes: emitted.codeByteCount, maxStackSlots: emitted.maxStack, typedWordAccesses });
+					kernelCodeBytes: emitted.codeByteCount, maxStackSlots: emitted.maxStack, f64Accesses });
 			}
 			rows.push({ representation: typed ? 'typed-f64-BSS' : 'flat-scalar-tables', dimension, optLevel,
 				capacity: 32, admissionCycles, allocatedBytes, retainedBytes, ...objects,

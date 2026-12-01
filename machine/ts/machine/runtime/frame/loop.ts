@@ -12,10 +12,12 @@ export type FrameLoopStateSnapshot = {
 
 export class FrameLoopState {
 	public readonly frameState: FrameState = {
+		updateExecuted: false,
 		cycleBudgetRemaining: 0,
 		cycleBudgetGranted: 0,
 		cycleCarryGranted: 0,
 		activeCpuUsedCycles: 0,
+		deferredAllocationCycles: 0,
 	};
 	public frameActive = false;
 
@@ -30,10 +32,12 @@ export class FrameLoopState {
 	public reset(): void {
 		this.frameActive = false;
 		const state = this.frameState;
+		state.updateExecuted = false;
 		state.cycleBudgetRemaining = 0;
 		state.cycleBudgetGranted = 0;
 		state.cycleCarryGranted = 0;
 		state.activeCpuUsedCycles = 0;
+		state.deferredAllocationCycles = 0;
 	}
 
 	public captureState(): FrameLoopStateSnapshot {
@@ -46,10 +50,12 @@ export class FrameLoopState {
 	public restoreState(snapshot: FrameLoopStateSnapshot): void {
 		this.reset();
 		const state = this.frameState;
+		state.updateExecuted = snapshot.frameState.updateExecuted;
 		state.cycleBudgetRemaining = snapshot.frameState.cycleBudgetRemaining;
 		state.cycleBudgetGranted = snapshot.frameState.cycleBudgetGranted;
 		state.cycleCarryGranted = snapshot.frameState.cycleCarryGranted;
 		state.activeCpuUsedCycles = snapshot.frameState.activeCpuUsedCycles;
+		state.deferredAllocationCycles = snapshot.frameState.deferredAllocationCycles;
 		this.frameActive = snapshot.frameActive;
 	}
 
@@ -65,12 +71,12 @@ export class FrameLoopState {
 	public beginFrameState(budget: number, carry: number): FrameState {
 		const runtime = this.runtime;
 		const state = this.frameState;
+		state.updateExecuted = false;
 		state.cycleBudgetRemaining = budget;
 		state.cycleBudgetGranted = budget;
 		state.cycleCarryGranted = carry;
 		state.activeCpuUsedCycles = 0;
-		// A timed service can cross a display tick while its caller's
-		// already admitted allocation prefix still owes cycle settlement.
+		state.deferredAllocationCycles = 0;
 		runtime.vblank.beginTick();
 		this.frameActive = true;
 		return state;
@@ -84,8 +90,9 @@ export class FrameLoopState {
 		const previousFrameActive = this.frameActive;
 		const previousRemaining = previousFrameActive ? this.frameState.cycleBudgetRemaining : -1;
 		const frameScheduler = runtime.frameScheduler;
+		const previousPendingEntry = runtime.pendingCall === 'entry';
 		const previousSequence = frameScheduler.lastTickSequence;
-		if (!runtime.isDrawPending || !this.prepareScheduledFrame()) {
+		if (!this.prepareScheduledFrame()) {
 			return false;
 		}
 		const executionStopped = this.runActiveFrameState();
@@ -106,6 +113,10 @@ export class FrameLoopState {
 		if (nextFrameActive && this.frameState.cycleBudgetRemaining !== previousRemaining) {
 			return true;
 		}
+		const nextPendingCall = runtime.pendingCall;
+		if ((nextPendingCall === 'entry') !== previousPendingEntry) {
+			return true;
+		}
 		const nextSequence = frameScheduler.lastTickSequence;
 		return nextSequence !== previousSequence;
 	}
@@ -117,8 +128,9 @@ export class FrameLoopState {
 		}
 		const previousFrameActive = this.frameActive;
 		const previousRemaining = previousFrameActive ? this.frameState.cycleBudgetRemaining : -1;
+		const previousPendingEntry = runtime.pendingCall === 'entry';
 		const previousSequence = runtime.frameScheduler.lastTickSequence;
-		if (!runtime.isDrawPending || !this.prepareScheduledFrame()) {
+		if (!this.prepareScheduledFrame()) {
 			return InstructionStepResult.Blocked;
 		}
 		const result = this.runActiveFrameInstruction();
@@ -128,6 +140,7 @@ export class FrameLoopState {
 		}
 		if (this.frameActive !== previousFrameActive
 			|| (this.frameActive && this.frameState.cycleBudgetRemaining !== previousRemaining)
+			|| ((runtime.pendingCall === 'entry') !== previousPendingEntry)
 			|| runtime.frameScheduler.lastTickSequence !== previousSequence) {
 			return InstructionStepResult.Advanced;
 		}
@@ -142,7 +155,6 @@ export class FrameLoopState {
 
 	private consumeSystemReset(): boolean {
 		const runtime = this.runtime;
-		if (runtime.machine.cpu.systemResetInhibited() || runtime.machine.scheduler.acceptedCpuCycles !== 0) return false;
 		if (!runtime.machine.systemController.takeResetRequest()) {
 			return false;
 		}
@@ -154,8 +166,7 @@ export class FrameLoopState {
 		if (!this.frameActive) {
 			return this.runtime.frameScheduler.startScheduledFrame();
 		}
-		const { scheduler } = this.runtime.machine;
-		if (scheduler.acceptedCpuCycles !== 0) return true;
+		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0 || this.runtime.machine.cpu.allocationReady()) return true;
 		if (this.frameState.cycleBudgetRemaining <= 0) {
 			return this.runtime.frameScheduler.refillFrameBudget(this.frameState);
 		}
@@ -168,11 +179,12 @@ export class FrameLoopState {
 			const tickCompleted = settleAcceptedCpuTime(runtime);
 			this.finalizeUpdateSlice();
 			if (tickCompleted || runtime.machine.scheduler.acceptedCpuCycles !== 0
-				|| runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
-			if (this.consumeSystemReset()) return false;
+				|| runtime.machine.gxGpu.backendServiceBlocksMachine() || runtime.machine.cpu.gc.stoppedFinalMarkPending()) return false;
 		}
-		if (runtime.executionEnabled) {
+		const state = this.frameState;
+		if (runtime.pendingCall === 'entry') {
 			const executionStopped = this.runUpdatePhase();
+			state.updateExecuted = runtime.pendingCall !== 'entry';
 			this.finalizeUpdateSlice();
 			return executionStopped;
 		}
@@ -187,18 +199,19 @@ export class FrameLoopState {
 			this.finalizeUpdateSlice();
 			return InstructionStepResult.Advanced;
 		}
-		if (!runtime.executionEnabled) {
+		if (runtime.pendingCall !== 'entry') {
 			this.finalizeUpdateSlice();
 			return InstructionStepResult.Advanced;
 		}
 		const result = this.runUpdateInstruction();
+		this.frameState.updateExecuted = runtime.pendingCall !== 'entry';
 		this.finalizeUpdateSlice();
 		return result;
 	}
 
 	private finalizeUpdateSlice(): void {
 		const runtime = this.runtime;
-		if (runtime.executionEnabled && !runtime.vblank.tickCompleted) {
+		if (runtime.pendingCall === 'entry' && !runtime.vblank.tickCompleted) {
 			return;
 		}
 		this.abandonFrameState();
@@ -217,11 +230,17 @@ export class FrameLoopState {
 				}
 				continue;
 			}
-			if (!runtime.executionEnabled) {
+			if (runtime.pendingCall !== 'entry') {
 				return false;
 			}
 			const result = runtime.cpuExecution.runWithBudget(state);
 			if (this.consumeSystemReset()) {
+				return false;
+			}
+			if (result === CpuExecutionResult.Halted && cpu.getFrameDepth() === 0) {
+				runtime.pendingCall = null;
+				runtime.frameScheduler.clearQueuedTime();
+				this.abandonFrameState();
 				return false;
 			}
 			if (cpu.isHaltedUntilIrq()) {
@@ -244,9 +263,15 @@ export class FrameLoopState {
 					: InstructionStepResult.Blocked;
 			}
 		}
-		if (!runtime.executionEnabled) {
+		if (runtime.pendingCall !== 'entry') {
 			return InstructionStepResult.Blocked;
 		}
-		return runtime.cpuExecution.runInstruction(state);
+		const result = runtime.cpuExecution.runInstruction(state);
+		if (cpu.getFrameDepth() === 0) {
+			runtime.pendingCall = null;
+			runtime.frameScheduler.clearQueuedTime();
+			this.abandonFrameState();
+		}
+		return result;
 	}
 }

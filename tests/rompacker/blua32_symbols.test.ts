@@ -4,12 +4,9 @@ import { test } from 'node:test';
 
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { Blua32DebugValueKind as DebugKind } from '../../machine/ts/spec/blua32/debug_value';
-import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
 import {
 	blua32InlineCallSitesAtPc,
 	blua32SlotLiveAtPc,
-	blua32DebugValueAtPc,
 	decodeBlua32SymbolsImage,
 	encodeBlua32SymbolsImage,
 	type Blua32SymbolsImage,
@@ -36,17 +33,6 @@ function fixture(): Blua32SymbolsImage {
 		moduleFunctions: [],
 		initParticipants: [],
 		staticLayoutToken: { lo: 0, hi: 0 },
-		systemRecipe: {
-			resetModule: 'fixture/reset', irqModule: 'fixture/irq', exceptionModule: 'fixture/exception',
-			preparedEntry: { path: 'fixture/prepare', exportPathKey: 'enter' },
-			userIrqEntry: { path: 'fixture/irq', exportPathKey: 'user' },
-			exceptionBridge: { path: 'fixture/bridge', exportPathKey: 'enter' },
-			managedEntries: [
-				{ symbol: 'call', path: 'fixture/call', callable: true, activationRecord: 'scope' },
-				{ symbol: 'land', path: 'fixture/land', hardware: true },
-			],
-			biosExports: [{ path: 'fixture/identity', exportPathKey: '', softwareResults: 2, softwareLinkSymbol: 'identity' }],
-		},
 		metadata: {
 			optLevel: 2,
 			traceStatements: ['fixture.compile', 'fixture.bind'],
@@ -64,21 +50,15 @@ function fixture(): Blua32SymbolsImage {
 			statementPointsByFunction: [[{ wordOffset: 2, range: structuredClone(innerCallRange), inlineCallSites: structuredClone(inlineCallSites) }]],
 			resumePointsByFunction: [[
 				{ wordOffset: 3, range: innerCallRange, op: OpCode.MOV, liveRegisters: [0, 1], uses: [0], defs: [1], inlineCallSites },
-				{ wordOffset: 4, range: innerCallRange, op: OpCode.JREG, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [], resumeId: 'startup.entry.return' },
+				{ wordOffset: 4, range: innerCallRange, op: OpCode.RET, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [], resumeId: 'startup.entry.return' },
 			]],
-			softwareFramesByFunction: [undefined],
 			localSlotsByFunction: [[{ argumentIndex: 2, name: 'value', isConst: true, registerIndex: 1, definition: innerCallRange,
-				scope: outerCallRange, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }], valueLocations: [
-					{ start: 2, end: 3, location: { kind: DebugKind.Scalar, registerIndex: 1, tag: ValueTag.Record, zeroIsNil: true } },
-					{ start: 3, end: 4, location: { kind: DebugKind.Boolean, registerIndex: 1 } },
-					{ start: 6, end: 7, location: { kind: DebugKind.Pair, registerIndex: 1, tagRegisterIndex: 2 } },
-					{ start: 7, end: 8, location: { kind: DebugKind.Constant, tag: ValueTag.Float, word: 0x80000000 } },
-				] }]],
+				scope: outerCallRange, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }] }]],
 			outerBindingsByFunction: [[
-				{ declarationIndex: 0, location: { inStack: true, index: 17 }, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }], valueLocations: [{ start: 2, end: 4, location: { kind: DebugKind.Scalar, registerIndex: 17, tag: ValueTag.Integer, zeroIsNil: false } }] },
-				{ declarationIndex: 0, location: { inStack: false, index: 0 }, inlineCallSites: [], liveWordRanges: [{ start: 0, end: 8 }], valueLocations: [] },
-				{ declarationIndex: 0, location: null, inlineCallSites, liveWordRanges: [], valueLocations: [] },
-				{ declarationIndex: 1, location: null, inlineCallSites: [], liveWordRanges: [], valueLocations: [] },
+				{ declarationIndex: 0, location: { inStack: true, index: 17 }, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }] },
+				{ declarationIndex: 0, location: { inStack: false, index: 0 }, inlineCallSites: [], liveWordRanges: [{ start: 0, end: 8 }] },
+				{ declarationIndex: 0, location: null, inlineCallSites, liveWordRanges: [] },
+				{ declarationIndex: 1, location: null, inlineCallSites: [], liveWordRanges: [] },
 			]],
 			lexicalDeclarations: [{
 				kind: LexicalDeclarationKind.Local,
@@ -143,8 +123,6 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 	for (let word = 0; word <= 9; word += 1) {
 		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, 0x2000, 0x2000 + word * INSTRUCTION_BYTES),
 			word >= 2 && word < 4 || word >= 6 && word < 8, 'word intervals are half-open with explicit gaps');
-		assert.equal(blua32DebugValueAtPc(slot.valueLocations, 0x2000, 0x2000 + word * INSTRUCTION_BYTES) !== undefined,
-			word >= 2 && word < 4 || word >= 6 && word < 8, 'typed locations preserve the exact PC gaps');
 	}
 	assert.equal(blua32SlotLiveAtPc([], 0x2000, 0x2000), false);
 	assert.deepEqual(decoded.metadata.lexicalDeclarations, symbols.metadata.lexicalDeclarations);
@@ -166,26 +144,6 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 		},
 	};
 	assert.deepEqual(decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(removed)), removed);
-	const softwareFrames = {
-		...symbols,
-		metadata: {
-			...symbols.metadata,
-			softwareFramesByFunction: [{ entry: true,
-				calls: [
-					{ startWordOffset: 2, wordOffset: 7, continuationWordOffset: 9, endWordOffset: 11, baseDelta: 4,
-						targetFunctions: [0], liveAfter: [1, 4, 8], targetLiveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }] },
-					{ startWordOffset: 12, wordOffset: 13, continuationWordOffset: 14, endWordOffset: 15, baseDelta: 4,
-						targetFunctions: [0], liveAfter: [], targetLiveWordRanges: [] },
-				],
-				linkSlots: [{ wordOffset: 0, slot: 0 }, { wordOffset: 7, slot: 11 }],
-				tailJumps: [{ wordOffset: 16, targetFunction: 0 }],
-			}],
-		},
-	};
-	const decodedFrames = decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(softwareFrames));
-	assert.deepEqual(decodedFrames, softwareFrames);
-	assert.equal(decodedFrames.metadata.softwareFramesByFunction[0]!.calls[0].targetLiveWordRanges,
-		decodedFrames.metadata.localSlotsByFunction[0][0].liveWordRanges);
 });
 
 test('symbol PC maps preserve null gaps, complete source ranges and exact inline-chain IDs', () => {
@@ -219,16 +177,12 @@ test('a repeated source and inline context has bounded serialized cost as emitte
 	assert.deepEqual(decodeBlua32SymbolsImage(bytes), long);
 });
 
-test('compact symbol words retain full addresses, signed sentinel fields and BIOS call targets', () => {
+test('compact symbol words retain full addresses, signed sentinel fields', () => {
 	const symbols = fixture();
 	const expected: Blua32SymbolsImage = { ...symbols, imageAddress: 0xf0000010,
 		staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 }, functionAddresses: [0xfffffffc],
 		metadata: { ...symbols.metadata,
 			localSlotsByFunction: [[{ ...symbols.metadata.localSlotsByFunction[0][0], argumentIndex: -1 }]],
-			softwareFramesByFunction: [{ entry: true, calls: [{ startWordOffset: 1, wordOffset: 3,
-				continuationWordOffset: 4, endWordOffset: 5, baseDelta: 12, targetFunctions: [], liveAfter: [0, 1],
-				targetLiveWordRanges: [{ start: 1, end: 5 }],
-				biosTarget: { path: 'kernel/table', exportPathKey: 'index', width: 2 } }], linkSlots: [], tailJumps: [] }],
 		},
 	};
 	assert.deepEqual(decodeBlua32SymbolsImage(encodeBlua32SymbolsImage(expected)), expected);
@@ -237,10 +191,9 @@ test('compact symbol words retain full addresses, signed sentinel fields and BIO
 test('symbols reject incompatible formats and incomplete or trailing payloads', () => {
 	const encoded = encodeBlua32SymbolsImage(fixture());
 	const unknownMagic = encoded.slice(); unknownMagic[0] ^= 0xff;
-	const unknownFormat = encoded.slice(); unknownFormat[4]++;
-	for (const bytes of [unknownMagic, unknownFormat, new Uint8Array([0xa1, 0, 0, 0, 0, 0, 0, 0])])
+	for (const bytes of [unknownMagic, new Uint8Array([0xa1, 0, 0, 0, 0, 0, 0, 0])])
 		assert.throws(() => decodeBlua32SymbolsImage(bytes), /Unsupported BLua32 symbols format\. Rebuild the ROM/);
-	assert.throws(() => decodeBlua32SymbolsImage(encoded.subarray(0, 7)), /Truncated/);
+	assert.throws(() => decodeBlua32SymbolsImage(encoded.subarray(0, 3)), /Truncated/);
 	assert.throws(() => decodeBlua32SymbolsImage(encoded.subarray(0, encoded.length - 1)), /Truncated/);
 	const trailing = new Uint8Array(encoded.length + 1); trailing.set(encoded);
 	assert.throws(() => decodeBlua32SymbolsImage(trailing), /Trailing/);

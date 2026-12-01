@@ -33,11 +33,10 @@ void FrameLoopState::resetFrameState(Runtime& runtime) {
 void FrameLoopState::beginFrameState(Runtime& runtime, i64 budget, i64 carry) {
 	frameActive = true;
 	runtime.vblank.beginTick();
-	frameState = {
-		.cycleBudgetRemaining = budget,
-		.cycleBudgetGranted = budget,
-		.cycleCarryGranted = carry,
-	};
+	frameState = FrameState{};
+	frameState.cycleBudgetRemaining = budget;
+	frameState.cycleBudgetGranted = budget;
+	frameState.cycleCarryGranted = carry;
 }
 
 void FrameLoopState::abandonFrameState(Runtime& runtime) {
@@ -46,7 +45,6 @@ void FrameLoopState::abandonFrameState(Runtime& runtime) {
 }
 
 bool FrameLoopState::consumeSystemReset(Runtime& runtime) {
-	if (runtime.machine.cpu.systemResetInhibited() || runtime.machine.scheduler.acceptedCpuCycles() != 0) return false;
 	if (!runtime.machine.systemController.takeResetRequest()) {
 		return false;
 	}
@@ -58,7 +56,7 @@ bool FrameLoopState::prepareScheduledFrame(Runtime& runtime) {
 	if (!frameActive) {
 		return runtime.frameScheduler.startScheduledFrame(runtime);
 	}
-	if (runtime.machine.scheduler.acceptedCpuCycles() != 0) return true;
+	if (runtime.machine.scheduler.acceptedCpuCycles() != 0 || runtime.machine.cpu.allocationReady()) return true;
 	if (frameState.cycleBudgetRemaining <= 0) {
 		return runtime.frameScheduler.refillFrameBudget(runtime, frameState);
 	}
@@ -66,7 +64,7 @@ bool FrameLoopState::prepareScheduledFrame(Runtime& runtime) {
 }
 
 void FrameLoopState::finalizeUpdateSlice(Runtime& runtime) {
-	if (runtime.m_executionEnabled && !runtime.vblank.tickCompleted()) {
+	if (runtime.m_pendingCall == Runtime::PendingCall::Entry && !runtime.vblank.tickCompleted()) {
 		return;
 	}
 	abandonFrameState(runtime);
@@ -77,11 +75,11 @@ bool FrameLoopState::runActiveFrameState(Runtime& runtime) {
 		const bool tickCompleted = settleAcceptedCpuTime(runtime);
 		finalizeUpdateSlice(runtime);
 		if (tickCompleted || runtime.machine.scheduler.acceptedCpuCycles() != 0
-			|| runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
-		if (consumeSystemReset(runtime)) return false;
+			|| runtime.machine.gxGpu.backendServiceBlocksMachine() || runtime.machine.cpu.gcHeap().stoppedFinalMarkPending()) return false;
 	}
-	if (runtime.m_executionEnabled) {
+	if (runtime.m_pendingCall == Runtime::PendingCall::Entry) {
 		const bool executionStopped = runUpdatePhase(runtime);
+		frameState.updateExecuted = runtime.m_pendingCall != Runtime::PendingCall::Entry;
 		finalizeUpdateSlice(runtime);
 		return executionStopped;
 	}
@@ -95,11 +93,12 @@ InstructionStepResult FrameLoopState::runActiveFrameInstruction(Runtime& runtime
 		finalizeUpdateSlice(runtime);
 		return InstructionStepResult::Advanced;
 	}
-	if (!runtime.m_executionEnabled) {
+	if (runtime.m_pendingCall != Runtime::PendingCall::Entry) {
 		finalizeUpdateSlice(runtime);
 		return InstructionStepResult::Advanced;
 	}
 	const InstructionStepResult result = runUpdateInstruction(runtime);
+	frameState.updateExecuted = runtime.m_pendingCall != Runtime::PendingCall::Entry;
 	finalizeUpdateSlice(runtime);
 	return result;
 }
@@ -114,11 +113,17 @@ bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 			}
 			continue;
 		}
-		if (!runtime.m_executionEnabled) {
+		if (runtime.m_pendingCall != Runtime::PendingCall::Entry) {
 			return false;
 		}
 		const CpuExecutionResult result = runtime.cpuExecution.runWithBudget(runtime, frameState);
 		if (consumeSystemReset(runtime)) {
+			return false;
+		}
+		if (result == CpuExecutionResult::Halted && cpu.getFrameDepth() == 0) {
+			runtime.m_pendingCall = Runtime::PendingCall::None;
+			runtime.frameScheduler.clearQueuedTime();
+			abandonFrameState(runtime);
 			return false;
 		}
 		if (cpu.isHaltedUntilIrq()) {
@@ -139,21 +144,29 @@ InstructionStepResult FrameLoopState::runUpdateInstruction(Runtime& runtime) {
 				: InstructionStepResult::Blocked;
 		}
 	}
-	if (!runtime.m_executionEnabled) {
+	if (runtime.m_pendingCall != Runtime::PendingCall::Entry) {
 		return InstructionStepResult::Blocked;
 	}
-	return runtime.cpuExecution.runInstruction(runtime, frameState);
+	const InstructionStepResult result = runtime.cpuExecution.runInstruction(runtime, frameState);
+	if (cpu.getFrameDepth() == 0) {
+		runtime.m_pendingCall = Runtime::PendingCall::None;
+		runtime.frameScheduler.clearQueuedTime();
+		abandonFrameState(runtime);
+	}
+	return result;
 }
 
 bool FrameLoopState::tickUpdate(Runtime& runtime) {
+	using PendingCall = Runtime::PendingCall;
 	if (consumeSystemReset(runtime)) {
 		return true;
 	}
 
 	const bool previousFrameActive = frameActive;
 	const i64 previousRemaining = previousFrameActive ? frameState.cycleBudgetRemaining : -1;
+	const bool previousPending = runtime.m_pendingCall == PendingCall::Entry;
 	const i64 previousSequence = runtime.frameScheduler.lastTickSequence;
-	if (!runtime.isDrawPending() || !prepareScheduledFrame(runtime)) {
+	if (!prepareScheduledFrame(runtime)) {
 		return false;
 	}
 
@@ -175,17 +188,22 @@ bool FrameLoopState::tickUpdate(Runtime& runtime) {
 	if (nextFrameActive && frameState.cycleBudgetRemaining != previousRemaining) {
 		return true;
 	}
+	if ((runtime.m_pendingCall == PendingCall::Entry) != previousPending) {
+		return true;
+	}
 	return runtime.frameScheduler.lastTickSequence != previousSequence;
 }
 
 InstructionStepResult FrameLoopState::tickInstruction(Runtime& runtime) {
+	using PendingCall = Runtime::PendingCall;
 	if (consumeSystemReset(runtime)) {
 		return InstructionStepResult::Advanced;
 	}
 	const bool previousFrameActive = frameActive;
 	const i64 previousRemaining = previousFrameActive ? frameState.cycleBudgetRemaining : -1;
+	const bool previousPending = runtime.m_pendingCall == PendingCall::Entry;
 	const i64 previousSequence = runtime.frameScheduler.lastTickSequence;
-	if (!runtime.isDrawPending() || !prepareScheduledFrame(runtime)) {
+	if (!prepareScheduledFrame(runtime)) {
 		return InstructionStepResult::Blocked;
 	}
 	const InstructionStepResult result = runActiveFrameInstruction(runtime);
@@ -195,6 +213,7 @@ InstructionStepResult FrameLoopState::tickInstruction(Runtime& runtime) {
 	}
 	if (frameActive != previousFrameActive
 		|| (frameActive && frameState.cycleBudgetRemaining != previousRemaining)
+		|| ((runtime.m_pendingCall == PendingCall::Entry) != previousPending)
 		|| runtime.frameScheduler.lastTickSequence != previousSequence) {
 		return InstructionStepResult::Advanced;
 	}

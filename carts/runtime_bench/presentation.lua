@@ -1,5 +1,3 @@
-import type { row } from 'model'
-
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -8,17 +6,15 @@ local text_component<const> = require('cartlib/text/text_component')
 local simulation<const> = require('simulation')
 
 local presentation<const> = {}
-local names<const> = { 'LUA RECORDS', 'WORLD NO DRAW', 'WORLD DRAW' }
+local names<const> = { 'LUA TABLES', 'WORLD NO DRAW', 'WORLD DRAW' }
 local colors<const> = { 0xff63d7ff, 0xffffcf59, 0xffec7b9f, 0xff82e29a }
 local caption
 
 local draw_rows<const> = function(_component, draw)
 	local state<const> = simulation.state
-	local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
-	local actors<const> = simulation.actor_view.objects
-	local count<const> = state.mode == 1 and #rows or #actors
-	for index = 1, count do
-		local row<const>: row = unbox<row>(state.mode == 1 and box(rows[index]) or actors[index].state)
+	local rows<const> = simulation.rows()
+	for index = 1, #rows do
+		local row<const> = state.mode == 1 and rows[index] or rows[index].state
 		draw:rect(row.x + 6, row.y + 70, row.x + 9, row.y + 73, colors[row.index % 4 + 1])
 	end
 end

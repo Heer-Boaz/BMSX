@@ -254,7 +254,7 @@ async function main() {
 			console.warn(`Source comments unavailable for ${missingSourcePaths.length} Lua path(s); ROM is stripped or partial.`);
 		}
 		console.log(disassembleBlua32Image(image, symbols, sourceTextByPath, { assembly: true }));
-		return;
+		process.exit(0);
 	}
 
 	if (cycleCostFlag) {

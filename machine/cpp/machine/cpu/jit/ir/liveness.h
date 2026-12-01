@@ -48,7 +48,6 @@ private:
 	std::vector<u64> m_localLive;
 	size_t m_liveWordCount = 0;
 	std::vector<UseBoundary> m_nextUses;
-	std::vector<size_t> m_useChunks;
 	std::span<const NativeInstruction> m_instructions;
 };
 

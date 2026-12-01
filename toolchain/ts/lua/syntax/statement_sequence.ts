@@ -11,7 +11,6 @@ export type LuaStatementPart = {
 	readonly recovery: boolean;
 	readonly endsNewLine: boolean;
 	readonly units: readonly LuaSourceUnit[];
-	readonly hasNominalTypes?: true;
 };
 
 type Summary = {
@@ -21,7 +20,6 @@ type Summary = {
 	readonly readWidth: number;
 	readonly hasRecovery: boolean;
 	readonly hasJumps: boolean;
-	readonly hasNominalTypes: boolean;
 	readonly height: number;
 };
 type Leaf = Summary & { readonly kind: 'leaf'; readonly parts: readonly LuaStatementPart[] };
@@ -42,7 +40,6 @@ export class LuaStatementSequence implements Iterable<LuaStatement> {
 	public get readWidth(): number { return this.root === null ? 0 : this.root.readWidth; }
 	public get hasRecovery(): boolean { return this.root !== null && this.root.hasRecovery; }
 	public get hasJumps(): boolean { return this.root !== null && this.root.hasJumps; }
-	public get hasNominalTypes(): boolean { return this.root !== null && this.root.hasNominalTypes; }
 	public get height(): number { return this.root === null ? 0 : this.root.height; }
 
 	public get(index: number): LuaStatement {
@@ -282,7 +279,7 @@ function containsBlockJump(statement: LuaStatement): boolean {
 }
 
 function leaf(parts: readonly LuaStatementPart[]): Leaf {
-	let length = 0, width = 0, readWidth = 0, hasRecovery = false, hasJumps = false, hasNominalTypes = false;
+	let length = 0, width = 0, readWidth = 0, hasRecovery = false, hasJumps = false;
 	for (const part of parts) {
 		const statement = part.statement;
 		if (statement !== null) {
@@ -292,15 +289,13 @@ function leaf(parts: readonly LuaStatementPart[]): Leaf {
 		readWidth = Math.max(readWidth, width + part.readWidth);
 		width += part.width;
 		hasRecovery ||= part.recovery;
-		hasNominalTypes ||= part.hasNominalTypes === true;
 	}
-	return { kind: 'leaf', parts, length, partCount: parts.length, width, readWidth, hasRecovery, hasJumps, hasNominalTypes, height: 1 };
+	return { kind: 'leaf', parts, length, partCount: parts.length, width, readWidth, hasRecovery, hasJumps, height: 1 };
 }
 function branch(left: Node, right: Node): Branch {
 	return { kind: 'branch', left, right, length: left.length + right.length, partCount: left.partCount + right.partCount,
 		width: left.width + right.width, readWidth: Math.max(left.readWidth, left.width + right.readWidth),
-		hasRecovery: left.hasRecovery || right.hasRecovery, hasJumps: left.hasJumps || right.hasJumps,
-		hasNominalTypes: left.hasNominalTypes || right.hasNominalTypes, height: Math.max(left.height, right.height) + 1 };
+		hasRecovery: left.hasRecovery || right.hasRecovery, hasJumps: left.hasJumps || right.hasJumps, height: Math.max(left.height, right.height) + 1 };
 }
 function build(parts: readonly LuaStatementPart[], from: number, to: number): Node | null {
 	if (from === to) return null;

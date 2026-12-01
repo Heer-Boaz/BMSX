@@ -1,29 +1,26 @@
-import { compileCartlibProgram } from '../helpers/cartlib_cpu';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { createTestHeapServiceCpu, linkHeapServiceEntry } from '../helpers/heap_service_system';
+import { GC_LAST_EPOCH_WORK } from '../../machine/ts/machine/cpu/gc_heap';
+import { HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { runCpuParity } from '../helpers/cpu_execution';
 import { isDeepStrictEqual } from 'node:util';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
+import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { BIOS_FAULT_INDEX_NIL, BIOS_FAULT_METATABLE_LOOP } from '../helpers/bios_fault_reason';
+import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
+import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('compiled generic-for preserves next deletion, captured loop locals and ordinary iterator fallback', () => {
 	const source = `
+return function(next)
 local t = { [1] = 10, [3] = 30, [false] = 40 }
 local sum, captures = 0, {}
 for k, v, missing in next, t do
@@ -42,19 +39,71 @@ end
 local custom = 0
 for k, v in next, false do custom = custom + v end
 return sum, captures[1]() + captures[2]() + captures[3](), seeded, custom, calls
+end
 `;
 	for (const level of [0, 3] as const) {
-		const { images } = compileCartlibProgram(source, { optLevel: level });
-		const code = images.cartImage.textBytes;
+		const compiled = compileLuaSource(source, 'table-iterator.lua', level);
+		const code = compiled.program.code;
+		let iterations = 0;
 		for (let offset = 0; offset < code.length; offset += INSTRUCTION_BYTES)
-			assert.notEqual(instructionOpcode(readLE32(code, offset)), OpCode.RESERVED_0A);
-		const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes),
-			machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
-		runtime.boot();
-		let result = RunResult.Yielded;
-		for (let i = 0; i < 2048 && result === RunResult.Yielded; ++i) result = runtime.machine.scheduler.runCpuSlice(0, 20000);
-		assert.equal(result, RunResult.Halted);
-		assert.deepEqual(runtime.readCompletionValues(), [80, 80, 55, 9, 2].map(valueInteger));
+			if (instructionOpcode(readLE32(code, offset)) === OpCode.ITERN) ++iterations;
+		assert.ok(iterations > 0, 'the compiler emits the guarded native iterator for ordinary next');
+		const image = linkTestSystemBlua32(compiled);
+		for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
+			const { cpu } = createTestSystemCpu(image, backend);
+			runGuestToHalt(cpu, 100_000);
+			const [closure] = materializeCpuCompletionValues(cpu);
+			cpu.beginCompletionCall(asClosure(closure, cpu.gc), [valueBuiltinFunction(BuiltinFunctionId.Next)]);
+			runGuestToHalt(cpu, 100_000);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [80, 80, 55, 9, 2].map(valueInteger));
+		}
+	}
+});
+
+test('compiled ITERN resumes its physical table cursor and preserves its scalar fallback edge', () => {
+	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.ITERN, 0, 4, 3);
+	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 2, OpCode.KSMI, 4, 0, 55);
+	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
+	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
+		functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
+	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		const frame = cpu.rootThread.frameAtDepth(0), registers = frame.registers;
+		const pc = frame.pc;
+		const table = cpu.createTable(3, 2);
+		registers.setBuiltinFunction(0, BuiltinFunctionId.Next);
+		registers.setTable(1, table);
+		frame.top = 7;
+		const step = () => cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ITERN] + 3);
+		cpu.runUntilDepth(0, 1024 * (BASE_CYCLES[OpCode.ITERN] + 3 + BASE_CYCLES[OpCode.JMP]));
+		if (backend === CpuExecutionBackend.JavaScript) {
+			const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
+			assert.equal(entry.terminal.exit, CompiledBlockExit.IterateTable);
+			assert.equal(entry.terminal.skippedInstructionWidth, 2);
+		}
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		cpu.gc.tables.setInteger(table, 1, valueBool(false));
+		cpu.gc.tables.setInteger(table, 3, valueInteger(33));
+		cpu.gc.tables.setInteger(table, -4, valueInteger(99));
+		for (const [key, value] of [[valueInteger(1), valueBool(false)], [valueInteger(3), valueInteger(33)],
+			[valueInteger(-4), valueInteger(99)], [valueNil(), valueNil()]] as const) {
+			registers.setInteger(6, -7);
+			step();
+			assert.equal(frame.pc, pc + 3 * INSTRUCTION_BYTES);
+			assert.deepEqual([registers.get(4), registers.get(5), registers.get(6)], [key, value, valueNil()]);
+			if (key === valueInteger(1)) {
+				cpu.gc.tables.setInteger(table, 1, valueNil());
+				assert.equal(registers.getTag(2), ValueTag.Nil);
+				assert.equal(registers.getPayload(2), 1);
+			}
+			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]);
+		}
+		registers.setInteger(2, 1);
+		cpu.runUntilDepth(0, 1);
+		assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
+		assert.equal(registers.get(4), valueNil());
 	}
 });
 
@@ -70,12 +119,12 @@ test('compiled LOADK, LOADKR and RK stores preserve the owning image literal', (
 	] as const) {
 		const image = linkRawTestSystemBlua32({ text, constants: [literal], functions: [{ firstWord: 0, wordCount: 4, maxStack: 4 }] });
 		const pc = image.image.functions[0].codeAddress;
-		const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const scalar = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+		const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 		const frames = [js.rootThread.frameAtDepth(0), scalar.rootThread.frameAtDepth(0)];
 		const tables = [js, scalar].map((cpu, i) => {
-			const table = createReferenceTable(cpu, 1);
-			nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(0));
+			const table = cpu.createTable(1);
+			cpu.gc.tables.setInteger(table, 1, valueInteger(0));
 			frames[i].registers.setInteger(2, 0);
 			frames[i].registers.setTable(3, table);
 			return table;
@@ -87,7 +136,7 @@ test('compiled LOADK, LOADKR and RK stores preserve the owning image literal', (
 			assert.equal(frames[i].pc, pc);
 			assert.equal(frames[i].registers.get(0), value);
 			assert.equal(frames[i].registers.get(1), value);
-			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(tables[i], 1), value);
+			assert.equal(cpu.gc.tables.getInteger(tables[i], 1), value);
 		}
 	}
 });
@@ -102,25 +151,25 @@ test('negative integer keys use hash storage without disturbing the array', () =
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }] });
 	const pc = image.image.functions[0].codeAddress, key = -0x7ffffffe;
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu } = createTestHeapServiceCpu(image, backend);
+		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
-		const table = createReferenceTable(cpu, 1, 1), child = createReferenceTable(cpu), meta = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(61));
-		nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(table));
-		nativeHeapReference(cpu).gc.tables.setMetatableAddress(child, meta);
+		const table = cpu.createTable(1, 1), child = cpu.createTable(), meta = cpu.createTable(0, 1);
+		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
+		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
+		cpu.gc.tables.setMetatableAddress(child, meta);
 		r.setTable(0, table); r.setInteger(1, 1); r.setInteger(2, 89); r.setTable(5, child); r.setInteger(7, 1);
 		cpu.runUntilDepth(0, 1024);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
-		nativeHeapReference(cpu).gc.tables.setInteger(table, 1, valueInteger(61));
-		nativeHeapReference(cpu).gc.tables.setInteger(table, key, valueInteger(73));
+		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
+		cpu.gc.tables.setInteger(table, key, valueInteger(73));
 		r.setInteger(1, key);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT]);
 		assert.equal(r.getInteger(3), 73);
 		assert.equal(r.getInteger(4), 89);
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, key), valueInteger(89));
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(table, 1), valueInteger(61), 'the array lane remains untouched');
+		assert.equal(cpu.gc.tables.getInteger(table, key), valueInteger(89));
+		assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(61), 'the array lane remains untouched');
 		assert.equal(r.getInteger(6), 61, 'inheritance still sees the live positive array value');
 		assert.equal(frame.pc, pc + 4 * INSTRUCTION_BYTES);
 	}
@@ -136,10 +185,10 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	writeInstruction(text, 5, OpCode.MOV, 5, 9, 0);
 	writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 12 }] });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		r.setTable(0, createReferenceTable(cpu, 4, 1)); r.setInteger(1, 1); r.setInteger(2, 3); cpu.runUntilDepth(0, 896);
+		r.setTable(0, cpu.createTable(4, 1)); r.setInteger(1, 1); r.setInteger(2, 3); cpu.runUntilDepth(0, 896);
 	}
 	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -153,8 +202,8 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 		for (const value of [valueNil(), valueBool(false), valueBool(true), valueFloat(-0), valueFloatBits(0xffc01234), valueFloat(Infinity), 'value'] as const) {
 			for (const cpu of [js, ref]) {
 				const r = cpu.rootThread.frameAtDepth(0).registers;
-				r.set(1, key === 'field' ? valueString(nativeHeapReference(cpu).stringPool.intern(key)) : key);
-				r.set(2, value === 'value' ? valueString(nativeHeapReference(cpu).stringPool.intern(value)) : value);
+				r.set(1, key === 'field' ? valueString(cpu.stringPool.intern(key)) : key);
+				r.set(2, value === 'value' ? valueString(cpu.stringPool.intern(value)) : value);
 			}
 			runCpuParity(js, ref, 16);
 			// Rebuilding can consume the grant before the loop's readback.
@@ -168,7 +217,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	}
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		r.setTable(1, createReferenceTable(cpu)); r.setTable(2, createReferenceTable(cpu));
+		r.setTable(1, cpu.createTable()); r.setTable(2, cpu.createTable());
 	}
 	for (const grant of [9, 1, 2, 1, 2, 1, 1, 1, 256]) {
 		runCpuParity(js, ref, grant);
@@ -183,15 +232,15 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 	writeInstruction(text, 1, OpCode.MOV, 4, 3, 0);
 	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 5 }] });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const own = createReferenceTable(cpu, 2, 0), parent = createReferenceTable(cpu, 2, 0), meta = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.setInteger(parent, 1, valueInteger(73)); nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(parent)); nativeHeapReference(cpu).gc.tables.setMetatableAddress(own, meta);
+		const own = cpu.createTable(2, 0), parent = cpu.createTable(2, 0), meta = cpu.createTable(0, 1);
+		cpu.gc.tables.setInteger(parent, 1, valueInteger(73)); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(parent)); cpu.gc.tables.setMetatableAddress(own, meta);
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, own); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
 		cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	}
 	for (const value of [valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()]) {
-		for (const cpu of [js, ref]) nativeHeapReference(cpu).gc.tables.setInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1, value);
+		for (const cpu of [js, ref]) cpu.gc.tables.setInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1, value);
 		runCpuParity(js, ref, 6);
 		assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 		assert.equal(js.readFrameRegister(0, 3), value === valueNil() ? valueInteger(73) : value);
@@ -210,10 +259,10 @@ test('compiled array stores retain hints and length searches preserve live regis
 	writeInstruction(text, 3, OpCode.ADD, 4, 8, 3);
 	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 9 }] });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const table = createReferenceTable(cpu, 2, 4);
-		for (let i = 1; i <= 5; ++i) nativeHeapReference(cpu).gc.tables.setInteger(table, i, valueInteger(i));
+		const table = cpu.createTable(2, 4);
+		for (let i = 1; i <= 5; ++i) cpu.gc.tables.setInteger(table, i, valueInteger(i));
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table); cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 2); cpu.runUntilDepth(0, 605);
 	}
 	for (const value of [valueNil(), valueBool(false), valueNil(), valueInteger(2)]) {
@@ -222,8 +271,8 @@ test('compiled array stores retain hints and length searches preserve live regis
 		assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 		const boundary = js.rootThread.frameAtDepth(0).registers.getInteger(3);
 		const table = js.rootThread.frameAtDepth(0).registers.getPayload(0);
-		assert.ok(boundary === 0 || nativeHeapReference(js).gc.tables.get(table, valueInteger(boundary)) !== valueNil());
-		assert.equal(nativeHeapReference(js).gc.tables.get(table, valueInteger(boundary + 1)), valueNil());
+		assert.ok(boundary === 0 || js.gc.tables.get(table, valueInteger(boundary)) !== valueNil());
+		assert.equal(js.gc.tables.get(table, valueInteger(boundary + 1)), valueNil());
 		if (value !== valueNil()) assert.equal(boundary, 5);
 		assert.equal(js.readFrameRegister(0, 4), valueInteger(boundary + 1), 'the live native definition survives the length helper');
 	}
@@ -237,9 +286,9 @@ test('compiled byte length retains live definitions and destination/source alias
 	writeInstruction(text, 3, OpCode.ADD, 3, 2, 4);
 	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 5 }] });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		cpu.rootThread.frameAtDepth(0).registers.setString(1, nativeHeapReference(cpu).stringPool.intern(textToByteString('Aé雪\0😀'))); cpu.runUntilDepth(0, 500);
+		cpu.rootThread.frameAtDepth(0).registers.setString(1, cpu.stringPool.intern(textToByteString('Aé雪\0😀'))); cpu.runUntilDepth(0, 500);
 	}
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 	assert.equal(js.readFrameRegister(0, 2), valueInteger(11)); assert.equal(js.readFrameRegister(0, 3), valueInteger(18));
@@ -255,24 +304,24 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	writeInstruction(text, 32, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 10 },
 		{ firstWord: 32, wordCount: 1 }], constants: ['method'], exceptionFunctionIndex: 1 });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const table = createReferenceTable(cpu, 0, 1); nativeHeapReference(cpu).gc.tables.setStringKey(table, nativeHeapReference(cpu).stringPool.intern('method'), valueInteger(73));
+		const table = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueInteger(73));
 		cpu.rootThread.frameAtDepth(0).registers.setTable(9, table); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	}
 	const frame = js.rootThread.frameAtDepth(0), entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.equal(frame.decodedPage!.compiledBlocks!.entries[entry]!.sourceWords, 3);
 	assert.equal(frame.registers.get(7), frame.registers.get(9));
 	for (const cpu of [js, ref]) {
-		const root = cpu.rootThread.frameAtDepth(0), table = root.registers.getPayload(9), meta = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.setStringKey(table, nativeHeapReference(cpu).stringPool.intern('method'), valueNil()); nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(table));
-		nativeHeapReference(cpu).gc.tables.setMetatableAddress(table, meta); root.top = 0;
+		const root = cpu.rootThread.frameAtDepth(0), table = root.registers.getPayload(9), meta = cpu.createTable(0, 1);
+		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueNil()); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
+		cpu.gc.tables.setMetatableAddress(table, meta); root.top = 0;
 	}
 	runCpuParity(js, ref, 4);
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
-	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
+	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
- assert.equal(frame.registers.get(7), frame.registers.get(9));
+	assert.equal(frame.top, 8); assert.equal(frame.registers.get(7), frame.registers.get(9));
 	assert.ok(frame.registers.get(6) === frame.registers.get(9), 'failed lookup does not replace the method destination with a transient missing value');
 });
 
@@ -289,28 +338,28 @@ for (const [op, key] of [
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 10 },
 		{ firstWord: 32, wordCount: 1 }], constants: ['field'], exceptionFunctionIndex: 1 });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const cpu = createTestHeapServiceCpu(image, backend).cpu;
+		const cpu = createTestSystemCpu(image, backend).cpu;
 		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
-		const table = createReferenceTable(cpu, 2, 1);
-		const encodedKey = key === 'field' ? valueString(nativeHeapReference(cpu).stringPool.intern(key)) : key;
-		nativeHeapReference(cpu).gc.tables.set(table, encodedKey, valueInteger(73));
+		const table = cpu.createTable(2, 1);
+		const encodedKey = key === 'field' ? valueString(cpu.stringPool.intern(key)) : key;
+		cpu.gc.tables.set(table, encodedKey, valueInteger(73));
 		r.setTable(0, table); r.set(1, encodedKey); r.setInteger(9, 17);
 		cpu.runUntilDepth(0, 32 * (2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]));
 		if (backend === CpuExecutionBackend.JavaScript) {
 			const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 			assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry], 'exercise an adopted generated loop');
 		}
-		nativeHeapReference(cpu).gc.tables.set(table, encodedKey, valueNil());
-		const meta = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.setStringKey(meta, nativeHeapReference(cpu).stringPool.intern('__index'), valueTable(table)); nativeHeapReference(cpu).gc.tables.setMetatableAddress(table, meta);
-		r.setInteger(3, 91); r.setInteger(4, 57);
+		cpu.gc.tables.set(table, encodedKey, valueNil());
+		const meta = cpu.createTable(0, 1);
+		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table)); cpu.gc.tables.setMetatableAddress(table, meta);
+		r.setInteger(3, 91); r.setInteger(4, 57); frame.top = 0;
 		cpu.runUntilDepth(0, 4);
-		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_METATABLE_LOOP);
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(r.getInteger(3), 91, 'an exhausted lookup has no result to publish');
 		assert.equal(r.getInteger(4), 57, 'the following instruction did not execute');
 		assert.equal(r.getInteger(6), 17, 'the completed prefix remains visible');
-
+		assert.equal(frame.top, 7);
 	}
 });
 
@@ -323,15 +372,48 @@ test('compiled nil-key traps precede any invalid table mutation or destination w
 	writeInstruction(text, 32, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 },
 		{ firstWord: 32, wordCount: 1 }], exceptionFunctionIndex: 1 });
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		r.setTable(0, createReferenceTable(cpu, 2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.runUntilDepth(0, 504);
+		r.setTable(0, cpu.createTable(2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.runUntilDepth(0, 504);
 		r.setNil(1); r.setInteger(3, 19); cpu.rootThread.frameAtDepth(0).top = 0;
 	}
 	runCpuParity(js, ref, 5);
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
-	assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INDEX_NIL);
+	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NIL);
 	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 	assert.equal(js.rootThread.frameAtDepth(0).registers.getInteger(3), 19);
+});
+
+test('compiled NEWT materializes allocation roots and leaves destination untouched when collection cannot admit a WIDE request', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.K1, 7, 0, 0);
+	writeInstruction(text, 1, OpCode.WIDE, 0, 63, 63);
+	writeInstruction(text, 2, OpCode.NEWT, 8, 63, 63, 63);
+	writeInstruction(text, 3, OpCode.MOV, 9, 8, 0);
+	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
+	writeInstruction(text, 32, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 16 },
+		{ firstWord: 32, wordCount: 1 }], globalNames: ['retained'], exceptionFunctionIndex: 1 });
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	for (let visit = 0; visit < 32; visit++) runCpuParity(js, ref, 1);
+	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!, entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
+	assert.equal(page.compiledBlocks!.entries[entry]!.terminal.exit, CompiledBlockExit.AllocateTable);
+	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
+	for (const cpu of [js, ref]) {
+		const root = cpu.rootThread.frameAtDepth(0); root.registers.setInteger(8, 73); root.registers.setNil(9); root.top = 9;
+		cpu.collectTrackedHeapBytes(); // Discard the tables made while warming the code.
+		cpu.rootThread.resizeStack(32); // The exception frame must not allocate during the failed NEWT.
+		const retained = cpu.createTable(660000);
+		cpu.setGlobalByKey(cpu.stringPool.find('retained')!, valueTable(retained));
+		cpu.collectTrackedHeapBytes();
+	}
+	runCpuParity(js, ref, BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.NEWT]);
+	const work = js.memory.readRamRecordWord(js.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
+	assert.ok(work > 0, 'the request performed collector work');
+	assert.equal(js.instructionBudgetRemaining, -3 * work, 'failed NEWT pays the recovered epoch despite having no cycles for an ordinary assist');
+	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
+	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
+	assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
+	assert.equal(frame.registers.getInteger(8), 73); assert.equal(frame.top, 9);
 });

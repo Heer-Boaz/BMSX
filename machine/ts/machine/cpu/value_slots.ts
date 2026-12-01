@@ -1,4 +1,6 @@
 import type { StringId } from './string_pool';
+import type { GcHeap } from './gc_heap';
+import type { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { luaFloatResultBits } from '../../spec/blua32/numeric';
 import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from './value';
 import { ValueStorage } from './value_storage';
@@ -31,10 +33,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public capacity(): number { return this.size; }
 	public byteLength(): number { return this.size * 5; }
 	public ramOffset(): number { return this.wordBase * 4; }
-	public tagRamOffset(): number { return this.tagBase; }
-	// Admitted non-mirrored execution uses the bound physical planes.
-	public get payloadPlane(): ArrayLike<number> { return this.words; }
-	public get tagPlane(): ArrayLike<number> { return this.tags; }
 	public writeWatched(index: number): boolean {
 		const watches = this.ram!.ramWriteWatches();
 		return watches.anyWatched((this.wordBase + index) * 4, 4) || watches.anyWatched(this.tagBase + index, 1);
@@ -162,6 +160,9 @@ export class ValueSlots implements ValueWriteTarget {
 	public getInteger(index: number): number { return this.getPayload(index) | 0; }
 	public getFloat(index: number): number { return this.mirrored ? f32BitsToNumber(this.getPayload(index)) : this.floats[this.wordBase + index]; }
 	public getStringId(index: number): StringId { return this.getPayload(index); }
+	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
+	public getClosure(index: number, heap: GcHeap): number { return heap.closureRecordAddress(this.getPayload(index))!; }
+	public getThread(index: number, heap: GcHeap): number { return heap.threadRecordAddress(this.getPayload(index)); }
 	public isTruthy(index: number): boolean { const tag = this.getTag(index); return tag !== ValueTag.Nil && tag !== ValueTag.False; }
 	public get(index: number): Value { return valueFromTag(this.getTag(index), this.getPayload(index)); }
 	public set(index: number, value: Value): void { this.setEncoded(index, valueTag(value), valuePayload(value)); }
@@ -176,26 +177,6 @@ export class ValueSlots implements ValueWriteTarget {
 		this.words[wordIndex] = word; this.tags[tagIndex] = tag;
 		this.reportWrite(index, 1);
 	}
-	public writeWord(index: number, word: number): void {
-		const slot = this.wordBase + index;
-		if (this.mirrored) {
-			this.ram!.writeRamRecordWord(slot * 4, word);
-			return;
-		}
-		this.words[slot] = word;
-		this.reportWrite(index, 1);
-	}
-	public writeWordPair(index: number, first: number, second: number): void {
-		const slot = this.wordBase + index;
-		if (this.mirrored) {
-			this.ram!.writeRamRecordWord(slot * 4, first);
-			this.ram!.writeRamRecordWord((slot + 1) * 4, second);
-			return;
-		}
-		this.words[slot] = first;
-		this.words[slot + 1] = second;
-		this.reportWrite(index, 2);
-	}
 	public setNil(index: number): void { this.setEncoded(index, ValueTag.Nil, 0); }
 	public setBoolean(index: number, value: boolean): void { this.setEncoded(index, value ? ValueTag.True : ValueTag.False, 0); }
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }
@@ -205,4 +186,5 @@ export class ValueSlots implements ValueWriteTarget {
 	public setTable(index: number, reference: number): void { this.setEncoded(index, ValueTag.Table, reference); }
 	public setClosure(index: number, reference: number): void { this.setEncoded(index, ValueTag.Closure, reference); }
 	public setThread(index: number, reference: number): void { this.setEncoded(index, ValueTag.Thread, reference); }
+	public setBuiltinFunction(index: number, id: BuiltinFunctionId): void { this.setEncoded(index, ValueTag.BuiltinFunction, id); }
 }

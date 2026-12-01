@@ -1,4 +1,3 @@
-import { abortFixtureCompletionCall } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
@@ -29,10 +28,10 @@ import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
-import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32, seedTestMappedStaticClosure, seedTestRomClosure } from '../helpers/blua32';
-import { admitTestHeapServiceCpu } from '../helpers/heap_service_system';
+import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { rewriteResolvedABx } from '../../toolchain/ts/rompack/blua32_linker';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import {
 	createTestRuntime,
@@ -71,8 +70,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	const runtime = createTestRuntime(image.romBytes);
 	const cpu = runtime.machine.cpu;
 	cpu.reset();
-	abortFixtureCompletionCall(cpu, 0);
-	admitTestHeapServiceCpu(cpu, runtime.machine.executionAddressSpace);
+	cpu.abortCompletionCall(0);
 
 	const functionAddress = image.image.header.bssAddress;
 	const codeAddress = functionAddress + 0x100;
@@ -90,7 +88,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	const mappedCode = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(mappedCode, 0, OpCode.CALL, 0, encodeFixedValueCount(0), 0, 0);
 	memory.writeBytes(codeAddress, mappedCode);
-	cpu.beginCompletionCall(seedTestMappedStaticClosure(cpu, functionAddress));
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
 	runToSupervisorFault(runtime);
 
 	const luaSources: LuaSourceRegistry = {
@@ -146,15 +144,16 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	assert.match(messages.join('\n'), /op=CALL/);
 
 	cpu.reset();
-	abortFixtureCompletionCall(cpu, 0);
-	admitTestHeapServiceCpu(cpu, runtime.machine.executionAddressSpace);
-	const mappedCallerCode = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(mappedCallerCode, 0, OpCode.CALL, 0, encodeFixedValueCount(0), 0);
-	writeInstruction(mappedCallerCode, 1, OpCode.RET, 0, 0, 0);
+	cpu.abortCompletionCall(0);
+	const mappedCallerCode = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeInstruction(mappedCallerCode, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(mappedCallerCode, 1, OpCode.CLOSURE, 0, 0, 0);
+	rewriteResolvedABx(mappedCallerCode, 1, OpCode.CLOSURE, image.symbols.functionAddresses[1] >>> 4);
+	writeInstruction(mappedCallerCode, 2, OpCode.CALL, 0, encodeFixedValueCount(0), 0);
+	writeInstruction(mappedCallerCode, 3, OpCode.RET, 0, 0, 0);
 	memory.writeMappedU32LE(codeByteCountAddress, mappedCallerCode.byteLength);
 	memory.writeBytes(codeAddress, mappedCallerCode);
-	cpu.beginCompletionCall(seedTestMappedStaticClosure(cpu, functionAddress));
-	cpu.activeThread.currentFrame!.registers.setClosure(0, seedTestRomClosure(cpu, image.symbols.functionAddresses[1]));
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
 	runToSupervisorFault(runtime);
 
 	const mixedFault = createRuntimeFaultState();
@@ -173,7 +172,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	assert.equal(readBlua32CompiledSource(mixedFault.faultSnapshot.details.sources.get(sourceFrame)!), source);
 	assert.equal(mixedFault.lastLuaCallStack[1].functionName, `function@${functionAddress.toString(16)}`);
 	assert.equal(mixedFault.lastLuaCallStack[1].kind, 'instruction');
-	assert.equal(mixedFault.lastLuaCallStack[1].instructionAddress, codeAddress);
+	assert.equal(mixedFault.lastLuaCallStack[1].instructionAddress, codeAddress + 2 * INSTRUCTION_BYTES);
 	assert.deepEqual(mixedFault.faultSnapshot.resource, { contextId: TEST_SYSTEM_CONTEXT_ID, path: sourcePath });
 
 });

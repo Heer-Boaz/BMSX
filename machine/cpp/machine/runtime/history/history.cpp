@@ -33,7 +33,9 @@ void RuntimeHistory::start(const HistoryOptions& options) {
 
 void RuntimeHistory::resetFrameAdmission() {
 	runtime.frameScheduler.reset();
-	runtime.frameLoop.abandonFrameState(runtime);
+	// Dropping host pacing must not discard an accepted instruction whose
+	// cycles are still waiting to become visible to the emulated devices.
+	if (!runtime.machine.cpu.allocationParked()) runtime.frameLoop.abandonFrameState(runtime);
 }
 
 void RuntimeHistory::stop() {
@@ -100,7 +102,6 @@ void RuntimeHistory::beginSeek(i64 cycles) {
 		slot = candidate;
 	}
 	const auto& checkpoint = *checkpoints[slot];
-	validateRuntimeMediaBinding(runtime, checkpoint.state.media);
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
@@ -117,12 +118,14 @@ HistorySeekResult RuntimeHistory::advanceSeek(i64 cycleGrant) {
 	if (mode == HistoryMode::Reviewing) return HistorySeekResult::Complete;
 	const i64 before = runtime.machine.scheduler.currentNowCycles();
 	const i64 budgetBefore = runtime.frameScheduler.remainingCycleBudget(runtime);
-	runtime.frameScheduler.advanceLogicalTick(runtime, cycleGrant);
+	const auto result = runtime.frameScheduler.advanceLogicalTick(runtime, cycleGrant);
 	if (runtime.frameScheduler.lastTickSequence == targetTick) {
 		mode = HistoryMode::Reviewing;
 		return HistorySeekResult::Complete;
 	}
 	if (runtime.machine.gxGpu.backendServicePending() || runtime.machine.gxGpu.backendServiceBlocksMachine()) return HistorySeekResult::BackendPending;
+	if (result == LogicalTickResult::Maintenance || result == LogicalTickResult::DeferredCpu)
+		return HistorySeekResult::Progressed;
 	// A grant can pay for an indivisible instruction already executed without advancing the clock.
 	if (runtime.machine.scheduler.currentNowCycles() != before
 		|| (budgetBefore < 0 && runtime.frameScheduler.remainingCycleBudget(runtime) > budgetBefore)) return HistorySeekResult::Progressed;
@@ -149,32 +152,24 @@ void RuntimeHistory::advancePlayback(f64 hostDeltaMs) {
 
 void RuntimeHistory::resumeRecording() {
 	const i64 cycles = runtime.machine.scheduler.currentNowCycles();
-	const auto& checkpoint = *checkpoints[firstCheckpoint];
-	const i64 endSequence = inputJournal.endSequence;
-	const i64 endTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-	// The journal names the video edge. A CPU instruction already retired
-	// across that edge may have settled further before playback stopped.
-	const bool rejoiningLatest = inputJournal.replaySequence == endSequence
-		&& runtime.frameScheduler.lastTickSequence == endTick;
+	const bool rejoiningLatest = cycles == endCycles;
 	if (onWillEndReview) onWillEndReview();
 	if (onWillResumeRecording) onWillResumeRecording(!rejoiningLatest);
-	if (!rejoiningLatest) {
-		while (count > 0) {
-			const size_t index = (firstCheckpoint + count - 1) % checkpoints.size();
-			if (checkpoints[index]->cycles <= cycles) break;
-			// Discard the future logically; retain slot storage for the new branch.
-			--count;
-		}
-		for (size_t index = 0; index < count; ++index) {
-			auto& checkpoint = *checkpoints[(firstCheckpoint + index) % checkpoints.size()];
-			checkpoint.seekUntilCycles = std::min(checkpoint.seekUntilCycles, cycles);
-		}
-		inputJournal.branch();
-		endCycles = cycles;
+	while (count > 0) {
+		const size_t index = (firstCheckpoint + count - 1) % checkpoints.size();
+		if (checkpoints[index]->cycles <= cycles) break;
+		// Discard the future logically; retain slot storage for the new branch.
+		--count;
 	}
+	if (!rejoiningLatest) for (size_t index = 0; index < count; ++index) {
+		auto& checkpoint = *checkpoints[(firstCheckpoint + index) % checkpoints.size()];
+		checkpoint.seekUntilCycles = std::min(checkpoint.seekUntilCycles, cycles);
+	}
+	inputJournal.branch();
 	resetFrameAdmission();
+	endCycles = cycles;
 	mode = HistoryMode::Recording;
-	checkpointPending = !rejoiningLatest || endCycles >= nextCheckpointCycles
+	checkpointPending = !rejoiningLatest || cycles >= nextCheckpointCycles
 		|| inputJournal.endSequence - latestCheckpointInputSequence == static_cast<i64>(inputJournal.capacity());
 }
 

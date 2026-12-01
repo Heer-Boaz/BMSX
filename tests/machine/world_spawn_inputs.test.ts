@@ -1,7 +1,4 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
@@ -79,13 +76,13 @@ probe = {
 `);
 	test(`Omitted spawn options have the same guest allocation cost as reused explicit input (O${optLevel})`, () => {
 		const cpu = rom.run(omittedCase);
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const omitted = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('omitted')!), nativeHeapReference(cpu).gc);
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const omitted = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('omitted')!), cpu.gc);
 		const state = captureCpuCheckpoint(cpu);
 		const implicitProfile = profileWarmGuestKernel(cpu, omitted, 32);
 		restoreCpuCheckpoint(cpu, state);
-		const restored = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const explicit = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(restored, nativeHeapReference(cpu).stringPool.find('explicit')!), nativeHeapReference(cpu).gc);
+		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const explicit = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('explicit')!), cpu.gc);
 		const explicitProfile = profileWarmGuestKernel(cpu, explicit, 32);
 		// Fixed identity and immediate retirement isolate input admission from
 		// ID-string growth; the control reuses one real caller-owned input.
@@ -121,13 +118,13 @@ probe = {
 `);
 	test(`Construction hooks do not allocate an owner-forwarding context (O${optLevel})`, () => {
 		const cpu = rom.run(hooksCase);
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const plain = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('plain')!), nativeHeapReference(cpu).gc);
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const plain = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('plain')!), cpu.gc);
 		const state = captureCpuCheckpoint(cpu);
 		const plainProfile = profileWarmGuestKernel(cpu, plain, 32);
 		restoreCpuCheckpoint(cpu, state);
-		const restored = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const hooks = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(restored, nativeHeapReference(cpu).stringPool.find('hooks')!), nativeHeapReference(cpu).gc);
+		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const hooks = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('hooks')!), cpu.gc);
 		const hookProfile = profileWarmGuestKernel(cpu, hooks, 32);
 		assert.equal(hookProfile.reservations, plainProfile.reservations);
 		assert.equal(hookProfile.reservedBytes, plainProfile.reservedBytes);

@@ -1,9 +1,8 @@
-import { runCpuWithinBudget } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -25,17 +24,18 @@ const modules = [
 
 for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`signed Q8 movement O${optLevel} ${backend}: negative motion, word limits, rejection and acceleration`, () => {
-		const program = compileTestSystemWithHeap(parseLuaChunk(source, 'fixed-motion.lua').chunk, modules,
+		const program = compileLuaChunkToProgram(parseLuaChunk(source, 'fixed-motion.lua').chunk, modules,
 			{ entrySource: source, programDomain: 'system', optLevel });
 		const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image, backend);
-		assert.equal(runCpuWithinBudget(cpu, 1_000_000), RunResult.Halted);
+		cpu.installBootPrimitives();
+		assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results: Value[] = [];
 		cpu.readCompletionValues(results);
 		assert.deepEqual(results, [valueBool(true)]);
 		if (process.env.BMSX_CPU32_RUNNER) {
 			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,
-				['--execute-rom', '1000000'], { input: image.romBytes, encoding: 'utf8' }),
+				['--execute-rom', '--boot-primitives', '1000000'], { input: image.romBytes, encoding: 'utf8' }),
 				`budget ${cpu.instructionBudgetRemaining} fault 0\n2 0\n`);
 		}
 	});

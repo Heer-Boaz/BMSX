@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCartlibCaseRom, readCartlibCaseResults } from '../helpers/cartlib_cpu';
+import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 
 test('one case ROM reports completion and restores CPU and RAM after every outcome', () => {
@@ -19,9 +20,9 @@ local probe<const> = require -- literal import with trivia
 	const stopped = rom.add('fixture_count = 7; halt_until_irq');
 	const values = rom.add('return false, nil, probe.value');
 	rom.run(clean);
-	assert.throws(() => rom.run(fault));
+	assert.throws(() => rom.run(fault), /without a Lua fault/);
 	rom.run(clean);
-	assert.throws(() => rom.run(stopped));
-	assert.deepEqual(readCartlibCaseResults(rom.run(values)), [valueBool(false), valueNil(), valueInteger(17)]);
+	assert.throws(() => rom.run(stopped), /guest case returned to its runner/);
+	assert.deepEqual(materializeCpuCompletionValues(rom.run(values)), [valueBool(false), valueNil(), valueInteger(17)]);
 	rom.run(clean);
 });

@@ -1,8 +1,5 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
-import { valueString } from '../../machine/ts/machine/cpu/value';
-import { observedStringId, observedWord, observedString, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
+import { asStringId, asThread, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import type { BuiltFixtureProgram } from './fixture_media';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
@@ -28,10 +25,9 @@ type Phase = 'bind' | 'setup' | 'teardown' | 'cancel';
 export class PlayFixture {
 	public state: PlayFixtureState = 'initializing';
 	public readonly failures: TestFailureContext[] = [];
-	private readonly strings: StringPool;
 	private readonly fixture: GuestFixture;
 	private readonly operations: FixtureOperations;
-	private readonly args: ObservedValue[] = [];
+	private readonly args: Value[] = [];
 	private phase: Phase = 'bind';
 	private bootCycles = 0;
 	private phaseCycles = 0;
@@ -39,13 +35,12 @@ export class PlayFixture {
 	private startedCycles = 0;
 	private cleanupCycles = 0;
 	private readonly hook: ExecutionHook = (domain, pc) => !this.fixture.initialized
-		? this.fixture.observeInitialization(domain, pc) : this.fixture.atPublication(pc) || this.operations.shouldStopAtPublication();
+		? this.fixture.observeInitialization(domain, pc) : this.operations.shouldStopAtPublication();
 
 	public constructor(public readonly target: FixtureTarget, private readonly input: TestInput, public readonly program: BuiltFixtureProgram,
 		output: FixtureOutput,
 		private readonly budgets: PlayFixtureBudgets = DEFAULT_PLAY_FIXTURE_BUDGETS) {
 		if (program.suite.kind !== 'integration') throw new Error('Play requires an integration fixture.');
-		this.strings = new StringPool(target.runtime.machine.memory);
 		this.fixture = new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, input, output, () => this.bindHook());
 		this.bindHook();
@@ -55,19 +50,19 @@ export class PlayFixture {
 
 	private bindHook(): void {
 		const mask = !this.admitting ? 0 : !this.fixture.initialized ? executionDomainBit(0)
-			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : executionDomainBit(0);
+			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.hook, mask, mask);
 	}
 
 	public advance(): void {
 		if (!this.admitting) return;
 		this.target.serviceBackend();
-		const runtime = this.target.runtime;
+		const runtime = this.target.runtime, cpu = runtime.machine.cpu;
 		const machineFault = readSupervisorFaultReport(runtime);
 		if (machineFault !== undefined) { this.quarantine(machineFault); return; }
 		if (!this.fixture.initialized) {
 			const before = runtime.machine.scheduler.nowCycles;
-			this.fixture.clockGuest(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
+			this.fixture.advanceInitialization(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
 			this.bootCycles += runtime.machine.scheduler.nowCycles - before;
 			if (this.fixture.entryReached) {
 				this.fixture.bind(null);
@@ -98,16 +93,15 @@ export class PlayFixture {
 			else this.ready();
 			return;
 		}
-		const values = this.fixture.values;
-		const outcome = this.strings.toString(observedStringId(values[0]));
+		const values = runtime.readCompletionValues();
+		const outcome = cpu.stringPool.toString(asStringId(values[0]));
 		if (outcome === 'yielded') {
 			this.args.length = 1;
 			const unsupported = this.operations.accept(values);
-			if (this.operations.waiting) this.fixture.releaseGame();
 			if (unsupported !== undefined) this.quarantine(`Unsupported fixture operation '${unsupported}'`);
 			return;
 		}
-		if (outcome === 'failed') this.recordFailure(observedWord(values[1]), observedString(values[2], this.strings), 'failed-thread');
+		if (outcome === 'failed') this.recordFailure(asThread(values[1], cpu.gc), valueToString(values[2], cpu.stringPool), 'failed-thread');
 		if (this.phase === 'setup' && outcome === 'returned') this.ready();
 		else if (this.phase !== 'teardown') this.beginCleanup();
 		else this.finish();
@@ -115,10 +109,10 @@ export class PlayFixture {
 
 	private nextPhase(phase: Phase): void {
 		this.phase = phase; this.phaseCycles = 0;
-		this.args.length = 1; this.args[0] = valueString(this.fixture.stringIndex.find(phase)!);
+		this.args.length = 1; this.args[0] = valueString(this.target.runtime.machine.cpu.stringPool.intern(phase));
 	}
 	private ready(): void {
-		this.fixture.releaseGame(); this.input.reset(); this.state = 'ready'; this.bindHook();
+		this.input.reset(); this.state = 'ready'; this.bindHook();
 	}
 	private beginCleanup(): void {
 		this.input.reset(); this.operations.cancel();
@@ -137,7 +131,7 @@ export class PlayFixture {
 			runtime.frameScheduler.lastTickSequence, this.program, !this.fixture.initialized ? 'initialize' : this.phase, message));
 	}
 	private quarantine(message: string): void {
-		this.recordFailure(this.target.runtime.machine.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), message, 'quarantined-cpu'); this.finish();
+		this.recordFailure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'); this.finish();
 	}
 
 	/** Stop tears down an admitted world; an unsafe continuation is retained, not unwound. */
@@ -145,7 +139,7 @@ export class PlayFixture {
 		if (this.state === 'stopped' || this.state === 'failed' || this.state === 'closed' || this.state === 'cleanup') return;
 		if (this.state === 'ready') { this.beginCleanup(); return; }
 		const cpu = this.target.runtime.machine.cpu;
-		if (!this.fixture.initialized || this.fixture.callPending || cpu.fixedInterruptActive()) {
+		if (!this.fixture.initialized || this.fixture.callPending || cpu.readExceptionReturnFrameDepth() !== -1) {
 			this.quarantine('Cleanup incomplete: stopped outside a cooperative fixture boundary.'); return;
 		}
 		this.input.reset(); this.operations.cancel();

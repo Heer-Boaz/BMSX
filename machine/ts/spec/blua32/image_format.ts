@@ -1,5 +1,5 @@
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 116;
+export const BLUA32_IMAGE_HEADER_SIZE = 92;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -25,12 +25,6 @@ export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76;
 export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88;
-export const BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET = 92;
-export const BLUA32_IMAGE_TYPE_COUNT_OFFSET = 96;
-export const BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET = 100;
-export const BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET = 104;
-export const BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET = 108;
-export const BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET = 112;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 32;
 export const BLUA32_FUNCTION_ALIGNMENT = 16;
@@ -41,40 +35,18 @@ export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 12;
 export const BLUA32_FUNCTION_FLAGS_OFFSET = 16;
 export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20;
 export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24;
-export const BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28;
-
-export const BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET = 0;
-export const BLUA32_STACK_MAP_ENTRIES_OFFSET = 4;
-export const BLUA32_STACK_MAP_ENTRY_SIZE = 12;
-export const BLUA32_STACK_MAP_PC_OFFSET = 0;
-export const BLUA32_STACK_MAP_ROOT_LIST_OFFSET = 4;
-export const BLUA32_STACK_MAP_TERMINAL_LINK = 0xffff;
-export const BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET = 8;
-export const BLUA32_STACK_MAP_LENT_DELTA_OFFSET = 10;
-// Dynamic close_scope stores the absolute caller basis immediately below the borrowed window.
-export const BLUA32_STACK_MAP_SAVED_BASIS = -0x8000;
-export const BLUA32_STACK_MAP_ROOT_COUNT_OFFSET = 0;
-export const BLUA32_STACK_MAP_ROOT_SLOTS_OFFSET = 2;
-export const BLUA32_STACK_MAP_ROOT_SLOT_SIZE = 2;
-export const BLUA32_STACK_MAP_ROOT_COUNT_MASK = 0x7fff;
-export const BLUA32_STACK_MAP_HAS_TUPLES = 0x8000;
-export const BLUA32_STACK_MAP_TUPLE_COUNT_SIZE = 2;
-export const BLUA32_STACK_MAP_TUPLE_SIZE = 4;
-export const BLUA32_STACK_MAP_TUPLE_FIRST_OFFSET = 0;
-export const BLUA32_STACK_MAP_TUPLE_COUNT_OFFSET = 2;
-export const BLUA32_STACK_MAP_PAIR_BIT = 0x8000;
+export const BLUA32_FUNCTION_RESERVED_OFFSET = 28;
 
 export const BLUA32_FUNCTION_VARARG = 1 << 0;
 export const BLUA32_FUNCTION_STATIC = 1 << 1;
-export const BLUA32_FUNCTION_CODE = 1 << 3;
 
 export const BLUA32_UPVALUE_RECORD_SIZE = 4;
 export const BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000;
 export const BLUA32_UPVALUE_INDEX_MASK = 0x7fffffff;
 
-export const BLUA32_CONSTANT_RECORD_SIZE = 8;
-export const BLUA32_CONSTANT_TAG_OFFSET = 4;
-export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 0;
+export const BLUA32_CONSTANT_RECORD_SIZE = 12;
+export const BLUA32_CONSTANT_TAG_OFFSET = 0;
+export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 4;
 
 export const BLUA32_GLOBAL_NAME_RECORD_SIZE = 4;
 export const BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0;
@@ -87,17 +59,12 @@ export const BLUA32_STRING_RECORD_ROM_FLAG = 0x00010000;
 export const BLUA32_STRING_HASH_OFFSET = 4;
 export const BLUA32_STRING_LENGTH_OFFSET = 8;
 export const BLUA32_STRING_NEXT_OFFSET = 12;
-// Cartridge String payloads carry the socket outside the bus address.
-export const BLUA32_STRING_ROM_SOCKET_SHIFT = 31;
-export const BLUA32_STRING_ROM_ADDRESS_MASK = 0x7fffffff;
 
 export const enum Blua32ConstantTag {
 	Nil = 0,
 	False = 1,
 	True = 2,
 	Integer = 3,
-	String = 5,
-	Float = 4,
-	CodeFunction = 12,
-	TypeDescriptor = 13, // Linker-owned immutable address; not a guest Record value.
+	String = 4,
+	Float = 5,
 }

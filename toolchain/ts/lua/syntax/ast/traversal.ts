@@ -95,14 +95,10 @@ export function walkLuaAst(
 			walkLuaAst(node.block, visit);
 			return;
 		case LuaSyntaxKind.StructDeclarationStatement:
-		case LuaSyntaxKind.RecordDeclarationStatement:
 			walkLuaAst(node.name, visit);
 			for (let index = 0; index < node.fields.length; index += 1) {
 				walkLuaTypeArrayLengths(node.fields[index].typeRef, visit);
 			}
-			return;
-		case LuaSyntaxKind.TypeImportStatement:
-			for (const binding of node.bindings) walkLuaAst(binding.name, visit);
 			return;
 		case LuaSyntaxKind.BssDeclarationStatement:
 			walkLuaAst(node.name, visit);
@@ -127,7 +123,6 @@ export function walkLuaAst(
 			return;
 		case LuaSyntaxKind.CallExpression:
 			walkLuaAst(node.callee, visit);
-			walkLuaTypeArrayLengths(node.typeArgument, visit);
 			if (node.method) {
 				walkLuaAst(node.method, visit);
 			}
@@ -146,13 +141,7 @@ export function walkLuaAst(
 			return;
 		case LuaSyntaxKind.FunctionExpression:
 			walkLuaExpressions(node.parameters, visit);
-			if (node.resultTypes !== undefined) {
-				for (const typeRef of node.resultTypes) walkLuaTypeArrayLengths(typeRef, visit);
-			}
 			walkLuaAst(node.body, visit);
-			return;
-		case LuaSyntaxKind.IdentifierExpression:
-			walkLuaTypeArrayLengths(node.typeRef, visit);
 			return;
 		case LuaSyntaxKind.TableConstructorExpression:
 			for (let index = 0; index < node.fields.length; index += 1) {
@@ -172,6 +161,7 @@ export function walkLuaAst(
 		case LuaSyntaxKind.BooleanLiteralExpression:
 		case LuaSyntaxKind.NilLiteralExpression:
 		case LuaSyntaxKind.VarargExpression:
+		case LuaSyntaxKind.IdentifierExpression:
 		case LuaSyntaxKind.MissingIdentifier:
 		case LuaSyntaxKind.OffsetOfExpression:
 			return;
@@ -200,13 +190,12 @@ function walkLuaExpressions(
 }
 
 function walkLuaTypeArrayLengths(
-	typeRef: import('./index').LuaTypeReference | null | undefined,
+	typeRef: { readonly arrayLengths: ReadonlyArray<LuaExpression | null> } | null,
 	visit: (node: LuaAstNode) => void | false,
 ): void {
 	if (!typeRef) {
 		return;
 	}
-	if (typeRef.elementType !== undefined) walkLuaTypeArrayLengths(typeRef.elementType, visit);
 	for (let index = 0; index < typeRef.arrayLengths.length; index += 1) {
 		const expression = typeRef.arrayLengths[index];
 		if (expression) {

@@ -1,5 +1,3 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
@@ -9,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState, applyRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { valueFloat, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueFloat, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { SuspendedValuePresentation } from '../../ide/runtime/value_presentation';
@@ -51,7 +49,7 @@ function fixture(t: TestContext, optLevel: 0 | 3, source = ENTRY, extraModules: 
 	afterTest(t, () => sources.catalog.dispose());
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(images.systemImage, images.systemSymbols, images.systemBiosImports, captureInstalledLuaSources(sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources, images.systemSymbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
 		cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols, captureInstalledLuaSources(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
-	runtime.machine.cpu.reset();
+	runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
 	const guest = new SuspendedGuestSession(runtime);
 	assert.deepEqual(readProgramInstances(sources, guest, 0, 'progression'), [], 'image metadata does not prove its module initializer ran');
 	runGuestToHalt(runtime.machine.cpu, 10_000_000);
@@ -65,7 +63,7 @@ function fixture(t: TestContext, optLevel: 0 | 3, source = ENTRY, extraModules: 
 	input.instance = choices.find(item => item.identity.tag === ValueTag.Integer)!.identity;
 	const projection = new LuaProgramRuntimeProjection(sources, guest);
 	projection.refresh(input);
-	const invoke = (name: string) => { guest.invalidate(); runCompletionClosure(runtime.machine.cpu, asClosure(guest.global(name), nativeHeapReference(guest.cpu).gc), []); projection.refresh(input); };
+	const invoke = (name: string) => { guest.invalidate(); runCompletionClosure(runtime.machine.cpu, asClosure(guest.global(name), guest.cpu.gc), []); projection.refresh(input); };
 	return {runtime, sources, guest, input, projection, choices, invoke, transport};
 }
 
@@ -92,9 +90,9 @@ test(`progression projection reads real contexts and once-only receipts without 
 	assert.equal(valueReads, 0, 'unchanged state does not reread its values table while receipts are refreshed');
 	assert.ok(f.input.live.roots.every((row, i) => row === roots[i]), 'ordinary execution retains the projection topology');
 	assert.equal(roots.filter((row, i) => row.element.value !== values[i]).length, 1, 'only the first typed rule receipt changes');
-	const before = [f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()];
+	const before = [f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()];
 	f.input.liveDirty = true; f.projection.refresh(f.input);
-	assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()], before);
+	assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()], before);
 	const previous = roots.map(row => row.element.value);
 	f.input.live.textDirty = false; f.invoke('second');
 	assert.equal(f.input.stateRevision, revision);
@@ -193,9 +191,9 @@ function replace_input() owner:mark_for_disposal(); create() end
 	input.instance = choices[0].identity; input.runtimeDomain = 0; input.runtimeImage = f.input.runtimeImage;
 	input.inspectRuntime(f.transport);
 	const projection = new LuaProgramRuntimeProjection(f.sources, f.guest), cpu = f.runtime.machine.cpu;
-	const before = [nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
+	const before = [cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
 	projection.refresh(input);
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before);
+	assert.deepEqual([cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before);
 	assert.deepEqual(input.live.roots.map(row => row.element.label), ['clock_source', 'source_program', 'program', 'binding_latch', 'last_frame', 'custom_matches', 'queued_command_count', 'queued_event_count']);
 	const source = input.live.roots[1], program = input.live.roots[2];
 	assert.equal(input.live.roots[0].element.value, '1'); assert.equal(program.element.value, 'nil');
@@ -203,14 +201,14 @@ function replace_input() owner:mark_for_disposal(); create() end
 	const properties = new Map(source.children.map(row => [row.element.label, row.element.value]));
 	assert.equal(properties.get('exact'), '16777217'); assert.equal(properties.get('fraction'), '0.25'); assert.equal(properties.get('flag'), 'false');
 	f.invoke('activate_input');
-	const initialized = [nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
+	const initialized = [cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
 	projection.refresh(input);
 	assert.equal(input.live.roots[2], program); assert.equal(program.expandable, true);
 	program.collapsed = false; projection.resolve(input);
 	const evaluate = f.guest.global('compiled_input_evaluate');
 	assert.equal(valueTag(evaluate), ValueTag.Closure);
 	assert.equal(program.children.find(row => row.element.label === 'evaluate')!.element.value, f.guest.formatValue(evaluate));
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], initialized);
+	assert.deepEqual([cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], initialized);
 	assert.equal(program.children.find(row => row.element.label === 'queued_command_capacity')!.element.value, '0');
 	f.invoke('replace_input'); projection.refresh(input);
 	assert.equal(readProgramInstances(f.sources, f.guest, 0, 'input').length, 1);

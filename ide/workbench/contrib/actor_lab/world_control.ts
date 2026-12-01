@@ -214,7 +214,7 @@ export class ActorWorldControl {
 	public onPointerLeave(): void { this.hover = false; this.hit = undefined; }
 	private beginPositionDrag(snapshot: PointerInputSnapshot): void {
 		const input = this.input!, controller = input.controller, authoring = controller.sceneAuthoring!;
-		if (!controller.viewport.transport.playbackEnabled || controller.rewind.active) return;
+		if (!controller.canInteract() || controller.rewind.active) return;
 		const hit = this.pickGame(snapshot.viewportX, snapshot.viewportY); if (hit === undefined) return;
 		const { domain, hashId, quadIndex } = hit, frame = controller.viewportPicker.frame, sequence = frame.sequence;
 		const scope = this.focusTarget.scope, context = scope.contextGeneration;

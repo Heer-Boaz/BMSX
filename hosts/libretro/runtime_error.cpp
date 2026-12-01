@@ -6,6 +6,7 @@
 #include "rompack/tooling/disassembler.h"
 
 #include <array>
+#include <iomanip>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -61,21 +62,20 @@ void reportLibretroRuntimeError(
 
 	CPU& cpu = runtime.machine.cpu;
 	Blua32ToolingMedia toolingMedia;
-	const auto& systemBytes = runtime.machine.memory.systemRomStorage();
 	toolingMedia.system = loadBlua32ToolingImage(
-		RomImage{{systemBytes.data(), systemBytes.size()}, parseCartHeader(systemBytes.data(), systemBytes.size())},
+		systemRom,
 		SYSTEM_ROM_BASE
 	);
-	const auto systemTypes = toolingMedia.system ? bindBlua32ImageTypes(toolingMedia.system->layout, {}) : std::vector<Blua32RecordTypeImport>{};
 	for (u32 slot = 0u; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
-		const auto* bytes = runtime.machine.cartridgeController.romStorage(slot);
-		if (bytes == nullptr) continue;
+		const std::optional<CartridgePackage>& package = cartridgePackages[slot];
+		if (!package) continue;
 		toolingMedia.cartridgeSlots[slot] =
 			loadBlua32ToolingImage(
-				RomImage{{bytes->data(), bytes->size()}, parseCartHeader(bytes->data(), bytes->size())},
+				RomImage{package->bytes, package->header},
 				CART_ROM_BASE);
-		if (toolingMedia.cartridgeSlots[slot]) bindBlua32ImageTypes(toolingMedia.cartridgeSlots[slot]->layout, systemTypes);
 	}
+	const int frameDepth = cpu.getFrameDepth();
+	const int topFrameIndex = frameDepth - 1;
 	const int executionDomainId = cpu.readLastExecutionDomain();
 	const Blua32ToolingImage& toolingImage =
 		*blua32ToolingImageForDomain(toolingMedia, executionDomainId);
@@ -89,10 +89,33 @@ void reportLibretroRuntimeError(
 		instructionSymbols,
 		cpu.lastPc
 	);
+	int instructionFrameIndex = -1;
+	for (int frameIndex = topFrameIndex; frameIndex >= 0; --frameIndex) {
+		if (cpu.readFrameExecutionDomain(frameIndex) != executionDomainId) {
+			continue;
+		}
+		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
+		const u32 functionIndex = blua32FunctionIndexAtAddress(image, functionAddress);
+		const Blua32FunctionRecord& function = image.functions[functionIndex];
+		if (cpu.lastPc >= function.codeAddress
+			&& cpu.lastPc < function.codeAddress + function.codeByteCount) {
+			instructionFrameIndex = frameIndex;
+			break;
+		}
+	}
+	const int registerCount = instructionFrameIndex >= 0
+		? cpu.getFrameRegisterCount(instructionFrameIndex)
+		: 0;
 	std::ostringstream summary;
 	summary << "debug: pc=" << instruction.pcText << " op=" << instruction.opName;
 	for (const InstructionOperandDebugInfo& operand : instruction.operands) {
 		summary << ' ' << operand.label << '=' << operand.text;
+		if (operand.registerIndex && *operand.registerIndex < registerCount) {
+			summary << '(' << valueToString(
+				cpu.readFrameRegister(instructionFrameIndex, *operand.registerIndex),
+				cpu.stringPool()
+			) << ')';
+		}
 	}
 	const std::string summaryText = summary.str();
 	logging.log(RETRO_LOG_ERROR, "%s", summaryText.c_str());
@@ -108,6 +131,65 @@ void reportLibretroRuntimeError(
 		logging.log(RETRO_LOG_ERROR, "%s", sourceText.c_str());
 	}
 
+	if (frameDepth == 0) {
+		Blua32SourceRange range;
+		if (toolingImage.symbols) {
+			range = blua32SourceRangeAtPc(
+				*toolingImage.symbols,
+				image.header.textAddress,
+				cpu.lastPc);
+		}
+		std::ostringstream frame;
+		if (range) {
+			frame << "  at <current> (" << range->path << ':'
+				<< range->start.line << ':' << range->start.column << ')';
+		} else {
+			frame << "  at <current> (pc=0x" << std::hex << cpu.lastPc << ')';
+		}
+		const std::string frameText = frame.str();
+		logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
+		return;
+	}
+
+	for (int frameIndex = 0; frameIndex < frameDepth; ++frameIndex) {
+		const int frameDomainId = cpu.readFrameExecutionDomain(frameIndex);
+		const Blua32ToolingImage& frameToolingImage =
+			*blua32ToolingImageForDomain(toolingMedia, frameDomainId);
+		const Blua32ImageLayout& frameImage = frameToolingImage.layout;
+		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
+		const u32 functionIndex =
+			blua32FunctionIndexAtAddress(frameImage, functionAddress);
+		const Blua32FunctionRecord& function = frameImage.functions[functionIndex];
+		const u32 pc = frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
+			? cpu.readFrameCallSitePc(frameIndex + 1)
+			: executionDomainId == frameDomainId
+				&& cpu.lastPc >= function.codeAddress
+				&& cpu.lastPc < function.codeAddress + function.codeByteCount
+				? cpu.lastPc
+				: cpu.readFramePc(frameIndex);
+		std::ostringstream frame;
+		if (frameToolingImage.symbols) {
+			const Blua32SymbolsImage& frameSymbols = *frameToolingImage.symbols;
+			frame << "  at " << frameSymbols.metadata.functionIds[functionIndex];
+			const Blua32SourceRange& range = blua32SourceRangeAtPc(
+				frameSymbols,
+				frameImage.header.textAddress,
+				pc
+			);
+			if (range) {
+				frame << " (" << range->path << ':'
+					<< range->start.line << ':' << range->start.column << ')';
+				const std::string frameText = frame.str();
+				logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
+				continue;
+			}
+		} else {
+			frame << "  at function@0x" << std::hex << functionAddress << std::dec;
+		}
+		frame << " (pc=0x" << std::hex << pc << ')';
+		const std::string frameText = frame.str();
+		logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
+	}
 }
 
 } // namespace bmsx

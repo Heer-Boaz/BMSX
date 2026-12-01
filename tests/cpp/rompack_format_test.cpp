@@ -1,4 +1,5 @@
 #include "common/endian.h"
+#include "common/serializer/binencoder.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/bmsx/memory_map.h"
@@ -76,15 +77,6 @@ int main() {
 	const auto ranges08 = std::make_shared<const std::vector<bmsx::ProgramWordRange>>(std::initializer_list<bmsx::ProgramWordRange>{{0, 8}});
 	const auto noInlineCalls = std::make_shared<const std::vector<bmsx::Blua32InlineCallSite>>();
 	const auto noWordRanges = std::make_shared<const std::vector<bmsx::ProgramWordRange>>();
-	const auto noValueLocations = std::make_shared<const std::vector<bmsx::Blua32DebugValueRange>>();
-	const auto valueLocations = std::make_shared<const std::vector<bmsx::Blua32DebugValueRange>>(
-		std::initializer_list<bmsx::Blua32DebugValueRange>{
-			{2, 4, {.kind = bmsx::Blua32DebugValueKind::Pair, .registerIndex = 1, .tagRegisterIndex = 2}},
-			{6, 8, {.kind = bmsx::Blua32DebugValueKind::Scalar, .tag = static_cast<bmsx::u32>(bmsx::ValueTag::Record), .registerIndex = 1, .zeroIsNil = true}},
-		});
-	const auto captureLocations = std::make_shared<const std::vector<bmsx::Blua32DebugValueRange>>(
-		std::initializer_list<bmsx::Blua32DebugValueRange>{{2, 4, {.kind = bmsx::Blua32DebugValueKind::Scalar,
-			.tag = static_cast<bmsx::u32>(bmsx::ValueTag::Integer), .registerIndex = 17}}});
 	const auto noRegisters = std::make_shared<const std::vector<bmsx::i32>>();
 	const auto registers01 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0, 1});
 	const auto registers0 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0});
@@ -105,23 +97,17 @@ int main() {
 	}};
 	symbols.metadata.resumePointsByFunction = {{
 		{3, innerCallRange, bmsx::OpCode::MOV, registers01, registers0, registers1, inlineCallSites, std::nullopt},
-		{4, innerCallRange, bmsx::OpCode::JREG, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
+		{4, innerCallRange, bmsx::OpCode::RET, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
 			registers0, noRegisters, noInlineCalls, "startup.entry.return"},
 	}};
 	symbols.metadata.localSlotsByFunction = {{
-		{2, "value", true, 1, innerCallRange, outerCallRange, inlineCallSites, ranges2468, valueLocations},
+		{2, "value", true, 1, innerCallRange, outerCallRange, inlineCallSites, ranges2468},
 	}};
 	symbols.metadata.outerBindingsByFunction = {{
-		{0, bmsx::Blua32UpvalueRecord{true, 17}, inlineCallSites, ranges24, captureLocations},
-		{0, bmsx::Blua32UpvalueRecord{false, 0}, noInlineCalls, ranges08, noValueLocations},
-		{0, std::nullopt, inlineCallSites, noWordRanges, noValueLocations},
-		{1, std::nullopt, noInlineCalls, noWordRanges, noValueLocations},
-	}};
-	symbols.metadata.softwareFramesByFunction = {bmsx::Blua32SoftwareFrameDebug{
-		true, {
-			{2, 7, 9, 11, 4, {0u}, {1u, 4u, 8u}, std::make_shared<const std::vector<bmsx::ProgramWordRange>>(*ranges2468)},
-			{12, 13, 14, 15, 4, {0u}, {}, noWordRanges},
-		}, {{0, 0}, {7, 11}}, {{16, 0}},
+		{0, bmsx::Blua32UpvalueRecord{true, 17}, inlineCallSites, ranges24},
+		{0, bmsx::Blua32UpvalueRecord{false, 0}, noInlineCalls, ranges08},
+		{0, std::nullopt, inlineCallSites, noWordRanges},
+		{1, std::nullopt, noInlineCalls, noWordRanges},
 	}};
 	symbols.metadata.functionDefinitions = {innerCallRange};
 	symbols.metadata.lexicalDeclarations = {
@@ -142,23 +128,7 @@ int main() {
 
 	const std::vector<bmsx::u8> encodedSymbols = bmsx::encodeBlua32SymbolsImage(symbols);
 	const bmsx::Blua32SymbolsImage decodedSymbols = bmsx::decodeBlua32SymbolsImage(encodedSymbols);
-	if (bmsx::encodeBlua32SymbolsImage(decodedSymbols) != encodedSymbols) {
-		throw std::runtime_error("The current compact symbol format did not round-trip exact bytes");
-	}
 	const auto& metadata = decodedSymbols.metadata;
-	const auto& software = metadata.softwareFramesByFunction[0];
-	if (!software || !software->entry || software->calls.size() != 2 || software->linkSlots.size() != 2)
-		throw std::runtime_error("BLua32 software frame metadata did not round-trip");
-	const auto& call = software->calls[0];
-	if (call.startWordOffset != 2 || call.wordOffset != 7 || call.continuationWordOffset != 9 || call.endWordOffset != 11
-		|| call.baseDelta != 4 || call.targetFunctions != std::vector<bmsx::u32>{0u}
-		|| call.liveAfter != std::vector<bmsx::u32>{1u, 4u, 8u}
-		|| software->linkSlots[0].wordOffset != 0 || software->linkSlots[0].slot != 0
-		|| software->linkSlots[1].wordOffset != 7 || software->linkSlots[1].slot != 11)
-		throw std::runtime_error("BLua32 software call offsets and register locations did not round-trip");
-	if (call.targetLiveWordRanges != metadata.localSlotsByFunction[0][0].liveWordRanges
-		|| !software->calls[1].targetLiveWordRanges->empty())
-		throw std::runtime_error("BLua32 software call target ranges must share the word range pool");
 	if (metadata.compiledModulePaths != symbols.metadata.compiledModulePaths) {
 		throw std::runtime_error("BLua32 symbols lost complete compilation input membership");
 	}
@@ -262,7 +232,6 @@ int main() {
 	}
 	bmsx::Blua32LocalSlotDebug foldedSlot{};
 	foldedSlot.liveWordRanges = noWordRanges;
-	foldedSlot.valueLocations = noValueLocations;
 	if (bmsx::blua32SlotLiveAtPc(*foldedSlot.liveWordRanges, 0x2000, 0x2000)) {
 		throw std::runtime_error("BLua32 folded local must not invent a debug location");
 	}

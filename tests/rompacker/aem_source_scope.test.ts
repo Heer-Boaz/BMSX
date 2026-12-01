@@ -6,9 +6,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
-import { MANAGED_CART_LAUNCH } from '../helpers/managed_cart_launch';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
+import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 import { encodeBinary, utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
@@ -20,12 +20,14 @@ import { HostAudioOutput } from '../../hosts/common/audio_output';
 import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { DiscardingAudioSink } from '../../hosts/node/common/discarding_audio';
 
-import { buildAemSourceRevision } from '../../ide/runtime/aem';
+import { buildAemSourceRevision, applyAemSourceRevision } from '../../ide/runtime/aem';
+import { installBlua32Revision } from '../../ide/runtime/hot_resume';
 import { buildBlua32Media, installBlua32Media, prepareBlua32MediaBoot, blua32InstallationNeedsRebuild } from '../../ide/runtime/lua_pipeline';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
 import { getTextFileRuntimeSourceStatus } from '../../ide/workbench/services/working_copy/runtime_source_status';
 import { TextFileSaveService } from '../../ide/workbench/services/working_copy/text_file_save';
 import { resolveTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
+import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { createTextResource, saveLuaResourceSource } from '../../ide/workspace/workspace';
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
@@ -38,7 +40,7 @@ test('new AEM sources save without applying absent guest modules or unbuilt asse
 	await openWorkspaceRecords(files);
 	afterTest(t, async () => { await closeWorkspaceRecords(); clearWorkspaceSourceCaches(); await rm(directory, { recursive: true, force: true }); });
 	const media = await buildScenarioMediaFixture(directory, [], {
-		systemSource: 'module<entry>', launchCartridge: true, systemModules: [],
+		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [],
 		cartSource: "module<entry>\nlocal aem<const> = require('cartlib/aem')\nwhile true do halt_until_irq end",
 		cartModules: [{ path: 'cartlib/aem', source: 'module<const>\nreturn {}' }],
 	});
@@ -56,7 +58,11 @@ test('new AEM sources save without applying absent guest modules or unbuilt asse
 	assert.equal(sources.systemInstalledBlua32Sources.has('cartlib/aem'), false);
 	assert.equal(sources.cartridgeSlots[0]!.installedBlua32Sources.has('cartlib/aem'), true);
 
-	for (const domain of [-1, 0] as const) {
+	for (const [domain, reason] of [[-1, 'module-not-installed'], [0, 'asset-not-installed']] as const) {
+		if (domain === 0) {
+			for (let frame = 0; frame < 100 && !runtime.machine.cpu.isCartridgeExecutionActive(); frame++) target.advanceGame(10000);
+		}
+		assert.equal(runtime.machine.cpu.activeCartridgeSlot(), domain);
 		const contextId = domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_IDS[domain];
 		const resource = await createTextResource(clock, sources.catalog, { contextId, relativePath: 'res/data/new.aem.yaml', contents: 'events: {}\n' });
 		const model = await resolveTextFileModel(models, sources.catalog, resource);
@@ -66,6 +72,9 @@ test('new AEM sources save without applying absent guest modules or unbuilt asse
 		const result = await saves.save(model).completion;
 		assert.ok(result.status === 'saved');
 		assert.deepEqual(result.application, { status: 'not-requested' });
+		const application = await applyAemSourceRevision(sources, new SuspendedGuestSession(runtime), runtime, tasks, resource, domain,
+			(domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain])!, source);
+		assert.deepEqual(application, { status: 'not-applied', reason });
 		assert.equal(files.records.get(resolveWorkspacePath(resource.path, sources.catalog.getContext(contextId).projectRootPath))!.contents, source);
 		assert.equal(model.dirty, false);
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'pending');
@@ -85,10 +94,11 @@ for (const domain of [-1, 0] as const) test(`AEM domain ${domain} relinks instal
 	const asset = { resid: 'events', type: 'aem' as const, buffer: encodeBinary({}), source_path: 'events.aem.yaml', sourcemeta: { text: aemSource } };
 	const mapSource = '# authored map\r\nx: 3\r\n', mapBytes = encodeBinary({ x: 3 });
 	const mapAsset = { resid: 'map', type: 'data' as const, buffer: mapBytes, source_path: 'map.yaml', sourcemeta: { text: mapSource } };
-	const systemSource = `module<entry>${MANAGED_CART_LAUNCH}`;
+	const systemSource = 'module<entry>\ncop0.exec = mem[0x10000028]';
 	const cartSource = 'module<entry>\nwhile true do halt_until_irq end';
 	const media = await buildScenarioMediaFixture(directory, [], {
-		systemSource: 'module<entry>', launchCartridge: true, systemModules: [],
+		systemSource,
+		systemModules: BIOS_FUNCTION_EXPORTS.map(exported => ({ path: exported.path, source: 'module<const>\nreturn function(value) return value end' })),
 		cartSource, systemAssets: [asset, mapAsset], cartAssets: [asset, mapAsset],
 	});
 	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, media.cartRom]);
@@ -111,6 +121,7 @@ for (const domain of [-1, 0] as const) test(`AEM domain ${domain} relinks instal
 	afterTest(t, () => target.dispose());
 	for (let frame = 0; frame < 100 && !runtime.machine.cpu.isCartridgeExecutionActive(); frame++) target.advanceGame(10000);
 	assert.equal(runtime.machine.cpu.isCartridgeExecutionActive(), true);
+	const guest = new SuspendedGuestSession(runtime);
 	const sourceOnly = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.records.find(record => !record.program_module)!;
 	await saveLuaResourceSource(clock, sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: sourceOnly.source_path }, 'return "pending scenario source"');
 	for (const edited of [-1, 0, 1] as const) {
@@ -119,19 +130,19 @@ for (const domain of [-1, 0] as const) test(`AEM domain ${domain} relinks instal
 	}
 	const resource = sources.catalog.resources.find(resource => resource.contextId === (domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_IDS[domain]) && resource.source.type === 'aem')!;
 	const before = sources.currentBlua32Media;
-	const installedSystemEntry = sources.systemInstalledBlua32Sources.get('entry');
-	const built = buildAemSourceRevision(sources, runtime.machine.memory.ramByteCount(), resource, domain,
+	const built = buildAemSourceRevision(sources, runtime, resource, domain,
 		'events:\n  stop:\n    channel: music\n    rules:\n      - go:\n          stop: { fade_ms: 7 }\n');
 	assert.equal(sources.currentBlua32Media, before, 'preparation has no installation side effect');
-	const rebuilt = built.installation.rebuilt;
+	assert.equal(built.revision.sourceEditDomains, 0, 'asset-only relinking does not request Lua initializers');
+	const rebuilt = built.revision.mediaInstallation.rebuilt;
 	for (const image of [rebuilt.system, ...rebuilt.cartridgeSlots]) {
 		if (image === null) continue;
 		assert.equal(image.sourceSelection, 'installed');
-		assert.equal(image.sources.get('entry'), image === rebuilt.system ? installedSystemEntry : cartSource);
+		assert.equal(image.sources.get('entry'), image === rebuilt.system ? systemSource : cartSource);
 		assert.equal(image.assetChanges.assetReplacements, undefined, 'no pending authored source enters the ROM');
 	}
-	installBlua32Media(sources, runtime, built.installation);
-	assert.equal(sources.systemInstalledBlua32Sources.get('entry'), installedSystemEntry);
+	installBlua32Revision(sources, runtime, guest, built.revision, built.relocation);
+	assert.equal(sources.systemInstalledBlua32Sources.get('entry'), systemSource);
 	assert.equal(blua32InstallationNeedsRebuild(sources, -1), true);
 	assert.equal(blua32InstallationNeedsRebuild(sources, 0), true);
 	assert.equal(blua32InstallationNeedsRebuild(sources, 1), true);

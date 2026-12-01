@@ -1,5 +1,5 @@
 -- Packed installed scope metadata. Offsets mirror spec/blua32/diagnostics.
-local from_bytes<const> = require('string/from_bytes')
+local from_bytes<const> = __bmsx_string_from_bytes
 local scopes<const> = {}
 
 local directory_header_index<const> = 15
@@ -9,7 +9,7 @@ local frame_table_index<const> = 11
 local binding_table_index<const> = 13
 local interval_table_index<const> = 15
 local static_global_count_index<const> = 18
-local function_words<const> = 5
+local function_words<const> = 4
 local frame_words<const> = 7
 local binding_words<const> = 8
 local binding_upvalue<const> = 1

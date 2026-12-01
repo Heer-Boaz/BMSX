@@ -133,7 +133,7 @@ export function packModelAsset(model: GLTFModel, textures: ModelTextures = NO_TE
 		view.setUint32(offset + MODEL_PART.mesh, part.mesh, true);
 		const a = part.affine;
 		const coefficients = [a.xx,a.xy,a.xz,a.yx,a.yy,a.yz,a.zx,a.zy,a.zz,a.ox,a.oy,a.oz];
-		for (let field = 0; field < coefficients.length; field++) view.setFloat32(offset + MODEL_PART.affine + field * 4, coefficients[field], true);
+		for (let field = 0; field < coefficients.length; field++) view.setFloat64(offset + MODEL_PART.affine + field * 8, coefficients[field], true);
 	}
 	for (let index = 0; index < staticScene.materials.length; index++) {
 		const material = staticScene.materials[index], offset = materialDirectoryOffset + index * MODEL_MATERIAL_BYTE_LENGTH;
@@ -232,10 +232,10 @@ export function loadModelFromBuffer(assetId: string, buffer: Uint8Array, imageBy
 		parts: Array.from({ length: view.getUint32(MODEL_ASSET_HEADER.partCount, true) }, (_, index) => {
 			const offset = partDirectoryOffset + index * MODEL_PART_BYTE_LENGTH, a = offset + MODEL_PART.affine;
 			return { node: view.getUint32(offset + MODEL_PART.node, true), mesh: view.getUint32(offset + MODEL_PART.mesh, true), affine: {
-				xx: view.getFloat32(a, true), xy: view.getFloat32(a + 4, true), xz: view.getFloat32(a + 8, true),
-				yx: view.getFloat32(a + 12, true), yy: view.getFloat32(a + 16, true), yz: view.getFloat32(a + 20, true),
-				zx: view.getFloat32(a + 24, true), zy: view.getFloat32(a + 28, true), zz: view.getFloat32(a + 32, true),
-				ox: view.getFloat32(a + 36, true), oy: view.getFloat32(a + 40, true), oz: view.getFloat32(a + 44, true),
+				xx: view.getFloat64(a, true), xy: view.getFloat64(a + 8, true), xz: view.getFloat64(a + 16, true),
+				yx: view.getFloat64(a + 24, true), yy: view.getFloat64(a + 32, true), yz: view.getFloat64(a + 40, true),
+				zx: view.getFloat64(a + 48, true), zy: view.getFloat64(a + 56, true), zz: view.getFloat64(a + 64, true),
+				ox: view.getFloat64(a + 72, true), oy: view.getFloat64(a + 80, true), oz: view.getFloat64(a + 88, true),
 			} };
 		}),
 		materials: Array.from({ length: view.getUint32(MODEL_ASSET_HEADER.materialCount, true) }, (_, index) => {

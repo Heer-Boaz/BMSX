@@ -1,5 +1,3 @@
-import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { valueBool } from '../../../machine/ts/machine/cpu/value';
@@ -9,29 +7,26 @@ import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_hist
 
 export function exerciseNestedHistory(runtime: Runtime): void {
 	const { cpu, memory } = runtime.machine;
-	const root = cpu.rootThread.address, marker = nativeHeapReference(cpu).stringPool.find('nested_progress')!;
+	const root = cpu.rootThread.address, marker = cpu.stringPool.find('nested_progress')!;
 	const history = new RamHistory(); history.start(memory);
 	const initialPages = history.capture(memory, null);
 	const observe = () => {
 		const depth = cpu.getFrameDepth();
 		return { active: cpu.activeThread.address, depth, pc: depth === 0 ? 0 : cpu.readFramePc(depth - 1),
-			progress: readStockGlobalValue(cpu.memory, marker) };
+			progress: cpu.getGlobalByKey(marker) };
 	};
 
 	const threads = new Set<number>();
 	let result = RunResult.Yielded, grants = 0;
 	const step = () => {
-		// Keep one grant size for initial, restored, and replayed execution.
-		// This fixture performs sixteen complete firmware GC epochs.
-		const status = cpu.runUntilDepth(0, 257);
+		const status = cpu.runUntilDepth(0, 17);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		assert.ok(++grants < 40000, 'the nested fixture must finish within its cycle grants');
+		assert.ok(++grants < 10000, 'the nested fixture must finish within its cycle grants');
 		return status;
 	};
 	while (result === RunResult.Yielded && threads.size < 3) {
 		result = step();
-		if (cpu.activeThread.address !== root && !cpu.fixedInterruptActive() && cpu.getFrameDepth() !== 0)
-			threads.add(cpu.activeThread.address);
+		if (cpu.activeThread.address !== root) threads.add(cpu.activeThread.address);
 	}
 	assert.equal(result, RunResult.Yielded);
 	assert.equal(threads.size, 3, 'all three coroutine records execute before the first restore');
@@ -58,7 +53,7 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 
 	history.restore(memory, finalPages, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin.HistorySeek);
-	do { result = step(); } while (result === RunResult.Yielded && readStockGlobalValue(cpu.memory, marker) === middle.progress);
+	do { result = step(); } while (result === RunResult.Yielded && cpu.getGlobalByKey(marker) === middle.progress);
 	assert.equal(result, RunResult.Yielded, 'an uncaptured prefix writes the guest marker while the child runs');
 	history.restore(memory, midPages, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin.HistorySeek);

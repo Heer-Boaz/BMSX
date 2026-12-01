@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 116u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 92u;
 constexpr uint32_t BLUA32_IMAGE_MAPPED_CODE_FLAG = 1u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
@@ -31,12 +31,6 @@ constexpr uint32_t BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
 constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
-constexpr uint32_t BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET = 92u;
-constexpr uint32_t BLUA32_IMAGE_TYPE_COUNT_OFFSET = 96u;
-constexpr uint32_t BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET = 100u;
-constexpr uint32_t BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET = 104u;
-constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET = 108u;
-constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET = 112u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 32u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 16u;
@@ -47,39 +41,18 @@ constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
 constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
-constexpr uint32_t BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28u;
-
-constexpr uint32_t BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET = 0u;
-constexpr uint32_t BLUA32_STACK_MAP_ENTRIES_OFFSET = 4u;
-constexpr uint32_t BLUA32_STACK_MAP_ENTRY_SIZE = 12u;
-constexpr uint32_t BLUA32_STACK_MAP_PC_OFFSET = 0u;
-constexpr uint32_t BLUA32_STACK_MAP_ROOT_LIST_OFFSET = 4u;
-constexpr uint32_t BLUA32_STACK_MAP_TERMINAL_LINK = 0xffff;
-constexpr uint32_t BLUA32_STACK_MAP_LINK_PLUS_ONE_OFFSET = 8;
-constexpr uint32_t BLUA32_STACK_MAP_LENT_DELTA_OFFSET = 10;
-constexpr int32_t BLUA32_STACK_MAP_SAVED_BASIS = -0x8000;
-constexpr uint32_t BLUA32_STACK_MAP_ROOT_COUNT_OFFSET = 0u;
-constexpr uint32_t BLUA32_STACK_MAP_ROOT_SLOTS_OFFSET = 2u;
-constexpr uint32_t BLUA32_STACK_MAP_ROOT_SLOT_SIZE = 2u;
-constexpr uint32_t BLUA32_STACK_MAP_ROOT_COUNT_MASK = 0x7fffu;
-constexpr uint32_t BLUA32_STACK_MAP_HAS_TUPLES = 0x8000u;
-constexpr uint32_t BLUA32_STACK_MAP_TUPLE_COUNT_SIZE = 2u;
-constexpr uint32_t BLUA32_STACK_MAP_TUPLE_SIZE = 4u;
-constexpr uint32_t BLUA32_STACK_MAP_TUPLE_FIRST_OFFSET = 0u;
-constexpr uint32_t BLUA32_STACK_MAP_TUPLE_COUNT_OFFSET = 2u;
-constexpr uint32_t BLUA32_STACK_MAP_PAIR_BIT = 0x8000u;
+constexpr uint32_t BLUA32_FUNCTION_RESERVED_OFFSET = 28u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
-constexpr uint32_t BLUA32_FUNCTION_CODE = 1u << 3u;
 
 constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000u;
 constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x7fffffffu;
 
-constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 8u;
-constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 4u;
-constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 0u;
+constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 12u;
+constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 0u;
+constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 4u;
 
 constexpr uint32_t BLUA32_GLOBAL_NAME_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0u;
@@ -92,19 +65,14 @@ constexpr uint32_t BLUA32_STRING_RECORD_ROM_FLAG = 0x00010000u;
 constexpr uint32_t BLUA32_STRING_HASH_OFFSET = 4u;
 constexpr uint32_t BLUA32_STRING_LENGTH_OFFSET = 8u;
 constexpr uint32_t BLUA32_STRING_NEXT_OFFSET = 12u;
-// Cartridge String payloads carry the socket outside the bus address.
-constexpr uint32_t BLUA32_STRING_ROM_SOCKET_SHIFT = 31u;
-constexpr uint32_t BLUA32_STRING_ROM_ADDRESS_MASK = 0x7fffffffu;
 
 enum class Blua32ConstantTag : uint32_t {
 	Nil = 0u,
 	False = 1u,
 	True = 2u,
 	Integer = 3u,
-	String = 5u,
-	Float = 4u,
-	CodeFunction = 12u,
-	TypeDescriptor = 13u, // Immutable image address, not a guest Record.
+	String = 4u,
+	Float = 5u,
 };
 
 } // namespace bmsx

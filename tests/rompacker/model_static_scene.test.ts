@@ -33,9 +33,9 @@ test('static scene descriptors retain node identity, shared meshes and complete 
 		assert.equal(view.getUint32(offset + MODEL_PART.node, true), index + 1);
 		assert.equal(view.getUint32(offset + MODEL_PART.mesh, true), 0);
 	}
-	const coefficients = Array.from({ length: 12 }, (_, index) => view.getFloat32(parts + MODEL_PART.affine + index * 4, true));
-	assert.deepEqual(coefficients, [2, 0, 0, 1, 3, 0, 0, 0, -4, Math.fround(10.1), 20, 31]);
-	const rotated = Array.from({ length: 12 }, (_, index) => view.getFloat32(parts + MODEL_PART_BYTE_LENGTH + MODEL_PART.affine + index * 4, true));
+	const coefficients = Array.from({ length: 12 }, (_, index) => view.getFloat64(parts + MODEL_PART.affine + index * 8, true));
+	assert.deepEqual(coefficients, [2, 0, 0, 1, 3, 0, 0, 0, -4, 10.1, 20, 31]);
+	const rotated = Array.from({ length: 12 }, (_, index) => view.getFloat64(parts + MODEL_PART_BYTE_LENGTH + MODEL_PART.affine + index * 8, true));
 	assert.deepEqual(rotated, [-1, 0, 0, 0, -1, 0, 0, 0, 1, -7, 8, 9]);
 	const material = view.getUint32(MODEL_ASSET_HEADER.materialDirectoryOffset, true);
 	assert.equal(view.getUint32(material + MODEL_MATERIAL.command, true), 0x20bf8040);

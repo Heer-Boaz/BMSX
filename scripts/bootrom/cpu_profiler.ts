@@ -572,10 +572,15 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	const categoryRows = collectCpuProfilerCategoryPressure(snapshot);
 	const pathOpcodePressure = collectCpuProfilerPathOpcodePressure(snapshot);
 	const functionOpcodePressure = collectCpuProfilerFunctionOpcodePressure(snapshot);
-	const branchGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.JAL || opcode === OpCode.JREG);
+	const closureGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CLOSURE);
+	const tableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
+		opcode === OpCode.GETT || opcode === OpCode.SETT || opcode === OpCode.GETI || opcode === OpCode.SETI || opcode === OpCode.GETFIELD || opcode === OpCode.SETFIELD || opcode === OpCode.SELF
+	);
+	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CALL || opcode === OpCode.RET);
 	const memoryGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
 		opcode === OpCode.LOAD_MEM || opcode === OpCode.STORE_MEM || opcode === OpCode.STORE_MEM_WORDS || opcode === OpCode.LOAD_MEM_D || opcode === OpCode.STORE_MEM_D || opcode === OpCode.STORE_MEM_WORDS_D
 	);
+	const concatGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CONCAT || opcode === OpCode.CONCATN);
 	const opcodeRows = collectTopOpcodesFromCounts(snapshot.opcodeCounts, snapshot.totalInstructions, snapshot.totalBaseCycles, topOpcodes);
 	const pcRows = collectCpuProfilerHotPcs(snapshot, topPcs);
 	const lines: string[] = [];
@@ -616,16 +621,34 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.label} instr=${row.totalCount} share=${row.percent.toFixed(2)}% cycles=${row.totalCycles} cycle_share=${row.cyclePercent.toFixed(2)}% :: ${detail}`);
 	}
 	lines.push('');
-	lines.push('Link and Register Branches');
-	for (let index = 0; index < branchGroupRows.length; index += 1) {
-		const row = branchGroupRows[index];
-		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} branches=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+	lines.push('Closure-Heavy Functions');
+	for (let index = 0; index < closureGroupRows.length; index += 1) {
+		const row = closureGroupRows[index];
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} closures=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+	}
+	lines.push('');
+	lines.push('Table-Access Heavy Functions');
+	for (let index = 0; index < tableGroupRows.length; index += 1) {
+		const row = tableGroupRows[index];
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} table_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+	}
+	lines.push('');
+	lines.push('Call/Return Heavy Functions');
+	for (let index = 0; index < callGroupRows.length; index += 1) {
+		const row = callGroupRows[index];
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} call_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
 	}
 	lines.push('');
 	lines.push('Memory I/O Heavy Functions');
 	for (let index = 0; index < memoryGroupRows.length; index += 1) {
 		const row = memoryGroupRows[index];
 		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} mem_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+	}
+	lines.push('');
+	lines.push('Concat-Heavy Functions');
+	for (let index = 0; index < concatGroupRows.length; index += 1) {
+		const row = concatGroupRows[index];
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} concat_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
 	}
 	lines.push('');
 	lines.push('Hot PCs');

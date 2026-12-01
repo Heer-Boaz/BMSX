@@ -1,7 +1,3 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { SYSTEM_GLOBAL_BANK_OFFSET } from '../../machine/ts/spec/blua32/execution_domain';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
 import { valueInteger, valueBool, valueIsTable, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -45,7 +41,7 @@ test('program roots retain dependency closure and preloads, not unrelated worksp
 });
 
 for (const optLevel of [3] as const) test(`preloads use the existing dependency/startup/init owners (O${optLevel})`, () => {
-	const compiled = compileTestSystemWithHeap(parseLuaChunk(entrySource, 'entry'), modules, {
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry'), modules, {
 		entrySource, programDomain: 'system', optLevel,
 		preloadModules: ['second', 'constants', 'first', 'second'],
 	});
@@ -58,14 +54,14 @@ for (const optLevel of [3] as const) test(`preloads use the existing dependency/
 	const { cpu } = createTestSystemCpu(image);
 	runGuestToHalt(cpu, 100_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(213), valueInteger(0), valueBool(true)]);
-	const exported = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(buildModuleExportSlotName('common', []))!, SYSTEM_GLOBAL_BANK_OFFSET);
+	const exported = cpu.getSystemGlobalByKey(cpu.stringPool.find(buildModuleExportSlotName('common', []))!);
 	const common = valuePayload(exported);
 	// Read the retained exported object through the compiler-owned module slot.
 	assert.ok(valueIsTable(exported));
 	cpu.beginCompletionCallInExecutionDomain(-1, image.vectors.initFunctionAddress);
 	runGuestToHalt(cpu, 100_000);
-	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(common, nativeHeapReference(cpu).stringPool.find('calls')!), valueInteger(2134));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(common, nativeHeapReference(cpu).stringPool.find('order')!), valueInteger(213), 'init does not repeat module constructors');
+	assert.equal(cpu.gc.tables.getStringKey(common, cpu.stringPool.find('calls')!), valueInteger(2134));
+	assert.equal(cpu.gc.tables.getStringKey(common, cpu.stringPool.find('order')!), valueInteger(213), 'init does not repeat module constructors');
 });
 
 test('default and explicit empty preloads preserve executable bytes; cycles use require diagnostics', () => {

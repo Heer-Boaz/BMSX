@@ -1,10 +1,7 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import * as v from '../../machine/ts/machine/cpu/value';
@@ -32,11 +29,12 @@ modules.push({ path: 'tty/console', source: consoleSource, chunk: parseLuaChunk(
 
 for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
  test(`BIOS float words O${optLevel} ${backend}: Integer/Float encoding, raw NaNs and exact binary64 narrowing`, () => {
-  const compiled = compileTestSystemWithHeap(parseLuaChunk(entrySource), modules,
+  const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource), modules,
    { entrySource, optLevel, programDomain: 'system' });
   const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
+  cpu.installBootPrimitives();
   runGuestToHalt(cpu, 1_000_000);
-  const closure = asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc);
+  const closure = v.asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
   const call = (...args: v.Value[]) => {
    runCompletionClosure(cpu, closure, args);
    return materializeCpuCompletionValues(cpu);
@@ -72,7 +70,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
     if (!little) octets.reverse();
     const [decoded, position, packed] = call(v.valueInteger(2), value, v.valueInteger(byteCount), v.valueBool(little));
     assert.deepEqual([decoded, position], [roundtrip, v.valueInteger(byteCount + 1)]);
-    assert.equal(new StringPool(cpu.memory).bytes(v.asStringId(packed)), String.fromCharCode(...octets));
+    assert.equal(cpu.stringPool.bytes(v.asStringId(packed)), String.fromCharCode(...octets));
    }
   }
   // These are external binary64 fields, not binary64 guest Numbers. Include

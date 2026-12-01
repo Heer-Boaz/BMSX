@@ -1,50 +1,43 @@
-import { nativeHeapReference } from './native_heap/reference';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FRAME_CONTROL_BYTES } from '../../machine/ts/machine/cpu/call_state';
-import { THREAD_HEAP_BYTES, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
-import { RAM_RECORD_WORD_MASK, THREAD_STACK_SLOT_BYTES } from '../../machine/ts/spec/bmsx/memory_map';
+import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES } from '../../machine/ts/machine/cpu/call_state';
+import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
 import { runCompletionClosure } from './cpu_test_harness';
-import { HEAP_LOGICAL_OCCUPIED_OFFSET } from './firmware_heap_layout';
 
 /** The guest budget charges the Thread record and capacities, not allocator overhead. */
 export function logicalThreadBytes(cpu: CPU, address = cpu.rootThread.address): number {
 	const layout = new ThreadLayout();
-	nativeHeapReference(cpu).gc.threads.readLayout(address, layout);
+	cpu.gc.threads.readLayout(address, layout);
 	return THREAD_HEAP_BYTES + layout.capacity * THREAD_STACK_SLOT_BYTES
-		+ layout.frames * FRAME_CONTROL_BYTES;
+		+ layout.frames * FRAME_CONTROL_BYTES + layout.continuations * PROTECTED_CALL_BYTES;
 }
 
-/** Count positive guest heap charges, including allocations collected within the measurement. */
+/** Count successful heap reservations, including allocate-then-collect churn. */
 export function profileWarmGuestKernel(cpu: CPU, kernel: number, iterations: number, budget = 10_000_000) {
 	runCompletionClosure(cpu, kernel, [valueInteger(64)], budget);
-	const heap = nativeHeapReference(cpu).luaHeap;
-	nativeHeapReference(cpu).gc.collect();
+	const heap = cpu.luaHeap;
+	cpu.collectTrackedHeapBytes();
 	// Collection can shrink the stack below this kernel's peak. Warm its
 	// call depth again before attributing any reservation to steady-state work.
 	runCompletionClosure(cpu, kernel, [valueInteger(64)], budget);
 	const retainedBefore = heap.usedBytes();
 	const stackCapacityBefore = cpu.activeThread.stackRegisters.capacity();
-	const { memory } = cpu;
-	const occupied = nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_LOGICAL_OCCUPIED_OFFSET;
-	const writeWord = memory.writeRamRecordWord;
+	const arena = cpu.heapAllocator, allocate = arena.allocate;
 	let reservations = 0;
 	let reservedBytes = 0;
-	memory.writeRamRecordWord = function (address, word) {
-		if ((address & RAM_RECORD_WORD_MASK) === occupied) {
-			const charge = word - memory.readRamRecordWord(occupied);
-			if (charge > 0) {
-				++reservations;
-				reservedBytes += charge;
-			}
+	arena.allocate = function (bytes, owned) {
+		const address = allocate.call(arena, bytes, owned);
+		if (address !== 0) {
+			++reservations;
+			reservedBytes += arena.allocationBytes(address);
 		}
-		writeWord.call(memory, address, word);
+		return address;
 	};
 	let cycles: number;
 	try {
 		cycles = runCompletionClosure(cpu, kernel, [valueInteger(iterations)], budget);
 	} finally {
-		memory.writeRamRecordWord = writeWord;
+		arena.allocate = allocate;
 	}
 	return { iterations, cycles, reservations, reservedBytes, retainedBefore, retainedAfter: heap.usedBytes(),
 		stackCapacityBefore, stackCapacityAfter: cpu.activeThread.stackRegisters.capacity() };

@@ -7,6 +7,7 @@
 #include "spec/bmsx/cartridge.h"
 #include "spec/bmsx/io.h"
 #include "spec/gx/pcrtc.h"
+#include "spec/blua32/builtin.h"
 #include "spec/blua32/opcode.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "spec/bmsx/model.h"
@@ -35,6 +36,8 @@ unsigned nativeProfileOffers = 0u;
 BmsxNativeCompilationProfileInterfaceV2 nativeProfile{};
 unsigned executionProfileOffers = 0u;
 BmsxExecutionProfileInterface executionProfile{};
+unsigned runCadenceOffers = 0u;
+BmsxRunCadenceV1* runCadence = nullptr;
 BmsxGuestProgressInterfaceV1 guestProgress{};
 bool acceptXrgb8888 = true;
 unsigned pixelFormatRequests = 0u;
@@ -44,7 +47,6 @@ unsigned geometryNotifications = 0u;
 unsigned systemAvNotifications = 0u;
 unsigned subsystemInfoOffers = 0u;
 unsigned callbackSequence = 0u;
-unsigned videoCallbacks = 0u;
 unsigned lastGeometryNotificationSequence = 0u;
 unsigned lastSystemAvNotificationSequence = 0u;
 unsigned lastVideoSequence = 0u;
@@ -116,7 +118,6 @@ void testDiagnosticTextLog() {
 }
 
 void discardVideo(const void* data, unsigned, unsigned, size_t) {
-	++videoCallbacks;
 	lastVideoWasNull = data == nullptr;
 	lastVideoSequence = ++callbackSequence;
 }
@@ -130,6 +131,12 @@ int16_t discardInputState(unsigned, unsigned, unsigned, unsigned) {
 }
 
 bool softwareFrontendEnvironment(unsigned command, void* data) {
+	if (command == BMSX_ENVIRONMENT_SET_RUN_CADENCE_V1) {
+		++runCadenceOffers;
+		if (acceptPrivateInterfaces) runCadence = static_cast<BmsxRunCadenceV1*>(data);
+		else static_cast<BmsxRunCadenceV1*>(data)->retain_frame_grant = true;
+		return acceptPrivateInterfaces;
+	}
 	if (command == BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1) {
 		guestProgress = *static_cast<BmsxGuestProgressInterfaceV1*>(data);
 		return true;
@@ -277,6 +284,10 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 		writeInstruction(code.text, 0u, static_cast<u8>(load), 0u, 0u, 0u);
 		writeInstruction(code.text, 1u, static_cast<u8>(OpCode::HALT), 0u, 0u, 0u);
 		code.functions = {{.firstWord = 0u, .wordCount = 2u}};
+		if (domain == RomImageDomain::System) {
+			for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES)
+				code.systemGlobalNames.emplace_back(primitive.name);
+		}
 		const auto image = test::encodeBlua32TestRom(domain, code, manifest);
 		std::ofstream file(path, std::ios::binary);
 		file.write(reinterpret_cast<const char*>(image.bytes.data()), static_cast<std::streamsize>(image.bytes.size()));
@@ -403,6 +414,9 @@ int main() {
 
 	retro_set_environment(frontendEnvironment);
 	require(subsystemInfoOffers == 1u, "installing an environment should publish the cartridge subsystem once");
+	require(runCadenceOffers == 1u && runCadence != nullptr
+		&& !runCadence->retain_frame_grant && !runCadence->maintenance_only,
+		"an accepting frontend receives a private slot without initially lending a grant");
 	require(supervisorInterfaceQueries == 1u, "the core should negotiate the private supervisor interface exactly once");
 	require(defaultRequestLineWasLow, "the supervisor interface probe should start with a callable low line");
 	retro_system_av_info initialAvInfo{};
@@ -471,6 +485,13 @@ int main() {
 	require(initialExecutionProfile.scheduler_now_cycles == cartridgeRuntimeState.machineState.schedulerNowCycles
 		&& initialExecutionProfile.cpu_slice_count == 0u && initialExecutionProfile.cpu_slice_consumed_cycles == 0,
 		"execution profile exports the raw scheduler position and unexecuted CPU slice counters");
+	require(initialExecutionProfile.gc_collections == 1u,
+		"the loaded CPU profile includes its boot collection before the first host run");
+	require(initialExecutionProfile.gc_total_nanoseconds >= initialExecutionProfile.gc_roots_nanoseconds
+		+ initialExecutionProfile.gc_trace_nanoseconds + initialExecutionProfile.gc_weak_nanoseconds
+		+ initialExecutionProfile.gc_sweep_nanoseconds + initialExecutionProfile.gc_string_reclaim_nanoseconds
+		+ initialExecutionProfile.gc_mark_again_nanoseconds,
+		"GC phase times are contained within the complete collection interval");
 	std::vector<bmsx::u8> afterProfileReads(cartridgeState.size());
 	require(retro_serialize(afterProfileReads.data(), afterProfileReads.size()) && afterProfileReads == cartridgeState,
 		"profile reads leave serialized machine state unchanged");
@@ -511,6 +532,8 @@ int main() {
 		&& runningExecutionProfile.cpu_slice_consumed_cycles == static_cast<int64_t>(runningExecutionProfile.cpu_slice_count)
 			* bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::HALT)],
 		"boot and supervisor entries contain only HALT, so each recorded CPU slice charges exactly that instruction's cost");
+	require(runningExecutionProfile.gc_collections == initialExecutionProfile.gc_collections,
+		"a nonallocating boot HALT does not fabricate a guest collection");
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	BmsxNativeCompilationProfileV2 runningNativeProfile{};
@@ -532,6 +555,7 @@ int main() {
 	require(lastSystemAvInfo.geometry.max_width == 1921u && lastSystemAvInfo.geometry.max_height == 1081u, "the system AV update should expand the libretro output envelope");
 	require(lastSystemAvNotificationSequence < lastVideoSequence, "the frontend must receive an expanded AV envelope before the software frame");
 	require(!lastVideoWasNull, "a software frame remains valid after a synchronous system AV update");
+	require(!runCadence->maintenance_only, "ordinary AV updates do not claim a maintenance slot");
 
 	const unsigned notificationsBeforeReset = geometryNotifications + systemAvNotifications;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
@@ -548,6 +572,9 @@ int main() {
 	require(afterResetProfile.cpu_native_origin_cycles == beforeResetProfile.cpu_native_origin_cycles
 		&& afterResetProfile.cpu_interpreter_runtime_cycles == beforeResetProfile.cpu_interpreter_runtime_cycles,
 		"hardware reset does not rewind backend-origin diagnostic lifetime counters");
+	require(afterResetProfile.gc_collections == beforeResetProfile.gc_collections + 1u
+		&& afterResetProfile.gc_total_nanoseconds >= beforeResetProfile.gc_total_nanoseconds,
+		"CPU reset adds its real collection to the existing diagnostic lifetime");
 #endif
 	require(geometryNotifications + systemAvNotifications == notificationsBeforeReset, "retro_reset must defer geometry publication to retro_run");
 	insideRetroRun = true;
@@ -573,6 +600,7 @@ int main() {
 	requestLineReads = 0u;
 	defaultRequestLineWasLow = false;
 	acceptPrivateInterfaces = false;
+	runCadence = nullptr;
 	retro_set_environment(frontendEnvironment);
 	require(supervisorInterfaceQueries == 3u, "a replacement frontend should receive one fresh supervisor interface probe");
 	require(defaultRequestLineWasLow, "an unsupported frontend should inherit a fresh callable low line");
@@ -580,16 +608,16 @@ int main() {
 	retro_init();
 	require(retro_load_game(&game), "the core should reload the minimal cart with the rejected supervisor interface");
 	require(pixelFormatRequests == 2u, "replacement content load should renegotiate the XRGB8888 framebuffer contract once");
-	const unsigned videoBeforeRejectedRun = videoCallbacks;
+	const unsigned videoBeforeRejectedRun = lastVideoSequence;
 	BmsxGuestProgressV1 positionBeforeRejectedRun{}, positionAfterRejectedRun{};
 	guestProgress.read_progress(&positionBeforeRejectedRun);
 	insideRetroRun = true;
 	retro_run();
 	insideRetroRun = false;
 	guestProgress.read_progress(&positionAfterRejectedRun);
-	require(videoCallbacks == videoBeforeRejectedRun + 1u
+	require(runCadence == nullptr && lastVideoSequence > videoBeforeRejectedRun
 		&& positionAfterRejectedRun.scheduler_cycles > positionBeforeRejectedRun.scheduler_cycles,
-		"a frontend rejecting diagnostic extensions still receives one video callback and a new guest grant");
+		"a frontend rejecting the cadence handshake still gets standard video and a new guest grant");
 	require(inputPolls == 1u, "the rejected core should still poll the platform input owner once during the frame");
 	require(requestLineReads == 0u, "a frontend callback written while rejecting the private command must never be retained");
 	retro_deinit();

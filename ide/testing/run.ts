@@ -26,7 +26,6 @@ export class TestRun {
 		private readonly budgets: TestBudgets = DEFAULT_TEST_BUDGETS,
 		private readonly captured?: (target: TestTarget, label: string) => void,
 		private readonly debuggerChanged?: (debuggerState: TestDebugger) => void,
-		private readonly caseCompleted?: (execution: TestExecution) => void,
 	) {}
 
 	public async prepare(): Promise<void> {
@@ -85,9 +84,6 @@ export class TestRun {
 			return;
 		}
 		if (execution.active) return;
-		// A cached fixture can reboot synchronously when prepare selects its next
-		// case. Publish terminal observations while this machine still owns them.
-		this.caseCompleted?.(execution);
 		if (execution.result.state === 'failed') {
 			this.releaseFailedTarget();
 			this.failedExecution = execution;

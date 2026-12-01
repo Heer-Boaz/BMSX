@@ -171,6 +171,7 @@ export async function runBrowserRewindConformance(canvas: HTMLCanvasElement) {
 	const actualReferenceMachine = encodeBinary(replayedReference.machineState.machine);
 	require(actualReferenceCpu.length === expectedReferenceCpu.length && actualReferenceCpu.every((byte, index) => byte === expectedReferenceCpu[index]), 'thirty-two-second replay reproduces the complete CPU state');
 	require(actualReferenceMachine.length === expectedReferenceMachine.length && actualReferenceMachine.every((byte, index) => byte === expectedReferenceMachine[index]), 'thirty-two-second replay reproduces every device, RAM, VRAM and APU field');
+	require(replayedReference.pendingEntryCall === oldReference.pendingEntryCall, 'old-reference replay preserves pending entry-call state');
 	require(history.latestCycles === referenceFuture, 'old-reference verification preserves the recorded future');
 	rewind.returnToPresent(); await settle(); await frame();
 	require(!rewind.active, 'old-reference verification returns to live recording');

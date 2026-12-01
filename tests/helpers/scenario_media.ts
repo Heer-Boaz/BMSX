@@ -1,14 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MANAGED_CART_LAUNCH } from './managed_cart_launch';
 
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
-import { BIOS_EXCEPTION_BRIDGE, BIOS_FUNCTION_EXPORTS, BIOS_MANAGED_ENTRIES, BIOS_PREPARED_ENTRY, BIOS_USER_IRQ_ENTRY, SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
-import { BLUA32_FIRMWARE_MODULE_PATH, GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH, ROM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
-import { buildRelocatableRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
+import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
@@ -20,11 +14,6 @@ import {
 
 const MANIFEST: CartManifest = { hardware: [{ type: 'rom' }] };
 const SYSTEM_PROJECT_ROOT = 'test-fixtures/scenario/system';
-const SCENARIO_BOOT = {
-	resetModule: 'kernel/reset', irqModule: 'kernel/irq', exceptionModule: 'kernel/cold_exception',
-	preparedEntry: BIOS_PREPARED_ENTRY, userIrqEntry: BIOS_USER_IRQ_ENTRY,
-	exceptionBridge: BIOS_EXCEPTION_BRIDGE, managedEntries: BIOS_MANAGED_ENTRIES,
-};
 
 export const SCENARIO_FIXTURE_TEST_SOURCE_PATH = 'tests/carts/example/example_assert.lua';
 export const SCENARIO_FIXTURE_SOURCE_ONLY_MODULE_SOURCE = 'return "source only"';
@@ -65,7 +54,6 @@ export async function buildScenarioMediaFixture(
 		systemOptLevel?: 0 | 1 | 2 | 3;
 		cartOptLevel?: 0 | 1 | 2 | 3;
 		systemSource: string;
-		launchCartridge?: true;
 		systemModules: readonly { path: string; source: string }[];
 		cartSource: string;
 		cartModules?: readonly { path: string; source: string }[];
@@ -73,27 +61,13 @@ export async function buildScenarioMediaFixture(
 		cartAssets?: readonly RomAsset[];
 	},
 ): Promise<ScenarioMediaFixture> {
-	const systemSource = options?.systemSource ?? 'module<entry>\nreturn true';
-	const systemAssets = [luaEntry(options?.launchCartridge ? systemSource + "\nlocal vectors<const> = require('bmsx/startup')\ncop0.irq_vector = vectors.user_irq\n" + MANAGED_CART_LAUNCH : systemSource,
+	const systemAssets = [luaEntry(options === undefined ? 'module<entry>\nreturn true' : options.systemSource,
 		`${SYSTEM_PROJECT_ROOT}/entry.lua`)];
-	// The executable fixture uses the real heap firmware. The public utility
-	// slots below are unrelated to the tested runtime scenario.
+	// These isolated firmware doubles still provide the public fixed-slot ABI.
 	const systemModules = new Map(BIOS_FUNCTION_EXPORTS.map(exported => [exported.path, {
 		path: exported.path,
 		source: 'module<const>\nreturn function(value) return value end',
 	}]));
-	const firmware = new Set<string>([...SYSTEM_KERNEL_MODULES, 'kernel/interrupts']);
-	if (options?.launchCartridge) for (const path of [
-		SCENARIO_BOOT.resetModule, SCENARIO_BOOT.irqModule, SCENARIO_BOOT.exceptionModule,
-		BIOS_PREPARED_ENTRY.path, BIOS_USER_IRQ_ENTRY.path, BIOS_EXCEPTION_BRIDGE.path,
-		'kernel/heap_bootstrap', 'kernel/boot_diagnostics', 'kernel/root_activation', 'kernel/warm_bindings',
-		'kernel/interrupts', 'kernel/exception_report', 'kernel/protected_return', 'kernel/protected_scope',
-		'kernel/coroutine_transfer', 'kernel/function_binding',
-		...BIOS_MANAGED_ENTRIES.map(entry => entry.path),
-	]) firmware.add(path);
-	for (const path of firmware) {
-		systemModules.set(path, { path, source: await readFile(`machine/bios/${path}.lua`, 'utf8') });
-	}
 	for (const module of options?.systemModules ?? []) systemModules.set(module.path, module);
 	for (const module of systemModules.values()) {
 		systemAssets.push({ resid: module.path, type: 'lua', buffer: Buffer.from(module.source), program_module: true,
@@ -101,14 +75,12 @@ export async function buildScenarioMediaFixture(
 	}
 	if (options?.systemAssets !== undefined) systemAssets.push(...options.systemAssets);
 	const systemBlua32 = buildRomBlua32Tail(systemAssets, {
-		...options?.launchCartridge && SCENARIO_BOOT,
-		generatedLuaModules: [{ path: BLUA32_FIRMWARE_MODULE_PATH, source: BLUA32_FIRMWARE_MODULE_SOURCE }],
+		generatedLuaModules: [],
 		includeDiagnostics: true,
 		includeSymbols: true,
 		optLevel: options?.systemOptLevel ?? 0,
 		ramByteCount: 0x00400000,
 		domain: 'system',
-		preloadModules: SYSTEM_KERNEL_MODULES,
 		includeSources: true,
 		biosExports: BIOS_FUNCTION_EXPORTS,
 	});
@@ -162,11 +134,7 @@ export async function buildScenarioMediaFixture(
 	if (options?.cartAssets !== undefined) cartAssets.push(...options.cartAssets);
 	const cartLayout = layoutRomPrefix(cartAssets, true, MANIFEST);
 	const cartBlua32 = buildRomBlua32Tail(cartAssets, {
-		generatedLuaModules: options?.launchCartridge ? [
-			{ path: ROM_ASSET_SYMBOL_MODULE_PATH, ...buildRelocatableRomAssetSymbolModule(cartLayout.entries, 'cart', cartLayout.nextOffset) },
-			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
-			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
-		] : [],
+		generatedLuaModules: [],
 		includeDiagnostics: true,
 		includeSymbols: true,
 		optLevel: options?.cartOptLevel ?? 0,

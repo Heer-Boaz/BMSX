@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <chrono>
+#include <stdexcept>
 
 #include "machine/cpu/jit/sljit/gate.h"
 
@@ -25,6 +26,8 @@ NativeCompilerWorker::~NativeCompilerWorker() {
 
 NativeSourceWorkspace& NativeCompilerWorker::beginCapture(size_t instructionBound) {
 	assert(idle());
+	if (instructionBound > NATIVE_REGION_MAX_INSTRUCTIONS)
+		throw std::length_error("Native capture exceeds the preparation region.");
 	// Every emitted instruction can reference at most one skipped body.
 	// Reserve before handing out pointers; no source row may move until take().
 	m_decoded.clear();
@@ -34,7 +37,11 @@ NativeSourceWorkspace& NativeCompilerWorker::beginCapture(size_t instructionBoun
 
 void NativeCompilerWorker::submit(const NativeCodeBindings& bindings, NativeCompilationOptions options, bool profile) {
 	assert(idle());
+	if (bindings.sourcePages.size() > NATIVE_VERSION_REGION_MAX_PAGES)
+		throw std::length_error("Native capture exceeds the preparation page count.");
+	m_sourcePages.assign(bindings.sourcePages.begin(), bindings.sourcePages.end());
 	m_bindings = bindings;
+	m_bindings.sourcePages = m_sourcePages;
 	m_options = options;
 	m_profile = profile;
 	m_error = nullptr;
@@ -53,7 +60,7 @@ void NativeCompilerWorker::run() {
 		lock.unlock();
 		const auto start = m_profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 		try {
-			m_blocks = m_compiler.compile(m_workspace.sources, m_bindings, m_options, m_workspace.imageConstants);
+			m_blocks = m_compiler.compile(m_workspace.sources, m_bindings, m_options, m_workspace.specializations.view());
 		} catch (...) {
 			// The worker cannot unwind into the CPU. Deliver the original error
 			// when the owner consumes this request; do not silently fall back.
@@ -76,7 +83,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompilerWorker::take() {
 	assert(ready());
 	auto blocks = std::move(m_blocks);
 	auto error = std::move(m_error);
-	m_workspace.imageConstants.clear();
+	m_workspace.specializations.clear();
 	m_state.store(State::Idle, std::memory_order_release);
 	if (error) std::rethrow_exception(error);
 	return blocks;

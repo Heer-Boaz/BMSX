@@ -1,21 +1,19 @@
 import { IndexWorklist } from '../../../collections/index_worklist';
-import type { ValueTag } from '../../../../../machine/ts/spec/blua32/value_tag';
-import { VALUE_MEMORY_TAG_OFFSET } from '../../../../../machine/ts/spec/blua32/memory_access_kind';
-import { ValueOperation, NumericOperation, IR_WRITES_A, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import type {
 	OuterBindingDebug,
 	InlineCallSite,
 	LocalSlotDebug,
 	ProgramConstant,
+	ProgramFunctionSymbol,
 	Proto,
 	UpvalueDesc,
 } from '../program';
 import { inlineCallChainContainsFunction, ROOT_INLINE_CALL_SITES } from '../inline_debug';
 import { MAX_EXT_CONST, MAX_EXT_REGISTER_A } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, remapInstructions, rewriteBranchTargets, visitBranchTargets, type Block } from '../control_flow';
+import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, remapInstructions, type Block } from '../control_flow';
 import {
 	cloneDuplicatedInstruction,
 	cloneInstruction,
@@ -30,9 +28,6 @@ import {
 } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
 import { scalarReplacePrivateTables } from './table_scalar_replacement';
-import { inferSsaValueTypes, nullableWordReference, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
-import { wordValueTag } from '../word_values';
-import { integerConstant } from '../../number';
 import {
 	ConstValueKind,
 	constValueForOptimization,
@@ -47,57 +42,24 @@ import {
 	loadKConstValueForOptimization,
 } from './values';
 
-import type { ProgramCodeFunctionTarget } from '../program_object';
-
 export type InstructionFormat = 'ABC' | 'ABx' | 'AsBx';
 
 export type Instruction = {
-	op: InstructionOperation;
+	op: OpCode;
 	a: number;
 	b: number;
 	c: number;
 	disp?: number;
-	binary32Store?: true;
-	languageArithmetic?: true;
-	numericOrderOnly?: true;
 	fieldGrowthSlots?: number;
-	freshReceiver?: true | 'distinctField';
-	scalarLiteralList?: boolean;
-	literalArrayCapacity?: number;
-	literalKeyLane?: 'string' | 'sequence' | 'denseSequence';
 	format: InstructionFormat;
 	rkMask: number;
 	target: number | null;
-	branchTargets?: readonly number[];
 	callProtoIndex?: number | null;
-	/** This call is an externally observed instruction boundary. */
-	retainCall?: boolean;
-	tableConstructor?: true;
-	softwarePairSelection?: 0 | typeof VALUE_MEMORY_TAG_OFFSET;
-	softwareCall?: ProgramCodeFunctionTarget;
-	/** Language type of a fixed, single-payload firmware return. */
-	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table | ValueTag.Record | ValueTag.Array;
-	/** Language-level result ordinals, nil-padded across shorter RETs. This
-	 * proof does not imply a fixed count or a compact transfer. */
-	callResultTypes?: Uint16Array;
-	/** Proven language type and word representation constructed by FromWords.
-	 * The explicit value constructor preserves this proof through copy cleanup. */
-	valueResultType?: SsaValueType;
-	/** Result wire of a physically allocated fixed direct callee. */
-	directResultTypes?: Uint16Array;
-	/** Lua operands immediately below A, borrowed as a dense physical pair vector. */
-	borrowedPairs?: number;
-	/** Only the explicit window is observed; the issuer frame identity is immaterial. */
-	inlineSupervisorWindow?: true;
-	/** The exception return may resume this instruction's continuation. */
-	resumableSupervisorCall?: true;
-	/** A runtime descriptor may capture any existing register or upvalue. */
-	unknownFunctionBinding?: true;
-	/** Static capture descriptors read by a firmware binding on this frame. */
-	boundFunctionProto?: number;
-	symbolicReloc?: ProgramCodeFunctionTarget;
-	/** Same-image JAL target selected after register allocation. */
-	jumpProtoIndex?: number;
+	closureAddressRegister?: boolean;
+	symbolicReloc?:
+		| { kind: 'module_init'; symbol: string }
+		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
+		| { kind: 'bios_function'; importIndex: number };
 	statementRange?: SourceRange;
 	resumeRange?: SourceRange;
 	/** Stable continuation role for compiler-generated code without authored statements. */
@@ -115,8 +77,10 @@ export type OptimizationContext = {
 	constIndex: (value: ProgramConstant) => number;
 	getClosureUpvalues: (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
 	getProtoMeta: (protoIndex: number) => OptimizationProtoMeta;
-	getProtoInstructionSet: (protoIndex: number) => PreparedInstructionSet | null;
+	getProtoInstructionSet: (protoIndex: number) => InstructionSet | null;
 	getProtoFunctionId: (protoIndex: number) => string;
+	getProtoLocalSlots: (protoIndex: number) => ReadonlyArray<LocalSlotDebug>;
+	getProtoOuterBindings: (protoIndex: number) => ReadonlyArray<OuterBindingDebug>;
 	relocatedConstIndices: ReadonlySet<number>;
 	closureWrittenRegisters: ReadonlySet<number>;
 };
@@ -126,11 +90,7 @@ export type InstructionSet = {
 	ranges: Array<SourceRange | null>;
 	inlineLocalSlots?: LocalSlotDebug[];
 	inlineOuterBindings?: OuterBindingDebug[];
-};
-
-export type PreparedInstructionSet = InstructionSet & {
-	reserveWindow?: boolean;
-	virtualFrame: {
+	virtualFrame?: {
 		maxStack: number;
 		localSlots: ReadonlyArray<LocalSlotDebug>;
 		outerBindings: ReadonlyArray<OuterBindingDebug>;
@@ -249,7 +209,7 @@ const pushWorklistCandidate = (worklist: number[], target: number, instructionCo
 	}
 };
 
-export const removeUnreachable = (set: InstructionSet): InstructionSet => {
+const removeUnreachable = (set: InstructionSet): InstructionSet => {
 	const { instructions, ranges } = set;
 	const count = instructions.length;
 	if (count === 0) {
@@ -265,22 +225,23 @@ export const removeUnreachable = (set: InstructionSet): InstructionSet => {
 		reachable[index] = true;
 		const instruction = instructions[index];
 		switch (instruction.op) {
-			case CallOperation.Return:
+			case OpCode.RET:
 			case OpCode.RFE:
 				break;
-			case OpCode.JMP:
-			case OpCode.JAL: {
+			case OpCode.JMP: {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
 				break;
 			}
-			case OpCode.JREG:
-				for (const target of instruction.branchTargets!) pushWorklistCandidate(worklist, target, count);
+			case OpCode.JMPIF:
+			case OpCode.JMPIFNOT: {
+				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
+				pushWorklistCandidate(worklist, index + 1, count);
 				break;
-			case NumericOperation.Equal:
-			case NumericOperation.Less:
-			case NumericOperation.LessEqual:
-			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
-			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: {
+			}
+			case OpCode.EQ:
+			case OpCode.LT:
+			case OpCode.LE:
+			case OpCode.ITERN: {
 				if (index + 1 < count) {
 					worklist.push(index + 1);
 				}
@@ -317,9 +278,14 @@ const simplifyCompareBool = (set: InstructionSet): InstructionSet => {
 		return set;
 	}
 	const inboundTargets = new Array<number>(count).fill(0);
-	const countTarget = (target: number) => { if (target < count) inboundTargets[target] += 1; };
 	for (const instruction of instructions) {
-		visitBranchTargets(instruction, countTarget);
+		if (!isJump(instruction)) {
+			continue;
+		}
+		const target = getJumpTarget(instruction);
+		if (target < count) {
+			inboundTargets[target] += 1;
+		}
 	}
 	const keep = new Array<boolean>(count).fill(true);
 	let removed = 0;
@@ -337,7 +303,7 @@ const simplifyCompareBool = (set: InstructionSet): InstructionSet => {
 		if (loadTrue.a !== loadFalse.a) {
 			continue;
 		}
-		if (compare.op !== NumericOperation.Equal && compare.op !== NumericOperation.Less && compare.op !== NumericOperation.LessEqual) {
+		if (compare.op !== OpCode.EQ && compare.op !== OpCode.LT && compare.op !== OpCode.LE) {
 			continue;
 		}
 		if (compare.format !== 'ABC') {
@@ -460,9 +426,6 @@ const computeBlockConstantIn = (
 				continue;
 			}
 			switch (instruction.op) {
-				case OpCode.JREG:
-					if (instruction.c !== 0) constants.delete(instruction.b);
-					break;
 				case OpCode.MOV: {
 					const source = instruction.c === ValueMoveKind.Copy ? constants.get(instruction.b) : undefined;
 					if (source) {
@@ -487,8 +450,10 @@ const computeBlockConstantIn = (
 					}
 					break;
 				}
-				case NumericOperation.Negate:
-				case NumericOperation.BitwiseNot: case OpCode.BNOT: {
+				case OpCode.UNM:
+				case OpCode.BNOT:
+				case OpCode.NOT:
+				case OpCode.LEN: {
 					const operand = constants.get(instruction.b);
 					if (operand) {
 						const result = evaluateUnary(instruction.op, operand);
@@ -505,22 +470,22 @@ const computeBlockConstantIn = (
 					constants.delete(instruction.a);
 					break;
 				}
-				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
+				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-
-				case NumericOperation.BitwiseAnd: case OpCode.BAND:
-				case NumericOperation.BitwiseOr: case OpCode.BOR:
-				case NumericOperation.BitwiseXor: case OpCode.BXOR:
-				case NumericOperation.ShiftLeft: case OpCode.SHL:
-				case NumericOperation.ShiftRight: case OpCode.SHR: {
+				case OpCode.POW:
+				case OpCode.BAND:
+				case OpCode.BOR:
+				case OpCode.BXOR:
+				case OpCode.SHL:
+				case OpCode.SHR: {
 					const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 					const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 					if (left && right) {
-						const result = evaluateBinary(instruction, left, right);
+						const result = evaluateBinary(instruction.op, left, right);
 						if (result !== undefined) {
 							recordRegisterConstant(
 								constants,
@@ -534,34 +499,40 @@ const computeBlockConstantIn = (
 					constants.delete(instruction.a);
 					break;
 				}
+				case OpCode.GETSYS:
 				case OpCode.LOADKR:
-				case TableOperation.Get:
-				case TableOperation.GetInteger:
-				case TableOperation.GetField:
-				case OpCode.JAL:
-				case CallOperation.ReadCapture:
+				case OpCode.GETGL:
+				case OpCode.GETT:
+				case OpCode.GETI:
+				case OpCode.GETFIELD:
+				case OpCode.NEWT:
+				case OpCode.CONCAT:
+				case OpCode.CONCATN:
+				case OpCode.CLOSURE:
+				case OpCode.GETUP:
 				case OpCode.LOAD_MEM:
-				case MemoryOperation.ReadPair:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ReadCallable: case CallOperation.ReadLink:
-				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
 					constants.delete(instruction.a);
 					break;
-				case CallOperation.Varargs: {
+				case OpCode.SELF:
+					constants.delete(instruction.a);
+					constants.delete(instruction.a + 1);
+					break;
+				case OpCode.VARARG: {
 					const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
 					clearRegisterRange(constants, instruction.a, countValue);
 					break;
 				}
-				case OpCode.SVC:
-					clearRegisterRange(constants, instruction.a, instruction.b);
-					break;
-				case CallOperation.Call: {
+				case OpCode.CALL: {
 					clearRegisterRange(constants, instruction.a, null);
 					break;
 				}
+				case OpCode.ITERN:
+					constants.delete(instruction.a + 2);
+					clearRegisterRange(constants, instruction.b, instruction.c);
+					break;
 				default:
-					if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
 					break;
 			}
 		}
@@ -597,9 +568,22 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				continue;
 			}
 
-			if (instruction.op === NumericOperation.Equal || instruction.op === NumericOperation.Less || instruction.op === NumericOperation.LessEqual
-				|| instruction.op === OpCode.IEQ || instruction.op === OpCode.ILT || instruction.op === OpCode.ILE
-				|| instruction.op === OpCode.LTU || instruction.op === OpCode.LEU) {
+			if (instruction.op === OpCode.JMPIF || instruction.op === OpCode.JMPIFNOT) {
+				const value = constants.get(instruction.a);
+				if (value) {
+					const truthy = value.kind !== ConstValueKind.Nil
+						&& !(value.kind === ConstValueKind.Boolean && !value.value);
+					const shouldJump = instruction.op === OpCode.JMPIF ? truthy : !truthy;
+					if (shouldJump) {
+						replaceWithJump(instruction, getJumpTarget(instruction));
+					} else {
+						keep[i] = false;
+						removed += 1;
+						continue;
+					}
+				}
+			}
+			if (instruction.op === OpCode.EQ || instruction.op === OpCode.LT || instruction.op === OpCode.LE) {
 				const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 				const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 				if (left && right) {
@@ -609,8 +593,6 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 						const shouldSkip = result !== expected;
 						if (shouldSkip) {
 							replaceWithJump(instruction, Math.min(i + 2, count));
-						} else if (i > 0 && isSkipInstruction(instructions[i - 1])) {
-							replaceWithJump(instruction, i + 1);
 						} else {
 							keep[i] = false;
 							removed += 1;
@@ -620,7 +602,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				}
 			}
 
-			if (instruction.op === NumericOperation.Negate || instruction.op === OpCode.BNOT) {
+			if (instruction.op === OpCode.UNM || instruction.op === OpCode.BNOT || instruction.op === OpCode.NOT || instruction.op === OpCode.LEN) {
 				const operand = constants.get(instruction.b);
 				if (operand) {
 					const result = evaluateUnary(instruction.op, operand);
@@ -636,9 +618,10 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				instruction.op === OpCode.ADD
 				|| instruction.op === OpCode.SUB
 				|| instruction.op === OpCode.MUL
+				|| instruction.op === OpCode.DIV
 				|| instruction.op === OpCode.MOD
 				|| instruction.op === OpCode.FLOORDIV
-
+				|| instruction.op === OpCode.POW
 				|| instruction.op === OpCode.BAND
 				|| instruction.op === OpCode.BOR
 				|| instruction.op === OpCode.BXOR
@@ -648,7 +631,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 				const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 				if (left && right) {
-					const result = evaluateBinary(instruction, left, right);
+					const result = evaluateBinary(instruction.op, left, right);
 					if (result !== undefined) {
 						const folded = replaceWithConst(instruction, instruction.a, result, context);
 						recordRegisterConstant(constants, context, instruction.a, folded);
@@ -682,53 +665,56 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 					}
 					break;
 				}
-				case CallOperation.Varargs: {
+				case OpCode.VARARG: {
 					const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
 					clearRegisterRange(constants, instruction.a, countValue);
 					break;
 				}
-				case OpCode.SVC:
-					clearRegisterRange(constants, instruction.a, instruction.b);
-					break;
-				case OpCode.JREG:
-					if (instruction.c !== 0) constants.delete(instruction.b);
-					break;
-				case CallOperation.Call: {
+				case OpCode.CALL: {
 					clearRegisterRange(constants, instruction.a, null);
 					break;
 				}
+				case OpCode.ITERN:
+					constants.delete(instruction.a + 2);
+					clearRegisterRange(constants, instruction.b, instruction.c);
+					break;
+				case OpCode.GETSYS:
+			case OpCode.GETGL:
 			case OpCode.LOADKR:
-			case TableOperation.Get:
-				case TableOperation.GetInteger:
-				case TableOperation.GetField:
-				case OpCode.JAL:
-				case CallOperation.ReadCapture:
+			case OpCode.GETT:
+				case OpCode.GETI:
+				case OpCode.GETFIELD:
+				case OpCode.NEWT:
+				case OpCode.CONCAT:
+				case OpCode.CONCATN:
+				case OpCode.CLOSURE:
+				case OpCode.GETUP:
 				case OpCode.LOAD_MEM:
-				case MemoryOperation.ReadPair:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ReadCallable: case CallOperation.ReadLink:
-				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
-				case NumericOperation.Negate:
-
-
-				case NumericOperation.BitwiseNot: case OpCode.BNOT:
-				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
+				case OpCode.UNM:
+				case OpCode.NOT:
+				case OpCode.LEN:
+				case OpCode.BNOT:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
+				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-
-				case NumericOperation.BitwiseAnd: case OpCode.BAND:
-				case NumericOperation.BitwiseOr: case OpCode.BOR:
-				case NumericOperation.BitwiseXor: case OpCode.BXOR:
-				case NumericOperation.ShiftLeft: case OpCode.SHL:
-				case NumericOperation.ShiftRight: case OpCode.SHR:
+				case OpCode.POW:
+				case OpCode.BAND:
+				case OpCode.BOR:
+				case OpCode.BXOR:
+				case OpCode.SHL:
+				case OpCode.SHR:
 					constants.delete(instruction.a);
 					break;
+				case OpCode.SELF:
+					constants.delete(instruction.a);
+					constants.delete(instruction.a + 1);
+					break;
 				default:
-					if (IR_WRITES_A[instruction.op]) constants.delete(instruction.a);
 					break;
 			}
 		}
@@ -836,7 +822,9 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 		if (
 			constant
 			&& constant.constIndex <= MAX_EXT_CONST
-			// The burst store takes register values rather than RK string literals.
+			// Keep RK replacement for non-string constants only.
+			// While the string-producing path in this pass is currently limited (notably CONCAT),
+			// don't emit RK string constants for STORE_MEM_WORDS; those must stay register-based.
 			&& !(instruction.op === OpCode.STORE_MEM_WORDS && constant.kind === ConstValueKind.String)
 		) {
 			return -1 - constant.constIndex;
@@ -879,8 +867,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 
 				switch (instruction.op) {
 					case OpCode.MOV: {
-						if (instruction.c !== ValueMoveKind.ReadBase && instruction.c !== ValueMoveKind.AddBase)
-							rewriteCopyInstructionOperand(instruction, 'b', copies);
+						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						if (instruction.c !== ValueMoveKind.Copy) break;
 						const constant = constants.get(instruction.b);
 						if (constant && constant.kind !== ConstValueKind.String) {
@@ -894,65 +881,64 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						}
 						break;
 					}
-					case TableOperation.Get: {
+					case OpCode.GETT: {
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
-					case TableOperation.GetInteger:
-					case TableOperation.GetField: {
+					case OpCode.GETI:
+					case OpCode.GETFIELD:
+					case OpCode.SELF: {
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					}
-					case TableOperation.Set: {
+					case OpCode.SETT: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
-					case TableOperation.SetInteger:
-					case TableOperation.SetField: {
+					case OpCode.SETI:
+					case OpCode.SETFIELD: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
-				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
+				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-				case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
-
-				case NumericOperation.BitwiseAnd: case OpCode.BAND:
-				case NumericOperation.BitwiseOr: case OpCode.BOR:
-				case NumericOperation.BitwiseXor: case OpCode.BXOR:
-				case NumericOperation.ShiftLeft: case OpCode.SHL:
-				case NumericOperation.ShiftRight: case OpCode.SHR:
-					case NumericOperation.Equal:
-					case NumericOperation.Less:
-					case NumericOperation.LessEqual:
-					case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
-					case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE: {
+				case OpCode.POW:
+				case OpCode.BAND:
+				case OpCode.BOR:
+				case OpCode.BXOR:
+				case OpCode.SHL:
+				case OpCode.SHR:
+				case OpCode.CONCAT:
+					case OpCode.EQ:
+					case OpCode.LT:
+					case OpCode.LE: {
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						rewriteRkInstructionOperand(instruction, 'c', RK_C, constants, copies);
 						break;
 					}
-				case NumericOperation.Negate:
-				case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
-					case NumericOperation.BitwiseNot: case OpCode.BNOT: {
+				case OpCode.UNM:
+				case OpCode.NOT:
+					case OpCode.LEN:
+					case OpCode.BNOT: {
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					}
-					case ValueOperation.FromWords:
-						rewriteCopyInstructionOperand(instruction, 'b', copies);
-						rewriteCopyInstructionOperand(instruction, 'c', copies);
+					case OpCode.JMPIF:
+					case OpCode.JMPIFNOT: {
+						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						break;
-					case CallOperation.Return:
-						if (instruction.b === 2 && instruction.c === ReturnSource.Registers)
-							rewriteCopyInstructionOperand(instruction, 'a', copies);
-						break;
-				case CallOperation.WriteCapture:
+					}
+				case OpCode.SETSYS:
+				case OpCode.SETGL:
+				case OpCode.SETUP:
 				case OpCode.MTC0:
 					case OpCode.STORE_MEM: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
@@ -965,13 +951,10 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
 						break;
 					}
-					case MemoryOperation.ReadPair:
-					case OpCode.LOADKR:
 					case OpCode.LOAD_MEM_D:
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					case OpCode.STORE_MEM_D:
-					case MemoryOperation.CopyPair:
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
@@ -998,14 +981,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 					break;
 				}
-				case OpCode.JREG:
-					if (instruction.c !== 0) killRegister(constants, copies, instruction.b);
-					break;
-				case OpCode.SVC:
-					if (instruction.b === 0) rewriteCopyInstructionOperand(instruction, 'a', copies);
-					else for (let slot = instruction.a; slot < instruction.a + instruction.b; slot++)
-						killRegister(constants, copies, slot);
-					break;
 				case OpCode.LOADK: {
 					const value = loadKConstValueForOptimization(instruction, context);
 					if (value) {
@@ -1021,8 +996,10 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 					break;
 				}
-				case NumericOperation.Negate:
-				case NumericOperation.BitwiseNot: case OpCode.BNOT: {
+				case OpCode.UNM:
+				case OpCode.BNOT:
+				case OpCode.NOT:
+				case OpCode.LEN: {
 					const operand = constants.get(instruction.b);
 					if (operand) {
 						const result = evaluateUnary(instruction.op, operand);
@@ -1039,22 +1016,22 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					killRegister(constants, copies, instruction.a);
 					break;
 				}
-				case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 				case OpCode.ADD:
 				case OpCode.SUB:
 				case OpCode.MUL:
+				case OpCode.DIV:
 				case OpCode.MOD:
 				case OpCode.FLOORDIV:
-
-				case NumericOperation.BitwiseAnd: case OpCode.BAND:
-				case NumericOperation.BitwiseOr: case OpCode.BOR:
-				case NumericOperation.BitwiseXor: case OpCode.BXOR:
-				case NumericOperation.ShiftLeft: case OpCode.SHL:
-				case NumericOperation.ShiftRight: case OpCode.SHR: {
+				case OpCode.POW:
+				case OpCode.BAND:
+				case OpCode.BOR:
+				case OpCode.BXOR:
+				case OpCode.SHL:
+				case OpCode.SHR: {
 					const left = getConstForOperand(instruction.b, (instruction.rkMask & RK_B) !== 0, constants, context);
 					const right = getConstForOperand(instruction.c, (instruction.rkMask & RK_C) !== 0, constants, context);
 					if (left && right) {
-						const result = evaluateBinary(instruction, left, right);
+						const result = evaluateBinary(instruction.op, left, right);
 						if (result !== undefined) {
 							setConst(
 								constants,
@@ -1068,21 +1045,27 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					killRegister(constants, copies, instruction.a);
 					break;
 				}
+				case OpCode.GETSYS:
 				case OpCode.LOADKR:
-				case TableOperation.Get:
-				case TableOperation.GetInteger:
-				case TableOperation.GetField:
-				case OpCode.JAL:
-				case CallOperation.ReadCapture:
+				case OpCode.GETGL:
+				case OpCode.GETT:
+				case OpCode.GETI:
+				case OpCode.GETFIELD:
+				case OpCode.NEWT:
+				case OpCode.CONCAT:
+				case OpCode.CONCATN:
+				case OpCode.CLOSURE:
+				case OpCode.GETUP:
 				case OpCode.LOAD_MEM:
-				case MemoryOperation.ReadPair:
 				case OpCode.LOAD_MEM_D:
-				case CallOperation.ReadCallable: case CallOperation.ReadLink:
-				case CallOperation.ArgumentCount:
 				case OpCode.MFC0:
 					killRegister(constants, copies, instruction.a);
 					break;
-				case CallOperation.Varargs: {
+				case OpCode.SELF:
+					killRegister(constants, copies, instruction.a);
+					killRegister(constants, copies, instruction.a + 1);
+					break;
+				case OpCode.VARARG: {
 					const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
 					if (countValue === null) {
 						clearRegisterRange(constants, instruction.a, null);
@@ -1094,13 +1077,18 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 					break;
 				}
-				case CallOperation.Call: {
+				case OpCode.CALL: {
 					clearRegisterRange(constants, instruction.a, null);
 					clearCopiesTouchingOpenRange(copies, instruction.a);
 					break;
 				}
+				case OpCode.ITERN:
+					killRegister(constants, copies, instruction.a + 2);
+					for (let offset = 0; offset < instruction.c; offset += 1) {
+						killRegister(constants, copies, instruction.b + offset);
+					}
+					break;
 				default:
-					if (IR_WRITES_A[instruction.op]) killRegister(constants, copies, instruction.a);
 					break;
 			}
 		}
@@ -1116,7 +1104,7 @@ const reorderSegments = (set: InstructionSet): InstructionSet => {
 		return set;
 	}
 	for (let i = 0; i < count; i += 1) {
-		if (instructions[i].op === OpCode.JREG || instructions[i].op === OpCode.JAL || isSkipInstruction(instructions[i])) {
+		if (isSkipInstruction(instructions[i])) {
 			// Skip-next semantics depend on adjacency; reordering blocks would break them.
 			return set;
 		}
@@ -1148,7 +1136,7 @@ const reorderSegments = (set: InstructionSet): InstructionSet => {
 		const block = blocks[i];
 		const lastIndex = block.end - 1;
 		const last = instructions[lastIndex];
-		const terminates = last.op === OpCode.JMP || last.op === CallOperation.Return || last.op === OpCode.RFE;
+		const terminates = last.op === OpCode.JMP || last.op === OpCode.RET || last.op === OpCode.RFE;
 		if (terminates) {
 			segments.push(current);
 			current = null;
@@ -1297,10 +1285,10 @@ const computeInlineLoopDepth = (instructions: Instruction[]): Uint16Array => {
 const hasDynamicTopUsage = (instructions: Instruction[]): boolean => {
 	for (let i = 0; i < instructions.length; i += 1) {
 		const instruction = instructions[i];
-		if (instruction.op === CallOperation.Call && (instruction.b === 0 || instruction.c === 0)) {
+		if (instruction.op === OpCode.CALL && (instruction.b === 0 || instruction.c === 0)) {
 			return true;
 		}
-		if (instruction.op === CallOperation.Return && instruction.b === 0) {
+		if (instruction.op === OpCode.RET && instruction.b === 0) {
 			return true;
 		}
 	}
@@ -1374,9 +1362,6 @@ const applyClosureTransferForInlining = (
 				}
 			}
 			return;
-		case OpCode.JAL:
-			closures.delete(instruction.a);
-			return;
 		case OpCode.MOV: {
 			if (instruction.c !== ValueMoveKind.Copy || closureWrittenRegisters.has(instruction.a)
 				|| closureWrittenRegisters.has(instruction.b)) {
@@ -1391,26 +1376,36 @@ const applyClosureTransferForInlining = (
 			}
 			return;
 		}
-		case OpCode.SVC:
-			clearRegisterRange(closures, instruction.a, instruction.b);
+		case OpCode.CLOSURE:
+			if (instruction.closureAddressRegister) {
+				closures.delete(instruction.a);
+				return;
+			}
+			if (closureWrittenRegisters.has(instruction.a)) {
+				closures.delete(instruction.a);
+			} else {
+				closures.set(instruction.a, instruction.b);
+			}
 			return;
 		case OpCode.LOADNIL:
 			clearRegisterRange(closures, instruction.a, instruction.b);
 			return;
-		case CallOperation.Varargs: {
+		case OpCode.VARARG: {
 			const countValue = instruction.b === 0 ? null : decodeValueCount(instruction.b, 0);
 			clearRegisterRange(closures, instruction.a, countValue);
 			return;
 		}
-		case CallOperation.Call: {
+		case OpCode.CALL: {
 			clearRegisterRange(closures, instruction.a, null);
 			for (const register of closureWrittenRegisters) {
 				closures.delete(register);
 			}
-			if (instruction.boundFunctionProto !== undefined && !closureWrittenRegisters.has(instruction.a))
-				closures.set(instruction.a, instruction.boundFunctionProto);
 			return;
 		}
+		case OpCode.ITERN:
+			closures.delete(instruction.a + 2);
+			clearRegisterRange(closures, instruction.b, instruction.c);
+			return;
 		case OpCode.LOADK:
 		case OpCode.KNIL:
 		case OpCode.KFALSE:
@@ -1419,42 +1414,41 @@ const applyClosureTransferForInlining = (
 		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.LOADKR:
-		case TableOperation.GetInteger:
-		case TableOperation.GetField:
-		case TableOperation.Get:
-		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
+		case OpCode.GETSYS:
+		case OpCode.GETGL:
+		case OpCode.GETI:
+		case OpCode.GETFIELD:
+		case OpCode.GETT:
+		case OpCode.NEWT:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
+		case OpCode.DIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
-
-		case NumericOperation.BitwiseAnd: case OpCode.BAND:
-		case NumericOperation.BitwiseOr: case OpCode.BOR:
-		case NumericOperation.BitwiseXor: case OpCode.BXOR:
-		case NumericOperation.ShiftLeft: case OpCode.SHL:
-		case NumericOperation.ShiftRight: case OpCode.SHR:
-		case NumericOperation.Negate:
-
-
-		case NumericOperation.BitwiseNot: case OpCode.BNOT:
-		case CallOperation.ReadCapture:
+		case OpCode.POW:
+		case OpCode.BAND:
+		case OpCode.BOR:
+		case OpCode.BXOR:
+		case OpCode.SHL:
+		case OpCode.SHR:
+		case OpCode.CONCAT:
+		case OpCode.CONCATN:
+		case OpCode.UNM:
+		case OpCode.NOT:
+		case OpCode.LEN:
+		case OpCode.BNOT:
+		case OpCode.GETUP:
 		case OpCode.LOAD_MEM:
-		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
-		case CallOperation.ReadCallable: case CallOperation.ReadLink:
-		case CallOperation.ArgumentCount:
 		case OpCode.MFC0:
 			closures.delete(instruction.a);
 			return;
-		case OpCode.SVC:
-			clearRegisterRange(closures, instruction.a, instruction.b);
-			return;
-		case OpCode.JREG:
-			if (instruction.c !== 0) closures.delete(instruction.b);
+		case OpCode.SELF:
+			closures.delete(instruction.a);
+			closures.delete(instruction.a + 1);
 			return;
 		default:
-			if (IR_WRITES_A[instruction.op]) closures.delete(instruction.a);
 			return;
 	}
 };
@@ -1478,7 +1472,7 @@ const computeClosureInForInlining = (
 	const outInitialized = new Uint8Array(blockCount);
 	const callIndices: number[] = [];
 	for (let index = 0; index < instructions.length; index += 1) {
-		if (instructions[index].op === CallOperation.Call) {
+		if (instructions[index].op === OpCode.CALL) {
 			callIndices.push(index);
 		}
 	}
@@ -1651,7 +1645,7 @@ const buildInlineExpansion = (
 		oldToNewStart[i] = mappedStart;
 		const instruction = instructions[i];
 		const range = ranges[i];
-		if (instruction.op === CallOperation.Return) {
+		if (instruction.op === OpCode.RET) {
 			const statementRange = instruction.statementRange === undefined
 				? undefined
 				: duplicateStatementRange(instruction.statementRange, statementRanges);
@@ -1710,10 +1704,10 @@ const buildInlineExpansion = (
 		switch (mapped.op) {
 			case OpCode.MOV:
 			case OpCode.LOADKR:
-			case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
-
-
-			case NumericOperation.BitwiseNot: case OpCode.BNOT:
+			case OpCode.UNM:
+			case OpCode.NOT:
+			case OpCode.LEN:
+			case OpCode.BNOT:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;
@@ -1724,65 +1718,77 @@ const buildInlineExpansion = (
 			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
-			case TableOperation.GetInteger:
-			case TableOperation.GetField:
+			case OpCode.GETSYS:
+			case OpCode.GETGL:
+			case OpCode.GETI:
+			case OpCode.GETFIELD:
+			case OpCode.NEWT:
 			case OpCode.MFC0:
 				mapped.a = mapRegister(mapped.a);
-				if (mapped.op === TableOperation.GetInteger || mapped.op === TableOperation.GetField) {
+				if (mapped.op === OpCode.GETI || mapped.op === OpCode.GETFIELD) {
 					mapped.b = mapRegister(mapped.b);
 				}
 				break;
-			case MemoryOperation.CopyPair:
-			case MemoryOperation.ReadPair:
 			case OpCode.LOAD_MEM_D:
+				mapped.a = mapRegister(mapped.a);
+				mapped.b = mapRegister(mapped.b);
+				break;
+			case OpCode.SELF:
+			case OpCode.ITERN:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;
 			case OpCode.LOADNIL:
 				mapped.a = mapRegister(mapped.a);
 				break;
-			case TableOperation.Get:
+			case OpCode.GETT:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-			case TableOperation.Set:
+			case OpCode.SETT:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = remapRkOperand(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-			case TableOperation.SetInteger:
-			case TableOperation.SetField:
+			case OpCode.SETI:
+			case OpCode.SETFIELD:
 				mapped.a = mapRegister(mapped.a);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-			case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 			case OpCode.ADD:
 			case OpCode.SUB:
 			case OpCode.MUL:
-			case ValueOperation.FromWords:
-			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
+			case OpCode.DIV:
 			case OpCode.MOD:
 			case OpCode.FLOORDIV:
-
-			case NumericOperation.BitwiseAnd: case OpCode.BAND:
-			case NumericOperation.BitwiseOr: case OpCode.BOR:
-			case NumericOperation.BitwiseXor: case OpCode.BXOR:
-			case NumericOperation.ShiftLeft: case OpCode.SHL:
-			case NumericOperation.ShiftRight: case OpCode.SHR:
+			case OpCode.POW:
+			case OpCode.BAND:
+			case OpCode.BOR:
+			case OpCode.BXOR:
+			case OpCode.SHL:
+			case OpCode.SHR:
+			case OpCode.CONCAT:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = remapRkOperand(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-			case NumericOperation.Equal:
-			case NumericOperation.Less:
-			case NumericOperation.LessEqual:
-			case OpCode.FEQ: case OpCode.FLT: case OpCode.FLE:
-			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU:
+			case OpCode.EQ:
+			case OpCode.LT:
+			case OpCode.LE:
 				mapped.b = remapRkOperand(mapped.b);
 				mapped.c = remapRkOperand(mapped.c);
 				break;
-
+			case OpCode.CONCATN:
+				mapped.a = mapRegister(mapped.a);
+				mapped.b = mapRegister(mapped.b);
+				break;
+			case OpCode.JMPIF:
+			case OpCode.JMPIFNOT:
+				mapped.a = mapRegister(mapped.a);
+				break;
+			case OpCode.SETSYS:
+			case OpCode.SETGL:
 			case OpCode.MTC0:
 				mapped.a = mapRegister(mapped.a);
 				break;
@@ -1797,7 +1803,7 @@ const buildInlineExpansion = (
 			case OpCode.JMP:
 				if (mapped.a !== 0) return null;
 				break;
-			case CallOperation.ReadCapture: {
+			case OpCode.GETUP: {
 				const desc = callee.meta.upvalueDescs[mapped.b];
 				if (!desc) {
 					throw new Error('[ProgramOptimizer] Missing callee upvalue descriptor.');
@@ -1818,7 +1824,7 @@ const buildInlineExpansion = (
 				mapped.b = desc.index;
 				break;
 			}
-			case CallOperation.WriteCapture: {
+			case OpCode.SETUP: {
 				const desc = callee.meta.upvalueDescs[mapped.b];
 				if (!desc) {
 					throw new Error('[ProgramOptimizer] Missing callee upvalue descriptor.');
@@ -1840,13 +1846,12 @@ const buildInlineExpansion = (
 				mapped.b = desc.index;
 				break;
 			}
-			case CallOperation.Varargs:
-			case OpCode.JAL:
-			case CallOperation.Return:
+			case OpCode.VARARG:
+			case OpCode.CLOSURE:
+			case OpCode.RET:
 			case OpCode.RFE:
 				return null;
-			case CallOperation.Call:
-			case OpCode.SVC:
+			case OpCode.CALL:
 				mapped.a = mapRegister(mapped.a);
 				break;
 			case OpCode.LOAD_MEM:
@@ -1928,10 +1933,11 @@ const inlineCallAtIndex = (
 		if (i === callIndex) {
 			indexMap[i] = writeIndex;
 			const localStart = writeIndex;
-			const remapInlineTarget = (target: number) => localStart + target;
 			for (let j = 0; j < expansionCount; j += 1) {
 				const instruction = cloneInstruction(expansion.instructions[j]);
-				rewriteBranchTargets(instruction, remapInlineTarget);
+				if (isJump(instruction)) {
+					instruction.target = localStart + getJumpTarget(instruction);
+				}
 				nextInstructions[writeIndex] = instruction;
 				nextRanges[writeIndex] = expansion.ranges[j];
 				writeIndex += 1;
@@ -1945,7 +1951,6 @@ const inlineCallAtIndex = (
 		writeIndex += 1;
 	}
 	indexMap[count] = nextCount;
-	const remapTarget = (target: number) => indexMap[target];
 
 	for (let i = 0; i < nextCount; i += 1) {
 		const sourceIndex = origin[i];
@@ -1953,7 +1958,11 @@ const inlineCallAtIndex = (
 			continue;
 		}
 		const instruction = nextInstructions[i];
-		rewriteBranchTargets(instruction, remapTarget);
+		if (!isJump(instruction)) {
+			continue;
+		}
+		const oldTarget = getJumpTarget(instructions[sourceIndex]);
+		instruction.target = oldTarget === count ? nextCount : indexMap[oldTarget];
 	}
 
 	return { instructions: nextInstructions, ranges: nextRanges };
@@ -1977,7 +1986,7 @@ const inlineFunctionCalls = (
 			return cached;
 		}
 		const instructionSet = context.getProtoInstructionSet(protoIndex);
-		if (!instructionSet || instructionSet.reserveWindow) {
+		if (!instructionSet) {
 			calleeCache.set(protoIndex, null);
 			return null;
 		}
@@ -1993,29 +2002,23 @@ const inlineFunctionCalls = (
 		let hasReturn = false;
 		for (let i = 0; i < instructionSet.instructions.length; i += 1) {
 			const instruction = instructionSet.instructions[i];
-			if (instruction.op === CallOperation.Return) {
-				if (instruction.b === 0 || instruction.c === ReturnSource.ExtraArguments) {
+			if (instruction.op === OpCode.RET) {
+				if (instruction.b === 0) {
 					calleeCache.set(protoIndex, null);
 					return null;
 				}
 				hasReturn = true;
 				continue;
 			}
-			// These instructions expose the physical frame or its resumable PC.
-			if (instruction.op === OpCode.JAL
-				|| instruction.op === OpCode.JREG
-				|| instruction.op === CallOperation.Varargs
-				|| instruction.op === CallOperation.ArgumentCount
-				|| instruction.boundFunctionProto !== undefined
-				|| instruction.unknownFunctionBinding
-				|| instruction.op === CallOperation.ReadCallable || instruction.op === CallOperation.ReadLink
+			// HALT latches the current physical frame depth; inlining it would change machine state.
+			if (instruction.op === OpCode.CLOSURE
+				|| instruction.op === OpCode.VARARG
 				|| instruction.op === OpCode.HALT
-				|| (instruction.op === OpCode.SVC && !instruction.inlineSupervisorWindow)
 				|| instruction.op === OpCode.RFE) {
 				calleeCache.set(protoIndex, null);
 				return null;
 			}
-			if (instruction.op === CallOperation.Call && (instruction.b === 0 || instruction.c === 0)) {
+			if (instruction.op === OpCode.CALL && (instruction.b === 0 || instruction.c === 0)) {
 				calleeCache.set(protoIndex, null);
 				return null;
 			}
@@ -2026,9 +2029,9 @@ const inlineFunctionCalls = (
 		}
 		const callee: InlineCallee = {
 			functionId: context.getProtoFunctionId(protoIndex),
-			localSlots: instructionSet.virtualFrame.localSlots,
-			outerBindings: instructionSet.virtualFrame.outerBindings,
-			meta: { ...meta, maxStack: instructionSet.virtualFrame.maxStack },
+			localSlots: instructionSet.virtualFrame?.localSlots ?? context.getProtoLocalSlots(protoIndex),
+			outerBindings: instructionSet.virtualFrame?.outerBindings ?? context.getProtoOuterBindings(protoIndex),
+			meta: instructionSet.virtualFrame === undefined ? meta : { ...meta, maxStack: instructionSet.virtualFrame.maxStack },
 			set: instructionSet,
 		};
 		calleeCache.set(protoIndex, callee);
@@ -2047,7 +2050,7 @@ const inlineFunctionCalls = (
 			const openUpvalues = analysis.openUpvaluesIn[blockIndex].slice();
 			for (let index = block.start; index < block.end; index += 1) {
 				const instruction = instructions[index];
-				if (instruction.op === CallOperation.Call && !instruction.retainCall && instruction.softwareCall === undefined && instruction.b > 0 && instruction.c > 0) {
+				if (instruction.op === OpCode.CALL && instruction.b > 0 && instruction.c > 0) {
 					const closureProtoIndex = closures.get(instruction.a);
 					const protoIndex = instruction.callProtoIndex ?? closureProtoIndex;
 					if (protoIndex !== undefined) {
@@ -2127,64 +2130,6 @@ const runMidLevelOptimizations = (
 	return current;
 };
 
-/** Revisit the word IR after type-directed lowering exposes payload copies,
- * constant tags and raw arithmetic. No inlining or language-level rewrite
- * runs here: call signatures and their result ordinals are already fixed. */
-export function optimizeWordInstructions(
-	instructions: Instruction[], ranges: Array<SourceRange | null>, context: OptimizationContext,
-	incomingTypes: Uint16Array, wordAddressConstants: ReadonlySet<number>,
-): InstructionSet {
-	let current: InstructionSet = { instructions, ranges };
-	// Register-file switches and arbitrary subroutine effects are not in the
-	// logical SSA model. Keep their authored transfers intact.
-	if (instructions.some(row => row.unknownFunctionBinding || replacesSupervisorContext(row)
-		|| row.op === OpCode.JAL || row.op === OpCode.JREG
-		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase
-			|| row.c === ValueMoveKind.WriteIndexed || row.c === ValueMoveKind.ReadIndexed))) return current;
-	current = propagateValues(current, context);
-	if (current.instructions.some(row => row.op === OpCode.MUL || row.op === OpCode.MOV
-		&& (row.c === ValueMoveKind.Tag || row.c === ValueMoveKind.Payload))) {
-		const types = inferSsaValueTypes(current.instructions, { ...context, incomingTypes, wordAddressConstants });
-		for (let i = 0; i < current.instructions.length; ++i) {
-			const row = current.instructions[i];
-			if (row.op === OpCode.MOV) {
-				const type = types.operand(i, 'b');
-				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && !nullableWordReference(type) && wordValueWidth(type) !== WordValueWidth.Pair)
-					replaceWithConst(row, row.a, integerConstant(wordValueTag(type)), context);
-				// A tag guard does not canonicalize a raw Boolean/nil payload.
-				// Only Integer projection is also a language-value copy.
-				else if (row.c === ValueMoveKind.Payload && type === SsaValueType.Integer) row.c = ValueMoveKind.Copy;
-				continue;
-			}
-			if (row.op !== OpCode.MUL || row.languageArithmetic
-				&& (types.operand(i, 'b') !== SsaValueType.Integer || types.operand(i, 'c') !== SsaValueType.Integer)) continue;
-			for (const field of ['b', 'c'] as const) {
-				if (row[field] >= 0 || !(row.rkMask & (field === 'b' ? RK_B : RK_C))) continue;
-				const index = -1 - row[field];
-				if (context.relocatedConstIndices.has(index)) continue;
-				const factor = context.constPool[index];
-				if (!factor || typeof factor !== 'object' || factor.kind !== 'integer') continue;
-				const word = factor.word >>> 0;
-				if (!word || (word & (word - 1)) !== 0) continue;
-				const shift = context.constIndex(integerConstant(31 - Math.clz32(word)));
-				if (shift > MAX_EXT_CONST) continue;
-				const source = field === 'b' ? row.c : row.b;
-				const sourceIsRk = (row.rkMask & (field === 'b' ? RK_C : RK_B)) !== 0;
-				current.instructions[i] = { ...row, op: OpCode.SHL, b: source, c: -1 - shift,
-					rkMask: (sourceIsRk ? RK_B : 0) | RK_C, languageArithmetic: undefined };
-				break;
-			}
-		}
-	}
-	current = eliminateDeadStores(current, context);
-	current = cleanupControlFlow(current);
-	current = foldConstants(current, context);
-	current = cleanupControlFlow(current);
-	current = propagateValues(current, context);
-	current = eliminateDeadStores(current, context);
-	return cleanupControlFlow(current);
-}
-
 export const optimizeInstructions = (
 	instructions: Instruction[],
 	ranges: Array<SourceRange | null>,
@@ -2210,10 +2155,7 @@ export const optimizeInstructions = (
 		const inlineLocalSlots = current.inlineLocalSlots;
 		const inlineOuterBindings = current.inlineOuterBindings;
 		current = cleanupControlFlow(current);
-		// This SSA pipeline does not model address-taken successors yet.
-		// Local control-flow, liveness, constants and register allocation do.
-		if (!current.instructions.some(instruction => instruction.op === OpCode.JREG || instruction.op === OpCode.JAL))
-			current = applyGlobalOptimizations(current, context);
+		current = applyGlobalOptimizations(current, context);
 		current = cleanupControlFlow(current);
 		current = scalarReplacePrivateTables(current, context);
 		current = runMidLevelOptimizations(current, context);

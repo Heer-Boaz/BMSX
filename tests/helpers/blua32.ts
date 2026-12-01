@@ -1,8 +1,3 @@
-import { initializeRecord, setCaptureAddress } from './native_heap/closure_record';
-import { nativeHeapReference } from './native_heap/reference';
-import { allocateClosureRecordReference } from './captured_closure_reference';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
-import { runGuestToHalt } from './cpu_execution';
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import assert from 'node:assert/strict';
@@ -17,7 +12,6 @@ import {
 import type {
 	ProgramCartObjectImage,
 	ProgramImageConstReloc,
-	ProgramConstValueReloc,
 	ProgramSystemObjectImage,
 } from '../../toolchain/ts/lua/compiler/program_object';
 import type {
@@ -26,24 +20,23 @@ import type {
 import {
 	BLUA32_IMAGE_FLAGS_OFFSET,
 	BLUA32_IMAGE_MAPPED_CODE_FLAG,
-	BLUA32_FUNCTION_STATIC,
 } from '../../machine/ts/spec/blua32/image_format';
 import {
 	type Blua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import {
+	CPU,
+	RunResult,
+} from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
-import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
 	readInstructionWord,
+	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { ProgramConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
@@ -53,6 +46,7 @@ import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memor
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
+	rewriteResolvedABx,
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
 	type LinkedBlua32Image,
@@ -122,7 +116,7 @@ export type TestBlua32Source = {
 	startupFunctionIndex?: number;
 	irqFunctionIndex?: number;
 	exceptionFunctionIndex?: number;
-	constValueRelocs?: ReadonlyArray<ProgramConstValueReloc>;
+	closureRelocations?: ReadonlyArray<{ wordIndex: number; functionIndex: number } | { wordIndex: number; functionAddress: number } | { wordIndex: number; systemFunctionIndex: number }>;
 };
 
 type RawTestSystemBlua32Object = {
@@ -243,7 +237,6 @@ function createRawTestBlua32Object(
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),
 		resumePointsByProto: functions.map(() => []),
-		softwareFramesByProto: [],
 		localSlotsByProto: functions.map(() => []),
 		outerBindingsByProto: functions.map(() => []),
 		staticScopes: { declarations: [], globals: [], bindingsByProto: functions.map(() => []) },
@@ -251,6 +244,11 @@ function createRawTestBlua32Object(
 		lexicalDeclarations: [],
 		upvalueBindingsByProto: functions.map(() => []),
 	};
+	const code = source.closureRelocations ? source.text.slice() : source.text;
+	for (const relocation of source.closureRelocations ?? []) {
+		if ('functionIndex' in relocation)
+			rewriteResolvedABx(code, relocation.wordIndex, OpCode.CLOSURE, relocation.functionIndex);
+	}
 	const objectBase = {
 		vectors: {
 			resetProtoIndex: source.startupFunctionIndex ?? 0,
@@ -261,15 +259,13 @@ function createRawTestBlua32Object(
 		},
 		sections: {
 			text: {
-				code: source.text,
+				code,
 				protos: functions,
 			},
 			rodata: {
 				constPool: source.constants ? Array.from(source.constants) : [],
 				moduleProtos: [],
 				moduleExports: [],
-				recordTypes: [],
-				recordImports: [],
 				staticModulePaths: [],
 				bytes: new Uint8Array(0),
 				symbols: [],
@@ -286,7 +282,7 @@ function createRawTestBlua32Object(
 	};
 	const link = {
 		constRelocs: source.constRelocs ? Array.from(source.constRelocs) : [],
-		constValueRelocs: source.constValueRelocs ? Array.from(source.constValueRelocs) : [],
+		constValueRelocs: [],
 		rodataConstRelocs: [],
 		symbols: metadata,
 	};
@@ -301,7 +297,10 @@ function createRawTestBlua32Object(
 	const object: ProgramCartObjectImage = {
 		domain,
 		...objectBase,
-		link,
+		link: {
+			...link,
+			biosFunctionConstRelocs: [],
+		},
 	};
 	return { object, metadata };
 }
@@ -318,12 +317,21 @@ function rawTestVectors(source: TestBlua32Source, linked: LinkedBlua32Image): Te
 	};
 }
 
-function prepareRawTestImage(linked: LinkedBlua32Image, source: TestBlua32Source): void {
+function prepareRawTestImage(linked: LinkedBlua32Image, source: TestBlua32Source, system: LinkedSystemBlua32Image): void {
 	if (!source.verifiedControlFlow) {
 		linked.layout.header.flags = BLUA32_IMAGE_MAPPED_CODE_FLAG;
 		writeLE32(linked.bytes, BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG);
 	}
-
+	const text = linked.layout.textBytes, relocations = source.closureRelocations;
+	if (!relocations) {
+		return;
+	}
+	for (let index = 0; index < relocations.length; index += 1) {
+		const relocation = relocations[index];
+		if ('functionIndex' in relocation) continue;
+		const address = 'functionAddress' in relocation ? relocation.functionAddress : system.symbols.functionAddresses[relocation.systemFunctionIndex];
+		rewriteResolvedABx(text, relocation.wordIndex, OpCode.CLOSURE, address >>> 4);
+	}
 }
 
 export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount = 0): TestBlua32Image {
@@ -335,16 +343,24 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
-	prepareRawTestImage(linked, source);
+	prepareRawTestImage(linked, source, linked);
 	return testImage(linked, rawTestVectors(source, linked));
 }
 
 export function linkRawTestBlua32Pair(
-	systemSource: TestBlua32Source | TestBlua32Image,
+	systemSource: TestBlua32Source,
 	cartSource: TestBlua32Source,
 	bssByteCount = 0,
 ): TestBlua32ImagePair {
-	const system = 'romBytes' in systemSource ? systemSource : linkRawTestSystemBlua32(systemSource, bssByteCount);
+	const systemRaw = createRawTestBlua32Object(systemSource, 'system', bssByteCount);
+	const system = linkSystemBlua32Image(
+		systemRaw.object,
+		systemRaw.metadata,
+		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
+		LINK_TARGET_RAM_BYTES,
+		[],
+	);
+	prepareRawTestImage(system, systemSource, system);
 	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount);
 	const cart = linkCartBlua32Image(
 		system.biosImports,
@@ -353,18 +369,18 @@ export function linkRawTestBlua32Pair(
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 	);
-	prepareRawTestImage(cart, cartSource);
+	prepareRawTestImage(cart, cartSource, system);
 	return {
-		systemImage: system.image,
+		systemImage: system.layout,
 		systemSymbols: system.symbols,
 		systemBiosImports: system.biosImports,
-		systemVectors: system.vectors,
-		systemStaticModulePaths: system.staticModulePaths,
+		systemVectors: rawTestVectors(systemSource, system),
+		systemStaticModulePaths: [],
 		cartImage: cart.layout,
 		cartSymbols: cart.symbols,
 		cartVectors: rawTestVectors(cartSource, cart),
 		cartStaticModulePaths: [],
-		systemRomBytes: system.romBytes,
+		systemRomBytes: writeTestBlua32Rom(system),
 		cartRomBytes: writeTestBlua32Rom(cart),
 	};
 }
@@ -391,7 +407,7 @@ export function linkTestSystemBlua32(
 }
 
 export function disassembleTestBlua32Functions(
-	image: Pick<TestBlua32Image, 'image' | 'symbols'>,
+	image: TestBlua32Image,
 	functionAddresses: ReadonlyArray<number>,
 ): string {
 	const layout = image.image;
@@ -426,23 +442,6 @@ export function disassembleTestBlua32Functions(
 	return lines.join('\n');
 }
 
-export function linkTestCartBlua32(systemImports: Blua32BiosImports, compiled: CompiledCartProgram) {
-	const cart = linkCartBlua32Image(
-		systemImports,
-		encodeCompiledProgramObject(compiled),
-		compiled.metadata,
-		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
-		LINK_TARGET_RAM_BYTES,
-	);
-	return {
-		cartImage: cart.layout,
-		cartSymbols: cart.symbols,
-		cartVectors: testVectors(compiled, cart),
-		cartStaticModulePaths: compiled.staticModulePaths,
-		cartRomBytes: writeTestBlua32Rom(cart),
-	};
-}
-
 export function linkTestBlua32Pair(
 	systemCompiled: CompiledSystemProgram,
 	cartCompiled: CompiledCartProgram,
@@ -452,8 +451,14 @@ export function linkTestBlua32Pair(
 		systemCompiled.metadata,
 		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
-		cartCompiled.constValueRelocs.some(reloc => reloc.kind === 'code_function' && reloc.target.kind === 'bios_function')
-			? BIOS_FUNCTION_EXPORTS : [],
+		[],
+	);
+	const cart = linkCartBlua32Image(
+		system.biosImports,
+		encodeCompiledProgramObject(cartCompiled),
+		cartCompiled.metadata,
+		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
+		LINK_TARGET_RAM_BYTES,
 	);
 	return {
 		systemImage: system.layout,
@@ -461,8 +466,12 @@ export function linkTestBlua32Pair(
 		systemBiosImports: system.biosImports,
 		systemVectors: testVectors(systemCompiled, system),
 		systemStaticModulePaths: systemCompiled.staticModulePaths,
+		cartImage: cart.layout,
+		cartSymbols: cart.symbols,
+		cartVectors: testVectors(cartCompiled, cart),
+		cartStaticModulePaths: cartCompiled.staticModulePaths,
 		systemRomBytes: writeTestBlua32Rom(system),
-		...linkTestCartBlua32(system.biosImports, cartCompiled),
+		cartRomBytes: writeTestBlua32Rom(cart),
 	};
 }
 
@@ -489,66 +498,13 @@ export function createTestBlua32PairCpu(
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
-	const scheduler = new DeviceScheduler(cpu);
-	memory.cartridgeController.connect(memory, irqController, new DmaController(memory, cpu, irqController, scheduler));
 	cpu.reset();
 	return { cpu, memory, irqController, executionAddressSpace };
-}
-
-/**
- * Fixture input for hand-addressed MAPPED images: preissue an immutable Closure
- * without placing a call frame. The test is about using the record, not
- * allocating it; cache misses in a real executable fixture use resident BIOS.
- */
-export function seedTestRomClosure(cpu: CPU, address: number, domain: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID): number {
-	const image = cpu['executionImageForDomain'](domain);
-	assert.ok(image);
-	assert.ok(cpu['readFunctionRecordOnBus'](image, address, CPU['executionBusSignalsForDomain'](domain)));
-	const prototype = cpu['functionRecordLatch'];
-	assert.equal(prototype.romBacked, true);
-	assert.equal(prototype.recordUpvalueCount, 0);
-	return issueTestClosureRecord(cpu, prototype, false);
-}
-
-/**
- * A bare CPU fixture can supply a completed sampled-prototype value when it
- * measures CALL or a canonical hit, not resident allocation.
- */
-export function seedTestMappedStaticClosure(cpu: CPU, address: number,
-	domain: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID): number {
-	const image = cpu['executionImageForDomain'](domain);
-	assert.ok(image && cpu['readFunctionRecordOnBus'](image, address, CPU['executionBusSignalsForDomain'](domain)));
-	const prototype = cpu['functionRecordLatch'];
-	assert.equal(prototype.romBacked, false);
-	assert.equal(prototype.recordUpvalueCount, 0);
-	assert.ok(prototype.flags & BLUA32_FUNCTION_STATIC);
-	return issueTestClosureRecord(cpu, prototype, true);
-}
-
-/** Provision raw capture records when a fixture measures another instruction or GC. */
-export function seedTestCapturedClosure(cpu: CPU, address: number, newCells: Uint32Array,
-	captures: ArrayLike<number> = newCells, domain: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID): number {
-	const image = cpu['executionImageForDomain'](domain);
-	assert.ok(image);
-	assert.ok(cpu['readFunctionRecordOnBus'](image, address, CPU['executionBusSignalsForDomain'](domain)));
-	const prototype = cpu['functionRecordLatch'];
-	assert.equal(captures.length, prototype.recordUpvalueCount);
-	return issueTestClosureRecord(cpu, prototype, !prototype.romBacked, newCells, captures);
-}
-
-function issueTestClosureRecord(cpu: CPU, prototype: Readonly<ClosureRecord.FunctionPrototype>, latched: boolean,
-	newCells?: Uint32Array, captures?: ArrayLike<number>): number {
-	const count = prototype.recordUpvalueCount;
-	const record = allocateClosureRecordReference(cpu, count, latched, newCells, newCells?.length ?? 0);
-	initializeRecord(cpu.memory, record, prototype, false, nativeHeapReference(cpu).gc.white(), count, latched);
-	for (let i = 0; i < count; ++i) setCaptureAddress(cpu.memory, record, i, captures![i]);
-	nativeHeapReference(cpu).gc.publishObject(record);
-	return record;
 }
 
 export function runCompiledTestSystem(compiled: CompiledSystemProgram, cycleBudget: number): CPU {
 	const finalized = linkTestSystemBlua32(compiled);
 	const cpu = createTestSystemCpu(finalized).cpu;
-	runGuestToHalt(cpu, cycleBudget);
+	assert.equal(cpu.runUntilDepth(0, cycleBudget), RunResult.Halted);
 	return cpu;
 }

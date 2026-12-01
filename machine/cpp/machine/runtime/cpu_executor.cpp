@@ -16,18 +16,11 @@ namespace {
 enum class ClockRun { Devices, RetiredCpu, RetainedCpu };
 template<ClockRun Run>
 bool settleTime(Runtime& runtime, i64 targetCycle);
-
-bool settleRetiredCpuGrant(Runtime& runtime, FrameState& state, int cycles) {
-	auto& scheduler = runtime.machine.scheduler;
-	state.cycleBudgetRemaining -= cycles;
-	state.activeCpuUsedCycles += cycles;
-	scheduler.setAcceptedCpuCycles(cycles);
-	return settleTime<ClockRun::RetiredCpu>(runtime, scheduler.nowCycles() + cycles);
-}
 }
 
 bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) {
 	auto& cpu = runtime.machine.cpu;
+	if (cpu.allocationParked()) return false;
 	auto& gxGpu = runtime.machine.gxGpu;
 	auto& system = runtime.machine.systemController;
 	bool tickCompleted = runDueRuntimeTimers(runtime);
@@ -83,9 +76,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 	CpuExecutionResult result = CpuExecutionResult::Yielded;
 	auto& cpu = runtime.machine.cpu;
 	bool running = true;
-	while (running && !runtime.vblank.tickCompleted()) {
-		if (runtime.machine.systemController.hasResetRequest() && !cpu.systemResetInhibited()
-			&& runtime.machine.scheduler.acceptedCpuCycles() == 0) break;
+	while (running && !cpu.gcHeap().stoppedFinalMarkPending()) {
 		switch (runSlice(runtime, frameState, MAX_CPU_SLICE_CYCLES)) {
 			case CpuSliceResult::Advanced:
 				continue;
@@ -107,6 +98,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 				result = CpuExecutionResult::Halted;
 				running = false;
 				continue;
+			case CpuSliceResult::ParkedAllocation:
 			case CpuSliceResult::Blocked:
 				running = false;
 				continue;
@@ -116,7 +108,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 }
 
 InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameState& frameState) {
-	const CpuSliceResult result = runSlice(runtime, frameState, 1);
+	const CpuSliceResult result = runSlice(runtime, frameState, runtime.machine.cpu.gcHeap().fullEpochs() ? MAX_CPU_SLICE_CYCLES : 1);
 	switch (result) {
 		case CpuSliceResult::Advanced:
 			return InstructionStepResult::Advanced;
@@ -125,11 +117,127 @@ InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameS
 			return InstructionStepResult::Executed;
 		case CpuSliceResult::ExecutionStopped:
 			return InstructionStepResult::ExecutionStopped;
+		case CpuSliceResult::ParkedAllocation:
 		case CpuSliceResult::Blocked:
 		case CpuSliceResult::Halted:
 			return InstructionStepResult::Blocked;
 	}
 	BMSX_UNREACHABLE();
+}
+
+CpuSuspendedRunResult CpuExecutionState::runSuspendedUntilDepth(
+	Runtime& runtime,
+	int targetDepth,
+	int cycleBudget,
+	u32 targetThread
+) {
+	auto& machine = runtime.machine;
+	auto& cpu = machine.cpu;
+	auto& scheduler = machine.scheduler;
+	if (targetThread == 0u) targetThread = cpu.activeThread()->address;
+	if (cpu.allocationParked()) return CpuSuspendedRunResult::Halted;
+	// Scheduled work still owes physical edges to the frame owner.
+	if (scheduler.acceptedCpuCycles() != 0) return CpuSuspendedRunResult::Yielded;
+	const i64 endCycle = scheduler.nowCycles() + cycleBudget;
+	if (cpu.gcHeap().stoppedFinalMarkPending()) cpu.gcHeap().finishFinalMark();
+	runDueRuntimeTimers(runtime);
+	while (static_cast<int>(ThreadRecord::count(machine.memory, targetThread, ThreadField::FrameDepth)) > targetDepth) {
+		if (scheduler.nowCycles() >= endCycle) return CpuSuspendedRunResult::Yielded;
+		if (machine.gxGpu.backendServiceBlocksMachine()
+			|| machine.systemController.cpuHeld()) {
+			return CpuSuspendedRunResult::Halted;
+		}
+		if (cpu.isMemoryWriteBlocked() || machine.dmaController.cpuBusHeld()) {
+			const i64 nextDeadline = scheduler.nextDeadline();
+			if (nextDeadline == std::numeric_limits<i64>::max()) {
+				return CpuSuspendedRunResult::Halted;
+			}
+			const i64 waitBudget = std::min(nextDeadline, endCycle) - scheduler.nowCycles();
+			if (waitBudget <= 0) {
+				runDueRuntimeTimers(runtime);
+				continue;
+			}
+			const int waitCycles = static_cast<int>(
+				waitBudget < MAX_CPU_SLICE_CYCLES
+					? waitBudget
+					: MAX_CPU_SLICE_CYCLES
+			);
+			advanceRuntimeTime(runtime, waitCycles);
+			continue;
+		}
+		int sliceBudget = static_cast<int>(std::min<i64>(MAX_CPU_SLICE_CYCLES, endCycle - scheduler.nowCycles()));
+		const i64 nextDeadline = scheduler.nextDeadline();
+		if (nextDeadline != std::numeric_limits<i64>::max()) {
+			const i64 deadlineBudget = nextDeadline - scheduler.nowCycles();
+			if (deadlineBudget <= 0) {
+				runDueRuntimeTimers(runtime);
+				continue;
+			}
+			if (deadlineBudget < sliceBudget) {
+				sliceBudget = static_cast<int>(deadlineBudget);
+			}
+		}
+		const RunResult result = scheduler.runCpuSlice(targetDepth, sliceBudget, targetThread);
+		const int consumed = sliceBudget - cpu.instructionBudgetRemaining;
+		if (consumed > 0) {
+			advanceRuntimeTime(runtime, consumed);
+			if (machine.systemController.cpuHeld()) {
+				return CpuSuspendedRunResult::Halted;
+			}
+		}
+		if (cpu.gcHeap().stoppedFinalMarkPending()) cpu.gcHeap().finishFinalMark();
+		if (static_cast<int>(ThreadRecord::count(machine.memory, targetThread, ThreadField::FrameDepth)) <= targetDepth) {
+			return CpuSuspendedRunResult::Completed;
+		}
+		if (result == RunResult::ExecutionStopped) {
+			return CpuSuspendedRunResult::ExecutionStopped;
+		}
+		if (cpu.isMemoryWriteBlocked()) {
+			continue;
+		}
+		if (result == RunResult::Halted) {
+			if (!cpu.isHaltedUntilIrq()) {
+				return CpuSuspendedRunResult::Halted;
+			}
+			bool advancedDeadline = false;
+			while (cpu.isHaltedUntilIrq()) {
+				if (scheduler.nowCycles() >= endCycle) return CpuSuspendedRunResult::Yielded;
+				if (machine.gxGpu.backendServiceBlocksMachine()) {
+					return CpuSuspendedRunResult::Halted;
+				}
+				const bool cpuHeld = machine.systemController.cpuHeld() || machine.dmaController.cpuBusHeld();
+				if (!cpuHeld && cpu.enterPendingInterrupt()) {
+					break;
+				}
+				if (!cpuHeld && advancedDeadline) {
+					return CpuSuspendedRunResult::Halted;
+				}
+				const i64 haltedDeadline = scheduler.nextDeadline();
+				if (haltedDeadline == std::numeric_limits<i64>::max()) {
+					return CpuSuspendedRunResult::Halted;
+				}
+				const i64 cyclesToDeadline = std::min(haltedDeadline, endCycle) - scheduler.nowCycles();
+				if (cyclesToDeadline <= 0) {
+					if (runDueRuntimeTimers(runtime)) {
+						return CpuSuspendedRunResult::Halted;
+					}
+					continue;
+				}
+				const int idleCycles = static_cast<int>(
+					cyclesToDeadline < MAX_CPU_SLICE_CYCLES
+						? cyclesToDeadline
+						: MAX_CPU_SLICE_CYCLES
+				);
+				advanceRuntimeTime(runtime, idleCycles);
+				advancedDeadline = idleCycles == cyclesToDeadline;
+			}
+			continue;
+		}
+		if (consumed <= 0) {
+			runDueRuntimeTimers(runtime);
+		}
+	}
+	return CpuSuspendedRunResult::Completed;
 }
 
 CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
@@ -140,6 +248,28 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 	auto& machine = runtime.machine;
 	auto& scheduler = machine.scheduler;
 	auto& cpu = machine.cpu;
+	if (cpu.allocationParked()) {
+		if (!cpu.allocationReady()) return CpuSliceResult::ParkedAllocation;
+		// Late fault handling observes the same effective clock as the original slice.
+		const int deferred = frameState.deferredAllocationCycles;
+		cpu.instructionBudgetRemaining = 0;
+		{
+			scheduler.beginCpuSlice(deferred);
+			ScopeExit activeSlice([&scheduler]() { scheduler.endCpuSlice(); });
+			cpu.resumeAllocation();
+		}
+		const int consumed = deferred - cpu.instructionBudgetRemaining;
+		if (cpu.allocationParked()) {
+			frameState.deferredAllocationCycles = consumed;
+			return CpuSliceResult::ParkedAllocation;
+		}
+		frameState.deferredAllocationCycles = 0;
+		frameState.cycleBudgetRemaining -= consumed;
+		frameState.activeCpuUsedCycles += consumed;
+		scheduler.setAcceptedCpuCycles(consumed);
+		settleTime<ClockRun::RetiredCpu>(runtime, scheduler.nowCycles() + consumed);
+		return cpu.getFrameDepth() != 0 ? CpuSliceResult::InstructionYielded : CpuSliceResult::InstructionHalted;
+	}
 	bool advanced = scheduler.hasDueTimer();
 	bool tickCompleted = runDueRuntimeTimers(runtime);
 	while (frameState.cycleBudgetRemaining > 0
@@ -180,19 +310,25 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 				sliceBudget = static_cast<int>(deadlineBudget);
 			}
 		}
-		const RunResult result = scheduler.runCpuSlice(sliceBudget, CpuRunKind::Scheduled);
+		const RunResult result = scheduler.runCpuSlice(0, sliceBudget, 0u, CpuRunKind::Scheduled);
 		const int consumed = sliceBudget - cpu.instructionBudgetRemaining;
+		if (result == RunResult::ParkedAllocation) {
+			frameState.deferredAllocationCycles = consumed;
+			return CpuSliceResult::ParkedAllocation;
+		}
 		if (consumed > 0) {
 			// Device timers publish this frame's remainder at the VBlank edge.
+			frameState.cycleBudgetRemaining -= consumed;
+			frameState.activeCpuUsedCycles += consumed;
 			advanced = true;
 			if (consumed > sliceBudget) {
-				tickCompleted = settleRetiredCpuGrant(runtime, frameState, consumed);
+				scheduler.setAcceptedCpuCycles(consumed);
+				tickCompleted = settleTime<ClockRun::RetiredCpu>(runtime, scheduler.nowCycles() + consumed);
 			} else {
-				frameState.cycleBudgetRemaining -= consumed;
-				frameState.activeCpuUsedCycles += consumed;
 				tickCompleted = advanceRuntimeTime(runtime, consumed);
 			}
 		}
+		if (result == RunResult::CollectionProgress) return CpuSliceResult::Advanced;
 		if (result == RunResult::ExecutionStopped) {
 			return CpuSliceResult::ExecutionStopped;
 		}

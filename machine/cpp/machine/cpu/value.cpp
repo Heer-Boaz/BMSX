@@ -12,13 +12,32 @@ void appendValueString(std::string& out, Value value, const StringPool& strings)
 		case ValueTag::String: strings.appendBytes(out, asStringId(value)); break;
 		case ValueTag::Table: out.append("table"); break;
 		case ValueTag::Thread: out.append("thread"); break;
-		case ValueTag::Record: out.append("record"); break;
-		case ValueTag::Array: out.append("array"); break;
-		case ValueTag::Closure: case ValueTag::CodeFunction: out.append("function"); break;
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: out.append("function"); break;
 		default: BMSX_UNREACHABLE();
 	}
 }
 std::string valueToString(Value value, const StringPool& strings) {
 	std::string out; appendValueString(out, value, strings); return out;
+}
+const char* valueTypeName(Value value) {
+	switch (valueTag(value)) {
+		case ValueTag::Nil: return "nil";
+		case ValueTag::False: case ValueTag::True: return "boolean";
+		case ValueTag::Integer: return "integer";
+		case ValueTag::Float: return "float";
+		case ValueTag::String: return "string";
+		case ValueTag::Thread: return "thread";
+		case ValueTag::Table: return "table";
+		case ValueTag::Closure: return "closure";
+		case ValueTag::BuiltinFunction: return "builtin_function";
+		default: BMSX_UNREACHABLE();
+	}
+}
+const char* valueTypeNameForLua(Value value) {
+	switch (valueTag(value)) {
+		case ValueTag::Integer: case ValueTag::Float: return "number";
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: return "function";
+		default: return valueTypeName(value);
+	}
 }
 } // namespace bmsx

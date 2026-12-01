@@ -234,6 +234,19 @@ for (const mode of ['game', '2d', '3d', 'outliner'] as const) test(`${mode} acto
 	assert.equal(editor.contextMenu.visible, true);
 	assert.ok(input.selectionPath === path && controller.inspected(input) === timeline);
 	assert.equal(input.timeline.visible, true); assert.equal(f.group.timeline.visible, true);
+	const call = t.mock.method(pane.actorActions, 'callMethod');
+	const index = editor.contextMenu.model.rows.findIndex(row => row.command === 'actorLab.call');
+	assert.ok(index >= 0 && editor.contextMenu.model.rows[index].enabled);
+	f.key('Home'); f.key('Home', false);
+	for (let step = 0; step < editor.contextMenu.model.rows.length && editor.contextMenu.model.selectedIndex !== index; step++) {
+		f.key('ArrowDown'); f.key('ArrowDown', false);
+	}
+	assert.equal(editor.contextMenu.model.selectedIndex, index);
+	f.key('Enter'); f.key('Enter', false);
+	assert.equal(call.mock.callCount(), 1);
+	assert.ok(call.mock.calls[0].arguments[1] === actor, 'the menu subject is the actor, not the retained timeline');
+	assert.ok(input.selectionPath === path);
+	assert.ok(inputFocus.admittedTarget?.textInput, 'Call Method opens the actual scoped argument picker');
 	f.key('Escape'); f.key('Escape', false);
 	const origin = inputFocus.admittedTarget;
 	f.key('ContextMenu'); f.key('ContextMenu', false);
@@ -269,7 +282,16 @@ for (const kind of ['actor', 'timeline'] as const) test(`${kind} outline menu ow
 	const y = tree.layout.contentTop + (index - tree.scroll + 0.5) * tree.layout.rowHeight;
 	native.apply([{ type: 'pointer', x, y }, { type: 'button', button: 'secondary', down: true }, { type: 'button', button: 'secondary', down: false }]);
 	assert.equal(editor.contextMenu.visible, true);
-	for (const command of ['actorLab.editScene', 'actorLab.find'] as const)
+	for (const command of ['actorLab.emit', 'actorLab.editScene', 'actorLab.find'] as const)
 		assert.equal(editor.contextMenu.model.rows.some(row => row.command === command), kind === 'actor', 'actor operations belong only to the actor row');
+	const call = t.mock.method(pane.actorActions, 'callMethod'), callIndex = editor.contextMenu.model.rows.findIndex(row => row.command === 'actorLab.call');
+	assert.ok(callIndex >= 0 && editor.contextMenu.model.rows[callIndex].enabled);
+	key('Home'); key('Home', false);
+	for (let step = 0; step < editor.contextMenu.model.rows.length && editor.contextMenu.model.selectedIndex !== callIndex; step++) {
+		key('ArrowDown'); key('ArrowDown', false);
+	}
+	key('Enter'); key('Enter', false);
+	assert.equal(call.mock.callCount(), 1);
+	assert.ok(call.mock.calls[0].arguments[1] === node);
 	key('Escape'); key('Escape', false);
 });

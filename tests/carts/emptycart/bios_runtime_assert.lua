@@ -248,17 +248,14 @@ return {
 			end
 
 			-- Advance the actual console clock on the same boot.
-			-- Each clock read samples the device at its own guest instruction.
-			local before_ms<const> = *time_ms
-			local before_clock<const> = os.clock()
-			assert(before_clock >= before_ms / 1000 and before_clock <= *time_ms / 1000)
+			local before_ms<const>, before_clock<const> = *time_ms, os.clock()
 			t:wait_ticks(7)
 			local after_ms<const> = *time_ms
-			assert(after_ms - before_ms >= 7, 'machine time did not advance')
-			local after_clock<const> = os.clock()
-			assert(after_clock >= after_ms / 1000 and after_clock <= *time_ms / 1000, 'os.clock machine-time mismatch')
+			local delta<const> = after_ms - before_ms
+			assert(delta >= 7, 'machine time did not advance')
+			assert(math.abs(os.clock() - before_clock - delta / 1000) < 0.000001, 'os.clock delta mismatch')
 			local seconds<const> = os.time()
-			assert(seconds >= after_ms // 1000 and seconds <= *time_ms // 1000, 'os.time machine-time mismatch')
+			assert(seconds * 1000 <= after_ms and after_ms < (seconds + 1) * 1000, 'os.time machine-time mismatch')
 		end,
 	},
 }

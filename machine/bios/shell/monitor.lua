@@ -1,4 +1,6 @@
-local stack<const> = require('debug/software_stack')
+local frame_count<const> = __bmsx_frame_count
+local frame_header<const> = __bmsx_frame_header
+local running<const> = __bmsx_coroutine_running
 local terminal<const> = require('tty/terminal')
 local console<const> = require('tty/console')
 local layout<const> = require('tty/layout')
@@ -7,13 +9,11 @@ local monitor_commands<const> = require('shell/commands')
 local repl<const> = require('shell/repl')
 local source_location<const> = require('shell/source_location')
 local vblank<const> = require('kernel/vblank')
-local interrupts<const> = require('kernel/interrupts')
 local dma_transfer<const> = require('kernel/dma')
 local gx_gpu<const> = require('gpu/gpu')
 local assets<const> = require('bmsx/system_assets')
-local exception_bridge<const> = require('kernel/exception_bridge')
 
-local byte<const> = require('string/byte')
+local byte<const> = __bmsx_string_byte
 local monitor<const> = {}
 
 local irq_mask<const>: *word = 0x08000008
@@ -24,13 +24,15 @@ local system_status<const>: *word = 0x08010350
 local cart_select<const>: *word = 0x08010420
 local supervisor_fault_domain<const>: *word = 0x0801043c
 
-local irq_vblank<const> = interrupts.vblank
-local irq_dma_done<const> = interrupts.dma_done
+local irq_vblank<const> = 0x0004
+local irq_dma_done<const> = 0x0001
 local input_arm<const> = 0x00000001
 local system_supervisor_enter<const> = 0x00000002
 local system_supervisor_leave<const> = 0x00000004
+local system_supervisor_fault<const> = 0x00000008
 local system_supervisor_fault_publish<const> = 0x00000010
 local system_supervisor_exit_requested<const> = 0x00000002
+local system_supervisor_resumable<const> = 0x00000004
 local cause_nmi<const> = 0x00010000
 
 local palette_text<const> = terminal.palette_text
@@ -401,43 +403,50 @@ local scan_keyboard<const> = function()
 	return continue_requested
 end
 
-local leave_monitor<const> = function(saved_cart_select, owns_supervisor_context)
-	stack.release()
+local leave_monitor<const> = function(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
 	*cart_select = saved_cart_select
+	cop0.epc = saved_epc
+	cop0.status = saved_status
 	if owns_supervisor_context then
 		*system_control = system_supervisor_leave
 	end
 end
 
-function monitor.enter()
-	local entry<const>: *monitor_entry_state = exception_bridge.monitor_entry
-	local saved_status<const> = entry.status
-	local saved_cause<const> = entry.cause
-	local saved_epc<const> = entry.epc
-	-- RFE resumes the dispatch point; the monitor reports where NMI actually interrupted.
-	local sampled<const>: *addr = exception_bridge.monitor_nmi_epc
-	local display_epc<const> = (saved_cause & cause_nmi) ~= 0 and *sampled or saved_epc
-	local saved_bad_address<const> = entry.bad_address
-	local saved_lua_fault_reason<const> = entry.lua_fault_reason
-	local saved_irq_mask<const> = entry.irq_mask
-	local saved_cart_select<const> = entry.cart_select
-	local owns_supervisor_context<const> = entry.owns_supervisor_context ~= 0
-	local error_value<const> = exception_bridge.trap_value()
-	-- NMI completes an already quiesced request. Synchronous faults have
-	-- already selected the supervisor device context at the fixed vector.
+function monitor.enter(error_value)
+	local thread<const> = running()
+	local retained_frames = frame_count(thread) - 1
+	while true do
+		local _<const>, _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
+		if exception then break end
+		retained_frames = retained_frames - 1
+	end
+	-- Nested VBlank IRQ entry overwrites CP0 latches, so preserve the interrupted
+	-- context before the monitor enables maskable supervisor interrupts.
+	local saved_status<const> = cop0.status
+	local saved_cause<const> = cop0.cause
+	local saved_epc<const> = cop0.epc
+	local saved_bad_address<const> = cop0.bad_address
+	local saved_lua_fault_reason<const> = cop0.lua_fault_reason
+	local saved_irq_mask<const> = *irq_mask
+	local saved_cart_select<const> = *cart_select
+	local owns_supervisor_context<const> = (*system_status & system_supervisor_resumable) == 0
+
+	-- Firmware owns exception classification. NMI completes an already quiesced
+	-- supervisor request; a synchronous fault starts the same retained-context
+	-- fence and hardware holds this handler until that bank is ready.
 	if (saved_cause & cause_nmi) ~= 0 then
 		*system_control = system_supervisor_enter
 	else
+		*system_control = system_supervisor_fault
 		local fault_domain<const> = *supervisor_fault_domain
 		if fault_domain ~= 0xffffffff then
 			*cart_select = fault_domain
 		end
 		source_location.resolve(fault_domain, saved_epc)
 	end
-	stack.park(entry.interrupted_thread)
 	vblank.clear()
 	*irq_mask = irq_dma_done | irq_vblank
-	cop0.status = cop0.status | 1
+	cop0.status = saved_status | 1
 	-- Seed monitor edge state from one monitor-owned ICU sample. Keys held while
 	-- the exception was raised must be released before they become editor input.
 	*input_control = input_arm
@@ -453,12 +462,13 @@ function monitor.enter()
 	monitor_commands.open(
 		saved_status,
 		saved_cause,
-		display_epc,
+		saved_epc,
 		saved_bad_address,
 		saved_lua_fault_reason,
 		saved_irq_mask,
 		error_value,
-		terminal.columns)
+		terminal.columns,
+		retained_frames)
 	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
 	console.write_line('BMSX BIOS MONITOR', palette_prompt)
 	console.flush()
@@ -485,13 +495,13 @@ function monitor.enter()
 		*input_control = input_arm
 		vblank.wait()
 		if (*system_status & system_supervisor_exit_requested) ~= 0 then
-			leave_monitor(saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
 			return
 		end
 		local continue_requested<const> = scan_keyboard()
 		terminal.flush()
 		if continue_requested then
-			leave_monitor(saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
 			return
 		end
 	end

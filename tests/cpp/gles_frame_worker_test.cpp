@@ -12,9 +12,9 @@
 #include "render/backend/pass/library.h"
 #include "render/video_presenter.h"
 #include "render/shared/bmsx_font.h"
+#include "spec/blua32/builtin.h"
 #include "spec/gx/pcrtc.h"
 #include "machine/devices/gx/gpu_local_memory.h"
-#include "spec/blua32/cop0.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
 #include "support/blua32_test_rom.h"
@@ -99,6 +99,9 @@ void mutateFrontendGlState() {
 struct Script {
 	test::Blua32TestImage image;
 	std::vector<u32> code;
+	Script() {
+		for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	}
 	void constant(unsigned reg, u32 word) {
 		const u32 index = static_cast<u32>(image.constants.size());
 		image.constants.emplace_back(static_cast<i32>(word));
@@ -126,19 +129,13 @@ constexpr u32 ReadbackTail = DmaResult + 8u;
 constexpr u32 UploadPacket = DYNAMIC_RAM_BASE + 0x10000u;
 
 test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool largeUpload = false) {
-	const u32 staticEnd = largeUpload ? UploadPacket + GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT * IO_WORD_SIZE
-		: ReadbackTail + IO_WORD_SIZE;
 	Script script;
-	// Firmware must make its transfer buffers public before DMA and the
-	// frontend can use them. A reset-bank data access alone is not enough.
-	script.constant(0, (staticEnd + HEAP_PAGE_SIZE - 1u) & ~(HEAP_PAGE_SIZE - 1u));
-	script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::MTC0), 0, COP0_RAM_END, 0));
 	size_t resetJump = 0;
 	if (reset) {
 		script.constant(1, ResetMarker);
 		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOAD_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
 		script.constant(3, 1u);
-		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::IEQ), 1, 2, 3));
+		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::EQ), 1, 2, 3));
 		resetJump = script.code.size();
 		script.code.push_back(0u);
 	}
@@ -211,6 +208,8 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	// the selected Present packet, not an earlier 128-command drain, draws it.
 	script.gp0({0x600000ffu, 0x00400004u, 0x00010008u});
 	script.write(Finished, 1u);
+	const u32 staticEnd = largeUpload ? UploadPacket + GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT * IO_WORD_SIZE
+		: ReadbackTail + IO_WORD_SIZE;
 	return script.finish(staticEnd - DYNAMIC_RAM_BASE);
 }
 
@@ -244,13 +243,11 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	if (largeUpload) {
-		// Seed physical RAM before the test ROM makes the DMA buffer public.
-		auto& memory = runtime.machine.memory;
-		memory.writeRamRecordWord(UploadPacket, 0xa0000000u);
-		memory.writeRamRecordWord(UploadPacket + 4u, 0u);
-		memory.writeRamRecordWord(UploadPacket + 8u, 0u);
+		runtime.machine.memory.writeU32(UploadPacket, 0xa0000000u);
+		runtime.machine.memory.writeU32(UploadPacket + 4u, 0u);
+		runtime.machine.memory.writeU32(UploadPacket + 8u, 0u);
 		for (u32 word = 3u; word < GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT; ++word)
-			memory.writeRamRecordWord(UploadPacket + word * 4u, word * 39293u);
+			runtime.machine.memory.writeU32(UploadPacket + word * 4u, word * 39293u);
 	}
 	TestVideoOutput output(256, 256);
 	std::unique_ptr<GPUBackend> backend;
@@ -291,7 +288,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		for (unsigned frame = 0; frame < frames; ++frame) {
 			presentation.beginHostFrame();
 			worker->run(static_cast<f64>(frame + 1u) / 60.0, 1.0 / 60.0);
-			boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.pc(), presenter.gameFrameSequence()});
+			boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1), presenter.gameFrameSequence()});
 		}
 		require(observed.overlapped && !observed.wrongThread, "guest progress and GLES calls have distinct exclusive owners");
 	} else for (unsigned frame = 0; frame < frames; ++frame) {
@@ -306,7 +303,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		}
 		presentation.syncAfterRuntimeUpdate(runtime, previousTick);
 		presentation.render(presenter, runtime, static_cast<f64>(frame + 1u) / 60.0, 1.0 / 60.0, false);
-		boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.pc(), presenter.gameFrameSequence()});
+		boundaries.push_back({runtime.machine.scheduler.nowCycles(), runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1), presenter.gameFrameSequence()});
 	}
 	require(presenter.gameFrameSequence().has_value(), "the frame path commits history without a later live-device render");
 	const auto scanout = presenter.captureGameFrame();
@@ -315,7 +312,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		"the below-threshold final primitive is visible in the actual presented history before snapshot readback");
 	const u32 finished = runtime.machine.memory.readMappedU32LE(Finished);
 	const auto cycles = runtime.machine.scheduler.nowCycles();
-	const auto pc = runtime.machine.cpu.pc();
+	const auto pc = runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1);
 	presenter.backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
 	const auto bytes = runtime.machine.gxGpu.readDeviceOutput().vramSnapshotBytes;
 	Result result{{bytes.begin(), bytes.end()}, scanout.pixels, runtime.machine.memory.readMappedU32LE(ReadbackResult), runtime.machine.memory.readMappedU32LE(ReadbackTail), cycles, pc, finished, runtime.machine.memory.readMappedU32LE(DmaResult), runtime.machine.memory.readMappedU32LE(DmaResult + 4u), observed.rumbleCalls, std::move(boundaries)};
@@ -470,14 +467,14 @@ void testSubmissionFailure(const test::Blua32TestRom& rom, FailedSubmissionOwner
 			if (failedOwner == FailedSubmissionOwner::PresentationConsumer)
 				require(runtime.machine.memory.readMappedU32LE(Finished) == 1u, "presentation failure occurs after guest completion and tail publication, not an early command draw");
 			const auto cycles = runtime.machine.scheduler.nowCycles();
-			const auto pc = runtime.machine.cpu.pc();
+			const auto pc = runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1);
 			const auto emitted = observed.emitted.load();
 			const auto draws = observed.drawCalls;
 			bool rejected = false;
 			try { worker.run(1.0 / 60.0, 1.0 / 60.0); }
 			catch (const ConsumerFailure&) { rejected = true; }
 			require(rejected, "a second run preserves the original permanent consumer failure");
-			require(runtime.machine.scheduler.nowCycles() == cycles && runtime.machine.cpu.pc() == pc
+			require(runtime.machine.scheduler.nowCycles() == cycles && runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1) == pc
 				&& observed.emitted.load() == emitted && observed.drawCalls == draws,
 				"a poisoned stream rejects another job before guest execution or GL submission");
 			// Request quiescence only after retrying, so the assertion above is

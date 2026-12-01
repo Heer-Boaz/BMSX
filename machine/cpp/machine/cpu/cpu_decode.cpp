@@ -15,21 +15,19 @@ namespace {
 u16 fixedRegisterExtent(const DecodedInstruction& row) {
 	const auto op = static_cast<OpCode>(row.op);
 	switch (op) {
-		case OpCode::LOAD_PAIR: case OpCode::STORE_PAIR:
-			return static_cast<u16>(std::max(row.a + 2, row.b + 1));
 		// These owners admit operands after a mode check or as part of a
 		// dynamic placement, and are also reached from native exits.
 		case OpCode::MFC0: case OpCode::MTC0:
-		case OpCode::SVC:
+		case OpCode::CLOSURE: case OpCode::CALL:
 			return 0;
-		case OpCode::JREG:
-			return static_cast<u16>(row.c == static_cast<int>(RegisterJumpMode::Link) ? std::max<int>(row.a, row.b) + 1 : row.a + 1);
+		case OpCode::ITERN:
+			return static_cast<u16>(std::max(row.a + 3, row.b + row.c));
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
 		case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
 			// Source values belong to the admitted bus operation, after readiness.
 			return static_cast<u16>(std::max(0, row.b + 1));
 		case OpCode::MOV:
-			if (row.c > static_cast<i16>(ValueMoveKind::Tag) && row.c != static_cast<i16>(ValueMoveKind::Payload)) return 0;
+			if (row.c > static_cast<i16>(ValueMoveKind::FloatFromBits)) return 0;
 			break;
 		default: break;
 	}
@@ -37,7 +35,18 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 	int extent = ((reads & REGISTER_OPERAND_A) || OPCODE_WRITES_REGISTER_A[row.op]) ? row.a + 1 : 0;
 	if (reads & REGISTER_OPERAND_B) extent = std::max(extent, row.b + 1);
 	if (reads & REGISTER_OPERAND_C) extent = std::max(extent, row.c + 1);
-	if (op == OpCode::LOADNIL && row.b != 0) extent = row.a + row.b;
+	switch (op) {
+		case OpCode::LOADNIL:
+			if (row.b != 0) extent = row.a + row.b;
+			break;
+		case OpCode::SELF:
+			extent = std::max(extent, row.a + 2);
+			break;
+		case OpCode::CONCATN:
+			if (row.c != 0) extent = std::max(extent, row.b + row.c);
+			break;
+		default: break;
+	}
 	static_assert(2 * MAX_EXT_REGISTER_BC <= UINT16_MAX);
 	return static_cast<u16>(extent);
 }
@@ -60,14 +69,14 @@ void CPU::decodeInstructionWords(
 	const u8 wideC = wide ? static_cast<u8>(sourceWord & 0x3fu) : 0;
 	const u8 op = instructionOpcode(bodyWord);
 	const u8 ext = static_cast<u8>(bodyWord >> 24);
-	const bool mutableSource = !instructionCacheable || page.mapping.writeWatch.groups
-		|| (bodyPage && bodyPage->mapping.writeWatch.groups);
-	if (mutableSource && !page.sourceWords)
-		page.sourceWords = std::make_unique<DecodedInstructionPage::SourceWords>();
-	const bool unchanged = destination.width == static_cast<u8>(width)
-		&& (!mutableSource || (page.sourceWords->prefix[pageOffset] == sourceWord
-			&& page.sourceWords->body[pageOffset] == bodyWord));
+	const bool unchanged = destination.width != 0u
+		&& page.sourceWords[pageOffset] == sourceWord
+		&& page.bodyWords[pageOffset] == bodyWord
+		&& destination.width == static_cast<uint8_t>(width);
 	if (!unchanged) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (destination.op == static_cast<u8>(OpCode::GETFIELD)) page.fieldProofFeedback.forget(pageOffset);
+#endif
 		DecodedInstruction decoded{};
 		const uint8_t aLow = static_cast<uint8_t>((bodyWord >> 12) & 0x3f);
 		const uint8_t bLow = instructionLowB(bodyWord);
@@ -102,21 +111,31 @@ void CPU::decodeInstructionWords(
 		decoded.op = op;
 		decoded.width = static_cast<uint8_t>(width);
 		decoded.baseCycles = BASE_CYCLES[op];
-		decoded.a = static_cast<uint16_t>((wideA << aShift) | (extA << MAX_OPERAND_BITS) | aLow);
+		decoded.a = static_cast<uint16_t>(
+			(wideA << aShift) | (extA << MAX_OPERAND_BITS) | aLow
+		);
 		const u8 rkOperands = OPCODE_RK_OPERANDS[op];
-		const bool signedBase = op == static_cast<u8>(OpCode::MOV) && rawC == static_cast<u32>(ValueMoveKind::AddBase);
-		decoded.b = static_cast<int16_t>(((rkOperands & RK_OPERAND_B) != 0u || signedBase)
+		decoded.b = static_cast<int16_t>((rkOperands & RK_OPERAND_B) != 0u
 			? signExtend(rawB, MAX_OPERAND_BITS + EXT_B_BITS + ((width - 1) * MAX_OPERAND_BITS))
 			: static_cast<int32_t>(rawB));
 		decoded.c = static_cast<int16_t>((rkOperands & RK_OPERAND_C) != 0u
 			? signExtend(rawC, MAX_OPERAND_BITS + EXT_C_BITS + ((width - 1) * MAX_OPERAND_BITS))
 			: static_cast<int32_t>(rawC));
-		const size_t constantCount = image.constWords.size;
+		const size_t constantCount = image.constPool.size();
 		bool invalidImageOperand = ((rkOperands & RK_OPERAND_B) != 0u
 				&& decoded.b < 0 && static_cast<size_t>(-1 - decoded.b) >= constantCount)
 			|| ((rkOperands & RK_OPERAND_C) != 0u
 				&& decoded.c < 0 && static_cast<size_t>(-1 - decoded.c) >= constantCount);
 		switch (static_cast<OpCode>(op)) {
+			case OpCode::ITERN:
+				invalidImageOperand = rawC == 0u;
+				break;
+			case OpCode::GETSYS: case OpCode::SETSYS:
+				invalidImageOperand = decodedBx >= image.systemNameCount;
+				break;
+			case OpCode::GETGL: case OpCode::SETGL:
+				invalidImageOperand = decodedBx >= image.globalNameCount;
+				break;
 			case OpCode::LOADK:
 				invalidImageOperand = decodedBx >= constantCount;
 				decoded.setBx(decodedBx);
@@ -124,42 +143,57 @@ void CPU::decodeInstructionWords(
 			case OpCode::ADD:
 			case OpCode::SUB:
 			case OpCode::MUL:
-
+			case OpCode::CALL:
 				break;
 			case OpCode::KSMI:
 				decoded.setSbx(instructionSignedBx(decodedBx, width));
 				break;
+			case OpCode::GETFIELD:
+			case OpCode::SELF:
+				invalidImageOperand |= rawC >= constantCount || image.constPool.tag(rawC) != ValueTag::String;
+				decoded.tableCacheSlot() = -1;
+				break;
+			case OpCode::SETFIELD:
+				invalidImageOperand |= rawB >= constantCount || image.constPool.tag(rawB) != ValueTag::String;
+				decoded.tableCacheSlot() = -1;
+				break;
+			case OpCode::GETT:
+			case OpCode::SETT:
+				decoded.tableCacheSlot() = -1;
+				break;
 			case OpCode::JMP:
-			case OpCode::JAL:
+			case OpCode::JMPIF:
+			case OpCode::JMPIFNOT:
 				decoded.setBx(instructionBranchTarget(pc, width, decodedBx));
 				break;
 			default:
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if (isReservedOpcode(static_cast<OpCode>(op))
-			|| (rawC != 0 && (op == static_cast<u8>(OpCode::LOAD_PAIR) || op == static_cast<u8>(OpCode::STORE_PAIR)))
-			|| (op == static_cast<u8>(OpCode::MOV) && isReservedValueMoveKind(rawC))
-			|| (op == static_cast<u8>(OpCode::JREG) && rawC > static_cast<u32>(RegisterJumpMode::Link))
-			|| ((rawC > static_cast<u32>(MemoryAccessKind::U32LE))
-				&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM || static_cast<OpCode>(op) == OpCode::LOAD_MEM_D))
-			|| (rawC > static_cast<u32>(MemoryAccessKind::U32LE)
-				&& (static_cast<OpCode>(op) == OpCode::STORE_MEM || static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {
-			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
+		if (rawC > static_cast<u32>(MemoryAccessKind::F64LE)
+			&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM
+				|| static_cast<OpCode>(op) == OpCode::STORE_MEM
+				|| static_cast<OpCode>(op) == OpCode::LOAD_MEM_D
+				|| static_cast<OpCode>(op) == OpCode::STORE_MEM_D)) {
+			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedMemory);
 		} else if (invalidImageOperand) {
 			// Fault only on dispatch, retaining the original width and charge.
-			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
+			decoded.op = static_cast<u8>(DecodedDispatchOp::InvalidImageOperand);
 		}
 		if (decoded.op == op) decoded.requiredSlots = fixedRegisterExtent(decoded);
 		destination = decoded;
-		if (mutableSource) {
-			page.sourceWords->prefix[pageOffset] = sourceWord;
-			page.sourceWords->body[pageOffset] = bodyWord;
-		}
+		page.sourceWords[pageOffset] = sourceWord;
+		page.bodyWords[pageOffset] = bodyWord;
 	}
 	DecodedInstruction& decoded = destination;
+	if (decoded.op >= static_cast<u8>(OpCode::GETSYS) && decoded.op <= static_cast<u8>(OpCode::SETGL)) {
+		const bool system = op <= static_cast<u8>(OpCode::SETSYS);
+		const u32 index = instructionBx(bodyWord, wideB, true);
+		const u32 base = image.globalMapBase + (system ? 4u * image.globalNameCount : 0u);
+		decoded.setBx(m_memory.readRamRecordWord(base + 4u * index));
+	}
 	decoded.dispatchOp = decoded.op;
-	page.words[pageOffset].refresh = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
+	page.refreshState[pageOffset] = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
 	if (instructionCacheable && page.mapping.writeWatch.groups) {
 		page.mapping.writeWatch.armWord(pageOffset);
 		if (width == 2 && !bodyPage) page.mapping.writeWatch.armWord(pageOffset + 1u);
@@ -168,22 +202,24 @@ void CPU::decodeInstructionWords(
 		bodyPage->mapping.writeWatch.armWord(0u);
 	}
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
-	if (!observed.empty() && observed.contains(pc)) {
+	if (observed.contains(pc)) {
 		decoded.dispatchOp = static_cast<u8>(DecodedDispatchOp::Observe);
 		return;
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (instructionCacheable && nativeSourceCanEmit(decoded)) {
+	if (instructionCacheable && nativeBlockSupports(decoded.op)
+		&& (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)) {
 		decoded.dispatchOp = nativeWarmDispatch(decoded);
 		page.nativeVisits[pageOffset] = 0;
 	}
 #endif
 }
 
-bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion
+bool CPU::decodeInstruction(
+	CallFrame& frame, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion
 ) {
-	if (page.words[pageOffset].refresh == DECODED_REFRESH_FUSION) {
-		refreshDecodedFusion(image, page, pageOffset, pc);
+	if (page.refreshState[pageOffset] == DECODED_REFRESH_FUSION) {
+		refreshDecodedFusion(frame, page, pageOffset, pc);
 		return true;
 	}
 	DecodedInstruction& decoded = page.words[pageOffset];
@@ -197,7 +233,7 @@ bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage&
 		const auto sequence = m_memory.readBusFaultSequence();
 		word = m_memory.readMappedBusU32LE(address, m_executionBusSignals | MAPPED_BUS_INSTRUCTION_FETCH);
 		if (m_memory.readBusFaultSequence() == sequence) return true;
-		enterInstructionFetchException(CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
+		enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 		return false;
 	};
 	u32 sourceWord;
@@ -206,39 +242,38 @@ bool CPU::decodeInstruction(Blua32ExecutionImage& image, DecodedInstructionPage&
 	if (instructionOpcode(sourceWord) == static_cast<u8>(OpCode::WIDE)) {
 		const u32 bodyPc = pc + INSTRUCTION_BYTES;
 		if (pageOffset == DECODED_PAGE_WORDS - 1u) {
-			bodyPage = &pageForPc(image, bodyPc);
+			bodyPage = &decodedPageForFrame(frame, bodyPc);
 			instructionCacheable &= bodyPage->mapping.cacheable;
 		}
 		if (!fetchWord(bodyPage ? *bodyPage : page, bodyPc, bodyWord)) return false;
 	}
-	decodeInstructionWords(image, page, pageOffset, pc,
+	decodeInstructionWords(*frame.executionImage, page, pageOffset, pc,
 		sourceWord, bodyWord, instructionCacheable, bodyPage);
 	if (instructionCacheable && decoded.dispatchOp == decoded.op && decodedDispatchCanFuse(decoded.op)) {
-		page.words[pageOffset].refresh = DECODED_REFRESH_FUSION;
-		if (allowFusion) refreshDecodedFusion(image, page, pageOffset, pc);
+		page.refreshState[pageOffset] = DECODED_REFRESH_FUSION;
+		if (allowFusion) refreshDecodedFusion(frame, page, pageOffset, pc);
 	}
 	return true;
 }
 
 // Fusion is dispatch metadata, not an instruction fetch. Use a cached
 // successor or inspect a fully backed encoding without touching the bus.
-void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset, u32 pc) {
+void CPU::refreshDecodedFusion(CallFrame& frame, DecodedInstructionPage& page, u32 pageOffset, u32 pc) {
 	auto& head = page.words[pageOffset];
-	page.words[pageOffset].refresh = 0;
+	page.refreshState[pageOffset] = 0;
 	if (head.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) return;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (isNativeWarmDispatch(head.dispatchOp)
 		|| head.dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)) return;
 #endif
 	head.dispatchOp = head.op;
+	auto& image = *frame.executionImage;
 	const u32 nextPc = pc + head.width * INSTRUCTION_BYTES;
-	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
-	if (!observed.empty() && observed.contains(nextPc)) return;
+	if (m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)].contains(nextPc)) return;
 	const u32 nextOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	if (nextOffset <= pageOffset && instructionImage(nextPc) != &image) return;
-	auto& nextPage = nextOffset > pageOffset ? page : pageForPc(image, nextPc);
+	auto& nextPage = nextOffset > pageOffset ? page : decodedPageForFrame(frame, nextPc);
 	if (!nextPage.mapping.cacheable) return;
-	if (nextPage.words[nextOffset].refresh & DECODED_REFRESH_DECODE) {
+	if (nextPage.refreshState[nextOffset] & DECODED_REFRESH_DECODE) {
 		const auto& binding = nextPage.mapping;
 		if (!binding.readBytes) return;
 		const auto* bytes = binding.readBytes + nextOffset * INSTRUCTION_BYTES;
@@ -246,7 +281,7 @@ void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPa
 		u32 body = source;
 		if (instructionOpcode(source) == static_cast<u8>(OpCode::WIDE)) {
 			if (nextOffset + 1u == DECODED_PAGE_WORDS) {
-				page.words[pageOffset].refresh = DECODED_REFRESH_FUSION;
+				page.refreshState[pageOffset] = DECODED_REFRESH_FUSION;
 				return;
 			}
 			body = readLE32(bytes + INSTRUCTION_BYTES);
@@ -254,7 +289,7 @@ void CPU::refreshDecodedFusion(Blua32ExecutionImage& image, DecodedInstructionPa
 		decodeInstructionWords(image, nextPage, nextOffset, nextPc, source, body, true, nullptr);
 		const auto& next = nextPage.words[nextOffset];
 		if (next.dispatchOp == next.op && decodedDispatchCanFuse(next.op))
-			nextPage.words[nextOffset].refresh = DECODED_REFRESH_FUSION;
+			nextPage.refreshState[nextOffset] = DECODED_REFRESH_FUSION;
 	}
 	head.dispatchOp = decodedDispatchOp(head.op, nextPage.words[nextOffset].op);
 }

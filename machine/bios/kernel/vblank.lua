@@ -1,22 +1,23 @@
 local interrupts<const> = require('kernel/interrupts')
 
 local vblank<const> = {}
+local irq_vblank<const> = 0x0004
 
--- The IRQ is the only writer of the posted sequence. A VBlank arriving
--- between a waiter's comparison and consumption remains visible next time.
-local posted<const>: *word = interrupts.vblank_count
-bss consumed_vblank: word
-local consumed<const>: *word = consumed_vblank
+bss bios_vblank_count: word
+
+interrupts.on(irq_vblank, function()
+	*bios_vblank_count = *bios_vblank_count + 1
+end)
 
 function vblank.clear()
-	*consumed = *posted
+	*bios_vblank_count = 0
 end
 
 function vblank.wait()
-	while *consumed == *posted do
+	while *bios_vblank_count == 0 do
 		halt_until_irq
 	end
-	*consumed = *consumed + 1
+	*bios_vblank_count = *bios_vblank_count - 1
 end
 
 return vblank

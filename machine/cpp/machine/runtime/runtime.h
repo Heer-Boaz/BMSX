@@ -59,6 +59,13 @@ public:
 
 	void applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming);
 
+	/**
+	 * Call a CPU closure from native code. The returned span is invalidated by
+	 * subsequent CPU execution, call entry, reset, or state restore.
+	 */
+	auto callClosure(u32 fn, BuiltinArgsView args = {}) -> ConstValueSpan;
+	auto readCompletionValues() const -> ConstValueSpan;
+	bool completionCallPending() const;
 
 	void resetHardwareState();
 	void resetForSystemBoot();
@@ -72,7 +79,7 @@ public:
 			? frameLoop.frameState.cycleBudgetGranted
 			: (frameScheduler.lastTickSequence == 0 ? timing.cycleBudgetPerFrame : frameScheduler.lastTickCpuBudgetGranted);
 	}
-	auto isDrawPending() const -> bool { return m_executionEnabled || machine.scheduler.acceptedCpuCycles() != 0; }
+	auto isDrawPending() const -> bool { return m_pendingCall == PendingCall::Entry || machine.scheduler.acceptedCpuCycles() != 0; }
 	TimingState timing;
 	FrameSchedulerState frameScheduler;
 	CpuExecutionState cpuExecution;
@@ -83,6 +90,11 @@ public:
 	std::function<void(RuntimeRestoreOrigin)> onStateRestored;
 	std::function<void()> onStateReset;
 private:
+	enum class PendingCall {
+		None,
+		Entry,
+	};
+	void finishSystemBoot();
 
 	// Runtime core
 	Memory m_memory;
@@ -91,7 +103,7 @@ public:
 	Machine machine;
 
 private:
-	bool m_executionEnabled = false;
+	PendingCall m_pendingCall = PendingCall::None;
 };
 
 } // namespace bmsx

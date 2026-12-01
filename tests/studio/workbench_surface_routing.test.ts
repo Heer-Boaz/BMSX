@@ -1,7 +1,4 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
@@ -62,8 +59,8 @@ import { ImagePreviewOverlay } from '../../ide/workbench/ui/image_preview_overla
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { linkManagedTestSystem } from '../helpers/managed_system';
-import { writeTestBlua32Rom, linkTestSystemBlua32, type TestBlua32Image } from '../helpers/blua32';
+import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
+import { linkTestSystemBlua32, type TestBlua32Image } from '../helpers/blua32';
 import { parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { LuaTableFieldKind } from '../../toolchain/ts/lua/syntax/ast';
 import { RemoteInput } from '../../hosts/common/input/remote';
@@ -98,7 +95,7 @@ import { acceptBehaviorGraphSelection } from '../../ide/workbench/contrib/behavi
 const PROMPT_REQUEST: ActionPromptRequest = { title: 'Pending source action', message: 'Continue with the captured source?',
 	primary: 'Save and continue', secondary: 'Continue without saving', primaryEnabled: true, defaultChoice: 'primary' };
 
-function fixture(t: TestContext, authored?: { image: Pick<TestBlua32Image, 'image' | 'symbols' | 'biosImports' | 'romBytes'>; registry: LuaSourceRegistry }, observed?: ReturnType<typeof eventHistoryRuntime>) {
+function fixture(t: TestContext, authored?: { image: TestBlua32Image; registry: LuaSourceRegistry }, observed?: ReturnType<typeof eventHistoryRuntime>) {
 	const host = createHostFrameFixture(observed === undefined ? authored === undefined ? undefined : createTestRuntime(authored.image.romBytes) : observed.runtime);
 	if (authored !== undefined) host.runtime.boot();
 	const sources = observed !== undefined ? observed.sources : authored === undefined ? createTestRuntimeSourceState({ records: [], path2lua: {}, module2lua: {}, entrySourcePath: '',
@@ -141,7 +138,7 @@ function eventFixture(t: TestContext) {
 	const observed = eventHistoryRuntime(eventImages), f = fixture(t, undefined, observed);
 	f.ide.boots.didReplaceMachine(); f.editor.interaction.setActive(true);
 	runGuestToHalt(observed.cpu, 10_000_000);
-	const emitFunction = asClosure(readStockGlobalValue(observed.cpu.memory, nativeHeapReference(observed.cpu).stringPool.find('emit_for_viewer')!), nativeHeapReference(observed.cpu).gc);
+	const emitFunction = asClosure(observed.cpu.getGlobalByKey(observed.cpu.stringPool.find('emit_for_viewer')!), observed.cpu.gc);
 	const emit = (count: number) => {
 		observed.cpu.beginCompletionCall(emitFunction, [valueInteger(count)]);
 		runGuestToHalt(observed.cpu, 10_000_000);
@@ -696,9 +693,11 @@ component.owner = actor
 return { _objects = { actor, other } }` },
 		{ path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 		{ path: 'cartlib/timeline/timeline_component', source: 'return {}' },
-		{ path: 'cartlib/actioneffects/actioneffect_component', source: 'return {}' }];
-	const linked = linkManagedTestSystem(source, 0, modules, [], 'actor-reflow');
-	const image = { image: linked.layout, symbols: linked.symbols, biosImports: linked.biosImports, romBytes: writeTestBlua32Rom(linked) };
+		{ path: 'cartlib/actioneffects/actioneffect_component', source: 'return {}' }]
+		.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
+	const chunk = parseLuaChunk(source, 'actor-reflow.lua');
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []),
+		{ entrySource: source, programDomain: 'system', optLevel: 0 }));
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'actor-reflow.lua',
 		projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	registerLuaSourceRecord(registry, { resid: 'actor-reflow', type: 'lua', src: source, base_src: source,
@@ -706,7 +705,7 @@ return { _objects = { actor, other } }` },
 		update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	const f = fixture(t, { image, registry });
 	const sourceModel = f.ide.models.retain(f.sources.catalog.luaResources[0], 'lua', source);
-	runGuestToHalt(f.host.runtime.machine.cpu, 2_000_000);
+	f.host.runtime.machine.cpu.runUntilDepth(0, 100_000);
 	f.host.execution.setPauseReason(HostPauseReason.AwaitingLaunch, false);
 	f.ide.inspection.pause();
 	const controller = f.editor.actorLab, input = controller.resolveInput();
@@ -948,9 +947,10 @@ for (const presentation of ['outline', 'graph'] as const) test(`Actor ${presenta
 		editor.dispatchKey(new KeyInputEvent(code, modifiers, false, false));
 		assert.equal(editor.contextMenu.visible, true); assert.ok(editor.contextMenu.invocationOrigin === primary);
 		const commands = editor.contextMenu.model.rows.map(row => row.command);
+		assert.equal(commands.includes('actorLab.spawn'), false, 'a new World object is not an operation on the clicked member');
 		assert.equal(commands.includes('graph.zoomIn'), false, 'zoom belongs to the canvas rather than a selected state');
 		assert.equal(commands.includes('actorLab.outline'), false, 'panel navigation stays in chrome');
-		assert.ok(commands.includes('actorLab.details'));
+		assert.ok(commands.includes('actorLab.run'));
 		editor.contextMenu.hide();
 		editor.commands.execute('contextMenu', primary);
 		assert.equal(editor.contextMenu.visible, true); assert.ok(editor.contextMenu.invocationOrigin === primary);
@@ -968,6 +968,7 @@ test('Actor graph background menu contains canvas actions without selected-membe
 	const commands = editor.contextMenu.model.rows.map(row => row.command);
 	assert.equal(editor.contextMenu.visible, true);
 	assert.equal(commands.includes('graph.zoomIn'), true);
+	assert.equal(commands.includes('actorLab.run'), false);
 	assert.equal(commands.includes('actorLab.editScene'), false);
 	assert.equal(commands.includes('actorLab.details'), false);
 });

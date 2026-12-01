@@ -1,3 +1,4 @@
+import { EMPTY_CALL_ARGS, type Value } from '../cpu/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';
@@ -27,9 +28,9 @@ export class Runtime {
 			: (this.frameScheduler.lastTickSequence === 0 ? this.timing.cycleBudgetPerFrame : this.frameScheduler.lastTickCpuBudgetGranted);
 	}
 
-	public executionEnabled = false;
+	public pendingCall: 'entry' | null = null;
 	public get isDrawPending(): boolean {
-		return this.executionEnabled || this.machine.scheduler.acceptedCpuCycles !== 0;
+		return this.pendingCall === 'entry' || this.machine.scheduler.acceptedCpuCycles !== 0;
 	}
 
 	public readonly frameScheduler: FrameSchedulerState;
@@ -41,6 +42,7 @@ export class Runtime {
 	/** Host/tooling observers must discard borrowed inspection state after a restore. */
 	public onStateRestored: ((origin: RuntimeRestoreOrigin) => void) | null = null;
 	public onStateReset: (() => void) | null = null;
+	private readonly completionValues: Value[] = [];
 
 	public resetHardwareState(): void {
 		this.history.stop();
@@ -53,36 +55,68 @@ export class Runtime {
 	}
 
 	public resetForSystemBoot(): void {
-		if (this.machine.cpu.fixedInterruptDefersReset()) throw new Error('System IRQ must retire before reset.');
 		this.frameLoop.resetFrameState();
-		this.executionEnabled = false;
+		this.pendingCall = null;
+		this.completionValues.length = 0;
 		this.machine.memory.clearIoSlots();
 		this.resetHardwareState();
+		// History observers reconcile the reviewed heap before its registers are cleared.
+		this.machine.cpu.clearExecutionEnvironment();
 	}
 
 	public boot(): void {
+		this.completionValues.length = 0;
 		this.machine.cpu.reset();
-		this.executionEnabled = true;
-		this.onStateReset?.();
+		this.machine.cpu.installBootPrimitives();
+		this.finishSystemBoot();
 	}
 
 	public rebootSystem(): void {
 		this.resetForSystemBoot();
-		this.boot();
+		this.machine.cpu.reset();
+		this.machine.cpu.installBootPrimitives();
+		this.finishSystemBoot();
 	}
 
 	public suspendExecution(): void {
-		this.executionEnabled = false;
+		this.pendingCall = null;
 		this.frameLoop.abandonFrameState();
 		this.frameScheduler.clearQueuedTime();
 	}
 
+	private finishSystemBoot(): void {
+		this.pendingCall = 'entry';
+		this.onStateReset?.();
+	}
 
 	/** A host call or image change may not consume clock already owned by scheduled ticks. */
 	public admitExternalCpuMutation(): boolean {
-		const { scheduler, gxGpu, cpu } = this.machine;
-		return scheduler.acceptedCpuCycles === 0 && !scheduler.isCpuSliceActive()
-			&& !gxGpu.backendServiceBlocksMachine() && !cpu.fixedInterruptActive();
+		const { scheduler, gxGpu } = this.machine;
+		return scheduler.acceptedCpuCycles === 0 && !scheduler.isCpuSliceActive() && !gxGpu.backendServiceBlocksMachine();
+	}
+
+	/** The borrowed result view is invalidated by subsequent CPU execution, call entry, reset, or state restore. */
+	public callClosure(fn: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): ReadonlyArray<Value> {
+		if (!this.admitExternalCpuMutation()) {
+			throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
+		}
+		const cpu = this.machine.cpu;
+		this.history.stop();
+		const depth = cpu.getFrameDepth();
+		this.completionValues.length = 0;
+		cpu.beginCompletionCall(fn, args);
+		this.cpuExecution.runSuspendedUntilDepth(depth);
+		return this.readCompletionValues();
+	}
+
+	/** The borrowed result view is invalidated by subsequent result reads. */
+	public readCompletionValues(): ReadonlyArray<Value> {
+		this.machine.cpu.readCompletionValues(this.completionValues);
+		return this.completionValues;
+	}
+
+	public completionCallPending(): boolean {
+		return this.machine.cpu.completionCallPending();
 	}
 
 	public constructor(

@@ -1,9 +1,10 @@
-import { ThreadField, THREAD_CONTROL_COUNT_MASK } from './thread_record';
-export { THREAD_HEAP_BYTES } from './thread_record';
-import { CallFrame, FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField } from './call_state';
-import type { Memory } from '../memory/memory';
+import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
+export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
+import { CallFrame, FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, PROTECTED_CALL_HANDLER_BUILTIN, ProtectedField, type ProtectedCallKind } from './call_state';
+import type { GcHeap } from './gc_heap';
+import { ValueTag, valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
-import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueSlots } from './value_slots';
 
 /** Reusable CPU execution bank bound to one raw Thread record; never a guest identity. */
@@ -18,10 +19,11 @@ export class Thread {
 	private lastBoundFrame: CallFrame | null = null;
 	private parkedFrameViews: CallFrame | null = null;
 	private boundFrameOffset = 0;
+	private boundProtectedOffset = 0;
 	private boundFrameCapacity = 0;
 	private recordWordOffset = 0;
 	public address = 0;
-	public constructor(private readonly memory: Memory) {}
+	public constructor(private readonly heap: GcHeap) {}
 	public bindAddress(address: number): void {
 		if (this.lastBoundFrame !== null) {
 			this.lastBoundFrame.next = this.parkedFrameViews;
@@ -30,60 +32,112 @@ export class Thread {
 		}
 		this.currentFrame = null;
 		this.stackRegisters.unbind();
-		this.boundFrameOffset = this.boundFrameCapacity = 0;
+		this.boundFrameOffset = this.boundProtectedOffset = this.boundFrameCapacity = 0;
 		this.address = address;
 		this.recordWordOffset = (address & RAM_RECORD_WORD_MASK) >>> 2;
 	}
 	// Parked host references must not keep retired image catalogs alive.
 	public dropParkedFrameViews(): void { this.parkedFrameViews = null; }
 
-	private read(field: ThreadField): number { return this.memory.ramWords[this.recordWordOffset + (field >>> 2)]; }
-	private write(field: ThreadField, word: number): void { this.memory.writeRamRecordWord(this.address + field, word); }
+	private read(field: ThreadField): number { return this.heap.memory.ramWords[this.recordWordOffset + (field >>> 2)]; }
+	private write(field: ThreadField, word: number): void { this.heap.memory.writeRamRecordWord(this.address + field, word); }
 
+	public get status(): ThreadStatus { return this.read(ThreadField.Status); }
+	public set status(status: ThreadStatus) { this.write(ThreadField.Status, status); }
+	public get resumer(): number {
+		const address = this.read(ThreadField.Resumer);
+		return address === 0 ? 0 : this.heap.threadRecordAddress(address);
+	}
+	public set resumer(address: number) { this.write(ThreadField.Resumer, address); }
+	public get entry(): number { return this.read(ThreadField.Entry); }
+	public set entry(closure: number) { this.write(ThreadField.Entry, closure); }
+	public get callBase(): number { return this.read(ThreadField.CallBase) | 0; }
+	public get returnCount(): number { return this.read(ThreadField.ReturnCount); }
+	public setReturnWindow(base: number, count: number): void {
+		this.heap.memory.writeRamRecordPair(this.address + ThreadField.CallBase, base, count);
+	}
+	public get error(): Value { return valueFromTag(this.heap.memory.readRamRecordByte(this.address + ThreadField.ErrorKind), this.read(ThreadField.ErrorWord)); }
+	public set error(value: Value) {
+		this.heap.memory.writeRamRecordPair(this.address + ThreadField.ErrorWord, valuePayload(value), valueTag(value));
+	}
 
 	public stackOffset(): number { return this.stackRegisters.ramOffset(); }
-	public get frameBackingOffset(): number { return this.boundFrameOffset; }
-	public get frameBackingBytes(): number { return this.boundFrameCapacity * FRAME_CONTROL_BYTES; }
 	private get frameCapacity(): number { return this.read(ThreadField.FrameCapacity) & THREAD_CONTROL_COUNT_MASK; }
+	private get protectedCapacity(): number { return this.read(ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
+	public get protectedDepth(): number { return this.read(ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
+	public set protectedDepth(depth: number) { this.write(ThreadField.ProtectedDepth, depth); }
 	private frameControlAddress(index: number): number {
 		return this.boundFrameOffset + index * FRAME_CONTROL_BYTES;
 	}
+	private protectedAddress(index: number): number {
+		return this.boundProtectedOffset + index * PROTECTED_CALL_BYTES;
+	}
+	public protectedWord(index: number, field: ProtectedField): number {
+		return this.heap.memory.readRamRecordWord(this.protectedAddress(index) + field);
+	}
+	public setProtectedKind(index: number, kind: ProtectedCallKind): void {
+		const flags = this.protectedWord(index, ProtectedField.Flags);
+		this.heap.memory.writeRamRecordWord(this.protectedAddress(index) + ProtectedField.Flags, (flags & ~PROTECTED_CALL_KIND_MASK) | kind);
+	}
+	public protectedCaller(index: number): CallFrame | null {
+		const depth = this.protectedWord(index, ProtectedField.Caller);
+		if (depth >= this.frameDepth) return null;
+		let frame = this.currentFrame!;
+		for (let at = this.frameDepth - 1; at > depth; --at) frame = frame.previous!;
+		return frame;
+	}
+	public protectedHandler(index: number): Value {
+		const flags = this.protectedWord(index, ProtectedField.Flags);
+		const tag = (flags & PROTECTED_CALL_HANDLER_BUILTIN) !== 0 ? ValueTag.BuiltinFunction : ValueTag.Closure;
+		return valueFromTag(tag, this.protectedWord(index, ProtectedField.Handler));
+	}
+	public pushProtectedCall(kind: ProtectedCallKind, parent: boolean, base: number, wanted: number, handler: Value): number {
+		const index = this.protectedDepth;
+		const reserved = this.protectedCapacity;
+		if (index === reserved) {
+			const capacity = reserved === 0 ? 1 : reserved * 2;
+			const block = this.heap.budget.reserveThreadControls(this.address, ThreadField.ProtectedBlock, capacity, reserved, handler);
+			this.boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
+		}
+		const address = this.protectedAddress(index) & RAM_RECORD_WORD_MASK;
+		const memory = this.heap.memory, ram = memory.ramData();
+		const handlerFlag = valueTag(handler) === ValueTag.BuiltinFunction ? PROTECTED_CALL_HANDLER_BUILTIN : 0;
+		writeLE32(ram, (address + ProtectedField.Flags) & RAM_RECORD_WORD_MASK, kind | (parent ? PROTECTED_CALL_PARENT : 0) | handlerFlag);
+		writeLE32(ram, (address + ProtectedField.Caller) & RAM_RECORD_WORD_MASK, this.frameDepth - 1);
+		writeLE32(ram, (address + ProtectedField.Base) & RAM_RECORD_WORD_MASK, base);
+		writeLE32(ram, (address + ProtectedField.Wanted) & RAM_RECORD_WORD_MASK, wanted);
+		writeLE32(ram, (address + ProtectedField.Handler) & RAM_RECORD_WORD_MASK, valuePayload(handler));
+		const first = Math.min(PROTECTED_CALL_BYTES, MAIN_RAM_SIZE - address);
+		memory.invalidateRamWrite(address, first);
+		if (first !== PROTECTED_CALL_BYTES) memory.invalidateRamWrite(0, PROTECTED_CALL_BYTES - first);
+		this.protectedDepth = index + 1;
+		return index;
+	}
+
 	public stackRequiresScalar(): boolean {
-		// The compiled path uses the physical register window directly.
+		// The language heap is outside the instruction bus; only the
+		// physical register window matters to the compiled path.
 		return this.stackRegisters.ramMirrored() || this.stackTop > this.stackRegisters.capacity()
 			|| this.frameDepth > this.boundFrameCapacity;
 	}
 
-	public bindStack(ifRelocated = false): void {
-		const capacity = this.read(ThreadField.StackCapacity), frameCapacity = this.frameCapacity;
+	public bindStack(): void {
+		const capacity = this.read(ThreadField.StackCapacity);
+		this.boundFrameCapacity = this.frameCapacity;
 		const block = this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const frames = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
-		if (ifRelocated && capacity === this.stackRegisters.capacity() && block === this.stackRegisters.ramOffset()
-			&& frameCapacity === this.boundFrameCapacity && frames === this.boundFrameOffset) return;
-		this.boundFrameCapacity = frameCapacity;
-		this.boundFrameOffset = frames;
-		this.bindFrameControls(frames);
+		this.boundFrameOffset = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
+		this.boundProtectedOffset = this.read(ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
+		this.bindFrameControls(this.boundFrameOffset);
 		let extent = 0;
 		for (let frame = this.currentFrame; frame !== null; frame = frame.previous)
 			extent = Math.max(extent, frame.stackBase + frame.stackCapacity);
-		this.stackRegisters.bindRam(this.memory, block, capacity, false, extent > capacity);
+		this.stackRegisters.bindRam(this.heap.memory, block, capacity, false, extent > capacity);
 		this.rebindFrames();
-	}
-
-	/** Is the retained activation still the RAM-selected frame and register window? */
-	public currentFrameViewMatches(): boolean {
-		const frame = this.currentFrame, depth = this.frameDepth;
-		if (frame === null) return depth === 0;
-		if (depth === 0 || (this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK) !== this.boundFrameOffset
-			|| frame.controlOffset !== (this.frameControlAddress(depth - 1) & RAM_RECORD_WORD_MASK)) return false;
-		const basis = this.memory.readRamRecordWord(frame.controlOffset + FrameField.RegisterBase) & FRAME_WINDOW_MASK;
-		return frame.registerBase === basis && frame.registers.capacity() === frame.stackCapacity - basis
-			&& frame.registers.ramOffset() === this.stackOffset() + 4 * (frame.stackBase + basis);
 	}
 
 	private rebindFrames(): void {
 		for (let frame = this.currentFrame; frame !== null; frame = frame.previous)
-			frame.rebindRegisters();
+			frame.registers.rebind(this.stackRegisters, frame.stackBase, frame.stackCapacity);
 	}
 
 	private bindFrameControls(start: number): void {
@@ -93,27 +147,41 @@ export class Thread {
 		}
 	}
 
-	public frameSpaceFits(valueEnd: number, controls = 2): boolean {
-		return valueEnd <= this.stackRegisters.capacity() && this.frameDepth + controls <= this.boundFrameCapacity;
+	public resizeStack(capacity: number, root = valueNil()): void {
+		const previous = this.stackRegisters.capacity();
+		if (capacity === previous) return;
+		if (capacity < previous) this.heap.threads.resizeStackBacking(this.address, capacity);
+		else this.heap.budget.reserveThreadFrameStorage(this.address, capacity, 0, root);
+		this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, capacity);
+		this.rebindFrames();
 	}
 
-	/** Bind the first inactive view to its physical frame slot. */
+	public reserveFrame(values: number, root = valueNil(), exception = false): void {
+		const wanted = this.frameDepth + (exception ? 1 : 2);
+		let frames = Math.max(THREAD_INITIAL_FRAMES, this.boundFrameCapacity);
+		while (frames < wanted) frames *= 2;
+		const valueChange = values === this.stackRegisters.capacity() ? 0 : values;
+		const frameChange = frames === this.boundFrameCapacity ? 0 : frames;
+		if (valueChange === 0 && frameChange === 0) return;
+		this.heap.budget.reserveThreadFrameStorage(this.address, valueChange, frameChange, root);
+		if (frameChange !== 0) {
+			this.boundFrameCapacity = frameChange;
+			this.boundFrameOffset = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
+			this.bindFrameControls(this.boundFrameOffset);
+		}
+		if (valueChange !== 0) {
+			this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, valueChange);
+			this.rebindFrames();
+		}
+	}
+
+	/** Prepare the first inactive node; stack growth can collect before entry. */
 	public acquireFrame(): CallFrame {
 		const existing = this.currentFrame === null ? this.firstFrame : this.currentFrame.next;
 		if (existing !== null) return existing;
 		const frame = this.frameNode(this.currentFrame);
 		frame.bindControl(this.frameControlAddress(this.frameDepth));
 		return frame;
-	}
-
-	/** Reserve host views for the physical exception frame bank. */
-	public reserveFrameViews(count: number): void {
-		let previous: CallFrame | null = null;
-		for (let index = 0; index < count; ++index) {
-			const frame = this.frameNode(previous);
-			frame.bindControl(this.frameControlAddress(index));
-			previous = frame;
-		}
 	}
 
 	private frameNode(previous: CallFrame | null): CallFrame {
@@ -128,7 +196,7 @@ export class Thread {
 			frame.executionImage = null!;
 			frame.decodedPage = null;
 			frame.compilationEntry = true;
-		} else frame = new CallFrame(this, previous, this.memory);
+		} else frame = new CallFrame(this, previous, this.heap);
 		if (previous === null) this.firstFrame = frame;
 		else previous.next = frame;
 		this.lastBoundFrame = frame;
@@ -141,7 +209,7 @@ export class Thread {
 	}
 
 	private publishDepth(depth: number): void {
-		const memory = this.memory, offset = (this.address + ThreadField.FrameDepth) & RAM_RECORD_WORD_MASK;
+		const memory = this.heap.memory, offset = (this.address + ThreadField.FrameDepth) & RAM_RECORD_WORD_MASK;
 		writeLE32(memory.ramData(), offset, depth);
 		memory.invalidateRamWrite(offset, 4);
 	}
@@ -154,12 +222,6 @@ export class Thread {
 			frame.decodedPage = null;
 			frame.compilationEntry = true;
 		}
-	}
-
-	public discardFrames(): void {
-		this.detachFrameViews();
-		this.stackTop = 0;
-		this.publishDepth(0);
 	}
 
 	public bindFrameViews(): void {

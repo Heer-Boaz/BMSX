@@ -1,15 +1,11 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
-import { TABLE_CONSTRUCTOR_BINDING } from '../helpers/table_constructor';
 import { test } from 'node:test';
-import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { writeInstruction, INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
@@ -21,7 +17,7 @@ import {
 	linkRawTestSystemBlua32,
 	linkTestSystemBlua32,
 } from '../helpers/blua32';
-import { materializeCpuCompletionValues, runCompiledLua, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const TEST_RAM_BASE = RAM_BASE + 0x20000;
 
@@ -40,7 +36,7 @@ mem[base + 4] += 2
 local int = 0x08020000
 mem[int + 4.0] += 4
 return a, b, mem[0x08020000], mem[0x08020004]`;
-		const image = linkTestSystemBlua32(compileHeapServiceSystem(source, optLevel, [], 'rounded-address.lua'));
+		const image = linkTestSystemBlua32(compileLuaSource(source, 'rounded-address.lua', optLevel));
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
@@ -56,13 +52,13 @@ return function(index)
 end, function(index)
     return 0 + (index * 2) * 2, 0 + (2 * index) * 2, 0 + (index * 3) * 2, 0 + (index * 0.5) * 2, 0 + (index * 2.0) * 2, 0 + (1073741824 * index) * 2
 end`;
-		const compiled = compileHeapServiceSystem(source, optLevel, [], 'pointer-scale.lua');
+		const compiled = compileLuaSource(source, 'pointer-scale.lua', optLevel);
 		const image = linkTestSystemBlua32(compiled);
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
 			const [pointer, arithmetic] = materializeCpuCompletionValues(cpu);
-			const closure = asClosure(pointer, nativeHeapReference(cpu).gc), reference = asClosure(arithmetic, nativeHeapReference(cpu).gc);
+			const closure = asClosure(pointer, cpu.gc), reference = asClosure(arithmetic, cpu.gc);
 			for (const index of [valueInteger(1), valueFloat(1), valueInteger(0x40000001), valueInteger(-1),
 				valueFloatBits(0x80000000), valueFloatBits(1), valueFloatBits(0x80000001), valueFloatBits(0x7f7fffff),
 				valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffc00001)]) {
@@ -91,7 +87,7 @@ end
 local first = &pointer[value() * 2]
 local second = &pointer[2 * value()]
 return first, second, count`;
-		const image = linkTestSystemBlua32(compileHeapServiceSystem(source, optLevel, [], 'pointer-effects.lua'));
+		const image = linkTestSystemBlua32(compileLuaSource(source, 'pointer-effects.lua', optLevel));
 		const entry = disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
 		assert.equal((entry.match(/\bMUL\b/g) ?? []).length, 2, 'one fused Integer stride per selection');
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
@@ -108,11 +104,11 @@ return function(index)
     pointer[index * 2] = 4660
     return pointer[index * 2]
 end`;
-		const image = linkTestSystemBlua32(compileHeapServiceSystem(source, optLevel, [], 'pointer-wrap.lua'));
+		const image = linkTestSystemBlua32(compileLuaSource(source, 'pointer-wrap.lua', optLevel));
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc);
+			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
 			for (const index of [0, 2 ** 30, -(2 ** 30)]) {
 				runCompletionClosure(cpu, closure, [valueInteger(index)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));
@@ -286,7 +282,7 @@ return mem[base], mem[base + sizeof(q16_matrix) + 12]
 	const compiled = compileSource(source);
 	const disassembly = disassembleEntryFunction(compiled);
 
-	assert.doesNotMatch(disassembly, TABLE_CONSTRUCTOR_BINDING);
+	assert.equal(disassembly.includes('NEWT'), false);
 	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 0/);
 	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 28/);
 	assert.deepEqual(runCompiledLua(source), [1, 8].map(valueInteger));

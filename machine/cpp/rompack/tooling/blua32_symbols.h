@@ -1,6 +1,4 @@
 #pragma once
-#include "spec/blua32/debug_value.h"
-#include "spec/blua32/type_format.h"
 
 #include "rompack/tooling/declaration_kind.h"
 #include "rompack/tooling/blua32_image.h"
@@ -42,8 +40,6 @@ struct Blua32LocalSlotDebug {
 	Blua32SourceRange scope;
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
-	Blua32DebugValueRanges valueLocations;
-	std::optional<Blua32TypeRefKind> scalarType;
 };
 
 struct Blua32OuterBindingDebug {
@@ -51,7 +47,6 @@ struct Blua32OuterBindingDebug {
 	std::optional<Blua32UpvalueRecord> location;
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
-	Blua32DebugValueRanges valueLocations;
 };
 
 struct Blua32LexicalDeclarationDebug {
@@ -60,7 +55,6 @@ struct Blua32LexicalDeclarationDebug {
 	LexicalDeclarationKind kind;
 	bool isConst;
 	Blua32SourceRange definition;
-	std::optional<Blua32TypeRefKind> scalarType;
 };
 
 struct Blua32StaticDeclarationDebug {
@@ -96,41 +90,6 @@ struct Blua32ResumePoint {
 	std::optional<std::string> resumeId;
 };
 
-struct Blua32SoftwareBiosTarget {
-	std::string path;
-	std::string exportPathKey;
-	u32 width;
-};
-
-struct Blua32SoftwareCallDebug {
-	u32 startWordOffset;
-	u32 wordOffset;
-	u32 continuationWordOffset;
-	u32 endWordOffset;
-	u32 baseDelta;
-	std::vector<u32> targetFunctions;
-	std::vector<u32> liveAfter;
-	Blua32WordRanges targetLiveWordRanges;
-	std::optional<Blua32SoftwareBiosTarget> biosTarget;
-};
-
-struct Blua32SoftwareLinkSlotDebug {
-	u32 wordOffset;
-	u32 slot;
-};
-
-struct Blua32SoftwareTailJumpDebug {
-	u32 wordOffset;
-	u32 targetFunction;
-};
-
-struct Blua32SoftwareFrameDebug {
-	bool entry;
-	std::vector<Blua32SoftwareCallDebug> calls;
-	std::vector<Blua32SoftwareLinkSlotDebug> linkSlots;
-	std::vector<Blua32SoftwareTailJumpDebug> tailJumps;
-};
-
 struct Blua32StatementPoint {
 	i32 wordOffset = 0;
 	Blua32SourceRange range;
@@ -154,7 +113,6 @@ struct Blua32DebugMetadata {
 	std::vector<u32> debugInlineCallSiteChainIds;
 	std::vector<std::vector<Blua32StatementPoint>> statementPointsByFunction;
 	std::vector<std::vector<Blua32ResumePoint>> resumePointsByFunction;
-	std::vector<std::optional<Blua32SoftwareFrameDebug>> softwareFramesByFunction;
 	std::vector<std::vector<Blua32LocalSlotDebug>> localSlotsByFunction;
 	std::vector<std::vector<Blua32OuterBindingDebug>> outerBindingsByFunction;
 	std::vector<Blua32LexicalDeclarationDebug> lexicalDeclarations;
@@ -177,42 +135,12 @@ struct Blua32InitParticipant {
 	bool system = false;
 };
 
-struct Blua32SystemSourceRole {
-	std::string path;
-	std::string exportPathKey;
-};
-
-struct Blua32SoftwareExport : Blua32SystemSourceRole {
-	std::optional<u32> softwareResults;
-	std::optional<std::string> softwareLinkSymbol;
-};
-
-struct Blua32ManagedSourceEntry {
-	std::string symbol;
-	std::string path;
-	bool callable = false;
-	bool hardware = false;
-	std::optional<std::string> activationRecord;
-};
-
-struct Blua32SystemBuildRecipe {
-	std::optional<std::string> resetModule;
-	std::optional<std::string> irqModule;
-	std::optional<std::string> exceptionModule;
-	std::optional<Blua32SystemSourceRole> preparedEntry;
-	std::optional<Blua32SystemSourceRole> userIrqEntry;
-	std::optional<Blua32SystemSourceRole> exceptionBridge;
-	std::vector<Blua32ManagedSourceEntry> managedEntries;
-	std::vector<Blua32SoftwareExport> biosExports;
-};
-
 struct Blua32SymbolsImage {
 	u32 imageAddress = 0;
 	std::vector<u32> functionAddresses;
 	std::vector<Blua32ModuleFunction> moduleFunctions;
 	std::vector<Blua32InitParticipant> initParticipants;
 	Blua32StaticLayoutToken staticLayoutToken;
-	std::optional<Blua32SystemBuildRecipe> systemRecipe;
 	Blua32DebugMetadata metadata;
 };
 

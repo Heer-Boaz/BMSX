@@ -283,22 +283,42 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 		}
 	};
 
-	// ── Section 5: Link and register branches ───────────────────────
+	// ── Section 5: Closure-heavy functions ─────────────────────────
 	printOpcodeGroupTable(
-		'TOP 20 FUNCTIONS WITH MOST LINK AND REGISTER BRANCHES',
-		op => op === OpCode.JAL || op === OpCode.JREG, 20,
-		'Branches', 'BranchCyc', '%Branch',
+		'TOP 20 FUNCTIONS WITH MOST CLOSURE INSTRUCTIONS',
+		op => op === OpCode.CLOSURE, 20,
+		'CLOSUREs', 'ClosureCyc', '%Closure',
 	);
 
-	// ── Section 6: Memory I/O heavy functions ──────────────────────
+	// ── Section 6: Table access heavy functions ────────────────────
+	printOpcodeGroupTable(
+		'TOP 20 FUNCTIONS WITH MOST TABLE ACCESS CYCLES (generic + specialized table ops)',
+		op => op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI || op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF, 20,
+		'TableOps', 'TblCycles', '%Table',
+	);
+
+	// ── Section 7: CALL-heavy functions ────────────────────────────
+	printOpcodeGroupTable(
+		'TOP 20 FUNCTIONS WITH MOST CALL+RET CYCLES',
+		op => op === OpCode.CALL || op === OpCode.RET, 20,
+		'Call/Ret', 'CallCycles', '%Call',
+	);
+
+	// ── Section 8: Memory I/O heavy functions ──────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST MEMORY I/O',
-		op => op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_WORDS
-			|| op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D, 20,
+		op => OPCODE_CATEGORY[op] === 'memory I/O', 20,
 		'MemOps', 'MemCycles', '%Mem',
 	);
 
-	// ── Section 7: Summary ────────────────────────────────────────
+	// ── Section 9: CONCAT heavy functions ──────────────────────────
+	printOpcodeGroupTable(
+		'TOP 15 FUNCTIONS WITH MOST STRING CONCAT CYCLES',
+		op => op === OpCode.CONCAT || op === OpCode.CONCATN, 15,
+		'ConcatOps', 'ConcatCyc', '%Concat',
+	);
+
+	// ── Section 10: Summary ────────────────────────────────────────
 	w('');
 	w(BANNER);
 	w('SUMMARY: FANTASY CPU BOTTLENECK ANALYSIS');
@@ -319,7 +339,11 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	}
 	w('');
 
-	w('Static instruction base costs exclude execution frequency, dynamic work and bus waits.');
+	w('NOTE: These are STATIC BASE_CYCLES estimates for the recovered Lua-aware ISA.');
+	w('Executed guest work also includes path-dependent Table lookup/forwarding,');
+	w('GC/allocation, String operations, copied values and builtin/native call charges.');
+	w('WIDE prefixes occupy text words but are not separately retired instructions.');
+	w('This report does not measure executed guest cycles or host execution time.');
 	w('');
 	w('Runtime hotspots depend on call frequency. Functions inside tight update loops');
 	w('(e.g. per-frame tick, physics step, render prep) multiply their static cost');

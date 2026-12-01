@@ -1,13 +1,10 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { numberToHost, valueBool, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, numberToHost, valueBool, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { GLTFModel } from '../../toolchain/ts/rompack/gltf';
 import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
-import { createCartlibCaseRom, createCartlibProgramHarness, readCartlibCaseResults } from '../helpers/cartlib_cpu';
+import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { WORLD_CPU_MODULES, WORLD_CPU_SETUP } from '../helpers/world_cpu';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -37,21 +34,6 @@ const modules = [
 	})),
 	{ path: 'cartlib/rom_dir', source: directory },
 ];
-
-test('guest model reader consumes packed binary32 part affines', () => {
-	const rom = createCartlibCaseRom('', { optLevel: 3, modules });
-	const index = rom.add(`
-local assets<const> = require('cartlib/gx/model_asset')
-local asset<const> = assets.resolve('fixture')
-local parts<const>: *model_part = asset.parts
-return blua32.payload(parts[0].xx), blua32.payload(parts[0].ox), parts[1].mesh,
-       blua32.payload(parts[1].ox)
-`);
-	const cpu = rom.run(index, 10_000_000);
-	assert.deepEqual(readCartlibCaseResults(cpu), [
-		valueInteger(0x3f800000), valueInteger(0x3e800000), valueInteger(1), valueInteger(0),
-	]);
-});
 
 const source = WORLD_CPU_SETUP + `
 world:start()
@@ -149,8 +131,8 @@ probe = {
 for (const optLevel of [3] as const) test(`static model pass consumes World membership and retained affine/resource generations (O${optLevel})`, t => {
 	const { cpu } = createCartlibProgramHarness(source, { optLevel, modules });
 	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-	const method = (name: string) => asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)), nativeHeapReference(cpu).gc);
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
+	const method = (name: string) => asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)), cpu.gc);
 	runCompletionClosure(cpu, method('check'), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	const steady = profileWarmGuestKernel(cpu, method('steady'), 256);
@@ -179,9 +161,9 @@ return {model=function(id) return record end,
 	const { cpu } = createCartlibProgramHarness(source, { optLevel,
 		modules: [...modules, { path: 'cartlib/rom_dir', source: ramDirectory }] });
 	runGuestToHalt(cpu, 10_000_000);
-	const address = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('test_model_address')));
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')));
-	const packet = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('packet')), nativeHeapReference(cpu).gc);
+	const address = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('test_model_address')));
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
+	const packet = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('packet')), cpu.gc);
 	runCompletionClosure(cpu, packet, []);
 	const before = materializeCpuCompletionValues(cpu);
 	const changed: GLTFModel = { ...model, meshes: model.meshes.map((mesh, index) => index !== 0 ? mesh : {
@@ -192,7 +174,7 @@ return {model=function(id) return record end,
 	const replacement = packModelAsset(changed).buffer;
 	assert.equal(replacement.length, bytes.length);
 	cpu.memory.writeBytes(address, replacement);
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('renew')), nativeHeapReference(cpu).gc), []);
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('renew')), cpu.gc), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	runCompletionClosure(cpu, packet, []);
 	const after = materializeCpuCompletionValues(cpu);

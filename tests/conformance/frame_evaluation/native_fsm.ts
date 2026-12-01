@@ -1,11 +1,9 @@
-import { readStockClosureBinding } from '../../../toolchain/ts/firmware/stock_closure';
-import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { valueBool, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import type { CompiledRegion } from '../../../machine/ts/machine/cpu/compiled_region';
@@ -17,8 +15,6 @@ import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
 import { cartridgeSlots } from '../../helpers/cartridge';
-import { asClosure } from '../../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
 
 // Like LuaJIT's production tests, inspect real generated-code owners after normal
 // execution, independently from semantic assertions. No instruction hooks/restore.
@@ -90,7 +86,7 @@ for (const optLevel of [0, 3] as const) {
 			activeCycles += grant - cpu.instructionBudgetRemaining;
 			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 			assert.equal(cpu.isHaltedUntilIrq(), phase !== 8);
-			if (phase !== 8) assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('fsm_phase')!), valueInteger(phase));
+			if (phase !== 8) assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('fsm_phase')!), valueInteger(phase));
 			else assert.deepEqual(runtime.readCompletionValues(), [valueBool(true), valueBool(true)]);
 			const reference = observations[0][phase];
 			assert.equal(activeCycles, reference.activeCycles, `${name} O${optLevel} ${phases[phase]}: exact guest cycles`);
@@ -99,8 +95,8 @@ for (const optLevel of [0, 3] as const) {
 				const image = cpu.rootThread.currentFrame!.executionImage;
 				const cartEnd = CART_ROM_BASE + images.cartRomBytes.length;
 				for (let evaluator = 0; evaluator < (phase >= 5 ? 2 : 1); evaluator++) {
-					const closure = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!), nativeHeapReference(cpu).gc);
-					const binding = readStockClosureBinding(cpu.memory, closure);
+					const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!), cpu.gc);
+					const binding = cpu.captureClosureBinding(closure);
 					assert.equal(binding.executionDomainId, image.executionDomainId);
 					const address = binding.functionAddress;
 					const code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
@@ -122,9 +118,9 @@ for (const optLevel of [0, 3] as const) {
 					}
 				}
 				if (phase >= 4) {
-					const bindings = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('fsm_bindings')!));
+					const bindings = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('fsm_bindings')!));
 					for (let index = 1; index <= 3; index++)
-						assert.equal(readStockClosureBinding(cpu.memory, asClosure(nativeHeapReference(cpu).gc.tables.getInteger(bindings, index), nativeHeapReference(cpu).gc)).functionAddress, primaryFunction);
+						assert.equal(cpu.captureClosureBinding(asClosure(cpu.gc.tables.getInteger(bindings, index), cpu.gc)).functionAddress, primaryFunction);
 				}
 			}
 			if (phase !== 8) cpu.clearHaltUntilIrq();

@@ -133,14 +133,18 @@ static void RETRO_CALLCONV read_native_compilation_profile(BmsxNativeCompilation
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) {
 	const auto& machine = g_content->runtime.machine;
+	const auto& gc = machine.cpu.diagnosticGcProfile();
 	*output = {
 		machine.scheduler.nowCycles(), machine.scheduler.diagnosticCpuSliceCount,
 		machine.scheduler.diagnosticCpuSliceConsumedCycles,
+		gc.collections, gc.totalNanoseconds, gc.rootsNanoseconds, gc.traceNanoseconds,
+		gc.weakNanoseconds, gc.sweepNanoseconds, gc.stringReclaimNanoseconds,
+		gc.fullCollections, gc.steps, gc.maxStepNanoseconds, gc.stepsOver2ms, gc.stepsOver8ms, gc.markAgainNanoseconds, gc.atomicNanoseconds,
 		machine.scheduler.diagnosticNativeOriginCycles, machine.scheduler.diagnosticInterpreterRuntimeCycles,
-		machine.scheduler.diagnosticNativeOpcodes.call,
+		machine.scheduler.diagnosticNativeOpcodes.newt, machine.scheduler.diagnosticNativeOpcodes.call,
 		machine.scheduler.diagnosticNativeOpcodes.setfield, machine.scheduler.diagnosticNativeOpcodes.concat,
 		machine.scheduler.diagnosticNativeOpcodes.concatn,
-		machine.scheduler.diagnosticInterpreterOpcodes.call,
+		machine.scheduler.diagnosticInterpreterOpcodes.newt, machine.scheduler.diagnosticInterpreterOpcodes.call,
 		machine.scheduler.diagnosticInterpreterOpcodes.setfield, machine.scheduler.diagnosticInterpreterOpcodes.concat,
 		machine.scheduler.diagnosticInterpreterOpcodes.concatn,
 	};
@@ -152,7 +156,6 @@ static std::optional<bmsx::HostKeyboardInteraction> g_keyboard_interaction;
 static std::optional<bmsx::HostOverlayMenu> g_overlay_menu;
 static std::optional<bmsx::RenderPresentationState> g_presentation;
 static std::optional<bmsx::HostRewind> g_rewind;
-static bool g_runtime_reset_completed = false;
 #if BMSX_ENABLE_GLES2
 static std::unique_ptr<bmsx::GlesFrameWorker> g_gles_frame_worker;
 #endif
@@ -162,6 +165,8 @@ static double g_frame_time_sec =
 static double g_total_time = 0.0;
 static int64_t g_runtime_ufps_scaled = 0;
 static bool g_single_guest_tick = false;
+static bool g_run_cadence_accepted = false;
+static BmsxRunCadenceV1 g_run_cadence{};
 
 static int32_t RETRO_CALLCONV read_active_execution_domain_id(void) {
 	return g_content->runtime.machine.cpu.activeCartridgeSlot();
@@ -1075,6 +1080,8 @@ void retro_set_environment(retro_environment_t cb) {
 		&executionDomainInterface);
 	BmsxGuestProgressInterfaceV1 guestProgressInterface{read_guest_progress};
 	cb(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1, &guestProgressInterface);
+	g_run_cadence = {};
+	g_run_cadence_accepted = cb(BMSX_ENVIRONMENT_SET_RUN_CADENCE_V1, &g_run_cadence);
 	BmsxSupervisorRequestInterfaceV1 supervisorRequestInterface{
 		supervisor_request_line_low,
 	};
@@ -1178,8 +1185,6 @@ static void sync_runtime_timing(bmsx::Runtime& runtime) {
 }
 
 static void activate_runtime(bmsx::Runtime& runtime) {
-	g_runtime_reset_completed = false;
-	runtime.onStateReset = [] { g_runtime_reset_completed = true; };
 #if BMSX_ENABLE_GLES2
 	g_gles_frame_worker.reset();
 	const char* threaded = std::getenv("BMSX_GLES2_THREADED");
@@ -1199,22 +1204,6 @@ static void activate_runtime(bmsx::Runtime& runtime) {
 	sync_runtime_timing(runtime);
 	runtime.frameScheduler.clearQueuedTime();
 	bmsx::flushLibretroSystemOutput(runtime, logging);
-}
-
-// The scheduler may run on the GLES frame worker. Replace presentation
-// and rewind attachments only after control returns to the frontend.
-static bool publish_runtime_reset(bmsx::Runtime& runtime) {
-	if (!g_runtime_reset_completed) return false;
-#if BMSX_ENABLE_GLES2
-	if (isHardwareBackendActive())
-		static_cast<bmsx::OpenGLES2Backend&>(g_video_presenter->backend()).invalidateContextState();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	runtime.machine.cpu.prepareSystemNativeCode();
-#endif
-	activate_runtime(runtime);
-	logging.log(RETRO_LOG_INFO, "[BMSX] Game reset (runtime rebooted)\n");
-	return true;
 }
 
 static void unload_content() {
@@ -1633,22 +1622,29 @@ void retro_unload_game(void) {
  */
 
 void retro_reset(void) {
+#if BMSX_ENABLE_GLES2
+	if (isHardwareBackendActive())
+		static_cast<bmsx::OpenGLES2Backend&>(g_video_presenter->backend()).invalidateContextState();
+#endif
 	logging.log(RETRO_LOG_INFO, "[BMSX] Reset\n");
 	if (g_content) {
-		g_overlay_menu->resetInputState(*g_input, *g_rewind);
-		auto& runtime = g_content->runtime;
-		runtime.machine.systemController.requestReset();
-		runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 0);
-		publish_runtime_reset(runtime);
+		g_content->runtime.rebootSystem();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		g_content->runtime.machine.cpu.prepareSystemNativeCode();
+#endif
+		activate_runtime(g_content->runtime);
 	} else if (!load_default_content()) {
 		logging.log(
 			RETRO_LOG_ERROR,
 			"[BMSX] Reset failed: cartridge-free firmware boot failed\n");
 		return;
 	}
+	logging.log(RETRO_LOG_INFO, "[BMSX] Game reset (runtime rebooted)\n");
 }
 
 void retro_run(void) {
+	const bool retainFrameGrant = g_run_cadence_accepted && g_run_cadence.retain_frame_grant;
+	g_run_cadence = {};
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	bmsx::NativeGateProfileFrame gateProfile(
 		g_content ? &g_content->runtime.machine.cpu : nullptr, logging.log);
@@ -1656,7 +1652,8 @@ void retro_run(void) {
 	// Libretro video notifications belong to retro_run. Publishing a change that
 	// was queued by reset/state work first lets a synchronous frontend context
 	// reset enter the lifecycle switch below in this same frame.
-	g_video_output.publishPendingAvInfo();
+	const auto initialAvInfoNotification = g_video_output.publishPendingAvInfo();
+	const bool restoringHardwareContext = g_hw_context_lifecycle == HardwareContextLifecycle::ResetPending;
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::Software:
 		case HardwareContextLifecycle::Ready:
@@ -1793,6 +1790,7 @@ void retro_run(void) {
 #if defined(BMSX_DIAGNOSTIC_GEO)
 	const auto geoBefore = runtime.machine.geometryController.overlapProfile();
 	const auto tickBefore = runtime.frameScheduler.lastTickSequence;
+	const auto maintenanceBefore = runtime.frameScheduler.maintenancePulseSequence();
 #endif
 	bmsx::LibretroFrameResult frameResult = bmsx::LibretroFrameResult::NotPresented;
 	try {
@@ -1807,16 +1805,20 @@ void retro_run(void) {
 			deltaTime,
 			g_single_guest_tick,
 #if BMSX_ENABLE_GLES2
-			g_gles_frame_worker.get()
+			g_gles_frame_worker.get(),
 #else
-			nullptr
+			nullptr,
 #endif
+			retainFrameGrant,
+			g_run_cadence_accepted && !vars_updated && !restoringHardwareContext
+				&& initialAvInfoNotification == bmsx::LibretroAvInfoNotification::None
 		);
 #if defined(BMSX_DIAGNOSTIC_GEO)
 		const auto geo = runtime.machine.geometryController.overlapProfile();
 		logging.log(RETRO_LOG_INFO,
-			"[GEO] tick=%lld->%lld passes=%llu instances=%llu services=%llu pairs=%llu mask_pass=%llu exact=%llu service_cpu_ns=%llu\n",
+			"[GEO] tick=%lld->%lld maintenance=%llu passes=%llu instances=%llu services=%llu pairs=%llu mask_pass=%llu exact=%llu service_cpu_ns=%llu\n",
 			static_cast<long long>(tickBefore), static_cast<long long>(runtime.frameScheduler.lastTickSequence),
+			static_cast<unsigned long long>(runtime.frameScheduler.maintenancePulseSequence() - maintenanceBefore),
 			static_cast<unsigned long long>(geo.passes - geoBefore.passes),
 			static_cast<unsigned long long>(geo.instances - geoBefore.instances),
 			static_cast<unsigned long long>(geo.services - geoBefore.services),
@@ -1827,7 +1829,11 @@ void retro_run(void) {
 #endif
 		switch (frameResult) {
 			case bmsx::LibretroFrameResult::RebootRequested:
-				runtime.machine.systemController.requestReset();
+				runtime.rebootSystem();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				runtime.machine.cpu.prepareSystemNativeCode();
+#endif
+				activate_runtime(runtime);
 				break;
 			case bmsx::LibretroFrameResult::ExitRequested:
 			case bmsx::LibretroFrameResult::SuspendRequested: {
@@ -1839,9 +1845,9 @@ void retro_run(void) {
 			}
 			case bmsx::LibretroFrameResult::NotPresented:
 			case bmsx::LibretroFrameResult::Presented:
+			case bmsx::LibretroFrameResult::Maintenance:
 				break;
 		}
-		if (publish_runtime_reset(runtime)) frameResult = bmsx::LibretroFrameResult::NotPresented;
 	} catch (const std::exception& error) {
 		bmsx::reportLibretroRuntimeError(
 			runtime,
@@ -1888,20 +1894,27 @@ void retro_run(void) {
 	// Output video
 	const bool publish_video_frame =
 		video_frame_presented && !suppress_hardware_frame;
-	if (hardware_frame) {
-		const auto& geometry = g_video_output.avInfo().geometry;
-		video_cb(
-			publish_video_frame ? RETRO_HW_FRAME_BUFFER_VALID : nullptr,
-			geometry.base_width,
-			geometry.base_height,
-			0);
-	} else {
-		const auto& framebuffer = *g_software_target;
-		video_cb(
-			publish_video_frame ? framebuffer.data() : nullptr,
-			static_cast<unsigned>(framebuffer.width()),
-			static_cast<unsigned>(framebuffer.height()),
-			static_cast<size_t>(framebuffer.pitch()));
+	g_run_cadence.maintenance_only = g_run_cadence_accepted
+		&& frameResult == bmsx::LibretroFrameResult::Maintenance
+		&& !vars_updated && !restoringHardwareContext && !timing_changed
+		&& initialAvInfoNotification == bmsx::LibretroAvInfoNotification::None
+		&& av_info_notification == bmsx::LibretroAvInfoNotification::None;
+	if (!g_run_cadence.maintenance_only) {
+		if (hardware_frame) {
+			const auto& geometry = g_video_output.avInfo().geometry;
+			video_cb(
+				publish_video_frame ? RETRO_HW_FRAME_BUFFER_VALID : nullptr,
+				geometry.base_width,
+				geometry.base_height,
+				0);
+		} else {
+			const auto& framebuffer = *g_software_target;
+			video_cb(
+				publish_video_frame ? framebuffer.data() : nullptr,
+				static_cast<unsigned>(framebuffer.width()),
+				static_cast<unsigned>(framebuffer.height()),
+				static_cast<size_t>(framebuffer.pitch()));
+		}
 	}
 
 	// Output audio

@@ -18,15 +18,30 @@ struct NativeExitPlan {
 struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
-	NativeExitPlan operator()(const NativeWordArithmetic& op) const {
-		if (op.operation == OpCode::FTOI)
-			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_TRAP}};
-		if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV)
-			return {NativeBlockExit::HardwareTrap, {.trapCause = CPU_CAUSE_CODE_INTEGER_DIVIDE_BY_ZERO}};
-		return {};
+	NativeExitPlan operator()(const NativeMove& move) const {
+		return move.conversion != ValueMoveKind::Copy && move.conversionCheck == NativeTagCheck::Dynamic
+			? NativeExitPlan{NativeBlockExit::InvalidOperand} : NativeExitPlan{};
+	}
+
+	NativeExitPlan operator()(const NativeArithmetic& op) const {
+		switch (std::get<NativeNumericPlan>(op.strategy).action) {
+		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
+		case NativeNumericAction::Power: {
+			const auto& plan = std::get<NativeNumericPlan>(op.strategy);
+			return plan.left && plan.right ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::InvalidOperand};
+		}
+		case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
+		case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
+		case NativeNumericAction::Word: case NativeNumericAction::Float: return {};
+		}
+		BMSX_UNREACHABLE();
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
+	NativeExitPlan operator()(const NativeLength& length) const { return {NativeBlockExit::Length, {.length = {length.result, length.source}}}; }
 
+	NativeExitPlan operator()(const NativeVararg& placement) const {
+		return placement.requested == 0 ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::Vararg, {.vararg = placement}};
+	}
 
 	NativeExitPlan operator()(const NativeControlAccess& access) const {
 		switch (access.mode) {
@@ -35,7 +50,7 @@ struct NativeCheckedExit {
 		case NativeControlMode::ReadWord: case NativeControlMode::ReadZero:
 			return access.checkPrivilege ? NativeExitPlan{NativeBlockExit::ControlFault} : NativeExitPlan{};
 		case NativeControlMode::WriteWord: case NativeControlMode::ConsumeWord:
-			if (!access.checkPrivilege) return {};
+			if (!access.checkPrivilege && access.operand == NativeWordSource::Integer) return {};
 			[[fallthrough]];
 		case NativeControlMode::WriteSemantic:
 			return {NativeBlockExit::WriteControl, {.control = {access.slot, access.field}}};
@@ -43,12 +58,37 @@ struct NativeCheckedExit {
 		BMSX_UNREACHABLE();
 	}
 
+	NativeExitPlan operator()(const NativeUpvalueAccess& access) const {
+		return {access.access == NativeAccess::Read ? NativeBlockExit::ReadUpvalue : NativeBlockExit::WriteUpvalue,
+			{.upvalue = {access.slot, access.capture}}};
+	}
+
+	NativeExitPlan operator()(const NativeGlobalAccess& access) const {
+		if (access.access == NativeAccess::Read) return {};
+		return {access.bank == NativeGlobalBank::System ? NativeBlockExit::WriteSystemGlobal : NativeBlockExit::WriteGlobal,
+			{.global = {access.index, access.slot}}};
+	}
+
+	NativeExitPlan operator()(const NativeTableAccess& access) const {
+		const bool write = access.mode == NativeTableMode::Write;
+		NativeExitOperands operands{.table = {
+			.value = access.value, .receiver = access.receiver, .key = access.key,
+			.resultProof = access.resultTag, .sourcePc = 0u,
+		}};
+		if (write) operands.table.extraHashSlots = access.extraHashSlots;
+		switch (access.keyKind) {
+		case NativeTableKey::Field: return {write ? NativeBlockExit::WriteField : NativeBlockExit::ReadField, operands};
+		case NativeTableKey::Value: return {write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex, operands};
+		case NativeTableKey::Integer: return {write ? NativeBlockExit::WriteInteger : NativeBlockExit::ReadInteger, operands};
+		}
+		BMSX_UNREACHABLE();
+	}
 
 	NativeExitPlan operator()(const NativeMemoryAccess& access) const {
-		const NativeExitOperands operands{.memory = {access.slot, access.address, access.wordCount, access.format, access.displacementWords}};
+		const NativeExitOperands operands{.memory = {access.displacement, access.slot, access.address, access.format, access.wordCount}};
 		switch (access.mode) {
-		case NativeMemoryMode::LoadPair: case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
-		case NativeMemoryMode::StorePair: case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};
+		case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
+		case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};
 		case NativeMemoryMode::StoreWords: return {NativeBlockExit::WriteWords, operands};
 		}
 		BMSX_UNREACHABLE();
@@ -57,16 +97,24 @@ struct NativeCheckedExit {
 
 struct NativeTerminalExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
-	NativeExitPlan operator()(const NativeRegisterJump& jump) const { return {jump.terminalExit, {.registerJump = jump}}; }
 	NativeExitPlan operator()(const NativeHalt&) const { return {NativeHalt::terminalExit}; }
-	NativeExitPlan operator()(const NativeSupervisorCall& call) const {
-		return {call.terminalExit, {.supervisorCall = call}};
-	}
 	NativeExitPlan operator()(const NativeExceptionReturn&) const { return {NativeExceptionReturn::terminalExit}; }
+	NativeExitPlan operator()(const NativeCallSite& call) const { return {call.terminalExit, {.call = call}}; }
+	NativeExitPlan operator()(const NativeTableIterator& iterator) const {
+		return iterator.ownsSkip() ? NativeExitPlan{NativeBlockExit::Continue, {}} :
+			NativeExitPlan{iterator.terminalExit, {.iterator = iterator}};
+	}
+	NativeExitPlan operator()(const NativeReturnSite& ret) const { return {ret.terminalExit, {.returned = ret}}; }
+	NativeExitPlan operator()(const NativeTableAllocation& table) const { return {table.terminalExit, {.allocation = table}}; }
+	NativeExitPlan operator()(const NativeConcat& concat) const { return {concat.terminalExit, {.concat = concat}}; }
+	NativeExitPlan operator()(const NativeConcatRange& concat) const { return {concat.terminalExit, {.concatRange = concat}}; }
+	NativeExitPlan operator()(const NativeClosure& closure) const { return {closure.terminalExit, {.closure = closure}}; }
 
 	NativeExitPlan operator()(const NativeControlAccess& access) const {
-		if (access.mode == NativeControlMode::WriteSemantic && cop0WriteRetiresControl(access.field))
+		if (access.mode == NativeControlMode::WriteSemantic && access.field == COP0_EXEC)
 			return {NativeBlockExit::WriteControl, {.control = {access.slot, access.field}}};
+		if (access.mode == NativeControlMode::WriteWord && access.field == COP0_STATUS)
+			return {NativeBlockExit::ControlBoundary};
 		return {};
 	}
 };
@@ -78,15 +126,15 @@ struct NativeResumePoint {
 		u32 pc, lastWord;
 	};
 	u32 pc;
-	int cycles;
+	int cycles, top;
 	std::optional<CompletedInstruction> completed{};
 };
 
-NativeIrExit scalarReplay(const NativeResumePoint& before) {
+NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeArithmeticFeedback> arithmetic = {}) {
 	NativeIrExit exit{
 		.exit = NativeBlockExit::ScalarBoundary,
-		.operands = {.replay = {before.completed.has_value()}},
-		.cycles = before.cycles, .nextPc = before.pc,
+		.operands = {.replay = {before.completed.has_value(), arithmetic}},
+		.cycles = before.cycles, .registerTop = before.top, .nextPc = before.pc,
 	};
 	if (before.completed) {
 		exit.currentPc = before.completed->pc;
@@ -97,7 +145,8 @@ NativeIrExit scalarReplay(const NativeResumePoint& before) {
 
 } // namespace
 
-void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations) {
+void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations,
+		bool cpuOwned) {
 	const auto instructions = source.instructions;
 	const auto* skipped = source.skippedInstruction;
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
@@ -110,21 +159,35 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 		instruction.width = decoded.width;
 		instruction.baseCycles = decoded.baseCycles;
 		block.sourceWords += decoded.width;
-		if (auto* control = std::get_if<NativeControlAccess>(&instruction.operation); control && control->checkPrivilege) {
+		if (auto* control = std::get_if<NativeControlAccess>(&instruction.operation)) {
 			control->checkPrivilege = !controlGuarded;
 			controlGuarded = true;
 		}
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+		switch (static_cast<OpCode>(decoded.op)) {
+		case OpCode::NEWT: instruction.attempt = NativeAttempt::NewTable; break;
+		case OpCode::CALL: instruction.attempt = NativeAttempt::Call; break;
+		case OpCode::SETFIELD: instruction.attempt = NativeAttempt::AssignField; break;
+		case OpCode::CONCAT: instruction.attempt = NativeAttempt::Concat; break;
+		case OpCode::CONCATN: instruction.attempt = NativeAttempt::ConcatRange; break;
+		default: break;
+		}
+#endif
 	}
 	const auto& last = operations.back();
 	const auto& final = last.operation;
 	const bool reachesEnd = nativeOperationFlow(final) != NativeOperationFlow::LeavesNative;
-	if (const auto* move = std::get_if<NativeWindowMove>(&final); move && move->kind == ValueMoveKind::AddBase)
-		block.basisDelta = static_cast<i16>(move->b);
+	const auto* call = std::get_if<NativeCallSite>(&final);
+	block.inlineBuiltin = reachesEnd && cpuOwned && call
+		&& static_cast<unsigned>(call->supplied) <= 2u && call->requested <= 1;
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;
 		block.sourceWords += skipped->width;
 		block.hasFusedJump = nativeComparisonPairsJump(*skipped);
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
+	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
+		block.skippedWidth = iterator->skipWidth = skipped->width;
+		block.sourceWords += skipped->width;
 	}
 	const auto [kind, operands] = std::visit(NativeTerminalExit{}, final);
 	const auto* jump = std::get_if<NativeJump>(&final);
@@ -134,7 +197,8 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 }
 
 void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
-	block.firstSideExit = m_sideExits.size();
+	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
+	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
 		if (m_sideExits.capacity() == 0) m_sideExits.reserve(m_instructions.size());
 		id = block.sideExitCount++;
@@ -145,7 +209,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	NativeIrExit state;
 	for (auto& instruction : block.instructions) {
 		const u32 pc = instruction.pc;
-		NativeResumePoint before{pc, state.cycles};
+		NativeResumePoint before{pc, state.cycles, state.registerTop};
 		if (pc != block.firstPc) {
 			before.completed = NativeResumePoint::CompletedInstruction{state.currentPc, state.lastPc};
 			block.admissionCycles = state.cycles;
@@ -155,34 +219,69 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
 		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
-		if (const auto* move = std::get_if<NativeWindowMove>(&instruction.operation); move && move->kind != ValueMoveKind::ReadBase)
-			appendExit(scalarReplay(before), instruction.slow);
+		if (memory && memory->format == MemoryAccessKind::F64LE)
+			state.cycles += F64_ACCESS_EXTRA_CYCLES;
+		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
+		if (table && table->mode == NativeTableMode::ReadMethod)
+			state.registerTop = std::max(state.registerTop, instruction.slots.writes.end());
 		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
 		if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
+			if (table) {
+				exit.tableSlotSeed = table->predictedSlot;
+				if (table->reusePeerWord) {
+					exit.operands.table.reusePeerWord = table->reusePeerWord;
+					exit.operands.table.sourcePc = block.sourcePc;
+				}
+			}
 		}
-		if (std::holds_alternative<NativeReplay>(instruction.operation)) {
+		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
+		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
+		if (numeric) {
+			auto& plan = *numeric;
+			if (plan.guardLeft || plan.guardRight)
+				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
+		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
+				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
+			appendExit(scalarReplay(before), instruction.replay);
+		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// The checked exit owns the start charge above. Per-slot and
 		// per-word charges are applied here only for fast completion.
-		if (memory && memory->mode == NativeMemoryMode::StoreWords) state.cycles += memory->wordCount;
+		if (memory) state.cycles += memory->wordCount;
 		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
 			state.cycles += nils->count;
+		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation)) {
+			if (vararg->requested < 0)
+				state.registerTop = 0; // The datapath supplies the exact dynamic top.
+			else
+				state.cycles += vararg->requested;
+		}
+		const auto& writes = instruction.slots.writes;
+		// A terminal semantic operation owns its result placement.
+		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
+		if (placesResults && writes.count != 0 && !writes.open
+			&& !std::holds_alternative<NativeTableIterator>(instruction.operation))
+			state.registerTop = std::max(state.registerTop, writes.end());
 	}
 
 	const auto& final = block.instructions.back().operation;
+	if (block.inlineBuiltin) {
+		if (std::get<NativeCallSite>(final).calleeCheck != NativeTagCheck::Rejected) {
+			auto& completed = appendExit(state, block.completedCall);
+			completed.exit = NativeBlockExit::CompletedCall;
+			completed.cycles = completed.registerTop = 0;
+		} else {
+			block.successors[0] = m_blocks.size();
+		}
+	}
 	if (std::holds_alternative<NativeComparison>(final)) {
 		if (block.hasFusedJump) {
-			// Multi-instruction blocks already check a positive prefix
-			// grant on every entry. Include the compare in that check so
-			// neither outcome needs another check before the fused jump.
-			if (block.admissionCycles != 0)
-				block.admissionCycles = state.cycles;
-			else
-				appendExit(state, block.beforeFusedJump);
+			// A compare can exhaust its grant, including a string surcharge.
+			appendExit(state, block.beforeFusedJump);
 		}
 		auto& taken = appendExit(state, block.taken);
 		taken.exit = block.skippedWidth == 0 ? NativeBlockExit::SkipInstruction : NativeBlockExit::Continue;
@@ -192,34 +291,39 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			state.currentPc = state.nextPc;
 			state.lastPc = taken.nextPc - INSTRUCTION_BYTES;
 		}
+	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {
+		appendExit(state, block.taken).nextPc = branch->target;
+	} else if (const auto* iterator = std::get_if<NativeTableIterator>(&final); iterator && iterator->ownsSkip()) {
+		// A guard miss executes the untouched generic iterator path at the
+		// following PC. A matching cursor places all results, even at end.
+		auto& taken = appendExit(state, block.taken);
+		taken.registerTop = std::max(taken.registerTop, static_cast<int>(iterator->first) + iterator->count);
+		taken.cycles += iterator->count;
+		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
 	block.terminal.cycles = state.cycles;
+	block.terminal.registerTop = state.registerTop;
 	block.terminal.currentPc = state.currentPc;
 	block.terminal.lastPc = state.lastPc;
 }
 
 void NativeIrRegion::planAdmissionReplays() {
+	static_assert(3u * DECODED_PAGE_WORDS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
 	const auto appendReplay = [&](const NativeResumePoint& point) {
-		const auto id = m_admissionReplays.size();
+		const auto id = static_cast<NativeIrReplayId>(m_admissionReplays.size());
 		m_admissionReplays.push_back(scalarReplay(point));
 		return id;
 	};
 	for (auto& block : m_blocks) {
-		block.entryReplay = appendReplay({block.firstPc, 0});
+		block.entryReplay = appendReplay({block.firstPc, 0, 0});
 		const auto exits = sideExits(block);
-		const auto& primary = block.terminal;
+		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
-			// The source admission already covers a translated successor
-			// range contained within the old high-water bound.
-			if (edge == 0 && block.basisDelta != 0 && successor.requiredSlots != 0
-				&& static_cast<int>(successor.requiredSlots) + block.basisDelta > static_cast<int>(block.requiredSlots))
-				block.rebasedAdmissionSlots = successor.requiredSlots;
-			if ((edge != 0 || block.rebasedAdmissionSlots == 0)
-				&& successor.admissionCycles == 0 && (successor.entryTypes.empty() || block.provesEntryTo(target)))
+			if (successor.admissionCycles == 0 && (successor.entryTypes.empty() || block.provesEntryTo(target)))
 				continue;
 			const auto& completed = edge == 0 ? primary : exits[*block.taken];
 			if (edge == 1 && target == block.successors[0]
@@ -227,7 +331,7 @@ void NativeIrRegion::planAdmissionReplays() {
 				block.edgeReplay[edge] = block.edgeReplay[0];
 				continue;
 			}
-			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0,
+			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0, 0,
 				NativeResumePoint::CompletedInstruction{completed.currentPc, completed.lastPc}});
 		}
 	}

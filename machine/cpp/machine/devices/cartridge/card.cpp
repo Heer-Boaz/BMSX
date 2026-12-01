@@ -14,7 +14,7 @@ CartridgeCard::CartridgeCard(
 )
 	: m_mappedKeyOffset(mappedKeyOffset) {
 	if (media.rom) {
-		m_rom.emplace(RomRegion{*media.rom, media.romOwner});
+		m_rom.emplace(RomRegion{*media.rom});
 	}
 	if (media.ramByteCount) {
 		m_ram.emplace(*media.ramByteCount);
@@ -24,9 +24,8 @@ CartridgeCard::CartridgeCard(
 	}
 }
 
-void CartridgeCard::installRom(std::span<const u8> rom, std::shared_ptr<const std::vector<u8>> owner) {
+void CartridgeCard::installRom(std::span<const u8> rom) {
 	m_rom->bytes = Span<const u8>(rom);
-	m_rom->owner = std::move(owner);
 	if (m_mappedPageInvalidator) {
 		m_mappedPageInvalidator->invalidateMappedRange(
 			CART_ROM_BASE + m_mappedKeyOffset,

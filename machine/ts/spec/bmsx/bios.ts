@@ -5,8 +5,8 @@ export const enum BiosFunction {
 	SystemVramRegion = 2,
 }
 
-export const BIOS_FUNCTION_SLOTS = [
-	{ path: 'math/sin', exportPathKey: '' },
-	{ path: 'string/float/decode', exportPathKey: '' },
-	{ path: 'gpu/system_vram_region', exportPathKey: '' },
+export const BIOS_FUNCTION_MODULE_PATHS = [
+	'math/sin',
+	'string/float/decode',
+	'gpu/system_vram_region',
 ] as const;

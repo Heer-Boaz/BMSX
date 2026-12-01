@@ -1,9 +1,6 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/runtime_tools';
 import { decodeEventToolRequest } from '../../ide/workbench/services/assistant/event_tool_protocol';
@@ -16,14 +13,15 @@ test('Studio tools share automatic history with the viewer, page snapshots and r
 	const { cpu, runtime, sources } = eventHistoryRuntime(compileEventHistoryFixture());
 	runGuestToHalt(cpu, 10_000_000);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.debuggerExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
+		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	const events = f.events, target = f.inspection.target;
 	afterTest(t, () => { lifetime.abort(); events.dispose(); });
 	assert.throws(() => tools.execute('studio_event_history', { target: 'foreign', action: 'status' }), /authoring target/);
 	const started = await tools.execute('studio_event_history', { target, action: 'status' });
 	assert.ok('status' in started.data);
 	assert.equal(started.data.status, 'live');
-	const fn = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('emit_for_viewer')!), nativeHeapReference(cpu).gc);
+	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!), cpu.gc);
 	cpu.beginCompletionCall(fn, [valueInteger(3)]);
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
 	const request = { target, generation: events.generation, sequence: 1, count: 1 };
@@ -71,12 +69,13 @@ test('event navigation is admitted by recording provenance and cancelled by the 
 	const { runtime, cpu, sources } = eventHistoryRuntime(compileEventHistoryFixture());
 	runGuestToHalt(cpu, 10_000_000);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.debuggerExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
+		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	afterTest(t, () => { lifetime.abort(); f.events.dispose(); f.presenter.dispose(); });
 	const history = runtime.history;
 	history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 	history.captureCheckpoint();
-	const fn = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('emit_for_viewer')!), nativeHeapReference(cpu).gc);
+	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!), cpu.gc);
 	cpu.beginCompletionCall(fn, [valueInteger(1)]);
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
 	const event = f.events.at(0);

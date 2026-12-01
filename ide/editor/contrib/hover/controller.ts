@@ -33,7 +33,7 @@ type HoverQueryState = {
 	wrapWidth: number;
 	evaluatesRuntime: boolean;
 	executionPc: number;
-	registerBase: number;
+	executionFrameDepth: number;
 	executionCycles: number;
 	media: Blua32SourceMedia | undefined;
 	faultSnapshot: RuntimeFaultState['faultSnapshot'];
@@ -49,7 +49,7 @@ export class CodeEditorHoverController {
 		wrapWidth: 0,
 		evaluatesRuntime: false,
 		executionPc: 0,
-		registerBase: 0,
+		executionFrameDepth: 0,
 		executionCycles: 0,
 		media: undefined,
 		faultSnapshot: null,
@@ -76,7 +76,9 @@ export class CodeEditorHoverController {
 		const executionCycles = this.runtime.machine.scheduler.currentNowCycles();
 		const media = this.sources.currentBlua32Media;
 		const executionPc = this.fault.faultSnapshot === null ? cpu.lastPc : this.fault.lastCpuFaultPc;
-		const registerBase = cpu.registerBase;
+		const executionFrameDepth = this.fault.faultSnapshot === null
+			? cpu.getFrameDepth()
+			: this.fault.lastCpuFaultSnapshot.length;
 		const semanticProject = getOrCreateSemanticProject(editorTextModelService, this.code.model.resource.contextId);
 		semanticProject.synchronizeSources(this.sources.catalog);
 		const semanticSnapshot = semanticProject.getSnapshot();
@@ -90,7 +92,7 @@ export class CodeEditorHoverController {
 			&& this.queryState.semanticSnapshot === semanticSnapshot
 			&& (!this.queryState.evaluatesRuntime
 				|| (this.queryState.executionPc === executionPc
-					&& this.queryState.registerBase === registerBase
+					&& this.queryState.executionFrameDepth === executionFrameDepth
 					&& this.queryState.executionCycles === executionCycles
 					&& this.queryState.media === media
 					&& this.queryState.faultSnapshot === this.fault.faultSnapshot))) {
@@ -127,7 +129,7 @@ export class CodeEditorHoverController {
 		this.queryState.wrapWidth = wrapWidth;
 		this.queryState.evaluatesRuntime = evaluatableExpression !== null;
 		this.queryState.executionPc = executionPc;
-		this.queryState.registerBase = registerBase;
+		this.queryState.executionFrameDepth = executionFrameDepth;
 		this.queryState.executionCycles = executionCycles;
 		this.queryState.media = media;
 		this.queryState.faultSnapshot = this.fault.faultSnapshot;

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const assistantFiles = [
-	'studio_program_tools', 'studio_assistant',
+	'studio_program_tools', 'studio_actor_execution_tools', 'studio_assistant',
 	'studio_actor_tools', 'studio_assistant_presentation', 'studio_assistant_images',
 	'studio_behavior_tools', 'studio_debugger_tools', 'studio_frame_tools', 'studio_navigation_tools',
 	'studio_runtime_tools', 'studio_source_save_tools', 'studio_stack_tools', 'studio_terminal_tools',

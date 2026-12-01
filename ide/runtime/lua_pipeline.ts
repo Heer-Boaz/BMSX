@@ -1,17 +1,13 @@
 import { LuaCaptureLayout } from '../../toolchain/ts/lua/compiler/capture_layout';
-import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
 import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
-import { sourceRangeKey } from '../../toolchain/ts/lua/semantic/source_range';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import type { ProgramObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
 import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { decodeBlua32RomImage, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
-import { relocateBlua32RomTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
-import { bindBlua32ImageTypes } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
@@ -26,11 +22,11 @@ import {
 import {
 	applyBlua32LinkValues,
 	linkCartBlua32Image,
+	linkSystemBlua32Image,
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import { buildBlua32Image, systemBuildModuleRoots } from '../../toolchain/ts/rompack/blua32_image_builder';
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
@@ -48,11 +44,10 @@ import {
 import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_ASSET_SYMBOL_SOURCE_PATH,
-	ROM_GENERATED_MODULE_PATHS,
 	SYSTEM_ASSET_SYMBOL_MODULE_PATH,
 	SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { SYSTEM_STARTUP_MODULE_PATH } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
@@ -231,13 +226,11 @@ export function buildBlua32Media(
 	if (request.system !== null) {
 		const imageOffset = sources.systemRom.header.blua32ImageOffset;
 		const imageAddress = SYSTEM_ROM_BASE + imageOffset;
-		const symbols = installedSystem.symbols!;
-		const metadata = symbols.metadata;
-		const recipe = symbols.systemRecipe!;
+		const metadata = installedSystem.symbols!.metadata;
 		const selected = request.system === 'workspace'
 			? collectProgramSources(systemRegistry, metadata.compiledModulePaths[0],
-				[...metadata.preloadModules, ...systemBuildModuleRoots(recipe)])
-			: collectInstalledProgramSources(installedSystem.sources, metadata.compiledModulePaths.filter(path => path !== SYSTEM_STARTUP_MODULE_PATH));
+				[...metadata.preloadModules, ...BIOS_FUNCTION_EXPORTS.map(exported => exported.path)])
+			: collectInstalledProgramSources(installedSystem.sources, metadata.compiledModulePaths);
 		const assetChanges: Blua32PublicAssetChanges = request.system === 'workspace'
 			? buildLuaSourceAssetChanges(sources.systemRom, systemRegistry, sources.systemInstalledBlua32Sources, selected.parsed, assetEdits?.[0])
 			: { assetEdits: assetEdits?.[0] };
@@ -257,39 +250,29 @@ export function buildBlua32Media(
 			),
 		);
 		const sourceCorrespondence = new LuaSourceCorrespondence(sources.systemInstalledBlua32Sources, programSources.sources);
-		// Preserve the mounted build's generated roots; a workspace may also
-		// advertise generated modules that the installed System did not use.
-		const generatedRoots = new Set(metadata.compiledModulePaths.filter(path => path !== SYSTEM_STARTUP_MODULE_PATH
-			&& ROM_GENERATED_MODULE_PATHS.includes(path)));
-		generatedRoots.add(SYSTEM_ASSET_SYMBOL_MODULE_PATH);
-		const generatedLuaModules = programSources.modules.filter(module => generatedRoots.has(module.path));
-		const luaModules = [programSources.entry, ...programSources.modules.filter(module => module.path !== SYSTEM_STARTUP_MODULE_PATH
-			&& !generatedRoots.has(module.path))]
-			.map(module => ({ ...module, displayPath: module.sourcePath }));
-		const { linked, object: systemObject, diagnosticSources } = buildBlua32Image({
-			...recipe,
-			domain: 'system',
-			luaModules,
-			generatedLuaModules,
-			entryModulePath: programSources.entry.path,
-			loadAddress: imageAddress,
+		const compiledSystem = compileLuaChunkToProgram(
+			programSources.entry.chunk,
+			programSources.modules,
+			{
+				optLevel: installedSystem.symbols!.metadata.optLevel,
+				entrySource: programSources.entry.source,
+				programDomain: 'system',
+				traceStatements: installedSystem.symbols!.metadata.traceStatements,
+				preloadModules: installedSystem.symbols!.metadata.preloadModules,
+				captureLayout: mode === 'live' ? new LuaCaptureLayout(installedSystem.symbols!.metadata, sourceCorrespondence) : undefined,
+			},
+		);
+		const systemObject = encodeCompiledProgramObject(compiledSystem);
+		const linked = linkSystemBlua32Image(
+			systemObject,
+			compiledSystem.metadata,
+			imageAddress,
 			ramByteCount,
-			optLevel: metadata.optLevel,
-			traceStatements: metadata.traceStatements,
-			preloadModules: metadata.preloadModules,
-			previous: mode === 'live' ? { image: installedSystem.layout, symbols, captureSources: sourceCorrespondence } : undefined,
-		});
-		const startup = diagnosticSources.get(SYSTEM_STARTUP_MODULE_PATH);
-		if (startup !== undefined) {
-			programSources.sources.set(SYSTEM_STARTUP_MODULE_PATH, startup.source);
-			programSources.diagnosticSources.set(SYSTEM_STARTUP_MODULE_PATH, startup);
-		}
-		for (const module of programSources.modules) {
-			if (!diagnosticSources.has(module.chunk.locations.path)) {
-				programSources.sources.delete(module.path);
-				programSources.diagnosticSources.delete(module.chunk.locations.path);
-			}
-		}
+			BIOS_FUNCTION_EXPORTS,
+			mode === 'live'
+				? { image: installedSystem.layout, symbols: installedSystem.symbols!, captureSources: sourceCorrespondence }
+				: undefined,
+		);
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
 			systemObject,
@@ -307,7 +290,7 @@ export function buildBlua32Media(
 			sourceSelection: request.system,
 			sourceRevision: request.system === 'workspace' ? systemContext.programRevision : sources.systemSourceRevision,
 			previousImage: installedSystem.layout,
-			previousSymbols: symbols,
+			previousSymbols: installedSystem.symbols!,
 			sources: programSources.sources,
 			sourceCorrespondence,
 			diagnosticSources: programSources.diagnosticSources,
@@ -360,18 +343,6 @@ export function buildBlua32Media(
 			),
 		);
 		const sourceCorrespondence = new LuaSourceCorrespondence(cartridge.installedBlua32Sources, programSources.sources);
-		let installedBss: { byteCount: number; offsets: Map<string, number> } | undefined;
-		const { bssAddress, bssByteCount } = installed.layout.header;
-		if (mode === 'live' && bssByteCount !== 0) {
-			const offsets = new Map<string, number>();
-			for (const declaration of metadata.staticScopes.declarations) {
-				if (declaration.kind !== StaticDeclarationKind.Bss) continue;
-				const definition = sourceCorrespondence.declaration(declaration.definition);
-				if (definition !== undefined)
-					offsets.set(`${definition.path}:${sourceRangeKey(definition)}`, declaration.address! - bssAddress);
-			}
-			installedBss = { byteCount: bssByteCount, offsets };
-		}
 		const compiled = compileLuaChunkToProgram(
 			programSources.entry.chunk,
 			programSources.modules,
@@ -379,13 +350,10 @@ export function buildBlua32Media(
 				optLevel: installed.symbols!.metadata.optLevel,
 				entrySource: programSources.entry.source,
 				biosFunctions: biosImports.functions,
-				biosRecordTypes: biosImports.recordTypes.map(entry => entry.type),
 				programDomain: 'cart',
 				traceStatements: installed.symbols!.metadata.traceStatements,
 				preloadModules: installed.symbols!.metadata.preloadModules,
 				captureLayout: mode === 'live' ? new LuaCaptureLayout(installed.symbols!.metadata, sourceCorrespondence) : undefined,
-				installedConstants: mode === 'live' ? installed.layout.constants : undefined,
-				installedBss,
 			},
 		);
 		const cartObject = encodeCompiledProgramObject(compiled);
@@ -396,7 +364,7 @@ export function buildBlua32Media(
 			compiled.metadata,
 			imageAddress,
 			ramByteCount,
-			mode === 'live' ? { image: installed.layout, symbols: installed.symbols!, captureSources: sourceCorrespondence } : undefined,
+			{ image: installed.layout, symbols: installed.symbols!, captureSources: sourceCorrespondence },
 		);
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,
@@ -459,8 +427,6 @@ export function layoutBlua32MediaInstallation(
 				image.diagnosticSources,
 				image.assetChanges,
 			);
-			const layer = cartridgeLayers[slot]!;
-			layer.bytes = relocateBlua32RomTypeReferences(layer.bytes, slot as 0 | 1);
 		}
 	}
 	const currentMedia = sources.currentBlua32Media;
@@ -483,11 +449,10 @@ export function layoutBlua32MediaInstallation(
 			continue;
 		}
 		cartridgeImages[slot] = createBlua32SourceImage(
-			decodeBlua32RomImage(layer.bytes, CART_ROM_BASE)!,
+			rebuilt.cartridgeSlots[slot]!.linked.layout,
 			rebuilt.cartridgeSlots[slot]!.linked.symbols,
 			compiledBlua32Sources(rebuilt.cartridgeSlots[slot]!.diagnosticSources), sources.cartridgeSlots[slot]!.contextId,
 		);
-		bindBlua32ImageTypes(cartridgeImages[slot]!.layout, systemImage!.biosImports.recordTypes);
 	}
 	return {
 		rebuilt,

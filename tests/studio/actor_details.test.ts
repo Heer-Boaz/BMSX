@@ -1,11 +1,11 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { asStringId, valueInteger, valueString, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { linkManagedTestSystem } from '../helpers/managed_system';
+import { asClosure, asStringId, valueInteger, valueString, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { SuspendedGuestSession, type GuestInvalidationReason } from '../../ide/runtime/suspended_guest';
@@ -14,14 +14,12 @@ import { inspectActorNode } from '../../ide/workbench/contrib/actor_lab/inspecti
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld, type ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { captureActorTarget, resolveActorPath } from '../../ide/workbench/contrib/actor_lab/target';
 import { BehaviorRuntimeProperties, runtimePropertyIdentitiesEqual, type RuntimeInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/runtime_properties';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { writeTestBlua32Rom } from '../helpers/blua32';
+import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
+import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
-// The fixture now boots linked Table allocation and mutator firmware, not a rosterless image.
-const WORLD_BOOT_CYCLE_LIMIT = 2_000_000;
-const WORLD = `setmetatable = require([[kernel/set_metatable]])
+const WORLD = `setmetatable = __bmsx_setmetatable
 local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local answer<const> = blackboard.key('answer', 0)
 local board<const> = blackboard.new()
@@ -85,47 +83,34 @@ function readd_health()
 end
 return world`;
 
-function fixture(worldSource = WORLD, extraOperations: string[] = []) {
-	const operations = ['change_data', 'fill_data', 'change_data_tail', 'set_data_tail_text', 'grow_component', 'remove_numeric', 'advance_gameplay_state', 'change_keys', 'remove_numeric_field', 'remove_actor', 'add_future_field', 'replace_callback', 'change_input_pattern', 'duplicate_blackboard_slots', 'reorder_duplicate_keys', 'bind_health_speed', 'reorder_blackboard_keys', 'remove_health', 'readd_health', ...extraOperations];
-	const entry = `bss operation: u32
-require('cartlib/world/world')
-while true do
- halt_until_irq
- ${operations.map((name, index) => (index ? 'elseif' : 'if') + ' *operation == ' + (index + 1) + ' then ' + name + '()').join('\n')}
- end
- *operation = 0
-end`;
+function fixture(worldSource = WORLD) {
+	const entry = "return require('cartlib/world/world')";
 	const modules = [{ path: 'cartlib/world/world', source: worldSource },
 		{ path: 'cartlib/behaviour_tree/blackboard', source: readFileSync('cartlib/behaviour_tree/blackboard.lua', 'utf8') },
 		...['cartlib/fsm/fsm_component', 'cartlib/behaviour_tree/bt_component', 'cartlib/timeline/timeline_component', 'cartlib/actioneffects/actioneffect_component']
-			.map(path => ({ path, source: 'return {}' }))];
-	const image = linkManagedTestSystem(entry, 0, modules), rom = writeTestBlua32Rom(image);
-	const command = image.symbols.metadata.staticScopes.declarations.find(item => item.name === 'operation');
-	assert.ok(command && 'address' in command);
-	const runtime = createTestRuntime(rom), cpu = runtime.machine.cpu;
+			.map(path => ({ path, source: 'return {}' }))]
+		.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
+	const chunk = parseLuaChunk(entry, 'entry.lua');
+	const compiled = compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: entry, programDomain: 'system', optLevel: 0 });
+	const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	for (const module of modules) registerLuaSourceRecord(registry, {
 		resid: module.path, type: 'lua', src: module.source, base_src: module.source, base_update_timestamp: 0,
 		source_path: `${module.path}.lua`, normalized_source_path: `${module.path}.lua`, module_path: module.path,
 		update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true,
 	});
-	const sources = createTestSystemImageRuntimeSourceState(rom, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.layout, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	cpu.reset(); const beforeBirth = captureCpuCheckpoint(cpu); runGuestToHalt(cpu, WORLD_BOOT_CYCLE_LIMIT);
+	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	cpu.reset(); cpu.installBootPrimitives(); const beforeBirth = captureCpuCheckpoint(cpu); cpu.runUntilDepth(0, 100_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), details = new ActorDetails(sources, guest);
 	const world = runtimeWorld(sources, guest, -1)!;
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
-	const actorHashId = guest.identityScalar(nativeHeapReference(cpu).gc.tables.getInteger(objects, 1), ValueTag.Table), otherHashId = guest.identityScalar(nativeHeapReference(cpu).gc.tables.getInteger(objects, 2), ValueTag.Table);
+	const actorHashId = guest.identityScalar(cpu.gc.tables.getInteger(objects, 1), ValueTag.Table), otherHashId = guest.identityScalar(cpu.gc.tables.getInteger(objects, 2), ValueTag.Table);
 	const update = (hashId = actorHashId) => tree.update(sources, guest, -1, findRuntimeActor(sources, guest, -1, hashId));
 	update();
 	const target = captureActorTarget(-1, guest.identityScalar(world, ValueTag.Table), tree.roots, tree.roots[0]);
 	const invalidate = (reason: GuestInvalidationReason = 'execution') => { tree.release(); guest.invalidate(reason); details.invalidate(reason); };
-	const execute = (name: string) => {
-		const index = operations.indexOf(name); assert.notEqual(index, -1);
-		invalidate(); cpu.memory.writeMappedWord(command.address, index + 1);
-		cpu.clearHaltUntilIrq(); runGuestToHalt(cpu, WORLD_BOOT_CYCLE_LIMIT);
-		assert.equal(cpu.memory.readMappedWord(command.address), 0); update();
-	};
+	const execute = (name: string) => { invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name), cpu.gc), []); update(); };
 	return { cpu, runtime, sources, guest, tree, details, target, update, invalidate, execute, beforeBirth, actorHashId, otherHashId };
 }
 
@@ -169,7 +154,7 @@ test('actor details reads only dirty suspensions and retains warmed property row
 	t.mock.method(f.guest, 'readStringMember', (...args: Parameters<typeof read>) => { reads++; return read(...args); });
 	for (let frame = 0; frame < 1000; frame++) assert.equal(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), undefined);
 	assert.equal(reads, 0);
-	const before = [nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
 	for (let frame = 0; frame < 1000; frame++) {
 		f.invalidate(); f.update();
 		assert.equal(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), undefined);
@@ -177,7 +162,7 @@ test('actor details reads only dirty suspensions and retains warmed property row
 	assert.equal(formatted, 0);
 	assert.ok(reads > 1000);
 	assert.ok(document.every((row, index) => row === rows[index]));
-	assert.deepEqual([nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 	const previous = document.map(row => row.value);
 	f.execute('change_data');
 	assert.strictEqual(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), document);
@@ -234,7 +219,7 @@ test('historical subject absence retains the path, but hidden live-branch admiss
 	f.details.resumeHistory(f.tree, -1, undefined);
 	assert.equal(f.details.retired, true); assert.equal(f.details.available, false);
 	const title = f.details.title;
-	runGuestToHalt(f.cpu, WORLD_BOOT_CYCLE_LIMIT); f.update();
+	f.cpu.runUntilDepth(0, 100_000); f.update();
 	assert.equal(f.tree.roots[0].hashId, f.actorHashId, 'the new live branch actually reuses the old allocation identity');
 	f.details.refreshSubject(f.tree, -1, f.target.worldHashId, false);
 	assert.equal(f.details.retired, true); assert.equal(f.details.available, false); assert.equal(f.details.title, title);
@@ -260,7 +245,7 @@ test('locked subject and cross-actor watches share resolved trees and warmed che
 	assert.equal(enumerations.mock.callCount(), 1, 'the locked subject tree is resolved once and reused by its pins');
 	const subject = f.details.subject, title = f.details.title, items = f.details.items.slice();
 	const reads = t.mock.method(f.guest, 'readStringMember'), formatting = t.mock.method(f.guest, 'formatStoredEntries');
-	const before = [nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
 	for (let frame = 0; frame < 1000; frame++) {
 		f.details.followSelection(-1, f.target.worldHashId, f.otherHashId, undefined, f.tree);
 		assert.equal(f.details.refreshSubject(f.tree, -1, f.target.worldHashId, false), undefined);
@@ -268,7 +253,7 @@ test('locked subject and cross-actor watches share resolved trees and warmed che
 	assert.equal(f.details.subject, subject); assert.equal(f.details.title, title);
 	assert.ok(items.every((item, index) => f.details.items[index] === item));
 	assert.equal(enumerations.mock.callCount(), 1); assert.equal(reads.mock.callCount(), 0); assert.equal(formatting.mock.callCount(), 0);
-	assert.deepEqual([nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 });
 
 test('explicit selection changes refresh details without execution and mutable members remain authoritative', t => {
@@ -441,7 +426,7 @@ test('watch readback is idle while dirty but unrefreshed, clean reads do no work
 	const read = f.guest.readStringMember.bind(f.guest), format = f.guest.formatStoredEntries.bind(f.guest);
 	t.mock.method(f.guest, 'readStringMember', (...args: Parameters<typeof read>) => { reads++; return read(...args); });
 	t.mock.method(f.guest, 'formatStoredEntries', (value: Parameters<typeof format>[0]) => { formats++; return format(value); });
-	const before = [nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
 	for (let frame = 0; frame < 1000; frame++) assert.equal(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), undefined);
 	assert.equal(reads, 0); assert.equal(formats, 0);
 	f.invalidate();
@@ -452,7 +437,7 @@ test('watch readback is idle while dirty but unrefreshed, clean reads do no work
 		f.invalidate();
 	}
 	assert.ok(reads > 0); assert.equal(formats, 0);
-	assert.deepEqual([nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 });
 
 test('cross-actor pins keep their actor membership and reconcile one tree per watched actor, not per pin', t => {
@@ -569,7 +554,7 @@ test('live branch admission retires an absent actor before discarded-future allo
 	assert.equal(pin.available, false); assert.equal(pin.retired, false);
 	f.details.watches.resumeHistory(f.tree, -1);
 	assert.equal(pin.retired, true);
-	f.invalidate(); runGuestToHalt(f.cpu, WORLD_BOOT_CYCLE_LIMIT); f.update();
+	f.invalidate(); f.cpu.runUntilDepth(0, 100_000); f.update();
 	assert.equal(f.tree.roots[0].hashId, f.target.actorHashId);
 	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
 	assert.equal(pin.available, false);
@@ -658,8 +643,8 @@ test('blackboard pins follow real semantic rebinds, not the previous value slot 
 	const node = f.tree.roots[0].children.find(node => node.kind === 'tree')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, node);
 	f.details.refresh(node, target.path, f.tree, -1, f.target.worldHashId, false);
-	const healthIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(nativeHeapReference(f.cpu).stringPool.intern('health'))) };
-	const unsetIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(nativeHeapReference(f.cpu).stringPool.intern('unset'))) };
+	const healthIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(f.cpu.stringPool.intern('health'))) };
+	const unsetIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(f.cpu.stringPool.intern('unset'))) };
 	const health = f.details.items.find(item => item.watchIdentity !== undefined && runtimePropertyIdentitiesEqual(item.watchIdentity, healthIdentity))!;
 	const unset = f.details.items.find(item => item.watchIdentity !== undefined && runtimePropertyIdentitiesEqual(item.watchIdentity, unsetIdentity))!;
 	const pin = f.details.watches.add(target, 'tree', health), nilPin = f.details.watches.add(target, 'tree', unset);
@@ -691,7 +676,7 @@ test('duplicate blackboard occurrences stay distinct while only the owner-resolv
 	const node = f.tree.roots[0].children.find(node => node.kind === 'tree')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, node);
 	f.details.refresh(node, target.path, f.tree, -1, f.target.worldHashId, false);
-	const answerIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(nativeHeapReference(f.cpu).stringPool.intern('answer'))) };
+	const answerIdentity = { section: 'blackboard', field: '', key: f.guest.identity(valueString(f.cpu.stringPool.intern('answer'))) };
 	const slots = f.details.items.filter(item => item.identity?.section === 'blackboard-slot'
 		|| item.watchIdentity !== undefined && runtimePropertyIdentitiesEqual(item.watchIdentity, answerIdentity));
 	assert.equal(slots.length, 2); assert.deepEqual(slots.map(item => item.value), ['42', '43']);
@@ -739,13 +724,13 @@ test('paused Details disclosures refresh without execution and hidden storage re
 	const document = f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false)!;
 	assert.equal(visits.mock.calls.filter(call => call.arguments[0] === dataTable).length, 0);
 	const data = document.find(item => item.identity?.field === 'data')!;
-	const before = [nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
 	data.expansion!.setExpanded(true);
 	assert.strictEqual(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), document);
 	assert.equal(document.find(item => item.label === 'answer')!.value, '42');
 	assert.equal(visits.mock.calls.filter(call => call.arguments[0] === dataTable).length, 1);
 	for (let n = 0; n < 1000; n++) assert.equal(f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false), undefined);
-	assert.equal(visits.mock.calls.filter(call => call.arguments[0] === dataTable).length, 1); assert.deepEqual([nativeHeapReference(f.cpu).luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.equal(visits.mock.calls.filter(call => call.arguments[0] === dataTable).length, 1); assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 	assert.equal(document.find(item => item.label === 'answer')!.watchIdentity, undefined, 'nested stored entries do not invent a logical pin target');
 	const component = f.tree.roots[0].children.find(node => node.name === 'ordinary')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, component);
@@ -779,45 +764,6 @@ test('table pins observe every direct field even when compact text and history a
 	assert.equal(pin.item.valueChanged, true, 'repainting is not a new comparison baseline');
 });
 
-for (const kind of ['array', 'record'] as const) test(`selected actor managed ${kind} pins observe payloads beyond their preview across selection changes`, t => {
-	const declarations = kind === 'array'
-		? `local watched_data<const> = array<i32> { ${Array.from({ length: 12 }, (_, i) => i + 1).join(', ')} }`
-		: `record watched_payload\n${Array.from({ length: 12 }, (_, i) => `f${i + 1}: i32`).join('\n')}\nend\n`
-			+ `local watched_data<const> = watched_payload { ${Array.from({ length: 12 }, (_, i) => `f${i + 1} = ${i + 1}`).join(', ')} }`;
-	const source = `${declarations}\n${WORLD}`
-		.replace('data = { answer = 42, nested = { value = 7 } }', 'data = box(watched_data)')
-		.replace('return world', `function change_managed_head() watched_data${kind === 'array' ? '[1]' : '.f1'} = 101 end\n`
-			+ `function change_managed_tail() watched_data${kind === 'array' ? '[12]' : '.f12'} = 120 end\nreturn world`);
-	const f = fixture(source, ['change_managed_head', 'change_managed_tail']);
-	afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
-	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
-	const property = f.details.items.find(item => item.identity?.field === 'data')!;
-	assert.equal(property.valueTag, kind === 'array' ? ValueTag.Array : ValueTag.Record);
-	const pin = f.details.watches.add(f.target, 'actor', property);
-	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
-	const preview = pin.item.value;
-	assert.notEqual(preview, property.value, 'selected Details summary is not the watch observation');
-	assert.equal(pin.item.valueChanged, false);
-	f.execute('change_managed_tail');
-	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
-	assert.equal(pin.item.value, preview, 'the twelfth field is outside the compact preview');
-	assert.equal(pin.item.valueChanged, true, 'the watch still observes the twelfth field');
-	f.update(f.otherHashId);
-	const other = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, f.tree.roots[0]);
-	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
-	assert.equal(pin.item.value, preview); assert.equal(pin.item.valueChanged, true);
-	f.invalidate(); f.update(f.otherHashId);
-	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
-	assert.equal(pin.item.valueChanged, false, 'an unchanged completed observation establishes the next baseline');
-	f.execute('change_managed_head'); f.update(f.otherHashId);
-	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
-	assert.notEqual(pin.item.value, preview); assert.equal(pin.item.valueChanged, true);
-	const observed = pin.item.value;
-	f.update();
-	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
-	assert.equal(pin.item.value, observed, 'returning to the watched actor retains the full watch observation');
-});
-
 
 test('table pin comparison follows restored string text even when the pool reuses an out-of-preview raw string id', t => {
 	const f = fixture(); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
@@ -828,14 +774,14 @@ test('table pin comparison follows restored string text even when the pool reuse
 	const pin = f.details.watches.add(f.target, 'actor', f.details.items.find(item => item.label === 'Data')!);
 	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
 	const data = valuePayload(f.guest.readStringMember(f.tree.roots[0].value!, 'data'));
-	const id = asStringId(nativeHeapReference(f.cpu).gc.tables.getInteger(data, 12)), identity = f.guest.identity(nativeHeapReference(f.cpu).gc.tables.getInteger(data, 12));
-	const text = f.guest.formatValue(nativeHeapReference(f.cpu).gc.tables.getInteger(data, 12)), preview = pin.item.value;
+	const id = asStringId(f.cpu.gc.tables.getInteger(data, 12)), identity = f.guest.identity(f.cpu.gc.tables.getInteger(data, 12));
+	const text = f.guest.formatValue(f.cpu.gc.tables.getInteger(data, 12)), preview = pin.item.value;
 	f.invalidate('history-restored'); restoreCpuCheckpoint(f.cpu, beforeAllocation); f.update();
 	f.execute('advance_gameplay_state'); f.execute('set_data_tail_text');
 	const restoredData = valuePayload(f.guest.readStringMember(f.tree.roots[0].value!, 'data'));
-	assert.equal(asStringId(nativeHeapReference(f.cpu).gc.tables.getInteger(restoredData, 12)), id, 'the restored pool really reused the same raw string id');
-	assert.equal(f.guest.matchesIdentity(nativeHeapReference(f.cpu).gc.tables.getInteger(restoredData, 12), identity), false, 'retained semantic identity never aliases recycled storage');
-	assert.notEqual(f.guest.formatValue(nativeHeapReference(f.cpu).gc.tables.getInteger(restoredData, 12)), text);
+	assert.equal(asStringId(f.cpu.gc.tables.getInteger(restoredData, 12)), id, 'the restored pool really reused the same raw string id');
+	assert.equal(f.guest.matchesIdentity(f.cpu.gc.tables.getInteger(restoredData, 12), identity), false, 'retained semantic identity never aliases recycled storage');
+	assert.notEqual(f.guest.formatValue(f.cpu.gc.tables.getInteger(restoredData, 12)), text);
 	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, true);
 	assert.equal(pin.item.value, preview); assert.equal(pin.item.valueChanged, true);
 });
@@ -844,7 +790,7 @@ test('internal component storage visibility cannot suppress an explicitly retain
 	const f = fixture(); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
 	const node = f.tree.roots[0].children.find(node => node.name === 'ordinary')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, node);
-	const key = valueString(nativeHeapReference(f.cpu).stringPool.find('_owner_component_index')!), identity = f.guest.identity(key);
+	const key = valueString(f.cpu.stringPool.find('_owner_component_index')!), identity = f.guest.identity(key);
 	const properties = new BehaviorRuntimeProperties(f.sources, f.guest,
 		(section, _field, entry) => section === 'member' && entry !== undefined && f.guest.matchesIdentity(entry, identity));
 	properties.begin();
@@ -868,7 +814,7 @@ function add_timeline_component()
  actor._components_by_class[timelines][2] = sibling
 end
 return world`);
-	const f = fixture(source, ['add_timeline_component']); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
+	const f = fixture(source); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
 	const component = f.tree.roots[0].children.find(node => node.prefix === 'TIMELINES')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, component);
 	f.details.followSelection(-1, f.target.worldHashId, f.actorHashId, target.path, f.tree);

@@ -61,7 +61,6 @@ local parse_block
 local parse_unary_expression
 local parse_multiplicative_expression
 local parse_additive_expression
-local parse_concat_expression
 local parse_bitwise_and_expression
 local parse_comparison_expression
 local parse_and_expression
@@ -122,34 +121,6 @@ local or_operator_by_token<const> = {
 	[token.keyword_or] = syntax.binary_or,
 }
 
-local parse_table_constructor<const> = function(state)
-	local line<const>, column<const> = state.token_line, state.token_column
-	lexer.next(state)
-	local fields<const> = {}
-	while state.token_kind ~= token.right_brace do
-		local key, value
-		if match(state, token.left_bracket) then
-			key = parse_expression(state)
-			expect(state, token.right_bracket)
-			expect(state, token.equal)
-			value = parse_expression(state)
-		else
-			local bare_name<const> = state.token_kind == token.identifier
-			value = parse_expression(state)
-			if bare_name and value.kind == syntax.identifier_expression and match(state, token.equal) then
-				key = value
-				key.kind, key.value = syntax.string_literal_expression, key.name
-				key.name = nil
-				value = parse_expression(state)
-			end
-		end
-		fields[#fields + 1] = { key = key, value = value }
-		if not match(state, token.comma) and not match(state, token.semicolon) then break end
-	end
-	expect(state, token.right_brace)
-	return { kind = syntax.table_constructor_expression, fields = fields, line = line, column = column }
-end
-
 local parse_primary_expression<const> = function(state)
 	local kind<const> = state.token_kind
 	if kind == token.identifier then
@@ -200,26 +171,13 @@ local parse_primary_expression<const> = function(state)
 		lexer.next(state)
 		return expression
 	end
-	if kind == token.ellipsis then
-		local expression<const> = {
-			kind = syntax.vararg_expression,
-			expands_results = true,
-			line = state.token_line,
-			column = state.token_column,
-		}
-		lexer.next(state)
-		return expression
-	end
 	if kind == token.keyword_function then
 		return parse_function_expression(state)
-	end
-	if kind == token.left_brace then
-		return parse_table_constructor(state)
 	end
 	if match(state, token.left_parenthesis) then
 		local expression<const> = parse_expression(state)
 		expect(state, token.right_parenthesis)
-		if expression.kind == syntax.call_expression or expression.kind == syntax.vararg_expression then
+		if expression.kind == syntax.call_expression then
 			expression.expands_results = false
 		end
 		return expression
@@ -297,16 +255,7 @@ parse_unary_expression = function(state)
 	elseif kind == token.hash then
 		operator = syntax.unary_length
 	else
-		local left<const> = parse_prefix_expression(state)
-		if not match(state, token.caret) then return left end
-		return {
-			kind = syntax.binary_expression,
-			operator = syntax.binary_exponent,
-			left = left,
-			right = parse_unary_expression(state),
-			line = left.line,
-			column = left.column,
-		}
+		return parse_prefix_expression(state)
 	end
 	local line<const> = state.token_line
 	local column<const> = state.token_column
@@ -359,23 +308,10 @@ parse_additive_expression = function(state)
 	)
 end
 
-parse_concat_expression = function(state)
-	local left<const> = parse_additive_expression(state)
-	if not match(state, token.concat) then return left end
-	return {
-		kind = syntax.binary_expression,
-		operator = syntax.binary_concat,
-		left = left,
-		right = parse_concat_expression(state),
-		line = left.line,
-		column = left.column,
-	}
-end
-
 parse_bitwise_and_expression = function(state)
 	return parse_left_associative_expression(
 		state,
-		parse_concat_expression,
+		parse_additive_expression,
 		bitwise_and_operator_by_token
 	)
 end
@@ -619,13 +555,8 @@ parse_function_expression = function(state)
 	expect(state, token.keyword_function)
 	expect(state, token.left_parenthesis)
 	local parameters<const> = {}
-	local is_vararg = false
 	if state.token_kind ~= token.right_parenthesis then
 		while true do
-			if match(state, token.ellipsis) then
-				is_vararg = true
-				break
-			end
 			local name<const>, parameter_line<const>, parameter_column<const>
 				= consume_identifier(state)
 			parameters[#parameters + 1] = identifier_expression(
@@ -644,7 +575,6 @@ parse_function_expression = function(state)
 	return {
 		kind = syntax.function_expression,
 		parameters = parameters,
-		is_vararg = is_vararg,
 		body = body,
 		line = line,
 		column = column,

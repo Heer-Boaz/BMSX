@@ -1,9 +1,7 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
-import { CpuExecutionBackend, CompiledBlockExit, compiledBlockSupports, compiledBlockHasContinuation } from '../../machine/ts/machine/cpu/compiled_block';
+import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledBlockPage, CompiledCodeCache, linkCompiledBlock } from '../../machine/ts/machine/cpu/compiled_code_cache';
 import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/machine/cpu/compiled_region';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
@@ -18,16 +16,8 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { createTestHeapServiceCpu } from '../helpers/heap_service_system';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
-
-test('reserved table encodings cannot enter a generated region or publish a continuation', () => {
-	for (const op of [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SELF, OpCode.SETT, OpCode.SETI, OpCode.SETFIELD]) {
-		assert.equal(compiledBlockSupports(op, 0, 0), false);
-		assert.equal(compiledBlockHasContinuation(op, 0), false);
-	}
-});
 
 test('helper continuations are predeclared entries and read their own current Value bank', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -38,18 +28,18 @@ test('helper continuations are predeclared entries and read their own current Va
 	writeInstruction(text, 4, OpCode.MOV, 5, 0, 0);
 	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu, memory } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
+	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
 	frame.registers.setInteger(1, DYNAMIC_RAM_BASE); cpu.runUntilDepth(0, 1024);
 	const page = frame.decodedPage!, first = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const entries = [0, 2, 4].map(word => page.compiledBlocks!.entries[first + word]!);
 	assert.ok(entries.every(entry => entry.region === entries[0].region), 'all helper returns are known before a slow helper is taken');
 	assert.deepEqual(entries.map(entry => entry.sourceWords), [6, 4, 2]);
-	const table = createReferenceTable(cpu);
+	const table = cpu.createTable();
 	for (let iteration = 0; iteration < 32; ++iteration) for (let start = 0; start < entries.length; ++start) {
 		const registers = new ValueSlots(9), block = entries[start];
 		registers.setEncoded(0, ValueTag.False, 37); registers.setInteger(1, DYNAMIC_RAM_BASE); registers.set(8, start === 1 ? valueInteger(31) : valueTable(table));
 		memory.writeMappedWord(DYNAMIC_RAM_BASE, 17);
-		const run = { remainingCycles: 1, memoryAddress: 0 };
+		const run = { remainingCycles: 1, registerTop: 0, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
 		assert.ok(exit === entries[2].terminal, 'one generated invocation executes the complete suffix');
 		const suffixes = [
@@ -58,7 +48,7 @@ test('helper continuations are predeclared entries and read their own current Va
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 		];
-		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], memoryAddress: 0 });
+		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
 		if (start === 0) {
 			assert.equal(registers.getInteger(0), 17); assert.equal(registers.getInteger(4), 1);
 			assert.equal(registers.getInteger(5), 17); assert.equal(registers.getInteger(8), 1);
@@ -81,7 +71,7 @@ test('helper-success fallthrough does not execute a later store without a grant'
 	writeInstruction(text, 4, OpCode.MOV, 5, 0, 0);
 	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu } of machines) {
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, DYNAMIC_RAM_BASE);
 		cpu.runUntilDepth(0, 2048);
@@ -107,7 +97,7 @@ test('helper-success fallthrough does not execute a later store without a grant'
 for (const kind of ['Integer', 'String'] as const) test(`resident Values cross internal ${kind} branches`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MOV, 7, 8, 0);
-	writeInstruction(text, 1, OpCode.ILT, 0, 0, 1);
+	writeInstruction(text, 1, OpCode.LT, 0, 0, 1);
 	writeInstruction(text, 2, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 3, OpCode.MOV, 3, 7, 0);
 	writeInstruction(text, 4, OpCode.MOV, 9, 8, 0);
@@ -117,22 +107,22 @@ for (const kind of ['Integer', 'String'] as const) test(`resident Values cross i
 	writeInstruction(text, 8, OpCode.MOV, 5, 4, 0);
 	writeInstruction(text, 9, OpCode.JMP, 0, 63, 54, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 10, maxStack: 11 }], constants: [integerConstant(1)] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
-	const lower = kind === 'Integer' ? valueInteger(0) : valueString(nativeHeapReference(cpu).stringPool.intern('alpha'));
-	const higher = kind === 'Integer' ? valueInteger(1) : valueString(nativeHeapReference(cpu).stringPool.intern('omega'));
+	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
+	const lower = kind === 'Integer' ? valueInteger(0) : valueString(cpu.stringPool.intern('alpha'));
+	const higher = kind === 'Integer' ? valueInteger(1) : valueString(cpu.stringPool.intern('omega'));
 	frame.registers.set(0, lower); frame.registers.set(1, higher); frame.registers.setInteger(4, 0);
 	frame.registers.setEncoded(8, ValueTag.False, 37); cpu.runUntilDepth(0, 1024);
 	const page = frame.decodedPage!, first = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	const block = page.compiledBlocks!.entries[first]!, table = createReferenceTable(cpu);
+	const block = page.compiledBlocks!.entries[first]!, table = cpu.createTable();
 	for (const less of [false, true]) for (const tag of [ValueTag.False, ValueTag.Table, ValueTag.Float]) for (const grant of [32, 63, 128, 257]) {
 		const r = new ValueSlots(11), writes = new Uint32Array(11);
 		r.set(0, less ? lower : higher); r.set(1, less ? higher : lower);
 		r.setInteger(3, 73); r.setInteger(4, 0);
 		r.setEncoded(8, tag, tag === ValueTag.False ? 37 : tag === ValueTag.Float ? 0x80000000 : table);
 		observeRegisterStores(r, register => { ++writes[register]; });
-		const run = { remainingCycles: grant, memoryAddress: 0 };
+		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };
 		block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, run);
-		assert.ok(r.getInteger(4) > 0); assert.equal(r.getInteger(5), r.getInteger(4));
+		assert.ok(r.getInteger(4) > 0); assert.equal(r.getInteger(5), r.getInteger(4)); assert.equal(run.registerTop, 11);
 		if (!less) { assert.equal(r.getInteger(3), 73); assert.equal(r.getTag(9), ValueTag.Nil); }
 		for (const register of less ? [3, 6, 7, 9, 10] : [6, 7, 10]) {
 			assert.equal(r.getTag(register), r.getTag(8)); assert.equal(r.getPayload(register), r.getPayload(8));
@@ -150,7 +140,7 @@ for (const [label, op, a, b, c, slots] of [
 	['SELF receiver', OpCode.SELF, 14, 3, 0, 16],
 	['counted store range', OpCode.STORE_MEM_WORDS, 12, 1, 4, 16],
 	['empty counted store address', OpCode.STORE_MEM_WORDS, 31, 15, 0, 16],
-	['binary arithmetic operands', OpCode.ADD, 0, 14, 15, 16],
+	['semantic CONCAT operands', OpCode.CONCAT, 15, 13, 14, 16],
 ] as const) test(`compiled register admission counts ${label}`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
@@ -158,12 +148,12 @@ for (const [label, op, a, b, c, slots] of [
 	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 16 }],
 		constants: ['method'] }, RAM_CODE_FIXTURE_BYTES);
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const scalar = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, scalar]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		const table = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.storeStringKey(table, nativeHeapReference(cpu).stringPool.intern('method'), ValueTag.Integer, 73);
+		const table = cpu.createTable(0, 1);
+		cpu.gc.tables.storeStringKey(table, cpu.stringPool.intern('method'), ValueTag.Integer, 73);
 		r.setTable(3, table);
 		r.setInteger(1, DYNAMIC_RAM_BASE);
 		for (let index = 12; index < 16; ++index) r.setInteger(index, index);
@@ -177,6 +167,7 @@ for (const [label, op, a, b, c, slots] of [
 	assert.equal(block.region.requiredSlots, slots);
 	assert.equal(frame.stackCapacity, 16);
 	for (const cpu of [js, scalar]) {
+		cpu.rootThread.frameAtDepth(0).top = 4;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
 	runCpuParity(js, scalar, 90);
@@ -188,7 +179,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.ADD, 8, 8, 1);
 	writeInstruction(text, 1, OpCode.JMPIF, 2, 0, 2);
-	writeInstruction(text, 2, OpCode.SUB, 0, 6, 0);
+	writeInstruction(text, 2, OpCode.UNM, 0, 0, 0);
 	writeInstruction(text, 3, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 4, OpCode.SHL, 0, 0, 1);
 	writeInstruction(text, 5, OpCode.MOV, 3, 8, 0);
@@ -196,7 +187,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 	writeInstruction(text, 7, OpCode.ADD, 4, 0, 8);
 	writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 12 }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -241,16 +232,16 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const next = cache.entries[segment]!;
 			if (remaining <= next.admissionCycles + next.admissionVarargs * frame.varargCount) break;
 		}
-		const run = { remainingCycles: grant, memoryAddress: 0 }, block = cache.entries[start]!;
+		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 }, block = cache.entries[start]!;
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
 		assert.ok(exit === expectedExit, 'one function call executes all admitted internal edges');
-		assert.deepEqual(run, { remainingCycles: remaining, memoryAddress: 0 });
+		assert.deepEqual(run, { remainingCycles: remaining, registerTop: top, memoryAddress: 0 });
 		assert.deepEqual(Array.from({ length: 12 }, (_, index) => registers.get(index)), expected.map((v, i) => i === 2 ? valueBool(flag) : valueInteger(v as number)));
 	}
 
 	for (const flag of [valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000)]) for (let grant = 1; grant <= 96; ++grant) {
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag);
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
 		assert.equal(machines[0].cpu.runUntilDepth(0, grant), RunResult.Yielded);
@@ -289,7 +280,7 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 	writeInstruction(text, second + 3, OpCode.ADD, 4, 0, 8);
 	writeInstruction(text, second + 4, OpCode.JMP, 0, 59, 59, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: second + 5, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -335,7 +326,7 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 	writeInstruction(text, 32, OpCode.JMP, 0, 63, 35, 255); // enter word 4
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 33, maxStack: 12 }] }, RAM_CODE_FIXTURE_BYTES);
 	const start = inRam ? DYNAMIC_RAM_BASE : image.image.functions[0].codeAddress;
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		if (inRam) memory.writeBytes(start, text);
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
@@ -371,7 +362,7 @@ test('linked counted stores need only one cycle, then stop or block before the f
 	writeInstruction(text, 4, OpCode.WIDE, 0, 0, 0); writeInstruction(text, 5, OpCode.STORE_MEM_WORDS, 8, 0, 5);
 	writeInstruction(text, 6, OpCode.K1, 7, 0, 0); writeInstruction(text, 7, OpCode.JMP, 0, 63, 56, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 8, maxStack: 13 }] }, RAM_CODE_FIXTURE_BYTES);
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter);
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const pc = image.image.functions[0].codeAddress, address = DYNAMIC_RAM_BASE + 0x4000;
 	for (const { cpu } of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, address);
@@ -388,7 +379,7 @@ test('linked counted stores need only one cycle, then stop or block before the f
 		prefixCycles + storeCycles + 1, prefixCycles + storeCycles + 2, prefixCycles + storeCycles + 3]) {
 		for (const { cpu } of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(7, 99);
+			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(7, 99);
 		}
 		assert.equal(runCpuParity(js.cpu, ref.cpu, grant), RunResult.Yielded);
 		for (const { cpu } of [js, ref]) assert.equal(cpu.rootThread.frameAtDepth(0).registers.getInteger(7), grant <= prefixCycles + storeCycles ? 99 : 1);
@@ -430,7 +421,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 	const image = linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 7, maxStack: 12 }, { firstWord: 7, wordCount: 1 },
 	], exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text); memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x800, 5);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -443,7 +434,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
 	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address);
+			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
 		runCpuParity(machines[0].cpu, machines[1].cpu, 6);
@@ -459,7 +450,7 @@ test('an external entry into a WIDE body shares its sequential join without dupl
 	writeInstruction(text, 2, OpCode.ADD, 2, 0, 1); writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
 	writeInstruction(text, 16, OpCode.JMP, 0, 63, 48, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 17, maxStack: 12 }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -503,10 +494,10 @@ test('more than six live-through raw Values remain local across every internal e
 		else writeInstruction(text, word++, OpCode.JMP, 0, 63, 34, 255); // -30 words
 	}
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: 25 }] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
+	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
 	cpu.runUntilDepth(0, 1024);
 	const page = frame.decodedPage!, firstWord = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	const table = createReferenceTable(cpu), string = nativeHeapReference(cpu).stringPool.intern('retained');
+	const table = cpu.createTable(), string = cpu.stringPool.intern('retained');
 	const tags = [ValueTag.Nil, ValueTag.False, ValueTag.True, ValueTag.Float, ValueTag.Float, ValueTag.String, ValueTag.Table, ValueTag.Integer];
 	const words = [13, 37, 42, 0x80000000, 0xffc12345, string, table, 19];
 	for (const start of [0, 1]) for (const grant of [1, 15, 16, 63, 128, 257]) {
@@ -521,9 +512,9 @@ test('more than six live-through raw Values remain local across every internal e
 		} while (remaining > page.compiledBlocks!.entries[firstWord + starts[segment]]!.admissionCycles);
 		const writes = new Uint32Array(8);
 		observeRegisterStores(r, register => { if (register < 8) ++writes[register]; });
-		const state = { remainingCycles: grant, memoryAddress: 0 };
+		const state = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };
 		block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state);
-		assert.equal(state.remainingCycles, remaining);
+		assert.equal(state.remainingCycles, remaining); assert.equal(state.registerTop, 25);
 		for (let register = 0; register < 8; ++register) {
 			assert.equal(r.getTag(register), tags[expected[register]]);
 			assert.equal(r.getPayload(register), words[expected[register]]);
@@ -536,7 +527,7 @@ test('generated-source capacity admits whole replacements without flushing unrel
 	const text = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] });
-	const { cpu, memory } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const page = createDecodedInstructionPage({ key: DYNAMIC_RAM_BASE, cacheable: true, readBytes: null,
 		readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 });
 	const resident = page.compiledBlocks = new CompiledBlockPage();
@@ -550,7 +541,7 @@ test('generated-source capacity admits whole replacements without flushing unrel
 				skippedInstructionWidth: 0, fallthrough: false };
 		});
 		return compileJavaScriptRegion(plans, cpu.rootThread.currentFrame!.executionImage, memory,
-			globals, globals, cop0);
+			cpu.stringPool, globals, globals, cop0, cpu.gc);
 	};
 	const a = compile(31), b = compile(63), c = compile(95), b2 = compile(63);
 	const cache = new CompiledCodeCache(a.sourceUnits + b.sourceUnits);

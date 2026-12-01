@@ -1,4 +1,4 @@
-local byte<const> = require('string/byte')
+local byte<const> = __bmsx_string_byte
 local decimal_float<const> = require('number/decimal')
 local parse<const> = {}
 

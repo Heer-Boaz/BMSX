@@ -27,6 +27,26 @@ Runtime::Runtime(
 
 Runtime::~Runtime() = default;
 
+auto Runtime::callClosure(u32 fn, BuiltinArgsView args) -> ConstValueSpan {
+	const auto& scheduler = machine.scheduler;
+	if (scheduler.acceptedCpuCycles() != 0 || scheduler.isCpuSliceActive() || machine.gxGpu.backendServiceBlocksMachine()) {
+		throw std::runtime_error("External Lua closure execution requires a settled CPU and device frontier.");
+	}
+	history.stop();
+	CPU& cpu = machine.cpu;
+	const int depth = cpu.getFrameDepth();
+	cpu.beginCompletionCall(fn, args);
+	cpuExecution.runSuspendedUntilDepth(*this, depth);
+	return readCompletionValues();
+}
+
+auto Runtime::readCompletionValues() const -> ConstValueSpan {
+	return machine.cpu.readCompletionValues();
+}
+
+bool Runtime::completionCallPending() const {
+	return machine.cpu.completionCallPending();
+}
 
 void Runtime::applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming) {
 	if (timing.pcrtcRevision == pcrtcTiming.revision
@@ -56,28 +76,35 @@ void Runtime::applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming
 
 void Runtime::boot() {
 	machine.cpu.reset();
+	machine.cpu.installBootPrimitives();
+	finishSystemBoot();
+}
 
-	m_executionEnabled = true;
+void Runtime::finishSystemBoot() {
+	m_pendingCall = PendingCall::Entry;
 	if (onStateReset) onStateReset();
 }
 
 void Runtime::rebootSystem() {
 	resetForSystemBoot();
-	boot();
+	machine.cpu.reset();
+	machine.cpu.installBootPrimitives();
+	finishSystemBoot();
 }
 
 void Runtime::suspendExecution() {
-	m_executionEnabled = false;
+	m_pendingCall = PendingCall::None;
 	frameLoop.abandonFrameState(*this);
 	frameScheduler.clearQueuedTime();
 }
 
 void Runtime::resetForSystemBoot() {
-	if (machine.cpu.fixedInterruptDefersReset()) throw BMSX_RUNTIME_ERROR("System IRQ must retire before reset.");
 	frameLoop.resetFrameState(*this);
-	m_executionEnabled = false;
+	m_pendingCall = PendingCall::None;
 	machine.memory.clearIoSlots();
 	resetHardwareState();
+	// History observers reconcile the reviewed heap before its registers are cleared.
+	machine.cpu.clearExecutionEnvironment();
 }
 
 void Runtime::resetHardwareState() {

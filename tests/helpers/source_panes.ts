@@ -30,9 +30,8 @@ import type { WorkspaceRecords } from '../../ide/workspace/records';
 export function createActualSourcePanes(t: TestContext, sameModel = false, additionalSources: readonly (readonly [string, string])[] = [],
 	createGraphLayoutEngine?: GraphLayoutEngineFactory, workspaceFiles?: WorkspaceRecords) {
 	const source = 'local alpha = 1\nreturn alpha\n', otherSource = 'local beta = 2\nreturn beta\n';
-	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'first.lua'),
-		['pane_irq', 'pane_exception'].map(path => ({ path, source: 'return', chunk: parseLuaChunk('return', path) })),
-		{ entrySource: source, programDomain: 'system', irqModule: 'pane_irq', exceptionModule: 'pane_exception', optLevel: 0 }));
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'first.lua'), [],
+		{ entrySource: source, programDomain: 'system', optLevel: 0 }));
 	const host = createHostFrameFixture(createTestRuntime(image.romBytes)); host.runtime.boot();
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'first.lua',
 		projectRootPath: '', can_boot_from_source: true, revision: 0 };

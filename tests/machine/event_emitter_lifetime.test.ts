@@ -1,15 +1,8 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
-import { runCpuWithinBudget } from '../helpers/cpu_execution';
-import { valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { BIOS_FAULT_CALL_NON_FUNCTION } from '../helpers/bios_fault_reason';
+import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../machine/ts/spec/blua32/cop0';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { logicalThreadBytes, profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -29,13 +22,13 @@ owner.events = events.events_of(owner)
 probe[1], probe[2] = owner, owner.events
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	nativeHeapReference(cpu).gc.collect();
-	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
-	setReferenceGlobal(cpu, nativeHeapReference(cpu).stringPool.find('owner')!, valueNil());
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+	cpu.collectTrackedHeapBytes();
+	assert.notEqual(cpu.gc.tables.getInteger(probe, 2), valueNil());
+	cpu.setGlobalByKey(cpu.stringPool.find('owner')!, valueNil());
+	cpu.collectTrackedHeapBytes();
+	assert.equal(cpu.gc.tables.getInteger(probe, 1), valueNil());
+	assert.equal(cpu.gc.tables.getInteger(probe, 2), valueNil());
 });
 
 const recoveryVectors = {
@@ -232,12 +225,12 @@ function resume_emission()
  assert(next(events._global_listeners) == nil and next(events._scoped_listeners) == nil)
 end
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
 		const snapshot = cpu.captureRuntimeState();
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
-		nativeHeapReference(cpu).gc.collect();
-		const resume = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('resume_emission')!), nativeHeapReference(cpu).gc);
+		cpu.collectTrackedHeapBytes();
+		const resume = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('resume_emission')!), cpu.gc);
 		cpu.beginCompletionCall(resume);
 		let result = RunResult.Yielded;
 		for (let grant = 0; grant < 10000 && result === RunResult.Yielded; grant++) {
@@ -263,9 +256,9 @@ function failure_kernel(count)
  return true
 end
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
-		const kernel = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('failure_kernel')!), nativeHeapReference(cpu).gc);
-		const weak = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak')!));
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('failure_kernel')!), cpu.gc);
+		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
 		let first = 0;
 		for (let batch = 0; batch < 128; batch++) {
 			cpu.beginCompletionCall(kernel, [valueInteger(32)]);
@@ -275,8 +268,8 @@ return true`, { optLevel });
 				assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 			}
 			assert.equal(result, RunResult.Halted);
-			const retained = collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu);
-			for (let index = 1; index <= 64; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil());
+			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
+			for (let index = 1; index <= 64; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
 			if (batch === 0) first = retained;
 			assert.equal(retained, first, 'handled failures grew retained listener storage after warmup');
 		}
@@ -310,13 +303,13 @@ function finish_traversal()
  assert(next(events._subscriptions_by_subscriber) == nil and next(events._global_listeners) == nil)
 end
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
-		nativeHeapReference(cpu).gc.collect();
-		const weak = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('weak')!));
-		for (let index = 1; index <= 3; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil(),
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		cpu.collectTrackedHeapBytes();
+		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
+		for (let index = 1; index <= 3; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil(),
 			'retired traversal nodes do not own subscribers or handler captures');
-		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('finish_traversal')!), nativeHeapReference(cpu).gc));
-		assert.equal(runCpuWithinBudget(cpu, 100000), RunResult.Halted);
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('finish_traversal')!), cpu.gc));
+		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 	});
 
@@ -345,7 +338,7 @@ end
 assert(received == 64 and next(events._subscriptions_by_subscriber) == nil)
 assert(next(events._global_listeners) == nil and next(events._scoped_listeners) == nil)
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 	});
 
@@ -355,15 +348,15 @@ function faulty_handler(self) self.missing_callback() end
 port:on({ event = 'fault', handler = faulty_handler })
 function emit_fault() port:emit('fault'); error('faulty handler returned normally') end
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
-		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('emit_fault')!), nativeHeapReference(cpu).gc));
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_fault')!), cpu.gc));
 		for (let grant = 0; grant < 10000 && cpu.readExceptionReturnFrameDepth() === -1; grant++) {
 			cpu.runUntilDepth(0, 1);
 		}
-		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_CALL_NON_FUNCTION,
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION,
 			'event dispatch must not catch and rethrow a native fault as an explicit error');
-		const handler = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('faulty_handler')!), nativeHeapReference(cpu).gc);
-		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(readStockClosureBinding(cpu.memory, handler).functionAddress),
+		const handler = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('faulty_handler')!), cpu.gc);
+		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(cpu.captureClosureBinding(handler).functionAddress),
 			'original listener frame remains available to the fault debugger');
 	});
 
@@ -379,8 +372,8 @@ function success_kernel(rounds)
  assert(count == before + rounds * 5)
 end
 return true`, { optLevel });
-		assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.Halted);
-		const kernel = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('success_kernel')!), nativeHeapReference(cpu).gc);
+		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('success_kernel')!), cpu.gc);
 		const profile = profileWarmGuestKernel(cpu, kernel, 1024);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

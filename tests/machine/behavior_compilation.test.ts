@@ -1,10 +1,6 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { valueNil, valueInteger, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueNil, asClosure, valueInteger, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,6 +8,9 @@ import { compileCartlibProgram, createCartlibCaseRom, createCartlibProgramHarnes
 import { createTestBlua32PairCpu } from '../helpers/blua32';
 import { BT_COMPILATION_PROBE_SOURCE } from '../helpers/behavior_compilation_fixture';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { ALL_EXECUTION_DOMAINS_MASK, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 
 const recorderModule = {
 	path: 'testlib/behaviour_tree/compile_recorder',
@@ -36,33 +35,33 @@ probe.check()
 probe.drop_definition()
 `, { optLevel, traceStatements: observationChannels, modules: [recorderModule] });
 	runGuestToHalt(cpu, 10_000_000);
-	nativeHeapReference(cpu).gc.collect();
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	const weak = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('weak_inputs')!));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1), valueNil(), 'capture does not retain the mutable declaration');
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 2), valueNil(), 'declaration identity map dies with the compilation layout');
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check_replaced')!), nativeHeapReference(cpu).gc), []);
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check')!), nativeHeapReference(cpu).gc), []);
-	nativeHeapReference(cpu).gc.collect();
-	const displaced = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('displaced')!));
-	for (let index = 1; index <= 3; index += 1) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(displaced, index), valueNil());
-	const retained = collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu);
+	cpu.collectTrackedHeapBytes();
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+	const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
+	assert.equal(cpu.gc.tables.getInteger(weak, 1), valueNil(), 'capture does not retain the mutable declaration');
+	assert.equal(cpu.gc.tables.getInteger(weak, 2), valueNil(), 'declaration identity map dies with the compilation layout');
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), cpu.gc), []);
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), cpu.gc), []);
+	cpu.collectTrackedHeapBytes();
+	const displaced = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('displaced')!));
+	for (let index = 1; index <= 3; index += 1) assert.equal(cpu.gc.tables.getInteger(displaced, index), valueNil());
+	const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 	for (let replacement = 0; replacement < 32; replacement += 1) {
-		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('check_replaced')!), nativeHeapReference(cpu).gc), []);
-		assert.equal(collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu), retained, 're-registration must not grow retained observation history');
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), cpu.gc), []);
+		assert.equal(cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu), retained, 're-registration must not grow retained observation history');
 	}
 	const anchor = captureCpuCheckpoint(cpu);
 
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('run')!), nativeHeapReference(cpu).gc), [valueInteger(32)]);
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!), cpu.gc), [valueInteger(32)]);
 	const expected = cpu.captureRuntimeState();
 	for (let replay = 0; replay < 2; replay += 1) {
 
 		restoreCpuCheckpoint(cpu, anchor);
-		const restored = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
+		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		assert.equal(restored, probe, "the unmodified probe occupies the same guest address");
-		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(restored, nativeHeapReference(cpu).stringPool.find('run')!), nativeHeapReference(cpu).gc), [valueInteger(32)]);
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('run')!), cpu.gc), [valueInteger(32)]);
 		assert.deepEqual(cpu.captureRuntimeState(), expected);
-		runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(restored, nativeHeapReference(cpu).stringPool.find('check')!), nativeHeapReference(cpu).gc), []);
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('check')!), cpu.gc), []);
 	}
 });
 
@@ -212,21 +211,21 @@ probe.abandoned = setmetatable({ abandoned, recorder.programs[abandoned] }, weak
 function probe.drop_first() probe.first = nil end
 `, { optLevel, traceStatements: observationChannels, modules: [recorderModule] });
 	runGuestToHalt(cpu, 10_000_000);
-	nativeHeapReference(cpu).gc.collect();
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
+	cpu.collectTrackedHeapBytes();
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	for (const name of ['old', 'unused']) {
-		const references = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)!));
-		assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(references, 1), valueNil(), name);
-		assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(references, 2), valueNil(), name);
+		const references = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
+		assert.notEqual(cpu.gc.tables.getInteger(references, 1), valueNil(), name);
+		assert.notEqual(cpu.gc.tables.getInteger(references, 2), valueNil(), name);
 	}
 	for (const [name, count] of [['cycle', 3], ['abandoned', 2]] as const) {
-		const references = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find(name)!));
-		for (let index = 1; index <= count; index += 1) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(references, index), valueNil(), name);
+		const references = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
+		for (let index = 1; index <= count; index += 1) assert.equal(cpu.gc.tables.getInteger(references, index), valueNil(), name);
 	}
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('drop_first')!), nativeHeapReference(cpu).gc), []);
-	nativeHeapReference(cpu).gc.collect();
-	const old = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('old')!));
-	for (let index = 1; index <= 3; index += 1) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(old, index), valueNil());
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('drop_first')!), cpu.gc), []);
+	cpu.collectTrackedHeapBytes();
+	const old = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('old')!));
+	for (let index = 1; index <= 3; index += 1) assert.equal(cpu.gc.tables.getInteger(old, index), valueNil());
 });
 
 observed.test('BT completion records distinguish nested, failed and detached rebinds from current field state', `
@@ -275,6 +274,7 @@ assert(recorder.completed_bindings[actor] == outer)
 
 test('BT capture costs are cold; retained aliases are not a compiled definition snapshot', t => {
 	const measurements: { mode: string; code: number; setup: number; allocation: number; retained: number; objects: number; compileCycles: number; tickCycles: number }[] = [];
+	const captureCompilationWork: Map<string, number>[] = [];
 	// Share installed bytes within a trace mode, not the runtime being measured.
 	for (const [traceStatements, modes] of [
 		['erase', ['erased', 'retained']],
@@ -284,26 +284,52 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 		const { images } = compileCartlibProgram(BT_COMPILATION_PROBE_SOURCE, { traceStatements, modules });
 		for (const mode of modes) {
 			const { cpu } = createTestBlua32PairCpu(images);
+			cpu.installBootPrimitives();
 			runGuestToHalt(cpu, 10_000_000);
-			const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-			const ready = collectReferenceHeapBytes(cpu);
+			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+			const ready = cpu.collectTrackedHeapBytes();
 			if (mode === 'captured' || mode === 'cold-only') {
-				runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('observe')!), nativeHeapReference(cpu).gc), []);
+				runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('observe')!), cpu.gc), []);
 			}
-			const before = collectReferenceHeapBytes(cpu);
+			const before = cpu.collectTrackedHeapBytes();
 			const beforeRetained = before - logicalThreadBytes(cpu);
 			const beforeObjects = allocatedObjectRecords(cpu).length;
-			const compileCycles = runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('compile')!), nativeHeapReference(cpu).gc), [valueInteger(32), valueBool(mode === 'retained')]);
-			const allocation = nativeHeapReference(cpu).luaHeap.usedBytes() - before;
-			const retained = collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu) - beforeRetained;
+			if (mode === 'captured' || mode === 'cold-only') {
+				// These images have different String identities and table collision
+				// chains. Compare executed source/opcode work, while retaining every
+				// real table-probe charge in the reported compileCycles total.
+				const work = new Map<string, number>();
+				const keysByPc = new Map<number, string>();
+				captureCompilationWork.push(work);
+				cpu.setExecutionHook((domain, pc) => {
+					let key = keysByPc.get(pc);
+					if (key === undefined) {
+						const image = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemImage : images.cartImage;
+						const symbols = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemSymbols : images.cartSymbols;
+						const word = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
+						let op = instructionOpcode(readInstructionWord(image.textBytes, word));
+						if (op === OpCode.WIDE) op = instructionOpcode(readInstructionWord(image.textBytes, word + 1));
+						const range = symbols.metadata.debugRanges[word];
+						key = range === null ? `generated:${op}`
+							: `${range.path}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}:${op}`;
+						keysByPc.set(pc, key);
+					}
+					work.set(key, (work.get(key) ?? 0) + 1);
+					return false;
+				}, ALL_EXECUTION_DOMAINS_MASK, 0);
+			}
+			const compileCycles = runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!), cpu.gc), [valueInteger(32), valueBool(mode === 'retained')]);
+			cpu.setExecutionHook(null, 0, 0);
+			const allocation = cpu.luaHeap.usedBytes() - before;
+			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu) - beforeRetained;
 			const objects = allocatedObjectRecords(cpu).length - beforeObjects;
-			const weak = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('weak_inputs')!));
-			assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, 1) === valueNil(), mode !== 'retained');
-			const run = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('run')!), nativeHeapReference(cpu).gc);
+			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
+			assert.equal(cpu.gc.tables.getInteger(weak, 1) === valueNil(), mode !== 'retained');
+			const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!), cpu.gc);
 			runCompletionClosure(cpu, run, [valueInteger(384)]);
-			const warmBytes = nativeHeapReference(cpu).luaHeap.usedBytes();
+			const warmBytes = cpu.luaHeap.usedBytes();
 			const tickCycles = runCompletionClosure(cpu, run, [valueInteger(9984)], 50_000_000);
-			assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), warmBytes, `${mode}: evaluator must not allocate per tick`);
+			assert.equal(cpu.luaHeap.usedBytes(), warmBytes, `${mode}: evaluator must not allocate per tick`);
 			measurements.push({ mode, code: images.cartImage.textBytes.byteLength, setup: before - ready, allocation, retained, objects, compileCycles, tickCycles });
 		}
 	}
@@ -316,7 +342,8 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 	assert.equal(measurements[3].objects - measurements[0].objects, 11, 'capture and nodes containers plus nine columns, not 65 node objects');
 	assert.ok(measurements[3].compileCycles > measurements[2].compileCycles);
 	assert.ok(measurements[4].code < measurements[3].code, 'cold-only capture must erase unrelated runtime channels');
-	assert.equal(measurements[4].compileCycles, measurements[3].compileCycles);
+	assert.deepEqual(captureCompilationWork[1], captureCompilationWork[0],
+		'erasing unrelated runtime channels preserves the executed compilation instruction work');
 	assert.equal(measurements[4].retained, measurements[3].retained);
 	assert.equal(measurements[4].objects, measurements[3].objects);
 });

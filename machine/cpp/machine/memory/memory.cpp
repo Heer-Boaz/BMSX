@@ -3,7 +3,6 @@
 #include "common/compiler.h"
 #include "common/endian.h"
 #include "machine/devices/cartridge/controller.h"
-#include "spec/blua32/memory_access_kind.h"
 #include "spec/bmsx/memory_map.h"
 
 #include <cstring>
@@ -26,7 +25,6 @@ constexpr auto kReadOnlyIoSlots = [] {
 		IO_SYS_FRAME_MS_Q16,
 		IO_SYS_CYCLES_PER_FRAME,
 		IO_SYS_STATUS,
-		IO_SYS_ROM_BYTE_COUNT,
 		IO_IRQ_FLAGS,
 		IO_DMA0_STATUS,
 		IO_DMA1_STATUS,
@@ -48,14 +46,13 @@ constexpr auto kReadOnlyIoSlots = [] {
 		IO_APU_SELECTED_SOURCE_ADDR,
 		IO_APU_ACTIVE_MASK,
 		IO_CART_STATUS,
-		IO_CART0_ROM_BYTE_COUNT,
-		IO_CART1_ROM_BYTE_COUNT,
 		IO_CART_ROM_BYTE_COUNT,
 		IO_CART_RAM_BYTE_COUNT,
 		IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 		IO_SYS_SUPERVISOR_FAULT_CAUSE,
 		IO_SYS_SUPERVISOR_FAULT_EPC,
 		IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
+		IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 		IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 	};
 	for (const u32 address : addresses) slots[(address - IO_BASE) / IO_WORD_SIZE] = true;
@@ -107,9 +104,6 @@ Memory::Memory(const MemoryInit& init, u32 ramByteCount)
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
 	, m_ioReadHandlers(IO_SLOT_COUNT)
 	, m_ioWriteHandlers(IO_SLOT_COUNT) {
-	mapIoRead(IO_SYS_ROM_BYTE_COUNT, this, [](void* context, u32, MappedBusSignals) -> u32 {
-		return static_cast<u32>(static_cast<Memory*>(context)->m_systemRom.size());
-	});
 	m_ioWriteHandlers[IO_SYS_BUS_FAULT_ACK_SLOT] = { this, &Memory::onBusFaultAckWriteThunk };
 	clearBusFault();
 }
@@ -130,8 +124,7 @@ void Memory::attachMappedPageInvalidator(MappedPageInvalidator& invalidator) {
 }
 
 void Memory::detachMappedPageInvalidator() {
-	m_ramPageWriteWatches.bindPrivateWrites({});
-	m_cartridgeController.clearMappedPageWriteWatches();
+	clearMappedPageWriteWatches();
 	m_cartridgeController.detachMappedPageInvalidator();
 	m_mappedPageInvalidator = nullptr;
 }
@@ -307,18 +300,16 @@ void Memory::restoreBusState(const MemoryBusState& state) {
 	writeBusFaultSlots();
 }
 
-u8 Memory::readMainMemoryU8(uint32_t addr, uint32_t faultAccess, RamAperture aperture) const {
+u8 Memory::readMainMemoryU8(uint32_t addr, uint32_t faultAccess) const {
 	if (addr < RAM_BASE) {
 		if (addr < m_systemRom.size()) return m_systemRom[addr];
 	} else if (addr < CART_ROM_BASE) {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
-		if (admitsRamTransfer(addr, 1u, aperture)) {
+		if (addr < m_ramBusEnd) {
 			return m_ram[offset];
 		}
 	} else if (addr < CART_BUS_END) {
 		if (const auto value = m_cartridgeController.readU8(addr, MAPPED_BUS_MASTER_CPU)) return static_cast<u8>(*value);
-	} else if ((addr & CART_READ_QUALIFIER) != 0u) {
-		if (const auto* bytes = readBankedCartridgeBytes(addr, 1u, aperture)) return *bytes;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 	return 0;
@@ -347,23 +338,33 @@ void Memory::writeIoSlot(int slot, uint32_t addr, u32 value, u32 faultAccess, Ma
 	}
 }
 
-bool Memory::writeRamU8(uint32_t addr, u8 value, RamAperture aperture) {
-	if (!admitsRamTransfer(addr, 1u, aperture)) return false;
+bool Memory::writeRamU8(uint32_t addr, u8 value) {
+	if (!isRamRange(addr, 1u)) return false;
 	const size_t offset = addr - RAM_BASE;
 	m_ram[offset] = value;
-	invalidateRamWrite(offset, 1u);
+	m_ramPageWriteWatches.invalidateWrite(
+		offset,
+		1u,
+		RAM_BASE,
+		m_mappedPageInvalidator
+	);
 	return true;
 }
 
-bool Memory::writeRamWordLE(uint32_t addr, size_t byteLength, uint32_t value, RamAperture aperture) {
-	if (!admitsRamTransfer(addr, byteLength, aperture)) return false;
+bool Memory::writeRamWordLE(uint32_t addr, size_t byteLength, uint32_t value) {
+	if (!isRamRange(addr, byteLength)) return false;
 	const size_t offset = addr - RAM_BASE;
 	if (byteLength == 2) {
 		writeLE16(m_ram.data() + offset, value);
 	} else {
 		writeLE32(m_ram.data() + offset, value);
 	}
-	invalidateRamWrite(offset, byteLength);
+	m_ramPageWriteWatches.invalidateWrite(
+		offset,
+		byteLength,
+		RAM_BASE,
+		m_mappedPageInvalidator
+	);
 	return true;
 }
 
@@ -381,23 +382,23 @@ void Memory::clearBusFault() {
 	writeBusFaultSlots();
 }
 
-u32 Memory::readMappedWord(uint32_t addr, RamAperture aperture) const {
-	return readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_READ_WORD, aperture);
+u32 Memory::readMappedWord(uint32_t addr) const {
+	return readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_READ_WORD);
 }
 
 void Memory::writeIoU32(uint32_t addr, u32 value) {
 	m_ioSlots[static_cast<size_t>((addr - IO_BASE) / IO_WORD_SIZE)] = value;
 }
 
-void Memory::writeMappedWord(uint32_t addr, u32 value, RamAperture aperture) {
-	writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_WRITE_WORD, aperture);
+void Memory::writeMappedWord(uint32_t addr, u32 value) {
+	writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_WRITE_WORD);
 }
 
 u8 Memory::readU8(uint32_t addr) const {
 	return readMainMemoryU8(addr, BUS_ACCESS_READ_U8);
 }
 
-u8 Memory::readMappedU8(uint32_t addr, RamAperture aperture) const {
+u8 Memory::readMappedU8(uint32_t addr) const {
 	if (isIoRegionRange(addr, 1)) {
 		if ((addr & (IO_WORD_SIZE - 1)) == 0u) {
 			const int slot = (addr - IO_BASE) / IO_WORD_SIZE;
@@ -406,7 +407,7 @@ u8 Memory::readMappedU8(uint32_t addr, RamAperture aperture) const {
 		raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U8);
 		return 0;
 	}
-	return readMainMemoryU8(addr, BUS_ACCESS_READ_U8, aperture);
+	return readMainMemoryU8(addr, BUS_ACCESS_READ_U8);
 }
 
 void Memory::writeU8(uint32_t addr, u8 value) {
@@ -420,13 +421,13 @@ void Memory::writeU8(uint32_t addr, u8 value) {
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 }
 
-void Memory::writeMappedU8(uint32_t addr, u8 value, RamAperture aperture) {
+void Memory::writeMappedU8(uint32_t addr, u8 value) {
 	if (isIoRegionRange(addr, 1)) {
 		raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_WRITE_U8);
 		return;
 	}
 	if (addr < CART_ROM_BASE) {
-		if (writeRamU8(addr, value, aperture)) {
+		if (writeRamU8(addr, value)) {
 			return;
 		}
 	} else if (addr < CART_BUS_END) {
@@ -471,7 +472,7 @@ uint32_t Memory::readCountedU32(uint32_t addr, MemoryWordCounters& counters) con
 	return readRawU32<true>(addr, &counters);
 }
 
-uint32_t Memory::readMappedU16LE(uint32_t addr, RamAperture aperture) const {
+uint32_t Memory::readMappedU16LE(uint32_t addr) const {
 	if (isIoRegionRange(addr, 2)) {
 		raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U16);
 		return 0;
@@ -482,27 +483,24 @@ uint32_t Memory::readMappedU16LE(uint32_t addr, RamAperture aperture) const {
 		}
 	} else if (addr < CART_ROM_BASE) {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
-		if (admitsRamTransfer(addr, 2u, aperture)) {
+		if (isRamRange(addr, 2u)) {
 			return readLE16(m_ram.data() + offset);
 		}
 	} else if (addr <= CART_BUS_END - 2u) {
 		if (const auto value = m_cartridgeController.readU16(addr, MAPPED_BUS_MASTER_CPU)) return *value;
-	} else if ((addr & CART_READ_QUALIFIER) != 0u) {
-		if (const auto* bytes = readBankedCartridgeBytes(addr, 2u, aperture)) return readLE16(bytes);
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_READ_U16);
 	return 0;
 }
 
-uint32_t Memory::readMappedU32LE(uint32_t addr, uint32_t faultAccess, RamAperture aperture) const {
-	return readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, faultAccess, aperture);
+uint32_t Memory::readMappedU32LE(uint32_t addr, uint32_t faultAccess) const {
+	return readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, faultAccess);
 }
 
 uint32_t Memory::readMappedBusU32LE(
 	uint32_t addr,
 	MappedBusSignals busSignals,
-	uint32_t faultAccess,
-	RamAperture aperture
+	uint32_t faultAccess
 ) const {
 	if (isIoRegionRange(addr, 4)) {
 		if ((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) != 0u) {
@@ -521,7 +519,7 @@ uint32_t Memory::readMappedBusU32LE(
 		}
 	} else if (addr < CART_ROM_BASE) {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
-		if (admitsRamTransfer(addr, 4u, aperture)) {
+		if (isRamRange(addr, 4u)) {
 			return readLE32(m_ram.data() + offset);
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
@@ -530,9 +528,6 @@ uint32_t Memory::readMappedBusU32LE(
 			return 0u;
 		}
 		if (const auto value = m_cartridgeController.readU32(addr, busSignals)) return *value;
-	} else if ((addr & CART_READ_QUALIFIER) != 0u
-		&& (busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY)) == 0u) {
-		if (const auto* bytes = readBankedCartridgeBytes(addr, 4u, aperture)) return readLE32(bytes);
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 	return 0;
@@ -545,13 +540,13 @@ float Memory::readMappedF32LE(uint32_t addr) const {
 	return value;
 }
 
-double Memory::readMappedF64LE(uint32_t addr, RamAperture aperture) const {
+double Memory::readMappedF64LE(uint32_t addr) const {
 	const uint32_t faultSequence = m_busFaultSequence;
-	const uint64_t lo = static_cast<uint64_t>(readMappedU32LE(addr, BUS_ACCESS_READ_F64, aperture));
+	const uint64_t lo = static_cast<uint64_t>(readMappedU32LE(addr, BUS_ACCESS_READ_F64));
 	if (m_busFaultSequence != faultSequence) {
 		return 0.0;
 	}
-	const uint64_t hi = static_cast<uint64_t>(readMappedU32LE(addr + 4, BUS_ACCESS_READ_F64, aperture));
+	const uint64_t hi = static_cast<uint64_t>(readMappedU32LE(addr + 4, BUS_ACCESS_READ_F64));
 	if (m_busFaultSequence != faultSequence) {
 		return 0.0;
 	}
@@ -583,13 +578,13 @@ void Memory::countRawWriteU32(uint32_t addr, MemoryWordCounters& counters) const
 	++counters.otherWords;
 }
 
-void Memory::writeMappedU16LE(uint32_t addr, uint32_t value, RamAperture aperture) {
+void Memory::writeMappedU16LE(uint32_t addr, uint32_t value) {
 	if (isIoRegionRange(addr, 2)) {
 		raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_WRITE_U16);
 		return;
 	}
 	if (addr < CART_ROM_BASE) {
-		if (writeRamWordLE(addr, 2, value, aperture)) {
+		if (writeRamWordLE(addr, 2, value)) {
 			return;
 		}
 	} else if (addr <= CART_BUS_END - 2u) {
@@ -598,8 +593,8 @@ void Memory::writeMappedU16LE(uint32_t addr, uint32_t value, RamAperture apertur
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U16);
 }
 
-void Memory::writeMappedU32LE(uint32_t addr, uint32_t value, uint32_t faultAccess, RamAperture aperture) {
-	writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, faultAccess, aperture);
+void Memory::writeMappedU32LE(uint32_t addr, uint32_t value, uint32_t faultAccess) {
+	writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, faultAccess);
 }
 
 // Only declared end-silent FIFO ports may batch the prefix. Arbitrary MMIO
@@ -700,7 +695,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 	}
 }
 
-void Memory::writeMappedBusU32LE(uint32_t addr, uint32_t value, MappedBusSignals busSignals, uint32_t faultAccess, RamAperture aperture) {
+void Memory::writeMappedBusU32LE(uint32_t addr, uint32_t value, MappedBusSignals busSignals, uint32_t faultAccess) {
 	if (isIoRegionRange(addr, 4)) {
 		if ((busSignals & MAPPED_BUS_DMA_MEMORY) != 0u) {
 			raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -714,7 +709,7 @@ void Memory::writeMappedBusU32LE(uint32_t addr, uint32_t value, MappedBusSignals
 		return;
 	}
 	if (addr < CART_ROM_BASE) {
-		if (writeRamWordLE(addr, 4, value, aperture)) {
+		if (writeRamWordLE(addr, 4, value)) {
 			return;
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
@@ -729,15 +724,15 @@ void Memory::writeMappedF32LE(uint32_t addr, float value) {
 	writeMappedU32LE(addr, bits, BUS_ACCESS_WRITE_F32);
 }
 
-void Memory::writeMappedF64LE(uint32_t addr, double value, RamAperture aperture) {
+void Memory::writeMappedF64LE(uint32_t addr, double value) {
 	uint64_t bits = 0;
 	std::memcpy(&bits, &value, sizeof(bits));
 	const uint32_t faultSequence = m_busFaultSequence;
-	writeMappedU32LE(addr, static_cast<uint32_t>(bits & 0xffffffffull), BUS_ACCESS_WRITE_F64, aperture);
+	writeMappedU32LE(addr, static_cast<uint32_t>(bits & 0xffffffffull), BUS_ACCESS_WRITE_F64);
 	if (m_busFaultSequence != faultSequence) {
 		return;
 	}
-	writeMappedU32LE(addr + 4, static_cast<uint32_t>(bits >> 32), BUS_ACCESS_WRITE_F64, aperture);
+	writeMappedU32LE(addr + 4, static_cast<uint32_t>(bits >> 32), BUS_ACCESS_WRITE_F64);
 }
 
 void Memory::writeBytes(uint32_t addr, const u8* data, size_t length) {
@@ -791,26 +786,8 @@ bool Memory::bindMappedReadView(uint32_t addr, size_t length, MappedBusSignals b
 	return addr < CART_BUS_END && m_cartridgeController.bindMappedReadView(addr, length, busSignals, out);
 }
 
-const u8* Memory::readBankedCartridgeBytes(u32 address, size_t length, RamAperture aperture) const {
-	const u32 bus = address & CART_READ_ADDRESS_MASK;
-	if (bus < CART_ROM_BASE || bus > (aperture == RamAperture::Bus ? CART_ROM_END : CART_RAM_END) - length) return nullptr;
-	Span<const u8> bytes;
-	return m_cartridgeController.bindMappedReadView(bus, length,
-		mappedBusSignalsForCartridgeSlot(address >> CART_READ_SLOT_SHIFT), bytes) ? bytes.data() : nullptr;
-}
-
-bool Memory::isRamRange(uint32_t addr, size_t length, bool physical) const {
-	const size_t end = physical ? RAM_BASE + m_ram.size() : m_ramBusEnd;
-	return addr >= RAM_BASE && addr <= end && length <= end - addr
-
-		&& (addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
-}
-
-bool Memory::admitsRamTransfer(u32 addr, size_t bytes, RamAperture aperture) const {
-	if (aperture == RamAperture::Bus) return isRamRange(addr, bytes);
-	const size_t offset = addr - RAM_BASE;
-	return offset <= m_ram.size() && bytes <= m_ram.size() - offset
-		&& (aperture == RamAperture::SystemData || addr + bytes <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
+bool Memory::isRamRange(uint32_t addr, size_t length) const {
+	return addr >= RAM_BASE && addr <= m_ramBusEnd && length <= m_ramBusEnd - addr;
 }
 
 MemoryRegionKind Memory::mappedRegion(uint32_t addr) const {

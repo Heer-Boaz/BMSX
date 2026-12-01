@@ -3,12 +3,8 @@ import {
 	CART_MMIO_BASE,
 	CART_MMIO_END,
 	CART_RAM_END,
-	CART_READ_ADDRESS_MASK,
-	CART_READ_QUALIFIER,
-	CART_READ_SLOT_SHIFT,
 	CART_ROM_BASE,
 	CART_ROM_END,
-	CPU_EXCEPTION_VALUE_ADDRESS, CPU_FIXED_VALUE_END,
 	CART_ROM_SIZE,
 	IO_BASE,
 	IO_WORD_SIZE,
@@ -19,6 +15,7 @@ import {
 	SYSTEM_ROM_SIZE,
 } from '../../spec/bmsx/memory_map';
 import { CartridgeController } from '../devices/cartridge/controller';
+import { bindDlmalloc, DLMALLOC_WASM_PAGE_COUNT, type DlmallocArena } from './dlmalloc_wasm';
 import { RomStorage } from './rom_storage';
 import type { MemoryWordCounters } from './word_counters';
 import type { CartridgeSocketMediaPair } from '../devices/cartridge/contracts';
@@ -46,8 +43,6 @@ import {
 	IO_APU_FAULT_DETAIL,
 	IO_APU_STATUS,
 	IO_CART_STATUS,
-	IO_CART0_ROM_BYTE_COUNT,
-	IO_CART1_ROM_BYTE_COUNT,
 	IO_CART_ROM_BYTE_COUNT,
 	IO_CART_RAM_BYTE_COUNT,
 	IO_DMA0_STATUS,
@@ -71,11 +66,11 @@ import {
 	IO_SYS_FRAME_MS_Q16,
 	IO_SYS_CYCLES_PER_FRAME,
 	IO_SYS_STATUS,
-	IO_SYS_ROM_BYTE_COUNT,
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
+	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_TIME_MS,
 } from '../../spec/bmsx/io';
@@ -86,7 +81,6 @@ import {
 	MAPPED_BUS_MASTER_DMA,
 	MAPPED_BUS_DMA_MEMORY,
 	MAPPED_BUS_DMA_BLOCK_END,
-	mappedBusSignalsForCartridgeSlot,
 	type MappedBusSignals,
 } from './bus_signals';
 import {
@@ -125,7 +119,6 @@ for (const address of [
 	IO_SYS_FRAME_MS_Q16,
 	IO_SYS_CYCLES_PER_FRAME,
 	IO_SYS_STATUS,
-	IO_SYS_ROM_BYTE_COUNT,
 	IO_IRQ_FLAGS,
 	IO_DMA0_STATUS,
 	IO_DMA1_STATUS,
@@ -147,14 +140,13 @@ for (const address of [
 	IO_APU_SELECTED_SOURCE_ADDR,
 	IO_APU_ACTIVE_MASK,
 	IO_CART_STATUS,
-	IO_CART0_ROM_BYTE_COUNT,
-	IO_CART1_ROM_BYTE_COUNT,
 	IO_CART_ROM_BYTE_COUNT,
 	IO_CART_RAM_BYTE_COUNT,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
+	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 ]) READ_ONLY_IO_SLOTS[(address - IO_BASE) >>> 2] = 1;
 
@@ -186,8 +178,6 @@ type StoredIoWriteReadyHandler = (
 	addr: number,
 	busSignals: MappedBusSignals,
 ) => boolean;
-
-export const enum RamAperture { Bus, CpuData, SystemData }
 
 export type MemoryBusState = {
 	ramBusEnd: number;
@@ -225,7 +215,6 @@ export class Memory {
 	public readonly ramWords: Uint32Array;
 	public readonly ramFloats: Float32Array;
 	private readonly ramPageWriteWatches: MappedPageWriteWatches;
-	private readonly ramByteWriteObservers = new Set<(offset: number) => void>();
 	private mappedPageInvalidator: MappedPageInvalidator | null = null;
 	private readonly ioSlots: Uint32Array;
 	private readonly ioReadContexts: unknown[];
@@ -254,18 +243,16 @@ export class Memory {
 		this.systemRom = new RomStorage(init.systemRom);
 		this.dmaRomView = { bytes: init.systemRom, byteOffset: 0, byteLength: 0 };
 		this.cartridgeController = new CartridgeController(init.cartridgeSlots);
-		// Reserve the host write-watch plane beyond the physical RAM aperture.
-		const pages = (MAIN_RAM_SIZE >>> 16) + 1;
-		this.ramBacking = new WebAssembly.Memory({ initial: pages, maximum: pages });
+		// The allocator and CPU view the same fixed backing. The tail is only
+		// for host write watches and Wasm execution, never part of guest RAM.
+		this.ramBacking = new WebAssembly.Memory({ initial: DLMALLOC_WASM_PAGE_COUNT, maximum: DLMALLOC_WASM_PAGE_COUNT });
 		const buffer = this.ramBacking.buffer;
 		this.ram = new Uint8Array(buffer, 0, ramByteCount);
 		this.busEnd = RAM_BASE + ramByteCount;
 		this.ramView = new DataView(buffer, 0, ramByteCount);
 		this.ramWords = new Uint32Array(buffer, 0, ramByteCount >>> 2);
 		this.ramFloats = new Float32Array(buffer, 0, ramByteCount >>> 2);
-		this.ramPageWriteWatches = new MappedPageWriteWatches(ramByteCount, buffer, MAIN_RAM_SIZE, offset => {
-			for (const observer of this.ramByteWriteObservers) observer(offset);
-		});
+		this.ramPageWriteWatches = new MappedPageWriteWatches(ramByteCount, buffer, MAIN_RAM_SIZE);
 		this.ioSlots = new Uint32Array(IO_SLOT_COUNT);
 		this.ioReadContexts = new Array<unknown>(IO_SLOT_COUNT);
 		this.ioWriteContexts = new Array<unknown>(IO_SLOT_COUNT);
@@ -279,7 +266,6 @@ export class Memory {
 			this.ioWriteHandlers[index] = null;
 			this.ioWriteReadyHandlers[index] = null;
 		}
-		this.mapIoRead(IO_SYS_ROM_BYTE_COUNT, this, Memory.readSystemRomByteCountThunk);
 		this.ioWriteContexts[this.busFaultAckSlot] = this;
 		this.ioWriteHandlers[this.busFaultAckSlot] = Memory.onBusFaultAckWriteThunk;
 		this.clearBusFault();
@@ -293,18 +279,11 @@ export class Memory {
 		return this.ram.byteLength;
 	}
 
+	public bindDlmalloc(stateOffset: number): DlmallocArena {
+		return bindDlmalloc(this.ramBacking, stateOffset);
+	}
 
 	public ramWriteWatches(): MappedPageWriteWatches { return this.ramPageWriteWatches; }
-
-	/** Physical offsets, independent of the CPU bus aperture and fetch watches. */
-	public watchRamByte(offset: number): void { this.ramPageWriteWatches.watchByte(offset); }
-	public unwatchRamByte(offset: number): void { this.ramPageWriteWatches.unwatchByte(offset); }
-
-	/** Observe each armed byte synchronously after a store. RAM replacement is not a store. */
-	public onRamWrite(observer: (offset: number) => void): () => void {
-		this.ramByteWriteObservers.add(observer);
-		return () => { this.ramByteWriteObservers.delete(observer); };
-	}
 
 	// The CPU record port addresses physical RAM, including bytes under MMIO.
 	public readRamRecordWord(address: number): number {
@@ -340,15 +319,18 @@ export class Memory {
 		}
 	}
 
-	// Private writes still notify the physical watches but cannot retire code.
+	// Private heap writes need only rewind tracking. Physical aliases below the
+	// public boundary still consume their actual decoded-instruction watches.
 	public invalidateRamWrite(offset: number, byteLength: number): void {
-		const watches = this.ramPageWriteWatches;
-		if (offset < this.busEnd - RAM_BASE) watches.invalidateWrite(offset, byteLength, RAM_BASE, this.mappedPageInvalidator!);
-		else if (watches.tracksPrivateWrites()) watches.invalidatePrivateWrite(offset, byteLength);
+		if (offset >= this.busEnd - RAM_BASE) {
+			if (this.ramPageWriteWatches.historyEpoch() & 1) this.ramPageWriteWatches.consumeHistoryWrites(offset, byteLength);
+			return;
+		}
+		this.ramPageWriteWatches.invalidateWrite(offset, byteLength, RAM_BASE, this.mappedPageInvalidator!);
 	}
 
 	// The register planes have separate physical extents but share one
-	// private write-watch admission. Public aliases must still retire exact words.
+	// private-history admission. Public aliases must still retire exact words.
 	public invalidateRamValueSlots(word: number, tag: number, count: number): void {
 		if (count === 1) {
 			const groups = this.ramPageWriteWatches.groupData();
@@ -361,18 +343,14 @@ export class Memory {
 			this.invalidateRamWrite(tag, count);
 		} else {
 			const watches = this.ramPageWriteWatches;
-			if (watches.tracksPrivateWrites()) {
-				watches.invalidatePrivateWrite(word, wordBytes);
-				watches.invalidatePrivateWrite(tag, count);
+			if (watches.historyEpoch() & 1) {
+				watches.consumeHistoryWrites(word, wordBytes);
+				watches.consumeHistoryWrites(tag, count);
 			}
 		}
 	}
 
 	public systemRomStorage(): RomStorage { return this.systemRom; }
-
-	private static readSystemRomByteCountThunk(memory: Memory): number {
-		return memory.systemRom.bytes.byteLength;
-	}
 
 	public installSystemRom(rom: Uint8Array): void {
 		this.systemRom.install(rom);
@@ -555,32 +533,16 @@ export class Memory {
 		this.writeBusFaultSlots();
 	}
 
-	private readQualifiedCartridge(addr: number, width: 1 | 2 | 4, aperture: RamAperture): number | null {
-		if ((addr & CART_READ_QUALIFIER) === 0) return null;
-		const address = addr & CART_READ_ADDRESS_MASK;
-		if (address < CART_ROM_BASE || address > (aperture === RamAperture.Bus ? CART_ROM_END : CART_RAM_END) - width) return null;
-		const signals = mappedBusSignalsForCartridgeSlot(addr >>> CART_READ_SLOT_SHIFT);
-		const controller = this.cartridgeController;
-		switch (width) {
-			case 1: return controller.readU8(address, signals);
-			case 2: return controller.readU16(address, signals);
-			case 4: return controller.readU32(address, signals);
-		}
-	}
-
-	private readMainMemoryU8(addr: number, faultAccess: number, aperture = RamAperture.Bus): number {
+	private readMainMemoryU8(addr: number, faultAccess: number): number {
 		if (addr < RAM_BASE) {
 			if (addr < this.systemRom.bytes.byteLength) return this.systemRom.bytes[addr];
 		} else if (addr < CART_ROM_BASE) {
 			const offset = addr - RAM_BASE;
-			if (this.admitsRamTransfer(addr, 1, aperture)) {
+			if (addr < this.busEnd) {
 				return this.ram[offset];
 			}
 		} else if (addr < CART_BUS_END) {
 			const value = this.cartridgeController.readU8(addr, MAPPED_BUS_MASTER_CPU);
-			if (value !== null) return value;
-		} else {
-			const value = this.readQualifiedCartridge(addr, 1, aperture);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -611,23 +573,28 @@ export class Memory {
 		}
 	}
 
-	private writeRamU8(addr: number, value: number, aperture = RamAperture.Bus): boolean {
-		if (!this.admitsRamTransfer(addr, 1, aperture)) return false;
+	private writeRamU8(addr: number, value: number): boolean {
+		if (!this.isRamRange(addr, 1)) return false;
 		const offset = addr - RAM_BASE;
 		this.ram[offset] = value & 0xff;
-		this.invalidateRamWrite(offset, 1);
+		this.ramPageWriteWatches.invalidateWrite(offset, 1, RAM_BASE, this.mappedPageInvalidator!);
 		return true;
 	}
 
-	private writeRamWordLE(addr: number, byteLength: 2 | 4, value: number, aperture = RamAperture.Bus): boolean {
-		if (!this.admitsRamTransfer(addr, byteLength, aperture)) return false;
+	private writeRamWordLE(addr: number, byteLength: 2 | 4, value: number): boolean {
+		if (!this.isRamRange(addr, byteLength)) return false;
 		const offset = addr - RAM_BASE;
 		if (byteLength === 2) {
 			writeLE16(this.ram, offset, value);
 		} else {
 			writeLE32(this.ram, offset, value);
 		}
-		this.invalidateRamWrite(offset, byteLength);
+		this.ramPageWriteWatches.invalidateWrite(
+			offset,
+			byteLength,
+			RAM_BASE,
+			this.mappedPageInvalidator!,
+		);
 		return true;
 	}
 
@@ -643,23 +610,23 @@ export class Memory {
 		this.writeBusFaultSlots();
 	}
 
-	public readMappedWord(addr: number, aperture = RamAperture.CpuData): number {
-		return this.readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_READ_WORD, aperture);
+	public readMappedWord(addr: number): number {
+		return this.readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_READ_WORD);
 	}
 
 	public writeIoU32(addr: number, value: number): void {
 		this.ioSlots[(addr - IO_BASE) / IO_WORD_SIZE] = value;
 	}
 
-	public writeMappedWord(addr: number, value: number, aperture = RamAperture.CpuData): void {
-		this.writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_WRITE_WORD, aperture);
+	public writeMappedWord(addr: number, value: number): void {
+		this.writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, BUS_ACCESS_WRITE_WORD);
 	}
 
 	public readU8(addr: number): number {
 		return this.readMainMemoryU8(addr, BUS_ACCESS_READ_U8);
 	}
 
-	public readMappedU8(addr: number, aperture = RamAperture.CpuData): number {
+	public readMappedU8(addr: number): number {
 		if (this.isIoRegionRange(addr, 1)) {
 			if ((addr & (IO_WORD_SIZE - 1)) === 0) {
 				const slot = (addr - IO_BASE) / IO_WORD_SIZE;
@@ -668,7 +635,7 @@ export class Memory {
 			this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U8);
 			return 0;
 		}
-		return this.readMainMemoryU8(addr, BUS_ACCESS_READ_U8, aperture);
+		return this.readMainMemoryU8(addr, BUS_ACCESS_READ_U8);
 	}
 
 	public writeU8(addr: number, value: number): void {
@@ -682,13 +649,13 @@ export class Memory {
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 	}
 
-	public writeMappedU8(addr: number, value: number, aperture = RamAperture.CpuData): void {
+	public writeMappedU8(addr: number, value: number): void {
 		if (this.isIoRegionRange(addr, 1)) {
 			this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_WRITE_U8);
 			return;
 		}
 		if (addr < CART_ROM_BASE) {
-			if (this.writeRamU8(addr, value, aperture)) {
+			if (this.writeRamU8(addr, value)) {
 				return;
 			}
 		} else if (addr < CART_BUS_END) {
@@ -725,7 +692,7 @@ export class Memory {
 		return 0;
 	}
 
-	public readMappedU16LE(addr: number, aperture = RamAperture.CpuData): number {
+	public readMappedU16LE(addr: number): number {
 		if (this.isIoRegionRange(addr, 2)) {
 			this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_READ_U16);
 			return 0;
@@ -736,22 +703,19 @@ export class Memory {
 			}
 		} else if (addr < CART_ROM_BASE) {
 			const ramOffset = addr - RAM_BASE;
-			if (this.admitsRamTransfer(addr, 2, aperture)) {
+			if (this.isRamRange(addr, 2)) {
 				return readLE16(this.ram, ramOffset);
 			}
 		} else if (addr <= CART_BUS_END - 2) {
 			const value = this.cartridgeController.readU16(addr, MAPPED_BUS_MASTER_CPU);
-			if (value !== null) return value;
-		} else {
-			const value = this.readQualifiedCartridge(addr, 2, aperture);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_READ_U16);
 		return 0;
 	}
 
-	public readMappedU32LE(addr: number, faultAccess = BUS_ACCESS_READ_U32, aperture = RamAperture.CpuData): number {
-		return this.readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, faultAccess, aperture);
+	public readMappedU32LE(addr: number, faultAccess = BUS_ACCESS_READ_U32): number {
+		return this.readMappedBusU32LE(addr, MAPPED_BUS_MASTER_CPU, faultAccess);
 	}
 
 
@@ -759,7 +723,6 @@ export class Memory {
 		addr: number,
 		busSignals: MappedBusSignals,
 		faultAccess = BUS_ACCESS_READ_U32,
-		aperture = RamAperture.Bus,
 	): number {
 		if (this.isIoRegionRange(addr, 4)) {
 			if ((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_DMA_MEMORY)) !== 0) {
@@ -778,7 +741,7 @@ export class Memory {
 			}
 		} else if (addr < CART_ROM_BASE) {
 			const ramOffset = addr - RAM_BASE;
-			if (this.admitsRamTransfer(addr, 4, aperture)) {
+			if (this.isRamRange(addr, 4)) {
 				return readLE32(this.ram, ramOffset);
 			}
 		} else if (addr <= CART_BUS_END - 4) {
@@ -787,9 +750,6 @@ export class Memory {
 				return 0;
 			}
 			const value = this.cartridgeController.readU32(addr, busSignals);
-			if (value !== null) return value;
-		} else if ((busSignals & (MAPPED_BUS_INSTRUCTION_FETCH | MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY)) === 0) {
-			const value = this.readQualifiedCartridge(addr, 4, aperture);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -801,13 +761,13 @@ export class Memory {
 		return this.mappedFloatView.getFloat32(0, true);
 	}
 
-	public readMappedF64LE(addr: number, aperture = RamAperture.CpuData): number {
+	public readMappedF64LE(addr: number): number {
 		const faultSequence = this.busFaultSequence;
-		this.mappedFloatView.setUint32(0, this.readMappedU32LE(addr, BUS_ACCESS_READ_F64, aperture), true);
+		this.mappedFloatView.setUint32(0, this.readMappedU32LE(addr, BUS_ACCESS_READ_F64), true);
 		if (this.busFaultSequence !== faultSequence) {
 			return 0;
 		}
-		this.mappedFloatView.setUint32(4, this.readMappedU32LE(addr + 4, BUS_ACCESS_READ_F64, aperture), true);
+		this.mappedFloatView.setUint32(4, this.readMappedU32LE(addr + 4, BUS_ACCESS_READ_F64), true);
 		if (this.busFaultSequence !== faultSequence) {
 			return 0;
 		}
@@ -836,13 +796,13 @@ export class Memory {
 		counters.otherWords = (counters.otherWords + 1) >>> 0;
 	}
 
-	public writeMappedU16LE(addr: number, value: number, aperture = RamAperture.CpuData): void {
+	public writeMappedU16LE(addr: number, value: number): void {
 		if (this.isIoRegionRange(addr, 2)) {
 			this.raiseBusFault(BUS_FAULT_UNALIGNED_IO, addr, BUS_ACCESS_WRITE_U16);
 			return;
 		}
 		if (addr < CART_ROM_BASE) {
-			if (this.writeRamWordLE(addr, 2, value, aperture)) {
+			if (this.writeRamWordLE(addr, 2, value)) {
 				return;
 			}
 		} else if (addr <= CART_BUS_END - 2) {
@@ -851,8 +811,8 @@ export class Memory {
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U16);
 	}
 
-	public writeMappedU32LE(addr: number, value: number, faultAccess = BUS_ACCESS_WRITE_U32, aperture = RamAperture.CpuData): void {
-		this.writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, faultAccess, aperture);
+	public writeMappedU32LE(addr: number, value: number, faultAccess = BUS_ACCESS_WRITE_U32): void {
+		this.writeMappedBusU32LE(addr, value, MAPPED_BUS_MASTER_CPU, faultAccess);
 	}
 
 	// Fixed I/O slots are resolved once; live handlers and per-word bus effects remain ordered.
@@ -949,7 +909,7 @@ export class Memory {
 		}
 	}
 
-	public writeMappedBusU32LE(addr: number, value: number, busSignals: MappedBusSignals, faultAccess = BUS_ACCESS_WRITE_U32, aperture = RamAperture.Bus): void {
+	public writeMappedBusU32LE(addr: number, value: number, busSignals: MappedBusSignals, faultAccess = BUS_ACCESS_WRITE_U32): void {
 		if (this.isIoRegionRange(addr, 4)) {
 			if ((busSignals & MAPPED_BUS_DMA_MEMORY) !== 0) {
 				this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -963,7 +923,7 @@ export class Memory {
 			return;
 		}
 		if (addr < CART_ROM_BASE) {
-			if (this.writeRamWordLE(addr, 4, value, aperture)) {
+			if (this.writeRamWordLE(addr, 4, value)) {
 				return;
 			}
 		} else if (addr <= CART_BUS_END - 4) {
@@ -977,20 +937,14 @@ export class Memory {
 		this.writeMappedU32LE(addr, this.mappedFloatView.getUint32(0, true), BUS_ACCESS_WRITE_F32);
 	}
 
-	public writeMappedF64LE(addr: number, value: number, aperture = RamAperture.CpuData): void {
+	public writeMappedF64LE(addr: number, value: number): void {
 		this.mappedFloatView.setFloat64(0, value, true);
 		const faultSequence = this.busFaultSequence;
-		this.writeMappedU32LE(addr, this.mappedFloatView.getUint32(0, true), BUS_ACCESS_WRITE_F64, aperture);
+		this.writeMappedU32LE(addr, this.mappedFloatView.getUint32(0, true), BUS_ACCESS_WRITE_F64);
 		if (this.busFaultSequence !== faultSequence) {
 			return;
 		}
-		this.writeMappedU32LE(addr + 4, this.mappedFloatView.getUint32(4, true), BUS_ACCESS_WRITE_F64, aperture);
-	}
-
-	private admitsRamTransfer(addr: number, length: number, aperture: RamAperture): boolean {
-		if (aperture === RamAperture.Bus) return this.isRamRange(addr, length);
-		return addr >= RAM_BASE && addr + length <= RAM_BASE + this.ram.byteLength
-			&& (aperture === RamAperture.SystemData || addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
+		this.writeMappedU32LE(addr + 4, this.mappedFloatView.getUint32(4, true), BUS_ACCESS_WRITE_F64);
 	}
 
 	public readBytesInto(addr: number, out: Uint8Array, length: number, dstOffset = 0): void {
@@ -1022,11 +976,8 @@ export class Memory {
 		return false;
 	}
 
-	public isRamRange(addr: number, length: number, physical = false): boolean {
-		const end = physical ? RAM_BASE + this.ram.byteLength : this.busEnd;
-		return addr >= RAM_BASE && addr + length <= end
-
-			&& (addr + length <= CPU_EXCEPTION_VALUE_ADDRESS || addr >= CPU_FIXED_VALUE_END);
+	public isRamRange(addr: number, length: number): boolean {
+		return addr >= RAM_BASE && addr + length <= this.busEnd;
 	}
 
 	public bindMappedReadView(addr: number, length: number, busSignals: MappedBusSignals, out: MemoryByteView): boolean {

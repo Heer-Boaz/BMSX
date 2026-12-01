@@ -1,7 +1,4 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { valueNil, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueNil, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -32,12 +29,12 @@ end
 compile()
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
-	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 1), valueNil());
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(probe, 2), valueNil());
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+	assert.notEqual(cpu.gc.tables.getInteger(probe, 1), valueNil());
+	assert.notEqual(cpu.gc.tables.getInteger(probe, 2), valueNil());
+	cpu.collectTrackedHeapBytes();
+	assert.equal(cpu.gc.tables.getInteger(probe, 1), valueNil());
+	assert.equal(cpu.gc.tables.getInteger(probe, 2), valueNil());
 });
 
 for (const optLevel of [3] as const) test(`timeline step appliers reuse matching code without retaining abandoned closures (O${optLevel})`, () => {
@@ -69,14 +66,14 @@ function probe.exercise()
 end
 `, { optLevel });
 	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('exercise')!), nativeHeapReference(cpu).gc), []);
-	const refs = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
-	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(refs, 1), valueNil());
-	assert.notEqual(nativeHeapReference(cpu).gc.tables.getInteger(refs, 2), valueNil());
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, 1), valueNil(), 'the cache must not retain unused appliers');
-	assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, 2), valueNil(), 'the cache must not retain unused writers');
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('exercise')!), cpu.gc), []);
+	const refs = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('refs')!));
+	assert.notEqual(cpu.gc.tables.getInteger(refs, 1), valueNil());
+	assert.notEqual(cpu.gc.tables.getInteger(refs, 2), valueNil());
+	cpu.collectTrackedHeapBytes();
+	assert.equal(cpu.gc.tables.getInteger(refs, 1), valueNil(), 'the cache must not retain unused appliers');
+	assert.equal(cpu.gc.tables.getInteger(refs, 2), valueNil(), 'the cache must not retain unused writers');
 });
 
 for (const optLevel of [3] as const) test(`timeline value factories reuse only equivalent track capabilities (O${optLevel})`, () => {
@@ -146,12 +143,12 @@ function probe.recreate()
 end
 `, { optLevel, modules: instrumentedModules });
 	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-	const refs = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('refs')!));
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('seed')!), nativeHeapReference(cpu).gc), []);
-	nativeHeapReference(cpu).gc.collect();
-	for (let index = 1; index <= 3; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(refs, index), valueNil());
-	runCompletionClosure(cpu, asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('recreate')!), nativeHeapReference(cpu).gc), []);
-	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('compile_count')!), valueInteger(3),
+	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+	const refs = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('refs')!));
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), cpu.gc), []);
+	cpu.collectTrackedHeapBytes();
+	for (let index = 1; index <= 3; index++) assert.equal(cpu.gc.tables.getInteger(refs, index), valueNil());
+	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('recreate')!), cpu.gc), []);
+	assert.equal(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile_count')!), valueInteger(3),
 		'an abandoned generated factory must be collected, then compiled on demand');
 });

@@ -13,7 +13,6 @@ constexpr uint32_t RAM_BASE = 0x08000000u;
 constexpr uint32_t MAIN_RAM_SIZE = 0x00400000u;
 // The CPU record port decodes only the installed RAM's aligned word address.
 constexpr uint32_t RAM_RECORD_WORD_MASK = MAIN_RAM_SIZE - 4u;
-constexpr uint32_t RAM_REFERENCE_MASK = MAIN_RAM_SIZE - 8u;
 constexpr uint32_t MAX_RAM_SIZE = 0x08000000u; // 128 MB address window
 
 constexpr uint32_t CART_ROM_BASE = RAM_BASE + MAX_RAM_SIZE;
@@ -29,9 +28,6 @@ constexpr uint32_t CART_MMIO_BASE = CART_RAM_BASE + CART_RAM_SIZE;
 constexpr uint32_t CART_MMIO_SIZE = 0x00100000u; // 1 MB
 constexpr uint32_t CART_MMIO_END = CART_MMIO_BASE + CART_MMIO_SIZE;
 constexpr uint32_t CART_BUS_END = CART_MMIO_END;
-constexpr uint32_t CART_READ_QUALIFIER = 1u << 30u;
-constexpr uint32_t CART_READ_SLOT_SHIFT = 31u;
-constexpr uint32_t CART_READ_ADDRESS_MASK = CART_READ_QUALIFIER - 1u;
 
 constexpr uint32_t IO_WORD_SIZE = 4;
 
@@ -43,19 +39,6 @@ constexpr uint32_t HEAP_PAGE_SIZE = 0x00001000u; // 4 KB
 constexpr uint32_t RUNTIME_MANAGEMENT_SIZE = 0x00004000u; // 16 KB
 constexpr uint32_t MIN_RAM_SIZE = IO_REGION_SIZE;
 constexpr uint32_t DYNAMIC_RAM_BASE = RAM_BASE + MIN_RAM_SIZE;
-
-// Each physical register occupies one word of RAM.
-constexpr uint32_t THREAD_STACK_SLOT_BYTES = 4u;
-constexpr uint32_t MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
-
-// Fixed CPU stack backing is not driven by the ordinary data or fetch bus.
-constexpr uint32_t CPU_FIXED_VALUE_OFFSET = 0x1200u;
-constexpr uint32_t CPU_FIXED_VALUE_COUNT = 608u;
-constexpr uint32_t CPU_FIXED_STACK_BASE = RAM_BASE + MAIN_RAM_SIZE - RUNTIME_MANAGEMENT_SIZE;
-constexpr uint32_t CPU_EXCEPTION_VALUE_ADDRESS = CPU_FIXED_STACK_BASE + 0x880;
-constexpr uint32_t CPU_EXCEPTION_VALUE_COUNT = 608;
-constexpr uint32_t CPU_FIXED_VALUE_ADDRESS = CPU_FIXED_STACK_BASE + CPU_FIXED_VALUE_OFFSET;
-constexpr uint32_t CPU_FIXED_VALUE_END = CPU_FIXED_VALUE_ADDRESS + CPU_FIXED_VALUE_COUNT * THREAD_STACK_SLOT_BYTES;
 
 constexpr uint32_t IO_BASE = RAM_BASE;
 

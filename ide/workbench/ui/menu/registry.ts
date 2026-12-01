@@ -217,6 +217,7 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 	],
 	'behaviorLens.properties.actions': [
 		{ type: 'command', command: 'editor.source' },
+		{ type: 'command', command: 'behaviorLens.testEffect' },
 		{ type: 'command', command: 'inputBindings' },
 		{ type: 'separator' },
 		{ type: 'command', command: 'behaviorLens.details' },
@@ -232,21 +233,31 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'actorLab.find' },
 		{ type: 'command', command: 'actorLab.editScene' },
 		{ type: 'separator' },
+		{ type: 'command', command: 'actorLab.actions' },
+		{ type: 'command', command: 'actorLab.call' },
+		{ type: 'command', command: 'actorLab.emit' },
 	],
 	'actorLab.context': [
+		{ type: 'command', command: 'actorLab.run' },
 		{ type: 'command', command: 'actorLab.revealActive' },
 		{ type: 'command', command: 'actorLab.follow' },
 		{ type: 'command', command: 'actorLab.stateGraph' },
 		{ type: 'command', command: 'actorLab.details' },
+		{ type: 'command', command: 'actorLab.actions' },
+		{ type: 'command', command: 'actorLab.call' },
 	],
 	'actorLab.stateGraph.context': [
+		{ type: 'command', command: 'actorLab.run' },
 		{ type: 'command', command: 'actorLab.revealActive' },
 		{ type: 'command', command: 'actorLab.follow' },
 		{ type: 'command', command: 'actorLab.details' },
+		{ type: 'command', command: 'actorLab.actions' },
+		{ type: 'command', command: 'actorLab.call' },
 	],
 	'actorLab.canvas.context': GRAPH_VIEW_ACTIONS,
 	'actorLab.stateGraph.title': [
 		{ type: 'command', command: 'actorLab.outline', icon: 'back' },
+		{ type: 'command', command: 'actorLab.run', icon: 'play', showLabel: true },
 		{ type: 'command', command: 'actorLab.follow', icon: 'follow' },
 	],
 	'actorLab.viewport': [
@@ -260,6 +271,7 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 	],
 	'actorLab.title': [
 		{ type: 'command', command: 'actorLab.world', icon: 'back' },
+		{ type: 'command', command: 'actorLab.run', icon: 'play', showLabel: true },
 		{ type: 'command', command: 'actorLab.follow', icon: 'follow' },
 	],
 	'actorLab.details.title': [
@@ -529,6 +541,7 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'aem.edit' },
 		{ type: 'command', command: 'aem.remove' },
 		{ type: 'command', command: 'aem.apply' },
+		{ type: 'command', command: 'aem.testEvent' },
 	],
 	'gamePanel.title': [{ type: 'command', command: 'gameView.closePanel', icon: 'close' }],
 	'runtime.title': [
@@ -546,6 +559,7 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'aem.remove' },
 		{ type: 'command', command: 'editor.source' },
 		{ type: 'command', command: 'aem.apply' },
+		{ type: 'command', command: 'aem.testEvent' },
 	],
 	'behaviorLens.properties.title': [
 		{ type: 'command', command: 'behaviorLens.inspectRuntimeEffect' },

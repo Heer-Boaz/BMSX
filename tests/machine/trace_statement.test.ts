@@ -1,15 +1,14 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { asStringId, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { runCompiledTestSystem } from '../helpers/blua32';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 
 function compileTraceSource(source: string, traceStatements: TraceStatementSelection, optLevel: 0 | 3 = 3) {
-	return compileTestSystemWithHeap(parseLuaChunk(source, 'trace_statement.lua'), [], {
+	return compileLuaChunkToProgram(parseLuaChunk(source, 'trace_statement.lua'), [], {
 		entrySource: source,
 		optLevel,
 		programDomain: 'system',
@@ -107,7 +106,7 @@ return sink.count, sink.outcome
 	const cpu = runCompiledTestSystem(compileTraceSource(source, 'emit'), 100_000);
 	const result = materializeCpuCompletionValues(cpu);
 	assert.equal(result[0], valueInteger(3));
-	assert.equal(new StringPool(cpu.memory).toString(asStringId(result[1])), 'accepted');
+	assert.equal(cpu.stringPool.toString(asStringId(result[1])), 'accepted');
 });
 
 test('erased trace statements do not evaluate subject, sink or payload expressions', () => {

@@ -1,5 +1,4 @@
-import { NumericOperation, CallOperation } from './ir_opcode';
-import { OpCode, opcodeCanSkip } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type { Instruction, InstructionSet } from './optimizer';
 
@@ -10,9 +9,14 @@ export type Block = {
 
 export const isJump = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.JMP
-	|| instruction.op === OpCode.JAL;
+	|| instruction.op === OpCode.JMPIF
+	|| instruction.op === OpCode.JMPIFNOT;
 
-export const isSkipInstruction = (instruction: Instruction): boolean => (instruction.op >= NumericOperation.Equal && instruction.op <= NumericOperation.LessEqual) || opcodeCanSkip(instruction.op as OpCode);
+export const isSkipInstruction = (instruction: Instruction): boolean =>
+	instruction.op === OpCode.EQ
+	|| instruction.op === OpCode.LT
+	|| instruction.op === OpCode.LE
+	|| instruction.op === OpCode.ITERN;
 
 export const getJumpTarget = (instruction: Instruction): number => {
 	if (instruction.target === null) {
@@ -20,16 +24,6 @@ export const getJumpTarget = (instruction: Instruction): number => {
 	}
 	return instruction.target;
 };
-
-export function visitBranchTargets(instruction: Instruction, visit: (target: number) => void): void {
-	if (isJump(instruction)) visit(getJumpTarget(instruction));
-	else if (instruction.op === OpCode.JREG) for (const target of instruction.branchTargets!) visit(target);
-}
-
-export function rewriteBranchTargets(instruction: Instruction, remap: (target: number) => number): void {
-	if (isJump(instruction)) instruction.target = remap(getJumpTarget(instruction));
-	else if (instruction.op === OpCode.JREG) instruction.branchTargets = instruction.branchTargets!.map(remap);
-}
 
 export const remapInstructions = (
 	instructions: Instruction[],
@@ -59,20 +53,22 @@ export const remapInstructions = (
 
 	const nextInstructions: Instruction[] = new Array(newIndex);
 	const nextRanges: Array<SourceRange | null> = new Array(newIndex);
-	const remapTarget = (target: number): number => {
-		const mappedTarget = target === count
-			? newIndex
-			: (forwardRemovedTargets ? forwardMap[target] : indexMap[target]);
-		if (mappedTarget < 0) throw new Error(`[ProgramOptimizer] Jump target ${target} was removed.`);
-		return mappedTarget;
-	};
 	let writeIndex = 0;
 	for (let i = 0; i < count; i += 1) {
 		if (!keep[i]) {
 			continue;
 		}
 		const instruction = instructions[i];
-		rewriteBranchTargets(instruction, remapTarget);
+		if (isJump(instruction)) {
+			const target = getJumpTarget(instruction);
+			const mappedTarget = target === count
+				? newIndex
+				: (forwardRemovedTargets ? forwardMap[target] : indexMap[target]);
+			if (mappedTarget < 0) {
+				throw new Error(`[ProgramOptimizer] Jump target ${target} was removed.`);
+			}
+			instruction.target = mappedTarget;
+		}
 		nextInstructions[writeIndex] = instruction;
 		nextRanges[writeIndex] = ranges[i];
 		writeIndex += 1;
@@ -80,45 +76,7 @@ export const remapInstructions = (
 	return { instructions: nextInstructions, ranges: nextRanges };
 };
 
-/** Apply source-index removals and expansions before physical layout. A
- * hardware skip must bypass the entire replacement, not just its first row. */
-export function applyInstructionExpansions(
-	instructions: Instruction[], ranges: (SourceRange | null)[], keep: boolean[] | undefined,
-	expansions: ReadonlyMap<Instruction, readonly Instruction[]> | undefined,
-): InstructionSet {
-	if (keep !== undefined) ({ instructions, ranges } = remapInstructions(instructions, ranges, keep, true));
-	if (expansions === undefined) return { instructions, ranges };
-	const starts = new Uint32Array(instructions.length + 1);
-	const expanded: Instruction[] = [];
-	const expandedRanges: (SourceRange | null)[] = [];
-	const guards: { jump: Instruction; next: number }[] = [];
-	for (let i = 0; i < instructions.length; ++i) {
-		starts[i] = expanded.length;
-		const row = instructions[i];
-		const words = expansions.get(row);
-		if (words === undefined) expanded.push(row);
-		else {
-			if (i > 0 && isSkipInstruction(instructions[i - 1])) {
-				const enter: Instruction = {
-					op: OpCode.JMP, a: 0, b: 0, c: 0, rkMask: 0, format: 'AsBx', target: expanded.length + 2,
-				};
-				const skip: Instruction = { ...enter };
-				expanded.push(enter, skip);
-				guards.push({ jump: skip, next: i + 1 });
-			}
-			const first = expanded.length;
-			for (const word of words) rewriteBranchTargets(word, target => first + target);
-			expanded.push(...words);
-		}
-		while (expandedRanges.length < expanded.length) expandedRanges.push(ranges[i]);
-	}
-	starts[instructions.length] = expanded.length;
-	for (const row of instructions) rewriteBranchTargets(row, target => starts[target]);
-	for (const { jump, next } of guards) jump.target = starts[next];
-	return { instructions: expanded, ranges: expandedRanges };
-}
-
-export const buildBasicBlocks = (instructions: readonly Instruction[]): Block[] => {
+export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 	const count = instructions.length;
 	if (count === 0) {
 		return [];
@@ -137,30 +95,28 @@ export const buildBasicBlocks = (instructions: readonly Instruction[]): Block[] 
 		const nextNext = i + 2;
 		switch (instruction.op) {
 			case OpCode.JMP:
-			case OpCode.JAL:
 				addJumpLeader(instruction);
 				if (next < count) {
 					leaders.add(next);
 				}
 				break;
-			case OpCode.JREG:
-				for (const target of instruction.branchTargets!) if (target < count) leaders.add(target);
-				if (next < count) leaders.add(next);
+			case OpCode.JMPIF:
+			case OpCode.JMPIFNOT:
+				addJumpLeader(instruction);
+				if (next < count) {
+					leaders.add(next);
+				}
 				break;
-			case CallOperation.Return:
+			case OpCode.RET:
 			case OpCode.RFE:
 				if (next < count) {
 					leaders.add(next);
 				}
 				break;
-			case NumericOperation.Equal:
-			case NumericOperation.Less:
-			case NumericOperation.LessEqual:
-			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU:
-			case OpCode.LEU:
-			case OpCode.FEQ:
-			case OpCode.FLT:
-			case OpCode.FLE:
+			case OpCode.EQ:
+			case OpCode.LT:
+			case OpCode.LE:
+			case OpCode.ITERN:
 				if (next < count) {
 					leaders.add(next);
 				}
@@ -190,7 +146,7 @@ export type BlockGraph = {
 	successors: number[][];
 };
 
-export const buildBlockGraph = (instructions: readonly Instruction[], blocks: Block[]): BlockGraph => {
+export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): BlockGraph => {
 	const count = instructions.length;
 	const blockCount = blocks.length;
 	const blockForIndex = new Array<number>(count);
@@ -232,24 +188,21 @@ export const buildBlockGraph = (instructions: readonly Instruction[], blocks: Bl
 		const nextIndex = lastIndex + 1;
 		const nextNextIndex = lastIndex + 2;
 		switch (instruction.op) {
-			case CallOperation.Return:
+			case OpCode.RET:
 			case OpCode.RFE:
 				break;
 			case OpCode.JMP:
-			case OpCode.JAL:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
 				break;
-			case OpCode.JREG:
-				for (const target of instruction.branchTargets!) addIndexSuccessor(blockIndex, target);
+			case OpCode.JMPIF:
+			case OpCode.JMPIFNOT:
+				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
+				addIndexSuccessor(blockIndex, nextIndex);
 				break;
-			case NumericOperation.Equal:
-			case NumericOperation.Less:
-			case NumericOperation.LessEqual:
-			case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU:
-			case OpCode.LEU:
-			case OpCode.FEQ:
-			case OpCode.FLT:
-			case OpCode.FLE:
+			case OpCode.EQ:
+			case OpCode.LT:
+			case OpCode.LE:
+			case OpCode.ITERN:
 				addIndexSuccessor(blockIndex, nextIndex);
 				addIndexSuccessor(blockIndex, nextNextIndex);
 				break;

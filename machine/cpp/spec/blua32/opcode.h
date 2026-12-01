@@ -12,16 +12,10 @@ enum class OpCode : uint8_t {
 #undef OP
 };
 
-constexpr bool isReservedOpcode(OpCode op) {
-	return op == OpCode::RESERVED_14 || op == OpCode::RESERVED_0A || op == OpCode::RESERVED_1D || op == OpCode::RESERVED_1F || op == OpCode::RESERVED_20 || op == OpCode::RESERVED_21 || op == OpCode::RESERVED_23 || op == OpCode::RESERVED_24 || op == OpCode::RESERVED_25 || op == OpCode::RESERVED_29 || op == OpCode::RESERVED_2A;
-}
-
-constexpr bool opcodeCanSkip(OpCode op) {
-	return (op >= OpCode::LTU && op <= OpCode::ILE)
-		|| (op >= OpCode::FEQ && op <= OpCode::FLE);
-}
-
 inline constexpr size_t OPCODE_COUNT = 64U;
+inline constexpr int INLINE_CONCAT_OPERANDS = 64;
+inline constexpr int INLINE_CONCAT_BYTES = 256;
+inline constexpr int INLINE_STRING_COMPARE_BYTES = 64;
 
 // Select the next Table-valued __index target and test its own mapping.
 // This semantic traversal stage does not fetch another instruction.
@@ -40,5 +34,11 @@ extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A;
 inline constexpr uint8_t RK_OPERAND_B = 1u;
 inline constexpr uint8_t RK_OPERAND_C = 2u;
 extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS;
+
+inline constexpr int encodeFixedValueCount(int count) { return count + 1; }
+
+inline constexpr int decodeValueCount(int operand, int openCount) {
+	return operand == 0 ? openCount : operand - 1;
+}
 
 } // namespace bmsx

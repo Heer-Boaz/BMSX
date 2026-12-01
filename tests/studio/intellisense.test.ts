@@ -1,10 +1,6 @@
-import { createFrameRuntime } from '../helpers/frame_runtime';
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { writeBinding } from '../helpers/native_heap/closure_record';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asClosure, numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { createTestCodeControl } from '../helpers/code_control';
@@ -17,6 +13,9 @@ import { EditorLuaSemanticProject } from '../../ide/editor/contrib/intellisense/
 import { canOpenBehaviorInspectionSource } from '../../ide/workbench/contrib/behavior_lens/inspection_source';
 import type { BehaviorInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/inspection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
+import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
+import type { ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
+import type { RuntimeGuestCall } from '../../ide/runtime/guest_call';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -34,7 +33,6 @@ import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
 import { createRuntimeFaultState, recordSupervisorFault } from '../../ide/runtime/fault_state';
 import { linkTestSystemBlua32 } from '../helpers/blua32';
 import {
@@ -126,11 +124,10 @@ function parseLuaChunk(source: string, path: string) {
 	return parser.parseChunk();
 }
 
-function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules: Record<string, string> = {},
-	compile = compileLuaChunkToProgram) {
+function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules: Record<string, string> = {}) {
 	const sourcePath = 'cart.lua';
 	const modulePath = 'cart';
-	const compiled = compile(parseLuaChunk(source, modulePath), Object.entries(modules).map(([path, text]) => ({
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, modulePath), Object.entries(modules).map(([path, text]) => ({
 		path, source: text, chunk: parseLuaChunk(text, path),
 	})), {
 		entrySource: source,
@@ -181,6 +178,67 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 			...Object.entries(modules).map(([path, text]) => buildResourceLuaSemanticFixtureFile(text, { contextId: TEST_SYSTEM_CONTEXT_ID, path: `${path}.lua` }))], [])).getFileData(resourceIdentityKey(runtimeResource))!,
 	};
 }
+
+test('live timeline transport coalesces requests, reads guest results and revokes expired requests', () => {
+	const { runtime, bridge } = createIntellisenseRuntime(`
+target = { position_ms = 0, program = { duration_ms = 1000 } }
+component = {}
+function component:scrub_time(key, time)
+	target.position_ms = time
+	target.sample = time * 2
+	return target
+end
+`);
+	const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
+	cpu.reset(); cpu.runUntilDepth(0, 100_000);
+	const target = guest.global('target'), component = guest.global('component');
+	const node: ActorNode = { kind: 'timeline', hashId: valuePayload(target), keyIdentity: guest.identity(valueNil()), label: 'test', name: 'test', prefix: '', children: [],
+		value: target, receiver: component, component, key: valueNil(), active: false, stateKeys: [] };
+	const transport = new ActorTimelineTransport();
+	let call: RuntimeGuestCall | undefined, observer: ((completed: boolean) => void) | undefined;
+	const applied: number[] = [];
+	let checkpointPending = false;
+	const update = () => {
+		transport.refresh(node, false, guest, true, call === undefined);
+		transport.executePending(node, !checkpointPending && call === undefined, (selected, time, program, current, finished) => {
+			assert.equal(call, undefined, 'one admitted evaluation, not an input queue');
+			assert.equal(current(), true); assert.equal(program, valuePayload(guest.readStringMember(target, 'program')));
+			call = { domain: -1, closure: asClosure(guest.readStringMember(selected.receiver, 'scrub_time'), cpu.gc),
+				args: () => [component, selected.key, valueInteger(time)] };
+			observer = finished;
+		});
+	};
+	const complete = (success: boolean) => {
+		if (success) {
+			const args = call!.args(); applied.push(numberToHost(args[2]));
+			guest.invalidate(); cpu.beginCompletionCall(call!.closure, args);
+			cpu.runUntilDepth(0, 100_000);
+		}
+		call = undefined; observer!(success);
+	};
+	update(); transport.request(100); update();
+	transport.request(200); update(); transport.request(300); update();
+	complete(true); checkpointPending = true; update();
+	assert.equal(transport.slider.enabled, true, 'background checkpoint must not cancel focus or the drag');
+	assert.equal(call, undefined, 'execution still waits for the checkpoint');
+	checkpointPending = false; update(); complete(true); update();
+	assert.deepEqual(applied, [100, 300]);
+	assert.equal(transport.slider.value, 300);
+	assert.equal(guest.readStringMember(target, 'sample'), valueInteger(600));
+	transport.request(400); update(); transport.request(500); complete(false); update();
+	assert.equal(call, undefined, 'fault/discard must not continue a queued scrub');
+	transport.request(600); update();
+	const expired = observer!;
+	transport.clear(); call = undefined; update(); transport.request(700); update();
+	expired(false); complete(true); update();
+	assert.equal(transport.slider.value, 700, 'an expired call cannot clear a newer target session');
+	assert.equal(guest.readStringMember(target, 'sample'), valueInteger(1400));
+	let queued: () => boolean;
+	transport.request(800);
+	transport.executePending(node, true, (_node, _time, _program, current) => { queued = current; });
+	transport.clear();
+	assert.equal(queued!(), false, 'replacement before CPU admission revokes the queued evaluation');
+});
 
 function runtimeWithPausedCpuLocal(source: string) {
 	const harness = createIntellisenseRuntime(source);
@@ -488,10 +546,10 @@ test('intellisense resolves captured fault upvalues after the CPU stack is repla
 	].join('\n');
 	const { bridge, runtime, analysis } = createIntellisenseRuntime(source, 0, { [SUPERVISOR_FAULT_MODULE.path]: SUPERVISOR_FAULT_MODULE.source });
 	const cpu = runtime.machine.cpu;
-	cpu.reset();
+	cpu.reset(); cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 1000);
 	assert.equal(cpu.getFrameDepth(), 0);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
 	cpu.beginCompletionCall(closure);
 	runToSupervisorFault(runtime);
 
@@ -500,12 +558,12 @@ test('intellisense resolves captured fault upvalues after the CPU stack is repla
 	assert.equal(fault.lastCpuFaultSnapshot.length, 1);
 	assert.equal(fault.lastCpuFaultSnapshot[0].upvalues.length, 1);
 
-	cpu.reset();
+	cpu.reset(); cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 1000);
 	assert.equal(cpu.getFrameDepth(), 0);
 
-	const replacement = asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc);
-	nativeHeapReference(cpu).gc.tables.setStringKey(valuePayload(cpu.readClosureUpvalue(replacement, 0)), nativeHeapReference(cpu).stringPool.find('value')!, valueInteger(99));
+	const replacement = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	cpu.gc.tables.setStringKey(valuePayload(cpu.readClosureUpvalue(replacement, 0)), cpu.stringPool.find('value')!, valueInteger(99));
 
 	const usageColumn = source.split('\n')[3].indexOf('captured') + 1;
 	const resolved = readRuntimeLuaValue(
@@ -581,7 +639,7 @@ halt_until_irq`;
 		const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
 		cpu.reset();
 		runGuestToHalt(cpu, 1000);
-		const bytes = nativeHeapReference(cpu).luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
+		const bytes = cpu.luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 		const callback = guest.global('callback');
 		const location = runtimeLuaFunctionSource(bridge.sources, guest, callback)!;
 		assert.deepEqual(location.resource, { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'cart.lua' });
@@ -617,15 +675,15 @@ halt_until_irq`;
 		assert.strictEqual(correspondence.update(callback), cached);
 		assert.deepEqual(runtimeLuaFunctionSource(bridge.sources, guest, callback), location);
 		// Hot Resume changes physical call targets without replacing the allocation identity.
-		const closure = asClosure(callback, nativeHeapReference(cpu).gc), oldAddress = readStockClosureBinding(cpu.memory, closure).functionAddress;
-		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: readStockClosureBinding(guest.cpu.memory, asClosure(guest.global('other_callback'), nativeHeapReference(guest.cpu).gc)).functionAddress });
+		const closure = asClosure(callback, cpu.gc), oldAddress = cpu.captureClosureBinding(closure).functionAddress;
+		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: guest.cpu.captureClosureBinding(asClosure(guest.global('other_callback'), guest.cpu.gc)).functionAddress });
 		assert.notStrictEqual(correspondence.update(callback), cached);
 		assert.deepEqual(correspondence.update(callback), runtimeLuaFunctionSource(bridge.sources, guest, callback));
 		// A mapped cartridge address does not imply a cartridge is installed on that bus.
-		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: CART_ROM_BASE });
+		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: CART_ROM_BASE });
 		assert.equal(correspondence.update(callback), undefined);
 		assert.equal(runtimeLuaFunctionSource(bridge.sources, guest, callback), undefined);
-		writeBinding(cpu.memory, closure, { ...readStockClosureBinding(cpu.memory, closure), functionAddress: oldAddress });
+		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: oldAddress });
 		const restored = correspondence.update(callback);
 		bridge.sources.currentBlua32Media = { ...bridge.sources.currentBlua32Media };
 		assert.notStrictEqual(correspondence.update(callback), restored);
@@ -644,7 +702,7 @@ halt_until_irq`;
 			{ kind: 'unavailable', reason: 'not_loaded' });
 		assert.deepEqual(readRuntimeLuaModuleExport(bridge.sources, guest, 1, 'not_loaded'),
 			{ kind: 'unavailable', reason: 'not_loaded' });
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), bytes);
+		assert.equal(cpu.luaHeap.usedBytes(), bytes);
 		assert.equal(cpu.getFrameDepth(), depth);
 		assert.equal(cpu.readFramePc(depth - 1), pc);
 	});
@@ -662,20 +720,21 @@ function subject:own() return self.value end
 index_calls = 0
 dynamic = setmetatable({}, { __index = function() index_calls = index_calls + 1; return ancestor.inherited end })
 halt_until_irq`;
-		const { runtime, bridge } = createIntellisenseRuntime(source, optLevel, { test_boot: 'setmetatable = require([[kernel/set_metatable]])' }, compileTestSystemWithHeap);
+		const { runtime, bridge } = createIntellisenseRuntime(source, optLevel, { test_boot: 'setmetatable = __bmsx_setmetatable' });
 		const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
 		cpu.reset();
+		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 100000);
 		const subject = guest.global('subject');
-		const bytes = nativeHeapReference(cpu).luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
+		const bytes = cpu.luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 		const methods = readActorMethods(bridge.sources, guest, subject);
 		assert.deepEqual(methods.map(method => method.name), ['inherited', 'overridden', 'own']);
 		assert.equal(methods[1].source!.resource.path, 'cart.lua'); assert.equal(methods[1].source!.range.start.line, 7);
 		assert.deepEqual(readActorMethods(bridge.sources, guest, guest.global('dynamic')), []);
 		assert.equal(guest.global('index_calls'), valueInteger(0));
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), bytes);
+		assert.equal(cpu.luaHeap.usedBytes(), bytes);
 		assert.equal(cpu.readFramePc(depth - 1), pc);
-		cpu.beginCompletionCall(asClosure(guest.readStringMember(subject, 'inherited'), nativeHeapReference(guest.cpu).gc), [subject, valueInteger(5)]);
+		cpu.beginCompletionCall(asClosure(guest.readStringMember(subject, 'inherited'), guest.cpu.gc), [subject, valueInteger(5)]);
 		assert.equal(cpu.runUntilDepth(depth, 1000), RunResult.Halted);
 		assert.equal(guest.readStringMember(subject, 'value'), valueInteger(15), 'the receiver is the instance, not its prototype');
 	});
@@ -838,10 +897,10 @@ return descend(1)`,
 
 			const faultSource = "require('supervisor_fault'); " + scenario.source.replace('halt_until_irq', "raise_fault('recursive stop')");
 			const faulted = createIntellisenseRuntime(faultSource, optLevel, { [SUPERVISOR_FAULT_MODULE.path]: SUPERVISOR_FAULT_MODULE.source });
-			faulted.runtime.machine.cpu.reset();
+			faulted.runtime.machine.cpu.reset(); faulted.runtime.machine.cpu.installBootPrimitives();
 			runToSupervisorFault(faulted.runtime);
 			recordSupervisorFault(fault, faulted.bridge.sources, faulted.runtime, faulted.bridge.suspendedGuest);
-			faulted.runtime.machine.cpu.reset();
+			faulted.runtime.machine.cpu.reset(); faulted.runtime.machine.cpu.installBootPrimitives();
 			assert.deepEqual(readRuntimeLuaValue(faulted.runtime, faulted.bridge.sources, fault, faulted.bridge.suspendedGuest,
 				faulted.analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['value'], scenario.line, column),
 				scenario.expected.kind === 'value' ? { kind: 'snapshot', value: { kind: 'integer', value: 0 } } : scenario.expected,
@@ -938,12 +997,18 @@ return pending
 	});
 }
 
-test('suspended inspection borrowers can release themselves during invalidation', () => {
-	const guest = new SuspendedGuestSession(createFrameRuntime()), events: string[] = [];
+test('suspended inspection borrowers release on invalidation and before an explicit guest call', () => {
+	const { runtime, bridge } = createIntellisenseRuntime('callback = function() return 7 end\nhalt_until_irq');
+	runtime.machine.cpu.reset();
+	runGuestToHalt(runtime.machine.cpu, 10_000);
+	const guest = bridge.suspendedGuest, events: string[] = [];
 	const releaseFirst = guest.onDidInvalidate(() => { events.push('first'); releaseFirst(); });
 	const releaseSecond = guest.onDidInvalidate(() => { events.push('second'); releaseSecond(); });
 	guest.invalidate(); guest.invalidate();
 	assert.deepEqual(events, ['first', 'second']);
+	const releaseThird = guest.onDidInvalidate(() => { events.push('call'); releaseThird(); });
+	guest.callClosure(guest.global('callback'));
+	assert.deepEqual(events, ['first', 'second', 'call']);
 });
 
 test('suspended inspection requires installed source correspondence, and regains it after Undo', async () => {

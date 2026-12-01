@@ -1,9 +1,7 @@
 import type { NumberConstant } from '../number';
-import type { ProgramRecordType } from './record_types';
 import type {
 	Program,
 	ProgramConstant,
-	ProgramFunctionSymbol,
 	ProgramModuleExport,
 	ProgramModuleProto,
 	ProgramRuntimeSymbols,
@@ -46,8 +44,6 @@ export type ProgramObjectSections = {
 		protos: Proto[];
 	};
 	rodata: {
-		recordTypes: readonly ProgramRecordType[];
-		recordImports: readonly ProgramRecordType[];
 		constPool: ProgramConstant[];
 		moduleProtos: ProgramModuleProto[];
 		moduleExports: ProgramModuleExport[];
@@ -59,13 +55,26 @@ export type ProgramObjectSections = {
 	bss: ProgramObjectBssSection;
 };
 
-export type ProgramImageConstReloc = { wordIndex: number; kind: 'jump'; protoIndex: number; wide: boolean };
+export type ProgramConstantIndexRelocKind = 'bx' | 'rk_b' | 'rk_c' | 'const_b' | 'const_c';
+export type ProgramGlobalSlotRelocKind = 'gl' | 'sys';
+export type ProgramNamedConstRelocKind = 'module_init';
+export type ProgramFunctionConstRelocKind = 'export_proto';
 
-export type ProgramCodeFunctionTarget =
-	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
-	| { kind: 'proto'; protoIndex: number }
-	| { kind: 'bios_function'; importIndex: number }
-	| { kind: 'module_init'; symbol: string };
+export type ProgramImageConstReloc =
+	| { wordIndex: number; kind: ProgramConstantIndexRelocKind; constIndex: number }
+	| { wordIndex: number; kind: ProgramGlobalSlotRelocKind; objectSlot: number }
+	| { wordIndex: number; kind: ProgramNamedConstRelocKind; symbol: string }
+	| {
+		wordIndex: number;
+		kind: ProgramFunctionConstRelocKind;
+		path: string;
+		exportPathKey: string;
+	};
+
+export type ProgramBiosFunctionConstReloc = {
+	wordIndex: number;
+	importIndex: number;
+};
 
 export type ProgramLinkValueUnaryOperator =
 	LuaUnaryOperator.Negate
@@ -108,11 +117,6 @@ export type ProgramLinkValueExpression =
 	};
 
 export type ProgramConstValueReloc =
-	| { constIndex: number; kind: 'record_type_addr'; name: string }
-	| { constIndex: number; kind: 'global_slot'; system: boolean; objectSlot: number }
-	| { constIndex: number; kind: 'function_addr'; protoIndex: number }
-	| { constIndex: number; kind: 'text_addr'; protoIndex: number }
-	| { constIndex: number; kind: 'code_function'; target: ProgramCodeFunctionTarget }
 	| {
 		constIndex: number;
 		kind: 'bss_addr' | 'data_addr' | 'data_lma_addr' | 'rodata_addr';
@@ -125,7 +129,6 @@ export type ProgramConstValueReloc =
 		kind: 'link_value';
 		modulePath: string;
 		expression: ProgramLinkValueExpression;
-		tagConstIndex?: number;
 	};
 
 export type ProgramRodataConstReloc = {
@@ -152,7 +155,9 @@ export type ProgramSystemObjectImage = ProgramObjectImageBase & {
 
 export type ProgramCartObjectImage = ProgramObjectImageBase & {
 	domain: 'cart';
-	link: ProgramObjectLink;
+	link: ProgramObjectLink & {
+		biosFunctionConstRelocs: ProgramBiosFunctionConstReloc[];
+	};
 };
 
 export type ProgramObjectImage =
@@ -166,14 +171,10 @@ export function encodeProgramObjectSections(
 	bss: ProgramObjectBssSection,
 	rodataBytes: Uint8Array,
 	rodataSymbols: ProgramRodataSymbol[],
-	recordTypes: readonly ProgramRecordType[],
-	recordImports: readonly ProgramRecordType[],
 ): ProgramObjectSections {
 	return {
 		text: { code: program.code, protos: program.protos },
 		rodata: {
-			recordTypes,
-			recordImports,
 			constPool: program.constPool,
 			moduleProtos: program.moduleProtos,
 			moduleExports: program.moduleExports,

@@ -1,67 +1,65 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
-import { runGuestToHalt } from '../helpers/cpu_execution';
+import { valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
+import { disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 
-function compileConditions(source: string, optLevel: 0 | 3) {
-	const modules = [
-		{ path: 'main', source: 'module<entry>\nhalt_until_irq' },
-		{ path: 'conditions', source },
-		{ path: 'irq', source: 'halt_until_irq' },
-		{ path: 'exception', source: 'halt_until_irq' },
-	].map(module => ({ ...module, displayPath: module.path + '.lua', chunk: parseLuaChunk(module.source, module.path).chunk }));
-	return buildBlua32Image({ domain: 'system', luaModules: modules, generatedLuaModules: [],
-		loadAddress: 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel,
-		traceStatements: 'erase', resetModule: 'conditions', irqModule: 'irq', exceptionModule: 'exception', biosExports: [] });
-}
-
-for (const optLevel of [0, 3] as const) test(`short-circuit values preserve operands and evaluation order at O${optLevel}`, () => {
-	const built = compileConditions(`
-bss observed: word[12]
-bss effects: word
-bss input: word[3]
-local hit<const> = function(digit, value)
-	*effects = *effects * 10 + blua32.payload(digit)
-	return value
-end
-local a, b, c = input[0], input[1], input[2]
-local value = (a < b and b < c) and hit(1, 37) or hit(2, 41)
-observed[0] = value
-observed[1] = *effects
-*effects = 0
-value = (hit(1, false) and hit(2, 9)) or (hit(3, 0) and hit(4, 53))
-observed[2] = value
-observed[3] = *effects
-*effects = 0
-value = (a < b or hit(5, false)) and hit(6, nil)
-observed[4] = blua32.tag(value)
-observed[5] = *effects
-value = (a < b and b < c) and false
-observed[6] = blua32.tag(value)
-value = (a >= b or not (b < c)) or false
-observed[7] = blua32.tag(value)
-value = (a < b and b < c) or 0
-observed[8] = blua32.tag(value)
-value = (a < b and b < c) and blua32.float_from_bits(0xffa12345) or 0
-observed[9] = blua32.tag(value)
-observed[10] = blua32.payload(value)
-value = not (a < b and b < c)
-observed[11] = blua32.tag(value)
-halt_until_irq
-`, optLevel);
-	for (const [inputs, expected] of [
-		[[1, 2, 3], [37, 1, 53, 134, 0, 6, 1, 1, 2, 4, 0xffa12345, 1]],
-		[[3, 2, 1], [41, 2, 53, 134, 1, 5, 1, 2, 3, 3, 0, 2]],
-		[[1, 3, 2], [41, 2, 53, 134, 0, 6, 1, 2, 3, 3, 0, 2]],
+for (const optLevel of [0, 1, 2, 3] as const) test(`short-circuit exits preserve values and effects at O${optLevel}`, () => {
+	for (const [a, b, c, selected, effects, falseValue, falseEffects] of [
+		[1, 2, 3, 37, 1, valueNil(), 6],
+		[3, 2, 1, 41, 2, valueBool(false), 5],
+		[1, 3, 2, 41, 2, valueNil(), 6],
 	] as const) {
-		const { cpu, memory } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(built.linked) });
-		const address = (name: string) => built.linked.layout.header.bssAddress
-			+ built.object.sections.bss.symbols.find(row => row.name === `module:conditions/bss:${name}`)!.offset;
-		inputs.forEach((word, index) => memory.writeMappedWord(address('input') + 4 * index, word));
-		runGuestToHalt(cpu, 100_000);
-		assert.deepEqual(expected.map((_, index) => memory.readMappedWord(address('observed') + 4 * index)), expected);
+		const source = `
+local effects = 0
+local function hit(digit, value) effects = effects * 10 + digit; return value end
+local function conditions(a, b, c)
+	local selected = (a < b and b < c) and hit(1, 37) or hit(2, 41)
+	local first_effects = effects
+	effects = 0
+	local value = (hit(1, false) and hit(2, 9)) or (hit(3, 0) and hit(4, 53))
+	local second_effects = effects
+	effects = 0
+	local false_value = (a < b or hit(5, false)) and hit(6, nil)
+	local third_effects = effects
+	effects = 0
+	local floating = (hit(7, 37) or hit(8, 41)) and 1.5
+	return selected, first_effects, value, second_effects, false_value, third_effects,
+		floating, effects, not (a < b and b < c), (a < b and b < c) or 0
+end
+return conditions(${a}, ${b}, ${c})
+`;
+		const condition = a < b && b < c;
+		assert.deepEqual(runCompiledLua(source, 'short-circuit.lua', optLevel), [
+			valueInteger(selected), valueInteger(effects), valueInteger(53), valueInteger(134), falseValue,
+			valueInteger(falseEffects), valueFloat(1.5), valueInteger(7), valueBool(!condition),
+			condition ? valueBool(true) : valueInteger(0),
+		]);
 	}
+});
+
+for (const optLevel of [0, 3] as const) test(`all comparisons preserve authored operand order at O${optLevel}`, () => {
+	for (const operator of ['==', '~=', '<', '<=', '>', '>=']) {
+		const source = `
+local effects = 0
+local function hit(digit, value) effects = effects * 10 + digit; return value end
+local a = hit(1, 3) ${operator} hit(2, 2)
+local b = (hit(3, 3) ${operator} hit(4, 2)) and 7 or 9
+if hit(5, 3) ${operator} hit(6, 2) then effects = effects * 10 + 7 end
+return a, b, effects
+`;
+		const truthy = operator === '~=' || operator === '>' || operator === '>=';
+		assert.deepEqual(runCompiledLua(source, 'comparison-order.lua', optLevel), [
+			valueBool(truthy), valueInteger(truthy ? 7 : 9), valueInteger(truthy ? 1234567 : 123456),
+		]);
+	}
+});
+
+test('nested comparison conditions do not materialize intermediate Boolean values', () => {
+	const source = `local function select(a, b, c) return (a < b and b < c) and 37 or 41 end
+return select(1, 2, 3)`;
+	const compiled = compileLuaSource(source, 'short-circuit-code.lua', 0);
+	const image = linkTestSystemBlua32(compiled);
+	const disassembly = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
+	assert.doesNotMatch(disassembly, /\b(?:KTRUE|KFALSE)\b/);
 });

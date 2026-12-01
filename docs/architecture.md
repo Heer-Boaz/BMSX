@@ -89,49 +89,11 @@ source annotations and convenience library objects are not substitutes for
 machine values. The books define the observable behavior; device methods and
 state records implement it.
 
-The CPU owns execution frames and the datapaths for guest values. Compiler and
-debugger metadata remain with their tooling owners. Diagnostic presentation
-resolves raw machine observations against installed symbols outside the core; it
-does not store formatted source errors in CPU state.
-
-### Firmware execution and language storage
-
-The BIOS is guest software. CPU reset enters System ROM through the fixed
-execution bank, independently of the stock firmware's allocator, collector and
-language storage. The stock BIOS initializes that storage and hands the CPU a
-prepared ordinary context. On a warm restart the firmware retires the previous
-context and its operand bindings.
-
-Firmware also prepares an image's name and String bindings before ordinary
-execution can use them. It reserves the cartridge's initial register window
-before transferring control; cartridge entry consumes that space rather than
-allocating it. The cores can construct or discard derived image views,
-but a guest Function lookup does not install missing bindings or allocate guest
-storage. Explicit authoring-time image replacement is a separate operation, not
-an alternative guest loading path.
-
-Allocator and collection policy belong to the BIOS, not to the CPU, host
-scheduler or generated-code backend. Privilege, interrupt admission, resumable
-execution and cycle accounting belong to the machine. Publish execution state
-in its owning RAM representation so firmware can consume it without a host
-walk of guest objects. Host caches derive from that state and are not roots or
-separate checkpoint owners.
-
-The fixed System interrupt entry uses the CPU's reserved execution bank. CPU
-state retains the sampled request and the interrupted context; firmware decides
-whether to handle the request or forward it to an installed cartridge vector.
-An interrupt during raw reset uses the current bank rather than borrowing it
-as a second context. Reset waits for a resumable fixed activation, not a
-hard-halted one.
-The linker checks the fixed entry and its calls against that bank's capacity.
-Neither interrupt entry nor return prepares collector roots or interprets
-firmware work.
-
-The remaining native language-storage paths and heap-service projections are
-migration dependencies, not new machine interfaces. Ports preserve the pinned
-source operations and policy counters while instruction execution pays the
-actual guest cycles. Verify the port against the independent reference, then
-verify its production entry, interruption and continuation on both cores.
+The CPU owns guest value representation, heap identity, allocation accounting,
+execution frames and collection. Compiler and debugger metadata remain with
+their tooling owners. Diagnostic presentation resolves raw machine observations
+against installed symbols outside the core; it does not store formatted source
+errors in CPU state.
 
 ### CPU execution backends
 
@@ -200,12 +162,9 @@ Generated execution retains intermediate values in locals or native registers
 where possible. A physical RAM observer either admits a footprint disjoint
 from deferred writes or observes the published values and frame control.
 Returning helpers resume at the live frame PC, not at a cached destination
-when those addresses differ. Native memory lowering must preserve access
-rights, fault order, tag-and-payload retirement, and memory observation. It
-may discharge proven checks, but must not infer memory semantics from a
-firmware function's role. Checked bus operations, exceptions and frame
-transitions use the machine's shared semantic owners; guest allocation and
-collector policy are firmware execution, not backend specializations.
+when those addresses differ. Allocation,
+checked bus operations, exceptions and frame transitions use the CPU's shared
+semantic owners rather than a second implementation of the machine contract.
 Debug observation and bounded execution retain their ordinary CPU boundaries;
 hosts and Studio do not implement another instruction loop.
 

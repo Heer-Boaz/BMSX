@@ -1,5 +1,4 @@
 import {
-	alignBlua32ImageOffset,
 	decodeBlua32RomImage,
 	blua32FunctionIndexAtAddress,
 	type Blua32ImageLayout,
@@ -10,8 +9,7 @@ import {
 	blua32SourceRangeAtPc,
 	type Blua32SymbolsImage,
 } from './blua32_symbols';
-import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
-import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
+import type { ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
 import type { RomImage } from '../../../machine/ts/rompack/image';
 import { decodeRomToc, type RomTocEntry } from '../../../machine/ts/rompack/toc';
 
@@ -27,29 +25,6 @@ export type Blua32ToolingMedia = {
 		Blua32ToolingImage | null,
 	];
 };
-
-/** Read replacement executables as data without displacing the mounted executable. */
-export function stageBlua32Executables(installedRom: Uint8Array, images: readonly (Blua32ImageLayout | null)[],
-	domain: ExecutionDomainId): { bytes: Uint8Array; imageAddresses: number[] } {
-	const system = domain === SYSTEM_EXECUTION_DOMAIN_ID;
-	const base = system ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-	const limit = system ? SYSTEM_ROM_SIZE : CART_ROM_SIZE;
-	let extent = installedRom.byteLength;
-	const imageAddresses = images.map(image => {
-		if (image === null) return 0;
-		const offset = alignBlua32ImageOffset(extent, base, 4);
-		extent = offset + image.bytes.byteLength;
-		return base + offset;
-	});
-	if (extent > limit) throw new Error('Staged executable exceeds the physical ROM aperture.');
-	const bytes = new Uint8Array(extent);
-	bytes.set(installedRom);
-	for (let i = 0; i < images.length; ++i) {
-		const image = images[i];
-		if (image !== null) bytes.set(image.bytes, imageAddresses[i] - base);
-	}
-	return { bytes, imageAddresses };
-}
 
 /** Omitted entries decode the ROM TOC; supplied entries (including empty) are authoritative. */
 export function loadBlua32ToolingImage(

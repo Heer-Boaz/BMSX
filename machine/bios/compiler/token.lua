@@ -44,11 +44,6 @@ local token<const> = {
 	keyword_for = 43,
 	hash = 44,
 	colon = 45,
-	ellipsis = 46,
-	left_brace = 47,
-	right_brace = 48,
-	concat = 49,
-	caret = 50,
 }
 
 token.keyword_by_text = {
@@ -91,9 +86,6 @@ token.single_character_by_code = {
 	[62] = token.greater,
 	[91] = token.left_bracket,
 	[93] = token.right_bracket,
-	[94] = token.caret,
-	[123] = token.left_brace,
-	[125] = token.right_brace,
 }
 
 token.name = {
@@ -101,12 +93,9 @@ token.name = {
 	[token.right_parenthesis] = ')',
 	[token.left_bracket] = '[',
 	[token.right_bracket] = ']',
-	[token.left_brace] = '{',
-	[token.right_brace] = '}',
 	[token.minus] = '-',
 	[token.plus] = '+',
 	[token.star] = '*',
-	[token.caret] = '^',
 	[token.slash] = '/',
 	[token.floor_divide] = '//',
 	[token.percent] = '%',
@@ -121,8 +110,6 @@ token.name = {
 	[token.greater_equal] = '>=',
 	[token.comma] = ',',
 	[token.dot] = '.',
-	[token.ellipsis] = '...',
-	[token.concat] = '..',
 	[token.colon] = ':',
 	[token.semicolon] = ';',
 	[token.string] = 'string',

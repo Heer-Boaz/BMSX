@@ -1,14 +1,11 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueFloat, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueFloat, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { IO_SYS_TIME_MS } from '../../machine/ts/spec/bmsx/io';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -31,12 +28,13 @@ function sample()
 end`;
 
 for (const optLevel of [3] as const) test(`BIOS samples the unsigned millisecond port once per call across rollover (O${optLevel})`, () => {
-	const program = compileTestSystemWithHeap(parseLuaChunk(source), modules, { entrySource: source, optLevel, programDomain: 'system' });
+	const program = compileLuaChunkToProgram(parseLuaChunk(source), modules, { entrySource: source, programDomain: 'system', optLevel });
 	const image = linkTestSystemBlua32(program);
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const { cpu, memory } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 1_000_000);
-		const sample = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('sample')!), nativeHeapReference(cpu).gc);
+		const sample = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('sample')!), cpu.gc);
 		let reads = 0, word = 0;
 		memory.mapIoRead(IO_SYS_TIME_MS, memory, () => { ++reads; return word; });
 		for (word of [0, 999, 1000, 16777217, 0x7fffffff, 0x80000000, 0x80000080, 0x80000081, 0x80000180, 4294966999, 4294967000, 0xffffffff, 0]) {
@@ -99,15 +97,16 @@ if os.difftime(2147483647,2147483646) ~= 1 then return -104 end
 return #rows`;
 
 for (const optLevel of [3] as const) test(`BIOS civil seconds: exact signed endpoints, normalization and whole-second difference (O${optLevel})`, () => {
-	const image = linkTestSystemBlua32(compileTestSystemWithHeap(parseLuaChunk(calendar), modules,
-		{ entrySource: calendar, optLevel, programDomain: 'system' }));
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(calendar), modules,
+		{ entrySource: calendar, programDomain: 'system', optLevel }));
 	const budget = 20_000_000;
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, budget);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(epochs.length)]);
 		if (backend === CpuExecutionBackend.Interpreter && process.env.BMSX_CPU32_RUNNER) {
-			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER, ['--execute-rom', String(budget)],
+			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER, ['--execute-rom', '--boot-primitives', String(budget)],
 				{ input: image.romBytes, encoding: 'utf8' }), `budget ${cpu.instructionBudgetRemaining} fault 0\n3 ${epochs.length.toString(16)}\n`);
 		}
 	}

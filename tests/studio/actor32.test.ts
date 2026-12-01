@@ -1,5 +1,3 @@
-import { WordCallRegister } from '../../toolchain/ts/lua/compiler/call_abi';
-import { RegisterJumpMode } from '../../machine/ts/spec/blua32/instruction_format';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -23,12 +21,12 @@ import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { ActorRenderGeometry } from '../../ide/workbench/contrib/actor_lab/render_geometry';
-import { ActorTimelineReadback } from '../../ide/workbench/contrib/actor_lab/timeline';
+import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
-import { compileCartlibProgram } from '../helpers/cartlib_cpu';
+import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { eventHistoryRuntime } from '../helpers/event_history';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
+import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
 const WORLD = `
@@ -63,10 +61,7 @@ function world:mutate() actor.id='changed'; entry.position_ms=2; entry.program.d
 return world`;
 
 for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, copied geometry, timeline numbers and restored heap`, t => {
-	const { images } = compileCartlibProgram(`local world<const> = require('cartlib/world/world')
-halt_until_irq
-world:mutate()
-halt_until_irq`, {
+	const { images } = createCartlibProgramHarness("return require('cartlib/world/world')", {
 		optLevel, modules: [{ path: 'cartlib/world/world', source: WORLD }],
 	});
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
@@ -89,10 +84,11 @@ halt_until_irq`, {
 	const root = tree.roots[0], state = root.children[0].children[0].children[0], timeline = root.children[1].children[0];
 	assert.equal(root.active, true, 'guest Integer zero remains truthy');
 	assert.equal(state.active, true, 'Integer and Float state keys compare by guest numeric equality');
-	const transport = new ActorTimelineReadback();
-	transport.refresh(timeline, guest, true);
-	assert.equal(transport.durationLabel, '16777217 MS');
-	assert.equal(transport.positionLabel, '0.25 MS');
+	const transport = new ActorTimelineTransport();
+	transport.refresh(timeline, false, guest, true, true);
+	assert.equal(transport.slider.maximum, 16777217);
+	assert.equal(transport.slider.value, 0.25);
+	assert.equal(transport.slider.enabled, true);
 
 	const geometry = new ActorRenderGeometry();
 	geometry.capture(guest.readStringMember(world, 'rectangle'), 'rectangle', 0, guest);
@@ -117,11 +113,10 @@ halt_until_irq`, {
 	const oldActor = v.valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	tree.release();
 	assert.equal(root.value, null); assert.equal(root.key, v.valueNil());
-	cpu.clearHaltUntilIrq();
-	runGuestToHalt(cpu, 2_000_000);
+	runCompletionClosure(cpu, v.asClosure(guest.readStringMember(world, 'mutate'), cpu.gc), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
-	transport.refresh(tree.roots[0].children[1].children[0], guest, true);
-	assert.equal(transport.durationLabel, '', 'an unbuilt duration is guest Nil');
+	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
+	assert.equal(transport.slider.enabled, false, 'an unbuilt duration is guest Nil');
 	assert.equal(tree.roots[0].label, 'changed');
 	assert.equal(owned.quads.peek(0).localX, 16777217, 'draw evidence owns only copied scalar state');
 	tree.release(); guest.invalidate('history-restored');
@@ -130,8 +125,8 @@ halt_until_irq`, {
 	assert.equal(v.valuePayload(restored), oldActor, 'restore recovers the saved actor address');
 	tree.update(sources, guest, 0, restored);
 	assert.equal(tree.roots[0].label, '16777217');
-	transport.refresh(tree.roots[0].children[1].children[0], guest, true);
-	assert.equal(transport.durationLabel, '16777217 MS');
+	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
+	assert.equal(transport.slider.maximum, 16777217);
 });
 
 test('numberToHost is subtype-preserving observation, not guest Float promotion', () => {
@@ -182,12 +177,9 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	assert.ok(owned.quads.length >= 5);
 
 	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridgeSlots[0]!, 'cartlib/world/world',
-		'world_class._render_single_page', new Set([OpCode.JREG]))!;
+		'world_class._render_single_page', new Set([OpCode.RET]))!;
 	let stopped = false;
-	cpu.setExecutionHook((_domain, pc) => {
-		const jump = returns.get(pc);
-		return stopped = jump?.c === RegisterJumpMode.Jump && jump.a === WordCallRegister.Link;
-	}, executionDomainBit(0), 0);
+	cpu.setExecutionHook((_domain, pc) => stopped = returns.has(pc), executionDomainBit(0), 0);
 	for (let attempt = 0; attempt < 64 && !stopped; attempt++) {
 		if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);
 		else if (gpu.backendServicePending()) backend.executeGxGpuReadback(gpu);

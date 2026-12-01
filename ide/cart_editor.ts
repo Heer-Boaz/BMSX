@@ -75,6 +75,7 @@ import type { WorkspaceToolService } from './workbench/services/assistant/tool_s
 import type { ImageDecoder } from '../hosts/common/image';
 import { AssistantConversation } from './workbench/services/assistant/conversation';
 import { BiosTerminal } from './runtime/bios_terminal';
+import type { RuntimeLuaEvaluation } from './runtime/lua_evaluation';
 import { TerminalPane } from './workbench/contrib/terminal/editor_pane';
 import { TerminalInput } from './workbench/contrib/terminal/editor_input';
 import { AssistantPane } from './workbench/contrib/assistant/editor_pane';
@@ -406,6 +407,7 @@ export class RuntimeCartEditor implements CartEditor {
 	public readonly gpu: RuntimeGpuHistory;
 	public readonly diagnostics: ResourceDiagnosticsService;
 	public readonly codeDocuments: CodeDocumentProjections;
+	private readonly luaEvaluation: RuntimeLuaEvaluation;
 
 	public constructor(
 		private readonly workbench: StudioWorkbench,
@@ -424,13 +426,14 @@ export class RuntimeCartEditor implements CartEditor {
 		observeConversation?: ConversationObserverFactory,
 	) {
 		const { runtime, sources, fault, guest, debugger: debuggerState, events, gte, gpu, runtimeTasks, execution,
-			rewind, scenarioRuns, play: playSessions, textFileSaves, hotResumes, boots, diagnostics,
-			frameNavigation } = workbench;
+			rewind, scenarioRuns, play: playSessions, textFileSaves, hotResumes, boots, diagnostics, luaEvaluation,
+			actorExecution, frameNavigation } = workbench;
 		this.events = events; this.gte = gte; this.gpu = gpu;
 		this.diagnostics = diagnostics;
 		this.codeDocuments = new CodeDocumentProjections(editorTextModelService, {
 			clock, maxHighlightCache: 512, semanticDebounceMs: 200, getBuiltinIdentifiers: getBuiltinIdentifiersSnapshot,
 		});
+		this.luaEvaluation = luaEvaluation;
 		const behaviorSources = workbench.behaviorSources;
 		this.terminal = new BiosTerminal(runtime, input, guest, debuggerState, runtimeTasks, execution, rewind, fault);
 		this.tools = workbench.tools;
@@ -620,7 +623,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.sceneEditor = new SceneEditorController(this.sources.catalog, workbench.sceneSources);
 		this.animations = new AnimationEditorController(this.sources.catalog);
 		this.actorLab = new ActorLabController(sources, guest, runtime.machine.cpu,
-			this.editorParts, this.navigation, rewind, sources,
+			this.editorParts, this.navigation, actorExecution, rewind, sources,
 			{ kind: 'direct', presenter, recipient: input, transport: this.commands.transport }, workbench.actorFrames,
 			'actor-lab', 'GAME', { live: workbench.sceneLive, editor: this.sceneEditor, positions: workbench.scenePositions,
 				saves: textFileSaves, save: copy => { void saveTextFileFromCommand(textFileSaves, copy, this, sources); } });
@@ -635,6 +638,7 @@ export class RuntimeCartEditor implements CartEditor {
 			guest,
 			rewind,
 			workbench.transport,
+			this.actorLab,
 		);
 		this.scenarioLab = new ScenarioLabController(
 			this,
@@ -643,7 +647,7 @@ export class RuntimeCartEditor implements CartEditor {
 			scenarioRuns,
 			this.play,
 		);
-		this.aemEditor = new AemEditorController(sources, guest, boots);
+		this.aemEditor = new AemEditorController(sources, guest, runtime, runtimeTasks, this.actorLab);
 		this.luaPrograms = new LuaProgramController(sources, guest, rewind, workbench.transport);
 		this.actionStrings = new ActionStringTester(sources.catalog, clock, scenarioRuns, this.scenarioLab);
 		this.editorInputSerializers = {
@@ -954,7 +958,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.editorParts.update(deltaSeconds);
 		this.mainWorkspace.update();
 		this.windowStatus.update(inputFocus.admittedTarget?.guestInput !== undefined, this.fault.hostFrameFailure !== undefined);
-		this.statusBar.update(this.fault, this.serverConnectionState, this.windowStatus.width, this.keybindings.pendingLabel);
+		this.statusBar.update(this.fault, this.luaEvaluation, this.serverConnectionState, this.windowStatus.width, this.keybindings.pendingLabel);
 		this.quickInput.update();
 		this.actionPrompt.update();
 		this.contextMenu.update();
@@ -973,7 +977,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.menubar.update();
 		this.layoutMainEditor();
 		this.windowStatus.update(inputFocus.admittedTarget?.guestInput !== undefined, this.fault.hostFrameFailure !== undefined);
-		this.statusBar.update(this.fault, this.serverConnectionState, this.windowStatus.width, this.keybindings.pendingLabel);
+		this.statusBar.update(this.fault, this.luaEvaluation, this.serverConnectionState, this.windowStatus.width, this.keybindings.pendingLabel);
 		this.surfaces.changed();
 	}
 

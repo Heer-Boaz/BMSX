@@ -2,12 +2,11 @@ import { valueBool, valueInteger, valueFloat, numberToHost } from '../../machine
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
 
 import { readLE32 } from '../../machine/ts/common/endian';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { encodeCompiledProgramObject, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import {
 	disassembleTestBlua32Functions,
@@ -23,7 +22,7 @@ const ROUND_TO_NEAREST_PATH = 'system/round_to_nearest';
 const CLAMP_PATH = 'cartlib/util/clamp';
 const RECT_OVERLAPS_PATH = 'cartlib/util/rect_overlaps';
 const SIN_TURN32_PATH = 'math/sin';
-const STATIC_FORBIDDEN_OPCODE_PATTERN = /\b(?:GETSYS|SETSYS|GETGL|SETGL|GETT|SETT|GETI|SETI|GETFIELD|SETFIELD|SELF|LEN|CLOSURE|VARARG)\b/;
+const STATIC_FORBIDDEN_OPCODE_PATTERN = /\b(?:GETSYS|SETSYS|GETGL|SETGL|NEWT|GETT|SETT|GETI|SETI|GETFIELD|SETFIELD|SELF|LEN|CLOSURE|VARARG|CONCAT|CONCATN)\b/;
 const ROUND_TO_NEAREST_SOURCE = `module<const>
 return function(value)
 	if value >= 0 then
@@ -47,7 +46,7 @@ function parseSource(source: string, path: string) {
 }
 
 function compileWithModule(entrySource: string, modulePath: string, moduleSource: string, optLevel: OptimizationLevel = 0): CompiledSystemProgram {
-	return compileTestSystemWithHeap(
+	return compileLuaChunkToProgram(
 		parseSource(entrySource, 'entry.lua'),
 		[{ path: modulePath, chunk: parseSource(moduleSource, `${modulePath}.lua`), source: moduleSource }],
 		{ entrySource, optLevel, programDomain: 'system' },
@@ -80,7 +79,7 @@ return rect_overlaps(0, 0, 10, 10, 5, 5, 1, 1), rect_overlaps(0, 0, 2, 2, 3, 3, 
 `;
 	const compiled = compileWithModule(entrySource, RECT_OVERLAPS_PATH, moduleSource);
 	assert.equal(compiled.moduleProtoMap.has(RECT_OVERLAPS_PATH), false);
-	assert.equal(compiled.constValueRelocs.some(reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'), true);
+	assert.equal(compiled.constRelocs.some(reloc => reloc.kind === 'export_proto'), true);
 	const disasm = disassembleConstExport(compiled, RECT_OVERLAPS_PATH);
 	assert.doesNotMatch(disasm, STATIC_FORBIDDEN_OPCODE_PATTERN);
 	assert.deepEqual(runColdCompiled(compiled), [true, false].map(valueBool));
@@ -94,7 +93,7 @@ return clamp(-2, 0, 10), clamp(7, 0, 10), clamp(12, 0, 10)
 `;
 	const compiled = compileWithModule(entrySource, CLAMP_PATH, moduleSource);
 	assert.equal(compiled.moduleProtoMap.has(CLAMP_PATH), false);
-	assert.equal(compiled.constValueRelocs.some(reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'), true);
+	assert.equal(compiled.constRelocs.some(reloc => reloc.kind === 'export_proto'), true);
 	const disasm = disassembleConstExport(compiled, CLAMP_PATH);
 	assert.doesNotMatch(disasm, STATIC_FORBIDDEN_OPCODE_PATTERN);
 	assert.deepEqual(runColdCompiled(compiled), [0, 7, 10].map(valueInteger));
@@ -138,7 +137,7 @@ return rol8(5), rol8(128)
 		const moduleSource = readFileSync(testCase.sourcePath, 'utf8');
 		const compiled = compileWithModule(testCase.entry, testCase.path, moduleSource);
 		assert.equal(compiled.moduleProtoMap.has(testCase.path), false);
-		assert.equal(compiled.constValueRelocs.some(reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'), true);
+		assert.equal(compiled.constRelocs.some(reloc => reloc.kind === 'export_proto'), true);
 		const disasm = disassembleConstExport(compiled, testCase.path);
 		assert.doesNotMatch(disasm, STATIC_FORBIDDEN_OPCODE_PATTERN);
 		assert.deepEqual(runColdCompiled(compiled).map(numberToHost), testCase.expected);
@@ -160,7 +159,7 @@ return s0, s90, s180, s270, s360, s45, sn45
 	const compiled = compileWithModule(entrySource, SIN_TURN32_PATH, moduleSource);
 	const image = encodeCompiledProgramObject(compiled);
 	assert.equal(compiled.moduleProtoMap.has(SIN_TURN32_PATH), false);
-	assert.equal(compiled.constValueRelocs.some(reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'), true);
+	assert.equal(compiled.constRelocs.some(reloc => reloc.kind === 'export_proto'), true);
 	assert.deepEqual(image.sections.rodata.symbols, [{
 		name: 'module:math/sin/rodata:sin_quarter_lut',
 		offset: 0,
@@ -246,7 +245,7 @@ test('const-function modules stay call targets without Lua value materialization
 local round_to_nearest<const> = require("${ROUND_TO_NEAREST_PATH}")
 return round_to_nearest(1.6)
 `;
-	const systemCompiled = compileTestSystemWithHeap(
+	const systemCompiled = compileLuaChunkToProgram(
 		parseSource(source, 'cart.lua'),
 		[module],
 		{ entrySource: source, programDomain: 'system' },
@@ -258,7 +257,7 @@ local dynamic = round_to_nearest
 return dynamic(1.6)
 `;
 	assert.throws(
-		() => compileTestSystemWithHeap(
+		() => compileLuaChunkToProgram(
 			parseSource(dynamicSource, 'cart.lua'),
 			[module],
 			{ entrySource: dynamicSource, programDomain: 'system' },
@@ -283,7 +282,7 @@ return { math = { clamp = clamp } }
 local api<const> = require("${modulePath}")
 return api.math.clamp(12, 0, 10)
 `;
-	const systemCompiled = compileTestSystemWithHeap(
+	const systemCompiled = compileLuaChunkToProgram(
 		parseSource(callSource, 'cart.lua'),
 		[module],
 		{ entrySource: callSource, programDomain: 'system' },
@@ -291,7 +290,7 @@ return api.math.clamp(12, 0, 10)
 	assert.deepEqual(runColdCompiled(systemCompiled), [valueInteger(10)]);
 	const rootSource = `return require("${modulePath}")`;
 	assert.throws(
-		() => compileTestSystemWithHeap(
+		() => compileLuaChunkToProgram(
 			parseSource(rootSource, 'cart.lua'),
 			[module],
 			{ entrySource: rootSource, programDomain: 'system' },
@@ -304,7 +303,7 @@ local dynamic = api
 return dynamic
 `;
 	assert.throws(
-		() => compileTestSystemWithHeap(
+		() => compileLuaChunkToProgram(
 			parseSource(aliasSource, 'cart.lua'),
 			[module],
 			{ entrySource: aliasSource, programDomain: 'system' },
@@ -335,6 +334,6 @@ end
 `;
 	assert.throws(
 		() => compileWithModule('return require("bad")()', 'bad', moduleSource),
-		/Static function export.*cannot construct a Table/,
+		/Static function export '.*' cannot emit forbidden static opcode NEWT \(table allocation\)/,
 	);
 });

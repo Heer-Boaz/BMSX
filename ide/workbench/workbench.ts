@@ -20,6 +20,7 @@ import { RuntimeFrameNavigation } from '../runtime/frame_navigation';
 import { RuntimeGpuHistory } from '../runtime/gpu_history';
 import { RuntimeGteHistory } from '../runtime/gte_history';
 import { RuntimeInspectionService } from '../runtime/inspection';
+import { RuntimeLuaEvaluation } from '../runtime/lua_evaluation';
 import { seedDefaultLuaBuiltins } from '../runtime/lua_builtins';
 import { syncRuntimeSourceActivity, type RuntimeSourceState } from '../runtime/sources';
 import { SuspendedGuestSession, type GuestInvalidationReason } from '../runtime/suspended_guest';
@@ -27,6 +28,7 @@ import { RuntimeTransport } from '../runtime/transport';
 import type { TestTargetFactory } from '../testing/target';
 import type { WorkspaceRecord } from '../workspace/records';
 import { ActorRenderFrames } from './contrib/actor_lab/render_frames';
+import { ActorExecutionService } from './contrib/actor_lab/execution';
 import { BehaviorSourceDocuments } from './contrib/behavior_lens/source_documents';
 import { SceneSourceDocuments } from './contrib/scene_editor/source_documents';
 import { SceneLiveService } from './contrib/scene_editor/live';
@@ -90,7 +92,9 @@ export class StudioWorkbench {
 	public readonly hotResumes: HotResumeService;
 	public readonly boots: BootService;
 	public readonly diagnostics: ResourceDiagnosticsService;
+	public readonly luaEvaluation: RuntimeLuaEvaluation;
 	public readonly actorFrames: ActorRenderFrames;
+	public readonly actorExecution: ActorExecutionService;
 	public readonly inspection: RuntimeInspectionService;
 	public readonly frameNavigation: RuntimeFrameNavigation;
 	public readonly debuggerExecution: RuntimeDebuggerExecution;
@@ -135,10 +139,13 @@ export class StudioWorkbench {
 		this.scenarioRuns = new ScenarioRunService(models, sources, workspaceDirtyRecords, runtime.model, createTestTarget);
 		this.textFileSaves = new TextFileSaveService(models, clock, sources.catalog);
 		this.directories = options.workspaceFiles === undefined ? undefined : new WorkspaceDirectoryModel(options.workspaceFiles, sources.catalog);
-		this.hotResumes = new HotResumeService();
-
+		this.hotResumes = new HotResumeService(models, sources, this.guest, this.fault, this.debugger,
+			input, runtime, runtimeTasks, execution, workspaceDirtyRecords);
+		this.hotResumes.onDidApply(() => { this.events.beginTimeline(); this.scenePositions.clear(); this.sceneLive.beginExecution(); this.actorFrames.beginExecution(); this.gte.didInstall(); this.gpu.didInstall(); });
 		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput, workspaceDirtyRecords);
 		this.diagnostics = new ResourceDiagnosticsService(models, sources.catalog, clock);
+		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
+		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.frameNavigation = new RuntimeFrameNavigation(runtime, execution, rewind, runtimeTasks, this.debugger, this.fault, this.guest);
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.frameNavigation);
 		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, control => runtimeTasks.ready
@@ -154,10 +161,10 @@ export class StudioWorkbench {
 		this.behaviorSources = new BehaviorSourceDocuments(models, sources.catalog);
 		this.sceneSources = new SceneSourceDocuments(models, sources.catalog);
 		this.sceneLive = new SceneLiveService(runtime.machine.cpu, sources, this.guest, this.instructionObservers);
-		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest);
+		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest, this.actorExecution);
 		this.projectContent = new ProjectContentIndex(models, sources.catalog, this.behaviorSources.registrations, this.sceneSources);
 		this.tools = new WorkspaceToolService(models, sources, this.diagnostics, this.scenarioRuns, this.inspection,
-			this.frameNavigation, gameCapture, this.debuggerExecution,
+			this.frameNavigation, gameCapture, this.luaEvaluation, this.debuggerExecution, this.actorExecution,
 			this.behaviorSources, this.textFileSaves, this.boots, this.hotResumes, this.events, this.gte, this.gpu, clock);
 		runtime.onStateRestored = origin => {
 			this.events.didRestore(origin);
@@ -195,6 +202,9 @@ export class StudioWorkbench {
 		this.scenePositions.clear();
 		if (reason === 'heap-replaced') this.sceneLive.beginExecution();
 		this.debuggerExecution.didReset();
+		this.luaEvaluation.didReplaceMachine();
+		this.actorExecution.didReplaceMachine();
+		this.hotResumes.cancelPending('machine-reset');
 		this.boots.didReplaceMachine();
 		this.guest.invalidate(reason);
 		resetRuntimeDebuggerExecution(this.debugger);
@@ -215,6 +225,7 @@ export class StudioWorkbench {
 	public failHostFrame(error: unknown): void {
 		const stack = error instanceof Error ? error.stack ?? error.toString() : String(error);
 		this.fault.hostFrameFailure = stack;
+		this.hotResumes.failPending(error);
 		this.boots.failPending(error);
 		this.logOutput.log(LogLevel.Error, stack);
 		for (const listener of this.hostFailureListeners) listener(stack);
@@ -236,15 +247,16 @@ export class StudioWorkbench {
 		this.tools.dispose();
 		this.events.dispose(); this.gte.dispose(); this.gpu.dispose();
 		this.frameNavigation.dispose(); this.debuggerExecution.dispose();
+		const evaluationDrained = this.luaEvaluation.shutdown(), actorsDrained = this.actorExecution.shutdown();
 		this.scenarioRuns.dispose();
 		this.scenePositions.clear(); this.sceneLive.dispose(); this.actorFrames.dispose(); this.instructionObservers.dispose();
 		const playDrained = this.play.dispose();
 		this.diagnostics.dispose();
-		const bootsDrained = this.boots.shutdown();
+		const executionDrained = this.hotResumes.shutdown(), bootsDrained = this.boots.shutdown();
 		discardRuntimeDebuggerPlans(this.debugger);
 		await this.textFileSaves.shutdown();
 		await directoriesDrained;
-		await bootsDrained; await playDrained;
+		await executionDrained; await bootsDrained; await evaluationDrained; await actorsDrained; await playDrained;
 		this.projectContent.dispose();
 		this.runtime.onStateRestored = undefined;
 		this.runtime.onStateReset = undefined;

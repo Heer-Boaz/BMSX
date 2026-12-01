@@ -1,36 +1,30 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { readStockThreadError, StockThreadField, STOCK_CURRENT_THREAD_ADDRESS, STOCK_MONITOR_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { isNil } from '../../machine/ts/machine/cpu/value';
-import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import {
 	buildErrorStackString,
 	formatRuntimeErrorLocation,
 	sanitizeLuaErrorMessage,
 } from './error_format';
 import {
-	buildLuaStackFrames, readSoftwareStack, type RuntimeStackFrame,
+	buildLuaStackFrames,
 	type SourceStackTraceFrame,
 	type StackTraceFrame,
 	type CapturedLuaStack,
 } from './stack_trace';
+import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
-import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
-import { blua32DebugValueAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
+import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {
-	COP0_EBACKING, COP0_ECAPACITY, COP0_EBASIS, CPU_CAUSE_CODE_REGISTER_WINDOW,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
 	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
 	CPU_CAUSE_CODE_MASK,
-	CPU_CAUSE_CODE_TRAP, CPU_CAUSE_CODE_SYSCALL,
+	CPU_CAUSE_CODE_TRAP,
 } from '../../machine/ts/spec/blua32/cop0';
 import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
 import {
@@ -40,7 +34,10 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 } from '../../machine/ts/spec/bmsx/io';
-
+import {
+	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+} from '../../machine/ts/spec/blua32/image_format';
 
 type RuntimeErrorLocation = {
 	resource: ResourceIdentity | undefined;
@@ -79,10 +76,8 @@ export type RuntimeCpuFaultFrame = {
 	readonly codeAddress: number;
 	readonly codeByteCount: number;
 	readonly tracePc: number;
-	readonly registerWords: Uint32Array;
-	readonly locals: readonly (ValueSnapshot | null)[];
-	readonly outers: readonly (ValueSnapshot | null)[];
-	readonly objects: GuestValueSnapshot['objects'];
+	readonly registers: readonly ValueSnapshot[];
+	readonly tables: GuestValueSnapshot['tables'];
 	readonly upvalues: readonly ValueSnapshot[];
 };
 
@@ -133,40 +128,45 @@ export function clearFaultSnapshot(fault: RuntimeFaultState): void {
 }
 
 function captureRuntimeCpuFaultFrames(
-	physical: readonly RuntimeStackFrame[], runtime: Runtime, guest: SuspendedGuestSession, wordEnd: number,
+	sources: RuntimeInstalledSourceState,
+	runtime: Runtime,
+	frameDepth: number,
+	lastExecutionDomainId: ExecutionDomainId,
+	lastPc: number,
 ): RuntimeCpuFaultFrame[] {
 	const cpu = runtime.machine.cpu;
-	const frames = new Array<RuntimeCpuFaultFrame>(physical.length);
-	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory), new ManagedRecords(cpu.memory));
+	const memory = runtime.machine.memory;
+	const frames = new Array<RuntimeCpuFaultFrame>(frameDepth);
+	const snapshot = new GuestValueSnapshot(cpu.stringPool, cpu.gc);
 	snapshot.begin();
+	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.
-	for (let frameIndex = physical.length - 1; frameIndex >= 0; frameIndex--) {
-		const frame = physical[frameIndex];
-		const { executionDomainId, toolingImage: image, functionIndex, functionAddress } = frame;
-		const fn = image.layout.functions[functionIndex];
-		const { codeAddress, codeByteCount } = fn;
-		const registerWords = new Uint32Array(Math.min(fn.maxStack, (wordEnd - frame.words) / 4));
-		for (let index = 0; index < registerWords.length; ++index) registerWords[index] = cpu.memory.readRamRecordWord(frame.words + index * 4);
-		const metadata = image.symbols?.metadata;
-		const locals = metadata === undefined ? [] : metadata.localSlotsByFunction[functionIndex].map(local => {
-			const location = blua32DebugValueAtPc(local.valueLocations, codeAddress, frame.tracePc);
-			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location, local.scalarType));
-		});
-		const closure = guest.frameCallable(frame);
-		const binding = guest.functionLocation(closure);
-		const upvalueCount = metadata !== undefined && functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
-			? image.layout.functions[functionIndex].upvalues.length : 0;
+	for (let frameIndex = frameDepth - 1; frameIndex >= 0; frameIndex--) {
+		const executionDomainId = cpu.readFrameExecutionDomain(frameIndex);
+		const image = executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[executionDomainId];
+		if (!image) {
+			throw new Error('Active BLua32 frame has no tooling image.');
+		}
+		const functionAddress = cpu.readFrameFunctionAddress(frameIndex);
+		const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
+		const codeAddress = memory.readMappedU32LE(
+			(functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) >>> 0,
+		);
+		const codeByteCount = memory.readMappedU32LE(
+			(functionAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) >>> 0,
+		);
+		const registerCount = cpu.getFrameRegisterCount(frameIndex);
+		const registers = new Array<ValueSnapshot>(registerCount);
+		for (let registerIndex = 0; registerIndex < registerCount; registerIndex += 1) {
+			slot.set(0, cpu.readFrameRegister(frameIndex, registerIndex));
+			registers[registerIndex] = snapshot.read(slot, 0);
+		}
+		const upvalueCount = cpu.getFrameUpvalueCount(frameIndex);
 		const upvalues = new Array<ValueSnapshot>(upvalueCount);
 		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
-			const declaration = metadata.lexicalDeclarations[metadata.upvalueBindingsByFunction[functionIndex][upvalueIndex]];
-			upvalues[upvalueIndex] = snapshot.readValue(guest.readCapture(closure, upvalueIndex, declaration.scalarType));
+			slot.set(0, cpu.readFrameUpvalue(frameIndex, upvalueIndex));
+			upvalues[upvalueIndex] = snapshot.read(slot, 0);
 		}
-		const outers = metadata === undefined ? [] : metadata.outerBindingsByFunction[functionIndex].map(outer => {
-			if (outer.location === null || !blua32SlotLiveAtPc(outer.liveWordRanges, codeAddress, frame.tracePc)) return null;
-			if (!outer.location.inStack) return upvalues[outer.location.index];
-			const location = blua32DebugValueAtPc(outer.valueLocations, codeAddress, frame.tracePc);
-			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location, metadata.lexicalDeclarations[outer.declarationIndex].scalarType));
-		});
 		frames[frameIndex] = {
 			executionDomainId,
 			toolingImage: image,
@@ -174,10 +174,15 @@ function captureRuntimeCpuFaultFrames(
 			functionIndex,
 			codeAddress,
 			codeByteCount,
-			tracePc: frame.tracePc,
-			registerWords,
-			locals, outers,
-			objects: snapshot.objects,
+			tracePc: frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
+				? cpu.readFrameCallSitePc(frameIndex + 1)
+				: lastExecutionDomainId === executionDomainId
+					&& lastPc >= codeAddress
+					&& lastPc < codeAddress + codeByteCount
+					? lastPc
+					: cpu.readFramePc(frameIndex),
+			registers,
+			tables: snapshot.tables,
 			upvalues,
 		};
 	}
@@ -200,47 +205,51 @@ export function recordSupervisorFault(
 	runtime: Runtime,
 	session: SuspendedGuestSession,
 ): string {
+	const cpu = runtime.machine.cpu;
 	const memory = runtime.machine.memory;
 	const causeWord = memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_CAUSE);
+	const exceptionFunctionAddress = runtime.machine.executionAddressSpace.resolveSystemDomain().exceptionFunctionAddress;
+	let exceptionFrameIndex = cpu.getFrameDepth() - 1;
+	while (!cpu.isExceptionFrame(exceptionFrameIndex)
+		|| cpu.isNonMaskableExceptionFrame(exceptionFrameIndex)
+		|| cpu.readFrameFunctionAddress(exceptionFrameIndex) !== exceptionFunctionAddress) {
+		exceptionFrameIndex -= 1;
+	}
 	const executionDomainId = (memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_DOMAIN) | 0) as ExecutionDomainId;
 	const pc = memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_EPC);
-	return recordCpuFault(fault, sources, runtime, session, causeWord,
+	return recordCpuFault(fault, sources, runtime, session, exceptionFrameIndex, causeWord,
 		executionDomainId, pc, memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS));
 }
 
-/** A trap, window fault or SVC may return normally. Only firmware admission
- * to the supervisor fault path turns it into a failed offscreen operation. */
+/** Between execution grants the physical exception frame already owns the fault.
+ * Independent execution must not wait for the BIOS monitor to render/publish it. */
 export function captureActiveRuntimeFault(sources: RuntimeInstalledSourceState, runtime: Runtime,
 	session: SuspendedGuestSession): RuntimeGuestFault | undefined {
-	if (runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_CAUSE) === 0) return;
-	const fault = createRuntimeFaultState();
-	const stack = recordSupervisorFault(fault, sources, runtime, session);
-	return new RuntimeGuestFault(fault.faultSnapshot, stack);
+	const cpu = runtime.machine.cpu, cause = cpu.readCauseWord();
+	if ((cause & CPU_CAUSE_CODE_MASK) === 0) return; // IRQ/NMI are not failed calls.
+	const vector = runtime.machine.executionAddressSpace.resolveSystemDomain().exceptionFunctionAddress;
+	for (let index = cpu.getFrameDepth() - 1; index >= 0; index--) {
+		if (!cpu.isExceptionFrame(index) || cpu.isNonMaskableExceptionFrame(index) || cpu.readFrameFunctionAddress(index) !== vector) continue;
+		const fault = createRuntimeFaultState();
+		const stack = recordCpuFault(fault, sources, runtime, session, index, cause,
+			(cpu.readExceptionDomainWord() | 0) as ExecutionDomainId, cpu.readEpcWord(), cpu.readBadAddressWord());
+		return new RuntimeGuestFault(fault.faultSnapshot, stack);
+	}
 }
 
 function recordCpuFault(fault: RuntimeFaultState, sources: RuntimeInstalledSourceState, runtime: Runtime,
-	session: SuspendedGuestSession, causeWord: number,
+	session: SuspendedGuestSession, exceptionFrameIndex: number, causeWord: number,
 	executionDomainId: ExecutionDomainId, pc: number, badAddress: number): string {
 	const cpu = runtime.machine.cpu, causeCode = causeWord & CPU_CAUSE_CODE_MASK;
 	fault.lastCpuFaultExecutionDomainId = executionDomainId;
 	fault.lastCpuFaultPc = pc;
-	const memory = cpu.memory;
-	const monitor = memory.readRamRecordWord(STOCK_MONITOR_THREAD_ADDRESS);
-	const interrupted = monitor === 0 ? 0 : memory.readRamRecordWord(monitor + StockThreadField.Resumer);
-	let backing: number, capacity: number, basis: number;
-	if (interrupted !== 0) {
-		backing = memory.readRamRecordWord(interrupted + StockThreadField.Backing);
-		capacity = memory.readRamRecordWord(interrupted + StockThreadField.Capacity);
-		basis = memory.readRamRecordWord(interrupted + StockThreadField.Basis);
-	} else {
-		const control = cpu.controlWords;
-		backing = control[COP0_EBACKING]; capacity = control[COP0_ECAPACITY]; basis = control[COP0_EBASIS];
-	}
-	const thread = interrupted !== 0 ? interrupted : memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
-	const diagnostic = thread === 0 ? undefined : readStockThreadError(memory, thread);
-	const tracePc = causeCode === CPU_CAUSE_CODE_SYSCALL ? pc - INSTRUCTION_BYTES : pc;
-	const physical = readSoftwareStack(memory, sources.currentBlua32Media, executionDomainId, tracePc, backing, capacity, basis);
-	fault.lastCpuFaultSnapshot = captureRuntimeCpuFaultFrames(physical, runtime, session, backing + capacity * 4);
+	fault.lastCpuFaultSnapshot = captureRuntimeCpuFaultFrames(
+		sources,
+		runtime,
+		exceptionFrameIndex,
+		executionDomainId,
+		pc,
+	);
 	const stack = buildLuaStackFrames(fault.lastCpuFaultSnapshot);
 	fault.lastLuaCallStack = stack.frames;
 	let name = 'CPU exception';
@@ -261,18 +270,15 @@ function recordCpuFault(fault: RuntimeFaultState, sources: RuntimeInstalledSourc
 		case CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE:
 			message = 'Coprocessor unusable.';
 			break;
-		case CPU_CAUSE_CODE_REGISTER_WINDOW:
-			message = `Register window requires ${badAddress} slots.`;
-			break;
 		case CPU_CAUSE_CODE_TRAP:
-			message = 'CPU trap.';
+			name = 'Error';
+			message = sanitizeLuaErrorMessage(
+				session.formatValue(cpu.readFrameRegister(exceptionFrameIndex, 0)),
+			);
 			break;
 		default:
 			message = `Cause ${formatNumberAsHex(causeWord, 8)}.`;
 			break;
-	}
-	if (diagnostic !== undefined && !isNil(diagnostic)) {
-		name = 'Error'; message = sanitizeLuaErrorMessage(session.formatValue(diagnostic));
 	}
 	const sourceFrame = firstSourceStackFrame(fault.lastLuaCallStack);
 	let location: RuntimeErrorLocation;

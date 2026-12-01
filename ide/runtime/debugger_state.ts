@@ -3,8 +3,8 @@ import { HostExecutionIntent } from '../../hosts/common/execution_control';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import type { RuntimeSourceState } from './sources';
-import { RuntimeBreakpoints } from './breakpoints';
-import { SourceDebugger, RuntimeDebuggerResumeMode } from './source_debugger';
+import { RuntimeBreakpoints, type RuntimeBreakpointBindings } from './breakpoints';
+import { SourceDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerSourceStop } from './source_debugger';
 import { RuntimeDebuggerPlanManager, type RuntimeDebuggerControlPlan, type RuntimeDebuggerExecutionContext } from './debugger_plans';
 import type { Blua32InstalledMedia } from './sources';
 import type { SourceLocationPcs } from './source_breakpoints';
@@ -47,7 +47,7 @@ export function createSourceExecutionState(runtime: Runtime, media: Blua32Instal
 	state = {
 		source: new SourceDebugger(runtime.machine.cpu, media, points, () => updateExecutionHookBinding(state)),
 		executionRevision: 0, executionContext: undefined, executionHook,
-		plans: new RuntimeDebuggerPlanManager(), runtime, stopPresentationPending: false,
+		plans: new RuntimeDebuggerPlanManager(runtime.machine.cpu), runtime, stopPresentationPending: false,
 	};
 	updateExecutionHookBinding(state);
 	return state;
@@ -102,9 +102,16 @@ export function pushRuntimeDebuggerControlPlan(
 	state: SourceExecutionState,
 	plan: RuntimeDebuggerControlPlan,
 	context: RuntimeDebuggerExecutionContext = 'game',
-): void {
+	stopPolicy: 'resume' | 'retain' = 'resume',
+): RuntimeDebuggerSourceStop | undefined {
+	let retained: RuntimeDebuggerSourceStop | undefined;
 	if (state.source.stop !== undefined) {
-		resumeRuntimeDebugger(state, RuntimeDebuggerResumeMode.Continue);
+		if (stopPolicy === 'retain') {
+			state.executionRevision++;
+			state.executionContext = undefined;
+			state.stopPresentationPending = false;
+			retained = state.source.suspendStopForCall();
+		} else resumeRuntimeDebugger(state, RuntimeDebuggerResumeMode.Continue);
 	} else {
 		state.executionRevision++;
 		state.executionContext = undefined;
@@ -113,6 +120,7 @@ export function pushRuntimeDebuggerControlPlan(
 	}
 	state.plans.pushControlPlan(plan, context);
 	updateExecutionHookBinding(state);
+	return retained;
 }
 
 export function willExecuteRuntimeDebuggerPlan(state: SourceExecutionState): void {
@@ -131,4 +139,18 @@ export function didFaultRuntimeDebuggerPlan(state: SourceExecutionState): void {
 	if (state.plans.didFault()) {
 		updateExecutionHookBinding(state);
 	}
+}
+
+export function discardRuntimeDebuggerFramesFrom(state: SourceExecutionState, frameIndex: number): void {
+	state.source.discardFrames(state.runtime.machine.cpu.activeThread.address, frameIndex);
+}
+
+export function applyRuntimeDebuggerHotResume(state: RuntimeDebuggerState, breakpoints: RuntimeBreakpointBindings): void {
+	state.executionRevision++;
+	state.executionContext = undefined;
+	state.plans.setControlSuspended(false);
+	const wasStopped = state.source.stop !== undefined;
+	state.stopPresentationPending = false;
+	state.breakpoints.install(breakpoints);
+	state.source.resumeAfterRecompile(wasStopped);
 }

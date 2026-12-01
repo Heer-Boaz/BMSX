@@ -1,10 +1,11 @@
 import { clamp } from '../../../common/clamp';
 import type { InputControllerInputSource } from '../../devices/input/contracts';
 import type { Runtime } from '../runtime';
-import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, validateRuntimeCheckpointMedia, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
+import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
 import { InputJournal } from './input_journal';
 import { HistoryInputSource } from './input_source';
 import { RamHistory } from './ram_history';
+import { LogicalTickResult } from '../../scheduler/frame';
 
 export const enum HistoryMode { Disabled, Recording, Replaying, Reviewing }
 export const enum HistorySeekResult { Progressed, BackendPending, Complete, Stopped }
@@ -94,7 +95,7 @@ export class RuntimeHistory {
 	private resetFrameAdmission(): void {
 		this.runtime.frameScheduler.reset();
 		// Host pacing is discarded, not an accepted instruction's grant.
-		this.runtime.frameLoop.abandonFrameState();
+		if (!this.runtime.machine.cpu.allocationParked()) this.runtime.frameLoop.abandonFrameState();
 	}
 
 	public stop(): void {
@@ -166,7 +167,6 @@ export class RuntimeHistory {
 			slot = candidate;
 		}
 		const checkpoint = this.checkpoints[slot]!;
-		validateRuntimeCheckpointMedia(this.runtime, checkpoint.state);
 		const endSequence = this.inputJournal.endAt(cycles);
 		this.targetCycles = endSequence === checkpoint.inputSequence ? checkpoint.cycles : this.inputJournal.cycleAt(endSequence - 1);
 		this.targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
@@ -185,12 +185,14 @@ export class RuntimeHistory {
 		const runtime = this.runtime;
 		const before = runtime.machine.scheduler.currentNowCycles();
 		const budgetBefore = runtime.frameScheduler.remainingCycleBudget();
-		runtime.frameScheduler.advanceLogicalTick(cycleGrant);
+		const result = runtime.frameScheduler.advanceLogicalTick(cycleGrant);
 		if (runtime.frameScheduler.lastTickSequence === this.targetTick) {
 			this.mode = HistoryMode.Reviewing;
 			return HistorySeekResult.Complete;
 		}
 		if (runtime.machine.gxGpu.backendServicePending() || runtime.machine.gxGpu.backendServiceBlocksMachine()) return HistorySeekResult.BackendPending;
+		if (result === LogicalTickResult.Maintenance || result === LogicalTickResult.DeferredCpu)
+			return HistorySeekResult.Progressed;
 		// A grant can pay for an indivisible instruction already executed without advancing the clock.
 		if (runtime.machine.scheduler.currentNowCycles() !== before
 			|| (budgetBefore < 0 && runtime.frameScheduler.remainingCycleBudget() > budgetBefore)) return HistorySeekResult.Progressed;
@@ -222,32 +224,24 @@ export class RuntimeHistory {
 	/** A branch needs a synchronized checkpoint; rejoining the recorded end keeps its capture schedule. */
 	public resumeRecording(): void {
 		const cycles = this.runtime.machine.scheduler.currentNowCycles();
-		const checkpoint = this.checkpoints[this.firstCheckpoint]!;
-		const endSequence = this.inputJournal.endSequence;
-		const endTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-		// The journal names the video edge. A CPU instruction already retired
-		// across that edge may have settled further before playback stopped.
-		const rejoiningLatest = this.inputJournal.replaySequence === endSequence
-			&& this.runtime.frameScheduler.lastTickSequence === endTick;
+		const rejoiningLatest = cycles === this.endCycles;
 		this.onWillEndReview?.();
 		this.onWillResumeRecording?.(!rejoiningLatest);
-		if (!rejoiningLatest) {
-			while (this.count > 0) {
-				const index = (this.firstCheckpoint + this.count - 1) % this.checkpoints.length;
-				if (this.checkpoints[index]!.cycles <= cycles) break;
-				// Discard the future logically; retain slot storage for the new branch.
-				this.count -= 1;
-			}
-			for (let index = 0; index < this.count; index++) {
-				const checkpoint = this.checkpoints[(this.firstCheckpoint + index) % this.checkpoints.length]!;
-				checkpoint.seekUntilCycles = Math.min(checkpoint.seekUntilCycles, cycles);
-			}
-			this.inputJournal.branch();
-			this.endCycles = cycles;
+		while (this.count > 0) {
+			const index = (this.firstCheckpoint + this.count - 1) % this.checkpoints.length;
+			if (this.checkpoints[index]!.cycles <= cycles) break;
+			// Discard the future logically; retain slot storage for the new branch.
+			this.count -= 1;
 		}
+		if (!rejoiningLatest) for (let index = 0; index < this.count; index++) {
+			const checkpoint = this.checkpoints[(this.firstCheckpoint + index) % this.checkpoints.length]!;
+			checkpoint.seekUntilCycles = Math.min(checkpoint.seekUntilCycles, cycles);
+		}
+		this.inputJournal.branch();
 		this.resetFrameAdmission();
+		this.endCycles = cycles;
 		this.mode = HistoryMode.Recording;
-		this.checkpointPending = !rejoiningLatest || this.endCycles >= this.nextCheckpointCycles
+		this.checkpointPending = !rejoiningLatest || cycles >= this.nextCheckpointCycles
 			|| this.inputJournal.endSequence - this.latestCheckpointInputSequence === this.inputJournal.capacity;
 	}
 }

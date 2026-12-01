@@ -26,6 +26,7 @@ import type { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import type { PlayInput } from './services/play/input';
 import { RuntimeInstructionObservers } from '../runtime/instruction_observers';
 import { ActorRenderFrames } from './contrib/actor_lab/render_frames';
+import { ActorExecutionService } from './contrib/actor_lab/execution';
 
 /** Physical play lifetime, not a retained passing case or a second implementation of the machine loop. */
 export class PlayRuntimeSession implements PlaySession {
@@ -45,6 +46,7 @@ export class PlayRuntimeSession implements PlaySession {
 	public readonly debuggerExecution: RuntimeDebuggerExecution<SourceExecutionState>;
 	public readonly actorFrames: ActorRenderFrames;
 	private readonly instructionObservers: RuntimeInstructionObservers;
+	public readonly actorExecution: ActorExecutionService;
 	public readonly currentBlua32Media: Blua32InstalledMedia;
 	private readonly fault = createRuntimeFaultState();
 	public failure: PlaySessionFailure | undefined;
@@ -75,6 +77,7 @@ export class PlayRuntimeSession implements PlaySession {
 		this.navigation = new RuntimeFrameNavigation(runtime, this.execution, this.rewind, this.tasks, this.debugger, this.fault, this.guest);
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, this.execution, this.rewind,
 			this.tasks, this.fault, this.guest, this.navigation);
+		this.actorExecution = new ActorExecutionService(runtime, this, this.guest, this.debugger, this.fault, this.tasks, this.execution, this.rewind);
 		this.transport = new RuntimeTransport(runtime, this.execution, this.rewind, this.navigation, control => this.ready && this.tasks.ready
 			&& !this.execution.frameStepPending && (control === 'requested-pause' || this.debugger.source.stop === undefined)
 			&& !this.debugger.plans.controlActive);
@@ -83,6 +86,7 @@ export class PlayRuntimeSession implements PlaySession {
 		runtime.onStateRestored = origin => {
 			this.evidence.didRestore();
 			this.debuggerExecution.didReset();
+			this.actorExecution.didReplaceMachine();
 			discardRuntimeDebuggerPlans(this.debugger);
 			this.navigation.didRestore(origin);
 			this.guest.invalidate(origin === RuntimeRestoreOrigin.HistorySeek ? 'history-restored' : 'heap-replaced');
@@ -108,6 +112,7 @@ export class PlayRuntimeSession implements PlaySession {
 				this.rewind.service(false);
 				this.navigation.dispose();
 				this.debuggerExecution.dispose();
+				void this.actorExecution.shutdown();
 				discardRuntimeDebuggerPlans(this.debugger);
 				this.debugger.source.reset();
 				this.target.runtime.machine.cpu.setExecutionHook(null, 0, 0);
@@ -130,6 +135,7 @@ export class PlayRuntimeSession implements PlaySession {
 			this.systemOutput.flush(this.target.runtime, this.log);
 			this.navigation.afterHostFrame();
 			this.debuggerExecution.afterHostFrame();
+			this.actorExecution.afterHostFrame();
 		} catch (error) {
 			this.quarantine({ kind: 'host', error });
 		}
@@ -157,7 +163,7 @@ export class PlayRuntimeSession implements PlaySession {
 			&& !this.debugger.plans.controlSuspended && this.debugger.source.stop === undefined) {
 			if (this.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(this.debugger);
 			this.guest.invalidate();
-			executeHostUpdate(this.frameSession, runtime, this.target.presenter, this.audio, presentation, hostDeltaMs);
+			executeHostUpdate(this.frameSession, runtime, this.target.presenter, this.audio, presentation, hostDeltaMs, this.debugger.plans.devicesOnly);
 			executed = true;
 			this.debugger.source.didExecute();
 		} else runtime.frameScheduler.clearQueuedTime();
@@ -202,13 +208,15 @@ export class PlayRuntimeSession implements PlaySession {
 		this.guest.invalidate('heap-replaced');
 		this.navigation.dispose();
 		this.debuggerExecution.dispose();
+		const actorsDrained = this.actorExecution.shutdown();
 		discardRuntimeDebuggerPlans(this.debugger);
 		this.evidence.dispose();
 		this.actorFrames.dispose(); this.instructionObservers.dispose();
-		this.closeOperation = this.close();
+		this.closeOperation = this.close(actorsDrained);
 		return this.closeOperation;
 	}
-	private async close(): Promise<void> {
+	private async close(actorsDrained: Promise<void>): Promise<void> {
+		await actorsDrained;
 		await this.tasks.join();
 		await this.target.backend.finishGxGpuReadbacks();
 		this.target.runtime.history.stop();

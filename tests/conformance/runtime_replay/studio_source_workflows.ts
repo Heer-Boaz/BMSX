@@ -142,7 +142,7 @@ export async function testAemSourceApplication(test: StudioFixture): Promise<voi
 	await openSource();
 	check(model.mode === 'aem' && model.buffer.getText() === resource.source.sourcemeta!.text && status() === 'applied',
 		'W04: packaged authored metadata identifies the initial installed AEM source');
-
+	const actor = nemesisTitle(test);
 	const initialMedia = ide.sources.currentBlua32Media;
 	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: '\n# W04 actual asset source application\n' }]);
 	const applied = model.buffer.getText();
@@ -150,7 +150,7 @@ export async function testAemSourceApplication(test: StudioFixture): Promise<voi
 	await until(() => !model.dirty, 'W04: AEM saves authored source');
 	check(status() === 'pending' && ide.sources.currentBlua32Media === initialMedia, 'W04: Save does not install the audio asset');
 	await applyAttachment('applied');
-	check(ide.boots.latestOperation?.result?.status === 'reset', 'W04: explicit audio map rebuild resets the machine');
+	check(nemesisTitle(test) === actor, 'W04: AEM application does not replace the game world');
 	await press('ControlLeft', 'KeyZ');
 	check(status() === 'pending', 'W04: source undo does not undo the installed AEM asset');
 	await press('ControlLeft', 'KeyY');

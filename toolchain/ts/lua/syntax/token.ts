@@ -36,7 +36,6 @@ export const enum LuaTokenType {
 	ShiftRight,
 	FloorDivide,
 	Colon,
-	Question,
 	DoubleColon,
 	Semicolon,
 	Comma,

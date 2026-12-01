@@ -30,11 +30,13 @@ import { WorkbenchViewEditorPane } from '../../ui/editor_pane/workbench_view_pan
 import { workbenchListRowIndexAtPosition } from '../../ui/list_view';
 import { navigateWorkbenchTree, setWorkbenchTreeCollapsed, WorkbenchTreeNavigationResult, workbenchTreeTwistieContainsPosition } from '../../ui/tree_view';
 import { ScrollbarPointerControl } from '../../ui/scrollbar_pointer';
+import { WorkbenchSliderControl } from '../../ui/slider_control';
 import { WorkbenchPropertyInspector } from '../../ui/property_inspector/control';
 import type { ContextMenuController } from '../../services/context_menu/controller';
 import { actorDetailsPropertiesEqual, actorDetailsPropertyMatchesSelection, captureActorDetailsSelection, type ActorDetailsProperty } from './details';
 import { ActorLabController } from './controller';
 import type { ActorLabInput } from './editor_input';
+import type { ActorNode } from './runtime';
 import { drawActorLab } from './render';
 import { layoutActorLab } from './layout';
 import { WorkbenchGraphControl, WorkbenchGraphPointerResult } from '../../ui/graph/control';
@@ -42,6 +44,7 @@ import type { ActorStateGraph } from './state_graph';
 import type { EditorTextSelection } from '../../../editor/navigation/text_selection';
 import type { ActorLabNavigationSelection } from './navigation_selection';
 import type { ResourceDomain } from '../../../common/resource';
+import { actorActions } from './operations';
 import type { WorkbenchSurface } from '../../services/windows/model';
 import type { WorkbenchSurfaceService } from '../../services/windows/service';
 import { WorkbenchFloatingWindow } from '../../ui/window/control';
@@ -57,6 +60,9 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 	private controller!: ActorLabController;
 	private readonly actions: WorkbenchActionBarControl;
 	private readonly actionTooltip = new WorkbenchTooltip();
+	private readonly timelineSlider: WorkbenchSliderControl;
+	private readonly scrub = (node: ActorNode, time: number, program: number, current: () => boolean, finished: (completed: boolean) => void) =>
+		this.actorActions.scrub(this.input, node, time, program, current, finished);
 	private timelineVisible = false;
 	private boundSplit: WorkbenchSashView | undefined;
 	private splitPosition: number | undefined;
@@ -95,9 +101,14 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 
 		this.actorActions = new ActorLabEditorActions(group, quickInput, this.focusTarget);
 		this.actions = new WorkbenchActionBarControl(inputFocus, pointerCapture, pointerHover, commands, this.focusTarget, () => this.focus());
+		this.timelineSlider = new WorkbenchSliderControl(inputFocus, pointerCapture, this.focusTarget,
+			value => this.input.timeline.request(value), () => this.input.timeline.cancelPending());
+		this.bindTransportCommands(this.timelineSlider.focusTarget);
 		this.focusTarget.next = this.actions.focusTarget;
 		this.actions.focusTarget.previous = this.focusTarget;
+		this.timelineSlider.focusTarget.previous = this.actions.focusTarget;
 		this.split.focusTarget.commandContext = this.focusTarget;
+		this.timelineSlider.focusTarget.commandContext = this.focusTarget;
 		for (const target of [this.focusTarget, this.graph.focusTarget]) {
 			for (const command of ['undo', 'redo', 'save'] as const) {
 				const enabled = () => {
@@ -164,6 +175,16 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 				isEnabled: () => this.hasInput && this.input.actorPresent && !this.input.dirty,
 				run: () => this.actorActions.findMember(this.input, () => { this.update(); this.focus(); }),
 			});
+			target.registerCommand('actorLab.spawn', { isEnabled: () => this.hasInput && this.controller.canInteract(), run: () => this.actorActions.spawn(this.input) });
+			target.registerCommand('actorLab.emit', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.input.actorPresent && !this.input.dirty, run: () => this.actorActions.emitEvent(this.input) });
+			target.registerCommand('actorLab.actions', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.controller.hasActions(this.input), run: () => this.actorActions.actions(this.input, this.controller.selected(this.input)!) });
+			target.registerCommand('actorLab.run', { isEnabled: () => {
+				if (!this.hasInput || !this.controller.canInteract(this.input.domain)) return false;
+				const node = this.controller.selected(this.input);
+				if (node !== undefined) for (const action of actorActions(node)) if (action.playback) return true;
+				return false;
+			}, run: () => this.actorActions.play(this.input) });
+			target.registerCommand('actorLab.call', { isEnabled: () => this.hasInput && this.controller.canInteract() && this.controller.selected(this.input) !== undefined, run: () => this.actorActions.callMethod(this.input, this.controller.selected(this.input)!) });
 			target.registerCommand('actorLab.details', { isEnabled: () => this.hasInput && (this.input.detailsWindow.open || this.input.details!.subject !== undefined
 				|| this.controller.selected(this.input) !== undefined), isChecked: () => this.hasInput && this.input.detailsWindow.open, run: () => {
 				this.showDetails(true);
@@ -190,8 +211,13 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		// a request to erase that member selection.
 		for (const target of [this.worldControl.focusTarget, this.outlinerControl.focusTarget]) {
 			const available = () => this.hasInput && !this.input.dirty && this.input.actorPresent;
-			for (const command of ['sceneViewport.frameSelection', 'actorLab.find'] as const)
+			for (const command of ['sceneViewport.frameSelection', 'actorLab.emit', 'actorLab.find'] as const)
 				target.registerCommand(command, this.focusTarget.getCommand(command)!);
+			target.registerCommand('actorLab.actions', { isEnabled: () => available() && this.controller.canInteract()
+				&& actorActions(this.input.runtime.roots[0]).length > 0,
+				run: () => this.actorActions.actions(this.input, this.input.runtime.roots[0]) });
+			target.registerCommand('actorLab.call', { isEnabled: () => available() && this.controller.canInteract(),
+				run: () => this.actorActions.callMethod(this.input, this.input.runtime.roots[0]) });
 			target.registerCommand('actorLab.details', { isEnabled: available, isChecked: () => this.hasInput && this.input.detailsWindow.open, run: () => {
 				this.controller.projection.reveal(this.input.runtime.roots[0]); this.update(); this.showDetails(true);
 			} });
@@ -241,9 +267,16 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 	private bindTransportCommands(target: InputFocusTarget): void {
 		for (const command of ['actorLab.playback', 'pause'] as const) target.registerCommand(command, {
 			contextual: true,
-			isEnabled: () => this.hasInput && this.controller.viewport.transport.playbackEnabled,
-			isChecked: () => this.hasInput && this.controller.viewport.transport.state === 'PAUSED',
-			run: () => this.commands.execute('runtime.playback', target),
+			isEnabled: () => this.hasInput && (this.controller.execution.canControl || this.controller.viewport.transport.playbackEnabled),
+			isChecked: () => this.hasInput && (this.controller.execution.active === undefined
+				? this.controller.viewport.transport.state === 'PAUSED' : this.controller.execution.paused),
+			run: () => {
+				const execution = this.controller.execution, operation = execution.active;
+				if (operation !== undefined) {
+					this.input.interaction.running = false;
+					execution.setPaused(operation, !execution.paused);
+				} else this.commands.execute('runtime.playback', target);
+			},
 		});
 		for (const [command, direction] of [['stepFrameBack', -1], ['stepFrame', 1]] as const) target.registerCommand(command, {
 			contextual: true,
@@ -362,6 +395,7 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		this.renderedPresentation = undefined;
 		this.actionTooltip.attach(this.surfaces, this.paneSurface, this.workArea);
 		this.actions.setInput(this.input.actionBar, this.focusTarget);
+		this.timelineSlider.setInput(this.input.timeline.slider);
 	}
 	public override setOptions(_selection?: EditorTextSelection, navigationSelection?: ActorLabNavigationSelection): void {
 		if (navigationSelection === undefined) return;
@@ -380,14 +414,15 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		this.graph.clearInput(); this.boundGraph = undefined;
 		this.focusTarget.commandContext = this.focusTarget;
 		this.split.focusTarget.commandContext = this.focusTarget;
+		this.timelineSlider.focusTarget.commandContext = this.focusTarget;
 		this.split.clearInput();
 		this.boundSplit = undefined;
 		// Detaching is not execution; the controller still observes guest invalidation while hidden.
-		this.input.timeline.clear(); this.scrollbar.cancelPointer(); super.clearInput(reason);
+		this.timelineSlider.clearInput(); this.input.timeline.clear(); this.scrollbar.cancelPointer(); super.clearInput(reason);
 	}
 	public override dispose(): void {
 		if (this.hasInput) this.clearInput();
-		this.actions.dispose(); this.graph.dispose(); this.split.dispose(); this.scrollbar.cancelPointer(); this.worldControl.dispose(); this.outlinerControl.dispose(); super.dispose();
+		this.actions.dispose(); this.graph.dispose(); this.split.dispose(); this.timelineSlider.dispose(); this.scrollbar.cancelPointer(); this.worldControl.dispose(); this.outlinerControl.dispose(); super.dispose();
 	}
 	public override layout(bounds: Readonly<RectBounds>): void {
 		super.layout(bounds);
@@ -416,11 +451,13 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 			const context = this.boundGraph === undefined ? this.focusTarget : this.graph.focusTarget;
 			this.focusTarget.commandContext = context;
 			this.split.focusTarget.commandContext = context;
+			this.timelineSlider.focusTarget.commandContext = context;
 			this.actions.setInput(bar, context);
 		}
 		this.boundGraph?.layout(editorViewState.font.renderFont());
 		const layoutChanged = updateFullWidthWorkbenchLayout(input.layout, this.contentBounds);
-		input.timeline.refresh(this.controller.inspected(input), this.controller.guest, readback);
+		if (!this.timelineSlider.focusTarget.hasFocus) input.timeline.cancelPending();
+		input.timeline.refresh(this.controller.inspected(input), input.interaction.running, this.controller.guest, readback, this.controller.canInteract());
 		const timelineChanged = this.timelineVisible !== input.timeline.visible;
 		this.timelineVisible = input.timeline.visible;
 		const { layout } = input;
@@ -436,9 +473,11 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		} else if (!this.updatePreviewInput()) return;
 		this.worldControl.update();
 		this.controller.layoutNavigation(input);
+		this.timelineSlider.update();
 		if (visibleGraph !== undefined) this.graph.update();
 
 		this.updateDetailsWindow();
+		input.timeline.executePending(this.controller.inspected(input), this.controller.canInteract(), this.scrub);
 		this.actions.update();
 		const tooltipItem = this.worldControl.actions.tooltipItem ?? this.actions.tooltipItem;
 		if (tooltipItem !== undefined) this.actionTooltip.show(tooltipItem.tooltip, tooltipItem.bounds,
@@ -474,7 +513,7 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		}
 	}
 	public draw(): void {
-		drawActorLab(this.input, this.graph.hover, this.graph.focusTarget.hasFocus, this.controller.viewport, this.outlinerControl);
+		drawActorLab(this.input, this.timelineSlider.focusTarget.hasFocus, this.graph.hover, this.graph.focusTarget.hasFocus, this.controller.viewport, this.outlinerControl);
 		this.worldControl.draw();
 		if (this.input.layout.previewVisible) drawWorkbenchSplit(this.input.layout.split!, this.split);
 	}
@@ -532,6 +571,10 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 		const primary = this.commandTarget;
 		primary.next = this.actions.focusTarget; this.actions.focusTarget.previous = primary;
 		let previous = this.actions.focusTarget;
+		if (input.timeline.slider.interactive) {
+			previous.next = this.timelineSlider.focusTarget; this.timelineSlider.focusTarget.previous = previous;
+			previous = this.timelineSlider.focusTarget;
+		}
 		if (input.layout.previewVisible) {
 			previous.next = this.split.focusTarget; this.split.focusTarget.previous = previous;
 			previous = this.split.focusTarget;
@@ -550,7 +593,7 @@ export class ActorLabEditorPane extends WorkbenchViewEditorPane<ActorLabInput> {
 	}
 	protected override handleViewPointer(snapshot: PointerInputSnapshot, justPressed: boolean, now: number): boolean {
 		if (this.input.layout.previewVisible && this.worldControl.handlePointer(snapshot, now)) return true;
-		if (this.split.handlePointer(snapshot) || this.actions.handlePointer(snapshot)) return true;
+		if (this.split.handlePointer(snapshot) || this.actions.handlePointer(snapshot) || this.input.timeline.visible && this.timelineSlider.handlePointer(snapshot)) return true;
 		if (this.input.presentation === 'world') return this.outlinerControl.handlePointer(snapshot, now);
 		if (!this.input.actorPresent) return false;
 		if (this.input.presentation === 'outline' && (this.scrollbar.handlePointer(snapshot, this.input.outline.scrollbar)

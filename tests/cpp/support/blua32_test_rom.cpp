@@ -71,7 +71,7 @@ auto encodeImage(
 		upvalueCount += static_cast<u32>(function.upvalues.size());
 	}
 	offset = upvalueTableOffset + upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
-	const u32 constantTableOffset = alignOffset(offset, imageAddress, BLUA32_CONSTANT_RECORD_SIZE);
+	const u32 constantTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = constantTableOffset
 		+ static_cast<u32>(source.constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);
@@ -118,15 +118,35 @@ auto encodeImage(
 		functionAddresses[index] = functionTableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
 	}
 
+	std::vector<u8> text = source.text;
+	std::span<u8> textBytes(text);
+	for (const Blua32TestClosureRelocation& relocation : source.closureRelocations) {
+		const u32 word = readInstructionWord(textBytes, static_cast<int>(relocation.wordIndex));
+		const u32 wideWord = readInstructionWord(textBytes, static_cast<int>(relocation.wordIndex - 1u));
+		const u32 functionOperand = relocation.functionAddress >> 4u;
+		writeInstruction(
+			textBytes,
+			static_cast<int>(relocation.wordIndex - 1u),
+			static_cast<u8>(OpCode::WIDE),
+			static_cast<u8>((wideWord >> 12u) & 0x3fu),
+			static_cast<u8>(functionOperand >> BASE_BX_BITS),
+			static_cast<u8>(wideWord & 0x3fu)
+		);
+		writeInstruction(
+			textBytes,
+			static_cast<int>(relocation.wordIndex),
+			static_cast<u8>(OpCode::CLOSURE),
+			static_cast<u8>((word >> 12u) & 0x3fu),
+			static_cast<u8>((functionOperand >> 6u) & 0x3fu),
+			static_cast<u8>(functionOperand & 0x3fu),
+			static_cast<u8>(functionOperand >> MAX_BX_BITS)
+		);
+	}
+
 	std::vector<u8> bytes(imageByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_FLAGS_OFFSET, source.mappedCode ? BLUA32_IMAGE_MAPPED_CODE_FLAG : 0u);
-	// The current empty contract manifest fits before the aligned function table.
-	const u32 contractManifestAddress = imageAddress + BLUA32_IMAGE_HEADER_SIZE;
-	writeLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET,
-		contractManifestAddress | (domain == RomImageDomain::Cartridge ? CART_READ_QUALIFIER : 0u));
-	writeLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET, 4u);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 		functionTableAddress
@@ -177,7 +197,7 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, textAddress);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
-		static_cast<u32>(source.text.size())
+		static_cast<u32>(text.size())
 	);
 
 	u32 upvalueIndex = 0;
@@ -198,7 +218,6 @@ auto encodeImage(
 			record + BLUA32_FUNCTION_FLAGS_OFFSET,
 			(function.isVararg ? BLUA32_FUNCTION_VARARG : 0u)
 				| (function.staticClosure ? BLUA32_FUNCTION_STATIC : 0u)
-				| (function.codeFunction ? BLUA32_FUNCTION_CODE : 0u)
 		);
 		writeLE32(
 			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -237,9 +256,6 @@ auto encodeImage(
 		} else if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) {
 			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::Float));
 			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, number->bits);
-		} else if (const auto* code = std::get_if<Blua32CodeFunctionConstant>(&constant)) {
-			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::CodeFunction));
-			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, code->address);
 		} else {
 			const u32 stringOffset = stringOffsetByValue.at(std::get<std::string>(constant));
 			writeLE32(
@@ -276,7 +292,7 @@ auto encodeImage(
 		std::copy(value.begin(), value.end(), bytes.begin() + record + BLUA32_STRING_RECORD_HEADER_SIZE);
 		writeLE32(bucket, imageAddress + record);
 	}
-	std::copy(source.text.begin(), source.text.end(), bytes.begin() + textOffset);
+	std::copy(text.begin(), text.end(), bytes.begin() + textOffset);
 	return bytes;
 }
 

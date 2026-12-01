@@ -1,12 +1,10 @@
-import { GcPhase } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes, createReferenceTable } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { hashText } from '../../machine/ts/common/hash';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { HEAP_STRING_METADATA_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
+import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import {
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG,
@@ -25,8 +23,6 @@ import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { internStringSliceReference } from '../helpers/string_slice_reference';
-import { HEAP_STRING_METADATA_OFFSET } from '../helpers/firmware_heap_layout';
 
 function createCpu(): CPU {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
@@ -34,7 +30,7 @@ function createCpu(): CPU {
 }
 
 test('all byte values survive intern, indexing and snapshot restore', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	for (const text of [Array.from({ length: 256 }, (_, code) => String.fromCharCode(code)).join(''),
 		...['Aé雪\0Z', 'β😀A🚀\0é', '😀', 'a'.repeat(4096), '雪'.repeat(65), 'β😀A🚀\0é'.repeat(23)].map(textToByteString)]) {
 		const id = pool.intern(text);
@@ -63,28 +59,28 @@ test('a ROM String requires a complete payload before publication and preserves 
 	rom.set([0x41, 0xf7, 0x00, 0x81, 0x5a, 0x00], start);
 
 	const truncatedMemory = new Memory({ systemRom: rom.subarray(0, -1), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
-	const truncated = nativeHeapReference(new CPU(truncatedMemory, new IrqController(truncatedMemory), new ExecutionAddressSpace(truncatedMemory))).stringPool;
+	const truncated = new CPU(truncatedMemory, new IrqController(truncatedMemory), new ExecutionAddressSpace(truncatedMemory)).stringPool;
 	truncated.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
 	assert.throws(() => truncated.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address), /ROM String is truncated/);
 	assert.throws(() => truncated.find(payload), /ROM String is truncated/);
 
 	const memory = new Memory({ systemRom: rom, cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
-	const pool = nativeHeapReference(new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory))).stringPool;
+	const pool = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)).stringPool;
 	pool.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
 	const id = pool.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address);
 	assert.equal(id, address);
 	assert.equal(pool.bytes(id), payload);
 	for (const [first, length] of [[1, 4], [4, 2]]) {
 		const expected = payload.slice(first, first + length);
-		const result = internStringSliceReference(pool, id, first, length);
+		const result = pool.internSlice(id, first, length);
 		assert.equal(pool.bytes(result), expected);
 		assert.equal(pool.find(expected), result);
-		assert.equal(internStringSliceReference(pool, id, first, length), result);
+		assert.equal(pool.internSlice(id, first, length), result);
 	}
 });
 
 test('a borrowed String stays live through emergency admission of its slice', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool, heap = nativeHeapReference(cpu).luaHeap, arena = nativeHeapReference(cpu).heapAllocator;
+	const cpu = createCpu(), pool = cpu.stringPool, heap = cpu.luaHeap, arena = cpu.heapAllocator;
 	heap.setCollectionTarget(heap.capacity());
 	const input = '\xff\0\x80A'.repeat(32 * 1024);
 	const source = pool.intern(input);
@@ -93,7 +89,7 @@ test('a borrowed String stays live through emergency admission of its slice', ()
 	const first = 13, length = garbage.length, remaining = heap.capacity() - heap.usedBytes();
 	assert.ok(remaining >= 0 && remaining < BLUA32_STRING_RECORD_HEADER_SIZE + length,
 		'the slice needs the quota occupied by the disposable String');
-	const result = internStringSliceReference(pool, source, first, length);
+	const result = pool.internSlice(source, first, length);
 	assert.equal(pool.find(garbage), undefined, 'admission actually collected unreachable Strings');
 	assert.equal(pool.find(input), source, 'the only root for the source was the borrowed slice');
 	assert.equal(pool.bytes(result), input.slice(first, first + length));
@@ -102,12 +98,12 @@ test('a borrowed String stays live through emergency admission of its slice', ()
 });
 
 test('collection removes unreachable records from all intern buckets and reuses the same capacity', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	const suffix = 'x'.repeat(512);
 	let steadyBytes = 0;
 	for (let round = 0; round < 8; round += 1) {
 		for (let index = 0; index < 128; index += 1) pool.intern(`garbage-${round}-${index}-${suffix}`);
-		const bytes = collectReferenceHeapBytes(cpu);
+		const bytes = cpu.collectTrackedHeapBytes();
 		if (round === 0) steadyBytes = bytes;
 		assert.equal(bytes, steadyBytes);
 		for (let index = 0; index < 128; index += 1) assert.equal(pool.find(`garbage-${round}-${index}-${suffix}`), undefined);
@@ -115,7 +111,7 @@ test('collection removes unreachable records from all intern buckets and reuses 
 });
 
 test('major String sweep rewinds a real bucket chain behind a retained predecessor', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	const names: string[] = [];
 	for (let i = 0; names.length < 7; ++i) {
 		const name = `chain:${i}`;
@@ -146,11 +142,11 @@ test('major String sweep rewinds a real bucket chain behind a retained predecess
 });
 
 test('String admission starts its sweep during an uncharged index resize', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool, { memory } = cpu, { gc } = nativeHeapReference(cpu);
+	const cpu = createCpu(), pool = cpu.stringPool, { gc, memory } = cpu;
 	const capacity = 8192;
-	const roots = createReferenceTable(cpu, capacity, 0), key = pool.intern('String growth root');
-	setReferenceGlobal(cpu, key, valueTable(roots));
-	const metadata = nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const roots = cpu.createTable(capacity, 0), key = pool.intern('String growth root');
+	cpu.setGlobalByKey(key, valueTable(roots));
+	const metadata = cpu.heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET;
 	const bucketCapacity = () => memory.readRamRecordWord(metadata + 4) & 0x7fffffff;
 	const count = capacity - memory.readRamRecordWord(metadata + 8);
 	const name = (index: number) => `fill:${index}`;
@@ -161,7 +157,7 @@ test('String admission starts its sweep during an uncharged index resize', () =>
 	assert.equal(gc.phase(), GcPhase.Sweep);
 	const ram = memory.captureSaveState(), state = cpu.captureRuntimeState();
 	const finish = () => {
-		nativeHeapReference(cpu).luaHeap.setCollectionTarget(0);
+		cpu.luaHeap.setCollectionTarget(0);
 		const added = pool.intern('growth crosses into Strings');
 		assert.equal(bucketCapacity(), capacity);
 		assert.equal(gc.phase(), GcPhase.Strings, 'growth does not synchronously drain the new sweep');
@@ -180,11 +176,11 @@ test('String admission starts its sweep during an uncharged index resize', () =>
 });
 
 test('String rehash splits a collision chain across both planes and replays sweep and retirement', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool, { memory } = cpu, { gc } = nativeHeapReference(cpu);
+	const cpu = createCpu(), pool = cpu.stringPool, { gc, memory } = cpu;
 	const capacity = 4096;
-	const roots = createReferenceTable(cpu, 4, 0);
-	setReferenceGlobal(cpu, pool.intern('collision rehash root'), valueTable(roots));
-	const metadata = nativeHeapReference(cpu).heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const roots = cpu.createTable(4, 0);
+	cpu.setGlobalByKey(pool.intern('collision rehash root'), valueTable(roots));
+	const metadata = cpu.heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET;
 	const read = (field: number) => memory.readRamRecordWord(metadata + field);
 	let candidate = 0;
 	const collision = () => {
@@ -199,11 +195,11 @@ test('String rehash splits a collision chain across both planes and replays swee
 	});
 	assert.equal(read(4), capacity);
 	const oldBase = read(0), trigger = collision();
-	const arena = nativeHeapReference(cpu).heapAllocator;
-	const logicalBefore = nativeHeapReference(cpu).luaHeap.usedBytes(), physicalBefore = arena.occupiedBytes();
+	const arena = cpu.heapAllocator;
+	const logicalBefore = cpu.luaHeap.usedBytes(), physicalBefore = arena.occupiedBytes();
 	const inserted = pool.intern(trigger);
 	const insertedBytes = BLUA32_STRING_RECORD_HEADER_SIZE + trigger.length;
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), logicalBefore + insertedBytes, 'only the String costs budget');
+	assert.equal(cpu.luaHeap.usedBytes(), logicalBefore + insertedBytes, 'only the String costs budget');
 	const nextBase = read(0x38);
 	assert.notEqual(nextBase, 0);
 	assert.equal(arena.occupiedBytes(), physicalBefore + arena.allocationBytes(nextBase) + arena.allocationBytes(inserted));
@@ -220,7 +216,7 @@ test('String rehash splits a collision chain across both planes and replays swee
 		logicalRelease += bytes;
 		physicalRelease += arena.allocationBytes(id);
 	}
-	const usage = nativeHeapReference(cpu).luaHeap.usedBytes(), occupied = nativeHeapReference(cpu).heapAllocator.occupiedBytes();
+	const usage = cpu.luaHeap.usedBytes(), occupied = cpu.heapAllocator.occupiedBytes();
 	const archive = new RamHistory(); archive.start(memory);
 	const checkpoint = archive.capture(memory, null), state = cpu.captureRuntimeState();
 	const finish = () => {
@@ -234,8 +230,8 @@ test('String rehash splits a collision chain across both planes and replays swee
 		assert.equal(read(0x38), 0);
 		assert.equal(pool.find(trigger), inserted);
 		for (const { text, id } of entries) assert.equal(pool.find(text), survivors.includes(id) ? id : undefined);
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), usage - logicalRelease, 'retirement returns only the dead String charges');
-		assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), occupied - physicalRelease, 'the old directory is physically reclaimed');
+		assert.equal(cpu.luaHeap.usedBytes(), usage - logicalRelease, 'retirement returns only the dead String charges');
+		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied - physicalRelease, 'the old directory is physically reclaimed');
 		return memory.captureSaveState().ram;
 	};
 	const expected = finish(), collected = archive.capture(memory, checkpoint);
@@ -244,7 +240,7 @@ test('String rehash splits a collision chain across both planes and replays swee
 });
 
 test('sparse String buckets shrink in place and rewind an upper chain mid-merge', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool, arena = nativeHeapReference(cpu).heapAllocator, memory = cpu.memory;
+	const cpu = createCpu(), pool = cpu.stringPool, arena = cpu.heapAllocator, memory = cpu.memory;
 	const half = HEAP_PAGE_SIZE / 4, capacity = 2 * half;
 	const metadata = arena.managementOffset() + HEAP_STRING_METADATA_OFFSET;
 	const read = (field: number) => memory.readRamRecordWord(metadata + field);
@@ -285,7 +281,7 @@ test('sparse String buckets shrink in place and rewind an upper chain mid-merge'
 		for (const [namesToCheck, ids] of [[names, savedIds], [freshNames, freshIds]] as const) {
 			for (let i = 0; i < ids.length; ++i) assert.equal(pool.find(namesToCheck[i]), ids[i]);
 		}
-		const logical = nativeHeapReference(cpu).luaHeap.usedBytes(), physical = arena.occupiedBytes();
+		const logical = cpu.luaHeap.usedBytes(), physical = arena.occupiedBytes();
 		const oldExtent = arena.allocationBytes(base);
 		for (let step = 0; pool.sweeping() && step < half; ++step) assert.ok(pool.sweepStep(3) <= 3);
 		assert.equal(pool.sweeping(), false);
@@ -294,7 +290,7 @@ test('sparse String buckets shrink in place and rewind an upper chain mid-merge'
 		const newExtent = arena.allocationBytes(base);
 		assert.ok(newExtent < oldExtent, 'shrinking returns a chunk suffix to the allocator');
 		assert.equal(arena.occupiedBytes(), physical - oldExtent + newExtent);
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), logical);
+		assert.equal(cpu.luaHeap.usedBytes(), logical);
 		for (const [namesToCheck, ids] of [[names, savedIds], [freshNames, freshIds]] as const) {
 			for (let i = 0; i < ids.length; ++i) assert.equal(pool.find(namesToCheck[i]), ids[i]);
 		}
@@ -309,7 +305,7 @@ test('sparse String buckets shrink in place and rewind an upper chain mid-merge'
 });
 
 test('String index growth is optional when only the requested String fits', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool, arena = nativeHeapReference(cpu).heapAllocator;
+	const cpu = createCpu(), pool = cpu.stringPool, arena = cpu.heapAllocator;
 	const capacity = HEAP_PAGE_SIZE / 4;
 	const metadata = arena.managementOffset() + HEAP_STRING_METADATA_OFFSET;
 	const read = (field: number) => cpu.memory.readRamRecordWord(metadata + field);
@@ -317,7 +313,7 @@ test('String index growth is optional when only the requested String fits', () =
 	for (let filler = 0; read(8) < capacity; ++filler) pool.intern(`directory filler ${filler}`);
 	assert.equal(read(4), capacity);
 	const base = read(0);
-	const used = nativeHeapReference(cpu).luaHeap.usedBytes(), pending = 'q'.repeat(60);
+	const used = cpu.luaHeap.usedBytes(), pending = 'q'.repeat(60);
 	const spare = arena.allocate(BLUA32_STRING_RECORD_HEADER_SIZE + pending.length, true);
 	assert.notEqual(spare, 0);
 	while (arena.allocate(HEAP_PAGE_SIZE, true) !== 0) {}
@@ -329,45 +325,45 @@ test('String index growth is optional when only the requested String fits', () =
 	assert.equal(read(0), base);
 	assert.equal(read(4), capacity);
 	assert.equal(read(0x38), 0);
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), used + BLUA32_STRING_RECORD_HEADER_SIZE + pending.length);
+	assert.equal(cpu.luaHeap.usedBytes(), used + BLUA32_STRING_RECORD_HEADER_SIZE + pending.length);
 });
 
 test('empty strings are interned and then collected like non-empty records', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	const empty = pool.intern('');
 	assert.equal(pool.intern(''), empty);
 	assert.equal(pool.byteLength(empty), 0);
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.find(''), undefined);
 });
 
 test('nested materialization scopes retain newly returned IDs only through their owning phase', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	pool.beginLocalRoots();
 	const outer = pool.intern('outer string');
 	pool.beginLocalRoots();
 	const inner = pool.intern('inner string');
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.toString(outer), 'outer string');
 	assert.equal(pool.toString(inner), 'inner string');
 	pool.endLocalRoots();
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.find('inner string'), undefined);
 	assert.equal(pool.find('outer string'), outer);
 	pool.endLocalRoots();
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.find('outer string'), undefined);
 });
 
 test('RAM restore replays string allocation after partial reuse', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = createCpu(), pool = cpu.stringPool;
 	pool.beginLocalRoots();
 	pool.intern('left anchor');
 	pool.beginLocalRoots();
 	for (const text of ['hole one', 'hole two', 'hole three']) pool.intern(text);
 	pool.endLocalRoots();
 	pool.intern('right anchor');
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	pool.intern('partially reused');
 	pool.endLocalRoots();
 	const ram = cpu.memory.captureSaveState();
@@ -380,24 +376,24 @@ test('RAM restore replays string allocation after partial reuse', () => {
 });
 
 test('reusing an unreachable deleted string-key ID cannot resurrect its old mapping', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
-	const root = pool.intern('table root'), table = createReferenceTable(cpu, 0, 8);
-	setReferenceGlobal(cpu, root, valueTable(table));
+	const cpu = createCpu(), pool = cpu.stringPool;
+	const root = pool.intern('table root'), table = cpu.createTable(0, 8);
+	cpu.setGlobalByKey(root, valueTable(table));
 	const removed = pool.intern('removed key');
-	nativeHeapReference(cpu).gc.tables.setStringKey(table, removed, valueInteger(19));
-	nativeHeapReference(cpu).gc.tables.setStringKey(table, removed, valueNil());
+	cpu.gc.tables.setStringKey(table, removed, valueInteger(19));
+	cpu.gc.tables.setStringKey(table, removed, valueNil());
 	const retained = pool.intern('retained key');
-	nativeHeapReference(cpu).gc.tables.setStringKey(table, retained, valueInteger(23));
-	nativeHeapReference(cpu).gc.collect();
+	cpu.gc.tables.setStringKey(table, retained, valueInteger(23));
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.find('removed key'), undefined);
 	const replacement = pool.intern('replacement key');
-	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(table, replacement), valueNil());
-	nativeHeapReference(cpu).gc.tables.setStringKey(table, replacement, valueInteger(29));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(table, valueString(replacement)), valueInteger(29));
-	assert.equal(nativeHeapReference(cpu).gc.tables.getStringKey(table, retained), valueInteger(23));
+	assert.equal(cpu.gc.tables.getStringKey(table, replacement), valueNil());
+	cpu.gc.tables.setStringKey(table, replacement, valueInteger(29));
+	assert.equal(cpu.gc.tables.get(table, valueString(replacement)), valueInteger(29));
+	assert.equal(cpu.gc.tables.getStringKey(table, retained), valueInteger(23));
 	const entry = new ValueSlots(2), keys: string[] = [];
-	for (nativeHeapReference(cpu).gc.tables.next(table, entry.get(0), entry, 0); entry.getTag(0) !== ValueTag.Nil;
-		nativeHeapReference(cpu).gc.tables.next(table, entry.get(0), entry, 0)) {
+	for (cpu.gc.tables.next(table, entry.get(0), entry, 0); entry.getTag(0) !== ValueTag.Nil;
+		cpu.gc.tables.next(table, entry.get(0), entry, 0)) {
 		assert.equal(entry.getTag(0), ValueTag.String);
 		keys.push(pool.toString(entry.getStringId(0)));
 	}
@@ -406,22 +402,22 @@ test('reusing an unreachable deleted string-key ID cannot resurrect its old mapp
 
 
 test('long byte strings are reclaimed before an ID is reused', () => {
-	const cpu = createCpu(), pool = nativeHeapReference(cpu).stringPool;
-	nativeHeapReference(cpu).gc.collect();
-	const baseline = nativeHeapReference(cpu).luaHeap.usedBytes(), physical = nativeHeapReference(cpu).heapAllocator.occupiedBytes();
+	const cpu = createCpu(), pool = cpu.stringPool;
+	cpu.collectTrackedHeapBytes();
+	const baseline = cpu.luaHeap.usedBytes(), physical = cpu.heapAllocator.occupiedBytes();
 	const text = textToByteString('β😀A🚀\0é'.repeat(23));
 	const old = pool.intern(text);
 	const bytes = BLUA32_STRING_RECORD_HEADER_SIZE + text.length;
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), baseline + bytes);
-	assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), physical + nativeHeapReference(cpu).heapAllocator.allocationBytes(old));
+	assert.equal(cpu.luaHeap.usedBytes(), baseline + bytes);
+	assert.equal(cpu.heapAllocator.occupiedBytes(), physical + cpu.heapAllocator.allocationBytes(old));
 	assert.equal(pool.byteAt(old, 128), text.charCodeAt(128));
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), baseline);
-	assert.equal(nativeHeapReference(cpu).heapAllocator.occupiedBytes(), physical);
+	cpu.collectTrackedHeapBytes();
+	assert.equal(cpu.luaHeap.usedBytes(), baseline);
+	assert.equal(cpu.heapAllocator.occupiedBytes(), physical);
 	assert.equal(pool.find(text), undefined);
 	const id = pool.intern(textToByteString('😀'.repeat(65)));
 	assert.equal(pool.byteAt(id, 64), 0xf0);
-	nativeHeapReference(cpu).gc.collect();
+	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.byteAt(pool.intern('ascii'), 4), 105);
 });
 
@@ -432,7 +428,7 @@ test('activation interns matching bytes across RAM and ROM sockets in activation
 	const first = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'system key', 'first only'] });
 	const second = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'existing RAM', 'second only'] });
 	const memory = new Memory({ systemRom: first.systemRomBytes, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)), pool = nativeHeapReference(cpu).stringPool;
+	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)), pool = cpu.stringPool;
 	cpu.reset();
 	const bios = pool.find('system key'), ram = pool.intern('existing RAM');
 	cpu.writeFrameExecution(0, 1, second.cartImage.functions[0].address, second.cartImage.header.textAddress);
@@ -448,14 +444,14 @@ test('activation interns matching bytes across RAM and ROM sockets in activation
 
 	// Restoring a checkpoint during collection must not publish a new table
 	// or mark a RAM record merely by rebuilding the decoded image.
-	nativeHeapReference(cpu).gc.step();
+	cpu.gc.step();
 	const checkpoint = cpu.captureRuntimeState(), state = memory.captureSaveState();
-	nativeHeapReference(cpu).gc.collect();
+	cpu.gc.collect();
 	assert.equal(pool.find('existing RAM'), ram, 'the resident image owns its original RAM String');
 	memory.restoreSaveState(state);
 	cpu.restoreRuntimeState(checkpoint);
 	assert.deepEqual(memory.captureSaveState(), state);
-	nativeHeapReference(cpu).gc.collect();
+	cpu.gc.collect();
 	assert.equal(pool.find('existing RAM'), ram, 'restored image retains the same RAM String through a fresh epoch');
 	assert.equal(pool.intern('two sockets'), socket1);
 });

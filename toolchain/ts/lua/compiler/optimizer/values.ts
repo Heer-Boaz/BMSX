@@ -1,10 +1,9 @@
-import { NumericOperation } from '../ir_opcode';
 import { integerConstant, evaluateNumberUnary, evaluateNumberBinary, numberConstantValue, type NumberConstant } from '../../number';
 import { LuaUnaryOperator, LuaBinaryOperator } from '../../syntax/ast';
 // start normalized-body-acceptable -- Value-folding helpers mirror opcode cases; sharing them would hide the rewrite intent.
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { MAX_SIGNED_BX, MIN_SIGNED_BX } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { constantValueTag, type ProgramConstant } from '../program';
+import type { ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
 
 export const enum ConstValueKind {
@@ -85,10 +84,6 @@ export const replaceWithMov = (instruction: Instruction, dst: number, src: numbe
 	instruction.symbolicReloc = undefined;
 };
 
-export function replaceWithConstantTag(instruction: Instruction, target: number, value: ProgramConstant, context: OptimizationContext): void {
-	replaceWithConst(instruction, target, integerConstant(constantValueTag(value)), context);
-}
-
 export const replaceWithConst = (instruction: Instruction, target: number, value: ProgramConstant, context: OptimizationContext): ConstValue => {
 	instruction.target = null;
 	instruction.rkMask = 0;
@@ -155,71 +150,51 @@ export const replaceWithConst = (instruction: Instruction, target: number, value
 	return constant;
 };
 
-export const evaluateUnary = (op: OpCode | NumericOperation, value: ConstValue): ProgramConstant | undefined => {
+export const evaluateUnary = (op: OpCode, value: ConstValue): ProgramConstant | undefined => {
 	switch (op) {
-		case NumericOperation.Negate:
+		case OpCode.UNM:
 			return value.kind === ConstValueKind.Number ? evaluateNumberUnary(LuaUnaryOperator.Negate, value.value) : undefined;
 		case OpCode.BNOT:
-			return value.kind === ConstValueKind.Number
-				? integerConstant(~value.value.word) : undefined;
-		case NumericOperation.BitwiseNot:
 			return value.kind === ConstValueKind.Number ? evaluateNumberUnary(LuaUnaryOperator.BitwiseNot, value.value) : undefined;
+		case OpCode.NOT:
+			return value.kind === ConstValueKind.Nil
+				|| (value.kind === ConstValueKind.Boolean && !value.value);
+		case OpCode.LEN:
+			return value.kind === ConstValueKind.String
+				? integerConstant(value.value.length)
+				: undefined;
 		default:
 			return undefined;
 	}
 };
 
-const binaryOperators: Partial<Record<OpCode | NumericOperation, LuaBinaryOperator>> = {
-	[NumericOperation.Divide]: LuaBinaryOperator.Divide,
-	[NumericOperation.FloorDivide]: LuaBinaryOperator.FloorDivide, [NumericOperation.Modulus]: LuaBinaryOperator.Modulus,
+const binaryOperators: Partial<Record<OpCode, LuaBinaryOperator>> = {
 	[OpCode.ADD]: LuaBinaryOperator.Add, [OpCode.SUB]: LuaBinaryOperator.Subtract, [OpCode.MUL]: LuaBinaryOperator.Multiply,
-	[NumericOperation.BitwiseAnd]: LuaBinaryOperator.BitwiseAnd, [NumericOperation.BitwiseOr]: LuaBinaryOperator.BitwiseOr,
-	[NumericOperation.BitwiseXor]: LuaBinaryOperator.BitwiseXor, [NumericOperation.ShiftLeft]: LuaBinaryOperator.ShiftLeft, [NumericOperation.ShiftRight]: LuaBinaryOperator.ShiftRight,
+	[OpCode.DIV]: LuaBinaryOperator.Divide, [OpCode.MOD]: LuaBinaryOperator.Modulus, [OpCode.FLOORDIV]: LuaBinaryOperator.FloorDivide,
+	[OpCode.POW]: LuaBinaryOperator.Exponent, [OpCode.BAND]: LuaBinaryOperator.BitwiseAnd, [OpCode.BOR]: LuaBinaryOperator.BitwiseOr,
+	[OpCode.BXOR]: LuaBinaryOperator.BitwiseXor, [OpCode.SHL]: LuaBinaryOperator.ShiftLeft, [OpCode.SHR]: LuaBinaryOperator.ShiftRight,
 };
-export const evaluateBinary = ({ op, languageArithmetic }: Pick<Instruction, 'op' | 'languageArithmetic'>, left: ConstValue, right: ConstValue): ProgramConstant | undefined => {
+export const evaluateBinary = (op: OpCode, left: ConstValue, right: ConstValue): ProgramConstant | undefined => {
 	if (left.kind !== ConstValueKind.Number || right.kind !== ConstValueKind.Number) return undefined;
-	if (!languageArithmetic) {
-		switch (op) {
-			case OpCode.ADD: return integerConstant(left.value.word + right.value.word);
-			case OpCode.SUB: return integerConstant(left.value.word - right.value.word);
-			case OpCode.MUL: return integerConstant(Math.imul(left.value.word, right.value.word));
-		}
-	}
-	switch (op) {
-		case OpCode.BAND: return integerConstant(left.value.word & right.value.word);
-		case OpCode.BOR: return integerConstant(left.value.word | right.value.word);
-		case OpCode.BXOR: return integerConstant(left.value.word ^ right.value.word);
-		case OpCode.SHL: case OpCode.SHR:
-			return evaluateNumberBinary(op === OpCode.SHL ? LuaBinaryOperator.ShiftLeft : LuaBinaryOperator.ShiftRight,
-				integerConstant(left.value.word), integerConstant(right.value.word));
-	}
 	const operator = binaryOperators[op];
-	return operator === undefined ? undefined : evaluateNumberBinary(operator, left.value, right.value);
+	return operator === undefined ? null : evaluateNumberBinary(operator, left.value, right.value);
 };
 
-export const evaluateComparison = (op: OpCode | NumericOperation, left: ConstValue, right: ConstValue): boolean | null => {
+export const evaluateComparison = (op: OpCode, left: ConstValue, right: ConstValue): boolean | null => {
 	switch (op) {
-		case OpCode.IEQ: case OpCode.ILT: case OpCode.ILE: case OpCode.LTU: case OpCode.LEU: {
-			if (left.kind !== ConstValueKind.Number || right.kind !== ConstValueKind.Number) return null;
-			const a = left.value.word, b = right.value.word;
-			if (op === OpCode.IEQ) return (a >>> 0) === (b >>> 0);
-			if (op === OpCode.ILT) return (a | 0) < (b | 0);
-			if (op === OpCode.ILE) return (a | 0) <= (b | 0);
-			return op === OpCode.LTU ? (a >>> 0) < (b >>> 0) : (a >>> 0) <= (b >>> 0);
-		}
-		case NumericOperation.Equal:
+		case OpCode.EQ:
 			return left.kind === ConstValueKind.Number && right.kind === ConstValueKind.Number
 				? numberConstantValue(left.value) === numberConstantValue(right.value) : left.value === right.value;
-		case NumericOperation.Less:
-		case NumericOperation.LessEqual:
+		case OpCode.LT:
+		case OpCode.LE:
 			if (left.kind === ConstValueKind.Number && right.kind === ConstValueKind.Number) {
-				return op === NumericOperation.Less
+				return op === OpCode.LT
 					? numberConstantValue(left.value) < numberConstantValue(right.value)
 					: numberConstantValue(left.value) <= numberConstantValue(right.value);
 			}
 			if (left.kind === ConstValueKind.String && right.kind === ConstValueKind.String) {
 				const order = left.value < right.value ? -1 : left.value > right.value ? 1 : 0;
-				return op === NumericOperation.Less
+				return op === OpCode.LT
 					? order < 0
 					: order <= 0;
 			}

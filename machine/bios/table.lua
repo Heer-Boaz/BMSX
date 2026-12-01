@@ -1,6 +1,6 @@
 require('base')
 local table<const> = {}
-table.copy = require('kernel/bios_copy_table')
+table.copy = __bmsx_table_copy
 
 table.pack = function(...)
 	local packed<const> = { n = select('#', ...) }

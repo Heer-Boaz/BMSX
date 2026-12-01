@@ -14,8 +14,12 @@ export const WORLD_CPU_MODULES = [
 	'cartlib/world/object_2d', 'cartlib/world/object_3d',
 ].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') }));
 WORLD_CPU_MODULES.push(
+	...['gpu/system_vram_region', 'tty/layout'].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') })),
 	{ path: 'bmsx/gx_display_presets', source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 	{ path: 'bmsx/gx_registers', source: GX_REGISTER_MODULE_SOURCE },
+	{ path: 'bmsx/system_assets', source: `module<const>
+rodata texture: word[3] = { 0xa0000000, 0x02d002c0, 0x00fc0140 }
+return { bin_gx_system_texture_addr = texture }` },
 );
 
 export const WORLD_CPU_SETUP = `

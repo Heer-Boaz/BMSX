@@ -1,8 +1,4 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { collectReferenceHeapBytes } from '../helpers/cpu_heap_reference';
-import { numberToHost, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, numberToHost, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -25,31 +21,29 @@ probe = { map = map, count = #keys }
 function probe.clear() clear(map) end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const map = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('map')!));
-		const clear = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('clear')!), nativeHeapReference(cpu).gc);
-		const next = nativeHeapReference(cpu).gc.tables.nextStoredEntry;
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const map = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
+		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!), cpu.gc);
+		const next = cpu.gc.tables.nextStoredEntry;
 		let starts = 0, steps = 0;
 		// A destructive clear must advance one physical traversal. Restarting
 		// next(map) for each key repeatedly scans every already-cleared prefix.
-		t.mock.method(nativeHeapReference(cpu).gc.tables, 'nextStoredEntry', (record, position, output, outputIndex, wantsValue) => {
+		t.mock.method(cpu.gc.tables, 'nextStoredEntry', (record, position, output, outputIndex, wantsValue) => {
 			steps++;
 			if (position === 0) starts++;
-			return next.call(nativeHeapReference(cpu).gc.tables, record, position, output, outputIndex, wantsValue);
+			return next.call(cpu.gc.tables, record, position, output, outputIndex, wantsValue);
 		});
 		runCompletionClosure(cpu, clear, []);
 		assert.equal(starts, 1);
-		assert.equal(steps, numberToHost(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('count')!)) + 1);
-		assert.equal(valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('map')!)), map);
-		nativeHeapReference(cpu).gc.tables.forEachStoredEntry(map, () => assert.fail('cleared map retained a mapping'));
+		assert.equal(steps, numberToHost(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('count')!)) + 1);
+		assert.equal(valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!)), map);
+		cpu.gc.tables.forEachStoredEntry(map, () => assert.fail('cleared map retained a mapping'));
 	});
 
 	test(`clear_map releases collectable keys and values across repeated lifetimes (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(`
 local clear<const> = require('cartlib/util/clear_map')
 local map<const> = {}
--- Reserve the known integer band before measuring retention of historical object keys.
-for index = 1, 32 do map[index] = false end
 probe = { map = map }
 function probe.seed()
  local weak<const> = setmetatable({}, { __mode = 'v' })
@@ -66,16 +60,16 @@ end
 function probe.clear() clear(map) end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
-		const probe = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('probe')!));
-		const seed = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('seed')!), nativeHeapReference(cpu).gc);
-		const clear = asClosure(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('clear')!), nativeHeapReference(cpu).gc);
+		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
+		const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), cpu.gc);
+		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!), cpu.gc);
 		let warmed = 0;
 		for (let cycle = 0; cycle < 3; cycle++) {
 			runCompletionClosure(cpu, seed, []);
 			runCompletionClosure(cpu, clear, []);
-			const heap = collectReferenceHeapBytes(cpu) - logicalThreadBytes(cpu);
-			const weak = valuePayload(nativeHeapReference(cpu).gc.tables.getStringKey(probe, nativeHeapReference(cpu).stringPool.find('weak')!));
-			for (let index = 1; index <= 64; index++) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(weak, index), valueNil());
+			const heap = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
+			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
+			for (let index = 1; index <= 64; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
 			if (cycle === 0) warmed = heap;
 			else assert.equal(heap, warmed, 'historical keys must not grow retained clear storage');
 		}
@@ -99,7 +93,7 @@ kernel = function(count)
 end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
-		const kernel = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('kernel')!), nativeHeapReference(cpu).gc);
+		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
 		const profile = profileWarmGuestKernel(cpu, kernel, 128);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

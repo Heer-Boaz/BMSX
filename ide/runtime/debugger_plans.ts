@@ -1,3 +1,5 @@
+import type { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
 import type {
 	ExecutionDomainId,
 	ExecutionDomainMask,
@@ -12,6 +14,8 @@ export const enum RuntimeDebuggerPlanResult {
 export type RuntimeDebuggerExecutionContext = 'game' | 'workbench';
 
 export interface RuntimeDebuggerControlPlan {
+	/** Settle physical devices while retaining the CPU stop, including pending IRQ entry. */
+	readonly devicesOnly?: boolean;
 	/** Internal rendezvous suppress user stops; an interactive evaluation can honor them. */
 	readonly honorUserStops: boolean;
 	readonly executionDomainMask: ExecutionDomainMask;
@@ -23,12 +27,52 @@ export interface RuntimeDebuggerControlPlan {
 	discard(): void;
 }
 
+export type RuntimeDebuggerCompletionBatch = {
+	readonly firstFrameIndex: number;
+	readonly executionDomains: readonly ExecutionDomainId[];
+};
+
+export type RuntimeDebuggerCompletionResult =
+	| { readonly status: 'completed' | 'discarded' }
+	| { readonly status: 'faulted'; readonly sequence: number };
+
+class RuntimeDebuggerCompletionBatchRecord implements RuntimeDebuggerCompletionBatch {
+	public constructor(
+		public readonly thread: number,
+		private readonly cpu: CPU,
+		public readonly firstFrameIndex: number,
+		public readonly executionDomains: readonly ExecutionDomainId[],
+		private settled: ((result: RuntimeDebuggerCompletionResult) => void) | null,
+	) {
+	}
+
+	public isPending(): boolean {
+		return this.cpu.readThreadFrameDepth(this.thread) > this.firstFrameIndex
+			&& (this.cpu.readThreadFrameWord(this.thread, this.firstFrameIndex, FrameField.Flags) & FRAME_COMPLETION) !== 0;
+	}
+
+	public containsFrame(thread: number, frameIndex: number): boolean {
+		return thread === this.thread && frameIndex >= this.firstFrameIndex
+			&& frameIndex < this.firstFrameIndex + this.executionDomains.length;
+	}
+
+	public settle(result: RuntimeDebuggerCompletionResult): void {
+		// A fault retires the observer, not the physical roots needed by recovery.
+		const settled = this.settled;
+		this.settled = null;
+		settled?.(result);
+	}
+}
+
 export class RuntimeDebuggerPlanManager {
+	public constructor(private readonly cpu: CPU) {}
 	private controlPlan: RuntimeDebuggerControlPlan | null = null;
 	private controlContext: RuntimeDebuggerExecutionContext = 'game';
 	private suspended = false;
+	private readonly completionBatches: RuntimeDebuggerCompletionBatchRecord[] = [];
 
 	public get activeControlPlan(): RuntimeDebuggerControlPlan | null { return this.controlPlan; }
+	public get devicesOnly(): boolean { return this.controlPlan?.devicesOnly === true; }
 
 	public get controlActive(): boolean {
 		return this.controlPlan !== null;
@@ -45,7 +89,7 @@ export class RuntimeDebuggerPlanManager {
 
 	/** Tool-driven execution is not a replayable interval of ordinary guest input. */
 	public get mutationActive(): boolean {
-		return this.controlPlan !== null;
+		return this.controlPlan !== null || this.completionBatches.length !== 0;
 	}
 
 	public get executionDomainMask(): ExecutionDomainMask {
@@ -100,10 +144,63 @@ export class RuntimeDebuggerPlanManager {
 			|| preMaskableInterruptDomainMask !== this.preMaskableInterruptDomainMask;
 	}
 
+	public pushCompletionBatch(
+		thread: number,
+		firstFrameIndex: number,
+		executionDomains: readonly ExecutionDomainId[],
+		settled: (result: RuntimeDebuggerCompletionResult) => void,
+	): void {
+		this.completionBatches.push(new RuntimeDebuggerCompletionBatchRecord(
+			thread, this.cpu,
+			firstFrameIndex,
+			executionDomains,
+			settled,
+		));
+	}
+
+	public pruneCompletedCompletionBatches(): void {
+		// Roots are LIFO within one thread, not across suspended coroutines.
+		for (let index = this.completionBatches.length - 1; index >= 0; index -= 1) {
+			const batch = this.completionBatches[index];
+			if (batch.isPending()) continue;
+			this.completionBatches.splice(index, 1);
+			batch.settle({ status: 'completed' });
+		}
+	}
+
+	public faultCompletionBatches(sequence: number): void {
+		// Init may have returned before an ordinary gameplay fault in this slice.
+		this.pruneCompletedCompletionBatches();
+		for (const batch of this.completionBatches) batch.settle({ status: 'faulted', sequence });
+	}
+
+	public completionBatchAtFrame(thread: number, frameIndex: number): RuntimeDebuggerCompletionBatch | null {
+		for (let batchIndex = this.completionBatches.length - 1;
+			batchIndex >= 0;
+			batchIndex -= 1) {
+			const batch = this.completionBatches[batchIndex];
+			if (batch.containsFrame(thread, frameIndex)) {
+				return batch;
+			}
+		}
+		return null;
+	}
+
+	public discardCompletionBatchesFrom(thread: number, frameIndex: number): void {
+		for (let index = this.completionBatches.length - 1; index >= 0; index -= 1) {
+			const batch = this.completionBatches[index];
+			if (batch.thread === thread && batch.firstFrameIndex >= frameIndex) {
+				this.completionBatches.splice(index, 1);
+				batch.settle({ status: 'discarded' });
+			}
+		}
+	}
+
 	public discardAll(): void {
 		if (this.controlPlan !== null) {
 			this.controlPlan.discard();
 			this.controlPlan = null;
 		}
+		while (this.completionBatches.length !== 0) this.completionBatches.pop()!.settle({ status: 'discarded' });
 	}
 }

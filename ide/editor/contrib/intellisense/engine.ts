@@ -1,5 +1,3 @@
-import { observedWord } from '../../../../toolchain/ts/firmware/observed_value';
-import { SYSTEM_ROM_SIZE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { CodeEditorContext } from '../../ui/code_editor_state';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
 import { resetBlinkState } from '../../ui/view/caret/blink';
@@ -58,29 +56,16 @@ export function buildMemberCompletionItems(
 	line: number,
 	column: number,
 ): LuaCompletionItem[] {
-	const cpu = runtime.machine.cpu;
-	if (sources.currentBlua32Media.system === null && fault.faultSnapshot === null) return [];
+	const frameDepth = runtime.machine.cpu.getFrameDepth();
+	if (frameDepth === 0 && fault.faultSnapshot === null) return [];
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
-		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
+		? fault.lastCpuFaultExecutionDomainId : runtime.machine.cpu.readFrameExecutionDomain(frameDepth - 1), chain, line, column);
 	let response: LuaMemberCompletion[];
-	if (resolved.kind === 'snapshot' && resolved.value.kind === 'array'
-		|| resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Array) {
-		const registry = new Map<string, LuaMemberCompletion>();
-		registerTableMemberCompletion(registry, 'length', false, operator);
-		response = sortedTableMemberCompletions(registry);
-	} else if (resolved.kind === 'snapshot' && resolved.value.kind === 'record') {
-		const registry = new Map<string, LuaMemberCompletion>();
-		for (const field of resolved.value.fields) registerTableMemberCompletion(registry, field.name.split('.')[0], field.value.kind === 'function', operator);
-		response = sortedTableMemberCompletions(registry);
-	} else if (resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Record) {
-		const registry = new Map<string, LuaMemberCompletion>();
-		guest.records.visitFields(observedWord(resolved.value), (name, value) => registerTableMemberCompletion(registry, name.split('.')[0], guest.kind(value) === SuspendedGuestValueKind.Function, operator));
-		response = sortedTableMemberCompletions(registry);
-	} else if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
+	if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
 		const registry = new Map<string, LuaMemberCompletion>();
 		for (const { key, value } of resolved.value.entries) {
 			if (key.kind === 'string' && !key.omitted) registerTableMemberCompletion(registry, key.value,
-				value.kind === 'function', operator);
+				value.kind === 'function' || value.kind === 'builtin', operator);
 		}
 		response = sortedTableMemberCompletions(registry);
 	} else if (resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Table) {
@@ -481,16 +466,16 @@ export function inspectLuaRuntimeExpression(
 ): LuaRuntimeInspection | null {
 	const chain = parseLuaIdentifierChain(expression);
 	if (chain === null) return null;
-	const cpu = runtime.machine.cpu;
-	if (sources.currentBlua32Media.system === null && fault.faultSnapshot === null) return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS.not_loaded], valueType: 'unknown', state: 'unavailable' };
+	const frameDepth = runtime.machine.cpu.getFrameDepth();
+	if (frameDepth === 0 && fault.faultSnapshot === null) return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS.not_loaded], valueType: 'unknown', state: 'unavailable' };
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
-		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
+		? fault.lastCpuFaultExecutionDomainId : runtime.machine.cpu.readFrameExecutionDomain(frameDepth - 1), chain, line, column);
 	if (resolved.kind === 'unavailable') {
 		return { expression, lines: [RUNTIME_UNAVAILABLE_LABELS[resolved.reason]], valueType: 'unknown', state: 'unavailable' };
 	}
 	if (resolved.kind === 'snapshot') {
 		const value = resolved.value;
-		const valueType = value.kind === 'integer' || value.kind === 'float' ? 'number' : value.kind;
+		const valueType = value.kind === 'integer' || value.kind === 'float' ? 'number' : value.kind === 'builtin' ? 'function' : value.kind;
 		return { expression, lines: [formatValueSnapshot(value)], valueType, state: 'value' };
 	}
 	const formatted = describeSuspendedGuestValueForInspector(guest, resolved.value);
@@ -618,8 +603,6 @@ function describeSuspendedGuestValueForInspector(
 				lines: [inspection.formatValue(value)],
 				valueType: 'boolean',
 			};
-		case SuspendedGuestValueKind.Unsigned:
-			return { lines: [inspection.formatValue(value)], valueType: 'u32' };
 		case SuspendedGuestValueKind.Integer:
 		case SuspendedGuestValueKind.Float:
 			return {
@@ -643,12 +626,6 @@ function describeSuspendedGuestValueForInspector(
 				],
 				valueType: 'table',
 			};
-		case SuspendedGuestValueKind.Array:
-			return { lines: [guest.formatValue(value), guest.previewValue(value, PREVIEW_MAX_DEPTH, PREVIEW_MAX_ENTRIES)], valueType: 'array' };
-		case SuspendedGuestValueKind.Record:
-			return { lines: [guest.formatValue(value), guest.previewValue(value, PREVIEW_MAX_DEPTH, PREVIEW_MAX_ENTRIES)], valueType: 'record' };
-		case SuspendedGuestValueKind.Thread:
-			return { lines: ['<thread>'], valueType: 'thread' };
 		case SuspendedGuestValueKind.Function:
 			return { lines: ['<function>'], valueType: 'function' };
 	}

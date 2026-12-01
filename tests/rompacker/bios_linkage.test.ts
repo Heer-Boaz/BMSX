@@ -1,35 +1,36 @@
-import { MANAGED_CART_LAUNCH } from '../helpers/managed_cart_launch';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import * as v from '../../machine/ts/machine/cpu/value';
-import {
-	BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
-import { BiosFunction, BIOS_FUNCTION_SLOTS } from '../../machine/ts/spec/bmsx/bios';
+import { BiosFunction, BIOS_FUNCTION_MODULE_PATHS } from '../../machine/ts/spec/bmsx/bios';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+import { BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
-import { createTestBlua32PairCpu, createTestSystemCpu, linkRawTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
+import { createTestBlua32PairCpu, createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { buildPublicBiosFixture, PUBLIC_BIOS_PROBE_SOURCE } from '../helpers/bios_linkage';
 import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('published BIOS slots derive addresses and RAM occupancy from the ROM header', () => {
-	const { image, romBytes: rom } = linkRawTestSystemBlua32({ text: new Uint8Array(4),
-		functions: BIOS_FUNCTION_EXPORTS.map(() => ({ firstWord: 0, wordCount: 1 })) });
-	writeLE32(rom, image.address + BLUA32_IMAGE_BSS_ADDRESS_OFFSET, 0x080c0020);
-	writeLE32(rom, image.address + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, 0x34);
-	assert.deepEqual(BIOS_FUNCTION_SLOTS.map(entry => entry.path), ['math/sin', 'string/float/decode', 'gpu/system_vram_region']);
+	const rom = new Uint8Array(0x200);
+	const image = 0x100;
+	writeLE32(rom, BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET, image);
+	writeLE32(rom, image + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET, 0x1230);
+	writeLE32(rom, image + BLUA32_IMAGE_BSS_ADDRESS_OFFSET, 0x080c0020);
+	writeLE32(rom, image + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, 0x34);
+	assert.deepEqual(BIOS_FUNCTION_MODULE_PATHS, ['math/sin', 'string/float/decode', 'gpu/system_vram_region']);
 	assert.equal(BiosFunction.TurnPhaseSine, 0);
 	assert.equal(BiosFunction.DecodeFloat, 1);
 	assert.equal(BiosFunction.SystemVramRegion, 2);
 	assert.deepEqual(readBlua32BiosImports(rom), {
 		cartridgeStaticRamBase: 0x080c0054,
-		recordTypes: [],
-		functions: BIOS_FUNCTION_EXPORTS.map((symbol, slot) => ({ ...symbol, functionAddress: image.functions[slot].address,
-			...(symbol.softwareResults === undefined ? {} : { codeAddress: image.functions[slot].codeAddress, softwareWidth: image.functions[slot].maxStack }) })),
+		functions: [
+			{ path: 'math/sin', exportPathKey: '', functionAddress: 0x1230 },
+			{ path: 'string/float/decode', exportPathKey: '', functionAddress: 0x1250 },
+			{ path: 'gpu/system_vram_region', exportPathKey: '', functionAddress: 0x1270 },
+		],
 	});
 });
 
@@ -45,7 +46,7 @@ for (const optLevel of [3] as const) {
 		const system = buildPublicBiosFixture(`module<entry>
 data firmware_value: word = 11
 bss firmware_buffer: word[7]
-${MANAGED_CART_LAUNCH}`, optLevel);
+cop0.exec = mem32le[0x10000028]`, optLevel);
 		const imports = readBlua32BiosImports(system.rom);
 		assert.deepEqual(imports, system.linked.biosImports);
 		const source = `module<entry>

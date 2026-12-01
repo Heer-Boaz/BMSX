@@ -149,53 +149,22 @@ export function encodeBlua32DiagnosticScopes(image: Blua32ImageLayout, symbols: 
 			internIntervals(binding.live);
 		}
 	}
-	// Only non-default recipes need storage. An ordinary indirect call uses
-	// its incoming header; fixed-window calls need the compiler's link moves
-	// and callsite deltas, which cannot be recovered from that header.
-	let unwindWords = 0;
-	for (const info of metadata.softwareFramesByFunction) {
-		if (info && (info.entry || info.calls.length !== 0 || info.linkSlots.length !== 0))
-			unwindWords += 3 + 2 * info.linkSlots.length + 4 * info.calls.length;
-	}
 	const functionTable = offset;
 	const frameTable = functionTable + functions.length * D.BLUA32_DIAGNOSTIC_FUNCTION_RECORD_SIZE;
 	const bindingTable = frameTable + frames.length * D.BLUA32_DIAGNOSTIC_FRAME_RECORD_SIZE;
 	const intervalTable = bindingTable + bindingCount * D.BLUA32_DIAGNOSTIC_BINDING_RECORD_SIZE;
-	const pcIndex = intervalTable + intervalCount * D.BLUA32_DIAGNOSTIC_INTERVAL_RECORD_SIZE;
-	let unwind = pcIndex + functions.length * 4;
-	const nameTable = unwind + unwindWords * 4;
+	const nameTable = intervalTable + intervalCount * D.BLUA32_DIAGNOSTIC_INTERVAL_RECORD_SIZE;
 	const bytes = new Uint8Array(nameTable + nameBytes - offset);
 	const header = new Uint8Array(D.BLUA32_DIAGNOSTIC_DIRECTORY_HEADER_SIZE - D.BLUA32_DIAGNOSTIC_DIRECTORY_FUNCTION_COUNT_OFFSET);
 	const headerWords = [functions.length, functionTable, frames.length, frameTable, bindingCount, bindingTable,
-		intervalCount, intervalTable, nameBytes, nameTable, globalBindings.length, pcIndex];
+		intervalCount, intervalTable, nameBytes, nameTable, globalBindings.length];
 	for (let index = 0; index < headerWords.length; index++) writeLE32(header, index * 4, headerWords[index]);
-	const byPc = functions.map((_, i) => i).sort((a, b) => functions[a].codeAddress - functions[b].codeAddress || image.functions[a].codeByteCount - image.functions[b].codeByteCount);
 	for (let index = 0; index < functions.length; index++) {
-		writeLE32(bytes, pcIndex - offset + index * 4, functionTable + byPc[index] * D.BLUA32_DIAGNOSTIC_FUNCTION_RECORD_SIZE);
 		const fn = functions[index], base = functionTable - offset + index * D.BLUA32_DIAGNOSTIC_FUNCTION_RECORD_SIZE;
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FUNCTION_ADDRESS_OFFSET, fn.address);
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FUNCTION_CODE_ADDRESS_OFFSET, fn.codeAddress);
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FUNCTION_FRAME_START_OFFSET, fn.frameStart);
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FUNCTION_FRAME_COUNT_OFFSET, fn.frameCount);
-		const info = metadata.softwareFramesByFunction[index];
-		if (!info || (!info.entry && info.calls.length === 0 && info.linkSlots.length === 0)) continue;
-		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FUNCTION_UNWIND_OFFSET, unwind);
-		writeLE32(bytes, unwind - offset, +info.entry);
-		writeLE32(bytes, unwind - offset + 4, info.linkSlots.length);
-		writeLE32(bytes, unwind - offset + 8, info.calls.length);
-		unwind += 12;
-		for (const move of info.linkSlots) {
-			writeLE32(bytes, unwind - offset, move.wordOffset);
-			writeLE32(bytes, unwind - offset + 4, move.slot);
-			unwind += 8;
-		}
-		for (const call of info.calls) {
-			writeLE32(bytes, unwind - offset, call.wordOffset);
-			writeLE32(bytes, unwind - offset + 4, call.endWordOffset);
-			writeLE32(bytes, unwind - offset + 8, call.continuationWordOffset);
-			writeLE32(bytes, unwind - offset + 12, call.baseDelta);
-			unwind += 16;
-		}
 	}
 	const writeBinding = (binding: Binding, bindingIndex: number): void => {
 		const name = names.get(binding.name)!;

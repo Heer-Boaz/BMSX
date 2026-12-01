@@ -3,9 +3,7 @@ import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { BehaviorInspectionProperty } from './inspection';
 import { SuspendedValuePresentation, type SuspendedValueFormat } from '../../../runtime/value_presentation';
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { type ObservedValueKind, observedKind, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
-import { runtimeValuePageLabel, runtimeValuePageSpan } from '../../../runtime/value_pages';
+import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
 
 /** Loaded values have no inferred authoring target. Only a mapped closure supplies Source. */
 export function inspectBehaviorRuntimeValue(
@@ -23,7 +21,7 @@ export type RuntimeInspectionProperty = BehaviorInspectionProperty & {
 	readonly identity?: RuntimePropertyIdentity;
 	/** Only the owning runtime mapping can admit a display occurrence as a logical watch target. */
 	readonly watchIdentity?: RuntimePropertyIdentity;
-	readonly valueTag?: ObservedValueKind;
+	readonly valueTag?: ValueTag;
 	readonly valueRevision?: number;
 };
 export type RuntimePropertyEntryPresentation = {
@@ -41,11 +39,11 @@ export function runtimePropertyIdentitiesEqual(left: RuntimePropertyIdentity, ri
 }
 
 export function runtimeInspectionPropertiesEqual(left: RuntimeInspectionProperty, right: RuntimeInspectionProperty): boolean {
-	return left.identity === undefined ? right.identity === undefined && left.label === right.label && left.expansion === right.expansion
+	return left.identity === undefined ? right.identity === undefined && left.label === right.label
 		: right.identity !== undefined && runtimePropertyIdentitiesEqual(left.identity, right.identity);
 }
 
-type PropertyIndexField<T> = { value?: T; readonly keys: Map<ObservedValueKind, Map<number | string, T>> };
+type PropertyIndexField<T> = { value?: T; readonly keys: Map<ValueTag, Map<number | string, T>> };
 
 /** Typed semantic lookup shared by retained rows, pin admission and projector filtering. */
 export class RuntimePropertyIndex<T> {
@@ -59,7 +57,7 @@ export class RuntimePropertyIndex<T> {
 	public find(section: string, name: string, key: SuspendedGuestValue | undefined, guest: SuspendedGuestSession, parent?: RuntimePropertyIdentity): T | undefined {
 		const field = this.scope(parent, false)?.sections.get(section)?.get(name);
 		if (key === undefined) return field?.value;
-		const tag = observedKind(key);
+		const tag = valueTag(key);
 		return field?.keys.get(tag)?.get(guest.observedIdentityScalar(key, tag));
 	}
 	public set(identity: RuntimePropertyIdentity, value: T): void {
@@ -107,7 +105,7 @@ export class RuntimePropertyIndex<T> {
 
 type Property = {
 	label: string; value: string; description: string; warning: boolean; valueChanged: boolean;
-	compact: boolean; depth: number; group?: boolean; valueTag?: ObservedValueKind; valueRevision?: number; expansion?: PropertyExpansion;
+	compact: boolean; depth: number; group?: boolean; valueTag?: ValueTag; valueRevision?: number; expansion?: PropertyExpansion;
 	source?: RuntimeLuaFunctionSource; readonly identity?: RuntimePropertyIdentity; watchIdentity?: RuntimePropertyIdentity;
 };
 type PropertyExpansion = { expanded: boolean; setExpanded(expanded: boolean): void };
@@ -115,12 +113,9 @@ type PropertyRows = {
 	readonly rows: PropertyRow[];
 	readonly index: RuntimePropertyIndex<PropertyRow>;
 	readonly parent?: PropertyRow;
-	/** Page rows add visual depth, not a component of a guest field's semantic path. */
-	readonly identityParent?: RuntimePropertyIdentity;
 	readonly depth: number;
 	cursor: number;
 	visit?: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void;
-	visitField?: (name: string, value: SuspendedGuestValue) => void;
 };
 type PropertyRow = {
 	readonly element: Property;
@@ -135,7 +130,6 @@ type PropertyRow = {
 	descriptionPrefix?: string;
 	descriptionText?: string;
 	tableId?: number;
-	page?: { first: number; last: number };
 	children?: PropertyRows;
 };
 
@@ -203,8 +197,8 @@ export class BehaviorRuntimeProperties {
 		if (row.presentation !== presentation || row.labelKey === undefined || !this.guest.matchesIdentity(labelKey, row.labelKey)) {
 			let label = presentation?.label;
 			if (label === undefined) {
-				const tag = observedKind(labelKey), text = this.guest.formatValue(labelKey);
-				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record || tag === ValueTag.Array)
+				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
+				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.BuiltinFunction)
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
 			}
@@ -217,8 +211,7 @@ export class BehaviorRuntimeProperties {
 	}
 
 	private value(row: PropertyRow, value: SuspendedGuestValue, description: string, descriptionValue: SuspendedGuestValue | undefined): void {
-		const tag = observedKind(value);
-		const container = tag === ValueTag.Table || tag === ValueTag.Record || tag === ValueTag.Array;
+		const tag = valueTag(value);
 		row.element.valueTag = tag;
 		const source = tag === ValueTag.Closure
 			? (row.source ??= new RuntimeLuaFunctionSourceCache(this.sources, this.guest)).update(value) : undefined;
@@ -227,11 +220,11 @@ export class BehaviorRuntimeProperties {
 			: row.element.source === source ? row.element.value
 			: format === 'summary' || format === 'watch' ? `${source.resource.path}:${source.range.start.line}`
 			: `CALL TARGET / ${source.executionDomain === -1 ? 'SYSTEM' : `CART ${source.executionDomain}`}\n${source.resource.path}:${source.range.start.line}:${source.range.start.column}`;
-		if (format === 'watch' && container && row.value!.observationChanged)
+		if (format === 'watch' && tag === ValueTag.Table && row.value!.observationChanged)
 			row.element.valueRevision = (row.element.valueRevision ?? 0) + 1;
-		else if (!container) row.element.valueRevision = undefined;
-		if (format === 'summary' && container) {
-			const tableId = this.guest.identityScalar(value, tag);
+		else if (tag !== ValueTag.Table) row.element.valueRevision = undefined;
+		if (format === 'summary' && tag === ValueTag.Table) {
+			const tableId = this.guest.identityScalar(value, ValueTag.Table);
 			if (row.tableId !== tableId) {
 				row.tableId = tableId; row.children = undefined; row.element.expansion = undefined;
 			}
@@ -240,7 +233,11 @@ export class BehaviorRuntimeProperties {
 				if (ancestor.tableId === tableId) { cycle = true; break; }
 			if (cycle) text += ' (cycle)';
 			else {
-				if (this.expansion(row).expanded) this.readChildren(row, value);
+				const expansion: PropertyExpansion = row.element.expansion ??= { expanded: false, setExpanded: expanded => {
+					if (expansion.expanded === expanded) return;
+					expansion.expanded = expanded; this.pendingExpansion = true;
+				} };
+				if (expansion.expanded) this.readChildren(row, value);
 			}
 		} else if (row.tableId !== undefined) {
 			row.tableId = undefined; row.children = undefined; row.element.expansion = undefined; this.changed = true;
@@ -255,61 +252,16 @@ export class BehaviorRuntimeProperties {
 		this.publish(row, text, description, false, source);
 	}
 
-	private expansion(row: PropertyRow): PropertyExpansion {
-		if (row.element.expansion !== undefined) return row.element.expansion;
-		const expansion: PropertyExpansion = { expanded: false, setExpanded: expanded => {
-			if (expansion.expanded === expanded) return;
-			expansion.expanded = expanded; this.pendingExpansion = true;
-		} };
-		row.element.expansion = expansion; this.changed = true;
-		return expansion;
-	}
-
-	private children(row: PropertyRow): PropertyRows {
+	private readChildren(row: PropertyRow, value: SuspendedGuestValue): void {
 		let children = row.children;
 		if (children === undefined) {
-			children = row.children = { rows: [], index: new RuntimePropertyIndex(), parent: row,
-				identityParent: row.element.identity ?? row.owner.identityParent, depth: row.owner.depth + 1, cursor: 0 };
+			children = row.children = { rows: [], index: new RuntimePropertyIndex(), parent: row, depth: row.owner.depth + 1, cursor: 0 };
 			const owner = children;
 			children.visit = (key, value) => this.entryRow(owner, 'stored', key, value,
-				observedKind(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
-			children.visitField = (name, value) => {
-				const child = this.row(owner, name, 'fields', name, undefined);
-				child.element.watchIdentity = undefined;
-				this.value(child, value, '', undefined);
-			};
+				valueTag(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
 		}
 		children.cursor = 0;
-		return children;
-	}
-
-	private readChildren(row: PropertyRow, value: SuspendedGuestValue): void {
-		if (observedKind(value) === ValueTag.Array) {
-			const array = observedWord(value);
-			this.readArrayPage(row, array, 0, this.guest.records.fieldCount(array));
-			return;
-		}
-		const children = this.children(row);
-		if (observedKind(value) === ValueTag.Record) this.guest.records.visitFields(observedWord(value), children.visitField!);
-		else this.guest.visitTableEntries(value, children.visit!);
-		this.retire(children);
-	}
-
-	private readArrayPage(row: PropertyRow, array: number, first: number, last: number): void {
-		const children = this.children(row), span = runtimeValuePageSpan(last - first);
-		if (span === 1) this.guest.records.visitFields(array, children.visitField!, first, last, true);
-		else for (let start = first; start < last; start += span) {
-			const end = Math.min(start + span, last);
-			let page = children.rows[children.cursor];
-			if (page?.page?.first === start && page.page.last === end) children.cursor++;
-			else {
-				page = this.row(children, runtimeValuePageLabel(start, end));
-				page.page = { first: start, last: end };
-				page.element.group = true;
-				this.publish(page, '', '', false, undefined);
-			}
-			if (this.expansion(page).expanded) this.readArrayPage(page, array, start, end);
-		}
+		this.guest.visitTableEntries(value, children.visit!);
 		this.retire(children);
 	}
 
@@ -353,11 +305,11 @@ export class BehaviorRuntimeProperties {
 	/** Keep structural edits off the warmed positional read path. */
 	private reconcileRow(owner: PropertyRows, index: number, label: string | undefined, section: string | undefined, field: string, key: SuspendedGuestValue | undefined): PropertyRow {
 		const displaced = owner.rows[index];
-		let row = section === undefined ? undefined : owner.index.find(section, field, key, this.guest, owner.identityParent);
+		let row = section === undefined ? undefined : owner.index.find(section, field, key, this.guest, owner.parent?.element.identity);
 		const position = row === undefined ? owner.rows.length : row.position;
 		if (row === undefined) {
 			const identity: RuntimePropertyIdentity | undefined = section === undefined ? undefined
-				: { section, field, key: key === undefined ? undefined : this.guest.identity(key), parent: owner.identityParent };
+				: { section, field, key: key === undefined ? undefined : this.guest.identity(key), parent: owner.parent?.element.identity };
 			row = { owner, position: index, initialized: false,
 				element: { label: label === undefined ? '' : label, value: '', description: '', warning: false, valueChanged: false,
 					compact: this.presentation !== 'entries', depth: owner.depth, identity } };

@@ -2,7 +2,7 @@
 -- operation on exact operands. Longer inputs refine a Float estimate against
 -- exact adjacent-float midpoints, as in double-conversion's Strtof:
 -- https://github.com/google/double-conversion/blob/master/double-conversion/strtod.cc
-local byte<const> = require('string/byte')
+local byte<const> = __bmsx_string_byte
 
 rodata power_ten_data: f32[11] = {
 	1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0,

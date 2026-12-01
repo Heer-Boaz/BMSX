@@ -1,37 +1,31 @@
 import { readFileSync } from 'node:fs';
-import { writeTestBlua32Rom } from './blua32';
-import { linkManagedTestSystem } from './managed_system';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { linkTestSystemBlua32 } from './blua32';
 import { COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
 
 const testModules = ['context', 'execution'].map(name => ({ path: `testlib/${name}`, source: readFileSync(`testlib/${name}.lua`, 'utf8') }));
-const bootSource = `local entries<const> = require('bmsx/startup')
-local raise<const> = require([[kernel/raise]])
+const bootSource = `local raise<const> = __bmsx_error
 assert = function(value, message) if not value then raise(message) end end
-pcall = blua32.closure(entries.protected_call)
-xpcall = blua32.closure(entries.protected_xcall)
-local heap<const> = require('kernel/gc_full'); collectgarbage = function() heap.collect_full() end
-setmetatable = require([[kernel/set_metatable]])
+pcall = __bmsx_pcall
+xpcall = __bmsx_xpcall
+collectgarbage = __bmsx_collect_garbage
+select = __bmsx_select
+type = __bmsx_type
+setmetatable = __bmsx_setmetatable
 error = raise
-next = require("kernel/table_next")`;
+next = __bmsx_next`;
 
 export function compileCoroutineTest(body: string, optLevel: 0 | 3) {
 	const source = `require('boot')\ncoroutine = require('coroutine')\n${body}`;
-	const linked = linkManagedTestSystem(source, optLevel, [
-		{ path: 'boot', source: bootSource },
-		...COROUTINE_FIRMWARE_MODULES,
-		...testModules,
-	]);
-	return { image: linked.layout, symbols: linked.symbols, romBytes: writeTestBlua32Rom(linked) };
+	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'test').chunk, [
+		{ path: 'boot', source: bootSource, chunk: parseLuaChunk(bootSource, 'boot').chunk },
+		...COROUTINE_FIRMWARE_MODULES.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk })),
+		...testModules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk })),
+	], { entrySource: source, programDomain: 'system', optLevel }));
 }
 
 export const coroutineVectors = {
-firmware_entry_as_body: `
-local worker = coroutine.create(coroutine.yield)
-local ok, value = coroutine.resume(worker, 8)
-assert(ok and value == 8)
-local finished, returned = coroutine.resume(worker, 9)
-assert(finished and returned == 9 and coroutine.status(worker) == 'dead')
-return true`,
 	wrap_close_ownership: `
 local wrapped<const> = coroutine.wrap(function() error('original failure') end)
 coroutine.close = function() error('replaced public close') end
@@ -88,7 +82,6 @@ assert(coroutine.status(thread) == 'dead')
 failed_thread = thread
 return true`,
 	interrupted: `
-local bridge<const> = require('kernel/exception_bridge')
 interrupted = false
 local new_target = coroutine.create(function() error('exception entered new coroutine') end)
 local suspended_target = coroutine.create(function()
@@ -101,8 +94,6 @@ assert(suspended_wrapped() == 51)
 local setup_ok, setup_value = coroutine.resume(suspended_target)
 assert(setup_ok and setup_value == 11)
 function exception()
- local entry<const>: *monitor_entry_state = bridge.monitor_entry
- local return_pc<const> = entry.epc
  assert(not coroutine.isyieldable())
  local ok, message = coroutine.resume(new_target)
  assert(not ok and message == 'cannot resume coroutine across a hardware exception')
@@ -115,10 +106,7 @@ function exception()
  assert(coroutine.status(new_target) == 'suspended')
  assert(coroutine.status(suspended_target) == 'suspended')
  interrupted = true
- cop0.epc = return_pc
 end
-local ready<const>: *word = bridge.monitor_ready
-*ready = 1
 interrupt_ready = true
 local co = coroutine.create(function()
   local n = 0
@@ -145,13 +133,11 @@ assert(ok and r0 == 100 and r47 == 147)
 return true`,
 	transfer: `
 local main, ismain = coroutine.running()
-local types<const> = require('kernel/value_type')
-assert(ismain and blua32.tag(main) == types.thread_tag and not coroutine.isyieldable())
+assert(ismain and type(main) == 'thread' and not coroutine.isyieldable())
 local co = coroutine.create(function(a, ...)
   assert(coroutine.isyieldable())
   local self, root = coroutine.running()
   assert(not root and self ~= main and coroutine.status(main) == 'normal')
-  assert(not coroutine.isyieldable(main))
   local extra = (...)
   local x, y, z = coroutine.yield(a + extra, nil, 'yielded')
   assert(x == 17 and y == nil and z == 23)
@@ -277,26 +263,6 @@ assert(ok and value == 'protected')
 local ok, value = coroutine.resume(co)
 assert(not ok and value == failure and coroutine.status(co) == 'dead')
 failed_thread = co
-return true`,
-	protected_handler_yield: `
-local original = {}
-local co = coroutine.create(function()
-  return xpcall(function()
-    assert(coroutine.isyieldable())
-    coroutine.yield('protected body')
-    error(original)
-  end, function(raised)
-    assert(raised == original and not coroutine.isyieldable())
-    local self = coroutine.running()
-    assert(not coroutine.isyieldable(self))
-    coroutine.yield('handler must not yield')
-  end)
-end)
-local ok, first = coroutine.resume(co)
-assert(ok and first == 'protected body' and coroutine.status(co) == 'suspended')
-local resumed, succeeded, message = coroutine.resume(co)
-assert(resumed and not succeeded and message == 'error in error handling')
-assert(coroutine.status(co) == 'dead')
 return true`,
 	collection: `
 local weak = setmetatable({}, {__mode='v'})

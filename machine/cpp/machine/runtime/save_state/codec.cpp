@@ -6,7 +6,6 @@
 namespace bmsx {
 namespace {
 
-
 template<class Writer> void writeFrameSchedulerStateSnapshot(Writer& writer, const FrameSchedulerStateSnapshot& state) {
 	writer.f64(state.accumulatedHostTimeMs);
 	writer.f64(state.cycleGrantRemainder);
@@ -46,18 +45,22 @@ FrameSchedulerStateSnapshot readFrameSchedulerStateSnapshot(BinaryReader& reader
 }
 
 template<class Writer> void writeFrameState(Writer& writer, const FrameState& state) {
+	writer.boolean(state.updateExecuted);
 	writer.i64(state.cycleBudgetRemaining);
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
 	writer.i64(state.activeCpuUsedCycles);
+	writer.i32(state.deferredAllocationCycles);
 }
 
 FrameState readFrameState(BinaryReader& reader) {
 	FrameState state;
+	state.updateExecuted = reader.boolean();
 	state.cycleBudgetRemaining = reader.i64();
 	state.cycleBudgetGranted = reader.i64();
 	state.cycleCarryGranted = reader.i64();
 	state.activeCpuUsedCycles = reader.i64();
+	state.deferredAllocationCycles = reader.i32();
 	return state;
 }
 
@@ -1061,6 +1064,7 @@ template<class Writer> void writeSystemControllerState(Writer& writer, const Sys
 	writer.u32(state.supervisorFaultCauseWord);
 	writer.u32(state.supervisorFaultEpcWord);
 	writer.u32(state.supervisorFaultBadAddressWord);
+	writer.u32(state.supervisorFaultLuaReasonWord);
 	writer.u32(state.supervisorFaultDomainWord);
 }
 
@@ -1075,6 +1079,7 @@ SystemControllerState readSystemControllerState(BinaryReader& reader) {
 	state.supervisorFaultCauseWord = reader.u32();
 	state.supervisorFaultEpcWord = reader.u32();
 	state.supervisorFaultBadAddressWord = reader.u32();
+	state.supervisorFaultLuaReasonWord = reader.u32();
 	state.supervisorFaultDomainWord = reader.u32();
 	return state;
 }
@@ -1143,17 +1148,27 @@ RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader, size_t
 
 template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntimeState& state) {
 	writer.i32(state.executionCartridgeSlot);
-	writer.u32(state.registerBacking);
-	writer.u32(state.registerCapacity);
-	writer.u32(state.registerBase);
-	writer.boolean(state.nmiActive);
+	writer.i32(state.programExecutionDomainId);
+	writer.u32(state.systemGlobals.base);
+	writer.u32(state.systemGlobals.capacity);
+	writer.u32(state.systemGlobals.count);
+	writer.u32(state.globals.base);
+	writer.u32(state.globals.capacity);
+	writer.u32(state.globals.count);
+	writer.u64(state.stringIndexTable);
+	writer.u32(state.rootThreadAddress);
+	writer.u32(state.activeThreadAddress);
+	writer.u32(state.completionThreadAddress);
+	writer.u32(static_cast<u32>(state.completionValues.size()));
+	writer.u64s(state.completionValues);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
+	writer.u32s(state.constantPoolBases);
+	writer.u32s(state.globalMapBases);
 	writer.boolean(state.hardHalted);
-	writer.u32(state.pc);
 	writer.u32(state.lastPc);
-	writer.boolean(state.haltedUntilIrq);
-	writer.boolean(state.exceptionActive);
+	writer.u32(state.haltedUntilIrqThreadAddress);
+	writer.i32(state.haltedUntilIrqFrameDepth);
 	writer.boolean(state.interruptEventPending);
 	writer.boolean(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
@@ -1164,23 +1179,63 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(static_cast<u32>(state.pendingMemory.accessKind));
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
+	const auto& scan = state.stringComparison;
+	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
+	writer.i32(scan.order); writer.boolean(scan.skipLess); writer.boolean(scan.skipTie);
+	const auto& j = state.rebuild;
+	writer.u32(j.record);
+	if (j.record) {
+		writer.u32(j.source); writer.u32(j.count); writer.u32(j.storage);
+		writer.u32(j.arrayStorage); writer.u32(j.arraySlots); writer.u32(j.arrayCleared);
+		writer.u32(j.capacity); writer.u32(j.cleared); writer.u32(j.homes);
+		writer.u32(j.cursor); writer.u32(j.free); writer.u32(j.collisions);
+		writer.u64(j.key); writer.u64(j.value);
+		writer.u32(static_cast<u32>(j.result)); writer.u32(j.destination); writer.u32(j.wanted); writer.u32(j.instructionPc);
+		writer.u32(static_cast<u32>(j.census));
+		if (j.census != TableCensus::None) {
+			writer.u32(static_cast<u32>(j.recovery)); writer.u32(j.density.cursor); writer.u32(j.density.live);
+			writer.u32(j.density.slots); writer.u32(j.density.kept);
+		}
+	}
+	const auto& concat = state.concat;
+	writer.boolean(concat.active());
+	if (concat.active()) {
+		writer.u32(concat.length); writer.u32(concat.registersLeft); writer.u32(concat.nextRegister);
+		writer.u32(concat.instructionPc); writer.u32(concat.destination); writer.u32(concat.source); writer.u32(concat.offset); writer.u32(concat.hash);
+		writer.u32(static_cast<u32>(concat.sources.size()));
+		for (const auto& part : concat.sources) { writer.u64(part.value); writer.u32(part.bytes); }
+		writer.string(concat.bytes);
+	}
+	const auto& pending = state.pendingAllocation;
+	writer.u32(static_cast<u32>(pending.recovery));
+	if (pending.recovery != AllocationRecovery::None) {
+		writer.u32(pending.instructionPc);
+		writer.u32(pending.lastPc);
+		writer.u32(pending.nextPc);
+		if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
+			writer.u32(static_cast<u32>(PendingAllocationKind::TableAssignment));
+			writer.u32(assignment->receiver);
+			writer.u64(assignment->key);
+			writer.u64(assignment->value);
+			writer.u8(assignment->extraHashSlots);
+		} else {
+			const auto& create = std::get<PendingTableCreation>(pending.operands);
+			writer.u32(static_cast<u32>(PendingAllocationKind::TableCreation));
+			writer.i32(create.destination);
+			writer.i32(create.arraySize);
+			writer.i32(create.hashSize);
+		}
+	}
 	writer.u32(state.statusWord);
-	writer.u32(state.systemVectorWord);
-	writer.u32(state.irqVectorWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
-	writer.u32(state.svcOperandsWord);
-	writer.u32(state.stringIndexTableWord);
+	writer.u32(state.luaFaultReasonWord);
 	writer.u32(state.exceptionDomainWord);
-	writer.u32(state.exceptionBasis);
-	writer.u32(state.exceptionBacking);
-	writer.u32(state.exceptionCapacity);
-	writer.u32(state.vectorBacking);
-	writer.u32(state.vectorCapacity);
 	writer.u32(state.nmiReturnCauseWord);
 	writer.u32(state.nmiReturnEpcWord);
 	writer.u32(state.nmiReturnBadAddressWord);
+	writer.u32(state.nmiReturnLuaFaultReasonWord);
 	writer.u32(state.nmiReturnExceptionDomainWord);
 	writer.boolean(state.nonMaskableInterruptPending);
 	writer.boolean(state.yieldRequested);
@@ -1189,17 +1244,22 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	CpuRuntimeState state;
 	state.executionCartridgeSlot = reader.i32();
-	state.registerBacking = reader.u32();
-	state.registerCapacity = reader.u32();
-	state.registerBase = reader.u32();
-	state.nmiActive = reader.boolean();
+	state.programExecutionDomainId = reader.i32();
+	state.systemGlobals = {reader.u32(), reader.u32(), reader.u32()};
+	state.globals = {reader.u32(), reader.u32(), reader.u32()};
+	state.stringIndexTable = reader.u64();
+	state.rootThreadAddress = reader.u32();
+	state.activeThreadAddress = reader.u32();
+	state.completionThreadAddress = reader.u32();
+	state.completionValues = reader.u64s(reader.u32());
 	state.lastExecutionDomainId = reader.i32();
 	state.executionResidencyMask = reader.u32();
+	reader.u32s(state.constantPoolBases);
+	reader.u32s(state.globalMapBases);
 	state.hardHalted = reader.boolean();
-	state.pc = reader.u32();
 	state.lastPc = reader.u32();
-	state.haltedUntilIrq = reader.boolean();
-	state.exceptionActive = reader.boolean();
+	state.haltedUntilIrqThreadAddress = reader.u32();
+	state.haltedUntilIrqFrameDepth = reader.i32();
 	state.interruptEventPending = reader.boolean();
 	state.memoryWriteBlocked = reader.boolean();
 	state.memoryWriteBlockedAddress = reader.u32();
@@ -1210,23 +1270,60 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.accessKind = static_cast<MemoryAccessKind>(reader.u32());
 	state.pendingMemory.registerIndex = reader.i32();
 	state.pendingMemory.wordCount = reader.i32();
+	state.stringComparison = {reader.u32(), reader.u32(), reader.u32(), reader.u32(), reader.i32(), reader.boolean(), reader.boolean()};
+	auto& j = state.rebuild;
+	j.record = reader.u32();
+	if (j.record) {
+		j.source = reader.u32(); j.count = reader.u32(); j.storage = reader.u32();
+		j.arrayStorage = reader.u32(); j.arraySlots = reader.u32(); j.arrayCleared = reader.u32();
+		j.capacity = reader.u32(); j.cleared = reader.u32(); j.homes = reader.u32();
+		j.cursor = reader.u32(); j.free = reader.u32(); j.collisions = reader.u32();
+		j.key = reader.u64(); j.value = reader.u64();
+		j.result = static_cast<TableStoreReturn>(reader.u32()); j.destination = reader.u32(); j.wanted = reader.u32(); j.instructionPc = reader.u32();
+		j.census = static_cast<TableCensus>(reader.u32());
+		if (j.census != TableCensus::None) {
+			j.recovery = static_cast<LuaAllocationRecovery>(reader.u32());
+			j.density = {reader.u32(), reader.u32(), reader.u32(), reader.u32()};
+		}
+	}
+	auto& concat = state.concat;
+	if (reader.boolean()) {
+		concat.length = reader.u32(); concat.registersLeft = reader.u32(); concat.nextRegister = reader.u32();
+		concat.instructionPc = reader.u32(); concat.destination = reader.u32(); concat.source = reader.u32(); concat.offset = reader.u32(); concat.hash = reader.u32();
+		concat.sources.resize(reader.u32());
+		for (auto& part : concat.sources) { part.value = reader.u64(); part.bytes = reader.u32(); }
+		concat.bytes = reader.string();
+	}
+	auto& pending = state.pendingAllocation;
+	pending.recovery = static_cast<AllocationRecovery>(reader.u32());
+	if (pending.recovery != AllocationRecovery::None) {
+		pending.instructionPc = reader.u32();
+		pending.lastPc = reader.u32();
+		pending.nextPc = reader.u32();
+		switch (static_cast<PendingAllocationKind>(reader.u32())) {
+		case PendingAllocationKind::TableAssignment: {
+			const u32 receiver = reader.u32();
+			const Value key = reader.u64(), value = reader.u64();
+			pending.operands = PendingTableAssignment{receiver, reader.u8(), key, value};
+			break;
+		}
+		case PendingAllocationKind::TableCreation:
+			pending.operands = PendingTableCreation{reader.i32(), reader.i32(), reader.i32()};
+			break;
+		default:
+			throw BMSX_RUNTIME_ERROR("Unsupported pending allocation kind.");
+		}
+	}
 	state.statusWord = reader.u32();
-	state.systemVectorWord = reader.u32();
-	state.irqVectorWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();
 	state.badAddressWord = reader.u32();
-	state.svcOperandsWord = reader.u32();
-	state.stringIndexTableWord = reader.u32();
+	state.luaFaultReasonWord = reader.u32();
 	state.exceptionDomainWord = reader.u32();
-	state.exceptionBasis = reader.u32();
-	state.exceptionBacking = reader.u32();
-	state.exceptionCapacity = reader.u32();
-	state.vectorBacking = reader.u32();
-	state.vectorCapacity = reader.u32();
 	state.nmiReturnCauseWord = reader.u32();
 	state.nmiReturnEpcWord = reader.u32();
 	state.nmiReturnBadAddressWord = reader.u32();
+	state.nmiReturnLuaFaultReasonWord = reader.u32();
 	state.nmiReturnExceptionDomainWord = reader.u32();
 	state.nonMaskableInterruptPending = reader.boolean();
 	state.yieldRequested = reader.boolean();
@@ -1234,32 +1331,18 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 }
 
 template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeSaveState& state) {
-	writer.u32(static_cast<u32>(state.media.systemRom.size()));
-	writer.bytes(state.media.systemRom);
-	for (const auto& rom : state.media.cartridgeRoms) {
-		writer.boolean(rom.has_value());
-		if (rom) { writer.u32(static_cast<u32>(rom->size())); writer.bytes(*rom); }
-	}
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
+	writer.boolean(state.pendingEntryCall);
 }
 
 RuntimeSaveState readRuntimeSaveState(BinaryReader& reader, size_t ramByteCount, size_t gxGpuVramByteCount) {
 	RuntimeSaveState state;
-	auto storage = std::make_shared<RuntimeMediaStorage>();
-	storage->systemRom = reader.bytes(reader.u32());
-	state.media.systemRom = storage->systemRom;
-	for (size_t slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
-		if (reader.boolean()) {
-			storage->cartridgeRoms[slot] = reader.bytes(reader.u32());
-			state.media.cartridgeRoms[slot] = *storage->cartridgeRoms[slot];
-		}
-	}
-	state.media.storage = std::move(storage);
 	state.ram = reader.bytes(ramByteCount);
 	state.machineState = readRuntimeSaveMachineState(reader, gxGpuVramByteCount);
 	state.cpuState = readCpuRuntimeState(reader);
+	state.pendingEntryCall = reader.boolean();
 	return state;
 }
 
@@ -1292,6 +1375,7 @@ size_t encodeRuntimeSaveState(const RuntimeSaveState& state, std::span<u8> outpu
 RuntimeSaveState decodeRuntimeSaveState(std::span<const u8> data, size_t ramByteCount, size_t gxGpuVramByteCount) {
 	BinaryReader reader(data);
 	if (reader.u32() != kSaveStateSignature) throw BMSX_RUNTIME_ERROR("Unrecognized save-state format.");
+	// if (reader.u32() != kSaveStateLayoutVersion) throw BMSX_RUNTIME_ERROR("Unsupported save-state layout."); // Save states are never versioned. Never.
 	auto state = readRuntimeSaveState(reader, ramByteCount, gxGpuVramByteCount);
 	reader.finish();
 	return state;

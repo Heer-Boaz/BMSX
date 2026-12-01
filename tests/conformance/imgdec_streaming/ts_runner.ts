@@ -1,5 +1,3 @@
-import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import Module from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -23,7 +21,7 @@ async function main() {
 	const { configuration }: { configuration: StreamingConfiguration } = JSON.parse(readFileSync(join(directory, 'streaming.json'), 'utf8'));
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(readFileSync(bios)).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(join(directory, 'streaming.rom'))), 0), null],
+		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(join(directory, 'streaming.rom')))), null],
 		machineModel: PSX_MACHINE_SPEC,
 	}, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} });
 	const gpu = runtime.machine.gxGpu, cpu = runtime.machine.cpu;
@@ -51,11 +49,11 @@ async function main() {
 		const audio = runtime.machine.audioController.synchronizeOutput();
 		while (audio.queuedFrames() !== 0) if (audio.readFramePacked() !== 0) audibleFrames += 1;
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'streaming must not fault');
-		const frame = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('stream_completed_frames')) as number;
+		const frame = cpu.getGlobalByKey(cpu.stringPool.intern('stream_completed_frames')) as number;
 		if (tick >= 100) {
 			assert.equal(frame, previousFrame + 1, 'each physical VBlank must complete another uploaded image');
-			assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('stream_late_frames')), 0, 'guest work fits in one physical frame');
-			assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('stream_uploads')), frame * configuration.uploads);
+			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_late_frames')), 0, 'guest work fits in one physical frame');
+			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_uploads')), frame * configuration.uploads);
 			const vram = backend.gxGpuSoftware.vram;
 			let displayed = 0;
 			for (let bit = 0; bit < 16; bit += 1) {
@@ -89,7 +87,7 @@ async function main() {
 		'configured PCM voices must be audible; the zero-voice control must stay silent');
 	assert.equal(runtime.machine.audioController.captureState().output.voices.length,
 		configuration.voices, 'every requested voice must still be active after sustained streaming');
-	assert.equal((readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('stream_checksum')) as number) > 0, configuration.actors > 0);
+	assert.equal((cpu.getGlobalByKey(cpu.stringPool.intern('stream_checksum')) as number) > 0, configuration.actors > 0);
 	console.log(JSON.stringify({ host: 'ts-software-reference', ticks: +ticks, configuration, completedFrames: previousFrame,
 		checkedFrames, audibleFrames, elapsedMs: performance.now() - start }));
 }

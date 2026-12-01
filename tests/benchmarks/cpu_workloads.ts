@@ -2,7 +2,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { IO_IRQ_MASK } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
@@ -30,10 +30,10 @@ local x = values[i]
 local actual = &zero_pointer[x * 2]
 local reference = 0 + (x * 2) * 2
 if actual ~= reference and not (actual ~= actual and reference ~= reference) then
-require([[kernel/raise]])('scaled pointer mismatch')
+__bmsx_error('scaled pointer mismatch')
 end
 if actual == 0 and 1 / actual ~= 1 / reference then
-require([[kernel/raise]])('scaled pointer zero sign mismatch')
+__bmsx_error('scaled pointer zero sign mismatch')
 end
 end
 local total = 0
@@ -52,7 +52,7 @@ mem[base], mem[base + 4] = 0, 1
 for i = 1, ${iterations} do
 local a = update(base)
 local b = update(base + 0.0)
-if a ~= i + 1 or b ~= i then require([[kernel/raise]])('raw memory displacement changed address arithmetic') end
+if a ~= i + 1 or b ~= i then __bmsx_error('raw memory displacement changed address arithmetic') end
 end
 return mem[base], mem[base + 4]`,
 		arithmetic_identity: `local function operations(x)
@@ -206,7 +206,7 @@ return t.a, t.b`;
 		writeInstruction(text, 4, OpCode.WIDE, 0, 0, wordCount >> 9);
 		writeInstruction(text, 5, OpCode.STORE_MEM_WORDS, 8, 0, wordCount & 63, (wordCount >> 6) & 7);
 		writeInstruction(text, 6, OpCode.ADD, 2, 2, 3);
-		writeInstruction(text, 7, OpCode.ILT, 1, 2, 1);
+		writeInstruction(text, 7, OpCode.LT, 1, 2, 1);
 		writeInstruction(text, 8, OpCode.JMP, 0, 63, 59, 255); // back to WIDE, not its body
 		writeInstruction(text, 9, OpCode.RET, 2, 1, 0);
 		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(WORD_SPAN_ADDRESS)],

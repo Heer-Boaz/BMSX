@@ -10,6 +10,7 @@ import type {
 	InputControllerInputSource,
 	InputControllerSnapshot,
 } from '../../machine/ts/machine/devices/input/contracts';
+import { valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { LogicalTickResult } from '../../machine/ts/machine/scheduler/frame';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -47,7 +48,7 @@ import {
 	PSX_CPU_FREQ_HZ,
 	PSX_MACHINE_SPEC,
 } from '../../machine/ts/spec/bmsx/model';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_PENDING, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
@@ -138,6 +139,99 @@ function createTickRuntime(input = new TickInputSource(), slots: CartridgeSocket
 	runtime.boot();
 	return { input, runtime };
 }
+
+test('accepted StringSlice time retains every physical VBlank across logical grants and history seek', () => {
+	const { runtime: reference } = createTickRuntime();
+	assert.equal(reference.frameScheduler.runToNextLogicalTick(), true);
+	const firstVblank = reference.machine.scheduler.nowCycles;
+	const bytes = 2 * reference.timing.cycleBudgetPerFrame + 9;
+
+	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, OpCode.CALL, 0, 4, 2);
+	writeInstruction(code, 1, OpCode.HALT, 0, 0, 0);
+	const system = linkRawTestSystemBlua32({
+		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }],
+		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
+	});
+	const input = new TickInputSource();
+	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, input);
+	runtime.boot();
+	const { cpu, memory, scheduler, irqController } = runtime.machine;
+	const frame = cpu.rootThread.currentFrame!;
+	const nextPc = frame.pc + INSTRUCTION_BYTES;
+	const id = cpu.stringPool.intern('q'.repeat(bytes));
+	frame.registers.setBuiltinFunction(0, BuiltinFunctionId.StringSlice);
+	frame.registers.set(1, valueString(id));
+	frame.registers.setInteger(2, 1);
+	frame.registers.setInteger(3, bytes);
+	frame.top = 4;
+	cpu.gc.finishFinalMark();
+	memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK);
+	memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
+	advanceRuntimeTime(runtime, firstVblank - 1 - scheduler.nowCycles);
+	const { history, frameScheduler } = runtime;
+	const gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0x020000ff); gpu.writeGp0(0); gpu.writeGp0(0x00200020);
+	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24); gpu.writeGp0(0); gpu.writeGp0(0x00010001);
+	history.start({ checkpointCapacity: 3, inputCapacity: 8, checkpointIntervalCycles: 0x100000000 });
+	history.captureCheckpoint();
+	const charged = BASE_CYCLES[OpCode.CALL] + 2 + bytes + 1;
+	assert.equal(frameScheduler.advanceLogicalTick(1), LogicalTickResult.Completed);
+	assert.equal(scheduler.nowCycles, firstVblank);
+	assert.equal(scheduler.acceptedCpuCycles, charged - 1);
+	assert.equal(frameScheduler.lastTickCpuUsedCycles, charged);
+	assert.equal(frameScheduler.lastTickBudgetRemaining, 1 - charged);
+	assert.equal(frameScheduler.lastTickSequence, 1);
+	assert.equal(input.sampleCount, 1);
+	assert.equal(frame.pc, nextPc);
+	assert.equal(frame.registers.get(0), valueString(id));
+	history.captureCheckpoint();
+
+	assert.equal(frameScheduler.advanceLogicalTick(0), LogicalTickResult.Incomplete);
+	const fence = scheduler.nowCycles;
+	const output = gpu.readDeviceOutput(), readback = output.readbackPort;
+	assert.equal(frameScheduler.lastTickSequence, 1);
+	assert.ok(fence > firstVblank && scheduler.acceptedCpuCycles === firstVblank - 1 + charged - fence);
+	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(frameScheduler.advanceLogicalTick(0), LogicalTickResult.Incomplete);
+	assert.equal(scheduler.nowCycles, fence, 'a submitted readback does not consume accepted work');
+	readback.completeReadback(readback.token);
+	assert.equal(frameScheduler.advanceLogicalTick(0), LogicalTickResult.Completed);
+	const secondVblank = scheduler.nowCycles;
+	const secondDebt = scheduler.acceptedCpuCycles;
+	assert.ok(secondDebt > 0);
+	const secondIrq = irqController.captureState();
+	assert.equal(frameScheduler.lastTickSequence, 2);
+	assert.equal(frameScheduler.lastTickCpuUsedCycles, 0);
+	assert.equal(frameScheduler.lastTickBudgetRemaining, 1 - charged);
+	assert.equal(frame.pc, nextPc);
+
+	assert.equal(frameScheduler.advanceLogicalTick(0), LogicalTickResult.Completed);
+	assert.equal(scheduler.acceptedCpuCycles, 0);
+	assert.equal(scheduler.nowCycles, firstVblank - 1 + charged);
+	assert.equal(frameScheduler.lastTickSequence, 3);
+	assert.equal(history.inputJournal.endSequence, 3, 'all three physical supervisor line observations are journaled');
+	assert.equal(input.sampleCount, 1, 'one-shot capture does not re-arm');
+	assert.equal(frame.pc, nextPc);
+
+	input.rejectLiveInput = true;
+	history.beginSeek(secondVblank);
+	assert.equal(scheduler.acceptedCpuCycles, charged - 1, 'rewind checkpoint retained hardware settlement');
+	assert.equal(history.advanceSeek(0), HistorySeekResult.BackendPending);
+	assert.equal(scheduler.nowCycles, fence, 'replay reaches the same hardware readback fence');
+	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), true);
+	readback.completeReadback(readback.token);
+	assert.equal(history.advanceSeek(0), HistorySeekResult.Complete);
+	assert.equal(scheduler.nowCycles, secondVblank);
+	assert.equal(scheduler.acceptedCpuCycles, secondDebt);
+	assert.equal(frameScheduler.lastTickSequence, 2);
+	assert.equal(history.inputJournal.replaySequence, 2);
+	assert.deepEqual(irqController.captureState(), secondIrq);
+	assert.equal(cpu.readFrameRegister(0, 0), valueString(id));
+	assert.equal(cpu.readFramePc(0), nextPc, 'rewind did not re-execute the committed CALL');
+	assert.equal(runtime.machine.gxGpu.captureState().vramPresentationPending, true,
+		'restored output content can request a redraw without changing accepted time');
+});
 
 test('device settlement reaches real VBlank without executing the stopped CPU or pending IRQ entry', () => {
 	const { runtime, input } = createTickRuntime();
@@ -289,6 +383,64 @@ test('supervisor service completes and banks unread GPUREAD through the ordinary
 	assert.equal(memory.readMappedU32LE(IO_GX_GPU_GP0), 0x5555);
 	assert.equal(readback.phase, GX_GPU_READBACK_IDLE);
 	assert.equal(scheduler.lastTickSequence, 0);
+});
+
+test('final collection advances the heap without accepting a new machine grant', () => {
+	const { runtime } = createTickRuntime();
+	const { cpu, scheduler: clock } = runtime.machine;
+	const { gc, stringPool } = cpu;
+	const scheduler = runtime.frameScheduler;
+	const slots = 8192, weak = cpu.createTable(slots, 0), meta = cpu.createTable(0, 1);
+	gc.tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('v')));
+	gc.tables.setMetatableAddress(weak, meta);
+	const frame = cpu.rootThread.frameAtDepth(0);
+	frame.registers.setTable(0, weak);
+	frame.top = 1;
+	gc.tables.setInteger(weak, slots, valueTable(cpu.createTable()));
+	for (let step = 0; !gc.finalMarkPending() && step < 40; ++step) gc.step();
+	assert.equal(gc.finalMarkPending(), true);
+	runtime.frameLoop.beginFrameState(127, 0);
+	const before = [clock.nowCycles, clock.nextDeadline(), cpu.readFramePc(0), cpu.instructionBudgetRemaining];
+	assert.equal(scheduler.advanceLogicalTick(400), LogicalTickResult.Maintenance);
+	assert.equal(gc.finalMarkPending(), true, 'a single offer does not drain the final pass');
+	const checkpoint = captureRuntimeSaveState(runtime);
+	const finish = () => {
+		assert.equal(scheduler.runCyclesToNextLogicalTick(0), false);
+		assert.equal(gc.finalMarkPending(), true);
+		assert.equal(scheduler.runDevicesToNextLogicalTick(0), false);
+		for (let step = 0; gc.finalMarkPending() && step < 40; ++step) {
+			assert.equal(scheduler.advanceLogicalTick(500), LogicalTickResult.Maintenance);
+		}
+		assert.equal(gc.finalMarkPending(), false);
+		assert.equal(gc.tables.getInteger(weak, slots), valueNil());
+		assert.deepEqual([clock.nowCycles, clock.nextDeadline(), cpu.readFramePc(0), cpu.instructionBudgetRemaining], before);
+		assert.equal(runtime.frameLoop.frameActive, true);
+		assert.equal(runtime.frameLoop.frameState.cycleBudgetGranted, 127);
+		assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, 127);
+		assert.equal(scheduler.lastTickSequence, 0);
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	};
+	applyRuntimeSaveState(runtime, checkpoint);
+	const expected = finish();
+	applyRuntimeSaveState(runtime, checkpoint);
+	assert.ok(isDeepStrictEqual(finish(), expected), 'restore resumes at the same physical collection cursor');
+
+	applyRuntimeSaveState(runtime, checkpoint);
+	scheduler.run(1);
+	assert.equal(clock.nowCycles, before[0], 'only the collector progresses during a real-time offer');
+	assert.equal(scheduler.captureState().accumulatedHostTimeMs, 1);
+	for (let step = 0; gc.finalMarkPending() && step < 40; ++step) scheduler.run(0);
+	assert.equal(gc.finalMarkPending(), false);
+	assert.equal(clock.nowCycles, before[0], 'the last maintenance quantum does not advance the guest clock');
+	const marked = captureRuntimeSaveState(runtime);
+	const resume = () => {
+		scheduler.run(2);
+		assert.equal(clock.nowCycles, before[0] + 127 + Math.trunc(3 * runtime.timing.cpuCyclesPerMillisecond));
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	};
+	const resumed = resume();
+	applyRuntimeSaveState(runtime, marked);
+	assert.ok(isDeepStrictEqual(resume(), resumed), 'restoring just after final mark retains the same real-time frontier');
 });
 
 test('busy CPU execution publishes consumed cycles before VBlank carries the remaining grant', () => {

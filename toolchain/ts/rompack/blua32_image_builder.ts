@@ -1,12 +1,8 @@
-import type { SsaValueTypeObserver } from '../lua/compiler/optimizer/value_types';
-import { bindBlua32CodeFunctions, linkBlua32ResetCode } from './blua32_reset_code';
-import { SYSTEM_STARTUP_MODULE_PATH } from '../lua/compiler/system_boot_symbols';
 import {
 	utf8FatalDecoder,
 } from '../../../machine/ts/common/serializer/binencoder';
 import { parseLuaChunk } from '../lua/analysis/parse';
-import { compileLuaChunkToProgram, encodeCompiledProgramObject, type ManagedEntry } from '../lua/compiler';
-import { LuaCaptureLayout } from '../lua/compiler/capture_layout';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../lua/compiler';
 import type { ProgramObjectImage } from '../lua/compiler/program_object';
 import { resolveLuaEntryModuleIndex } from '../lua/entry_module';
 import { selectLuaProgramModules } from '../lua/compiler/module_graph';
@@ -18,10 +14,8 @@ import type {
 } from './blua32_bios_imports';
 import type { RomAsset } from './assets';
 import {
-	applyBlua32LinkValues,
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
-	type Blua32LinkBaseline,
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 	type LinkedSystemBlua32Image,
@@ -45,19 +39,6 @@ export type GeneratedLuaModule = {
 	linkValues?: ReadonlyMap<string, number>;
 };
 
-function systemStartupLayoutModule(entries: readonly string[]): GeneratedLuaModule {
-	return {
-		path: SYSTEM_STARTUP_MODULE_PATH,
-		source: 'module<const>\nreturn { ' + entries.map(entry => entry + ' = 0').join(', ') + ' }',
-		linkValues: new Map(entries.map(entry => [entry, 0])),
-	};
-}
-
-export type Blua32StaticExport = {
-	readonly path: string;
-	readonly exportPathKey: string;
-};
-
 export type Blua32SourceModule = {
 	readonly path: string;
 	readonly displayPath: string;
@@ -68,11 +49,9 @@ export type Blua32SourceModule = {
 };
 
 type Blua32ImageBuildOptionsBase = {
-	observeValueTypes?: SsaValueTypeObserver;
 	luaModules: ReadonlyArray<Blua32SourceModule>;
 	generatedLuaModules: ReadonlyArray<GeneratedLuaModule>;
 	entryComposition?: ComposedLuaSource;
-	entryModulePath?: string;
 	loadAddress: number;
 	ramByteCount: number;
 	optLevel: 0 | 1 | 2 | 3;
@@ -80,34 +59,12 @@ type Blua32ImageBuildOptionsBase = {
 	preloadModules?: readonly string[];
 };
 
-export type Blua32SystemBuildRecipe = {
-	resetModule?: string;
-	irqModule?: string;
-	exceptionModule?: string;
-	preparedEntry?: Blua32StaticExport;
-	userIrqEntry?: Blua32StaticExport;
-	exceptionBridge?: Blua32StaticExport;
-	managedEntries?: readonly ManagedEntry[];
+type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
+	domain: 'system';
 	biosExports: ReadonlyArray<Blua32BiosFunctionExport>;
 };
 
-export function systemBuildModuleRoots(recipe: Blua32SystemBuildRecipe): string[] {
-	const roots = (recipe.managedEntries ?? []).map(entry => entry.path);
-	for (const path of [recipe.resetModule, recipe.preparedEntry?.path, recipe.userIrqEntry?.path,
-		recipe.exceptionBridge?.path, recipe.irqModule, recipe.exceptionModule]) {
-		if (path !== undefined) roots.push(path);
-	}
-	for (const entry of recipe.biosExports) roots.push(entry.path);
-	return roots;
-}
-
-type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & Blua32SystemBuildRecipe & {
-	domain: 'system';
-	previous?: Blua32LinkBaseline;
-};
-
 type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
-	statementProbe?: import('../lua/compiler').GuestStatementProbe;
 	domain: 'cart';
 	biosImports: Blua32BiosImports;
 };
@@ -184,7 +141,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		}
 		modulePaths.add(module.path);
 	}
-	const entryIndex = resolveLuaEntryModuleIndex(modules, options.entryModulePath);
+	const entryIndex = resolveLuaEntryModuleIndex(modules);
 	let entry = modules[entryIndex];
 	const entryOrigin = entry.chunk.locations.range(entry.chunk.span);
 	if (options.entryComposition !== undefined) {
@@ -207,28 +164,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		};
 		modules[entryIndex] = entry;
 	}
-	const authoredReset = options.domain === 'system' && options.resetModule !== undefined;
-	const managedEntries = options.domain === 'system' ? options.managedEntries ?? [] : [];
-	const startupSymbols: string[] = [];
-	if (authoredReset) {
-		startupSymbols.push('managed_entry');
-		if (options.preparedEntry !== undefined) startupSymbols.push('prepared_entry', 'managed_entry_slots');
-		if (options.userIrqEntry !== undefined) startupSymbols.push('user_irq');
-		if (options.exceptionBridge !== undefined) startupSymbols.push('exception_bridge');
-	}
-	for (const { symbol } of managedEntries) {
-		if (startupSymbols.includes(symbol)) throw new Error(`System startup symbol '${symbol}' is already defined.`);
-		startupSymbols.push(symbol);
-	}
-	if (options.domain === 'system') for (const { softwareLinkSymbol, softwareResults } of options.biosExports) {
-		if (softwareLinkSymbol === undefined) continue;
-		if (softwareResults === undefined) startupSymbols.push(softwareLinkSymbol);
-		else startupSymbols.push(`${softwareLinkSymbol}_pc`, `${softwareLinkSymbol}_width`);
-	}
-	const generatedModules = startupSymbols.length !== 0
-		? [...options.generatedLuaModules, systemStartupLayoutModule(startupSymbols)]
-		: options.generatedLuaModules;
-	for (const generated of generatedModules) {
+	for (let index = 0; index < options.generatedLuaModules.length; index += 1) {
+		const generated = options.generatedLuaModules[index];
 		if (modulePaths.has(generated.path)) {
 			throw new Error(`Generated Lua module '${generated.path}' conflicts with a ROM Lua asset.`);
 		}
@@ -250,8 +187,10 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		modules[index] = modules[index + 1];
 	}
 	modules.length -= 1;
-	const moduleRoots = [...(options.preloadModules ?? []), ...generatedModules.map(module => module.path)];
-	if (options.domain === 'system') moduleRoots.push(...systemBuildModuleRoots(options));
+	const moduleRoots = [...(options.preloadModules ?? []), ...options.generatedLuaModules.map(module => module.path)];
+	if (options.domain === 'system') {
+		for (const exported of options.biosExports) moduleRoots.push(exported.path);
+	}
 	const programModules = selectLuaProgramModules(entry.chunk, modules, moduleRoots);
 	const diagnosticSources = new Map<string, Blua32DiagnosticSource>();
 	for (let moduleIndex = 0; moduleIndex <= programModules.length; moduleIndex += 1) {
@@ -274,12 +213,9 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
 			entryOrigin,
 			optLevel: options.optLevel,
-			observeValueTypes: options.observeValueTypes,
 			entrySource: entry.source,
 			entrySourceMap: entry.sourceMap,
 			biosFunctions: options.biosImports.functions,
-			biosRecordTypes: options.biosImports.recordTypes.map(entry => entry.type),
-			statementProbe: options.statementProbe,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,
 			preloadModules: options.preloadModules,
@@ -299,81 +235,23 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			diagnosticSources,
 		};
 	}
-	const physicalEntries = [
-		...(options.preparedEntry === undefined ? [] : [options.preparedEntry]),
-		...(options.userIrqEntry === undefined ? [] : [options.userIrqEntry]),
-		...(options.exceptionBridge === undefined ? [] : [options.exceptionBridge]),
-	];
 	const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
 		entryOrigin,
 		optLevel: options.optLevel,
-		observeValueTypes: options.observeValueTypes,
 		entrySource: entry.source,
 		entrySourceMap: entry.sourceMap,
 		programDomain: 'system',
-		resetModule: options.resetModule,
-		irqModule: options.irqModule,
-		exceptionModule: options.exceptionModule,
-		managedEntries,
-		physicalEntries,
-		linkedStaticExports: [...options.biosExports, ...physicalEntries],
 		traceStatements: options.traceStatements,
 		preloadModules: options.preloadModules,
-		captureLayout: options.previous?.captureSources === undefined
-			? undefined : new LuaCaptureLayout(options.previous.symbols.metadata, options.previous.captureSources),
-		installedConstants: options.previous?.image.constants,
 	});
 	const object = encodeCompiledProgramObject(compiled);
-	const linked = linkSystemBlua32Image(object, compiled.metadata, options.loadAddress, options.ramByteCount,
-		options.biosExports, options.previous);
-	const values = new Map(Array.from(compiled.managedEntryProtos, ([symbol, proto]) =>
-		[symbol, linked.layout.functions[linked.functionProtoIndices.indexOf(proto)].address]));
-	let userIrq: number | undefined, bridge: number | undefined;
-	if (authoredReset) {
-		const managed = linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.startupProtoIndex)];
-		values.set('managed_entry', managed.address);
-		const resolveStaticEntry = (entry: Blua32StaticExport, role: string) => {
-			const exported = object.sections.rodata.moduleExports.find(candidate =>
-				candidate.path === entry.path && candidate.exportPathKey === entry.exportPathKey);
-			const protoId = exported === undefined ? undefined : object.link.symbols.exportProtoIdBySlot[exported.slotName];
-			if (protoId === undefined)
-				throw new Error(`${role} '${entry.path}:${entry.exportPathKey}' is not a static function export.`);
-			return linked.functionProtoIndices.indexOf(compiled.metadata.protoIds.indexOf(protoId));
-		};
-		const prepared = options.preparedEntry;
-		if (prepared !== undefined) {
-			const target = linked.layout.functions[resolveStaticEntry(prepared, 'Prepared System entry')];
-			values.set('prepared_entry', target.address);
-			values.set('managed_entry_slots', Math.max(1, managed.maxStack, target.maxStack));
-		}
-		userIrq = options.userIrqEntry === undefined ? undefined
-			: resolveStaticEntry(options.userIrqEntry, 'User IRQ entry');
-		if (userIrq !== undefined) values.set('user_irq', linked.layout.functions[userIrq].address);
-		bridge = options.exceptionBridge === undefined ? undefined : resolveStaticEntry(options.exceptionBridge, 'Exception bridge');
-		if (bridge !== undefined) values.set('exception_bridge', linked.layout.functions[bridge].address);
-	}
-	for (const [slot, { softwareLinkSymbol, softwareResults }] of options.biosExports.entries()) {
-		if (softwareLinkSymbol === undefined) continue;
-		const entry = linked.layout.functions[slot];
-		if (softwareResults === undefined) { values.set(softwareLinkSymbol, entry.address); continue; }
-		values.set(`${softwareLinkSymbol}_pc`, entry.codeAddress);
-		values.set(`${softwareLinkSymbol}_width`, entry.maxStack);
-	}
-	if (startupSymbols.length !== 0)
-		applyBlua32LinkValues(linked, object.link.constValueRelocs, SYSTEM_STARTUP_MODULE_PATH, values);
-	bindBlua32CodeFunctions(linked.layout, managedEntries.filter(entry => entry.callable)
-		.map(entry => linked.functionProtoIndices.indexOf(compiled.managedEntryProtos.get(entry.symbol)!)));
-	const directRoots = authoredReset ? [
-		linked.functionProtoIndices.indexOf(compiled.resetProtoIndex),
-		linked.functionProtoIndices.indexOf(compiled.irqProtoIndex),
-		linked.functionProtoIndices.indexOf(compiled.exceptionProtoIndex), [userIrq, bridge],
-	] as const : undefined;
-	if (directRoots !== undefined) linkBlua32ResetCode(linked.layout, ...directRoots);
-	linked.symbols.systemRecipe = {
-		resetModule: options.resetModule, irqModule: options.irqModule, exceptionModule: options.exceptionModule,
-		preparedEntry: options.preparedEntry, userIrqEntry: options.userIrqEntry, exceptionBridge: options.exceptionBridge,
-		managedEntries, biosExports: options.biosExports,
-	};
+	const linked = linkSystemBlua32Image(
+			object,
+			compiled.metadata,
+			options.loadAddress,
+			options.ramByteCount,
+			options.biosExports,
+	);
 	return {
 		linked,
 		entryCodeAddress: linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.entryProtoIndex)].codeAddress,

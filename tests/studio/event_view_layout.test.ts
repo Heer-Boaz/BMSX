@@ -1,12 +1,7 @@
-import { ManagedRecords } from '../../toolchain/ts/firmware/stock_managed';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { RuntimeInstructionObservers } from '../../ide/runtime/instruction_observers';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { valueInteger, valueTable } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueTable } from '../../machine/ts/machine/cpu/value';
 import { SCROLLBAR_WIDTH } from '../../ide/common/constants';
 import { editorViewState } from '../../ide/editor/ui/view/state';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
@@ -32,7 +27,7 @@ function fixture(t: TestContext, variant: 'tiny' | 'msx', count = 200, capacity 
 	const { cpu, runtime, sources } = eventHistoryRuntime(images);
 	const history = new RuntimeEventHistory(runtime, sources, new RuntimeInstructionObservers(runtime.machine.cpu), capacity);
 	runGuestToHalt(cpu, BUDGET);
-	const emit = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('emit_for_viewer')!), nativeHeapReference(cpu).gc);
+	const emit = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!), cpu.gc);
 	cpu.beginCompletionCall(emit, [valueInteger(count)]);
 	runGuestToHalt(cpu, BUDGET);
 	const input = new EventViewerInput(history);
@@ -307,8 +302,8 @@ for (const variant of ['tiny', 'msx'] as const) {
 }
 
 test('Event Details keeps actual snapshot-budget warnings inline rather than hiding them with scalar help', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), slots = new ValueSlots(1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new ManagedRecords(cpu.memory));
-	slots.setString(0, nativeHeapReference(cpu).stringPool.intern('x'.repeat(VALUE_SNAPSHOT_CHARACTERS + 1))); reader.begin();
+	const { history, cpu } = fixture(t, 'tiny', 1), slots = new ValueSlots(1), reader = new GuestValueSnapshot(cpu.stringPool, cpu.gc);
+	slots.setString(0, cpu.stringPool.intern('x'.repeat(VALUE_SNAPSHOT_CHARACTERS + 1))); reader.begin();
 	const payload = reader.read(slots, 0); assert.ok(payload.kind === 'string'); assert.equal(payload.omitted, true);
 	const record = { ...history.at(history.firstSequence), payload }, properties = eventProperties(record);
 	const warning = properties.find(property => property.label === 'Payload')!;
@@ -322,9 +317,9 @@ test('Event Details keeps actual snapshot-budget warnings inline rather than hid
 });
 
 test('compact Event Details keeps an omitted stored key visible even when its captured value is complete', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new ManagedRecords(cpu.memory)), slots = new ValueSlots(1);
-	const payload = createReferenceTable(cpu, 0, 1);
-	nativeHeapReference(cpu).gc.tables.setStringKey(payload, nativeHeapReference(cpu).stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueInteger(7));
+	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(cpu.stringPool, cpu.gc), slots = new ValueSlots(1);
+	const payload = cpu.createTable(0, 1);
+	cpu.gc.tables.setStringKey(payload, cpu.stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueInteger(7));
 	slots.setTable(0, payload); reader.begin();
 	const snapshot = reader.read(slots, 0); assert.ok(snapshot.kind === 'table');
 	assert.equal(snapshot.omitted, false); assert.equal(snapshot.entries.length, 1);
@@ -341,9 +336,9 @@ test('compact Event Details keeps an omitted stored key visible even when its ca
 });
 
 test('Event Details carries actual omitted-key identity into descendants without blaming retained sibling values', t => {
-	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new ManagedRecords(cpu.memory)), slots = new ValueSlots(1);
-	const payload = createReferenceTable(cpu, 0, 1), nested = createReferenceTable(cpu, 1, 0); nativeHeapReference(cpu).gc.tables.setInteger(nested, 1, valueInteger(7));
-	nativeHeapReference(cpu).gc.tables.setStringKey(payload, nativeHeapReference(cpu).stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueTable(nested));
+	const { history, cpu } = fixture(t, 'tiny', 1), reader = new GuestValueSnapshot(cpu.stringPool, cpu.gc), slots = new ValueSlots(1);
+	const payload = cpu.createTable(0, 1), nested = cpu.createTable(1, 0); cpu.gc.tables.setInteger(nested, 1, valueInteger(7));
+	cpu.gc.tables.setStringKey(payload, cpu.stringPool.intern('key'.repeat(VALUE_SNAPSHOT_CHARACTERS)), valueTable(nested));
 	slots.setTable(0, payload); reader.begin();
 	const snapshot = reader.read(slots, 0); assert.ok(snapshot.kind === 'table');
 	assert.equal(snapshot.omitted, false); assert.ok(snapshot.entries[0].key.kind === 'string'); assert.equal(snapshot.entries[0].key.omitted, true);
@@ -356,8 +351,8 @@ test('Event Details carries actual omitted-key identity into descendants without
 		assert.equal(row.warning, true); assert.equal(row.description, 'Snapshot budget reached; key path may be incomplete.');
 		assert.notEqual(row.descriptionDisplay, 'disclosure');
 	}
-	const completeChildren = createReferenceTable(cpu, VALUE_SNAPSHOT_ENTRIES + 1, 0);
-	for (let index = 1; index <= VALUE_SNAPSHOT_ENTRIES + 1; index++) nativeHeapReference(cpu).gc.tables.setInteger(completeChildren, index, valueInteger(index));
+	const completeChildren = cpu.createTable(VALUE_SNAPSHOT_ENTRIES + 1, 0);
+	for (let index = 1; index <= VALUE_SNAPSHOT_ENTRIES + 1; index++) cpu.gc.tables.setInteger(completeChildren, index, valueInteger(index));
 	slots.setTable(0, completeChildren); reader.begin();
 	const omittedTable = reader.read(slots, 0); assert.ok(omittedTable.kind === 'table'); assert.equal(omittedTable.omitted, true);
 	const retained = eventProperties({ ...history.at(history.firstSequence), payload: omittedTable });

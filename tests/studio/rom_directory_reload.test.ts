@@ -1,13 +1,10 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { asInteger, isNil, valueBool, valueTag, valuePayload, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asInteger, isNil, valueBool, valueTag, valuePayload, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
@@ -77,10 +74,11 @@ end`;
 			...tokenEntries,
 		]),
 	}, backend);
+	cpu.installBootPrimitives();
 	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted, 'cold boot');
-	const read = asClosure(materializeCpuCompletionValues(cpu)[0], nativeHeapReference(cpu).gc);
+	const read = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
 	const lookup = (id: string, system = false) => {
-		runCompletionClosure(cpu, read, [valueString(nativeHeapReference(cpu).stringPool.intern(id)), valueBool(system)]);
+		runCompletionClosure(cpu, read, [valueString(cpu.stringPool.intern(id)), valueBool(system)]);
 		return materializeCpuCompletionValues(cpu);
 	};
 	assert.deepEqual(lookup('warm'), [valueInteger(CART_ROM_BASE + 0x100), valueInteger(4)]);
@@ -105,8 +103,8 @@ end`;
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.vectors.initFunctionAddress);
 	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
-	assert.equal(asInteger(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('preparations'))), 2, 'preparation retains the live program');
-	assert.equal(isNil(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('ready_image'))), false, 'directory refresh precedes dependent init');
+	assert.equal(asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('preparations'))), 2, 'preparation retains the live program');
+	assert.equal(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('ready_image'))), false, 'directory refresh precedes dependent init');
 	assert.deepEqual(lookup('warm'), [valueInteger(CART_ROM_BASE + 0x120), valueInteger(8)]);
 	assert.deepEqual(lookup('late'), [valueInteger(CART_ROM_BASE + 0x130), valueInteger(12)]);
 	assert.deepEqual(lookup('removed'), [valueNil()]);
@@ -123,11 +121,12 @@ for (const optLevel of [3] as const) test(`packed system directory O${optLevel}:
 		.map((resid, i) => ({ type: 'image', resid, start: 0x200 + i * 4, end: 0x204 + i * 4 }));
 	const romBytes = directory(linked.romBytes, alignRomAssetOffset(linked.romBytes.length), entries);
 	const { cpu } = createTestBlua32PairCpu({ systemRomBytes: romBytes, cartRomBytes: createTestRuntimeRomPayload() });
+	cpu.installBootPrimitives();
 	const budget = 10_000_000;
 	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results, [valueInteger(98), valueInteger(entries.reduce((sum, entry) => sum + entry.start!, 0)), valueInteger(392)]);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
-	assert.equal(execFileSync(nativeRunner!, ['--execute-rom', String(budget)], { input: romBytes, encoding: 'utf8' }), expected);
+	assert.equal(execFileSync(nativeRunner!, ['--execute-rom', '--boot-primitives', String(budget)], { input: romBytes, encoding: 'utf8' }), expected);
 });

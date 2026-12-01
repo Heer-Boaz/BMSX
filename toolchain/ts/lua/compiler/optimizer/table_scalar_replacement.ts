@@ -1,11 +1,10 @@
-import { integerConstant } from '../../number';
-import { TableOperation } from '../ir_opcode';
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { integerConstant } from '../../number';
 import { buildBasicBlocks, buildBlockGraph, isSkipInstruction, remapInstructions } from '../control_flow';
 import type { ProgramConstant } from '../program';
 import type { Instruction, InstructionSet, OptimizationContext } from './index';
-import { computeMaxRegister, createsTable } from './instructions';
+import { computeMaxRegister } from './instructions';
 import {
 	computeBlockLiveOut,
 	visitInstructionDefs,
@@ -17,7 +16,6 @@ import {
 	readImmediateValue,
 	loadKConstValueForOptimization,
 	replaceWithConst,
-	replaceWithConstantTag,
 	replaceWithMov,
 } from './values';
 
@@ -27,6 +25,8 @@ type Scalar =
 
 type VirtualTable = {
 	escaped: boolean;
+	// Only a dense sequence has a unique positive-key length boundary.
+	length: number | null;
 	elements: Map<number, Scalar>;
 	fields: Map<number, Scalar>;
 	stores: number[];
@@ -77,17 +77,32 @@ function storeScalar(
 		: { kind: 'constant', value };
 }
 
+function updateLength(table: VirtualTable, key: number, scalar: Scalar): void {
+	const length = table.length;
+	if (length === null || key < 1) return;
+	if (scalar.kind !== 'constant') {
+		table.length = null;
+	} else if (scalar.value === null) {
+		if (key < length) table.length = null;
+		else if (key === length) table.length = length - 1;
+	} else if (key === length + 1) {
+		table.length = length + 1;
+	} else if (key > length + 1) {
+		table.length = null;
+	}
+}
+
 // Scalar-replace a fresh aggregate whose complete object lifetime is in one
 // basic block. Other blocks, calls, captures and unknown operations cannot see
 // the virtual object. RHS producers are not removed by this transform.
 export function scalarReplacePrivateTables(set: InstructionSet, context: OptimizationContext): InstructionSet {
 	const { instructions, ranges } = set;
-	if (!instructions.some(createsTable)) return set;
+	if (!instructions.some(instruction => instruction.op === OpCode.NEWT)) return set;
 	const maxRegister = computeMaxRegister(instructions);
 	const captured = new Uint8Array(maxRegister + 1);
 	const resolveClosure = context.getClosureUpvalues;
 	for (const instruction of instructions) {
-		if (instruction.unknownFunctionBinding) return set;
+		if (instruction.closureAddressRegister) return set;
 		visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosure, captured, markCapture);
 	}
 	const blocks = buildBasicBlocks(instructions);
@@ -104,7 +119,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const { start, end } = blocks[blockIndex];
 		let firstTable = start;
-		while (firstTable < end && !createsTable(instructions[firstTable])) firstTable += 1;
+		while (firstTable < end && instructions[firstTable].op !== OpCode.NEWT) firstTable += 1;
 		if (firstTable === end) continue;
 		state.tables.fill(undefined);
 		state.constants.fill(undefined);
@@ -113,16 +128,20 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 			const instruction = instructions[index];
 			const { op, a, b } = instruction;
 			const copy = op === OpCode.MOV && instruction.c === ValueMoveKind.Copy;
-			const fieldRead = op === TableOperation.GetInteger || op === TableOperation.GetField;
-			const fieldWrite = op === TableOperation.SetInteger || op === TableOperation.SetField;
+			const fieldRead = op === OpCode.GETI || op === OpCode.GETFIELD;
+			const fieldWrite = op === OpCode.SETI || op === OpCode.SETFIELD;
 			const previous = index === 0 ? undefined : instructions[index - 1];
 			const skipVictim = previous !== undefined && isSkipInstruction(previous);
-			const subject = copy || fieldRead ? b : fieldWrite ? a : -1;
+			const subject = copy || fieldRead || op === OpCode.LEN ? b : fieldWrite ? a : -1;
 			const table = subject < 0 ? undefined : state.tables[subject];
 			const copiedConstant = copy ? state.constants[b] : undefined;
 			state.subject = subject;
 			if (candidates.length !== 0) {
 				visitInstructionUses(instruction, maxRegister, resolveClosure, state, observeTableUse);
+				if (op === OpCode.ITERN) {
+					// On the declining edge, prior results can still escape this block.
+					visitInstructionDefs(instruction, maxRegister, state, observeTableUse);
+				}
 			}
 			if (table !== undefined && !table.escaped) {
 				if (copy) {
@@ -133,13 +152,15 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 					if (skipVictim || value === undefined) {
 						table.escaped = true;
 					} else {
-						(op === TableOperation.SetInteger ? table.elements : table.fields).set(b, value);
+						(op === OpCode.SETI ? table.elements : table.fields).set(b, value);
+						if (op === OpCode.SETI) updateLength(table, b, value);
 						table.stores.push(index);
 					}
 				} else {
-					const value = (op === TableOperation.GetInteger ? table.elements : table.fields).get(instruction.c) ?? nil;
-					if (value.kind === 'register' ? state.versions[value.index] !== value.version
-						: instruction.softwarePairSelection === 0 && typeof value.value === 'string') {
+					const value: Scalar | undefined = fieldRead
+						? (op === OpCode.GETI ? table.elements : table.fields).get(instruction.c) ?? nil
+						: table.length === null ? undefined : { kind: 'constant', value: integerConstant(table.length) };
+					if (value === undefined || (value.kind === 'register' && state.versions[value.index] !== value.version)) {
 						table.escaped = true;
 					} else {
 						table.loads.push({ index, value });
@@ -147,8 +168,8 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 				}
 			}
 			visitInstructionDefs(instruction, maxRegister, state, redefine);
-			if (createsTable(instruction) && !skipVictim && captured[a] === 0) {
-				const created: VirtualTable = { escaped: false, elements: new Map(), fields: new Map(), stores: [index], loads: [] };
+			if (op === OpCode.NEWT && !skipVictim && captured[a] === 0) {
+				const created: VirtualTable = { escaped: false, length: 0, elements: new Map(), fields: new Map(), stores: [index], loads: [] };
 				state.tables[a] = created;
 				candidates.push(created);
 			} else if (copy) {
@@ -172,18 +193,8 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 			for (const index of table.stores) keep[index] = false;
 			for (const { index, value } of table.loads) {
 				const instruction = instructions[index];
-				const pairOffset = instruction.softwarePairSelection;
-				instruction.softwarePairSelection = undefined;
-				if (value.kind === 'register') {
-					replaceWithMov(instruction, instruction.a, value.index);
-					if (pairOffset !== undefined) instruction.c = pairOffset === 0 ? ValueMoveKind.Payload : ValueMoveKind.Tag;
-				} else if (pairOffset === 0) {
-					const constant = value.value;
-					const word = constant === null || typeof constant === 'boolean' ? 0 : (constant as Exclude<ProgramConstant, null | boolean | string>).word;
-					replaceWithConst(instruction, instruction.a, integerConstant(word), context);
-				} else if (pairOffset !== undefined) {
-					replaceWithConstantTag(instruction, instruction.a, value.value, context);
-				} else replaceWithConst(instruction, instruction.a, value.value, context);
+				if (value.kind === 'register') replaceWithMov(instruction, instruction.a, value.index);
+				else replaceWithConst(instruction, instruction.a, value.value, context);
 			}
 		}
 	}

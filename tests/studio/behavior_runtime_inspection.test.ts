@@ -1,20 +1,20 @@
-import { linkManagedTestSystem } from '../helpers/managed_system';
-import { runGuestToHalt } from '../helpers/cpu_execution';
-import { stockHeapLogicalBytes } from '../../ide/runtime/stock_heap_inspection';
 import { readFileSync } from 'node:fs';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import type { LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { RuntimeTransport } from '../../ide/runtime/transport';
 import { BehaviorRuntimeInspection } from '../../ide/workbench/contrib/behavior_lens/runtime_inspection';
 import { readStateMachineInstances } from '../../ide/workbench/contrib/behavior_lens/state_machine_runtime';
-import { writeTestBlua32Rom } from '../helpers/blua32';
+import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
+import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import type { HostRewind } from '../../hosts/common/rewind';
 import { SuspendedValuePresentation } from '../../ide/runtime/value_presentation';
@@ -22,15 +22,13 @@ import { applyRuntimeSaveState, captureRuntimeSaveState, RuntimeRestoreOrigin } 
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import { afterTest } from '../helpers/test_cleanup';
 
-const enum BehaviorEdit { ChangeState = 1, ChangeData, TrimNested, GrowDefinition, RemoveComponent, RestoreComponent }
-
 /** The stored projection, isolated from lifecycle execution for history tests. */
-function buildBehaviorProgram() {
+function fixture(historical = false) {
 	const modules = [
 		{ path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 		{ path: 'cartlib/world/world', source: 'return { _objects = {} }' },
 		{ path: 'cartlib/registry', source: readFileSync('cartlib/registry.lua', 'utf8') },
-	];
+	].map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 	const source = `local world<const> = require('cartlib/world/world')
 local registry<const> = require('cartlib/registry')
 local type<const> = require('cartlib/fsm/fsm_component')
@@ -43,28 +41,22 @@ _machines = { state }, _machines_by_id = { test = state } }
 owner._components_by_class = { [type] = { component } }
 world._objects[1] = owner
 registry:register(component)
-bss operation: word
-while true do
-	halt_until_irq
-	local op<const> = *operation
-	if op == ${BehaviorEdit.ChangeState} then state.current_id = 'b'
-	elseif op == ${BehaviorEdit.ChangeData} then state.data.answer = 43; state.data.nested.value = 8; state.data.nested[2] = 11
-	elseif op == ${BehaviorEdit.TrimNested} then state.data.nested[9] = nil; state.data.nested[10] = nil; state.data.nested.value = nil
-	elseif op == ${BehaviorEdit.GrowDefinition} then state.definition.initial = 'a'
-	elseif op == ${BehaviorEdit.RemoveComponent} then registry:deregister(component); world._objects[1] = nil
-	elseif op == ${BehaviorEdit.RestoreComponent} then registry:register(component); world._objects[1] = owner end
-end`;
-	return linkManagedTestSystem(source, 0, modules);
-}
-const program = buildBehaviorProgram(), rom = writeTestBlua32Rom(program);
-function fixture(historical = false) {
-	const runtime = createTestRuntime(rom), cpu = runtime.machine.cpu;
+function change() state.current_id = 'b' end
+function change_data() state.data.answer = 43; state.data.nested.value = 8; state.data.nested[2] = 11 end
+function trim_nested() state.data.nested[9] = nil; state.data.nested[10] = nil; state.data.nested.value = nil end
+function grow_definition() state.definition.initial = 'a' end
+function remove_component() registry:deregister(component); world._objects[1] = nil end
+function restore_component() registry:register(component); world._objects[1] = owner end
+return component`;
+	const chunk = parseLuaChunk(source, 'entry.lua');
+	const compiled = compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: source, programDomain: 'system', optLevel: 0 });
+	const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
-	const sources = createTestSystemImageRuntimeSourceState(rom, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(program.layout, program.symbols, program.biosImports, captureInstalledLuaSources(registry, program.symbols.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	runtime.boot();
+	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	cpu.reset();
 	const beforeBirth = captureCpuCheckpoint(cpu);
-	runGuestToHalt(cpu, 3_000_000);
+	cpu.runUntilDepth(0, 100_000);
 	const guest = new SuspendedGuestSession(runtime);
 	runtime.history.onWillEndReview = () => guest.willEndHistoryReview();
 	runtime.onStateRestored = origin => guest.invalidate(origin === RuntimeRestoreOrigin.HistorySeek ? 'history-restored' : 'heap-replaced');
@@ -76,15 +68,7 @@ function fixture(historical = false) {
 	const machineObject = valuePayload(choice.machine);
 	const inspection = new BehaviorRuntimeInspection(sources, guest, rewind as HostRewind, -1, sources.currentBlua32Media.system!,
 		{ kind: 'state_machine', componentHashId, machineHashId, stateHashId: machineHashId }, transport);
-	const command = program.symbols.metadata.staticScopes.declarations.find(d => d.name === 'operation')!;
-	assert.ok('address' in command);
-	const operationAddress = command.address;
-	function perform(op: BehaviorEdit) {
-		runtime.machine.memory.writeMappedWord(operationAddress, op);
-		cpu.clearHaltUntilIrq();
-		runGuestToHalt(cpu, 3_000_000);
-	}
-	return { runtime, cpu, guest, perform, sources, rewind, inspection, transport, beforeBirth, choice, componentHashId, machineHashId, machineObject };
+	return { runtime, cpu, guest, sources, rewind, inspection, transport, beforeBirth, choice, componentHashId, machineHashId, machineObject };
 }
 
 test('visible behavior inspection compares completed observations, not paused refreshes, and reacquires history values', t => {
@@ -99,7 +83,7 @@ test('visible behavior inspection compares completed observations, not paused re
 	for (let paint = 0; paint < 1000; paint++) assert.equal(f.inspection.refresh(), undefined);
 	assert.equal(reads, 0);
 	f.guest.invalidate();
-	f.perform(BehaviorEdit.ChangeState);
+	runCompletionClosure(f.cpu, asClosure(f.guest.global('change'), f.cpu.gc), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(current.value, 'b'); assert.equal(current.valueChanged, true);
 	assert.ok(document.every(row => row.valueChanged === (row === current)));
@@ -134,7 +118,7 @@ test('live readback retains rows and skips warmed formatting while still reading
 	const format = f.guest.formatStoredEntries.bind(f.guest), read = f.guest.readStringMember.bind(f.guest);
 	t.mock.method(f.guest, 'formatStoredEntries', (value: Parameters<typeof format>[0]) => { formatted++; return format(value); });
 	t.mock.method(f.guest, 'readStringMember', (...args: Parameters<typeof read>) => { reads++; return read(...args); });
-	const before = [stockHeapLogicalBytes(f.cpu.memory), f.runtime.machine.scheduler.currentNowCycles()];
+	const before = [f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()];
 	for (let update = 0; update < 1000; update++) {
 		f.guest.invalidate();
 		assert.equal(f.inspection.refresh(), undefined);
@@ -142,14 +126,14 @@ test('live readback retains rows and skips warmed formatting while still reading
 	assert.equal(formatted, 0);
 	assert.ok(reads > 1000);
 	assert.ok(document.every((row, index) => row === rows[index]));
-	assert.deepEqual([stockHeapLogicalBytes(f.cpu.memory), f.runtime.machine.scheduler.currentNowCycles()], before);
+	assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 	const previous = document.map(row => row.value);
-	f.guest.invalidate(); f.perform(BehaviorEdit.ChangeData);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data'), f.cpu.gc), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(document.filter((row, index) => row.value !== previous[index]).length, 1);
 	assert.equal(formatted, 1, 'changed table text is reformatted, unchanged fields are not');
 	const count = document.length;
-	f.guest.invalidate(); f.perform(BehaviorEdit.GrowDefinition);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('grow_definition'), f.cpu.gc), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(document.length, count + 1, 'mutable definitions are not assumed to have immutable topology');
 });
@@ -160,11 +144,11 @@ test('retained value presentation compares mutable entries, preserves preview se
 	let data = f.guest.readStringMember(f.choice.machine, 'data');
 	const original = retained.update(data);
 	assert.equal(original, f.guest.formatStoredEntries(data));
-	f.guest.invalidate(); f.perform(BehaviorEdit.ChangeData);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data'), f.cpu.gc), []);
 	assert.notEqual(retained.update(data), original);
 	assert.equal(retained.update(data), f.guest.formatStoredEntries(data));
 	const expanded = retained.update(data);
-	f.guest.invalidate(); f.perform(BehaviorEdit.TrimNested);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('trim_nested'), f.cpu.gc), []);
 	assert.notEqual(retained.update(data), expanded);
 	assert.equal(retained.update(data), f.guest.formatStoredEntries(data));
 	restoreCpuCheckpoint(f.cpu, alive); f.guest.invalidate('history-restored'); retained.invalidate();
@@ -175,10 +159,10 @@ test('retained value presentation compares mutable entries, preserves preview se
 test('an inspector opened during history review retains absent membership through forward replay', t => {
 	const f = fixture(true); afterTest(t, () => f.inspection.dispose());
 	const document = f.inspection.refresh()!, before = document.map(row => row.value);
-	f.guest.invalidate(); f.perform(BehaviorEdit.RemoveComponent);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component'), f.cpu.gc), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.ok(document.every(row => row.warning && row.valueChanged === false));
-	f.guest.invalidate(); f.perform(BehaviorEdit.RestoreComponent);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component'), f.cpu.gc), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.deepEqual(document.map(row => row.value), before);
 	assert.ok(document.every(row => row.valueChanged === false));
@@ -221,7 +205,7 @@ for (const observed of [false, true]) test(`live admission retires ${observed ? 
 	assert.strictEqual(f.inspection.refresh(), document, 'admission publishes retirement before another execution invalidation');
 	assert.ok(document.every(row => row.warning && row.valueChanged === false));
 	f.guest.invalidate();
-	runGuestToHalt(f.cpu, 3_000_000);
+	f.cpu.runUntilDepth(0, 100_000);
 	const newChoice = readStateMachineInstances(f.sources, f.guest, -1).items[0];
 	assert.equal(f.guest.identityScalar(newChoice.component, ValueTag.Table), f.componentHashId);
 	assert.equal(f.guest.identityScalar(newChoice.machine, ValueTag.Table), f.machineHashId);
@@ -239,12 +223,12 @@ test('live admission keeps a restored behavior instance and later live removal r
 	assert.equal(f.inspection.interaction.running, true, 'admission resolves current membership even before the pane observes it');
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.deepEqual(document.map(row => row.value), before);
-	f.guest.invalidate(); f.perform(BehaviorEdit.RemoveComponent);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component'), f.cpu.gc), []);
 	assert.equal(readStateMachineInstances(f.sources, f.guest, -1).items.length, 0);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(f.inspection.interaction.running, false);
 	assert.ok(document.every(row => row.warning && row.valueChanged === false));
-	f.guest.invalidate(); f.perform(BehaviorEdit.RestoreComponent);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component'), f.cpu.gc), []);
 	assert.equal(f.guest.identityScalar(readStateMachineInstances(f.sources, f.guest, -1).items[0].component, ValueTag.Table), f.componentHashId);
 	let reads = 0;
 	const read = f.guest.readStringMember.bind(f.guest);
@@ -253,7 +237,7 @@ test('live admission keeps a restored behavior instance and later live removal r
 	assert.equal(reads, 0, 'a retired live instance does not silently reattach');
 });
 
-test('ending review before a guest mutation retires subsequently missing membership', t => {
+test('a live guest call ending review retires subsequently missing membership', t => {
 	const f = fixture(); afterTest(t, () => f.inspection.dispose());
 	const document = f.inspection.refresh()!;
 	const history = f.runtime.history;
@@ -262,13 +246,12 @@ test('ending review before a guest mutation retires subsequently missing members
 	history.beginSeek(history.latestCycles);
 	assert.equal(history.mode, HistoryMode.Reviewing);
 	f.inspection.interaction.running = true;
-	history.stop();
-	f.guest.invalidate(); f.perform(BehaviorEdit.RemoveComponent);
+	f.guest.callClosure(f.guest.global('remove_component'));
 	assert.equal(history.mode, HistoryMode.Disabled);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(f.inspection.interaction.running, false);
 	assert.ok(document.every(row => row.warning && row.description.includes('SELECT A RUNTIME INSTANCE AGAIN')));
-	f.guest.invalidate(); f.perform(BehaviorEdit.RestoreComponent);
+	f.guest.callClosure(f.guest.global('restore_component'));
 	assert.equal(f.inspection.refresh(), undefined, 'ending recording must not leave the inspector in historical mode');
 });
 
@@ -279,13 +262,13 @@ for (const observed of [false, true]) test(`discarding review retires ${observed
 	restoreCpuCheckpoint(f.cpu, f.beforeBirth);
 	history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 	history.captureCheckpoint();
-	runGuestToHalt(f.cpu, 3_000_000);
+	f.cpu.runUntilDepth(0, 100_000);
 	history.beginSeek(history.earliestCycles);
 	if (observed) assert.ok(f.inspection.refresh()!.every(row => row.warning));
 	f.inspection.interaction.running = true;
 	history.stop();
 	assert.equal(f.inspection.interaction.running, false, 'discard reconciles before another guest allocation');
-	f.guest.invalidate(); runGuestToHalt(f.cpu, 3_000_000);
+	f.guest.invalidate(); f.cpu.runUntilDepth(0, 100_000);
 	const replacement = readStateMachineInstances(f.sources, f.guest, -1).items[0];
 	assert.equal(f.guest.identityScalar(replacement.component, ValueTag.Table), f.componentHashId);
 	assert.equal(f.guest.identityScalar(replacement.machine, ValueTag.Table), f.machineHashId);

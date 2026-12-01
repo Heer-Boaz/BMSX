@@ -6,6 +6,7 @@ import {
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from '../runtime/suspended_guest';
+import { formatValueSnapshot, type ValueSnapshot } from '../runtime/value_snapshot';
 import { LogLevel, type LogOutput } from '../../hosts/common/log';
 import {
 	recordSupervisorFault,
@@ -18,15 +19,16 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
+	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 } from '../../machine/ts/spec/bmsx/io';
 
 function formatInstructionOperandDebug(
 	operand: InstructionOperandDebugInfo,
-	registers: Uint32Array,
+	registers: ReadonlyArray<ValueSnapshot>,
 ): string {
 	let text = `${operand.label}=${operand.text}`;
 	if (operand.registerIndex >= 0 && operand.registerIndex < registers.length) {
-		text += `(0x${registers[operand.registerIndex].toString(16).padStart(8, '0')})`;
+		text += `(${formatValueSnapshot(registers[operand.registerIndex])})`;
 	}
 	return text;
 }
@@ -78,7 +80,7 @@ function logFaultInstruction(
 		);
 	}
 	const operandSummary = instruction.operands
-		.map(operand => formatInstructionOperandDebug(operand, faultFrame.registerWords))
+		.map(operand => formatInstructionOperandDebug(operand, faultFrame.registers))
 		.join(' ');
 	logOutput.log(
 		LogLevel.Error,
@@ -104,7 +106,8 @@ export function handleSupervisorFault(
 		LogLevel.Error,
 		`\tcause=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_CAUSE), 8)}`
 		+ ` epc=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_EPC), 8)}`
-		+ ` bad=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS), 8)}`,
+		+ ` bad=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS), 8)}`
+		+ ` lua=${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_LUA_REASON), 8)}`,
 	);
 	logFaultInstruction(logOutput, fault, runtime);
 }

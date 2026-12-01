@@ -1,5 +1,4 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runGuestToHalt } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import { ActorRenderFrames } from '../../ide/workbench/contrib/actor_lab/render_frames';
 import { DisposableStore } from '../../ide/common/lifecycle';
@@ -7,9 +6,9 @@ import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach, type TestContext } from 'node:test';
-import { valueBool, valueFloat, valueInteger, valueNil, valueString, ValueTag, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
-import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
-import { linkManagedTestSystem } from '../helpers/managed_system';
+import { asClosure, valueBool, valueBuiltinFunction, valueFloat, valueInteger, valueNil, valueString, ValueTag, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import type { LuaSourceRegistry } from '../../ide/runtime/source_registry';
@@ -25,8 +24,8 @@ import { ActorRuntimeInspection } from '../../ide/workbench/contrib/actor_lab/ru
 import { captureActorTarget, resolveActorPath } from '../../ide/workbench/contrib/actor_lab/target';
 import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/runtime_tools';
 import { decodeActorToolRequest } from '../../ide/workbench/services/assistant/actor_tool_protocol';
-import { parseLuaChunk } from '../helpers/cpu_test_harness';
-import { writeTestBlua32Rom } from '../helpers/blua32';
+import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
+import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { ActorStateGraph } from '../../ide/workbench/contrib/actor_lab/state_graph';
@@ -91,33 +90,22 @@ test.describe('Actor runtime tools', () => {
 		controllerFixtures.length = 0;
 	});
 
-	function fixture(t: TestContext, operations: readonly string[] = [], entry = ENTRY, run = true, worldSource = WORLD_SOURCE, extraModules: readonly { path: string; source: string }[] = []) {
+	function fixture(t: TestContext, entry = ENTRY, run = true, worldSource = WORLD_SOURCE, extraModules: readonly { path: string; source: string }[] = []) {
 		const modules = [{ path: 'cartlib/world/world', source: worldSource }, { path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 			{ path: 'cartlib/timeline/timeline_component', source: 'return {}' }, { path: 'cartlib/actioneffects/actioneffect_component', source: 'return {}' }, ...extraModules]
 			.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 		const chunk = parseLuaChunk(entry, 'entry.lua');
-		const program = operations.length === 0 ? entry : `bss actor_operation: u32
-local initialize<const> = function()
-${entry}
-end
-initialize()
-while true do
- halt_until_irq
- ${operations.map((name, i) => (i ? 'elseif' : 'if') + ' *actor_operation == ' + (i + 1) + ' then ' + name + '()').join('\n')}
- end
- *actor_operation = 0
-end`;
-		const linked = linkManagedTestSystem(program, 0, selectLuaProgramModules(chunk, modules, []));
-		const romBytes = writeTestBlua32Rom(linked), runtime = createTestRuntime(romBytes);
+		const compiled = compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: entry, programDomain: 'system', optLevel: 0 });
+		const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes);
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
-		const sources = createTestSystemImageRuntimeSourceState(romBytes, registry);
-		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(linked.layout, linked.symbols, linked.biosImports, captureInstalledLuaSources(registry, linked.symbols.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+		const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
+		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
 		runtime.machine.cpu.reset();
-		if (run) runGuestToHalt(runtime.machine.cpu, 2_000_000);
+		if (run) runtime.machine.cpu.runUntilDepth(0, 100_000);
 		const f = createRuntimeInspectionFixture(runtime, sources);
 		f.inspection.pause();
 		const inspection = f.inspection.open(), actors = inspection.lifetime.add(new ActorRuntimeInspection(inspection));
-		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.tasks.ready);
+		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.actorExecution.canExecute);
 		const presentation = createTestGroupPresentation(), surfaces = presentation.surfaces;
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, presentation.workArea);
 		const commands = { isEnabled: () => false, execute() {} };
@@ -141,31 +129,20 @@ end`;
 		const frames = new ActorRenderFrames(runtime, sources, f.guest, f.observers);
 		resources.add({ dispose: () => { frames.dispose(); f.events.dispose(); f.observers.dispose(); } });
 		const controller = new ActorLabController(sources, f.guest, runtime.machine.cpu,
-			parts, undefined!, f.rewind, sources,
+			parts, undefined!, f.actorExecution, f.rewind, sources,
 			{ kind: 'direct', presenter: f.presenter, recipient: f.input, transport }, frames);
 		// This fixture exercises selected-actor components/behaviors. The live World
 		// Outliner has its own ordinary-cart/input regressions.
 		controller.resolveInput().navigation = 'actor';
 		controllerFixtures.push({ controller, parts, surfaces, contextMenu });
-		const command = linked.symbols.metadata.staticScopes.declarations.find(item => item.name === 'actor_operation');
-		function perform(name: string) {
-			assert.ok(command && 'address' in command);
-			const index = operations.indexOf(name);
-			assert.notEqual(index, -1);
-			const cpu = runtime.machine.cpu;
-			cpu.memory.writeMappedWord(command.address, index + 1);
-			cpu.clearHaltUntilIrq();
-			runGuestToHalt(cpu, 2_000_000);
-			assert.equal(cpu.memory.readMappedWord(command.address), 0);
-		}
-		return { ...f, perform, stop: inspection, actors, controller, group };
+		return { ...f, stop: inspection, actors, controller, group };
 	}
 
-	test('Actor Lab open stops at rejected focused draft admission', t => {
+	for (const action of ['open', 'audition'] as const) test(`Actor Lab ${action} stops at rejected focused draft admission`, t => {
 		configureFontVariant('tiny');
 		const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, menuArea), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
-		const f = fixture(t, [], ENTRY, true, WORLD_SOURCE, []);
+		const f = fixture(t, ENTRY, true, WORLD_SOURCE, []);
 		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'draft.lua', contextId: TEST_SYSTEM_CONTEXT_ID, path: 'draft.lua', location: { kind: 'workspace', path: 'draft.lua' },
 			source: { type: 'lua', resid: 'draft' } }, 'lua', 'return 1');
 		const current = new CodeEditorInput(model);
@@ -178,7 +155,7 @@ end`;
 		} });
 		const offered = f.controller.resolveInput();
 		let retired = 0; offered.onWillDispose(() => { retired++; });
-		f.controller.open(f.group);
+		if (action === 'open') f.controller.open(f.group); else f.controller.auditionEvent(f.group, -1, 'event');
 		assert.equal(retired, 1, 'the unadmitted Actor Lab candidate releases its resources');
 		assert.ok(f.group.model.activeTab === current); assert.ok(f.group.panes.activePane?.input === current);
 		assert.ok(inputFocus.target === control.field.focusTarget);
@@ -201,7 +178,7 @@ end`;
 		input.detailsSelection = selectedProperty; input.detailsScroll = 37;
 		// This unattached history input has requested intent, not an interactive sash.
 		input.split.requestedSize = 300;
-		const saved = controller.captureSelection(input), heap = nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes();
+		const saved = controller.captureSelection(input), heap = f.runtime.machine.cpu.luaHeap.usedBytes();
 		input.actorHashId = choices[1].hashId; input.selectionPath = undefined; input.dirty = true; controller.refresh(input);
 		const second = controller.captureSelection(input);
 		assert.equal(saved.matches(second), false, 'equal displayed actor IDs do not substitute for physical typed membership');
@@ -212,7 +189,7 @@ end`;
 		assert.equal(controller.selected(input)!.kind, 'state');
 		assert.equal(input.detailsWindow.open, true); assert.deepEqual(input.detailsSelection, selectedProperty); assert.equal(input.detailsScroll, 37);
 		assert.equal(input.split.requestedSize, 300);
-		assert.equal(nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes(), heap);
+		assert.equal(f.runtime.machine.cpu.luaHeap.usedBytes(), heap);
 		assert.equal(input.interaction.running, false);
 		saved.dispose(); second.dispose();
 	});
@@ -237,7 +214,7 @@ end`;
 		arrange(narrow); assert.equal(input.layout.previewVisible && input.layout.split === input.rowSplit, true);
 		input.rowSplit.resize(0.45); layoutActorLab(input);
 		const saved = controller.captureSelection(input); resources.add(saved);
-		const cycles = f.runtime.machine.scheduler.nowCycles, heap = nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes();
+		const cycles = f.runtime.machine.scheduler.nowCycles, heap = f.runtime.machine.cpu.luaHeap.usedBytes();
 		arrange(900); input.split.moveTo(bounds.left + 500);
 		arrange(narrow); input.rowSplit.resize(0.6);
 		arrange(narrow, measured.previewMinimumHeight);
@@ -259,7 +236,7 @@ end`;
 		arrange(900);
 		assert.equal(input.layout.previewVisible && input.layout.split === input.split, true);
 		assert.equal(input.split.requestedSize, 300);
-		assert.equal(f.runtime.machine.scheduler.nowCycles, cycles); assert.equal(nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes(), heap);
+		assert.equal(f.runtime.machine.scheduler.nowCycles, cycles); assert.equal(f.runtime.machine.cpu.luaHeap.usedBytes(), heap);
 	});
 
 	test('Actor Lab pin action enablement uses retained membership without guest reads or identity capture churn', t => {
@@ -274,7 +251,7 @@ end`;
 		const displayOnly = { ...unpinned, watchIdentity: undefined };
 		const read = t.mock.method(f.guest, 'readStringMember'), globals = t.mock.method(f.guest, 'global'), systemGlobals = t.mock.method(f.guest, 'systemGlobal');
 		const entries = t.mock.method(f.guest, 'visitTableEntries'), identities = t.mock.method(f.guest, 'identity');
-		const before = [f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()];
+		const before = [f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()];
 		for (let frame = 0; frame < 1000; frame++) {
 			assert.equal(controller.canPinProperty(input, displayOnly), false);
 			assert.equal(controller.canUnpinProperty(input, displayOnly), false);
@@ -288,7 +265,7 @@ end`;
 		}
 		assert.equal(read.mock.callCount(), 0); assert.equal(globals.mock.callCount(), 0); assert.equal(systemGlobals.mock.callCount(), 0);
 		assert.equal(entries.mock.callCount(), 0); assert.equal(identities.mock.callCount(), 0);
-		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()], before);
+		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()], before);
 	});
 
 	test('Actor Lab capture admission publishes guest invalidation without an attached pane', t => {
@@ -311,7 +288,7 @@ end`;
 		const controller = f.controller;
 		const input = controller.resolveInput(); resources.add(input);
 		const choices = readActorChoices(f.sources, f.guest, -1);
-		const before = [f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()];
+		const before = [f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()];
 		input.domain = -1; input.actorHashId = choices[0].hashId; controller.refresh(input);
 		input.outline.selectionIndex = input.outline.rows.findIndex(row => row.element.node.name === 'idle'); input.rememberSelection();
 		controller.refreshDetails(input);
@@ -338,7 +315,7 @@ end`;
 		assert.equal(controller.canPinProperty(input, revealed), false); assert.equal(controller.canUnpinProperty(input, revealed), true);
 		controller.unpinProperty(input, revealed); controller.refreshDetails(input);
 		assert.equal(input.details!.watches.pins.length, 0); assert.equal(controller.canPinProperty(input, revealed), true);
-		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()], before);
+		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()], before);
 	});
 
 	test('locked Details property commands target its subject rather than a newly selected actor', t => {
@@ -396,7 +373,7 @@ end`;
 		const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, menuArea), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
 		resources.add({ dispose: () => { quickInput.dispose(); contextMenu.hide(); } });
-		const f = fixture(t, ['remove_subject', 'replace_subject'], ENTRY.replace('return world', `function remove_subject() world._objects = { world._objects[2] }; world._objects_revision = world._objects_revision + 1 end
+		const f = fixture(t, ENTRY.replace('return world', `function remove_subject() world._objects = { world._objects[2] }; world._objects_revision = world._objects_revision + 1 end
 function replace_subject() world._objects[2] = { id = 1, definition_id = 'same', active = false, _components = {}, _components_by_class = {} }; world._objects_revision = world._objects_revision + 1 end
 return world`), true, WORLD_SOURCE, []);
 		resources.add(f.stop);
@@ -522,6 +499,8 @@ return world`), true, WORLD_SOURCE, []);
 		for (const target of [pane.detailsWindow.focusTarget, pane.inspector.focusTarget]) {
 			assert.equal(commands.isEnabled('actorLab.select', target), true);
 			assert.equal(commands.isEnabled('actorLab.find', target), true);
+			assert.ok(inputFocus.getCommand('actorLab.actions', target) === undefined, 'subject mutation cannot accidentally use tree selection');
+			assert.ok(inputFocus.getCommand('actorLab.call', target) === undefined);
 		}
 		pane.detailsWindow.focusTarget.focus(); commands.execute('actorLab.select');
 		assert.equal(quickInput.visible, true, 'the real running-actor picker is available from the Details scope');
@@ -540,7 +519,7 @@ return world`), true, WORLD_SOURCE, []);
 		const presentHistory = captureCpuCheckpoint(f.runtime.machine.cpu);
 		pane.detailsWindow.show(false); pane.update();
 		f.guest.invalidate('history-restored');
-		f.perform('remove_subject');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_subject'), f.runtime.machine.cpu.gc), []);
 		pane.update();
 		assert.ok(details.subject === subject); assert.equal(details.locked, true);
 		assert.equal(details.available, false); assert.equal(details.retired, false, 'historical absence does not retire the locked identity');
@@ -558,7 +537,7 @@ return world`), true, WORLD_SOURCE, []);
 		const layoutDetails = t.mock.method(pane.inspector, 'layout');
 		const hiddenFormats = formatting.mock.callCount(), hiddenPins = projectPins.mock.callCount();
 		f.guest.invalidate('history-restored');
-		f.perform('remove_subject');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_subject'), f.runtime.machine.cpu.gc), []);
 		pane.update();
 		for (let frame = 0; frame < 1000; frame++) pane.update();
 		assert.equal(resolveSubject.mock.callCount(), 0, 'hidden Details add no identity reads at dirty or clean observations');
@@ -601,7 +580,7 @@ return world`), true, WORLD_SOURCE, []);
 		assert.ok(pane.inputScope.runtime === undefined);
 		assert.equal(input.detailsWindow.open, false);
 		f.guest.invalidate('history-restored');
-		f.perform('remove_subject');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_subject'), f.runtime.machine.cpu.gc), []);
 		const before = formatting.mock.callCount();
 		f.guest.willEndHistoryReview();
 		assert.equal(details.retired, true); assert.equal(pin.retired, true);
@@ -611,8 +590,8 @@ return world`), true, WORLD_SOURCE, []);
 		assert.equal(input.interaction.running, false, 'reattachment cannot restore capture authority');
 		assert.equal(pane.inspector.visible, false); assert.ok(details.subject === subject); assert.equal(details.available, false);
 		assert.match(details.title, /UNAVAILABLE$/);
-		f.guest.invalidate(); f.perform('replace_subject'); pane.update();
-		const world = runtimeWorld(f.sources, f.guest, -1)!, replacement = nativeHeapReference(f.guest.cpu).gc.tables.getInteger(valuePayload(f.guest.readStringMember(world, '_objects')), 2);
+		f.guest.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('replace_subject'), f.runtime.machine.cpu.gc), []); pane.update();
+		const world = runtimeWorld(f.sources, f.guest, -1)!, replacement = f.guest.cpu.gc.tables.getInteger(valuePayload(f.guest.readStringMember(world, '_objects')), 2);
 		assert.equal(f.guest.readStringMember(replacement, 'id'), valueInteger(1));
 		assert.notEqual(f.guest.identityScalar(replacement, ValueTag.Table), subject.actorHashId, 'the replacement really is another instance with the original name');
 		pane.focus(); commands.execute('actorLab.details'); pane.update();
@@ -641,7 +620,7 @@ return world`), true, WORLD_SOURCE, []);
 		assert.equal(formatting.mock.callCount(), beforeActivation, 'an unavailable historical subject cannot format guest properties when reopened');
 	});
 
-	for (const variant of ['tiny', 'msx'] as const) test(`${variant} Actor timeline layout tracks the right edge without remeasuring text`, t => {
+	for (const variant of ['tiny', 'msx'] as const) test(`${variant} Actor timeline layout translates with its client and invalidates an inset-only change`, t => {
 		const f = fixture(t); resources.add(f.stop);
 		const input = f.controller.resolveInput(); resources.add(input);
 		const previousFont = editorViewState.font, previousHeight = editorViewState.lineHeight, previousAdvance = editorViewState.charAdvance;
@@ -651,13 +630,16 @@ return world`), true, WORLD_SOURCE, []);
 		updateFullWidthWorkbenchLayout(input.layout, bounds);
 		input.timeline.positionLabel = '0 MS'; input.timeline.durationLabel = '1000 MS';
 		input.timelineLayout.update(input.timeline, input.layout);
-		const duration = input.timelineLayout.durationLeft;
+		const original = { ...input.timeline.slider.bounds }, duration = input.timelineLayout.durationLeft;
 		const measure = t.mock.method(editorViewState.font, 'advance');
 		bounds.left += 115; bounds.right += 115;
 		updateFullWidthWorkbenchLayout(input.layout, bounds); input.timelineLayout.update(input.timeline, input.layout);
+		assert.equal(input.timeline.slider.bounds.left, original.left + 115);
+		assert.equal(input.timeline.slider.bounds.right, original.right + 115);
 		assert.equal(input.timelineLayout.durationLeft, duration + 115);
 		bounds.left += 20;
 		updateFullWidthWorkbenchLayout(input.layout, bounds); input.timelineLayout.update(input.timeline, input.layout);
+		assert.equal(input.timeline.slider.bounds.left, original.left + 135, 'left-only changes invalidate retained timeline geometry');
 		for (let frame = 0; frame < 1000; frame++) input.timelineLayout.update(input.timeline, input.layout);
 		assert.equal(measure.mock.callCount(), 0, 'translation and idle timeline geometry retain measured labels');
 	});
@@ -690,7 +672,7 @@ return world`), true, WORLD_SOURCE, []);
 
 	test('Actor Lab navigation retains an absent member without selecting a different receiver', t => {
 		for (const presentation of ['outline', 'graph'] as const) {
-			const f = fixture(t, ['remove_state'], ENTRY.replace('return world', "function remove_state() probe._components[1]._machines[1].state_ids = { 'concurrent' } end\nreturn world"));
+			const f = fixture(t, ENTRY.replace('return world', "function remove_state() probe._components[1]._machines[1].state_ids = { 'concurrent' } end\nreturn world"));
 			resources.add(f.stop);
 			const controller = f.controller;
 			const input = controller.resolveInput(); resources.add(input);
@@ -699,7 +681,7 @@ return world`), true, WORLD_SOURCE, []);
 			input.outline.selectionIndex = input.outline.rows.findIndex(row => row.element.node.name === 'idle'); input.rememberSelection();
 			if (presentation === 'graph') controller.openStateGraph(input, font);
 			const saved = controller.captureSelection(input), alive = captureCpuCheckpoint(cpu);
-			f.guest.invalidate(); f.perform('remove_state');
+			f.guest.invalidate(); runCompletionClosure(cpu, asClosure(f.guest.global('remove_state'), cpu.gc), []);
 			controller.restoreSelection(input, saved, font);
 			assert.ok(controller.selected(input) === undefined, 'an absent member must not become a different actionable receiver');
 			assert.deepEqual(presentation === 'outline' ? input.selectionPath : input.stateGraph!.selectionBookmark!.path, saved.target!.path);
@@ -712,7 +694,7 @@ return world`), true, WORLD_SOURCE, []);
 	});
 
 	test('FSM graph consumes actual activity and typed membership, retains geometry through restore, and retires renamed instances', t => {
-		const f = fixture(t, ['move', 'disable', 'rename_machine'], ENTRY.replace('return world', `function move() probe._components[1]._machines_by_id.same.current_id = nil end
+		const f = fixture(t, ENTRY.replace('return world', `function move() probe._components[1]._machines_by_id.same.current_id = nil end
 function disable() probe._components[1].enabled = false end
 function rename_machine()
 	local machines = probe._components[1]._machines_by_id
@@ -728,7 +710,7 @@ return world`));
 		const machine = input.runtime.roots[0].children[0].children[0], font = new Font({ variant: 'tiny' });
 		const target = captureActorTarget(-1, f.guest.identityScalar(runtimeWorld(f.sources, f.guest, -1)!, ValueTag.Table), input.runtime.roots, machine);
 		const graph = input.stateGraph = new ActorStateGraph(target, font);
-		const cpu = f.runtime.machine.cpu, heap = nativeHeapReference(cpu).luaHeap.usedBytes(), alive = captureCpuCheckpoint(cpu);
+		const cpu = f.runtime.machine.cpu, heap = cpu.luaHeap.usedBytes(), alive = captureCpuCheckpoint(cpu);
 		graph.refresh(input.runtime.roots); graph.layout(font);
 		const model = graph.viewport.model, nodes = model.nodes, active = nodes.map(node => node.active);
 		assert.equal(nodes.length, 3); assert.equal(model.edges.length, 2);
@@ -738,24 +720,24 @@ return world`));
 		t.mock.method(font, 'measure', () => { measurements++; return 1; });
 		graph.layout(font); assert.equal(measurements, 0);
 		input.invalidate(); f.guest.invalidate();
-		f.perform('move'); projection.update(); graph.layout(font);
+		runCompletionClosure(cpu, asClosure(f.guest.global('move'), cpu.gc), []); projection.update(); graph.layout(font);
 		assert.ok(graph.viewport.model === model); assert.equal(measurements, 0);
 		assert.ok(graph.viewport.selection === nodes[1]);
 		assert.equal(nodes.find(node => node.name === 'idle')!.active, false); assert.equal(nodes.find(node => node.name === 'concurrent')!.active, true);
 		const scroll = [graph.viewport.scrollX, graph.viewport.scrollY];
 		input.invalidate(); f.guest.invalidate();
-		f.perform('disable'); projection.update(); graph.layout(font);
+		runCompletionClosure(cpu, asClosure(f.guest.global('disable'), cpu.gc), []); projection.update(); graph.layout(font);
 		assert.ok(nodes.every(node => !node.active), 'disabled owner masks retained child selections');
 		input.invalidate('history-restored'); restoreCpuCheckpoint(cpu, alive); projection.update(); graph.layout(font);
 		assert.deepEqual(nodes.map(node => node.active), active); assert.ok(graph.viewport.model === model);
 		assert.deepEqual([graph.viewport.scrollX, graph.viewport.scrollY], scroll);
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), heap, 'graph projection allocates no guest values');
+		assert.equal(cpu.luaHeap.usedBytes(), heap, 'graph projection allocates no guest values');
 		graph.viewport.selection = model.edges[0];
 		graph.layout(new Font({ variant: 'msx' }));
 		assert.equal(graph.viewport.selection!.kind, 'edge');
 		assert.equal(resolveActorPath(input.runtime.roots, graph.selectedTarget!.path)!.hashId, nodes[1].hashId, 'font relayout preserves the selected physical relationship');
 		input.invalidate(); f.guest.invalidate();
-		f.perform('rename_machine'); projection.update(); graph.layout(font);
+		runCompletionClosure(cpu, asClosure(f.guest.global('rename_machine'), cpu.gc), []); projection.update(); graph.layout(font);
 		assert.equal(graph.status, 'missing'); assert.ok(graph.selectedTarget === undefined);
 		assert.equal(graph.viewport.model.nodes.length, 3, 'missing membership retains only display geometry');
 		assert.ok(graph.viewport.model.nodes.every(node => !node.active), 'missing membership cannot retain live activity');
@@ -768,7 +750,7 @@ return world`));
 	});
 
 	test('FSM graph selection distinguishes two memberships of the same physical state table', t => {
-		const f = fixture(t, [], ENTRY.replace('return world', `local machine = probe._components[1]._machines_by_id.same
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines_by_id.same
 machine.states.alias = machine.states.idle
 machine.state_ids[3] = 'alias'
 return world`));
@@ -793,7 +775,7 @@ return world`));
 	});
 
 	test('outline selection follows typed membership across graph return, topology changes and history gaps', t => {
-		const f = fixture(t, ['add_alias', 'remove_idle'], ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 machine.states.alias = machine.states.idle
 machine.state_ids[3] = 'alias'
 function add_alias() machine.states.earlier = machine.states.idle; machine.state_ids[4] = 'earlier' end
@@ -813,10 +795,10 @@ return world`));
 		projection.reveal(selected);
 		const row = input.outline.rows[input.outline.selectionIndex];
 		assert.ok(row.element.node === selected, 'return from graph selects the actual membership, not its first table alias');
-		input.invalidate(); f.perform('add_alias'); projection.update();
+		input.invalidate(); runCompletionClosure(cpu, asClosure(f.guest.global('add_alias'), cpu.gc), []); projection.update();
 		assert.ok(input.outline.rows[input.outline.selectionIndex] === row);
 		const alive = captureCpuCheckpoint(cpu);
-		input.invalidate('history-restored'); f.perform('remove_idle'); projection.update();
+		input.invalidate('history-restored'); runCompletionClosure(cpu, asClosure(f.guest.global('remove_idle'), cpu.gc), []); projection.update();
 		assert.equal(input.outline.selectionIndex, -1, 'a surviving alias is not a replacement selection');
 		assert.ok(input.selectionPath !== undefined);
 		input.invalidate('history-restored'); restoreCpuCheckpoint(cpu, alive); projection.update();
@@ -824,7 +806,7 @@ return world`));
 	});
 
 	test('Actor Lab topology anchoring retains fractional progress through small wheel occurrences', t => {
-		const f = fixture(t, ['add_earlier'], ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 function add_earlier() machine.states.earlier = machine.states.idle; machine.state_ids[3] = 'earlier' end
 return world`));
 		resources.add(f.stop);
@@ -835,7 +817,7 @@ return world`));
 		const anchor = outline.rows.find(row => row.element.node.name === 'idle')!;
 		const originalIndex = outline.rows.indexOf(anchor);
 		outline.scroll = originalIndex + 0.25;
-		input.invalidate(); f.perform('add_earlier');
+		input.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('add_earlier'), f.runtime.machine.cpu.gc), []);
 		assert.equal(projection.update(), true);
 		outline.updateLayout(0, 0, 160, 10, 10, 8); projection.layout();
 		const shiftedIndex = outline.rows.indexOf(anchor);
@@ -851,7 +833,7 @@ return world`));
 
 	test('World pages retain typed identities; Actor Lab and tool trees consume real class indices, not names', t => {
 		const f = fixture(t); resources.add(f.stop);
-		const before = [f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()];
+		const before = [f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()];
 		const first = f.actors.list(0, 1), second = f.actors.list(1, 1);
 		assert.equal(first.status, 'available'); assert.equal(first.total, 2);
 		assert.equal(first.actors![0].id.kind, 'integer'); assert.equal(second.actors![0].id.kind, 'string');
@@ -871,7 +853,7 @@ return world`));
 		assert.equal(projection.update(), true);
 		assert.deepEqual(input.outline.rows.map(row => row.element.node.kind), tree.nodes.map(node => node.kind));
 		assert.deepEqual(input.outline.rows.map(row => f.stop.values.describe(row.element.node.value).reference), tree.nodes.map(node => node.object.reference));
-		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()], before);
+		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()], before);
 		input.dispose();
 	});
 
@@ -893,7 +875,7 @@ return world`));
 	});
 
 	test('operation identities preserve guest tags and typed membership without retaining borrowed nodes', t => {
-		const f = fixture(t, ['rekey', 'rename'], ENTRY.replace('return world', `function rekey()
+		const f = fixture(t, ENTRY.replace('return world', `function rekey()
 	local machine = probe._components[1]._machines[1]
 	machine.states[1] = machine.states.concurrent
 	machine.states.concurrent = nil
@@ -901,9 +883,9 @@ return world`));
 end
 return world`)); resources.add(f.stop);
 		const cpu = f.runtime.machine.cpu, guest = f.guest;
-		const candidates: Value[] = [valueNil(), valueBool(false), valueBool(true), valueInteger(1), valueFloat(1), valueString(nativeHeapReference(cpu).stringPool.intern('1')),
-			guest.global('probe'), guest.global('rename'), valueThread(cpu.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS))];
-		const heap = nativeHeapReference(cpu).luaHeap.usedBytes(), identities = candidates.map(value => guest.identity(value));
+		const candidates: Value[] = [valueNil(), valueBool(false), valueBool(true), valueInteger(1), valueFloat(1), valueString(cpu.stringPool.intern('1')),
+			guest.global('probe'), guest.global('rename'), valueThread(cpu.activeThread.address), valueBuiltinFunction(BuiltinFunctionId.Type)];
+		const heap = cpu.luaHeap.usedBytes(), identities = candidates.map(value => guest.identity(value));
 		for (let i = 0; i < candidates.length; i++) for (let j = 0; j < candidates.length; j++) {
 			assert.equal(guest.matchesIdentity(candidates[i], identities[j]), i === j);
 		}
@@ -916,15 +898,15 @@ return world`)); resources.add(f.stop);
 		assert.ok(resolveActorPath(input.runtime.roots, target.path) === selected);
 		input.runtime.roots[0].children.reverse();
 		assert.ok(resolveActorPath(input.runtime.roots, target.path) === selected, 'membership is independent of sibling order');
-		assert.equal(nativeHeapReference(cpu).luaHeap.usedBytes(), heap, 'identity capture and discovery allocate no guest values');
+		assert.equal(cpu.luaHeap.usedBytes(), heap, 'identity capture and discovery allocate no guest values');
 		const before = captureCpuCheckpoint(cpu);
-		input.invalidate(); f.perform('rekey'); projection.update();
+		input.invalidate(); runCompletionClosure(cpu, asClosure(guest.global('rekey'), cpu.gc), []); projection.update();
 		assert.ok(resolveActorPath(input.runtime.roots, target.path) === undefined, 'another typed key cannot retarget a retained request');
 		input.invalidate('history-restored'); guest.invalidate(); restoreCpuCheckpoint(cpu, before);
 		assert.equal(JSON.stringify(target), original, 'clearing borrowed nodes cannot alter the scalar operation target');
 		projection.update();
 		assert.equal(resolveActorPath(input.runtime.roots, target.path)!.hashId, selected.hashId);
-		input.invalidate(); f.perform('rename');
+		input.invalidate(); runCompletionClosure(cpu, asClosure(guest.global('rename'), cpu.gc), []);
 		projection.update();
 		assert.ok(resolveActorPath(input.runtime.roots, target.path) === undefined, 'renamed membership must be selected again');
 		input.dispose();
@@ -989,22 +971,27 @@ return world`)); resources.add(f.stop);
 		assert.ok(graph.viewport.model.nodes === nodes, 'reacquisition does not recreate the retained graph');
 	});
 
-	test('operation discovery is read-only and expires with the inspected stop', t => {
+	test('operation discovery is read-only and rejects absent actions, methods and executable arguments', t => {
 		const f = fixture(t); resources.add(f.stop);
 		const actor = f.actors.list(0, 1).actors![0].reference, nodes = f.actors.tree(actor, 0, 100).nodes;
 		const root = nodes[0], state = nodes.find(node => node.kind === 'state')!;
-		const before = [f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()];
+		const before = [f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()];
 		assert.equal(f.actors.operations(root.reference).actions[0].name, 'add_tag');
 		assert.equal(f.actors.operations(state.reference).actions[0].name, 'transition_to');
-		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), nativeHeapReference(f.runtime.machine.cpu).luaHeap.usedBytes()], before);
+		assert.equal(f.actors.invocation(root.reference, 'action', 'add_tag', "'inspected'").kind, 'action');
+		assert.throws(() => f.actors.invocation(root.reference, 'action', 'transition_to', ''), /not available/);
+		assert.throws(() => f.actors.invocation(root.reference, 'method', 'absent', ''), /not a stored/);
+		assert.throws(() => f.actors.invocation(root.reference, 'action', 'add_tag', 'os.exit()'));
+		assert.deepEqual([f.runtime.machine.scheduler.currentNowCycles(), f.runtime.machine.cpu.luaHeap.usedBytes()], before);
 		f.guest.invalidate();
 		assert.throws(() => f.actors.operations(root.reference), /expired/);
+		assert.throws(() => f.actors.invocation(root.reference, 'action', 'add_tag', "'inspected'"), /expired/);
 	});
 
 	test('unloaded, uninitialized and actually empty World are distinct observations', t => {
 		for (const [entry, run, status] of [['return 0', true, 'not_loaded'], [ENTRY, false, 'uninitialized'],
 			[`${ENTRY.replace('return world', 'world._objects = {} return world')}`, true, 'available']] as const) {
-			const f = fixture(t, [], entry, run), result = f.actors.list(0, 10);
+			const f = fixture(t, entry, run), result = f.actors.list(0, 10);
 			assert.equal(result.status, status);
 			if (status === 'available') { assert.equal(result.total, 0); assert.deepEqual(result.actors, []); }
 			else assert.ok(result.total === undefined);
@@ -1038,7 +1025,7 @@ local actor<const> = { id = 'demo.actor', definition_id = 'demo.actor', active =
  _components = { timeline, first, second }, _components_by_class = { [fsm] = { first, second }, [timelines] = { timeline } } }
 first.owner = actor; second.owner = actor; timeline.owner = actor
 return { _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 }, _objects = { actor } }`;
-		const f = fixture(t, ['remove_component'], `local world<const> = require('cartlib/world/world')
+		const f = fixture(t, `local world<const> = require('cartlib/world/world')
 local fsm<const> = require('cartlib/fsm/fsm_component')
 function remove_component() world._objects[1]._components[3] = nil; world._objects[1]._components_by_class[fsm][2] = nil end
 return world`, true, source);
@@ -1056,14 +1043,14 @@ return world`, true, source);
 		assert.equal(first.children[0].element.node.name, 'demo.actor.left.same');
 		assert.equal(second.children[0].element.node.name, 'demo.actor.right.same', 'suffix collisions never discard distinct owner paths');
 		input.invalidate(); f.guest.invalidate('execution');
-		f.perform('remove_component');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_component'), f.runtime.machine.cpu.gc), []);
 		projection.update();
 		assert.ok(root.children[1] === first); assert.equal(first.element.label, 'State machines');
 		input.dispose(); f.stop.dispose();
 	});
 
 	test('ordinary pane retains stable rows, refreshes changed labels, releases detached branches and clears identities after machine replacement', t => {
-		const f = fixture(t, ['rename', 'remove']), choice = readActorChoices(f.sources, f.guest, f.stop.state.activeCartridge)[0], input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true);
+		const f = fixture(t), choice = readActorChoices(f.sources, f.guest, f.stop.state.activeCartridge)[0], input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true);
 		input.domain = choice.domain; input.actorHashId = choice.hashId;
 		const projection = new ActorProjection(input, f.sources, f.guest);
 		projection.update();
@@ -1074,13 +1061,13 @@ return world`, true, source);
 		input.outline.roots[0].collapsed = true;
 		input.invalidate(); f.guest.invalidate('execution');
 		assert.ok(rows.every(row => row.element.node.value === null && row.element.node.key === valueNil()));
-		f.perform('rename');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('rename'), f.runtime.machine.cpu.gc), []);
 		assert.equal(projection.update(), true);
 		assert.equal(input.outline.roots[0].element.node.label, 'renamed');
 		assert.ok(input.outline.roots[0] === rows[0]); assert.equal(input.outline.roots[0].collapsed, true);
 		const removed = input.runtime.roots[0].children[1];
 		input.invalidate(); f.guest.invalidate('execution');
-		f.perform('remove');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove'), f.runtime.machine.cpu.gc), []);
 		projection.update();
 		assert.ok(removed.value === null); assert.ok(removed.receiver === null);
 		const root = input.runtime.roots[0];
@@ -1130,7 +1117,7 @@ return world`, true, source);
 	});
 
 	test('collapsed actor inspection survives topology and history changes with a revision-cached selection', t => {
-		const f = fixture(t, ['add'], ENTRY.replace('return world', `function add()
+		const f = fixture(t, ENTRY.replace('return world', `function add()
 	probe._components[3] = { id = 'late', enabled = true, _owner_component_index = 3 }
 end
 return world`));
@@ -1149,7 +1136,7 @@ return world`));
 		assert.equal(walk.mock.callCount(), 0, 'unchanged selection reads do not traverse retained membership');
 		input.invalidate();
 		assert.ok(selected.value === null, 'the selection cache cannot keep a guest borrow alive');
-		f.perform('add');
+		runCompletionClosure(cpu, asClosure(f.guest.global('add'), cpu.gc), []);
 		projection.update();
 		assert.ok(input.selectionPath === path && input.selectedOutlineNode === selected);
 		assert.equal(root.collapsed, true);
@@ -1163,7 +1150,7 @@ return world`));
 	});
 
 	test('a hidden typed membership is retired on removal, not replaced by a surviving alias or its ancestor', t => {
-		const f = fixture(t, ['remove_idle'], ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 machine.states.alias = machine.states.idle; machine.state_ids[3] = 'alias'
 function remove_idle() machine.states.idle = nil; machine.state_ids = { 'concurrent', 'alias' } end
 return world`));
@@ -1179,7 +1166,7 @@ return world`));
 		assert.ok(input.selectedOutlineNode === selected);
 		let changes = 0;
 		resources.add({ dispose: input.onDidChangeSelection(() => changes++) });
-		input.invalidate(); f.perform('remove_idle');
+		input.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_idle'), f.runtime.machine.cpu.gc), []);
 		projection.update();
 		assert.ok(machine.children.some(node => node.hashId === selected.hashId), 'the same table still belongs to another typed key');
 		assert.ok(input.selectionPath === undefined && input.selectedOutlineNode === undefined);
@@ -1188,12 +1175,12 @@ return world`));
 	});
 
 	test('history selection borrows restored objects and retires unavailable bookmarks before branching', t => {
-		const f = fixture(t, ['add'], ENTRY.replace('return world', `function add()
+		const f = fixture(t, ENTRY.replace('return world', `function add()
 	probe._components[3] = { id = 'late', enabled = true, _owner_component_index = 3 }
 end
 return world`), false), cpu = f.runtime.machine.cpu;
 		const beforeBirth = captureCpuCheckpoint(cpu);
-		runGuestToHalt(cpu, 2_000_000);
+		cpu.runUntilDepth(0, 100_000);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true), choice = readActorChoices(f.sources, f.guest, -1)[0];
 		input.domain = choice.domain; input.actorHashId = choice.hashId;
 		const projection = new ActorProjection(input, f.sources, f.guest);
@@ -1210,7 +1197,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 		assert.equal(restored, original, 'the restored actor has its saved guest address');
 		assert.equal(restored, selected.element.node.hashId);
 		input.invalidate();
-		f.perform('add');
+		runCompletionClosure(cpu, asClosure(f.guest.global('add'), cpu.gc), []);
 		projection.update();
 		input.outline.selectionIndex = input.outline.rows.length - 1; input.rememberSelection();
 		const futureHash = input.outline.rows[input.outline.selectionIndex].element.node.hashId;
@@ -1221,7 +1208,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 		assert.equal(input.outline.selectionIndex, -1, 'the actor survives, but its missing child has no replacement selection');
 		projection.resumeHistory();
 		input.invalidate();
-		f.perform('add');
+		runCompletionClosure(cpu, asClosure(f.guest.global('add'), cpu.gc), []);
 		projection.update();
 		assert.equal(input.outline.rows.at(-1)!.element.node.hashId, futureHash, 'the new branch actually reuses the discarded allocation identity');
 		assert.equal(input.outline.selectionIndex, -1);
@@ -1233,7 +1220,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 		projection.resumeHistory();
 		assert.equal(input.actorHashId, 0);
 		assert.equal(input.outline.rows.length, 0);
-		runGuestToHalt(cpu, 2_000_000);
+		cpu.runUntilDepth(0, 100_000);
 		projection.update();
 		assert.equal(input.outline.rows.length, 0, 'a later allocation cannot take over the missing selection');
 		input.dispose(); f.stop.dispose();
@@ -1241,7 +1228,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 
 	test('conversation admission binds all actor handles to its own stop and prompt lifetime', async t => {
 		const f = fixture(t), lifetime = new AbortController();
-		const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.debuggerExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+		const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation, f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 		assert.throws(() => tools.execute('studio_list_actors', { inspection: 'foreign', start: 0, count: 1 }), /current suspended/);
 		const opened = await tools.execute('studio_inspect_runtime', { target: f.inspection.target });
 		assert.ok('inspection' in opened.data);
@@ -1269,7 +1256,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 	});
 
 	test('activity predicates consume guest truthiness, including zero and empty string, without Boolean-only normalization', t => {
-		const f = fixture(t, [], ENTRY.replace('return world', `probe.active = 0
+		const f = fixture(t, ENTRY.replace('return world', `probe.active = 0
 probe._components[1].enabled = ''
 probe._components[1]._machines_by_id.same.states.concurrent.definition.is_concurrent = 0
 return world`));
@@ -1291,7 +1278,7 @@ local component<const> = { id = 'effects', enabled = true, _owner_component_inde
 	effects = { [first_key] = effect, [second_key] = effect, [first_fn] = effect, [second_fn] = effect } }
 actor._components[3] = component
 actor._components_by_class[effects] = { component }`);
-		const f = fixture(t, [], ENTRY, true, source); resources.add(f.stop);
+		const f = fixture(t, ENTRY, true, source); resources.add(f.stop);
 		const tree = new ActorRuntimeTree(); resources.add(tree);
 		tree.update(f.sources, f.guest, -1, f.guest.global('probe'));
 		const aliases = tree.roots[0].children[2].children;
@@ -1346,12 +1333,12 @@ function change_key_type()
 	entries[1], entries['1'] = entries['1'], entries[1]
 end
 return world`);
-		const f = fixture(t, ['activity', 'reorder', 'insert', 'remove_timeline', 'change_key_type'], entry, true, source); resources.add(f.stop);
+		const f = fixture(t, entry, true, source); resources.add(f.stop);
 		const tree = new ActorRuntimeTree(); resources.add(tree);
 		const update = () => tree.update(f.sources, f.guest, -1, f.guest.global('probe'));
 		const call = (name: string) => {
 			tree.release(); f.guest.invalidate();
-			f.perform(name);
+			runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global(name), f.runtime.machine.cpu.gc), []);
 			return update();
 		};
 		assert.equal(update(), true);
@@ -1359,7 +1346,7 @@ return world`);
 		assert.deepEqual(component.children.map(node => node.name), ['zulu', 'alpha'], 'machine contributions own machine order');
 		assert.deepEqual(machine.children.map(node => node.name), ['concurrent', 'idle']);
 		const ids = valuePayload(f.guest.readStringMember(machine.value!, 'state_ids'));
-		assert.deepEqual([nativeHeapReference(f.guest.cpu).gc.tables.getInteger(ids, 1), nativeHeapReference(f.guest.cpu).gc.tables.getInteger(ids, 2)].map(value => f.guest.formatValue(value)), ['idle', 'concurrent'], 'display order does not rewrite runtime traversal');
+		assert.deepEqual([f.guest.cpu.gc.tables.getInteger(ids, 1), f.guest.cpu.gc.tables.getInteger(ids, 2)].map(value => f.guest.formatValue(value)), ['idle', 'concurrent'], 'display order does not rewrite runtime traversal');
 		assert.deepEqual(timeline.children.map(node => node.name), ['1', '1', 'alpha', 'zulu']);
 		assert.notDeepEqual(timeline.children[0].keyIdentity, timeline.children[1].keyIdentity, 'equal labels retain distinct guest keys');
 		assert.deepEqual(effects.children.map(node => node.name), ['alpha', 'zulu']);
@@ -1391,7 +1378,7 @@ return world`);
 
 
 	test('active reveal expands all parallel paths without replacing inspection selection or rebuilding unchanged activity', t => {
-		const f = fixture(t, ['move'], ENTRY.replace('return world', `function move() probe._components[1]._machines[1].current_id = nil end
+		const f = fixture(t, ENTRY.replace('return world', `function move() probe._components[1]._machines[1].current_id = nil end
 return world`));
 		resources.add(f.stop);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
@@ -1421,7 +1408,7 @@ return world`));
 		assert.ok(input.follow.pending === undefined);
 		assert.ok(rows.every((row, index) => row === outline.rows[index]));
 		input.invalidate();
-		f.perform('move');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('move'), f.runtime.machine.cpu.gc), []);
 		assert.equal(projection.update(), false, 'activity alone does not rebuild topology');
 		assert.ok(input.follow.pending === target);
 		assert.ok(outline.rows[outline.selectionIndex] === inspected);
@@ -1430,7 +1417,7 @@ return world`));
 	});
 
 	test('parallel tree follow reveals an active row rather than the inactive gap between them', t => {
-		const f = fixture(t, [], ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 local first = machine.states.concurrent
 local last = machine.states.idle
 machine.states = { aaa = first, zzz = last }; machine.state_ids = { 'aaa', 'zzz' }; machine.current_id = 'zzz'
@@ -1458,9 +1445,9 @@ return world`));
 	});
 
 	test('historical actor absence keeps collapse and follow bookmarks but heap replacement retires them', t => {
-		const f = fixture(t, [], ENTRY, false), cpu = f.runtime.machine.cpu;
+		const f = fixture(t, ENTRY, false), cpu = f.runtime.machine.cpu;
 		resources.add(f.stop);
-		const beforeBirth = captureCpuCheckpoint(cpu); runGuestToHalt(cpu, 2_000_000);
+		const beforeBirth = captureCpuCheckpoint(cpu); cpu.runUntilDepth(0, 100_000);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
 		input.domain = -1; input.actorHashId = readActorChoices(f.sources, f.guest, -1)[0].hashId;
 		const projection = new ActorProjection(input, f.sources, f.guest); projection.update();
@@ -1484,7 +1471,7 @@ return world`));
 
 	test('expanded stored values are inspectable selections but never fabricate logical pin commands', t => {
 		const worldSource = WORLD_SOURCE.replace('active = true, _components', 'active = true, data = { answer = 42 }, _components');
-		const f = fixture(t, [], ENTRY, true, worldSource); resources.add(f.stop);
+		const f = fixture(t, ENTRY, true, worldSource); resources.add(f.stop);
 		const input = f.controller.resolveInput(); resources.add(input);
 		input.domain = -1; input.actorHashId = readActorChoices(f.sources, f.guest, -1)[0].hashId;
 		f.controller.refresh(input); input.outline.selectionIndex = 0; input.rememberSelection(); f.controller.refreshDetails(input);
@@ -1502,7 +1489,7 @@ return world`));
 		const worldSource = WORLD_SOURCE.replace('id = 1, definition_id', "id = 'actor_a', definition_id")
 			.replace("id = '1', definition_id", "id = 'actor_b', definition_id");
 		const entry = ENTRY.replace('return world', 'function remove_a() world._objects = { world._objects[2] }; world._objects_revision = world._objects_revision + 1 end\nreturn world');
-		const f = fixture(t, ['remove_a'], entry, true, worldSource); resources.add(f.stop);
+		const f = fixture(t, entry, true, worldSource); resources.add(f.stop);
 		const controller = f.controller, input = controller.resolveInput(); resources.add(input);
 		const choices = readActorChoices(f.sources, f.guest, -1), font = new Font({ variant: 'tiny' });
 		controller.inspectActor(input, -1, choices.find(choice => choice.label === 'actor_a')!.hashId);
@@ -1514,7 +1501,7 @@ return world`));
 		input.outline.selectionIndex = 0; input.rememberSelection(); controller.refreshDetails(input);
 		assert.equal(input.details!.caption, 'actor_b');
 		f.guest.invalidate(historical ? 'history-restored' : 'execution');
-		f.perform('remove_a');
+		runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('remove_a'), f.runtime.machine.cpu.gc), []);
 		controller.restoreSelection(input, saved, font); controller.refreshDetails(input);
 		assert.ok(input.details!.subject === subject); assert.equal(input.details!.locked, true); assert.equal(input.details!.available, false);
 		assert.equal(input.details!.retired, !historical);
@@ -1524,10 +1511,10 @@ return world`));
 
 	test('selecting an actor from an older displayed frame does not invent a live root after disposal', t => {
 		configureFontVariant('tiny');
-		const f = fixture(t, ['retire'], ENTRY.replace('return world', 'function retire() world._objects[1] = world._objects[2]; world._objects[2] = nil end\nreturn world'));
+		const f = fixture(t, ENTRY.replace('return world', 'function retire() world._objects[1] = world._objects[2]; world._objects[2] = nil end\nreturn world'));
 		resources.add(f.stop);
 		const actor = readActorChoices(f.sources, f.guest, -1)[0], input = f.controller.resolveInput();
-		f.guest.invalidate(); f.perform('retire');
+		f.guest.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('retire'), f.runtime.machine.cpu.gc), []);
 		f.controller.inspectActor(input, -1, actor.hashId);
 		assert.equal(input.actorPresent, false);
 		assert.equal(input.runtime.roots.length, 0);

@@ -1,5 +1,3 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { inspectStockTableBorder } from '../../toolchain/ts/firmware/stock_table_border';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
@@ -46,8 +44,13 @@ test('Scene Inspect opens the exact normally initialized member in the existing 
 	f.inspect();
 	const pane = part.activeGroup.panes.activePane!; assert.ok(pane instanceof ActorLabEditorPane);
 	assert.equal(pane.input.actorHashId, member.actorHashId);
-	const controller = editor.actorLab;
-	controller.viewport.transport.resumeHere();
+	const controller = editor.actorLab, input = pane.input;
+	const machine = input.runtime.roots[0].children.find(node => node.children.some(child => child.kind === 'machine'))!.children[0];
+	controller.projection.reveal(machine.children.find(node => node.name === 'moving')!); editor.update(0);
+	editor.commands.execute('actorLab.run', pane.commandTarget);
+	const operation = ide.actorExecution.active!;
+	await f.until(() => operation.result !== undefined);
+	assert.equal(operation.result!.status, 'completed');
 	for (let frame = 0; frame < 8; frame++) await f.frame();
 	assert.equal(controller.viewport.transport.runtime === f.runtime, true);
 	assert.ok(asInteger(ide.guest.readStringMember(findRuntimeActor(f.sources, ide.guest, member.domain, member.actorHashId)!, 'updates')) > 0);
@@ -57,11 +60,11 @@ test('Scene Inspect opens the exact normally initialized member in the existing 
 test('Inspect never constructs a registered Scene which normal gameplay has not initialized', async t => {
 	const f = await fixture(t, 'scenes/text.lua');
 	const world = runtimeWorld(f.sources, f.ide.guest, 0)!, objects = valuePayload(f.ide.guest.readStringMember(world, '_objects'));
-	const count = inspectStockTableBorder(nativeHeapReference(f.runtime.machine.cpu).gc.tables, objects), identity = f.ide.guest.identityScalar(world, ValueTag.Table);
+	const count = f.runtime.machine.cpu.gc.tables.length(objects), identity = f.ide.guest.identityScalar(world, ValueTag.Table);
 	assert.equal(f.ide.sceneLive.select(f.authoring).status, 'not-live');
 	f.inspect();
 	assert.equal(f.part.activeGroup.panes.activePane === f.pane, true);
-	assert.equal(inspectStockTableBorder(nativeHeapReference(f.runtime.machine.cpu).gc.tables, objects), count);
+	assert.equal(f.runtime.machine.cpu.gc.tables.length(objects), count);
 	assert.equal(f.ide.guest.identityScalar(runtimeWorld(f.sources, f.ide.guest, 0)!, ValueTag.Table), identity);
 	assert.equal(f.ide.fault.faultSnapshot, null);
 });

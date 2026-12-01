@@ -1,5 +1,3 @@
-import type { row } from 'model'
-
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local registry<const> = require('cartlib/registry')
@@ -15,10 +13,11 @@ local state<const> = {
 	mode = 3, size_index = 1, count = sizes[1], target_steps = 256,
 	steps = 0, work = 0, checksum = 0, events = 0, replacements = 0,
 	generation = 0, finished = false,
-	rows = box(array<row?>(0)), actor_ids = box(array<string?>(0)), payload = { pulse = 0 },
+	rows = {}, actor_ids = {}, payload = { pulse = 0 },
 }
 simulation.state = state
 simulation.sizes = sizes
+local actor_view
 local clock_object
 
 local system<const> = {}
@@ -29,7 +28,7 @@ system.tick = {
 }
 
 function system.new()
-	simulation.actor_view = world:active_definition_view('bench.actor')
+	actor_view = world:active_definition_view('bench.actor')
 	return setmetatable(base_system.new(system.tick), system)
 end
 
@@ -45,21 +44,15 @@ function simulation.reset(mode, size_index)
 	state.generation = state.generation + 1
 	state.finished = false
 	state.payload.pulse = 0
-	local count<const>: i32 = unbox<i32>(state.count)
-	local row_count: i32 = 0
-	local actor_count: i32 = count
-	if mode == 1 then row_count, actor_count = count, 0 end
-	local rows<const> = array<row?>(row_count)
-	local actor_ids<const> = array<string?>(actor_count)
-	state.rows, state.actor_ids = box(rows), box(actor_ids)
+	state.rows, state.actor_ids = {}, {}
 	world:clear()
 	clock_object = world:spawn('bench.clock', { id = 'bench.clock' })
 	for index = 1, state.count do
 		if mode == 1 then
-			rows[index] = model.new(index, 0)
+			state.rows[index] = model.new(index, 0)
 		else
 			local id<const> = 'bench.actor.' .. index
-			actor_ids[index] = id
+			state.actor_ids[index] = id
 			world:spawn('bench.actor', { id = id, index = index, generation = 0, counters = state })
 		end
 	end
@@ -67,13 +60,13 @@ end
 
 function system:update()
 	if state.finished then return end
-	local step<const>: i32 = unbox<i32>(state.steps) + 1
+	local step<const> = state.steps + 1
 	local pulse<const> = step % 8 == 0
 	local checksum = 0
 	if state.mode == 1 then
-		local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
+		local rows<const> = state.rows
 		for index = 1, state.count do
-			local row<const>: row = unbox<row>(box(rows[index]))
+			local row<const> = rows[index]
 			if pulse then
 				model.pulse(row, step)
 				state.events = state.events + 1
@@ -85,7 +78,7 @@ function system:update()
 			state.payload.pulse = step
 			clock_object.events:emit('bench.pulse', state.payload)
 		end
-		local actors<const> = simulation.actor_view.objects
+		local actors<const> = actor_view.objects
 		for index = 1, #actors do
 			checksum = (checksum + actors[index]:step(step)) & 0x7fffffff
 		end
@@ -93,18 +86,15 @@ function system:update()
 	-- A bounded, intentional lifecycle workload: one replacement every 16
 	-- updates, not unbounded per-frame garbage. World commits at its barrier.
 	if step % 16 == 0 then
-		local slot<const>: i32 = unbox<i32>(state.replacements) % unbox<i32>(state.count) + 1
-		local replacement<const>: i32 = unbox<i32>(state.replacements) + 1
-		state.replacements = box(replacement)
+		local slot<const> = state.replacements % state.count + 1
+		state.replacements = state.replacements + 1
 		if state.mode == 1 then
-			local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
-			rows[slot] = model.new(slot, replacement)
+			state.rows[slot] = model.new(slot, state.replacements)
 		else
-			local actor_ids<const>: array<string?> = unbox<array<string?>>(state.actor_ids)
-			local previous<const> = registry:get(unbox<string>(box(actor_ids[slot])))
+			local previous<const> = registry:get(state.actor_ids[slot])
 			previous:mark_for_disposal()
 			local id<const> = 'bench.actor.' .. slot .. '.' .. state.replacements
-			actor_ids[slot] = id
+			state.actor_ids[slot] = id
 			world:spawn('bench.actor', { id = id, index = slot, generation = state.replacements, counters = state })
 		end
 	end
@@ -112,6 +102,10 @@ function system:update()
 	state.work = state.work + state.count
 	state.checksum = ((state.checksum << 1) ~ checksum) & 0x7fffffff
 	state.finished = step == state.target_steps
+end
+
+function simulation.rows()
+	return state.mode == 1 and state.rows or actor_view.objects
 end
 
 simulation.system = system

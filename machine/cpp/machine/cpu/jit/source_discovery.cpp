@@ -20,13 +20,16 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 		// Existing entry points retain their region; an edge to one becomes an
 		// ordinary external link. Interior entries compile a separate suffix.
 		if (page.nativeBlocks && page.nativeBlocks->entry(cursor)) continue;
-		// A request admits a verified function's reachable code, including
-		// cold branches. Unverified sources still require per-entry heat.
-		if (!source.verifiedRom && !requested && !roots[cursor] && (source.leaders[cursor] || binding.writeWatch.groups)) {
-			if (page.words[cursor].refresh & DECODED_REFRESH_DECODE) continue;
-			if (page.nativeVisits[cursor] + 1u < NATIVE_BLOCK_COMPILATION_THRESHOLD) continue;
+		// Hotness triggers a compilation request at its root. Within a
+		// verified body, use executed entries to select the region: two
+		// arms of one hot branch need not independently trigger compilation.
+		// Mapped code lacks that proof; keep its per-word heat requirement.
+		if (!requested && !roots[cursor] && (source.leaders[cursor] || binding.writeWatch.groups)) {
+			if (page.refreshState[cursor] & DECODED_REFRESH_DECODE) continue;
+			const u32 visits = page.nativeVisits[cursor];
+			if (source.verifiedRom ? visits == 0u : visits + 1u < NATIVE_BLOCK_COMPILATION_THRESHOLD) continue;
 		}
-		if ((page.words[cursor].refresh & DECODED_REFRESH_DECODE) != 0u) {
+		if ((page.refreshState[cursor] & DECODED_REFRESH_DECODE) != 0u) {
 			if (!decodeBackedInstruction(image, page, cursor, pc, source.busSignals, requested)) continue;
 		} else if (requested && cursor == DECODED_PAGE_WORDS - 1u && page.words[cursor].width == 2u
 			&& !requested->include(pagePc + MAPPED_PAGE_BYTE_SIZE)) {
@@ -34,24 +37,28 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 			continue;
 		}
 		const auto& instruction = page.words[cursor];
-		if ((page.words[cursor].refresh & DECODED_REFRESH_DECODE) != 0u
+		if ((page.refreshState[cursor] & DECODED_REFRESH_DECODE) != 0u
 			|| instruction.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
 			|| !nativeSourceCanEmit(instruction)) continue;
 		const u32 finalWordPc = pc + (static_cast<u32>(instruction.width) - 1u) * INSTRUCTION_BYTES;
 		if (finalWordPc > source.lastPc) continue;
+		if (instruction.op >= static_cast<u8>(OpCode::GETSYS) && instruction.op <= static_cast<u8>(OpCode::SETGL)) {
+			const auto& bank = instruction.op <= static_cast<u8>(OpCode::SETSYS) ? m_systemGlobalBank : m_globalBank;
+			if (instruction.bx() >= bank.capacity()) continue; // The general mirror port is scalar.
+		}
 		available.set(cursor);
 		const auto op = static_cast<OpCode>(instruction.op);
 		const u32 successor = cursor + instruction.width;
 		const u32 successorPc = pc + static_cast<u32>(instruction.width) * INSTRUCTION_BYTES;
 		if (nativeBlockCanSkip(instruction.op)) {
 			if ((source.verifiedRom || binding.readBytes) && successor < DECODED_PAGE_WORDS && successorPc <= source.lastPc) {
-				if ((page.words[successor].refresh & DECODED_REFRESH_DECODE) != 0u && successor < DECODED_PAGE_WORDS - 1u
+				if ((page.refreshState[successor] & DECODED_REFRESH_DECODE) != 0u && successor < DECODED_PAGE_WORDS - 1u
 					&& !decodeBackedInstruction(image, page, successor, successorPc, source.busSignals)) continue;
-				if ((page.words[successor].refresh & DECODED_REFRESH_DECODE) == 0u
+				if ((page.refreshState[successor] & DECODED_REFRESH_DECODE) == 0u
 					&& successor + page.words[successor].width <= DECODED_PAGE_WORDS) {
 					enqueue(successorPc + static_cast<u32>(page.words[successor].width) * INSTRUCTION_BYTES, true);
 					const auto& skipped = page.words[successor];
-					if (nativeComparisonPairsJump(skipped)) {
+					if (op != OpCode::ITERN && nativeComparisonPairsJump(skipped)) {
 						// This edge executes the fused JMP, not a separate entry.
 						// An independent predecessor can still enqueue the JMP itself.
 						enqueue(skipped.bx(), true);
@@ -60,14 +67,11 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 				}
 			}
 			enqueue(successorPc, true);
-		} else if (op == OpCode::JMP || op == OpCode::JAL) {
+		} else if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT) {
 			enqueue(instruction.bx(), true);
-			if (op == OpCode::JAL && source.verifiedRom)
-				enqueue(successorPc, true);
-		} else if (op == OpCode::JREG && source.verifiedRom && instruction.c == static_cast<int>(RegisterJumpMode::Link)) {
-			enqueue(successorPc, true);
-		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b, instruction.c)) enqueue(successorPc, false);
-		else if (nativeBlockHasTerminalContinuation(instruction.op, instruction.b, instruction.c)) enqueue(successorPc, true);
+			if (op != OpCode::JMP) enqueue(successorPc, true);
+		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b)) enqueue(successorPc, false);
+		else if (nativeBlockHasTerminalContinuation(instruction.op, instruction.b)) enqueue(successorPc, true);
 	}
 }
 

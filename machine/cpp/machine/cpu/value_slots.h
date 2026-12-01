@@ -62,20 +62,6 @@ public:
 		*byte = static_cast<u8>(tag);
 		if (m_ram) m_ram->invalidateRamValueSlot(word, byte);
 	}
-	void writeWord(size_t index, u32 word) requires (!Constant) {
-		if (m_ram) m_ram->writeRamRecordWord(wordAddress() + static_cast<u32>(index) * sizeof(u32), word);
-		else m_words[index] = word;
-	}
-	void writeWordPair(size_t index, u32 first, u32 second) requires (!Constant) {
-		if (m_ram) {
-			const u32 address = wordAddress() + static_cast<u32>(index) * sizeof(u32);
-			m_ram->writeRamRecordWord(address, first);
-			m_ram->writeRamRecordWord(address + sizeof(u32), second);
-		} else {
-			m_words[index] = first;
-			m_words[index + 1] = second;
-		}
-	}
 	ValueTag tag(size_t index) const {
 		return static_cast<ValueTag>(m_mirrored ? m_ram->readRamRecordByte(tagAddress() + static_cast<u32>(index)) : m_tags[index]);
 	}
@@ -151,6 +137,27 @@ public:
 		result.m_ram = m_ram;
 		return result;
 	}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// The CPU grant has already admitted and accounted for the linear RAM
+	// ranges. These operations do not call out to the bus or its observers.
+	u32 admittedPayload(size_t index) const {
+		return readLE32(reinterpret_cast<const u8*>(m_words + index));
+	}
+	void setAdmitted(size_t index, Value value) requires (!Constant) {
+		writeLE32(reinterpret_cast<u8*>(m_words + index), valuePayload(value));
+		m_tags[index] = static_cast<u8>(valueTag(value));
+	}
+	void clearAdmitted(size_t first, size_t count) requires (!Constant) {
+		if (count != 0) clearLinear(first, count);
+	}
+	void placeAdmitted(size_t destination, BasicValueSpan<true> source, size_t first, size_t copied,
+		size_t padded) requires (!Constant) {
+		if (copied != 0) copyLinearFrom(destination, source, first, copied);
+		if (padded != 0) clearLinear(destination + copied, padded);
+	}
+
+#endif
+
 private:
 	void copyLinearFrom(size_t destination, BasicValueSpan<true> source, size_t first, size_t count) requires (!Constant) {
 		if (count == 1) {

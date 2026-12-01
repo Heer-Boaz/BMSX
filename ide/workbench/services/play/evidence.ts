@@ -1,8 +1,6 @@
-import { stockTables } from '../../../../toolchain/ts/firmware/stock_tables';
-import { StockStringIndex } from '../../../../toolchain/ts/firmware/stock_string_index';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
 
-import { observedNil, observedString, type ObservedValue, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
+import { isNil, valueToString, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { RetainedSequence } from '../../../common/retained_sequence';
 import type { FixtureOutput } from '../../../testing/fixture_operations';
 import { FsmTransitionObservation } from '../../../testing/observations/fsm_transition';
@@ -26,14 +24,11 @@ export class PlayEvidence implements FixtureOutput {
 	private effects: ActionEffectObservation | undefined;
 	private capture: PlayCapture | undefined;
 	private restored = false;
-	private readonly stringIndex: StockStringIndex;
-	public constructor(private readonly runtime: Runtime, private readonly readContext: () => number) {
-		this.stringIndex = new StockStringIndex(runtime.machine.memory);
-	}
+	public constructor(private readonly runtime: Runtime, private readonly readContext: () => number) {}
 	public get droppedFsmFacts(): number { return this.fsm === undefined ? 0 : this.fsm.droppedCount; }
 	public get droppedEffectFacts(): number { return this.effects === undefined ? 0 : this.effects.droppedCount; }
-	public log(tick: number, value: ObservedValue): void {
-		this.logs.push({ tick, text: observedString(value, this.stringIndex) }); this.revision++;
+	public log(tick: number, value: Value): void {
+		this.logs.push({ tick, text: valueToString(value, this.runtime.machine.cpu.stringPool) }); this.revision++;
 	}
 	public captureRequested(tick: number, label: string): void {
 		this.capture = { label, requestedTick: tick, sequence: undefined };
@@ -41,7 +36,7 @@ export class PlayEvidence implements FixtureOutput {
 	}
 	public captured(sequence: number): void { this.capture!.sequence = sequence; this.capture = undefined; this.revision++; }
 	public observeFsm(channel: number): void {
-		this.fsm = new FsmTransitionObservation(channel, this.stringIndex, stockTables(this.runtime.machine.cpu.memory),
+		this.fsm = new FsmTransitionObservation(channel, this.runtime.machine.cpu.stringPool, this.runtime.machine.cpu.gc,
 			(sequence, millisecondsWord, tick, lane, previous, target, outcome) => {
 				this.fsmTrace!.facts.push({ sequence, millisecondsWord, tick, lane, previous, target, outcome }); this.revision++;
 			}, 'rolling');
@@ -49,7 +44,7 @@ export class PlayEvidence implements FixtureOutput {
 		this.revision++;
 	}
 	public observeActionEffects(channel: number): void {
-		this.effects = new ActionEffectObservation(channel, this.stringIndex, stockTables(this.runtime.machine.cpu.memory), {
+		this.effects = new ActionEffectObservation(channel, this.runtime.machine.cpu.stringPool, this.runtime.machine.cpu.gc, {
 			trigger: (sequence, millisecondsWord, tick, effect, outcome) => {
 				this.effectTrace!.facts.push({ sequence, millisecondsWord, tick, effect, kind: 'trigger', outcome }); this.revision++;
 			},
@@ -67,11 +62,11 @@ export class PlayEvidence implements FixtureOutput {
 	}
 	public drain(): void {
 		if (this.restored) {
-			const cpu = this.runtime.machine.cpu, context = this.readContext();
-			const fsm = stockTables(cpu.memory).getStringKey(context, this.stringIndex.find('fsm_recorder')!);
-			const effects = stockTables(cpu.memory).getStringKey(context, this.stringIndex.find('actioneffect_recorder')!);
-			if (!observedNil(fsm)) { this.observeFsm(observedWord(fsm)); this.fsm!.discardPublished(); }
-			if (!observedNil(effects)) { this.observeActionEffects(observedWord(effects)); this.effects!.discardPublished(); }
+			const cpu = this.runtime.machine.cpu, pool = cpu.stringPool, context = this.readContext();
+			const fsm = cpu.gc.tables.getStringKey(context, pool.find('fsm_recorder')!);
+			const effects = cpu.gc.tables.getStringKey(context, pool.find('actioneffect_recorder')!);
+			if (!isNil(fsm)) { this.observeFsm(valuePayload(fsm)); this.fsm!.discardPublished(); }
+			if (!isNil(effects)) { this.observeActionEffects(valuePayload(effects)); this.effects!.discardPublished(); }
 			this.restored = false;
 		}
 		const tick = this.runtime.frameScheduler.lastTickSequence;

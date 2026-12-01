@@ -1,5 +1,4 @@
 import { LuaStaticSourceReads } from '../static/source_reads';
-import { scalarIntrinsicName } from '../scalar_intrinsics';
 import { composeLuaBindingFacts, finishLuaBindingContribution, type LuaBindingContribution, type LuaBindingFacts, type LuaBindingWork, type LuaBodyInsertion } from './body_facts';
 import { composeLuaBuiltinOperations, type LuaBuiltinOperationSite } from './builtin_operations';
 import { createScopeId, type ScopeID, type ScopeKind, type SemanticScope } from './scope_facts';
@@ -29,6 +28,7 @@ import {
 	type LuaForGenericStatement,
 	type LuaTableConstructorExpression,
 	type LuaTableIdentifierField,
+	type LuaStructDeclarationStatement,
 	type LuaBssDeclarationStatement,
 	type LuaDataDeclarationStatement,
 	type LuaRodataDeclarationStatement,
@@ -86,7 +86,6 @@ export type { SemanticScope } from './scope_facts';
 export type { LuaModuleBindings, LuaProjectModuleBindings } from './module_resolution';
 
 const EMPTY_FILE_PATHS: readonly string[] = [];
-const EMPTY_TYPE_NAMESPACE: ReadonlyMap<string, SymbolID> = new Map();
 
 export type Decl = {
 	id: SymbolID;
@@ -101,9 +100,6 @@ export type Decl = {
 	isGlobal: boolean;
 	/** Only explicitly annotated locals carry a typed address view. */
 	pointerType?: LuaTypeReference;
-	/** Concrete managed/scalar annotation; absent on ordinary dynamic locals. */
-	typeRef?: LuaTypeReference;
-	typeKind?: 'record' | 'struct' | 'import';
 };
 
 export type Ref = {
@@ -115,7 +111,7 @@ export type Ref = {
 	target?: SymbolID;
 	isWrite: boolean;
 	isCall: boolean;
-	referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type' | 'intrinsic';
+	referenceKind: 'identifier' | 'self' | 'member' | 'method';
 	/** Identifier storage, independent of a written declaration/navigation target. */
 	binding?: FunctionSemanticValueSource;
 	staticExpressionPath: string | null;
@@ -634,7 +630,6 @@ type CachedBody = {
 	readonly functionValue: OwnedSemanticValueSource;
 	readonly inputs: ReadonlyMap<string, CapturedBinding | undefined>;
 	readonly contribution: LuaBindingContribution;
-	readonly typeNamespaceKey: string;
 };
 
 // Syntax owns lifetime: no file-generation chain or retained traversal environment.
@@ -661,9 +656,6 @@ class SemanticBuilder {
 	private readonly referencesBySyntax: Map<LuaIdentifierExpression, Ref> = new Map();
 	private readonly moduleReferences: { value: string; span: LuaSyntaxSpan }[] = [];
 	private readonly callSites: LuaCallSite[] = [];
-	/** Compile-time module names never participate in value binding or capture. */
-	private readonly moduleTypes: ReadonlyMap<string, SymbolID>;
-	private readonly typeNamespaceKey: string;
 	private readonly declarationValues: DeclarationValueEntry[] = [];
 	private readonly readValuesBySyntax = new Map<LuaExpression, SemanticValueSource>();
 	private readonly ownedValuesBySyntax = new Map<LuaExpression, OwnedSemanticValueSource>();
@@ -694,28 +686,6 @@ class SemanticBuilder {
 			this.externalInputs = new Map();
 		}
 		this.chunk = options.chunk;
-		if (this.parent !== undefined) {
-			this.moduleTypes = this.parent.moduleTypes;
-			this.typeNamespaceKey = this.parent.typeNamespaceKey;
-		} else if (!this.chunk.body.hasNominalTypes) {
-			this.moduleTypes = EMPTY_TYPE_NAMESPACE;
-			this.typeNamespaceKey = '';
-		} else {
-			const types = new Map<string, SymbolID>();
-			const add = (name: LuaIdentifierExpression): void => {
-				types.set(name.name, createSymbolId(options.path, name.span, 'type', [name.name]));
-			};
-			for (const cursor = this.chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
-				const statement = cursor.statement;
-				if (statement.kind === LuaSyntaxKind.RecordDeclarationStatement || statement.kind === LuaSyntaxKind.StructDeclarationStatement) {
-					add(statement.name);
-				} else if (statement.kind === LuaSyntaxKind.TypeImportStatement) {
-					for (const binding of statement.bindings) add(binding.name);
-				}
-			}
-			this.moduleTypes = types;
-			this.typeNamespaceKey = Array.from(types.values()).join('\n');
-		}
 		this.moduleExport = this.parent === undefined ? findLuaModuleExport(this.chunk) : undefined;
 		this.path = options.path;
 		this.documentEndExclusive = options.documentEndExclusive;
@@ -1075,19 +1045,18 @@ class SemanticBuilder {
 				this.visitExpression(callStatement.expression, { tableBaseDecl: null, tableBasePath: null });
 				break;
 			}
-			case LuaSyntaxKind.StructDeclarationStatement:
-			case LuaSyntaxKind.RecordDeclarationStatement: {
-				const structDeclaration = statement;
-				this.declareType(structDeclaration.name, statement.kind === LuaSyntaxKind.RecordDeclarationStatement ? 'record' : 'struct');
+			case LuaSyntaxKind.StructDeclarationStatement: {
+				const structDeclaration = statement as LuaStructDeclarationStatement;
+				this.declareType(structDeclaration.name);
 				for (const field of structDeclaration.fields) {
-					this.visitTypeReference(field.typeRef);
+					for (const lengthExpression of field.typeRef.arrayLengths) {
+						if (lengthExpression) {
+							this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
+						}
+					}
 				}
 				break;
 			}
-			case LuaSyntaxKind.TypeImportStatement:
-				for (const binding of statement.bindings) this.declareType(binding.name, 'import');
-				this.moduleReferences.push({ value: statement.modulePath, span: statement.moduleSpan });
-				break;
 			case LuaSyntaxKind.BssDeclarationStatement: {
 				const bssDeclaration = statement as LuaBssDeclarationStatement;
 				this.declareBss(bssDeclaration.name);
@@ -1165,48 +1134,6 @@ class SemanticBuilder {
 				const callExpression = expression;
 				const methodName = callExpression.method?.name;
 				const callResult = this.createExpressionValueSource(callExpression);
-				const member = callExpression.callee;
-				if (methodName === undefined && member.kind === LuaSyntaxKind.MemberExpression
-					&& member.base.kind === LuaSyntaxKind.IdentifierExpression && member.base.name === 'buffer'
-					&& member.member.name === 'resize' && this.resolveName('buffer') === null) {
-					for (const syntax of [member.base, member.member]) this.recordReference({ syntax, namePath: [syntax.name], name: syntax.name,
-						isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
-					for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
-					this.readValuesBySyntax.set(expression, callResult);
-					return { namePath: null, decl: null, valueSource: callResult };
-				}
-				const scalar = scalarIntrinsicName(callExpression);
-				if (scalar !== undefined) {
-					const callee = callExpression.callee;
-					const base = callee.kind === LuaSyntaxKind.IdentifierExpression ? callee
-						: callee.kind === LuaSyntaxKind.MemberExpression && callee.base.kind === LuaSyntaxKind.IdentifierExpression ? callee.base : undefined;
-					if (base !== undefined && this.resolveName(base.name) === null) {
-						this.recordReference({ syntax: base, namePath: [base.name], name: base.name,
-							target: undefined, isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
-						if (callee.kind === LuaSyntaxKind.MemberExpression && callee.member.kind === LuaSyntaxKind.IdentifierExpression)
-							this.recordReference({ syntax: callee.member, namePath: [base.name, callee.member.name], name: callee.member.name,
-								target: undefined, isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
-						for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
-						this.readValuesBySyntax.set(expression, callResult);
-						return { namePath: null, decl: null, valueSource: callResult };
-					}
-				}
-				if (methodName === undefined && callExpression.callee.kind === LuaSyntaxKind.IdentifierExpression) {
-					const callee = callExpression.callee;
-					const type = callExpression.argumentList === null && callExpression.arguments.length === 1
-						&& callExpression.arguments[0].kind === LuaSyntaxKind.TableConstructorExpression
-						? this.moduleTypes.get(callee.name) : undefined;
-					const intrinsic = callExpression.typeArgument !== undefined
-						|| ((callee.name === 'box' || callee.name === 'i32' || callee.name === 'f32') && this.resolveName(callee.name) === null);
-					if (type !== undefined || intrinsic) {
-						this.recordReference({ syntax: callee, namePath: [callee.name], name: callee.name,
-							target: type, isWrite: false, referenceKind: type === undefined ? 'intrinsic' : 'type', staticExpressionPath: null });
-						if (callExpression.typeArgument !== undefined) this.visitTypeReference(callExpression.typeArgument);
-						for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
-						this.readValuesBySyntax.set(expression, callResult);
-						return { namePath: null, decl: null, valueSource: callResult };
-					}
-				}
 				const calleeInfo = methodName
 					? this.visitExpression(callExpression.callee, context)
 					: this.visitCallTarget(callExpression.callee, context);
@@ -1481,9 +1408,6 @@ class SemanticBuilder {
 			const parameter = this.declareParameter(expression.parameters[index]);
 			parameters[index + (receiver ? 1 : 0)] = parameter.valueSource;
 		}
-		if (expression.resultTypes !== undefined) {
-			for (const typeRef of expression.resultTypes) this.visitTypeReference(typeRef);
-		}
 		this.visitBlock(block);
 		this.leaveScope();
 		this.functionValueFlowStack.pop();
@@ -1506,7 +1430,6 @@ class SemanticBuilder {
 		let parentScope = this.currentScope().id;
 		if (previous !== undefined && previous.file === this.path
 			&& previous.declaration === declaration && previous.scopeKind === scopeKind
-			&& previous.typeNamespaceKey === this.typeNamespaceKey
 			&& previous.receiverKey === receiverKey && this.matchesInputs(previous.inputs, previous.rootScope)) {
 			contribution = previous.contribution;
 			parentScope = previous.parentScope;
@@ -1519,7 +1442,6 @@ class SemanticBuilder {
 			bodyFacts.set(expression, {
 				file: this.path, parentScope: this.currentScope().id, rootScope: this.fileScope.id,
 				declaration, scopeKind, receiverKey, functionValue, inputs: builder.externalInputs!, contribution,
-				typeNamespaceKey: this.typeNamespaceKey,
 			});
 			this.work.boundFunctions += builder.work.boundFunctions;
 			this.work.reusedFunctions += builder.work.reusedFunctions;
@@ -1816,10 +1738,6 @@ class SemanticBuilder {
 			scope.bindings.set(decl.name, decl);
 		}
 		this.recordDefinitionAnnotation(decl);
-		if (name.typeRef !== undefined) {
-			decl.typeRef = name.typeRef;
-			this.visitTypeReference(name.typeRef);
-		}
 		return decl;
 	}
 
@@ -1837,14 +1755,10 @@ class SemanticBuilder {
 		});
 		scope.bindings.set(decl.name, decl);
 		this.recordDefinitionAnnotation(decl);
-		if (name.typeRef !== undefined) {
-			decl.typeRef = name.typeRef;
-			this.visitTypeReference(name.typeRef);
-		}
 		return decl;
 	}
 
-	private declareType(name: LuaIdentifierExpression, typeKind: NonNullable<Decl['typeKind']>): InternalDecl {
+	private declareType(name: LuaIdentifierExpression): InternalDecl {
 		const scope = this.currentScope();
 		const decl = this.createDecl({
 			syntax: name,
@@ -1852,27 +1766,13 @@ class SemanticBuilder {
 			name: name.name,
 			kind: 'type',
 			scopeRef: scope,
-			isGlobal: typeKind === 'struct' && scope.kind === 'path',
+			isGlobal: scope.kind === 'path',
 			active: true,
-			lexical: typeKind === 'struct',
+			lexical: true,
 		});
-		decl.typeKind = typeKind;
-		if (typeKind === 'struct') scope.bindings.set(decl.name, decl);
+		scope.bindings.set(decl.name, decl);
 		this.recordDefinitionAnnotation(decl);
 		return decl;
-	}
-
-	private visitTypeReference(typeRef: LuaTypeReference): void {
-		if (typeRef.elementType !== undefined) this.visitTypeReference(typeRef.elementType);
-		const syntax: LuaIdentifierExpression = {
-			kind: LuaSyntaxKind.IdentifierExpression, name: typeRef.name,
-			span: { unit: typeRef.span.unit, start: typeRef.span.start, end: typeRef.span.start + typeRef.name.length - 1 },
-		};
-		this.recordReference({ syntax, namePath: [typeRef.name], name: typeRef.name,
-			target: this.moduleTypes.get(typeRef.name), isWrite: false, referenceKind: 'type', staticExpressionPath: null });
-		for (const length of typeRef.arrayLengths) {
-			if (length !== null) this.visitExpression(length, { tableBaseDecl: null, tableBasePath: null });
-		}
 	}
 
 	private declareBss(name: LuaIdentifierExpression): InternalDecl {
@@ -2034,7 +1934,7 @@ class SemanticBuilder {
 		name: string;
 		target?: SymbolID;
 		isWrite: boolean;
-		referenceKind: Ref['referenceKind'];
+		referenceKind: 'identifier' | 'self' | 'member' | 'method';
 		binding?: FunctionSemanticValueSource;
 		staticExpressionPath: string | null;
 		receiverSymbolKey?: string;
@@ -2062,8 +1962,7 @@ class SemanticBuilder {
 		if (options.syntax.kind === LuaSyntaxKind.IdentifierExpression) {
 			this.referencesBySyntax.set(options.syntax, ref);
 			const targetDecl = options.target ? this.findDeclaration(options.target) : null;
-			const kind = ref.referenceKind === 'type' ? 'type' : ref.referenceKind === 'intrinsic' ? 'function'
-				: targetDecl ? targetDecl.kind : inferReferenceKind(ref);
+			const kind = targetDecl ? targetDecl.kind : inferReferenceKind(ref);
 			const role = ref.isWrite && (ref.referenceKind === 'member' || ref.referenceKind === 'method'
 				|| (ref.referenceKind === 'identifier' && options.binding === undefined && options.target !== undefined))
 				? 'definition' : 'usage';
@@ -2298,7 +2197,7 @@ function appendToNamePath(base: readonly string[], segment: string): string[] {
 }
 
 function toDecl(internal: InternalDecl): Decl {
-	const result: Decl = {
+	return {
 		id: internal.id,
 		file: internal.file,
 		name: internal.name,
@@ -2311,9 +2210,6 @@ function toDecl(internal: InternalDecl): Decl {
 		isGlobal: internal.isGlobal,
 		pointerType: internal.pointerType,
 	};
-	if (internal.typeRef !== undefined) result.typeRef = internal.typeRef;
-	if (internal.typeKind !== undefined) result.typeKind = internal.typeKind;
-	return result;
 }
 
 

@@ -1,5 +1,3 @@
-import { readStockGlobalValue } from '../../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,10 +24,10 @@ try {
 		runtime.rebootSystem();
 		applyRuntimeSaveState(runtime, decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
 		assert.ok(cpu.isHaltedUntilIrq());
-		const table = valuePayload(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('checkpoint_table')!));
-		const key = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('checkpoint_key')!);
-		assert.equal(nativeHeapReference(cpu).gc.tables.get(table, key), valueNil(), 'restore must not revive a deleted mapping');
-	}, undefined, 128), 1, 'restore exactly one suspended iterator');
+		const table = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_table')!));
+		const key = cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_key')!);
+		assert.equal(cpu.gc.tables.get(table, key), valueNil(), 'restore must not revive a deleted mapping');
+	}), 1, 'restore exactly one suspended iterator');
 	assert.equal(execFileSync(nativeRunner, [path, 'table'], { encoding: 'utf8' }).trim(), '1');
 	rmSync(directory, { recursive: true });
 	console.log(`TABLE-ITERATION-PARITY:PASS (${cases.length} guest cases, including continuation after real restore)`);

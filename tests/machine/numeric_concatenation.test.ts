@@ -1,10 +1,9 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ValueTag, valueFromTag, valueInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
-import { runGuestToHalt } from '../helpers/cpu_execution';
-import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
+import { valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { runCompiledTestSystem } from '../helpers/blua32';
+import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
 const CASES = [
 	{ source: '0', storage: 'word', text: '0' },
@@ -27,32 +26,6 @@ const CASES = [
 	{ source: '0 / 0', storage: 'f32', text: 'nan' },
 ] as const;
 
-function runNumericProgram(source: string, results: readonly string[], path: string, optLevel: 3) {
-	const names = results.map((_, index) => `result${index}`);
-	const linked = linkManagedTestSystem(`
-bss observed: u32[${results.length * 2}]
-local observed_words<const>: *u32 = observed
-${source}
-local ${names.join(', ')} = ${results.join(', ')}
-${names.map((name, index) => `observed_words[${2 * index}] = blua32.payload(${name})
-observed_words[${2 * index + 1}] = blua32.tag(${name})`).join('\n')}
-`, optLevel, [], [], path);
-	const { cpu, memory } = bootManagedTestSystem(linked, path);
-	const symbol = linked.object.sections.bss.symbols.find(symbol => symbol.name === `module:${path}/bss:observed`)!;
-	const address = linked.layout.header.bssAddress + symbol.offset;
-	runGuestToHalt(cpu, 4_194_304);
-	const values = names.map((_, index) => valueFromTag(memory.readMappedWord(address + 8 * index + 4),
-		memory.readMappedWord(address + 8 * index) >>> 0));
-	return { memory, values };
-}
-
-function runStringResults(source: string, results: readonly string[], path: string, optLevel: 3) {
-	const { memory, values } = runNumericProgram(source, results, path, optLevel);
-	assert.ok(values.every(value => valueTag(value) === ValueTag.String));
-	const strings = new StringPool(memory);
-	return { values, strings: values.map(value => strings.bytes(valuePayload(value))) };
-}
-
 for (const optLevel of [3] as const) {
 	test(`O${optLevel} folded numeric concatenation matches runtime Number text`, () => {
 		for (const sample of CASES) {
@@ -62,19 +35,19 @@ local forward<const> = 'v=' .. (${sample.source})
 local backward<const> = (${sample.source}) .. '=v'
 local numbers<const> = (${sample.source}) .. 42
 local chain<const> = '[' .. (${sample.source}) .. ']'
+return forward, 'v=' .. *operand,
+    backward, *operand .. '=v',
+    numbers, *operand .. 42,
+    chain, '[' .. *operand .. ']'
 `;
-			const { values, strings } = runStringResults(source, [
-				'forward', "'v=' .. *operand", 'backward', "*operand .. '=v'",
-				'numbers', '*operand .. 42', 'chain', "'[' .. *operand .. ']'",
-			], 'numeric_concat.lua', optLevel);
-			assert.deepEqual(strings, [
+			const cpu = runCompiledTestSystem(compileLuaSource(source, 'numeric_concat.lua', optLevel), 100000);
+			const values = materializeCpuCompletionValues(cpu);
+			assert.deepEqual(values, [
 				`v=${sample.text}`, `v=${sample.text}`,
 				`${sample.text}=v`, `${sample.text}=v`,
 				`${sample.text}42`, `${sample.text}42`,
 				`[${sample.text}]`, `[${sample.text}]`,
-			], sample.source);
-			for (let index = 0; index < values.length; index += 2)
-				assert.equal(values[index], values[index + 1], 'runtime concatenation interns to the same String as the constant');
+			].map(text => valueString(cpu.stringPool.intern(text))), sample.source);
 		}
 	});
 
@@ -83,10 +56,11 @@ local chain<const> = '[' .. (${sample.source}) .. ']'
 rodata labels: string[${CASES.length}] = {
 ${CASES.map(sample => `    '[' .. (${sample.source}) .. ']',`).join('\n')}
 }
+return ${CASES.map((_, index) => `labels[${index}]`).join(', ')}
 `;
-		const results = CASES.map((_, index) => `labels[${index}]`);
-		assert.deepEqual(runStringResults(source, results, 'numeric_concat_rodata.lua', optLevel).strings,
-			CASES.map(sample => `[${sample.text}]`));
+		const cpu = runCompiledTestSystem(compileLuaSource(source, 'numeric_concat_rodata.lua', optLevel), 100000);
+		const values = materializeCpuCompletionValues(cpu);
+		assert.deepEqual(values, CASES.map(sample => valueString(cpu.stringPool.intern(`[${sample.text}]`))));
 	});
 
 	test(`O${optLevel} static dimensions measure folded numeric text`, () => {
@@ -94,9 +68,10 @@ ${CASES.map(sample => `    '[' .. (${sample.source}) .. ']',`).join('\n')}
 local label${index}<const> = '[' .. (${sample.source}) .. ']'
 bss via_constant${index}: u8[#label${index}]
 bss direct${index}: u8[#('[' .. (${sample.source}) .. ']')]
-`).join('\n');
-		const results = CASES.flatMap((_, index) => [`#via_constant${index}`, `#direct${index}`]);
-		assert.deepEqual(runNumericProgram(source, results, 'numeric_concat_dimensions.lua', optLevel).values,
-			CASES.flatMap(sample => [valueInteger(sample.text.length + 2), valueInteger(sample.text.length + 2)]));
+`).join('\n') + `
+return ${CASES.flatMap((_, index) => [`#via_constant${index}`, `#direct${index}`]).join(', ')}
+`;
+		const cpu = runCompiledTestSystem(compileLuaSource(source, 'numeric_concat_dimensions.lua', optLevel), 100000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), CASES.flatMap(sample => [valueInteger(sample.text.length + 2), valueInteger(sample.text.length + 2)]));
 	});
 }

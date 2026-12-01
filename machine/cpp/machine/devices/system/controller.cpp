@@ -19,7 +19,8 @@ constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_SEQUENCE = 0u;
 constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE = IO_SYS_SUPERVISOR_FAULT_CAUSE_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC = IO_SYS_SUPERVISOR_FAULT_EPC_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS = IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
-constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS + 1;
+constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON = IO_SYS_SUPERVISOR_FAULT_LUA_REASON_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
+constexpr std::size_t SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = IO_SYS_SUPERVISOR_FAULT_DOMAIN_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 
 } // namespace
 
@@ -53,7 +54,7 @@ SystemController::SystemController(
 
 void SystemController::reset() {
 	m_scheduler.cancelDeviceService(DEVICE_SERVICE_SYSTEM);
-	m_cpu.setSystemResetInput(false);
+	m_resetRequested = false;
 	m_supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	m_supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	m_supervisorResumable = false;
@@ -89,8 +90,8 @@ u32 SystemController::readCyclesPerFrame([[maybe_unused]] u32 address) const {
 
 void SystemController::writeControl([[maybe_unused]] u32 address, u32 value) {
 	if ((value & SYS_CONTROL_RESET) != 0u) {
-		requestReset();
-		if (!m_cpu.systemResetInhibited()) m_cpu.requestYield();
+		m_resetRequested = true;
+		m_cpu.requestYield();
 	}
 	if (!m_cpu.isUserMode()) {
 		if ((value & SYS_CONTROL_SUPERVISOR_ENTER) != 0u) {
@@ -195,6 +196,7 @@ void SystemController::enterSupervisorFault() {
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = m_cpu.readCauseWord();
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = m_cpu.readEpcWord();
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = m_cpu.readBadAddressWord();
+	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = m_cpu.readLuaFaultReasonWord();
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = m_cpu.readExceptionDomainWord();
 	writeSupervisorFaultIo();
 	if (m_supervisorPhase == SYSTEM_SUPERVISOR_PHASE_ACTIVE) {
@@ -237,23 +239,15 @@ void SystemController::beginSupervisorLeave() {
 	m_cpu.requestYield();
 }
 
-void SystemController::requestReset() {
-	m_cpu.setSystemResetInput(true);
-}
-
-bool SystemController::hasResetRequest() const {
-	return m_cpu.systemResetInput();
-}
-
 bool SystemController::takeResetRequest() {
-	const bool requested = m_cpu.systemResetInput();
-	m_cpu.setSystemResetInput(false);
+	const bool requested = m_resetRequested;
+	m_resetRequested = false;
 	return requested;
 }
 
 SystemControllerState SystemController::captureState() const {
 	SystemControllerState state;
-	state.resetRequested = m_cpu.systemResetInput();
+	state.resetRequested = m_resetRequested;
 	state.supervisorPhase = m_supervisorPhase;
 	state.supervisorTransitionTarget = m_supervisorTransitionTarget;
 	state.supervisorResumable = m_supervisorResumable;
@@ -262,12 +256,13 @@ SystemControllerState SystemController::captureState() const {
 	state.supervisorFaultCauseWord = m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE];
 	state.supervisorFaultEpcWord = m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC];
 	state.supervisorFaultBadAddressWord = m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS];
+	state.supervisorFaultLuaReasonWord = m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON];
 	state.supervisorFaultDomainWord = m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN];
 	return state;
 }
 
 void SystemController::restoreState(const SystemControllerState& state) {
-	m_cpu.setSystemResetInput(state.resetRequested);
+	m_resetRequested = state.resetRequested;
 	m_supervisorPhase = state.supervisorPhase;
 	m_supervisorTransitionTarget = state.supervisorTransitionTarget;
 	m_supervisorResumable = state.supervisorResumable;
@@ -276,6 +271,7 @@ void SystemController::restoreState(const SystemControllerState& state) {
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = state.supervisorFaultCauseWord;
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = state.supervisorFaultEpcWord;
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = state.supervisorFaultBadAddressWord;
+	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = state.supervisorFaultLuaReasonWord;
 	m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = state.supervisorFaultDomainWord;
 	m_audio.setVoiceClockHeld(
 		m_supervisorPhase != SYSTEM_SUPERVISOR_PHASE_USER,
@@ -313,13 +309,12 @@ void SystemController::writeStatusIo() {
 }
 
 void SystemController::writeSupervisorFaultIo() {
-	for (std::size_t index = 0u; index <= SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS; ++index) {
+	for (std::size_t index = 0u; index < m_supervisorFaultRegisterWords.size(); ++index) {
 		m_memory.writeIoU32(
 			IO_SYS_SUPERVISOR_FAULT_SEQUENCE + static_cast<u32>(index) * IO_WORD_SIZE,
 			m_supervisorFaultRegisterWords[index]
 		);
 	}
-	m_memory.writeIoU32(IO_SYS_SUPERVISOR_FAULT_DOMAIN, m_supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN]);
 }
 
 } // namespace bmsx

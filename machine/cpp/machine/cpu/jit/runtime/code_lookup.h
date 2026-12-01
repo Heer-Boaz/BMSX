@@ -58,7 +58,6 @@ public:
 	NativeCodeLookup& operator=(const NativeCodeLookup&) = delete;
 
 	const Root& root(u32 slot) const { return m_groups[slot]; }
-	size_t allocationBytes() const { return sizeof(*this) + m_pageBytes; }
 
 	DecodedInstructionPage* find(u32 pc, u32 slot) const {
 		return findInRoot(m_groups[slot], pc);
@@ -83,7 +82,6 @@ public:
 		auto*& chunk = page.chunks[index >> CELL_CHUNK_SHIFT];
 		if ((index & (CELL_CHUNK_SIZE - 1u)) == 0u) {
 			chunk = new DispatchPage::Chunk;
-			m_pageBytes += sizeof(DispatchPage::Chunk);
 		}
 		page.indices[word] = static_cast<u8>(++page.used);
 		return &chunk->code[index & (CELL_CHUNK_SIZE - 1u)];
@@ -111,19 +109,16 @@ private:
 		auto& group = m_groups[shared ? 0u : slot][root];
 		if (!group) {
 			group = new Group;
-			m_pageBytes += sizeof(Group);
 			if (shared) for (u32 bank = 1; bank < CARTRIDGE_SLOT_COUNT; ++bank)
 				m_groups[bank][root] = group;
 		}
 		auto& page = group->pages[(pc >> MAPPED_PAGE_BYTE_SHIFT) & (GROUP_PAGES - 1u)];
 		if (!page) {
 			page = new DispatchPage;
-			m_pageBytes += sizeof(DispatchPage);
 		}
 		return *page;
 	}
 	Root m_groups[CARTRIDGE_SLOT_COUNT]{};
-	size_t m_pageBytes = 0;
 };
 
 } // namespace bmsx

@@ -14,10 +14,6 @@ struct NativeCompilationProfile {
 	u64 sourceInstructions = 0;
 	u64 emittedCodeBytes = 0;
 	u64 codeBytes = 0;
-	u64 decodedPageBytes = 0;
-	u64 nativeEntryBytes = 0;
-	u64 nativeDispatchBytes = 0;
-	u64 nativeRegionBytes = 0;
 	u64 peakCodeBytes = 0;
 	// CPU preparation includes image discovery and capacity retirement. The
 	// maximum covers one source request, before publication.

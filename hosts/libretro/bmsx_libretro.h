@@ -35,6 +35,8 @@ extern "C" {
  * guest tick after completing the first; a partial tick remains pending. */
 #define BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1 \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x42d2u)
+#define BMSX_ENVIRONMENT_SET_RUN_CADENCE_V1 \
+	(RETRO_ENVIRONMENT_PRIVATE | 0x42d3u)
 #define BMSX_SUBSYSTEM_DUAL_CARTRIDGE 1u
 
 /* Sent immediately before RETRO_ENVIRONMENT_SHUTDOWN. EXIT_GAME asks the
@@ -136,7 +138,9 @@ typedef struct BmsxNativeCompilationProfileInterfaceV2 {
  * content load and before unload. Reading has no execution or reset effects.
  * Scheduler position is raw signed machine time: reset/restore can move it
  * backwards. The remaining fields are host-only CPU-lifetime measurements,
- * never reset or restored with machine state.
+ * never reset or restored with machine state. gc_max_step_nanoseconds is a
+ * lifetime maximum, not a differenceable counter. gc_atomic_nanoseconds
+ * overlaps its roots/trace/weak intervals; mark_again is a separate phase.
  * Cycles are CPU::runUntilDepth budget
  * consumption, not host time or a count of retired instructions.
  *
@@ -150,12 +154,28 @@ typedef struct BmsxExecutionProfile {
 	int64_t scheduler_now_cycles;
 	uint64_t cpu_slice_count;
 	int64_t cpu_slice_consumed_cycles;
+	uint64_t gc_collections;
+	uint64_t gc_total_nanoseconds;
+	uint64_t gc_roots_nanoseconds;
+	uint64_t gc_trace_nanoseconds;
+	uint64_t gc_weak_nanoseconds;
+	uint64_t gc_sweep_nanoseconds;
+	uint64_t gc_string_reclaim_nanoseconds;
+	uint64_t gc_full_collections;
+	uint64_t gc_steps;
+	uint64_t gc_max_step_nanoseconds;
+	uint64_t gc_steps_over_2ms;
+	uint64_t gc_steps_over_8ms;
+	uint64_t gc_mark_again_nanoseconds;
+	uint64_t gc_atomic_nanoseconds;
 	int64_t cpu_native_origin_cycles;
 	int64_t cpu_interpreter_runtime_cycles;
+	uint64_t native_newt_count;
 	uint64_t native_call_count;
 	uint64_t native_setfield_count;
 	uint64_t native_concat_count;
 	uint64_t native_concatn_count;
+	uint64_t interpreter_newt_count;
 	uint64_t interpreter_call_count;
 	uint64_t interpreter_setfield_count;
 	uint64_t interpreter_concat_count;
@@ -186,6 +206,16 @@ typedef void (RETRO_CALLCONV *bmsx_read_guest_progress_t)(BmsxGuestProgressV1* p
 typedef struct BmsxGuestProgressInterfaceV1 {
 	bmsx_read_guest_progress_t read_progress;
 } BmsxGuestProgressInterfaceV1;
+
+/* Optional synchronous slot shared for one core session. The frontend may set
+ * retain_frame_grant before retro_run to reoffer the current slot without
+ * granting another nominal frame of guest time. The core consumes that bit
+ * and publishes maintenance_only for this call only. An accepting frontend
+ * receives no duplicate-video placeholder for maintenance; audio is unchanged. */
+typedef struct BmsxRunCadenceV1 {
+	bool retain_frame_grant;
+	bool maintenance_only;
+} BmsxRunCadenceV1;
 
 typedef void (RETRO_CALLCONV *bmsx_set_audio_transport_suspended_t)(bool suspended);
 

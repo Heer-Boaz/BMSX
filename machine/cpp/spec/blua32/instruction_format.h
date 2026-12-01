@@ -5,18 +5,7 @@
 
 namespace bmsx {
 
-// Kinds 1, 4, 7 and 12 and above are reserved.
-enum class ValueMoveKind : uint32_t {
-	Copy = 0, FloatFromBits = 2, Tag = 3,
-	ReadIndexed = 5, WriteIndexed = 6,
-	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
-};
-constexpr bool isReservedValueMoveKind(uint32_t kind) {
-	return kind == 1u || kind == 3u || kind == 4u || kind == 7u || kind > static_cast<uint32_t>(ValueMoveKind::AddBase);
-}
-enum class RegisterJumpMode : uint32_t {
-	Jump = 0, Link = 1,
-};
+enum class ValueMoveKind : uint32_t { Copy = 0, FloatBits = 1, FloatFromBits = 2 };
 
 constexpr int INSTRUCTION_BYTES = 4;
 constexpr int MAX_OP_BITS = 6;
@@ -51,6 +40,9 @@ constexpr int MAX_EXT_REGISTER = MAX_EXT_REGISTER_BC;
 constexpr int MAX_EXT_CONST = (1 << (MAX_OPERAND_BITS + EXT_B_BITS - 1)) - 1;
 constexpr int MAX_EXT_BX = (MAX_WIDE << BASE_BX_BITS) | MAX_BASE_BX;
 
+constexpr int CLOSURE_ADDRESS_REGISTER_WIDE_C = 1 << (MAX_OPERAND_BITS - 1);
+constexpr int CLOSURE_ADDRESS_REGISTER_FLAG = CLOSURE_ADDRESS_REGISTER_WIDE_C << (MAX_OPERAND_BITS + EXT_C_BITS);
+
 constexpr int signExtend(uint32_t value, int bits) {
 	const int shift = 32 - bits;
 	return static_cast<int>(value << shift) >> shift;
@@ -58,6 +50,10 @@ constexpr int signExtend(uint32_t value, int bits) {
 
 constexpr uint8_t instructionOpcode(uint32_t word) {
 	return static_cast<uint8_t>((word >> (3 * MAX_OPERAND_BITS)) & ((1 << MAX_OP_BITS) - 1));
+}
+
+constexpr uint8_t instructionFieldExtraHashSlots(uint32_t head, uint8_t width) {
+	return width == 2u ? static_cast<uint8_t>(head >> 24u) : 0u;
 }
 
 constexpr uint32_t instructionLowB(uint32_t word) {

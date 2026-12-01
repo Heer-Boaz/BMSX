@@ -20,8 +20,6 @@ local syntax<const> = {
 	break_statement = 19,
 	call_statement = 20,
 	numeric_for_statement = 21,
-	vararg_expression = 22,
-	table_constructor_expression = 23,
 
 	unary_negate = 1,
 	unary_string_id = 2,
@@ -43,8 +41,6 @@ local syntax<const> = {
 	binary_and = 13,
 	binary_or = 14,
 	binary_bitwise_and = 15,
-	binary_concat = 16,
-	binary_exponent = 17,
 }
 
 return syntax

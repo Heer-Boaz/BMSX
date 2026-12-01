@@ -4,7 +4,7 @@ local gx_gpu<const> = require('gpu/gpu')
 local gx_commandlist<const> = require('gpu/commandlist')
 local layout<const> = require('tty/layout')
 
-local byte<const> = require('string/byte')
+local byte<const> = __bmsx_string_byte
 local terminal<const> = {}
 
 local terminal_glyphs<const>: *word = assets.bin_bios_terminal_glyphs_addr

@@ -1,15 +1,23 @@
-module<const>
+local interrupts<const> = {}
+local handlers<const> = {}
+local irq_ack<const>: *word = 0x08000004
 
-bss bios_dma_completion_sequence: word
-bss bios_vblank_count: word
-bss monitor_pending: word
+function interrupts.dispatch(flags)
+	local ack = 0
+	for mask, handler in pairs(handlers) do
+		if (flags & mask) ~= 0 then
+			handler(flags & mask, flags)
+			ack = ack | (flags & mask)
+		end
+	end
+	if ack ~= 0 then
+		*irq_ack = ack
+	end
+	return ack
+end
 
-return {
-	monitor_pending = monitor_pending,
-	callback_pending = 0x08040000,
-	monitor_request = 0x10025,
-	dma_completion_sequence = bios_dma_completion_sequence,
-	vblank_count = bios_vblank_count,
-	dma_done = 0x0001,
-	vblank = 0x0004,
-}
+function interrupts.on(mask, handler)
+	handlers[mask] = handler
+end
+
+return interrupts

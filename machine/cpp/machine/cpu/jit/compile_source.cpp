@@ -19,9 +19,7 @@
 namespace bmsx {
 
 namespace {
-// The decoded bank supplies the bound word; the ROM record supplies the
-// literal's type, whose codes are the BLua value tags.
-void captureImageConstants(std::span<const NativeBlockInstruction> instructions, const Blua32ExecutionImage& image,
+void captureImageConstants(std::span<const NativeBlockInstruction> instructions, ConstValueSpan pool,
 	std::vector<NativeImageConstant>& constants) {
 	const auto add = [&](u32 index) {
 		if (constants.empty()) constants.reserve(instructions.size());
@@ -34,16 +32,14 @@ void captureImageConstants(std::span<const NativeBlockInstruction> instructions,
 		if ((rk & RK_OPERAND_C) && decoded.c < 0) add(-1 - decoded.c);
 		switch (static_cast<OpCode>(decoded.op)) {
 		case OpCode::LOADK: add(decoded.bx()); break;
+		case OpCode::GETFIELD: case OpCode::SELF: add(decoded.c); break;
+		case OpCode::SETFIELD: add(decoded.b); break;
 		default: break;
 		}
 	}
 	std::ranges::sort(constants, {}, &NativeImageConstant::index);
 	constants.erase(std::ranges::unique(constants, {}, &NativeImageConstant::index).begin(), constants.end());
-	for (auto& constant : constants) {
-		const u8* record = image.constantSource.data() + constant.index * BLUA32_CONSTANT_RECORD_SIZE;
-		constant.value = valueFromTag(static_cast<ValueTag>(readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)),
-			image.constWords[constant.index]);
-	}
+	for (auto& constant : constants) constant.value = pool.get(constant.index);
 }
 
 // Compilation may return early or raise while decoding/generating. This scope
@@ -99,25 +95,11 @@ void CPU::setNativeCompilationProfiling(bool enabled) {
 NativeCompilationProfile CPU::readNativeCompilationProfile() const {
 	auto profile = m_nativeCompilationProfile;
 	profile.codeBytes = m_nativeCode.codeBytes();
-	profile.nativeRegionBytes = m_nativeCode.regionMetadataBytes();
-	for (const auto& image : m_executionImagesByDomain) {
-		if (!image) continue;
-		if (image->nativeCodeLookup) profile.nativeDispatchBytes += image->nativeCodeLookup->allocationBytes();
-		const auto entries = image->decodedPages.entries();
-		profile.decodedPageBytes += entries.size() * sizeof(DecodedPageDirectory::Entry);
-		for (const auto& entry : entries) {
-			const auto& page = entry->page;
-			if (page.sourceWords) profile.decodedPageBytes += sizeof(*page.sourceWords);
-			if (page.nativeBlocks)
-				profile.nativeEntryBytes += sizeof(NativeBlockPage) + page.nativeBlocks->allocationBytes() + page.nativeBlocks->blocks().size() * sizeof(NativeBlock);
-		}
-	}
 	return profile;
 }
 
-void CPU::prepareNativeBlock(Blua32ExecutionImage& image, DecodedInstructionPage& page,
+void CPU::prepareNativeBlock(CallFrame& frame, DecodedInstructionPage& page,
 	u32 pc, MappedBusSignals busSignals) {
-	const u32 function = 0u;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	publishNativeCompilation();
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -128,32 +110,39 @@ void CPU::prepareNativeBlock(Blua32ExecutionImage& image, DecodedInstructionPage
 		const u32 slot = m_memory.cartridgeController().selectedSlot(busSignals);
 		// A changed dependency must be eligible for a fresh capture even
 		// when the original root is still being compiled.
-		if (!(!job.pages.empty() && !job.invalidated
-			&& job.image == &image && job.rootPc == pc
+		if (!(job.pageCount && !job.invalidated
+			&& job.image == frame.executionImage && job.rootPc == pc
 			&& job.slot == slot)) {
-			m_nativeDemand.enqueue({&image, &page, function, pc, slot});
+			m_nativeDemand.enqueue({frame.executionImage, &page, frame.readControl(FrameField::Function), pc, slot});
 		}
 		serviceNativeDemand();
 		return;
 	}
 #endif
-	compileNativeRoot(image, function, page, pc, busSignals);
+	compileNativeRoot(*frame.executionImage, frame.readControl(FrameField::Function), page, pc, busSignals);
 }
 
 void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, DecodedInstructionPage& page,
 	u32 pc, MappedBusSignals busSignals) {
-	const auto& functions = image.romFunctions;
-	const bool verified = !functions.mappedCode && functions.ownsAddress(image.executionDomainId, pc);
-	if (verified && !functions.instructionHead(pc)) return;
-	// Raw jumps keep the register window but need not stay in the entry's
-	// ROM extent. Bounds describe the code being translated, not the frame.
-	const auto* version = verified ? functions.atPc(pc) : functions.mappedCode ? functions.find(functionAddress) : nullptr;
+	const auto* version = image.romFunctions.find(functionAddress);
+	const bool verified = version && !image.romFunctions.mappedCode;
 	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
-	if (version && version->contains(pc) && prepareNativeFunction(image, *version, pc, busSignals, nullptr)) return;
-	// A verified function never falls back to an unbounded page source.
-	if (verified) return;
+	if (version) {
+		if (verified && !version->contains(pc)) return;
+		const bool singlePage = verified && version->entry.codeAddress >= pagePc
+			&& version->endPc - pagePc <= MAPPED_PAGE_BYTE_SIZE;
+		if (!singlePage) {
+			if (version->contains(pc) && prepareNativeFunction(image, *version, pc, busSignals)) return;
+			// A verified prototype never supplies an unbounded page source.
+			if (verified) return;
+		}
+	}
 	NativeCompilationSource source(page, pagePc, busSignals,
 		m_memory.cartridgeController().selectedSlot(busSignals), verified);
+	if (verified) {
+		source.firstPc = version->entry.codeAddress;
+		source.lastPc = version->endPc - INSTRUCTION_BYTES;
+	}
 	source.enqueue(pc, true, nullptr, true);
 	NativeCompilationSource* pages[] = {&source};
 	prepareNativeSources(image, pages, pc);
@@ -161,13 +150,21 @@ void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, De
 
 void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeCompilationSource* const> pages, u32 rootPc, NativeWarmupPages* warmup) {
 	const bool coldImage = warmup != nullptr;
+	// Discovery uses fixed page bitmaps. Keep that admission ahead of the
+	// worker snapshot and all source/IR vectors; ROM is subject to it too.
+	if (pages.empty() || pages.size() > NATIVE_VERSION_REGION_MAX_PAGES
+		|| (coldImage && m_nativeCode.full())) return;
 	const auto& first = *pages.front();
 	auto* profile = m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr;
 	NativeCompilationMeasurement measurement(profile, image.executionDomainId, first.slot, rootPc);
 	if (!coldImage && !pages.front()->discoveredCount) discoverNativeSource(image, *pages.front(), nullptr);
 
 	size_t pendingCount = 0;
-	for (auto* source : pages) pendingCount += source->pendingCount;
+	for (auto* source : pages) {
+		if (source->pendingCount > DECODED_PAGE_WORDS) return;
+		pendingCount += source->pendingCount;
+	}
+	if (pendingCount > NATIVE_REGION_MAX_INSTRUCTIONS) return;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	auto* pending = coldImage ? nullptr : &m_pendingNativeCompilation;
 	auto& workspace = pending ? m_nativeCompilerWorker->beginCapture(pendingCount) : m_nativeSourceWorkspace;
@@ -179,12 +176,11 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	auto& sources = workspace.sources;
 	sources.clear();
 	sources.reserve(pendingCount);
-	auto& codePages = workspace.codePages;
-	codePages.clear();
-	size_t instructionCount = 0;
+	std::array<NativeCodeSourcePage, NATIVE_VERSION_REGION_MAX_PAGES> codePages;
+	size_t codePageCount = 0, instructionCount = 0;
 	bool immutableSource = true;
-	auto& imageConstants = workspace.imageConstants;
-	imageConstants.clear();
+	auto& specializations = workspace.specializations;
+	specializations.clear();
 	for (auto* source : pages) {
 		auto& page = source->page;
 		const auto& binding = page.mapping;
@@ -202,6 +198,10 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 				page.words[word].dispatchOp = page.words[word].op;
 		});
 		const auto firstInstruction = instructionCount;
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+		auto* feedback = pending ? &pending->feedbackHeads[codePageCount] : nullptr;
+		if (feedback) feedback->reset();
+#endif
 		// A length split adds a leader at least one full bitmap group ahead:
 		// the current group's intersection can be consumed in registers.
 		static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS >= NativePageWords::GROUP_BITS);
@@ -216,21 +216,29 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 				if (pending) row = m_nativeCompilerWorker->captureInstruction(instruction);
 #endif
 				instructions[instructionCount++] = {row, pc};
+				if (instruction.op == static_cast<u8>(OpCode::SETFIELD)) {
+					const u8 extraHashSlots = instructionFieldExtraHashSlots(page.sourceWords[cursor], instruction.width);
+					if (extraHashSlots) specializations.fieldGrowth.push_back({pc, extraHashSlots});
+				}
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+				if (feedback) (*feedback)[cursor] = true;
+#endif
 				const u32 successor = cursor + instruction.width;
-				if (nativeBlockEndsBlock(instruction.op, instruction.b, instruction.c) || successor >= DECODED_PAGE_WORDS
+				if (nativeBlockEndsBlock(instruction.op, instruction.b) || successor >= DECODED_PAGE_WORDS
 					|| !available[successor] || leaders[successor]) break;
-				if (!source->verifiedRom && instructionCount - start == NATIVE_BLOCK_MAX_INSTRUCTIONS) { leaders.set(successor); break; }
+				if (instructionCount - start == NATIVE_BLOCK_MAX_INSTRUCTIONS) { leaders.set(successor); break; }
 				cursor = successor;
 			}
 			const DecodedInstruction* skippedInstruction = nullptr;
 			if ((source->verifiedRom || binding.readBytes) && nativeBlockCanSkip(page.words[cursor].op)) {
 				const u32 successor = cursor + page.words[cursor].width;
-				if (successor < DECODED_PAGE_WORDS && (page.words[successor].refresh & DECODED_REFRESH_DECODE) == 0u
+				if (successor < DECODED_PAGE_WORDS && (page.refreshState[successor] & DECODED_REFRESH_DECODE) == 0u
 					&& successor + page.words[successor].width <= DECODED_PAGE_WORDS
 					&& pagePc + (successor + page.words[successor].width - 1u) * INSTRUCTION_BYTES <= source->lastPc) {
 					skippedInstruction = &page.words[successor];
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
-					if (pending) {
+					if (feedback) {
+						(*feedback)[successor] = true;
 						skippedInstruction = m_nativeCompilerWorker->captureInstruction(*skippedInstruction);
 					}
 #endif
@@ -239,21 +247,24 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction});
 		});
 		if (instructionCount != firstInstruction) {
-			codePages.push_back({pagePc, &page, binding.key, immutable});
+			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable};
 			immutableSource &= immutable;
+			page.fieldProofFeedback.appendSnapshot(pagePc, specializations.rejectedFieldProofs);
 		}
 	}
 	if (sources.empty()) return;
-	const NativeCompilationOptions options{.immutableSource = immutableSource};
+	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
-	captureImageConstants(instructions.first(instructionCount), image, imageConstants);
-	const auto bindingsPages = std::span(codePages);
-	NativeCodeBindings bindings(m_memory, this, m_nativeHistoryWrites);
+	captureImageConstants(instructions.first(instructionCount), image.constPool, specializations.imageConstants);
+	std::ranges::sort(specializations.fieldGrowth, {}, &NativeFieldGrowth::pc);
+	const auto bindingsPages = std::span(codePages).first(codePageCount);
+	const NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (pending) {
 		pending->image = &image;
 		pending->rootPc = rootPc;
-		pending->pages.assign(bindingsPages.begin(), bindingsPages.end());
+		std::ranges::copy(bindingsPages, pending->pages.begin());
+		pending->pageCount = static_cast<u32>(codePageCount);
 		pending->slot = first.slot;
 		pending->invalidated = false;
 		m_nativeCompilerWorker->submit(bindings, options, profile != nullptr);
@@ -261,7 +272,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	}
 #endif
 	measurement.phase(&NativeCompilationProfile::compilationNanoseconds);
-	auto blocks = m_nativeCompiler.compile(sources, bindings, options, imageConstants);
+	auto blocks = m_nativeCompiler.compile(sources, bindings, options, specializations.view());
 	if (blocks.empty()) return;
 	measurement.finish();
 	if (!warmup) {

@@ -1,8 +1,11 @@
+import { TableCensus } from '../../cpu/table';
+import { LuaAllocationRecovery } from '../../cpu/lua_heap';
 import type { PendingMemoryKind } from '../../cpu/memory_operation';
 import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
 import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
 import type { MachineSaveState } from '../../save_state';
-import type { CpuRuntimeState } from '../../cpu/cpu';
+import { AllocationRecovery, PendingAllocationKind, type CpuRuntimeState, type PendingAllocation } from '../../cpu/cpu';
+import type { Value } from '../../cpu/value';
 import type { IrqControllerState } from '../../devices/irq/save_state';
 import type { CartridgeCardState, CartridgeControllerState, CartridgeMailboxState } from '../../devices/cartridge/contracts';
 import type { AudioControllerState, ApuBadpDecoderSaveState, ApuBiquadFilterState, ApuOutputState, ApuOutputVoiceState, ApuSampleTransferState } from '../../devices/audio/save_state';
@@ -30,7 +33,7 @@ import type { FrameLoopStateSnapshot } from '../frame/loop';
 import type { FrameState } from '../frame/state';
 import type { RuntimeSaveMachineState } from '../save_machine_state';
 import type { RuntimeSaveState } from '../save_state';
-import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+import { EXECUTION_DOMAIN_COUNT, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
 import { APU_COMMAND_FIFO_CAPACITY, APU_COMMAND_FIFO_REGISTER_WORD_COUNT, APU_PARAMETER_REGISTER_COUNT, APU_SAMPLE_RAM_BYTES, APU_SLOT_COUNT, APU_SLOT_REGISTER_WORD_COUNT, APU_TRANSFER_FIFO_WORD_CAPACITY } from '../../../spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
@@ -81,18 +84,22 @@ function readFrameSchedulerStateSnapshot(reader: BinaryReader): FrameSchedulerSt
 }
 
 function writeFrameState(writer: BinarySink, state: FrameState): void {
+	writer.bool(state.updateExecuted);
 	writer.i64(state.cycleBudgetRemaining);
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
 	writer.i64(state.activeCpuUsedCycles);
+	writer.i32(state.deferredAllocationCycles);
 }
 
 function readFrameState(reader: BinaryReader): FrameState {
 	return {
+		updateExecuted: reader.bool(),
 		cycleBudgetRemaining: reader.i64(),
 		cycleBudgetGranted: reader.i64(),
 		cycleCarryGranted: reader.i64(),
 		activeCpuUsedCycles: reader.i64(),
+		deferredAllocationCycles: reader.i32(),
 	};
 }
 
@@ -1029,6 +1036,7 @@ function writeSystemControllerState(writer: BinarySink, state: SystemControllerS
 	writer.u32(state.supervisorFaultCauseWord);
 	writer.u32(state.supervisorFaultEpcWord);
 	writer.u32(state.supervisorFaultBadAddressWord);
+	writer.u32(state.supervisorFaultLuaReasonWord);
 	writer.u32(state.supervisorFaultDomainWord);
 }
 
@@ -1043,6 +1051,7 @@ function readSystemControllerState(reader: BinaryReader): SystemControllerState 
 		supervisorFaultCauseWord: reader.u32(),
 		supervisorFaultEpcWord: reader.u32(),
 		supervisorFaultBadAddressWord: reader.u32(),
+		supervisorFaultLuaReasonWord: reader.u32(),
 		supervisorFaultDomainWord: reader.u32(),
 	};
 }
@@ -1111,17 +1120,27 @@ function readRuntimeSaveMachineState(reader: BinaryReader, gxGpuVramByteCount: n
 
 function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void {
 	writer.i32(state.executionCartridgeSlot);
-	writer.u32(state.registerBacking);
-	writer.u32(state.registerCapacity);
-	writer.u32(state.registerBase);
-	writer.bool(state.nmiActive);
+	writer.i32(state.programExecutionDomainId);
+	writer.u32(state.systemGlobals.base);
+	writer.u32(state.systemGlobals.capacity);
+	writer.u32(state.systemGlobals.count);
+	writer.u32(state.globals.base);
+	writer.u32(state.globals.capacity);
+	writer.u32(state.globals.count);
+	writer.u64(state.stringIndexTable);
+	writer.u32(state.rootThreadAddress);
+	writer.u32(state.activeThreadAddress);
+	writer.u32(state.completionThreadAddress);
+	writer.u32(state.completionValues.length);
+	for (const value of state.completionValues) writer.u64(value);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
+	writer.u32s(state.constantPoolBases);
+	writer.u32s(state.globalMapBases);
 	writer.bool(state.hardHalted);
-	writer.u32(state.pc);
 	writer.u32(state.lastPc);
-	writer.bool(state.haltedUntilIrq);
-	writer.bool(state.exceptionActive);
+	writer.u32(state.haltedUntilIrqThreadAddress);
+	writer.i32(state.haltedUntilIrqFrameDepth);
 	writer.bool(state.interruptEventPending);
 	writer.bool(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
@@ -1132,42 +1151,124 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
+	const scan = state.stringComparison;
+	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
+	writer.i32(scan.order); writer.bool(scan.skipLess); writer.bool(scan.skipTie);
+	const j = state.rebuild;
+	writer.u32(j === null ? 0 : j.record);
+	if (j !== null) {
+		writer.u32(j.source); writer.u32(j.count); writer.u32(j.storage);
+		writer.u32(j.arrayStorage); writer.u32(j.arraySlots); writer.u32(j.arrayCleared);
+		writer.u32(j.capacity); writer.u32(j.cleared); writer.u32(j.homes);
+		writer.u32(j.cursor); writer.u32(j.free); writer.u32(j.collisions);
+		writer.u64(j.key); writer.u64(j.value);
+		writer.u32(j.result); writer.u32(j.destination); writer.u32(j.wanted); writer.u32(j.instructionPc);
+		writer.u32(j.census);
+		if (j.census !== TableCensus.None) {
+			writer.u32(j.recovery); writer.u32(j.scanned); writer.u32(j.live); writer.u32(j.slots); writer.u32(j.kept);
+		}
+	}
+	const concat = state.concat;
+	writer.bool(concat !== null);
+	if (concat !== null) {
+		writer.u32(concat.length); writer.u32(concat.registersLeft); writer.u32(concat.nextRegister);
+		writer.u32(concat.instructionPc); writer.u32(concat.destination); writer.u32(concat.source); writer.u32(concat.offset); writer.u32(concat.hash);
+		writer.u32(concat.values.length);
+		for (let i = 0; i < concat.values.length; ++i) { writer.u64(concat.values[i]); writer.u32(concat.lengths[i]); }
+		writer.u32(concat.bytes.length); writer.bytes(concat.bytes);
+	}
+	const pending = state.pendingAllocation;
+	writer.u32(pending === null ? AllocationRecovery.None : pending.recovery);
+	if (pending !== null) {
+		writer.u32(pending.instructionPc);
+		writer.u32(pending.lastPc);
+		writer.u32(pending.nextPc);
+		writer.u32(pending.kind);
+		if (pending.kind === PendingAllocationKind.TableAssignment) {
+			writer.u32(pending.receiver);
+			writer.u64(pending.key);
+			writer.u64(pending.value);
+			writer.u8(pending.extraHashSlots);
+		} else {
+			writer.i32(pending.destination);
+			writer.i32(pending.arraySize);
+			writer.i32(pending.hashSize);
+		}
+	}
 	writer.u32(state.statusWord);
-	writer.u32(state.systemVectorWord);
-	writer.u32(state.irqVectorWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
 	writer.u32(state.badAddressWord);
-	writer.u32(state.svcOperandsWord);
-	writer.u32(state.stringIndexTableWord);
+	writer.u32(state.luaFaultReasonWord);
 	writer.u32(state.exceptionDomainWord);
-	writer.u32(state.exceptionBasis);
-	writer.u32(state.exceptionBacking);
-	writer.u32(state.exceptionCapacity);
-	writer.u32(state.vectorBacking);
-	writer.u32(state.vectorCapacity);
 	writer.u32(state.nmiReturnCauseWord);
 	writer.u32(state.nmiReturnEpcWord);
 	writer.u32(state.nmiReturnBadAddressWord);
+	writer.u32(state.nmiReturnLuaFaultReasonWord);
 	writer.u32(state.nmiReturnExceptionDomainWord);
 	writer.bool(state.nonMaskableInterruptPending);
 	writer.bool(state.yieldRequested);
 }
 
+function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
+	const recovery = reader.u32() as AllocationRecovery;
+	if (recovery === AllocationRecovery.None) return null;
+	const instructionPc = reader.u32(), lastPc = reader.u32(), nextPc = reader.u32();
+	const kind = reader.u32() as PendingAllocationKind;
+	switch (kind) {
+		case PendingAllocationKind.TableAssignment:
+			return { recovery, instructionPc, lastPc, nextPc, kind, receiver: reader.u32(),
+				key: reader.u64() as Value, value: reader.u64() as Value, extraHashSlots: reader.u8() };
+		case PendingAllocationKind.TableCreation:
+			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), arraySize: reader.i32(), hashSize: reader.i32() };
+		default:
+			throw new Error('Unsupported pending allocation kind.');
+	}
+}
+
+function readTableRebuild(reader: BinaryReader) {
+	const record = reader.u32();
+	if (!record) return null;
+	const j = { record, source: reader.u32(), count: reader.u32(), storage: reader.u32(),
+		arrayStorage: reader.u32(), arraySlots: reader.u32(), arrayCleared: reader.u32(), capacity: reader.u32(),
+		cleared: reader.u32(), homes: reader.u32(), cursor: reader.u32(), free: reader.u32(), collisions: reader.u32(),
+		key: reader.u64() as Value, value: reader.u64() as Value,
+		result: reader.u32(), destination: reader.u32(), wanted: reader.u32(), instructionPc: reader.u32(), census: reader.u32(),
+		recovery: LuaAllocationRecovery.CurrentOrFresh, scanned: 0, live: 0, slots: 0, kept: 0 };
+	if (j.census !== TableCensus.None) {
+		j.recovery = reader.u32(); j.scanned = reader.u32(); j.live = reader.u32(); j.slots = reader.u32(); j.kept = reader.u32();
+	}
+	return j;
+}
+
+function readConcatAssembly(reader: BinaryReader): CpuRuntimeState['concat'] {
+	if (!reader.bool()) return null;
+	const length = reader.u32(), registersLeft = reader.u32(), nextRegister = reader.u32();
+	const instructionPc = reader.u32(), destination = reader.u32(), source = reader.u32(), offset = reader.u32(), hash = reader.u32();
+	const count = reader.u32(), values: Value[] = [], lengths: number[] = [];
+	for (let i = 0; i < count; ++i) { values.push(reader.u64() as Value); lengths.push(reader.u32()); }
+	return { length, registersLeft, nextRegister, instructionPc, destination, source, offset, hash, values, lengths, bytes: reader.bytes(reader.u32()) };
+}
+
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
 		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
-		registerBacking: reader.u32(),
-		registerCapacity: reader.u32(),
-		registerBase: reader.u32(),
-		nmiActive: reader.bool(),
+		programExecutionDomainId: reader.i32() as ExecutionDomainId,
+		systemGlobals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
+		globals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
+		stringIndexTable: reader.u64() as Value,
+		rootThreadAddress: reader.u32(),
+		activeThreadAddress: reader.u32(),
+		completionThreadAddress: reader.u32(),
+		completionValues: reader.u64s(reader.u32()) as Value[],
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
+		constantPoolBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
+		globalMapBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
 		hardHalted: reader.bool(),
-		pc: reader.u32(),
 		lastPc: reader.u32(),
-		haltedUntilIrq: reader.bool(),
-		exceptionActive: reader.bool(),
+		haltedUntilIrqThreadAddress: reader.u32(),
+		haltedUntilIrqFrameDepth: reader.i32(),
 		interruptEventPending: reader.bool(),
 		memoryWriteBlocked: reader.bool(),
 		memoryWriteBlockedAddress: reader.u32(),
@@ -1177,23 +1278,23 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
+		stringComparison: {
+			left: reader.u32(), right: reader.u32(), offset: reader.u32(), remaining: reader.u32(),
+			order: reader.i32(), skipLess: reader.bool(), skipTie: reader.bool(),
+		},
+		rebuild: readTableRebuild(reader),
+		concat: readConcatAssembly(reader),
+		pendingAllocation: readPendingAllocation(reader),
 		statusWord: reader.u32(),
-		systemVectorWord: reader.u32(),
-		irqVectorWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),
 		badAddressWord: reader.u32(),
-		svcOperandsWord: reader.u32(),
-		stringIndexTableWord: reader.u32(),
+		luaFaultReasonWord: reader.u32(),
 		exceptionDomainWord: reader.u32(),
-		exceptionBasis: reader.u32(),
-		exceptionBacking: reader.u32(),
-		exceptionCapacity: reader.u32(),
-		vectorBacking: reader.u32(),
-		vectorCapacity: reader.u32(),
 		nmiReturnCauseWord: reader.u32(),
 		nmiReturnEpcWord: reader.u32(),
 		nmiReturnBadAddressWord: reader.u32(),
+		nmiReturnLuaFaultReasonWord: reader.u32(),
 		nmiReturnExceptionDomainWord: reader.u32(),
 		nonMaskableInterruptPending: reader.bool(),
 		yieldRequested: reader.bool(),
@@ -1201,32 +1302,18 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 }
 
 function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): void {
-	writer.u32(state.media.systemRom.byteLength);
-	writer.bytes(state.media.systemRom);
-	for (const image of state.media.cartridgeRoms) {
-		writer.bool(image !== null);
-		if (image !== null) {
-			writer.u32(image.byteLength);
-			writer.bytes(image);
-		}
-	}
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
+	writer.bool(state.pendingEntryCall);
 }
 
 function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
 	return {
-		media: {
-			systemRom: reader.bytes(reader.u32()),
-			cartridgeRoms: [
-				reader.bool() ? reader.bytes(reader.u32()) : null,
-				reader.bool() ? reader.bytes(reader.u32()) : null,
-			],
-		},
 		ram: reader.bytes(ramByteCount),
 		machineState: readRuntimeSaveMachineState(reader, gxGpuVramByteCount),
 		cpuState: readCpuRuntimeState(reader),
+		pendingEntryCall: reader.bool(),
 	};
 }
 
@@ -1300,6 +1387,7 @@ export function encodeRuntimeSaveState(state: RuntimeSaveState, output?: Uint8Ar
 export function decodeRuntimeSaveState(data: Uint8Array, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
 	const reader = new BinaryReader(data);
 	if (reader.u32() !== SAVE_STATE_SIGNATURE) throw new Error('Unrecognized save-state format.');
+	// if (reader.u32() !== SAVE_STATE_LAYOUT_VERSION) throw new Error('Unsupported save-state layout.'); // Save states are never versioned. Never.
 	const state = readRuntimeSaveState(reader, ramByteCount, gxGpuVramByteCount);
 	reader.finish();
 	return state;

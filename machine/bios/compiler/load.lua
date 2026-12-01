@@ -3,8 +3,8 @@ local linker<const> = require('compiler/linker')
 local parser<const> = require('compiler/parser')
 
 local load_compiler<const> = {}
-local byte<const> = require('string/byte')
-local isa<const> = require('bmsx/blua32')
+local byte<const> = __bmsx_string_byte
+local root_const_pool_register<const> = 1
 
 local mode_accepts_text<const> = function(mode)
 	if mode == nil then
@@ -18,8 +18,9 @@ local mode_accepts_text<const> = function(mode)
 	return false
 end
 
-local create_root_closure<const> = function(const_pool, function_address)
-	-- The RAM prototype captures the first incoming parameter pair.
+local create_root_closure<const> = function(function_address, const_pool)
+	-- CLOSURE.R reads the generated root record, whose upvalue descriptor
+	-- captures this call frame's r1 constant-pool parameter.
 	return blua32.closure(function_address)
 end
 
@@ -28,12 +29,12 @@ function load_compiler.compile_chunk(chunk, chunk_name, environment, external_sc
 		compiler.compile(
 			chunk,
 			chunk_name,
-			isa.call_first_local,
+			root_const_pool_register,
 			environment,
 			external_scope
 		)
 	)
-	return create_root_closure(const_pool, function_address)
+	return create_root_closure(function_address, const_pool)
 end
 
 function load_compiler.compile(source, chunk_name, mode, environment, external_scope)

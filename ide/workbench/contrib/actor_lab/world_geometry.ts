@@ -1,6 +1,4 @@
-import { inspectStockTableBorder } from '../../../../toolchain/ts/firmware/stock_table_border';
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { observedNil, observedNumber, type ObservedValue, observedWord } from '../../../../toolchain/ts/firmware/observed_value';
+import { isNil, numberToHost, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { Affine3 } from '../../../../machine/ts/common/affine3';
@@ -47,17 +45,17 @@ export class ActorWorldGeometry {
 			Object.assign(to.entry, from.entry); Object.assign(to.world, from.world); to.model = from.model; to.sceneIndex = from.sceneIndex;
 		}
 	}
-	public captureCanvas(visual: ObservedValue, kind: Exclude<ActorVisualKind, 'models'>, actor: ActorRenderQuad, pose: Readonly<Affine2>, width: number, height: number, guest: SuspendedGuestSession): void {
+	public captureCanvas(visual: Value, kind: Exclude<ActorVisualKind, 'models'>, actor: ActorRenderQuad, pose: Readonly<Affine2>, width: number, height: number, guest: SuspendedGuestSession): void {
 		const item = this.canvas.get(this.canvas.length);
 		Object.assign(item.pose, pose);
 		item.actor.domain = actor.domain; item.actor.hashId = actor.hashId; item.actor.label = actor.label;
-		const previous = item.appearance, old = previous?.generation === this.generation && previous.domain === actor.domain ? previous : undefined, color = observedNumber(guest.readStringMember(visual, 'color')) >>> 0;
+		const previous = item.appearance, old = previous?.generation === this.generation && previous.domain === actor.domain ? previous : undefined, color = numberToHost(guest.readStringMember(visual, 'color')) >>> 0;
 		if (kind === 'text') { this.captureText(item, visual, color, guest); return; }
 		if (kind === 'surface') { this.captureSurface(item, visual, color, guest); return; }
 		const component = guest.identityScalar(visual, ValueTag.Table);
 		const source = kind === 'rectangle' ? null : guest.readStringMember(visual, '_source');
-		const x = kind === 'region' ? observedNumber(guest.readStringMember(visual, 'region_x')) : 0;
-		const y = kind === 'region' ? observedNumber(guest.readStringMember(visual, 'region_y')) : 0;
+		const x = kind === 'region' ? numberToHost(guest.readStringMember(visual, 'region_x')) : 0;
+		const y = kind === 'region' ? numberToHost(guest.readStringMember(visual, 'region_y')) : 0;
 		const flipH = kind !== 'rectangle' && guest.isTruthy(guest.readStringMember(visual, 'flip_h'));
 		const flipV = kind !== 'rectangle' && guest.isTruthy(guest.readStringMember(visual, 'flip_v'));
 		const hash = source === null ? 0 : guest.identityScalar(source, ValueTag.Table);
@@ -67,67 +65,67 @@ export class ActorWorldGeometry {
 		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source: hash, color, background: null, width, height, x, y, flipH, flipV, revision: 0, rows: [],
 			packets: [{ image: image === undefined ? undefined : { ...image, x: image.x + x, y: image.y + y, width, height }, x: 0, y: 0, width, height, color, flipH, flipV }] };
 	}
-	private captureSurface(item: WorldCanvasVisual, visual: ObservedValue, color: number, guest: SuspendedGuestSession): void {
+	private captureSurface(item: WorldCanvasVisual, visual: Value, color: number, guest: SuspendedGuestSession): void {
 		const component = guest.identityScalar(visual, ValueTag.Table);
 		const source = guest.readStringMember(visual, '_source'), sourceId = guest.identityScalar(source, ValueTag.Table), old = item.appearance;
 		if (old?.generation === this.generation && old.domain === item.actor.domain && old.component === component && old.source === sourceId && old.color === color) return;
 		const tiles = guest.readStringMember(source, '_tiles'), packets: WorldPacket[] = [];
-		if (observedNil(tiles)) {
+		if (isNil(tiles)) {
 			const image = this.image(source, item.actor.domain, guest);
 			packets.push({ image, x: 0, y: 0, width: image.width, height: image.height, color, flipH: false, flipV: false });
 		} else {
-			const tileArray = observedWord(tiles);
-			for (let i = 1, length = inspectStockTableBorder(guest.tables, tileArray); i <= length; i++) {
-				const tile = guest.tables.getInteger(tileArray, i), image = this.image(tile, item.actor.domain, guest);
-				packets.push({ image, x: observedNumber(guest.readStringMember(tile, 'offset_x')), y: observedNumber(guest.readStringMember(tile, 'offset_y')),
+			const tileArray = valuePayload(tiles);
+			for (let i = 1, length = guest.cpu.gc.tables.length(tileArray); i <= length; i++) {
+				const tile = guest.cpu.gc.tables.getInteger(tileArray, i), image = this.image(tile, item.actor.domain, guest);
+				packets.push({ image, x: numberToHost(guest.readStringMember(tile, 'offset_x')), y: numberToHost(guest.readStringMember(tile, 'offset_y')),
 					width: image.width, height: image.height, color, flipH: false, flipV: false });
 			}
 		}
 		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source: sourceId, color, background: null,
 			width: 0, height: 0, x: 0, y: 0, flipH: false, flipV: false, revision: 0, rows: [], packets };
 	}
-	private image(source: ObservedValue, domain: ResourceDomain, guest: SuspendedGuestSession): Image {
+	private image(source: Value, domain: ResourceDomain, guest: SuspendedGuestSession): Image {
 		const texture = guest.readStringMember(source, '_texture'), addressValue = guest.readStringMember(texture, 'source_addr');
-		const address = observedNil(addressValue) ? null : observedNumber(addressValue) >>> 0;
-		return { texture: { domain, address, bytes: address === null ? 0 : observedNumber(guest.readStringMember(texture, 'stream_word_count')) * 4,
-			decodedWords: address === null ? 0 : (observedNumber(guest.readStringMember(texture, 'texture_word_count')) + observedNumber(guest.readStringMember(texture, 'clut_word_count'))) >>> 0,
-			mode: observedNumber(guest.readStringMember(texture, 'mode')),
-			wordWidth: address === null ? 0 : observedNumber(guest.readStringMember(texture, 'word_width')),
-			height: address === null ? 0 : observedNumber(guest.readStringMember(texture, 'height')) },
-			x: observedNumber(guest.readStringMember(source, 'source_x')), y: observedNumber(guest.readStringMember(source, 'source_y')),
-			width: observedNumber(guest.readStringMember(source, 'width')), height: observedNumber(guest.readStringMember(source, 'height')) };
+		const address = isNil(addressValue) ? null : numberToHost(addressValue) >>> 0;
+		return { texture: { domain, address, bytes: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'stream_word_count')) * 4,
+			decodedWords: address === null ? 0 : (numberToHost(guest.readStringMember(texture, 'texture_word_count')) + numberToHost(guest.readStringMember(texture, 'clut_word_count'))) >>> 0,
+			mode: numberToHost(guest.readStringMember(texture, 'mode')),
+			wordWidth: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'word_width')),
+			height: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'height')) },
+			x: numberToHost(guest.readStringMember(source, 'source_x')), y: numberToHost(guest.readStringMember(source, 'source_y')),
+			width: numberToHost(guest.readStringMember(source, 'width')), height: numberToHost(guest.readStringMember(source, 'height')) };
 	}
-	private captureText(item: WorldCanvasVisual, visual: ObservedValue, color: number, guest: SuspendedGuestSession): void {
+	private captureText(item: WorldCanvasVisual, visual: Value, color: number, guest: SuspendedGuestSession): void {
 		const component = guest.identityScalar(visual, ValueTag.Table);
-		const previous = item.appearance, old = previous?.generation === this.generation && previous.domain === item.actor.domain ? previous : undefined, revision = observedNumber(guest.readStringMember(visual, '_layout_revision'));
-		const lines = observedWord(guest.readStringMember(visual, 'glyph_lines')), count = observedNumber(guest.readStringMember(visual, 'glyph_line_count'));
+		const previous = item.appearance, old = previous?.generation === this.generation && previous.domain === item.actor.domain ? previous : undefined, revision = numberToHost(guest.readStringMember(visual, '_layout_revision'));
+		const lines = valuePayload(guest.readStringMember(visual, 'glyph_lines')), count = numberToHost(guest.readStringMember(visual, 'glyph_line_count'));
 		const backgroundValue = guest.readStringMember(visual, 'background_color');
-		const background = observedNil(backgroundValue) ? null : observedNumber(backgroundValue) >>> 0;
+		const background = isNil(backgroundValue) ? null : numberToHost(backgroundValue) >>> 0;
 		const revealValue = guest.readStringMember(visual, 'glyph_visible_height');
-		const reveal = observedNil(revealValue) ? null : observedNumber(revealValue);
+		const reveal = isNil(revealValue) ? null : numberToHost(revealValue);
 		const sameLayout = old?.component === component && old.revision === revision;
 		let same = sameLayout && old.color === color && old.background === background;
-		if (same) for (let i = 0; i < count; i++) if (old.rows[i].visible !== observedNumber(guest.readStringMember(guest.tables.getInteger(lines, i + 1), 'visible_count'))) { same = false; break; }
+		if (same) for (let i = 0; i < count; i++) if (old.rows[i].visible !== numberToHost(guest.readStringMember(guest.cpu.gc.tables.getInteger(lines, i + 1), 'visible_count'))) { same = false; break; }
 		if (same) return;
 		const offsetsValue = guest.readStringMember(visual, 'line_offsets');
-		const offsets = observedNil(offsetsValue) ? null : observedWord(offsetsValue);
+		const offsets = isNil(offsetsValue) ? null : valuePayload(offsetsValue);
 		const xOffsetsValue = guest.readStringMember(visual, 'line_x_offsets');
-		const xOffsets = observedNil(xOffsetsValue) ? null : observedWord(xOffsetsValue);
+		const xOffsets = isNil(xOffsetsValue) ? null : valuePayload(xOffsetsValue);
 		const centerValue = guest.readStringMember(visual, 'center_block_width');
-		const center = observedNil(centerValue) ? null : observedNumber(centerValue);
+		const center = isNil(centerValue) ? null : numberToHost(centerValue);
 		const lineWidths = guest.readStringMember(visual, 'line_widths');
-		const widths = observedWord(observedNil(lineWidths) ? guest.readStringMember(visual, 'layout_line_widths') : lineWidths);
-		const lineHeight = observedNumber(guest.readStringMember(visual, 'line_height'));
+		const widths = valuePayload(isNil(lineWidths) ? guest.readStringMember(visual, 'layout_line_widths') : lineWidths);
+		const lineHeight = numberToHost(guest.readStringMember(visual, 'line_height'));
 		const rows: GlyphRow[] = [], packets: WorldPacket[] = [];
 		for (let i = 0; i < count; i++) {
-			const line = guest.tables.getInteger(lines, i + 1), visible = observedNumber(guest.readStringMember(line, 'visible_count'));
+			const line = guest.cpu.gc.tables.getInteger(lines, i + 1), visible = numberToHost(guest.readStringMember(line, 'visible_count'));
 			if (sameLayout) { rows.push({ ...old.rows[i], visible }); continue; }
-			const glyphLine = observedWord(line);
-			const length = observedNumber(guest.readStringMember(line, 'glyph_count')), positions = observedWord(guest.readStringMember(line, 'x_offsets'));
+			const glyphLine = valuePayload(line);
+			const length = numberToHost(guest.readStringMember(line, 'glyph_count')), positions = valuePayload(guest.readStringMember(line, 'x_offsets'));
 			const glyphs: Image[] = [], advances: number[] = [];
-			for (let g = 1; g <= length; g++) { glyphs.push(this.image(guest.tables.getInteger(glyphLine, g), item.actor.domain, guest)); advances.push(observedNumber(guest.tables.getInteger(positions, g))); }
-			rows.push({ glyphs, offsets: advances, visible, x: xOffsets !== null ? observedNumber(guest.tables.getInteger(xOffsets, i + 1))
-				: center === null ? 0 : luaFloorDivide(center - observedNumber(guest.tables.getInteger(widths, i + 1)), 2), y: offsets === null ? i * lineHeight : observedNumber(guest.tables.getInteger(offsets, i + 1)) });
+			for (let g = 1; g <= length; g++) { glyphs.push(this.image(guest.cpu.gc.tables.getInteger(glyphLine, g), item.actor.domain, guest)); advances.push(numberToHost(guest.cpu.gc.tables.getInteger(positions, g))); }
+			rows.push({ glyphs, offsets: advances, visible, x: xOffsets !== null ? numberToHost(guest.cpu.gc.tables.getInteger(xOffsets, i + 1))
+				: center === null ? 0 : luaFloorDivide(center - numberToHost(guest.cpu.gc.tables.getInteger(widths, i + 1)), 2), y: offsets === null ? i * lineHeight : numberToHost(guest.cpu.gc.tables.getInteger(offsets, i + 1)) });
 		}
 		if (background !== null) for (const row of rows) for (let i = 0; i < row.visible; i++) {
 			const image = row.glyphs[i]; packets.push({ x: row.x + row.offsets[i], y: row.y, width: image.width, height: image.height, color: background, flipH: false, flipV: false });
@@ -138,12 +136,12 @@ export class ActorWorldGeometry {
 		}
 		item.appearance = { generation: this.generation, domain: item.actor.domain, component, revision, source: 0, color, background, width: 0, height: 0, x: 0, y: 0, flipH: false, flipV: false, rows, packets };
 	}
-	public captureModels(renderer: ObservedValue, domain: ResourceDomain, guest: SuspendedGuestSession): void {
-		const view = guest.readStringMember(renderer, '_models'), models = observedWord(guest.readStringMember(view, 'components'));
-		const count = inspectStockTableBorder(guest.tables, models), visibility = observedWord(guest.readStringMember(renderer, '_visible'));
+	public captureModels(renderer: Value, domain: ResourceDomain, guest: SuspendedGuestSession): void {
+		const view = guest.readStringMember(renderer, '_models'), models = valuePayload(guest.readStringMember(view, 'components'));
+		const count = guest.cpu.gc.tables.length(models), visibility = valuePayload(guest.readStringMember(renderer, '_visible'));
 		for (let i = 1; i <= count; i++) {
-			if (!guest.isTruthy(guest.tables.getInteger(visibility, i))) continue;
-			const model = guest.tables.getInteger(models, i), owner = guest.readStringMember(model, 'owner');
+			if (!guest.isTruthy(guest.cpu.gc.tables.getInteger(visibility, i))) continue;
+			const model = guest.cpu.gc.tables.getInteger(models, i), owner = guest.readStringMember(model, 'owner');
 			const ownerId = guest.identityScalar(owner, ValueTag.Table);
 			const item = this.models.get(this.models.length), actor = item.entry, world = item.world;
 			if (actor.hashId !== ownerId || actor.domain !== domain) actor.label = guest.formatValue(guest.readStringMember(owner, 'id'));
@@ -151,12 +149,12 @@ export class ActorWorldGeometry {
 			const id = guest.stringText(guest.readStringMember(model, 'model_id'));
 			if (item.model.domain !== domain || item.model.id !== id) item.model = { domain, id };
 			const sceneValue = guest.readStringMember(model, 'scene_index');
-			const scene = observedNil(sceneValue) ? null : observedNumber(sceneValue);
+			const scene = isNil(sceneValue) ? null : numberToHost(sceneValue);
 			item.sceneIndex = scene === null ? undefined : scene;
-			world.xx = observedNumber(guest.readStringMember(model, 'wxx')); world.xy = observedNumber(guest.readStringMember(model, 'wxy')); world.xz = observedNumber(guest.readStringMember(model, 'wxz'));
-			world.yx = observedNumber(guest.readStringMember(model, 'wyx')); world.yy = observedNumber(guest.readStringMember(model, 'wyy')); world.yz = observedNumber(guest.readStringMember(model, 'wyz'));
-			world.zx = observedNumber(guest.readStringMember(model, 'wzx')); world.zy = observedNumber(guest.readStringMember(model, 'wzy')); world.zz = observedNumber(guest.readStringMember(model, 'wzz'));
-			world.ox = observedNumber(guest.readStringMember(model, 'wox')); world.oy = observedNumber(guest.readStringMember(model, 'woy')); world.oz = observedNumber(guest.readStringMember(model, 'woz'));
+			world.xx = numberToHost(guest.readStringMember(model, 'wxx')); world.xy = numberToHost(guest.readStringMember(model, 'wxy')); world.xz = numberToHost(guest.readStringMember(model, 'wxz'));
+			world.yx = numberToHost(guest.readStringMember(model, 'wyx')); world.yy = numberToHost(guest.readStringMember(model, 'wyy')); world.yz = numberToHost(guest.readStringMember(model, 'wyz'));
+			world.zx = numberToHost(guest.readStringMember(model, 'wzx')); world.zy = numberToHost(guest.readStringMember(model, 'wzy')); world.zz = numberToHost(guest.readStringMember(model, 'wzz'));
+			world.ox = numberToHost(guest.readStringMember(model, 'wox')); world.oy = numberToHost(guest.readStringMember(model, 'woy')); world.oz = numberToHost(guest.readStringMember(model, 'woz'));
 		}
 	}
 }

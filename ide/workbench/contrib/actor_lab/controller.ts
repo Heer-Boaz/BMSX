@@ -6,6 +6,7 @@ import type { RuntimeSourceState, RuntimeInstalledSourceState } from '../../../r
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { EditorGroupView } from '../../services/editor/editor_group';
 import type { EditorParts } from '../../services/editor/editor_parts';
+import type { ActorLabEditorPane } from './editor_pane';
 import type { ActorLabTabId } from '../../ui/tab/id';
 import type { ActorLabViewport } from './viewport';
 import type { EditorNavigationController } from '../resources/navigation';
@@ -17,6 +18,7 @@ import { ActorStateGraph } from './state_graph';
 import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
 import { ActorProjection } from './projection';
 import { actorTargetsEqual, captureActorTarget, resolveActorPath, type ActorTarget } from './target';
+import type { ActorExecutionService } from './execution';
 import { ActorLabNavigationSelection } from './navigation_selection';
 import type { ActorRenderFrames } from './render_frames';
 import { ActorViewportPicker } from './viewport_pick';
@@ -26,7 +28,7 @@ import type { SceneLivePositions } from '../scene_editor/live_positions';
 import type { TextFileSaveService } from '../../services/working_copy/text_file_save';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 
-/** Actor Lab interaction and presentation. */
+/** Actor Lab interaction and presentation; the shared domain service owns execution. */
 export class ActorLabController {
 	private current: ActorLabInput | undefined;
 	public projection: ActorProjection;
@@ -35,12 +37,14 @@ export class ActorLabController {
 	private readonly unbindGuest: () => void;
 	private readonly unbindReview: () => void;
 	public readonly viewportPicker: ActorViewportPicker;
+	public readonly canInteract = (domain?: ResourceDomain) => domain === undefined ? this.execution.canExecute : this.execution.canExecuteIn(domain);
 	public constructor(
 		public readonly sources: RuntimeInstalledSourceState,
 		public readonly guest: SuspendedGuestSession,
 		public readonly cpu: CPU,
 		private readonly parts: EditorParts,
 		public readonly navigation: EditorNavigationController,
+		public readonly execution: ActorExecutionService,
 		public readonly rewind: HostRewind,
 		public readonly authoringSources: RuntimeSourceState,
 		public readonly viewport: ActorLabViewport,
@@ -91,6 +95,20 @@ export class ActorLabController {
 		const input = this.resolveInput();
 		if (mode !== undefined) input.worldView.setMode(mode);
 		this.parts.revealEditor(input, destination);
+	}
+	public auditionEvent(destination: EditorGroupView, domain: ResourceDomain, name: string): void {
+		const input = this.resolveInput();
+		if (!this.parts.revealEditor(input, destination)) return;
+		const actions = (this.parts.findGroup(input)!.panes.activePane as ActorLabEditorPane).actorActions;
+		input.interaction.running = false;
+		if (input.domain === domain) this.refresh(input);
+		if (input.domain !== domain || input.actorHashId === 0) actions.selectActor(input, () => { this.refresh(input); actions.emitEvent(input, name); }, domain);
+		else actions.emitEvent(input, name);
+	}
+	public testEffect(destination: EditorGroupView, domain: ResourceDomain): void {
+		const input = this.resolveInput();
+		if (!this.parts.revealEditor(input, destination)) return;
+		(this.parts.findGroup(input)!.panes.activePane as ActorLabEditorPane).actorActions.testEffect(input, domain);
 	}
 	public refresh(input: ActorLabInput): boolean {
 		// Read the requested history position, not an intermediate replay checkpoint.
@@ -278,4 +296,11 @@ export class ActorLabController {
 		this.projection.reveal(resolveActorPath(input.runtime.roots, target.path)!);
 		input.detailsSelection = { kind: 'property', identity: item.watch!.property };
 	}
+
+	public hasActions(input: ActorLabInput): boolean {
+		const node = this.selected(input);
+		return node !== undefined && (node.kind === 'actor' || node.kind === 'tree' || node.kind === 'timeline' || node.kind === 'effect'
+			|| node.kind === 'state' && node.path !== undefined);
+	}
+
 }

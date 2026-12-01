@@ -1,12 +1,9 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
-import { resizeThreadStackReference } from '../helpers/thread_allocation_reference';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
+import { TableHeader } from '../../machine/ts/machine/cpu/table';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -16,14 +13,13 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { createDecodedInstructionPage, DecodedDispatchOp, DECODED_PAGE_WORDS, DECODED_REFRESH_DECODE, type DecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { mappedBusSignalsForCartridgeSlot } from '../../machine/ts/machine/memory/bus_signals';
-import { asStringId, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, valueThread, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asStringId, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ } from '../../machine/ts/spec/blua32/cop0';
-import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
+import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_BX, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_STRING_RECORD_HEADER_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
@@ -31,7 +27,7 @@ import { BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_U32, BUS_FAULT_UNMAPPED, IO_SYS
 import { CART_RAM_BASE, DYNAMIC_RAM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, seedTestMappedStaticClosure, seedTestRomClosure } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 import { runCpuParity } from '../helpers/cpu_execution';
 
@@ -59,14 +55,14 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 		assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Pc), entry + 4 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, entry + 3 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(2), 42);
-
+		assert.ok(frame.top >= 3);
 		return 73;
 	});
 	frame.registers.setInteger(3, IO_IRQ_MASK);
 	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 	cpu.clearHaltUntilIrq();
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-
+	frame.top = 0;
 	const pcs: number[] = [], tops: number[] = [];
 	const write = memory.writeRamRecordWord.bind(memory);
 	memory.writeRamRecordWord = (address, word) => {
@@ -107,13 +103,13 @@ test('string.byte uses signed word positions in a builtin CALL', () => {
 			}, RAM_CODE_FIXTURE_BYTES), backend);
 			const registers = cpu.rootThread.frameAtDepth(0).registers;
 			registers.setBuiltinFunction(0, BuiltinFunctionId.StringByte);
-			registers.setString(1, nativeHeapReference(cpu).stringPool.intern(textToByteString(source)));
+			registers.setString(1, cpu.stringPool.intern(textToByteString(source)));
 			if (position !== undefined) registers.set(2, position);
 			const pc = cpu.readFramePc(0);
 			const callee = registers.get(0);
 			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 			if (expected === 'fault') {
-				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 				assert.equal(cpu.readEpcWord(), pc);
 				assert.equal(cpu.readFrameRegister(0, 0), callee);
 			} else {
@@ -128,7 +124,7 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 6, 0, 0);
 	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.CALL, 0, 3, 2);
+	writeInstruction(text, 2, OpCode.CALL, 0, 2, 2);
 	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
@@ -137,23 +133,20 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 	const frame = js.rootThread.frameAtDepth(0), grant = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CALL] + 3;
 	for (let iteration = 0; iteration < 16; ++iteration) {
 		const byte = (iteration & 1) === 0;
-		const field = byte ? FrameField.Pc : FrameField.Top;
+		const id = byte ? BuiltinFunctionId.StringByte : BuiltinFunctionId.GetMetatable;
 		for (const cpu of [js, scalar]) {
 			const current = cpu.rootThread.frameAtDepth(0), control = RAM_BASE + current.controlOffset;
-			current.registers.setBuiltinFunction(0, BuiltinFunctionId.StringByte);
-			// The diagnostic string borrows the frame bytes. Its length
-			// aliases CallSite; its selected byte aliases Pc or Top.
-			const record = control + FrameField.CallSite - BLUA32_STRING_LENGTH_OFFSET;
-			cpu.memory.writeRamRecordWord(control + FrameField.CallSite, 64);
-			current.registers.setString(1, record);
-			current.registers.setInteger(2, control + field - record - BLUA32_STRING_RECORD_HEADER_SIZE + 1);
-			current.top = 3;
+			current.registers.setBuiltinFunction(0, id);
+			// String byte 1 overlaps Pc; the table metatable lane overlaps Top.
+			if (byte) current.registers.setString(1, control + FrameField.Pc - BLUA32_STRING_RECORD_HEADER_SIZE);
+			else current.registers.setTable(1, control + FrameField.Top - TableHeader.Metatable);
+			current.top = 2;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		assert.equal(runCpuParity(js, scalar, grant), RunResult.Yielded);
-		assert.equal(frame.registers.get(0), valueInteger(byte ? nextPc & 0xff : 7));
+		assert.equal(frame.registers.get(0), byte ? valueInteger(nextPc & 0xff) : valueTable(7));
 		assert.equal(frame.pc, nextPc);
-
+		assert.equal(frame.top, 1);
 	}
 	assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
 });
@@ -173,8 +166,45 @@ test('LOADKR converts its Number index to U32 and faults outside the constant po
 		const pc = cpu.readFramePc(0);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
-		assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.readEpcWord(), pc);
+	}
+});
+
+test('CLOSURE rejects out-of-window descriptors before allocating or opening any capture', () => {
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const inStack of [true, false]) {
+		const text = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE);
+		writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 1, OpCode.CLOSURE, 2, 0, 0);
+		writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
+		writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
+		const image = linkRawTestSystemBlua32({
+			text, functions: [
+				{ firstWord: 0, wordCount: 3, maxStack: 4 },
+				{ firstWord: 3, wordCount: 1, staticClosure: false, upvalueDescs: [
+					{ inStack: true, index: 0 }, { inStack, index: inStack ? 4 : 0 },
+				] },
+			],
+			// The exception route reuses the existing root closure. Its first
+			// instruction cannot execute after the deliberately short grant.
+			exceptionFunctionIndex: 0,
+			closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
+		}, RAM_CODE_FIXTURE_BYTES);
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.rootThread.resizeStack(64);
+		const parent = cpu.rootThread.frameAtDepth(0);
+		assert.equal(parent.stackCapacity, 4, 'the parent window, not the larger Thread backing, bounds a register capture');
+		assert.equal(parent.captureCount, 0);
+		parent.registers.setInteger(0, 73);
+		parent.registers.setInteger(2, 91);
+		const occupied = cpu.heapAllocator.occupiedBytes(), open = parent.openUpvalueHead, pc = parent.pc;
+		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+		assert.equal(cpu.readEpcWord(), pc, 'the WIDE head is the faulting instruction');
+		assert.equal(parent.registers.get(2), valueInteger(91), 'the failed CLOSURE leaves its destination untouched');
+		assert.equal(parent.openUpvalueHead, open, 'the valid first descriptor did not open a capture before later rejection');
+		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'failed capture admission allocates neither a closure nor cells');
 	}
 });
 
@@ -196,7 +226,7 @@ test('BOR accepts exact signed Integers and never truncates a Float as a word op
 			registers.setInteger(0, 91); registers.set(1, input); registers.setInteger(2, 0);
 			cpu.runUntilDepth(0, 1);
 			if (expected === null) {
-				assert.equal(cpu.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
+				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 				assert.equal(cpu.readEpcWord(), pc);
 				assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 			} else {
@@ -238,26 +268,27 @@ test('WIDE signed immediates retain their complete range independently of instru
 test('return ranges preserve shifted source slots when growing the caller stack', () => {
 	for (const instrumented of [false, true]) for (const openReturn of [false, true]) {
 		for (const produced of [0, 1, 3, 61]) for (const requested of [0, 1, 4, 48]) {
-			const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-			writeInstruction(text, 0, OpCode.CALL, 2, 1, requested === 0 ? 0 : requested + 1);
-			writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-			writeInstruction(text, 2, OpCode.RET, 5, openReturn ? 0 : produced + 1, 0);
-			const image = linkRawTestSystemBlua32({ text,
-				functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 },
-					{ firstWord: 2, wordCount: 1, maxStack: 5 + Math.max(produced, 1) }],
-			}, RAM_CODE_FIXTURE_BYTES);
-			const { cpu } = createTestSystemCpu(image);
-			cpu.rootThread.frameAtDepth(0).registers.setClosure(2, seedTestRomClosure(cpu, image.symbols.functionAddresses[1]));
+			const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+			writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+			writeInstruction(text, 1, OpCode.CLOSURE, 2, 0, 0);
+			writeInstruction(text, 2, OpCode.CALL, 2, 1, requested === 0 ? 0 : requested + 1);
+			writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
+			writeInstruction(text, 4, OpCode.RET, 5, openReturn ? 0 : produced + 1, 0);
+			const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text,
+				functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 },
+					{ firstWord: 4, wordCount: 1, maxStack: 5 + Math.max(produced, 1) }],
+				closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
+			}, RAM_CODE_FIXTURE_BYTES));
 			if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-			const table = createReferenceTable(cpu, 0, 0);
+			const table = cpu.createTable(0, 0);
 			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 91);
 			cpu.rootThread.frameAtDepth(0).registers.setTable(1, table);
-			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
+			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 			assert.equal(cpu.getFrameDepth(), 2);
 			const callee = cpu.rootThread.frameAtDepth(1);
-			const samples: Value[] = [valueFloat(-0), valueNil(), valueBool(false), valueString(nativeHeapReference(cpu).stringPool.intern('result')), valueTable(table)];
+			const samples: Value[] = [valueFloat(-0), valueNil(), valueBool(false), valueString(cpu.stringPool.intern('result')), valueTable(table)];
 			for (let i = 0; i < produced; ++i) callee.registers.set(5 + i, samples[i % 5]);
-
+			callee.top = 5 + produced;
 			assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
 			assert.equal(cpu.getFrameDepth(), 1);
 			const targetCount = requested === 0 ? produced : requested;
@@ -274,24 +305,20 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 test('builtin-owned result ranges survive destination growth with exact open/fixed top', () => {
 	for (const instrumented of [false, true]) for (const requested of [0, 1, 4, 48]) for (const kind of [0, 1, 2]) {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.CALL, 2, kind === 0 ? 5 : 3, requested === 0 ? 0 : requested + 1);
+		writeInstruction(text, 0, OpCode.CALL, 2, kind === 0 ? 2 : 3, requested === 0 ? 0 : requested + 1);
 		writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
 		const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text,
-			functions: [{ firstWord: 0, wordCount: 2, maxStack: 7 }],
+			functions: [{ firstWord: 0, wordCount: 2, maxStack: 5 }],
 		}, RAM_CODE_FIXTURE_BYTES));
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		const table = createReferenceTable(cpu, 1, 0);
-		const result = valueString(nativeHeapReference(cpu).stringPool.intern('result'));
-		if (kind === 2) nativeHeapReference(cpu).gc.tables.setInteger(table, 1, result);
+		const table = cpu.createTable(1, 0);
+		const result = valueString(cpu.stringPool.intern('result'));
+		if (kind === 2) cpu.gc.tables.setInteger(table, 1, result);
 		const registers = cpu.rootThread.frameAtDepth(0).registers;
 		registers.setInteger(0, 91); registers.setBoolean(1, true);
-		registers.setBuiltinFunction(2, kind === 0 ? BuiltinFunctionId.SetFrameRegister : BuiltinFunctionId.Next);
-		registers.set(3, kind === 0 ? valueThread(cpu.rootThread.address) : valueTable(table));
-		registers.set(4, kind === 0 ? valueInteger(0) : valueNil());
-		if (kind === 0) {
-			registers.setInteger(5, 1);
-			registers.setBoolean(6, true);
-		}
+		registers.setBuiltinFunction(2, kind === 0 ? BuiltinFunctionId.Select : BuiltinFunctionId.Next);
+		registers.set(3, kind === 0 ? valueInteger(1) : valueTable(table));
+		registers.setNil(4);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		assert.equal(cpu.readCauseWord(), 0);
 		const targetCount = requested === 0 ? kind : requested;
@@ -538,7 +565,7 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		const mappedRecord = IO_GX_GPU_GP0 & ~(BLUA32_FUNCTION_ALIGNMENT - 1);
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.MOV, 3, 3, 0);
+		writeInstruction(text, 1, OpCode.CLOSURE, 3, 0, 0);
 		writeInstruction(text, 2, OpCode.CALL, 3, 1, 2);
 		writeInstruction(text, 3, OpCode.K1, 2, 0, 0);
 		writeInstruction(text, 4, OpCode.RET, 3, 2, 0);
@@ -549,12 +576,11 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		const image = linkRawTestSystemBlua32({ text,
 			functions: [{ firstWord: 0, wordCount: 5, maxStack: 4 },
 				{ firstWord: 5, wordCount: 2 }, { firstWord: 7, wordCount: 2 }],
-			irqFunctionIndex: 2, exceptionFunctionIndex: 2 }, RAM_CODE_FIXTURE_BYTES);
+			closureRelocations: [edgeKind === 1 ? { wordIndex: 1, functionAddress: mappedRecord } : { wordIndex: 1, functionIndex: 1 }], irqFunctionIndex: 2, exceptionFunctionIndex: 2 }, RAM_CODE_FIXTURE_BYTES);
 		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 		const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 		cpu.reset();
 		const record = image.symbols.functionAddresses[1];
-		if (edgeKind !== 1) cpu.rootThread.frameAtDepth(0).registers.setClosure(3, seedTestRomClosure(cpu, record));
 		const calleePc = image.image.functions[1].codeAddress;
 		let edges = 0, armed = false;
 		if (edgeKind === 1) {
@@ -565,7 +591,6 @@ test('closure call and return preserve grants, depth, register bases and call-si
 					return readLE32(image.romBytes, record + offset);
 				});
 			}
-			cpu.rootThread.frameAtDepth(0).registers.setClosure(3, seedTestMappedStaticClosure(cpu, mappedRecord));
 		}
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 99);
@@ -685,7 +710,7 @@ test('numeric lookahead cannot take a successor fetch fault before current effec
 
 test('all scalar memory instructions decode reserved kinds into an architectural exception', () => {
 	for (const op of [OpCode.LOAD_MEM, OpCode.STORE_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D]) {
-		for (const kind of [7, 63]) {
+		for (const kind of [6, 63]) {
 			for (const instrumented of [false, true]) {
 				const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 				writeInstruction(text, 0, op, 0, 0, kind);
@@ -711,19 +736,19 @@ test('all scalar memory instructions decode reserved kinds into an architectural
 test('zero-maxStack calls produce true zero results and only requested padding is nil', () => {
 	const text = new Uint8Array(10 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.LOADK, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
 	writeInstruction(text, 2, OpCode.CALL, 0, 1, 0);
 	writeInstruction(text, 3, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 4, OpCode.LOADK, 0, 0, 1);
+	writeInstruction(text, 4, OpCode.CLOSURE, 0, 0, 0);
 	writeInstruction(text, 5, OpCode.CALL, 0, 1, 2);
 	writeInstruction(text, 6, OpCode.RET, 0, 2, 0);
 	writeInstruction(text, 7, OpCode.K1, 0, 0, 0);
 	writeInstruction(text, 8, OpCode.RET, 0, 0, 0);
 	writeInstruction(text, 9, OpCode.RET, 0, 1, 0);
 	const image = linkRawTestSystemBlua32({
-		text, verifiedControlFlow: true, constants: [integerConstant(0), integerConstant(0)],
+		text,
 		functions: [{ firstWord: 0, wordCount: 7 }, { firstWord: 7, wordCount: 2 }, { firstWord: 9, wordCount: 1, maxStack: 0 }],
-		constValueRelocs: [{ constIndex: 0, kind: 'code_function', target: { kind: 'proto', protoIndex: 1 } }, { constIndex: 1, kind: 'code_function', target: { kind: 'proto', protoIndex: 2 } }],
+		closureRelocations: [{ wordIndex: 1, functionAddress: 0x180 }, { wordIndex: 4, functionAddress: 0x1a0 }],
 	}, RAM_CODE_FIXTURE_BYTES);
 	const { cpu } = createTestSystemCpu(image);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
@@ -731,7 +756,7 @@ test('zero-maxStack calls produce true zero results and only requested padding i
 	cpu.readCompletionValues(results);
 	assert.deepEqual(results, [valueNil()]);
 	cpu.rootThread.stackRegisters.setInteger(0, 91);
-	cpu.beginCompletionCallInExecutionDomain(-1, image.symbols.functionAddresses[2]);
+	cpu.beginCompletionCallInExecutionDomain(-1, 0x1a0);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91), 'scratch storage is not cleared at activation');
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	cpu.readCompletionValues(results);
@@ -771,8 +796,8 @@ test('cached sequential, wide, skip and fused dispatch keep PC as a wrapping wor
 				page.ops[255] = page.dispatchOps[255] = OpCode.K1;
 				page.dispatchCycles[255] = BASE_CYCLES[OpCode.K1];
 				page.widths[254] = 1;
-				page.ops[254] = page.dispatchOps[254] = OpCode.IEQ;
-				page.dispatchCycles[254] = BASE_CYCLES[OpCode.IEQ];
+				page.ops[254] = page.dispatchOps[254] = OpCode.EQ;
+				page.dispatchCycles[254] = BASE_CYCLES[OpCode.EQ];
 				cpu.runUntilDepth(0, 1);
 				assert.equal(frame.pc, (width - 1) * INSTRUCTION_BYTES);
 			}
@@ -808,7 +833,7 @@ test('image String records preserve BOM bytes, NUL, and all validated-length byt
 		const results: Value[] = [];
 		cpu.readCompletionValues(results);
 		assert.ok(valueIsString(results[0]));
-		assert.equal(new StringPool(cpu.memory).bytes(asStringId(results[0])), bytes);
+		assert.equal(cpu.stringPool.bytes(asStringId(results[0])), bytes);
 	}
 });
 

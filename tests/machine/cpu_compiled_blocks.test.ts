@@ -1,5 +1,4 @@
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
+import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterPayloadReads, observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
@@ -7,8 +6,7 @@ import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
-import { COP0_EPC } from '../../machine/ts/spec/blua32/cop0';
-import { BIOS_FAULT_INVALID_ARGUMENT } from '../helpers/bios_fault_reason';
+import { COP0_EPC, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { ValueTag, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -16,15 +14,15 @@ import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kin
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
+import { compileLuaSource } from '../helpers/cpu_test_harness';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { luaFloorDivide, luaModulo } from '../../machine/ts/spec/blua32/numeric';
+import { luaPow } from '../../machine/ts/spec/blua32/pow';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/execution_image';
-import { createTestHeapServiceCpu, compileHeapServiceSystem } from '../helpers/heap_service_system';
-import { linkManagedTestSystem } from '../helpers/managed_system';
 
 function compiledEntries(cpu: CPU): number {
 	let count = 0;
@@ -50,25 +48,24 @@ function loopImage() {
 }
 
 test('an unconfigured Runtime interprets while the selected JavaScript backend generates code at the same guest cost', () => {
-	const image = linkManagedTestSystem(`
+	const image = linkTestSystemBlua32(compileLuaSource(`
 bss observed: word
 local n = 0
 for i = 1, 256 do n = n + i; *observed = n end
-return n`, 0);
-	const address = image.symbols.metadata.staticScopes.declarations.find(declaration => declaration.name === 'observed')!.address!;
-	const bytes = writeTestBlua32Rom(image);
-	const rom = new Uint8Array((bytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
-	rom.set(bytes);
+return n`, 'cpu-default.lua'));
+	const address = image.image.header.bssAddress;
+	const rom = new Uint8Array((image.romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
+	rom.set(image.romBytes);
 	const options = { systemRomBytes: rom, cartridgeSlots: [null, null] as [null, null], machineModel: PSX_MACHINE_SPEC };
 	const input = { sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {} };
 	const fast = new Runtime({ ...options, cpuExecutionBackend: CpuExecutionBackend.JavaScript }, input), scalar = new Runtime(options, input);
 	const images: Blua32ExecutionImage[] = [], charges: number[] = [];
 	for (const runtime of [fast, scalar]) {
 		runtime.boot(); const cpu = runtime.machine.cpu;
+		images.push(cpu.rootThread.frameAtDepth(0).executionImage);
 		let result = RunResult.Yielded, cycles = 0;
 		while (result === RunResult.Yielded) { result = cpu.runUntilDepth(0, 31); cycles += 31 - cpu.instructionBudgetRemaining; }
 		charges.push(cycles);
-		images.push(cpu['executionImageForDomain'](SYSTEM_EXECUTION_DOMAIN_ID)!);
 		assert.equal(result, RunResult.Halted); assert.deepEqual(runtime.readCompletionValues(), [valueInteger(32896)]);
 		assert.equal(runtime.machine.memory.readMappedWord(address), 32896);
 	}
@@ -84,14 +81,43 @@ return n`, 0);
 
 test('generated JavaScript warms within one slice and preserves every admitted segment and WIDE extent', () => {
 	const image = loopImage();
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
 	for (const grant of [600, ...Array.from({ length: 40 }, (_, i) => [0, 1, 2, 3, 5, 6, 7, 63, 257][i % 9])]) {
 		runCpuParity(js, ref, grant);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState(), `full CPU state at grant ${grant}`);
 	}
 	assert.ok(compiledEntries(js) > 0, 'the JavaScript backend really installed generated functions');
+});
+
+test('a short grant stops before an unadmitted compiled allocation', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.MOV, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.MOV, 2, 0, 0);
+	writeInstruction(text, 3, OpCode.NEWT, 3, 0, 0);
+	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 5 }] }, RAM_CODE_FIXTURE_BYTES);
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
+	for (const { cpu, memory } of machines) {
+		memory.writeBytes(DYNAMIC_RAM_BASE, text);
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+		cpu.runUntilDepth(0, 1000);
+	}
+	assert.ok(compiledEntries(machines[0].cpu) > 0);
+	for (const grant of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15]) {
+		for (const { cpu } of machines) {
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+			cpu.rootThread.frameAtDepth(0).registers.clear(4, 0);
+		}
+		const [generated, reference] = machines.map(({ cpu }) => cpu.runUntilDepth(0, grant));
+		assert.equal(generated, reference, `outcome at grant ${grant}`);
+		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
+			`cycle charge at grant ${grant}`);
+		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState(),
+			`visible state and allocation identity at grant ${grant}`);
+	}
 });
 
 test('a short grant stops before an unadmitted inline RAM store', () => {
@@ -102,7 +128,7 @@ test('a short grant stops before an unadmitted inline RAM store', () => {
 	writeInstruction(text, 3, OpCode.STORE_MEM, 5, 4, MemoryAccessKind.U32LE);
 	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 6 }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
@@ -124,24 +150,45 @@ test('a short grant stops before an unadmitted inline RAM store', () => {
 	}
 });
 
-test('open VARARG work is charged before admitting a later compiled write', () => {
+test('one admitted compiled NEWT completes even when it exhausts its grant', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.NEWT, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.MOV, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 3 }] }, RAM_CODE_FIXTURE_BYTES);
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
+	for (const { cpu, memory } of machines) {
+		memory.writeBytes(DYNAMIC_RAM_BASE, text);
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+		cpu.runUntilDepth(0, 1000);
+	}
+	assert.ok(compiledEntries(machines[0].cpu) > 0);
+	for (const { cpu } of machines) {
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+		const before = allocatedObjectRecords(cpu).length;
+		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.NEWT]);
+		assert.equal(allocatedObjectRecords(cpu).length, before + 1);
+		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
+	}
+	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+});
+
+test('open VARARG work is charged before admitting a later compiled allocation', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 3, 0, 0);
 	writeInstruction(text, 1, OpCode.VARARG, 4, 0, 0);
-	writeInstruction(text, 2, OpCode.K1, 7, 0, 0);
+	writeInstruction(text, 2, OpCode.NEWT, 7, 0, 0);
 	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8, isVararg: true }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript), createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter)];
+	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		const frame = cpu.rootThread.frameAtDepth(0);
 		memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargBase, 0);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.ArgumentCount, 3);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.StackBase, 3);
-		frame.growRegisterWindow(frame.stackCapacity);
-		const stack = frame.thread.stackRegisters;
-		stack.setInteger(0, 11); stack.setInteger(1, 22); stack.setInteger(2, 33);
+		memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargCount, 3);
+		frame.registers.setInteger(0, 11); frame.registers.setInteger(1, 22); frame.registers.setInteger(2, 33);
 		cpu.runUntilDepth(0, 1000);
 	}
 	assert.ok(compiledEntries(machines[0].cpu) > 0);
@@ -155,11 +202,11 @@ test('open VARARG work is charged before admitting a later compiled write', () =
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`open vararg cycle charge at grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState(),
-			`open vararg state and successor write at grant ${grant}`);
+			`open vararg state and allocation identity at grant ${grant}`);
 	}
 });
 
-for (const op of [OpCode.SHR, OpCode.MOD, OpCode.FLOORDIV]) test(`multiple numeric definitions stay local across opcode ${op} and copies until the actual exit`, () => {
+for (const op of [OpCode.SHR, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW]) test(`multiple numeric definitions stay local across opcode ${op} and copies until the actual exit`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.KSMI, 1, 0, 5);
@@ -174,7 +221,7 @@ for (const op of [OpCode.SHR, OpCode.MOD, OpCode.FLOORDIV]) test(`multiple numer
 	writeInstruction(text, 10, OpCode.ADD, 0, 0, 1);
 	writeInstruction(text, 11, OpCode.JMP, 0, 63, 52, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 12, maxStack: 5 }] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	cpu.runUntilDepth(0, 1200);
 	const frame = cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const block = page.compiledBlocks!.entries[(image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]!;
@@ -183,13 +230,13 @@ for (const op of [OpCode.SHR, OpCode.MOD, OpCode.FLOORDIV]) test(`multiple numer
 	let reads = 0, writes = 0;
 	observeRegisterPayloadReads(r, () => { ++reads; });
 	observeRegisterStores(r, () => { ++writes; });
-	assert.equal(block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, { remainingCycles: 1, memoryAddress: 0 })].nextPc, image.image.functions[0].codeAddress);
+	assert.equal(block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, { remainingCycles: 1, registerTop: frame.top, memoryAddress: 0 })].nextPc, image.image.functions[0].codeAddress);
 	assert.equal(reads, 0, 'the generated block consumes local numeric definitions, not their stale slot values');
 	assert.equal(writes, 5, 'each final numeric slot is published once instead of after every instruction');
 	const result = op === OpCode.SHR ? 0 : op === OpCode.MOD ? luaModulo(66, 72)
-		: luaFloorDivide(66, 72);
+		: op === OpCode.FLOORDIV ? luaFloorDivide(66, 72) : luaPow(66, 72);
 	assert.deepEqual(Array.from({ length: 5 }, (_, index) => r.get(index)), [valueInteger(83), valueInteger(11),
-		valueInteger(result), valueInteger(66), valueInteger(72)],
+		op === OpCode.POW ? valueFloat(result) : valueInteger(result), valueInteger(66), valueInteger(72)],
 		'a copied value retains its definition after its source register is reassigned');
 });
 
@@ -206,9 +253,9 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 	writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
 	for (const constant of [null, false, true, 'literal', integerConstant(0), ...[-0, NaN, Infinity].map(numberConstantFromHost)]) {
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 12 }], constants: [constant] }, RAM_CODE_FIXTURE_BYTES);
-		const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setTable(0, createReferenceTable(cpu, 0, 0));
+		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable(0, 0));
 		runCpuParity(js, ref, 900);
 		assert.ok(compiledEntries(js) > 0);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
@@ -220,8 +267,8 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 	}
 });
 
-for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.MOD, OpCode.FLOORDIV,
-	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.BNOT]) {
+for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
+	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.UNM, OpCode.BNOT]) {
 	test(`generated opcode ${op} agrees with scalar dispatch for numeric edges, non-Numbers and destination aliases`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 		const values = [...[0, 1, -1, 31, 32, 16777217, 2147483647, -2147483648].map(valueInteger),
@@ -233,8 +280,8 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.MOD, OpCode.FLOORDI
 			writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
 			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 },
 				writeSkipFaultInstructionHandler(text, 3)], exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
-			const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-			const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+			const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+			const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 			const pc = image.image.functions[0].codeAddress;
 			// Warm the actual arithmetic entry with valid inputs even for in-place MOD/DIV.
 			for (let pass = 0; pass <= COMPILED_BLOCK_THRESHOLD; ++pass) {
@@ -259,7 +306,7 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.MOD, OpCode.FLOORDI
 				runCpuParity(js, ref, BASE_CYCLES[op] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 				assert.equal(js.getFrameDepth(), ref.getFrameDepth());
 				if (js.getFrameDepth() === 2) {
-					assert.equal(js.readLuaFaultReasonWord(), BIOS_FAULT_INVALID_ARGUMENT);
+					assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 					assert.equal(js.readEpcWord(), pc);
 					assert.equal(js.readFrameRegister(0, destination), destination === 0 ? left : destination === 1 ? right : valueInteger(91));
 					assert.equal(js.readFrameRegister(0, 3), valueInteger(97), 'neither the failed write nor its following MOV commits');
@@ -278,7 +325,7 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.MOD, OpCode.FLOORDI
 
 test('writes to cached RAM source retire generated functions before the next execution', () => {
 	const image = loopImage();
-	const { cpu, memory } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const code = image.romBytes.subarray(image.image.functions[0].codeAddress - SYSTEM_ROM_BASE);
 	// Relative JMP targets are decoded at the RAM address, not the ROM address.
 	memory.writeBytes(DYNAMIC_RAM_BASE, code.subarray(0, MAPPED_PAGE_BYTE_SIZE));
@@ -310,17 +357,17 @@ test('generated RK constants preserve numeric kind checks and signed selectors',
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.ADD, 0, 63, 62, 63); // K[0] + K[1]
 	writeInstruction(text, 1, OpCode.SHL, 1, 63, 62, 63);
-	writeInstruction(text, 2, 2, 63, 62, 63);
+	writeInstruction(text, 2, OpCode.DIV, 2, 63, 62, 63);
 	writeInstruction(text, 3, OpCode.MOD, 3, 63, 62, 63);
 	writeInstruction(text, 4, OpCode.FLOORDIV, 4, 63, 62, 63);
-	writeInstruction(text, 5, OpCode.MUL, 5, 63, 62, 63);
+	writeInstruction(text, 5, OpCode.POW, 5, 63, 62, 63);
 	writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
 	const handler = writeSkipFaultInstructionHandler(text, 7);
 	for (const left of [integerConstant(-7), null, false, true, '7', ...[-0, NaN, Infinity, -4294967296].map(numberConstantFromHost)]) {
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 6 }, handler], exceptionFunctionIndex: 1, constants: [left, integerConstant(-1)] }, RAM_CODE_FIXTURE_BYTES);
-		const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		const loopCycles = [OpCode.ADD, OpCode.SHL, OpCode.SUB, OpCode.MOD, OpCode.FLOORDIV, OpCode.MUL, OpCode.JMP]
+		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+		const loopCycles = [OpCode.ADD, OpCode.SHL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW, OpCode.JMP]
 			.reduce((cycles, op) => cycles + BASE_CYCLES[op], 0);
 		runCpuParity(js, ref, 3 * (COMPILED_BLOCK_THRESHOLD + 1) * loopCycles);
 		assert.ok(compiledEntries(js) > 0);
@@ -337,10 +384,10 @@ test('generated RK constants preserve numeric kind checks and signed selectors',
 });
 
 test('dependent generated instructions preserve live values, raw copies and complete short-grant charges', () => {
-	const operations = [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.MOD, OpCode.FLOORDIV,
-		OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.BNOT,
+	const operations = [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
+		OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.UNM, OpCode.BNOT,
 		OpCode.MOV, OpCode.LOADK, OpCode.KNIL, OpCode.KFALSE, OpCode.KTRUE,
-		OpCode.K0, OpCode.K1, OpCode.KSMI];
+		OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT];
 	const floats = [-0, 0.25, -4294967296, Infinity, NaN];
 	const initialValues = [...floats.map(valueFloat), valueNil(), valueBool(false), valueBool(true)];
 	const constants = [...floats.map(numberConstantFromHost), null, false, true, 'literal'];
@@ -372,12 +419,12 @@ test('dependent generated instructions preserve live values, raw copies and comp
 		}
 		writeInstruction(text, 32, OpCode.JMP, 0, (-33 >>> 6) & 63, -33 & 63, 255);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 33, maxStack: 8 }, writeSkipFaultInstructionHandler(text, 33)], exceptionFunctionIndex: 1, constants }, RAM_CODE_FIXTURE_BYTES);
-		const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 		for (const cpu of [js, ref]) {
 			const registers = cpu.rootThread.frameAtDepth(0).registers;
 			for (let reg = 0; reg < initialValues.length; ++reg) registers.set(reg, initialValues[reg]);
-			registers.setTable(0, createReferenceTable(cpu, 0, 0));
+			registers.setTable(0, cpu.createTable(0, 0));
 			registers.setFloat(7, -0);
 		}
 		for (const grant of [3 * (COMPILED_BLOCK_THRESHOLD + 1) * loopCycles, ...Array.from({ length: 40 }, (_, i) => i + 1)]) {
@@ -406,12 +453,12 @@ for i = 1, 120 do
 end
 return n, t.value, other.value
 `, 0);
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
-
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	for (const cpu of [js, ref]) cpu.installBootPrimitives();
 	const executionImage = js.rootThread.frameAtDepth(0).executionImage;
 	let result = RunResult.Yielded;
-	for (let slice = 0; slice < 40_000 && result === RunResult.Yielded; ++slice) {
+	for (let slice = 0; slice < 10000 && result === RunResult.Yielded; ++slice) {
 		const grant = [1, 2, 3, 9, 33, 256][slice % 6];
 		result = runCpuParity(js, ref, grant);
 		assert.equal(js.readLuaFaultReasonWord(), 0, 'the field program must execute without a guest fault');
@@ -435,12 +482,12 @@ test('field cache hits stay in one generated block and misses publish only the e
 	const image = linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 6, maxStack: 8 }, { firstWord: 6, wordCount: 1 },
 	], constants: ['field'], exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const entry = image.image.functions[0].codeAddress;
 	for (const cpu of [js, ref]) {
-		const table = createReferenceTable(cpu, 0, 1);
-		nativeHeapReference(cpu).gc.tables.storeStringKey(table, nativeHeapReference(cpu).stringPool.intern('field'), ValueTag.Integer, 0);
+		const table = cpu.createTable(0, 1);
+		cpu.gc.tables.storeStringKey(table, cpu.stringPool.intern('field'), ValueTag.Integer, 0);
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table);
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
 		cpu.runUntilDepth(0, 1200);
@@ -452,11 +499,11 @@ test('field cache hits stay in one generated block and misses publish only the e
 	assert.equal(block.region.exits.filter(exit => exit.exit === CompiledBlockExit.ReadField || exit.exit === CompiledBlockExit.WriteField).length, 2);
 	for (const cpu of [js, ref]) {
 		const f = cpu.rootThread.frameAtDepth(0);
-		nativeHeapReference(cpu).gc.tables.storeStringKey(f.registers.getPayload(0), nativeHeapReference(cpu).stringPool.intern('field'), ValueTag.Integer, 0);
+		cpu.gc.tables.storeStringKey(f.registers.getPayload(0), cpu.stringPool.intern('field'), ValueTag.Integer, 0);
 		f.registers.setInteger(4, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 	}
-	const directExit = block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, { remainingCycles: 10, memoryAddress: 0 })];
+	const directExit = block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, { remainingCycles: 10, registerTop: frame.top, memoryAddress: 0 })];
 	assert.equal(directExit.nextPc, image.image.functions[0].codeAddress,
 		'both field hits and arithmetic reach the final branch without a host side exit');
 	// Direct region calls bypass the CPU's usual publication of exit metadata.
@@ -471,10 +518,10 @@ test('field cache hits stay in one generated block and misses publish only the e
 	}
 	for (const cpu of [js, ref]) {
 		const frame = cpu.rootThread.frameAtDepth(0);
-		frame.registers.setBoolean(0, false);
+		frame.registers.setBoolean(0, false); frame.top = 0;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
-
+		assert.equal(frame.top, 4, 'the failed field load did not write its destination');
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
 	assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
@@ -482,7 +529,7 @@ test('field cache hits stay in one generated block and misses publish only the e
 
 test('sparse observation and instrumented stops retire or bypass compiled blocks without lost instruction boundaries', () => {
 	const image = loopImage();
-	const cpu = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const cpu = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
 	cpu.runUntilDepth(0, 600);
 	assert.ok(compiledEntries(cpu) > 0);
@@ -505,8 +552,8 @@ test('restore retires warmed cross-page regions and their links before regenerat
 	const text = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 3 }] }, RAM_CODE_FIXTURE_BYTES);
-	const generated = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
-	const scalar = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter);
+	const generated = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
+	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const js = generated.cpu, ref = scalar.cpu;
 	const pageWords = MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES;
 	const code = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE);
@@ -559,14 +606,14 @@ test('restore retires warmed cross-page regions and their links before regenerat
 });
 
 test('compiled loops and repeated calls replay the full state through short grants and restore', () => {
-	const image = linkTestSystemBlua32(compileHeapServiceSystem(`
+	const image = linkTestSystemBlua32(compileLuaSource(`
 local function step(x) return ((x << 1) ~ 3) + 1 end
 local n = 1
 for i = 1, 200 do n = step(n) end
 return n
-`, 0, [], 'generated-calls.lua'));
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+`, 'generated-calls.lua'));
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	let result = RunResult.Yielded;
 	let installed = 0;
 	for (let slice = 0; slice < 1000 && result === RunResult.Yielded; ++slice) {
@@ -584,27 +631,25 @@ return n
 	assert.ok(installed > 0, 'hot callee code and loop bodies actually use generated execution');
 });
 
-for (const expect of [0, 1]) test(`generated ILT/JMP preserves exact taken/fallthrough state (expect=${expect})`, () => {
+for (const op of [OpCode.JMPIF, OpCode.JMPIFNOT]) test(`generated conditional ${op} retains truthiness and exact taken/fallthrough state`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.MOV, 2, 0, 0);
-	writeInstruction(text, 1, OpCode.ILT, expect, 63, 62);
-	writeInstruction(text, 2, OpCode.JMP, 0, 0, 2);
-	writeInstruction(text, 3, OpCode.K1, 3, 0, 0);
-	writeInstruction(text, 4, OpCode.JMP, 0, 0, 1);
-	writeInstruction(text, 5, OpCode.KSMI, 3, 63, 63, 255);
-	writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 64 }] }, RAM_CODE_FIXTURE_BYTES);
+	writeInstruction(text, 0, OpCode.NOT, 2, 0, 0);
+	writeInstruction(text, 1, op, 63, 0, 2);
+	writeInstruction(text, 2, OpCode.K1, 3, 0, 0);
+	writeInstruction(text, 3, OpCode.JMP, 0, 0, 1);
+	writeInstruction(text, 4, OpCode.KSMI, 3, 63, 63, 255);
+	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 64 }] }, RAM_CODE_FIXTURE_BYTES);
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	runCpuParity(js, ref, 600);
-	assert.ok([...js['systemImage'].decodedPages.values()].some(page => page.compiledBlocks?.entries.some(Boolean)));
+	assert.ok(compiledEntries(js) > 0);
 	for (const value of [valueNil(), valueBool(false), valueBool(true), valueInteger(0), valueFloat(-0), valueFloatBits(0xffa12345), valueFloat(Infinity), valueInteger(-1)]) {
 		for (let grant = 1; grant <= 30; ++grant) {
 			for (const cpu of [js, ref]) {
-				cpu.pc = image.image.functions[0].codeAddress;
-				const registers = cpu.registers;
+				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
+				const registers = cpu.rootThread.frameAtDepth(0).registers;
 				registers.set(0, value);
-				registers.set(62, valueInteger(2));
 				registers.set(63, value);
 			}
 			runCpuParity(js, ref, grant);
@@ -616,7 +661,7 @@ for (const expect of [0, 1]) test(`generated ILT/JMP preserves exact taken/fallt
 for (const standalone of [false, true]) test(`generated HALT commits its thread/depth latch and resumes after NMI (standalone: ${standalone})`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.KFALSE, 1, 0, 0);
+	writeInstruction(text, 1, OpCode.NOT, 1, 0, 0);
 	writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 3, OpCode.HALT, 63, 63, 63, 255);
 	writeInstruction(text, 4, OpCode.KSMI, 2, 0, 7);
@@ -627,11 +672,11 @@ for (const standalone of [false, true]) test(`generated HALT commits its thread/
 	const image = linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 6, maxStack: 3 }, { firstWord: 6, wordCount: 1 }, { firstWord: 7, wordCount: 2 },
 	], exceptionFunctionIndex: 1, irqFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
-	const js = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestHeapServiceCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
+	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const entry = image.image.functions[0].codeAddress;
 	const startPc = entry + (standalone ? 2 : 0) * INSTRUCTION_BYTES;
-	const grant = BASE_CYCLES[OpCode.HALT] + (standalone ? 0 : BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.KFALSE]);
+	const grant = BASE_CYCLES[OpCode.HALT] + (standalone ? 0 : BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.NOT]);
 	for (let warmup = 0; warmup < 20; ++warmup) {
 		for (const cpu of [js, ref]) {
 			cpu.clearHaltUntilIrq();
@@ -668,7 +713,7 @@ test('a generated terminal WIDE instruction can straddle pages and retires when 
 	const text = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu, memory } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const pc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
@@ -699,7 +744,7 @@ test('source writes retire overlapping blocks without discarding independent cod
 		writeInstruction(text, start + 2, OpCode.JMP, 0, 63, 61, 255);
 	}
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 11, maxStack: 2 }] }, RAM_CODE_FIXTURE_BYTES);
-	const { cpu, memory } = createTestHeapServiceCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	memory.writeBytes(DYNAMIC_RAM_BASE, text);
 	for (const start of [0, 8]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + start * INSTRUCTION_BYTES);

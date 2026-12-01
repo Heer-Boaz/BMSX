@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
-#include <span>
 
 #include "common/primitives.h"
 #include "spec/bmsx/memory_map.h"
@@ -44,7 +43,6 @@ constexpr u32 mappedWatchWordMask(u32 group, u32 firstWord, u32 lastWord) {
 constexpr u32 MAPPED_WATCH_GROUP_MASK = (1u << MAPPED_PAGE_WATCH_GROUP_COUNT) - 1u;
 // The first physical write consumes this bit, independently of code watches.
 constexpr u32 MAPPED_WATCH_HISTORY_CLEAN = 1u << MAPPED_PAGE_WATCH_GROUP_COUNT;
-constexpr u32 MAPPED_WATCH_PRIVATE_DATA = MAPPED_WATCH_HISTORY_CLEAN << 1u;
 
 constexpr u32 mappedWatchGroupRange(u32 first, u32 last) {
 	return (2u << last) - (1u << first);
@@ -86,13 +84,6 @@ struct MappedPageBinding {
 	MappedPageWriteWatch writeWatch;
 };
 
-struct PrivateRamWriteWatch {
-	size_t first;
-	size_t length;
-	void* context;
-	void (*publish)(void*);
-};
-
 class MappedPageWriteWatches {
 public:
 	bool anyWatched() const { return m_watchedPages != 0u; }
@@ -117,7 +108,7 @@ public:
 	}
 	u32* groupData() { return m_groups.get(); }
 	const u32* groupData() const { return m_groups.get(); }
-	const u32* watchedWordMasks() const { return m_words.get(); }
+	const u32* codeWordMasks() const { return m_words.get(); }
 
 	explicit MappedPageWriteWatches(size_t byteLength) {
 		m_pageCount = (byteLength + MAPPED_PAGE_BYTE_SIZE - 1u) >> MAPPED_PAGE_BYTE_SHIFT;
@@ -137,11 +128,13 @@ public:
 
 	void armCodeRange(size_t first, size_t length);
 	void clearCodeRange(size_t first, size_t length);
-	// The persistent data and consumable code masks share one plane. Data
-	// observers belong to fixed physical RAM outside the executable aperture.
-	void bindPrivateWrites(std::span<const PrivateRamWriteWatch> observers);
 
-	void clear();
+	void clear() {
+		for (size_t page = 0; page < m_pageCount; ++page)
+			m_groups[page] &= MAPPED_WATCH_HISTORY_CLEAN;
+		std::fill_n(m_words.get(), m_wordCount, 0u);
+		m_watchedPages = 0;
+	}
 
 	bool historyPageDirty(size_t firstPage, size_t endPage) const;
 	void armHistoryWrites();
@@ -155,8 +148,7 @@ public:
 		size_t offset,
 		size_t byteLength,
 		u64 keyBase,
-		MappedPageInvalidator* invalidator,
-		bool codeVisible = true
+		MappedPageInvalidator* invalidator
 	) {
 		if (byteLength == 0u) {
 			return;
@@ -167,7 +159,6 @@ public:
 			const u32 flags = m_groups[firstPage];
 			if (flags == 0u) return;
 			if ((flags & MAPPED_WATCH_HISTORY_CLEAN) == 0u) {
-				if (!codeVisible && (flags & MAPPED_WATCH_PRIVATE_DATA) == 0u) return;
 				const u32 firstWord = (offset & MAPPED_PAGE_BYTE_MASK) >> 2u, lastWord = (last & MAPPED_PAGE_BYTE_MASK) >> 2u;
 				const u32 firstGroup = firstWord >> 5u, lastGroup = lastWord >> 5u;
 				if (firstGroup == lastGroup) {
@@ -178,7 +169,7 @@ public:
 				}
 			}
 		}
-		invalidateWatchedWrite(offset, byteLength, keyBase, invalidator, firstPage, lastPage, codeVisible);
+		invalidateWatchedWrite(offset, byteLength, keyBase, invalidator, firstPage, lastPage);
 	}
 
 private:
@@ -187,11 +178,10 @@ private:
 	BMSX_NOINLINE
 	void invalidateWatchedWrite(
 		size_t offset, size_t byteLength, u64 keyBase, MappedPageInvalidator* invalidator,
-		size_t firstPage, size_t lastPage, bool codeVisible
+		size_t firstPage, size_t lastPage
 	);
 	std::unique_ptr<u32[]> m_groups;
 	std::unique_ptr<u32[]> m_words;
-	std::span<const PrivateRamWriteWatch> m_observers;
 	size_t m_wordCount;
 	size_t m_pageCount;
 	u32 m_watchedPages = 0;

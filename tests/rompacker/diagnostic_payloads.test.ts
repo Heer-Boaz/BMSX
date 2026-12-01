@@ -1,8 +1,5 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -14,7 +11,6 @@ import { parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET } from '../../machine/ts/spec/bmsx/rom_package';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
@@ -46,7 +42,6 @@ return probe_target(41)`;
 const assets = [
 	{ path: 'diagnostic_probe', source },
 	...BASE_FIRMWARE_MODULES,
-	...SYSTEM_KERNEL_MODULES.map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') })),
 	...['table', 'string/base', 'debug/scopes', 'shell/source_location'].map(path => ({
 		path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 	})),
@@ -60,7 +55,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 	const executables: Uint8Array[] = [];
 	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
 		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], biosExports: [],
-			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true, preloadModules: SYSTEM_KERNEL_MODULES });
+			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
 		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
 		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
 		assert.deepEqual(outputs.map(output => output.file), [`${name}.rom`], 'no standalone symbol sidecar is published');
@@ -70,6 +65,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, includeDiagnostics);
 		executables.push(image.layout.bytes);
 		const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
+		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
 		if (!includeDiagnostics || includeSymbols) continue;
@@ -77,12 +73,11 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		const metadata = tail.diagnostics!.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('inspect_scope')), nativeHeapReference(cpu).gc),
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope')), cpu.gc),
 			[valueInteger(target.address), valueInteger(target.codeAddress)]);
-		// The BIOS materializes descriptor Tables on ordinary guest grants.
-		runGuestToHalt(cpu, 300_000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueString(nativeHeapReference(cpu).stringPool.intern('probe_target')), valueBool(true), valueBool(true)]);
-		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('inspect_location')), nativeHeapReference(cpu).gc), [valueInteger(target.codeAddress)]);
+		runGuestToHalt(cpu, 100_000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueString(cpu.stringPool.intern('probe_target')), valueBool(true), valueBool(true)]);
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), cpu.gc), [valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		const [complete, locationAddress, sourceAddress] = materializeCpuCompletionValues(cpu);
 		assert.equal(complete, valueBool(true));

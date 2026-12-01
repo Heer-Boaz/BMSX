@@ -210,7 +210,6 @@ export function readLuaExpressionSource(file: FileSemanticData, expression: LuaE
 	switch (expression.kind) {
 		case LuaSyntaxKind.IdentifierExpression: {
 			const reference = file.referencesBySyntax.get(expression)!;
-			if (reference.referenceKind === 'type' || reference.referenceKind === 'intrinsic') return unknownValueSource();
 			if (reference.referenceKind === 'member' || reference.referenceKind === 'method') {
 				return appendValueMember(reference.receiverValue!, reference.name);
 			}

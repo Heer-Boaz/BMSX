@@ -1,4 +1,3 @@
-import { COP0_RAM_END } from '../../machine/ts/spec/blua32/cop0';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -8,6 +7,8 @@ import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machin
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import * as geo from '../../machine/ts/machine/devices/geometry/contracts';
+import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -24,13 +25,13 @@ const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
 // the vertex at its own start; this places the competing STORE one cycle
 // before that real device deadline, without assigning an electrical bus phase.
 function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false) {
-	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
+	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
 	writeInstruction(code, 1, OpCode.JMP, 0, 63, 62, 255);
-	writeInstruction(code, 2, OpCode.MTC0, 0, COP0_RAM_END, 0);
 	const system = linkRawTestSystemBlua32({
-		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }, { firstWord: 2, wordCount: 1 }],
-		startupFunctionIndex: 1, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
+		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }],
+		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
+		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x15000);
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
@@ -39,21 +40,19 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
-	runtime.machine.cpu.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x15000);
-	runtime.machine.scheduler.runCpuSlice(1);
 	const { memory, scheduler, cpu, geometryController: geoController } = runtime.machine;
-
+	const frame = cpu.activeThread.frameAtDepth(0);
 	// Put STORE at the page tail so its generated entry contains precisely one
 	// instruction: a one-cycle grant does not take a scalar prefix fallback.
 	const entry = DYNAMIC_RAM_BASE + 0x8000 + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 	memory.writeBytes(entry, code);
-	cpu.pc = entry;
-	cpu.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x4000);
-	cpu.registers.setInteger(1, 0);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
+	frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x4000);
+	frame.registers.setInteger(1, 0);
 	runtime.frameScheduler.runCyclesToNextLogicalTick(512);
 	if (mode === CpuExecutionBackend.JavaScript) {
 		const word = (entry & MAPPED_PAGE_BYTE_MASK) >>> 2;
-		const page = cpu['instructionImage'](entry).decodedPages.get(entry & ~MAPPED_PAGE_BYTE_MASK);
+		const page = frame.executionImage.decodedPages.get(entry & ~MAPPED_PAGE_BYTE_MASK);
 		const block = page?.compiledBlocks?.entries[word];
 		assert.ok(block, 'the STORE loop really has a generated JS entry');
 		assert.equal(block.sourceWords, 1, 'the compiled STORE is independently admitted');
@@ -79,10 +78,10 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		memory.writeMappedWord(io.IO_GEO_DST1, output);
 		memory.writeMappedWord(io.IO_GEO_COUNT, 0);
 		memory.writeMappedWord(io.IO_GEO_PARAM0, geo.GEO_OVERLAP2D_MODE_FULL_PASS);
-		cpu.pc = entry;
-		cpu.registers.setInteger(0, io.IO_GEO_CMD);
-		cpu.registers.setInteger(1, geo.IO_CMD_GEO_OVERLAP2D_PASS);
-		const state = { cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0 };
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
+		frame.registers.setInteger(0, io.IO_GEO_CMD);
+		frame.registers.setInteger(1, geo.IO_CMD_GEO_OVERLAP2D_PASS);
+		const state = { updateExecuted: false, cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0, deferredAllocationCycles: 0 };
 		assert.equal(runtime.cpuExecution.runInstruction(state), InstructionStepResult.Executed);
 		assert.equal(scheduler.nowCycles, 3);
 		assert.equal(geoController.captureState().pendingCycles, 4, 'GEO charge begins at the doorbell, not the start of the CPU grant');
@@ -102,14 +101,14 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	const eventCycle = 6;
 	if (crossing) assert.equal(scheduler.nextDeadline(), scheduler.nowCycles + 1);
 	else assert.equal(geoController.captureState().xform.vertices[0], 0, 'non-crossing control samples before the write');
-	cpu.pc = entry;
-	cpu.registers.setInteger(0, vertex); cpu.registers.setInteger(1, 0x10000);
-	const state = { cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0 };
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
+	frame.registers.setInteger(0, vertex); frame.registers.setInteger(1, 0x10000);
+	const state = { updateExecuted: false, cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0, deferredAllocationCycles: 0 };
 	const start = scheduler.nowCycles;
 	assert.equal(runtime.cpuExecution.runInstruction(state), InstructionStepResult.Executed);
 	assert.equal(state.cycleBudgetRemaining, 97, 'the runtime grants one instruction and charges all three cycles');
 	assert.equal(scheduler.nowCycles, start + BASE_CYCLES[OpCode.STORE_MEM_D]);
-	assert.equal(cpu.pc, entry + INSTRUCTION_BYTES);
+	assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
 	assert.equal(memory.readU32(vertex), 0x10000);
 	assert.equal(memory.readIoU32(io.IO_GEO_PROCESSED), 1);
 	assert.equal(geoController.captureState().pendingCycles, crossing ? 17 : 16, 'the record began at its actual deadline');

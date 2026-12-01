@@ -46,6 +46,7 @@ private:
 	// instruction. Reuse the largest previously needed snapshot.
 	std::vector<DecodedInstruction> m_decoded;
 	NativeSourceWorkspace m_workspace;
+	std::vector<NativeCodeSourcePage> m_sourcePages;
 	NativeCodeBindings m_bindings;
 	NativeCompilationOptions m_options;
 	NativeCompiler m_compiler;

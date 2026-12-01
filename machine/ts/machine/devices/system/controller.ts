@@ -5,8 +5,9 @@ import {
 	IO_SYS_STATUS,
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE_INDEX,
-	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
+	IO_SYS_SUPERVISOR_FAULT_DOMAIN_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_EPC_INDEX,
+	IO_SYS_SUPERVISOR_FAULT_LUA_REASON_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX,
 	IO_SYS_SUPERVISOR_FAULT_WORD_COUNT,
@@ -46,7 +47,8 @@ const SYSTEM_SUPERVISOR_FAULT_REGISTER_SEQUENCE = 0;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE = IO_SYS_SUPERVISOR_FAULT_CAUSE_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC = IO_SYS_SUPERVISOR_FAULT_EPC_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 const SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS = IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
-const SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS + 1;
+const SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON = IO_SYS_SUPERVISOR_FAULT_LUA_REASON_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
+const SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN = IO_SYS_SUPERVISOR_FAULT_DOMAIN_INDEX - IO_SYS_SUPERVISOR_FAULT_SEQUENCE_INDEX;
 
 export type SystemControllerState = {
 	resetRequested: boolean;
@@ -58,10 +60,12 @@ export type SystemControllerState = {
 	supervisorFaultCauseWord: number;
 	supervisorFaultEpcWord: number;
 	supervisorFaultBadAddressWord: number;
+	supervisorFaultLuaReasonWord: number;
 	supervisorFaultDomainWord: number;
 };
 
 export class SystemController {
+	private resetRequested = false;
 	private supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 	private supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 	private supervisorResumable = false;
@@ -88,7 +92,7 @@ export class SystemController {
 
 	public reset(): void {
 		this.scheduler.cancelDeviceService(DEVICE_SERVICE_SYSTEM);
-		this.cpu.setSystemResetInput(false);
+		this.resetRequested = false;
 		this.supervisorPhase = SYSTEM_SUPERVISOR_PHASE_USER;
 		this.supervisorTransitionTarget = SYSTEM_SUPERVISOR_TARGET_USER;
 		this.supervisorResumable = false;
@@ -134,8 +138,8 @@ export class SystemController {
 
 	private static writeControl(context: SystemController, _address: number, value: number): void {
 		if ((value & SYS_CONTROL_RESET) !== 0) {
-			context.requestReset();
-			if (!context.cpu.systemResetInhibited()) context.cpu.requestYield();
+			context.resetRequested = true;
+			context.cpu.requestYield();
 		}
 		if (!context.cpu.isUserMode()) {
 			if ((value & SYS_CONTROL_SUPERVISOR_ENTER) !== 0) {
@@ -240,6 +244,7 @@ export class SystemController {
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = this.cpu.readCauseWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = this.cpu.readEpcWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = this.cpu.readBadAddressWord();
+		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = this.cpu.readLuaFaultReasonWord();
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = this.cpu.readExceptionDomainWord();
 		this.writeSupervisorFaultIo();
 		if (this.supervisorPhase === SYSTEM_SUPERVISOR_PHASE_ACTIVE) {
@@ -292,23 +297,15 @@ export class SystemController {
 		return this.supervisorPhase !== SYSTEM_SUPERVISOR_PHASE_USER;
 	}
 
-	public requestReset(): void {
-		this.cpu.setSystemResetInput(true);
-	}
-
-	public hasResetRequest(): boolean {
-		return this.cpu.systemResetInput();
-	}
-
 	public takeResetRequest(): boolean {
-		const requested = this.cpu.systemResetInput();
-		this.cpu.setSystemResetInput(false);
+		const requested = this.resetRequested;
+		this.resetRequested = false;
 		return requested;
 	}
 
 	public captureState(): SystemControllerState {
 		return {
-			resetRequested: this.cpu.systemResetInput(),
+			resetRequested: this.resetRequested,
 			supervisorPhase: this.supervisorPhase,
 			supervisorTransitionTarget: this.supervisorTransitionTarget,
 			supervisorResumable: this.supervisorResumable,
@@ -317,12 +314,13 @@ export class SystemController {
 			supervisorFaultCauseWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE]!,
 			supervisorFaultEpcWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC]!,
 			supervisorFaultBadAddressWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS]!,
+			supervisorFaultLuaReasonWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON]!,
 			supervisorFaultDomainWord: this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN]!,
 		};
 	}
 
 	public restoreState(state: SystemControllerState): void {
-		this.cpu.setSystemResetInput(state.resetRequested);
+		this.resetRequested = state.resetRequested;
 		this.supervisorPhase = state.supervisorPhase;
 		this.supervisorTransitionTarget = state.supervisorTransitionTarget;
 		this.supervisorResumable = state.supervisorResumable;
@@ -331,6 +329,7 @@ export class SystemController {
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_CAUSE] = state.supervisorFaultCauseWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_EPC] = state.supervisorFaultEpcWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS] = state.supervisorFaultBadAddressWord;
+		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_LUA_REASON] = state.supervisorFaultLuaReasonWord;
 		this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN] = state.supervisorFaultDomainWord;
 		this.audio.setVoiceClockHeld(
 			this.supervisorPhase !== SYSTEM_SUPERVISOR_PHASE_USER,
@@ -368,12 +367,11 @@ export class SystemController {
 	}
 
 	private writeSupervisorFaultIo(): void {
-		for (let index = 0; index <= SYSTEM_SUPERVISOR_FAULT_REGISTER_BAD_ADDRESS; index += 1) {
+		for (let index = 0; index < IO_SYS_SUPERVISOR_FAULT_WORD_COUNT; index += 1) {
 			this.memory.writeIoU32(
 				IO_SYS_SUPERVISOR_FAULT_SEQUENCE + index * IO_WORD_SIZE,
 				this.supervisorFaultRegisterWords[index]!,
 			);
 		}
-		this.memory.writeIoU32(IO_SYS_SUPERVISOR_FAULT_DOMAIN, this.supervisorFaultRegisterWords[SYSTEM_SUPERVISOR_FAULT_REGISTER_DOMAIN]!);
 	}
 }

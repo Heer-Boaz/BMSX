@@ -22,9 +22,8 @@ import { HostAudioDevice } from '../../hosts/common/audio_device';
 import { HostAudioOutput } from '../../hosts/common/audio_output';
 import { DiscardingAudioSink } from '../../hosts/node/common/discarding_audio';
 import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { BootService } from '../../ide/workbench/services/execution/boot';
-import { HostExecutionControl } from '../../hosts/common/execution_control';
-import { createRuntimeFaultState } from '../../ide/runtime/fault_state';
+import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
+import { applyAemSourceRevision } from '../../ide/runtime/aem';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -86,7 +85,7 @@ test('failed explicit AEM application preserves the exact installed acknowledgem
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-aem-acknowledgement-'));
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
 	const media = await buildScenarioMediaFixture(directory, [], {
-		systemSource: 'module<entry>', launchCartridge: true, systemModules: [],
+		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [],
 		cartSource: "module<entry>\nlocal aem<const> = require('cartlib/aem')\naem.reload_from_rom()\nwhile true do halt_until_irq end",
 		cartModules: [{ path: 'cartlib/aem', source: 'local aem = {}\nfunction aem.reload_from_rom() end\nreturn aem' }],
 		cartAssets: [{ type: 'aem', resid: 'events', source_path: 'events.aem.yaml', sourcemeta: { text: AEM }, buffer: encodeBinary({}) }],
@@ -94,30 +93,24 @@ test('failed explicit AEM application preserves the exact installed acknowledgem
 	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots), models = new EditorTextModelService();
 	const target = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, new TestInput()), runtime = target.runtime;
+	for (let frame = 0; frame < 100 && !runtime.machine.cpu.isHaltedUntilIrq(); frame++) target.advanceGame(10000);
+	assert.equal(runtime.machine.cpu.activeCartridgeSlot(), 0);
+	assert.equal(runtime.machine.cpu.isHaltedUntilIrq(), true, 'the fixture has initialized and used the runtime AEM module before Apply');
 	const audio = new HostAudioOutput(new HostAudioDevice(new DiscardingAudioSink()), runtime.machine.audioController, runtime.timing.ufpsScaled);
-	const tasks = new RuntimeTaskQueue(audio, target.presenter);
-	const boots = new BootService(models, sources, createRuntimeFaultState(), runtime, tasks, new HostExecutionControl(audio), audio, new Map());
+	const tasks = new RuntimeTaskQueue(audio, target.presenter), guest = new SuspendedGuestSession(runtime);
 	const saves = new TextFileSaveService(models, new VirtualHeadlessClock(), sources.catalog);
 	afterTest(t, async () => { await saves.shutdown(); models.clear(); audio.dispose(); target.dispose(); await closeWorkspaceRecords(); clearWorkspaceSourceCaches(); await rm(directory, { recursive: true, force: true }); });
 	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'events.aem.yaml' })!;
 	const model = models.retain(resource, 'aem', AEM, AEM, null);
 	const accepted = 'events:\n  stop:\n    channel: music\n    rules:\n      - go:\n          stop: { fade_ms: 7 }\n';
 	model.pushEditOperations([{ offset: 0, deleteLength: model.buffer.length, text: accepted }]);
-	let resets = 0;
-	runtime.onStateReset = () => { ++resets; };
-	const applied = await boots.rebootWithAudioMap(resource, 0, sources.currentBlua32Media.cartridgeSlots[0]!, sources.cartridgeSlots[0]!.rom.bytes, accepted).completion;
-	assert.deepEqual(applied, { status: 'reset', installed: true, reset: true });
-	assert.equal(resets, 1);
-	for (let frame = 0; frame < 100 && !runtime.machine.cpu.isCartridgeExecutionActive(); ++frame) target.advanceGame(10000);
-	assert.ok(runtime.machine.cpu.isCartridgeExecutionActive(), 'BIOS launches the rebuilt cartridge');
+	assert.deepEqual(await applyAemSourceRevision(sources, guest, runtime, tasks, resource, 0, sources.currentBlua32Media.cartridgeSlots[0]!, accepted), { status: 'applied' });
 	const installed = sources.currentBlua32Media.cartridgeSlots[0]!;
 	assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied');
 	model.pushEditOperations([{ offset: 0, deleteLength: model.buffer.length, text: 'events: [' }]);
 	assert.equal((await saves.save(model).completion).status, 'saved'); assert.equal(model.dirty, false);
-	const failure = await boots.rebootWithAudioMap(resource, 0, installed, sources.cartridgeSlots[0]!.rom.bytes, model.buffer.getText()).completion;
-	assert.equal(failure.status, 'rejected');
-	assert.equal(failure.reset, false);
-	assert.equal(resets, 1);
+	const failure = await applyAemSourceRevision(sources, guest, runtime, tasks, resource, 0, installed, model.buffer.getText());
+	assert.equal(failure.status, 'failed');
 	const acknowledgement = sources.aemSourceApplications.get(`0\0${resourceIdentityKey(resource)}`)!;
 	assert.equal(acknowledgement.image, installed); assert.equal(acknowledgement.rom, sources.cartridgeSlots[0]!.rom.bytes);
 	assert.equal(acknowledgement.installedSource, accepted); assert.equal(acknowledgement.failed, true);
@@ -126,7 +119,7 @@ test('failed explicit AEM application preserves the exact installed acknowledgem
 	assert.equal(model.dirty, false, 'runtime rejection does not roll back or dirty a completed source Save');
 	const replacementSource = '# a different installed asset generation\nevents: {}\n';
 	const replacement = await buildScenarioMediaFixture(join(directory, 'replacement'), [], {
-		systemSource: 'module<entry>', launchCartridge: true, systemModules: [],
+		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [],
 		cartSource: "module<entry>\nlocal aem<const> = require('cartlib/aem')\naem.reload_from_rom()\nwhile true do halt_until_irq end",
 		cartModules: [{ path: 'cartlib/aem', source: 'local aem = {}\nfunction aem.reload_from_rom() end\nreturn aem' }],
 		cartAssets: [{ type: 'aem', resid: 'events', source_path: 'events.aem.yaml', sourcemeta: { text: replacementSource }, buffer: encodeBinary({}) }],

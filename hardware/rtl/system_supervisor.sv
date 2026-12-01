@@ -22,7 +22,7 @@ module system_supervisor (
     output wire [7:0] diagnostic_data,
     input wire diagnostic_ready,
     input wire cpu_user_mode,
-    input wire [31:0] cpu_cause, cpu_epc, cpu_bad_address, cpu_domain,
+    input wire [31:0] cpu_cause, cpu_epc, cpu_bad_address, cpu_lua_reason, cpu_domain,
     input wire supervisor_edge, cpu_nmi_accepted, reset_taken,
     input wire geo_quiescent, imgdec_quiescent, gpu_quiescent,
     input wire dma_local_boundary_ready,
@@ -44,8 +44,8 @@ module system_supervisor (
     // corresponding synchronous exchange pulse is sampled by its owner.
     reg context_banked, gpu_supervisor;
     reg next_activation_pending, next_gpu_activation_pending, next_return_pending;
-    reg [31:0] sequence_word, cause_word, epc_word, bad_word, domain_word;
-    reg [31:0] next_sequence, next_cause, next_epc, next_bad, next_domain;
+    reg [31:0] sequence_word, cause_word, epc_word, bad_word, lua_word, domain_word;
+    reg [31:0] next_sequence, next_cause, next_epc, next_bad, next_lua, next_domain;
     reg next_enter, next_leave, next_gpu_enter, next_gpu_leave;
     wire [31:0] time_ms;
     system_time timebase(.clk(clk),.reset_n(reset_n),.time_ms(time_ms));
@@ -91,7 +91,7 @@ module system_supervisor (
     always @* begin
         next_phase=phase;next_target=target;next_resumable=resumable;next_exit=exit_requested;
         next_nmi=nmi;next_reset=reset_pending;next_sequence=sequence_word;
-        next_cause=cause_word;next_epc=epc_word;next_bad=bad_word;next_domain=domain_word;
+        next_cause=cause_word;next_epc=epc_word;next_bad=bad_word;next_lua=lua_word;next_domain=domain_word;
         next_activation_pending=activation_pending;next_gpu_activation_pending=gpu_activation_pending;
         next_return_pending=return_pending;
         next_enter=0;next_leave=0;next_gpu_enter=0;next_gpu_leave=0;
@@ -110,7 +110,7 @@ module system_supervisor (
             end
             if(control[3]) begin
                 next_cause=cpu_cause;next_epc=cpu_epc;next_bad=cpu_bad_address;
-                next_domain=cpu_domain;
+                next_lua=cpu_lua_reason;next_domain=cpu_domain;
                 if(next_phase!=ACTIVE) begin
                     next_nmi=0;
                     if(next_phase==USER) next_phase=PRODUCER;
@@ -168,7 +168,7 @@ module system_supervisor (
             phase<=USER;target<=TARGET_USER;resumable<=0;exit_requested<=0;nmi<=0;reset_pending<=0;
             activation_pending<=0;gpu_activation_pending<=0;return_pending<=0;
             context_banked<=0;gpu_supervisor<=0;
-            sequence_word<=0;cause_word<=0;epc_word<=0;bad_word<=0;domain_word<=0;
+            sequence_word<=0;cause_word<=0;epc_word<=0;bad_word<=0;lua_word<=0;domain_word<=0;
             enter_supervisor<=0;leave_supervisor<=0;gpu_enter<=0;gpu_leave<=0;
             local_response_valid<=0;local_response_data<=0;local_response_fault<=0;
         end else begin
@@ -176,7 +176,7 @@ module system_supervisor (
             nmi<=next_nmi;reset_pending<=next_reset;activation_pending<=next_activation_pending;
             gpu_activation_pending<=next_gpu_activation_pending;return_pending<=next_return_pending;
             sequence_word<=next_sequence;cause_word<=next_cause;epc_word<=next_epc;
-            bad_word<=next_bad;domain_word<=next_domain;
+            bad_word<=next_bad;lua_word<=next_lua;domain_word<=next_domain;
             enter_supervisor<=next_enter;leave_supervisor<=next_leave;
             gpu_enter<=next_gpu_enter;gpu_leave<=next_gpu_leave;
             if(enter_supervisor) context_banked<=1;
@@ -196,6 +196,7 @@ module system_supervisor (
                     32'h0801042c: begin local_response_data<=cause_word;if(access_write) local_response_fault<=3;end
                     32'h08010430: begin local_response_data<=epc_word;if(access_write) local_response_fault<=3;end
                     32'h08010434: begin local_response_data<=bad_word;if(access_write) local_response_fault<=3;end
+                    32'h08010438: begin local_response_data<=lua_word;if(access_write) local_response_fault<=3;end
                     32'h0801043c: begin local_response_data<=domain_word;if(access_write) local_response_fault<=3;end
                 endcase
             end

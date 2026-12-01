@@ -1,3 +1,6 @@
+DISPATCH_INTERNAL(InvalidImageOperand)
+	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+
 DISPATCH_LABEL(WIDE) {
 	PUBLISH_SCALAR_FRONTIER();
 	hardHalt();
@@ -8,50 +11,15 @@ DISPATCH_LABEL(MOV) {
 	const int a = decoded->a;
 	const int b = decoded->b;
 	const auto kind = static_cast<ValueMoveKind>(decoded->c);
-	if (kind == ValueMoveKind::Copy || kind == ValueMoveKind::Payload || kind == ValueMoveKind::FloatFromBits) {
-		m_registers.writeWord(a, m_registers.payload(b));
+	if (kind == ValueMoveKind::Copy) { SET_REGISTER_FAST(a, REG(b)); }
+	else if (kind == ValueMoveKind::FloatBits || kind == ValueMoveKind::FloatFromBits) {
+		const Value value = REG(b);
+		const ValueTag source = kind == ValueMoveKind::FloatBits ? ValueTag::Float : ValueTag::Integer;
+		if (valueTag(value) != source) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		SET_REGISTER_FAST(a, valueFromTag(kind == ValueMoveKind::FloatBits ? ValueTag::Integer : ValueTag::Float, valuePayload(value)));
 	} else {
-		const auto& registers = m_registers;
-		if (kind == ValueMoveKind::ReadBase && registers.containsRange(a, 1)) {
-			m_registers.writeWord(a, m_registerBase);
-			DISPATCH_NEXT();
-		}
-		if ((kind == ValueMoveKind::SetBase && registers.containsRange(b, 1)) || kind == ValueMoveKind::AddBase) {
-			const u32 base = kind == ValueMoveKind::SetBase ? registers.payload(b)
-				: static_cast<u32>(m_registerBase + b);
-			const u32 width = m_cop0Words[COP0_CAPACITY];
-			if (base <= width) {
-				m_registerBase = base;
-				m_registers = m_backingSlots.subspan(base, width - base);
-				DISPATCH_NEXT();
-			}
-			PUBLISH_SCALAR_FRONTIER();
-			m_cop0Words[COP0_BAD_ADDRESS] = base;
-			enterSynchronousException(CPU_CAUSE_CODE_REGISTER_WINDOW);
-			DISPATCH_CONTINUE();
-		}
-		if (kind == ValueMoveKind::ReadIndexed && registers.containsRange(a, 1) && registers.containsRange(b, 1)) {
-			const u32 source = registers.payload(b);
-			if (source < registers.size()) {
-				m_registers.writeWord(a, registers.payload(source));
-				DISPATCH_NEXT();
-			}
-			PUBLISH_SCALAR_FRONTIER();
-			faultRegisterExtent(source + 1u);
-			DISPATCH_CONTINUE();
-		}
-		if (kind == ValueMoveKind::WriteIndexed && registers.containsRange(a, 1) && registers.containsRange(b, 1)) {
-			const u32 destination = registers.payload(a);
-			if (destination < registers.size()) {
-				m_registers.writeWord(destination, registers.payload(b));
-				DISPATCH_NEXT();
-			}
-			PUBLISH_SCALAR_FRONTIER();
-			faultRegisterExtent(destination + 1u);
-			DISPATCH_CONTINUE();
-		}
 		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+		enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 		DISPATCH_CONTINUE();
 	}
 	DISPATCH_NEXT();
@@ -60,7 +28,7 @@ DISPATCH_LABEL(MOV) {
 DISPATCH_LABEL(LOADK) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	m_registers.writeWord(a, IMAGE.constWords[bx]);
+	SET_REGISTER_FAST(a, IMAGE.constPool.get(static_cast<size_t>(bx)));
 	DISPATCH_NEXT();
 }
 
@@ -68,99 +36,182 @@ DISPATCH_LABEL(LOADNIL) {
 	const int a = decoded->a;
 	const int b = decoded->b;
 	if (b != 0) {
-		m_registers.clear(a, b);
+		FRAME.registers.clear(a, b);
 		instructionBudgetRemaining -= b;
+		EXTEND_TOP(a + b);
 	}
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KNIL) {
 	const int a = decoded->a;
-	m_registers.writeWord(a, 0);
+	SET_REGISTER_FAST(a, valueNil());
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KFALSE) {
 	const int a = decoded->a;
-	m_registers.writeWord(a, 0);
+	SET_REGISTER_FAST(a, valueBool(false));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KTRUE) {
 	const int a = decoded->a;
-	m_registers.writeWord(a, 1);
+	SET_REGISTER_FAST(a, valueBool(true));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(K0) {
 	const int a = decoded->a;
-	m_registers.writeWord(a, 0);
+	SET_REGISTER_FAST(a, valueInteger(0));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(K1) {
 	const int a = decoded->a;
-	m_registers.writeWord(a, 1);
+	SET_REGISTER_FAST(a, valueInteger(1));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(ITERN) {
+	if (stepTableIterator(FRAME.registers, decoded->a, decoded->b, decoded->c)) {
+		CYCLES_ADD(decoded->c);
+		EXTEND_TOP(decoded->b + decoded->c);
+		DISPATCH_SKIP_NEXT();
+	}
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(KSMI) {
 	const int a = decoded->a;
 	const int sbx = decoded->sbx();
-	m_registers.writeWord(a, sbx);
+	SET_REGISTER_FAST(a, valueInteger(sbx));
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(RESERVED_1D)
-DISPATCH_LABEL(RESERVED_1F)
-DISPATCH_LABEL(RESERVED_20)
-DISPATCH_LABEL(RESERVED_21)
-DISPATCH_LABEL(RESERVED_23)
-DISPATCH_LABEL(RESERVED_24)
-DISPATCH_LABEL(RESERVED_25)
-DISPATCH_LABEL(RESERVED_14)
-DISPATCH_LABEL(RESERVED_29)
-DISPATCH_LABEL(RESERVED_2A)
-DISPATCH_LABEL(RESERVED_0A) {
-	PUBLISH_SCALAR_FRONTIER();
-	enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-	DISPATCH_CONTINUE();
+DISPATCH_LABEL(GETSYS) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	SET_REGISTER_FAST(a, m_systemGlobalBank.readSlot(bx));
+	DISPATCH_NEXT();
 }
 
-#define DISPATCH_FLOAT_BINARY(name, operation) \
-	DISPATCH_LABEL(name) { \
-		const u32 left = readRKPayload(IMAGE, m_registers, decoded->b); \
-		const u32 right = readRKPayload(IMAGE, m_registers, decoded->c); \
-		m_registers.writeWord(decoded->a, operation(left, right)); \
-		DISPATCH_NEXT(); \
+DISPATCH_LABEL(SETSYS) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	m_systemGlobalBank.writeSlot(bx, REG(a));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(GETGL) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	SET_REGISTER_FAST(a, m_globalBank.readSlot(bx));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(SETGL) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	m_globalBank.writeSlot(bx, REG(a));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(GETI) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	const int c = decoded->c;
+	const Value tableValue = REG(b);
+	if (valueIsTable(tableValue)) {
+		const TableRecord table(m_heap, valuePayload(tableValue));
+		Value value;
+		if (table.getIntegerArrayKey(c, value)) {
+			SET_REGISTER_FAST(a, value);
+			DISPATCH_NEXT();
+		}
 	}
-
-DISPATCH_FLOAT_BINARY(FADD, luaFloatAddBits)
-DISPATCH_FLOAT_BINARY(FDIV, luaFloatDivideBits)
-DISPATCH_FLOAT_BINARY(FSUB, luaFloatSubtractBits)
-DISPATCH_FLOAT_BINARY(FMUL, luaFloatMultiplyBits)
-
-#undef DISPATCH_FLOAT_BINARY
-
-DISPATCH_LABEL(FNEG) {
-	m_registers.writeWord(decoded->a, luaFloatNegateBits(m_registers.payload(decoded->b)));
+	PUBLISH_SCALAR_FRONTIER();
+	if (loadTableIntegerIndex(FRAME, a, tableValue, c)) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(ITOF) {
-	const i32 word = static_cast<i32>(m_registers.payload(decoded->b));
-	m_registers.writeWord(decoded->a, numberToF32Bits(static_cast<float>(word)));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(FTOI) {
-	i32 result;
-	if (!luaFloatToInteger(m_registers.payload(decoded->b), result)) {
-		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousException(CPU_CAUSE_CODE_TRAP);
+DISPATCH_LABEL(SETI) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	const int rkC = decoded->c;
+	const Value tableValue = REG(a);
+	const Value& value = readRK(IMAGE, FRAME.registers, rkC);
+	if (valueIsTable(tableValue)
+		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(b, value)) {
+		DISPATCH_NEXT();
+	}
+	PUBLISH_SCALAR_FRONTIER();
+	if (storeTableIntegerIndex(FRAME, tableValue, b, value)) {
+		if (allocationParked()) return RunResult::ParkedAllocation;
 		DISPATCH_CONTINUE();
 	}
-	m_registers.writeWord(decoded->a, static_cast<u32>(result));
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(GETFIELD)
+DISPATCH_LABEL(SELF) {
+	const int a = decoded->a;
+	const Value base = REG(decoded->b);
+	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->c)));
+	if (decoded->op == static_cast<u8>(OpCode::SELF)) SET_REGISTER_FAST(a + 1, base);
+	const TableRecord table(m_heap, tableIndexAddress(base));
+	int& predicted = TABLE_CACHE_SLOT();
+	u32 links = 0;
+	if (const auto own = table.readOwnStringField(key, predicted, &links)) {
+		CYCLES_ADD(static_cast<int>(links));
+		SET_REGISTER_FAST(a, *own);
+		DISPATCH_NEXT();
+	}
+	TableLookupResult result;
+	links += table.resolveMissingStringIndex(key, result);
+	CYCLES_ADD(static_cast<int>(links));
+	if (result.status == TableLookupStatus::Resolved) {
+		CYCLES_ADD(static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES);
+		SET_REGISTER_FAST(a, result.value);
+		DISPATCH_NEXT();
+	}
+	PUBLISH_SCALAR_FRONTIER();
+	if (finishTableRead(FRAME, a, base, valueString(key), result)) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(SETFIELD) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+	++m_diagnosticExecutionProfile.interpreterOpcodes.setfield;
+#endif
+	const Value base = REG(decoded->a);
+	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->b)));
+	const Value value = readRK(IMAGE, FRAME.registers, decoded->c);
+	int& predicted = TABLE_CACHE_SLOT();
+	// An own overwrite and its write barrier do not observe the frame.
+	const bool isTable = valueIsTable(base);
+	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
+	if (isTable) {
+		TableRecord table(m_heap, valuePayload(base));
+		if constexpr (!Instrumented) {
+			const int slot = table.tryAssignCachedStringField(key, value, predicted, extraHashSlots);
+			if (slot != TableRecord::HASH_STORE_DECLINED) {
+				predicted = slot;
+				DISPATCH_NEXT();
+			}
+		} else if (table.storePredictedStringKey(key, value, predicted)) {
+			DISPATCH_NEXT();
+		}
+	}
+	PUBLISH_SCALAR_FRONTIER();
+	if (storeTableFieldIndexCached(FRAME, predicted, base, key, value, extraHashSlots)) {
+		if (allocationParked()) return RunResult::ParkedAllocation;
+		DISPATCH_CONTINUE();
+	}
+	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 
@@ -170,227 +221,398 @@ DISPATCH_LABEL(HALT) {
 	DISPATCH_CONTINUE();
 }
 
-DISPATCH_LABEL(SVC) {
+DISPATCH_LABEL(GETT) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	const int rkC = decoded->c;
+	const Value tableValue = REG(b);
+	const Value& key = readRK(IMAGE, FRAME.registers, rkC);
+	if (valueIsTable(tableValue) && valueIsInteger(key)) {
+		const TableRecord table(m_heap, valuePayload(tableValue));
+		Value value;
+		if (table.getIntegerArrayKey(asInteger(key), value)) {
+			SET_REGISTER_FAST(a, value);
+			DISPATCH_NEXT();
+		}
+	}
 	PUBLISH_SCALAR_FRONTIER();
-	executeSupervisorCall(decoded->a, decoded->b);
-	DISPATCH_CONTINUE();
+	if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(SETT) {
+	const int a = decoded->a;
+	const int rkB = decoded->b;
+	const int rkC = decoded->c;
+	const Value tableValue = REG(a);
+	const Value& key = readRK(IMAGE, FRAME.registers, rkB);
+	const Value& value = readRK(IMAGE, FRAME.registers, rkC);
+	if (valueIsTable(tableValue)
+		&& valueIsInteger(key)
+		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(asInteger(key), value)) {
+		DISPATCH_NEXT();
+	}
+	PUBLISH_SCALAR_FRONTIER();
+	if (storeTableIndex(FRAME, tableValue, key, value)) {
+		if (allocationParked()) return RunResult::ParkedAllocation;
+		DISPATCH_CONTINUE();
+	}
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(NEWT) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+	++m_diagnosticExecutionProfile.interpreterOpcodes.newt;
+#endif
+	const int a = decoded->a;
+	const int b = decoded->b;
+	const int c = decoded->c;
+	PUBLISH_SCALAR_FRONTIER();
+	const u32 table = reserveNewTable(FRAME, a, b, c);
+	if (!table) return RunResult::ParkedAllocation;
+	RESUME_SCALAR_FRONTIER();
+	SET_REGISTER_FAST(a, valueTable(table));
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(ADD) {
-	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
-	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	m_registers.writeWord(decoded->a, toSignedWord(left + right));
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	const Value result = valueAdd(left, right);
+	SET_REGISTER_FAST(decoded->a, result);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	OBSERVE_SCALAR_ARITHMETIC(left, right);
+#endif
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SUB) {
-	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
-	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	m_registers.writeWord(decoded->a, toSignedWord(left - right));
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	const Value result = valueSubtract(left, right);
+	SET_REGISTER_FAST(decoded->a, result);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	OBSERVE_SCALAR_ARITHMETIC(left, right);
+#endif
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(MUL) {
-	const u32 left = readRKPayload(IMAGE, m_registers, decoded->b);
-	const u32 right = readRKPayload(IMAGE, m_registers, decoded->c);
-	m_registers.writeWord(decoded->a, toSignedWord(left * right));
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	const Value result = valueMultiply(left, right);
+	SET_REGISTER_FAST(decoded->a, result);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	OBSERVE_SCALAR_ARITHMETIC(left, right);
+#endif
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(MOD)
+DISPATCH_LABEL(DIV) {
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueDivide(left, right));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(MOD) {
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueModulo(left, right));
+	DISPATCH_NEXT();
+}
+
 DISPATCH_LABEL(FLOORDIV) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	if (right == 0) throw IntegerDivideByZero{};
-	const i32 result = decoded->op == static_cast<u8>(OpCode::MOD)
-		? luaIntegerModulo(left, right) : luaIntegerFloorDivide(left, right);
-	m_registers.writeWord(decoded->a, static_cast<u32>(result));
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valueFloorDivide(left, right));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(POW) {
+	const Value left = readRK(IMAGE, FRAME.registers, decoded->b);
+	const Value right = readRK(IMAGE, FRAME.registers, decoded->c);
+	SET_REGISTER_FAST(decoded->a, valuePower(left, right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BAND) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	m_registers.writeWord(decoded->a, left & right);
+	const i32 left = integerOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const i32 right = integerOperand(readRK(IMAGE, FRAME.registers, decoded->c));
+	SET_REGISTER_FAST(decoded->a, valueInteger(left & right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BOR) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	m_registers.writeWord(decoded->a, left | right);
+	const i32 left = integerOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const i32 right = integerOperand(readRK(IMAGE, FRAME.registers, decoded->c));
+	SET_REGISTER_FAST(decoded->a, valueInteger(left | right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BXOR) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	m_registers.writeWord(decoded->a, left ^ right);
+	const i32 left = integerOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const i32 right = integerOperand(readRK(IMAGE, FRAME.registers, decoded->c));
+	SET_REGISTER_FAST(decoded->a, valueInteger(left ^ right));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHL) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	m_registers.writeWord(decoded->a, luaShiftLeft(left, right));
+	const i32 left = integerOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const i32 right = integerOperand(readRK(IMAGE, FRAME.registers, decoded->c));
+	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftLeft(left, right)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SHR) {
-	const i32 left = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->b));
-	const i32 right = toSignedWord(readRKPayload(IMAGE, m_registers, decoded->c));
-	m_registers.writeWord(decoded->a, luaShiftRight(left, right));
+	const i32 left = integerOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	const i32 right = integerOperand(readRK(IMAGE, FRAME.registers, decoded->c));
+	SET_REGISTER_FAST(decoded->a, valueInteger(luaShiftRight(left, right)));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(CONCAT) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+	++m_diagnosticExecutionProfile.interpreterOpcodes.concat;
+#endif
+	PUBLISH_SCALAR_FRONTIER();
+	executeConcat(FRAME, decoded->a, decoded->b, decoded->c);
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(CONCATN) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+	++m_diagnosticExecutionProfile.interpreterOpcodes.concatn;
+#endif
+	PUBLISH_SCALAR_FRONTIER();
+	executeConcatRange(FRAME, decoded->a, decoded->b, decoded->c);
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(UNM) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	const Value value = REG(b);
+	SET_REGISTER_FAST(a, valueNegate(value));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(NOT) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	SET_REGISTER_FAST(a, valueBool(!isTruthy(REG(b))));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(LEN) {
+	PUBLISH_SCALAR_FRONTIER();
+	if (executeLength(FRAME, decoded->a, REG(decoded->b))) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BNOT) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	const u32 val = m_registers.payload(b);
+	const Value value = REG(b);
+	const uint32_t val = integerOperand(value);
 	const int32_t result = static_cast<int32_t>(~val);
-	m_registers.writeWord(a, result);
+	SET_REGISTER_FAST(a, valueInteger(result));
 	DISPATCH_NEXT();
 }
 
-#define DISPATCH_WORD_COMPARISON(name, relation, decode) \
+#define DISPATCH_COMPARISON(name) \
 	DISPATCH_LABEL(name) { \
-		const auto left = decode(readRKPayload(IMAGE, m_registers, decoded->b)); \
-		const auto right = decode(readRKPayload(IMAGE, m_registers, decoded->c)); \
-		if ((left relation right) != (decoded->a != 0)) DISPATCH_SKIP_NEXT(); \
+		const Value operands[]{readRK(IMAGE, FRAME.registers, decoded->b), readRK(IMAGE, FRAME.registers, decoded->c)}; \
+		const auto predicate = testValueComparison<OpCode::name>(operands, m_stringPool, instructionBudgetRemaining); \
+		if constexpr (OpCode::name != OpCode::EQ) { \
+			if (predicate == LONG_STRING_COMPARISON) { \
+				PUBLISH_SCALAR_FRONTIER(); \
+				beginStringComparison(FRAME, asStringId(operands[0]), asStringId(operands[1]), OpCode::name == OpCode::LE, decoded->a != 0); \
+				DISPATCH_CONTINUE(); \
+			} \
+		} \
+		if (predicate != (decoded->a != 0)) { \
+			DISPATCH_SKIP_NEXT(); \
+		} \
 		COMPARISON_FALLTHROUGH(); \
 		DISPATCH_NEXT(); \
 	}
 
-DISPATCH_WORD_COMPARISON(IEQ, ==, u32)
-DISPATCH_WORD_COMPARISON(ILT, <, i32)
-DISPATCH_WORD_COMPARISON(ILE, <=, i32)
-DISPATCH_WORD_COMPARISON(LTU, <, u32)
-DISPATCH_WORD_COMPARISON(LEU, <=, u32)
-DISPATCH_WORD_COMPARISON(FEQ, ==, f32BitsToNumber)
-DISPATCH_WORD_COMPARISON(FLT, <, f32BitsToNumber)
-DISPATCH_WORD_COMPARISON(FLE, <=, f32BitsToNumber)
+DISPATCH_COMPARISON(EQ)
+DISPATCH_COMPARISON(LT)
+DISPATCH_COMPARISON(LE)
 
-#undef DISPATCH_WORD_COMPARISON
+#undef DISPATCH_COMPARISON
 
 DISPATCH_LABEL(MFC0) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	if (!cop0UserReadable(b) && isUserMode()) {
+	if (isUserMode()) {
 		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousException(CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+		enterSynchronousException(FRAME, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		DISPATCH_CONTINUE();
 	}
 	if (!cop0FieldImplemented(b)) { PUBLISH_SCALAR_FRONTIER(); hardHalt(); DISPATCH_CONTINUE(); }
-	if (static_cast<size_t>(a) >= m_registers.size()) {
-		PUBLISH_SCALAR_FRONTIER();
-		faultRegisterExtent(a + 1);
-		DISPATCH_CONTINUE();
-	}
-	const u32 value = b == COP0_EVENT_CYCLES ? static_cast<u32>(remainingDeviceCycles())
-		: b == COP0_RAM_END ? m_memory.ramBusEnd()
-		: cop0ReadAsZero(b) ? 0u : m_cop0Words[b];
-	m_registers.writeWord(a, static_cast<i32>(value));
-	DISPATCH_NEXT();
+	if (static_cast<size_t>(a) >= FRAME.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 value = b == COP0_EXEC ? 0u : m_cop0Words[b];
+	SET_REGISTER_FAST(a, valueInteger(static_cast<i32>(value)));
+	PUBLISH_SCALAR_FRONTIER();
+	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(MTC0) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeControlWrite(decoded->a,decoded->b);
+	executeControlWrite(FRAME,decoded->a,decoded->b);
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(JMP) {
-	SET_NEXT_PC(decoded->bx());
+	if (decoded->a != 0) instructionBudgetRemaining -= closeUpvalues(FRAME, static_cast<u32>(FRAME.stackBase()) + decoded->a - 1u);
+	const uint32_t bx = decoded->bx();
+	SET_NEXT_PC(bx);
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(JREG) {
-	const u32 target = m_registers.payload(decoded->a);
-	if ((target & (INSTRUCTION_BYTES - 1u)) != 0u) {
-		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousAddressException(CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, target);
-		DISPATCH_CONTINUE();
+DISPATCH_LABEL(JMPIF) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	if (isTruthy(REG(a))) {
+		SET_NEXT_PC(bx);
 	}
-	if (decoded->c != 0) m_registers.writeWord(decoded->b, toSignedWord(nextPc));
-	SET_NEXT_PC(target);
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(JAL) {
-	m_registers.writeWord(decoded->a, toSignedWord(nextPc));
-	SET_NEXT_PC(decoded->bx());
+DISPATCH_LABEL(JMPIFNOT) {
+	const int a = decoded->a;
+	const uint32_t bx = decoded->bx();
+	if (!isTruthy(REG(a))) {
+		SET_NEXT_PC(bx);
+	}
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(LOAD_PAIR) {
+DISPATCH_LABEL(CLOSURE) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeWordPairLoad(decoded->a, readRKPayload(IMAGE, m_registers, decoded->b));
+	executeClosure(FRAME, decoded->a, decoded->bx(), decoded->c);
 	DISPATCH_CONTINUE();
 }
 
-DISPATCH_LABEL(STORE_PAIR) {
+DISPATCH_LABEL(GETUP) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 address = FRAME.captureAddress(static_cast<u32>(b));
+	SET_REGISTER_FAST(a, Upvalue::load(m_memory, address));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(SETUP) {
+	const int a = decoded->a;
+	const int b = decoded->b;
+	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 address = FRAME.captureAddress(static_cast<u32>(b));
+	Upvalue::store(m_heap, address, REG(a));
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(VARARG) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (!executeWordPairStore(readRKPayload(IMAGE, m_registers, decoded->b), decoded->a)) DISPATCH_BLOCKED();
+	executeVararg(FRAME, decoded->a, decodeValueCount(decoded->b, -1));
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(CALL) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+	++m_diagnosticExecutionProfile.interpreterOpcodes.call;
+#endif
+	PUBLISH_SCALAR_FRONTIER();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if constexpr (!Instrumented) {
+		if (decoded->b != 0 && decoded->nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN
+			&& decodedPage->mapping.cacheable && !decodedPage->mapping.writeWatch.groups
+			&& Blua32RomFunctionDirectory::ownsAddress(FRAME.executionImage->executionDomainId, pc))
+			observeNativeCallTarget(FRAME, *decodedPage, pc);
+	}
+#endif
+	if (executeCall(FRAME, decoded->a, decodeValueCount(decoded->b, -1), decodeValueCount(decoded->c, -1))) {
+		DISPATCH_REBIND_FRAME();
+	}
+	DISPATCH_CONTINUE();
+}
+
+DISPATCH_LABEL(RET) {
+	PUBLISH_SCALAR_FRONTIER();
+	if (executeReturn(FRAME, decoded->a, decodeValueCount(decoded->b, -1))) {
+		DISPATCH_REBIND_FRAME();
+	}
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(LOAD_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = m_registers.payload(decoded->b) + (decoded->bx() << 2u);
-	executeMemoryLoad(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
+	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
+	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	executeMemoryLoad(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = m_registers.payload(decoded->b) + (decoded->bx() << 2u);
-	if (!executeMemoryStore(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
+	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
+	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	if (!executeMemoryStore(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM_WORDS_D) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = m_registers.payload(decoded->b) + (decoded->bx() << 2u);
-	if (!executeWordStores(address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
+	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
+	if (!executeWordStores(FRAME, address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(LOAD_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = readRKPayload(IMAGE, m_registers, decoded->b);
-	executeMemoryLoad(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
+	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
+	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	executeMemoryLoad(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address);
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = readRKPayload(IMAGE, m_registers, decoded->b);
-	if (!executeMemoryStore(decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
+	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
+	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	if (!executeMemoryStore(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(STORE_MEM_WORDS) {
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = readRKPayload(IMAGE, m_registers, decoded->b);
-	if (!executeWordStores(address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
+	const u32 address = wordOperand(readRK(IMAGE, FRAME.registers, decoded->b));
+	if (!executeWordStores(FRAME, address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(RFE) {
 	PUBLISH_SCALAR_FRONTIER();
-	returnFromException();
+	returnFromException(FRAME);
 	DISPATCH_CONTINUE();
 }
 
 DISPATCH_LABEL(LOADKR) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	const u32 constantIndex = m_registers.payload(b);
-	if (constantIndex >= IMAGE.constWords.size) {
-		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousException(CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-		DISPATCH_CONTINUE();
+	const u32 constantIndex = wordOperand(REG(b));
+	if (constantIndex >= IMAGE.constPool.size()) {
+		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	}
-	m_registers.writeWord(a, IMAGE.constWords[constantIndex]);
+	SET_REGISTER_FAST(a, IMAGE.constPool.get(constantIndex));
 	DISPATCH_NEXT();
 }

@@ -141,7 +141,7 @@ export function runWorkbenchHostFrame(
 			presenter,
 		)) {
 			runtime.frameScheduler.clearQueuedTime();
-			systemOutput.flush(runtime, logOutput);
+			systemOutput.flush(runtime, logOutput, ide.luaEvaluation.receiveOutput);
 			return HostFrameRunResult.Continue;
 		}
 		if (hostMenuInput !== HostMenuInput.Active) {

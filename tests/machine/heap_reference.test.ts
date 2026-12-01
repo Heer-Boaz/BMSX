@@ -1,49 +1,39 @@
-import { THREAD_RECORD_KIND } from '../../toolchain/ts/firmware/stock_thread';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { bindOpen } from '../helpers/native_heap/upvalue_record';
-import { asClosure, GcPhase } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
-import { resizeThreadStackReference } from '../helpers/thread_allocation_reference';
-import * as ClosureRecord from '../../toolchain/ts/firmware/stock_closure';
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
-import { CLOSURE_CAPTURE_WORDS } from '../../toolchain/ts/firmware/stock_closure';
-import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_CLOSED_TAG, UPVALUE_CLOSED_WORD, UPVALUE_OPEN_SLOT, isOpen } from '../../toolchain/ts/firmware/stock_upvalue';
-import { valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
-import { abortFixtureCompletionCall, allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { CLOSURE_CAPTURE_WORDS } from '../../machine/ts/machine/cpu/closure';
+import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD, isOpen } from '../../machine/ts/machine/cpu/upvalue';
+import { asClosure, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { test } from 'node:test';
-import { GC_OBJECT_PREFIX } from '../../toolchain/ts/firmware/stock_object_layout';
+import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
+import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
+import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { BUILTIN_FUNCTIONS } from '../../machine/ts/machine/cpu/builtin_values';
 import { valueTable, valueClosure, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { createTestSystemCpu, linkRawTestSystemBlua32, seedTestCapturedClosure, seedTestRomClosure } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 function machine(): CPU {
-	const text = new Uint8Array(8);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.RET, 0, 1, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 1, maxStack: 8 },
-		{ firstWord: 1, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
-	] });
-	const { cpu, memory } = createTestSystemCpu(image);
-	const frame = cpu.rootThread.currentFrame!, cells = new Uint32Array(1);
-	frame.registers.set(1, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[1], cells)));
-	bindOpen(memory, cells[0], frame.thread.address, frame.stackBase, 0);
-	frame.openUpvalueHead = cells[0];
-
+	const text = new Uint8Array(16);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 3, OpCode.RET, 0, 1, 0);
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 3, maxStack: 8 },
+		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] }));
 	runGuestToHalt(cpu, 1000);
 	return cpu;
 }
 function checkReferences(cpu: CPU): void {
-	const { gc } = nativeHeapReference(cpu);
+	const { gc } = cpu;
 	const records = allocatedObjectRecords(cpu);
 	for (const address of records) {
 		switch (cpu.memory.readRamRecordByte(address)) {
@@ -57,7 +47,7 @@ function checkReferences(cpu: CPU): void {
 }
 
 test('marking selects issued white headers, not arbitrary byte patterns', () => {
-	const cpu = machine(), { memory } = cpu, { gc } = nativeHeapReference(cpu), table = createReferenceTable(cpu);
+	const cpu = machine(), { gc, memory } = cpu, table = cpu.createTable();
 	const raw = DYNAMIC_RAM_BASE + 0x600, header = ValueTag.Table | ((0xfc | gc.white()) << 8);
 	memory.writeRamRecordWord(raw, header);
 	assert.equal(gc.markValue(valueTable(raw)), false);
@@ -70,117 +60,116 @@ test('marking selects issued white headers, not arbitrary byte patterns', () => 
 
 test('32-bit object payloads survive heap growth and collection', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
-	const captured = frame.registers.getPayload(1);
+	const captured = frame.registers.getClosure(1, cpu.gc);
 	const cell = ClosureRecord.captureAddress(cpu.memory, captured, 0);
 	assert.equal(frame.registers.getPayload(1), captured);
-	assert.equal(nativeHeapReference(cpu).gc.closureRecordAddress(cell), 0);
+	assert.equal(cpu.gc.closureRecordAddress(cell), 0);
 	checkReferences(cpu);
-	const roots = createReferenceTable(cpu, 512), slots = new ValueStorage(400);
-	frame.registers.setTable(0, roots);
+	const roots = cpu.createTable(512), slots = new ValueStorage(400);
+	frame.registers.setTable(0, roots); frame.top = 2;
 	for (let i = 0; i < slots.capacity; ++i) {
-		const object = createReferenceTable(cpu); nativeHeapReference(cpu).gc.tables.setInteger(roots, i + 1, valueTable(object));
+		const object = cpu.createTable(); cpu.gc.tables.setInteger(roots, i + 1, valueTable(object));
 		slots.words[i] = object; slots.tags[i] = ValueTag.Table;
 	}
-	nativeHeapReference(cpu).gc.collect();
-	for (let i = 0; i < slots.capacity; ++i) assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(slots.words[i]), valuePayload(nativeHeapReference(cpu).gc.tables.getInteger(roots, i + 1)));
+	cpu.collectTrackedHeapBytes();
+	for (let i = 0; i < slots.capacity; ++i) assert.equal(cpu.gc.tableRecordAddress(slots.words[i]), valuePayload(cpu.gc.tables.getInteger(roots, i + 1)));
 	checkReferences(cpu);
 });
 
 test('a freed header is cleared before its physical address is reused', () => {
-	const cpu = machine(); nativeHeapReference(cpu).gc.collect();
-	const dead = createReferenceTable(cpu), id = dead;
-	nativeHeapReference(cpu).gc.collect();
-	assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(id), 0);
-	const next = createReferenceTable(cpu);
+	const cpu = machine(); cpu.collectTrackedHeapBytes();
+	const dead = cpu.createTable(), id = dead;
+	cpu.collectTrackedHeapBytes();
+	assert.equal(cpu.gc.tableRecordAddress(id), 0);
+	const next = cpu.createTable();
 	assert.equal(next, id);
-	assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(id), next);
+	assert.equal(cpu.gc.tableRecordAddress(id), next);
 });
 
 test('equally initialized CPUs have independent address spaces', () => {
-	const first = machine(), second = machine(), a = createReferenceTable(first), b = createReferenceTable(second);
+	const first = machine(), second = machine(), a = first.createTable(), b = second.createTable();
 	assert.equal(a, b);
-	nativeHeapReference(first).gc.tables.setInteger(a, 1, valueInteger(73));
-	nativeHeapReference(second).gc.tables.setInteger(b, 1, valueInteger(85));
-	assert.equal(nativeHeapReference(first).gc.tables.getInteger(a, 1), valueInteger(73));
-	assert.equal(nativeHeapReference(second).gc.tables.getInteger(b, 1), valueInteger(85));
+	first.gc.tables.setInteger(a, 1, valueInteger(73));
+	second.gc.tables.setInteger(b, 1, valueInteger(85));
+	assert.equal(first.gc.tables.getInteger(a, 1), valueInteger(73));
+	assert.equal(second.gc.tables.getInteger(b, 1), valueInteger(85));
 });
 
 test('restore publishes physical roots and drops discarded future records', () => {
-	const cpu = machine(), frame = cpu.rootThread.currentFrame!, roots = createReferenceTable(cpu, 4);
-	frame.closureAddress = seedTestRomClosure(cpu, frame.functionAddress);
-	frame.registers.setTable(0, roots);
-	for (let i = 1; i <= 4; ++i) nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu)));
-	createReferenceTable(cpu);
-	createReferenceTable(cpu);
-	nativeHeapReference(cpu).gc.collect();
+	const cpu = machine(), frame = cpu.rootThread.currentFrame!, roots = cpu.createTable(4);
+	frame.registers.setTable(0, roots); frame.top = 2;
+	for (let i = 1; i <= 4; ++i) cpu.gc.tables.setInteger(roots, i, valueTable(cpu.createTable()));
+	cpu.createTable();
+	cpu.createTable();
+	cpu.collectTrackedHeapBytes();
 	const saved = cpu.captureRuntimeState(), thread = cpu.rootThread.address, canonical = frame.closure;
-	const root = frame.registers.get(0), fourth = nativeHeapReference(cpu).gc.tables.getInteger(roots, 4);
+	const root = frame.registers.get(0), fourth = cpu.gc.tables.getInteger(roots, 4);
 	const ram = cpu.memory.captureSaveState();
 	for (let iteration = 0; iteration < 64; ++iteration) {
-		const future = Array.from({ length: 12 }, () => createReferenceTable(cpu));
+		const future = Array.from({ length: 12 }, () => cpu.createTable());
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(saved);
 		assert.equal(cpu.rootThread.address, thread);
 		assert.equal(cpu.rootThread.currentFrame!.closure, canonical);
 		assert.equal(cpu.rootThread.currentFrame!.registers.get(0), root);
-		assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(valuePayload(root), 4), fourth);
-		for (const object of future) assert.equal(nativeHeapReference(cpu).gc.tableRecordAddress(object), 0);
+		assert.equal(cpu.gc.tables.getInteger(valuePayload(root), 4), fourth);
+		for (const object of future) assert.equal(cpu.gc.tableRecordAddress(object), 0);
 		checkReferences(cpu);
 		assert.deepEqual(cpu.captureRuntimeState(), saved);
-		assert.deepEqual([createReferenceTable(cpu), createReferenceTable(cpu)], future.slice(0, 2).map(table => table));
+		assert.deepEqual([cpu.createTable(), cpu.createTable()], future.slice(0, 2).map(table => table));
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(saved);
 	}
 });
 
 test('incremental GC and phase-preserving restore keep physical attachments synchronized', () => {
-	const cpu = machine(), roots = createReferenceTable(cpu, 1024), frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, roots);
+	const cpu = machine(), roots = cpu.createTable(1024), frame = cpu.rootThread.currentFrame!;
+	frame.registers.setTable(0, roots); frame.top = 2;
 	for (let i = 1; i <= 1000; ++i) {
-		nativeHeapReference(cpu).gc.tables.setInteger(roots, i, valueTable(createReferenceTable(cpu, 1, 1)));
-		const dead = createReferenceTable(cpu, 1); nativeHeapReference(cpu).gc.tables.setInteger(dead, 1, valueTable(createReferenceTable(cpu)));
+		cpu.gc.tables.setInteger(roots, i, valueTable(cpu.createTable(1, 1)));
+		const dead = cpu.createTable(1); cpu.gc.tables.setInteger(dead, 1, valueTable(cpu.createTable()));
 	}
 	const phases = new Set<GcPhase>();
 	for (let step = 0; step < 1000; ++step) {
-		nativeHeapReference(cpu).gc.step(); checkReferences(cpu);
-		const saved = cpu.captureRuntimeState(); phases.add(nativeHeapReference(cpu).gc.phase());
+		cpu.gc.step(); checkReferences(cpu);
+		const saved = cpu.captureRuntimeState(); phases.add(cpu.gc.phase());
 		cpu.restoreRuntimeState(saved); checkReferences(cpu);
 		assert.deepEqual(cpu.captureRuntimeState(), saved);
-		if (!nativeHeapReference(cpu).gc.active()) break;
+		if (!cpu.gc.active()) break;
 	}
 	for (const phase of [GcPhase.Mark, GcPhase.Atomic, GcPhase.Sweep, GcPhase.Pause]) assert.ok(phases.has(phase));
 });
 
 
 test('builtin functions retain their own ids outside the GC heap', () => {
-	const cpu = machine(), frame = cpu.rootThread.currentFrame!, functions = createReferenceTable(cpu, BUILTIN_FUNCTIONS.length);
-	frame.registers.setTable(0, functions);
+	const cpu = machine(), frame = cpu.rootThread.currentFrame!, functions = cpu.createTable(BUILTIN_FUNCTIONS.length);
+	frame.registers.setTable(0, functions); frame.top = 2;
 	const before = allocatedObjectRecords(cpu);
-	for (const builtin of BUILTIN_FUNCTIONS) nativeHeapReference(cpu).gc.tables.setInteger(functions, builtin.id + 1, valueBuiltinFunction(builtin.id));
+	for (const builtin of BUILTIN_FUNCTIONS) cpu.gc.tables.setInteger(functions, builtin.id + 1, valueBuiltinFunction(builtin.id));
 	const after = allocatedObjectRecords(cpu);
 	assert.deepEqual(after, before);
 	cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	const restored = cpu.rootThread.currentFrame!.registers.getPayload(0);
-	for (const builtin of BUILTIN_FUNCTIONS) assert.equal(nativeHeapReference(cpu).gc.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
+	for (const builtin of BUILTIN_FUNCTIONS) assert.equal(cpu.gc.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
 });
 
 
 test('a closed capture is read from RAM, rewound with RAM and released by collection', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!, memory = cpu.memory;
-	const key = nativeHeapReference(cpu).stringPool.intern('saved_capture');
-	setReferenceGlobal(cpu, key, frame.registers.get(1));
-	const closure = frame.registers.getPayload(1);
+	const key = cpu.stringPool.intern('saved_capture');
+	cpu.setGlobalByKey(key, frame.registers.get(1));
+	const closure = frame.registers.getClosure(1, cpu.gc);
 	const address = ClosureRecord.captureAddress(cpu.memory, closure, 0);
-	assert.equal(nativeHeapReference(cpu).gc.cellRecordAddress(address), address);
-	assert.equal(nativeHeapReference(cpu).gc.openCellAddress(address + MAIN_RAM_SIZE), address, 'a mirrored open link selects the same physical cell');
+	assert.equal(cpu.gc.cellRecordAddress(address), address);
+	assert.equal(cpu.gc.openCellAddress(address + MAIN_RAM_SIZE), address, 'a mirrored open link selects the same physical cell');
 	assert.equal(memory.readRamRecordWord(closure + CLOSURE_CAPTURE_WORDS), address);
 	assert.equal(memory.readRamRecordByte(address + UPVALUE_FLAGS), UPVALUE_OPEN);
 	assert.equal(memory.readRamRecordWord(address + UPVALUE_OWNER), frame.thread.address);
-	assert.equal(memory.readRamRecordWord(address + UPVALUE_OPEN_SLOT), frame.stackBase);
+	assert.equal(memory.readRamRecordWord(address + UPVALUE_VALUE_WORD), frame.stackBase);
 	const open = captureCpuCheckpoint(cpu);
 	const oldStack = frame.thread.stackOffset();
 	const oldCapacity = frame.thread.stackRegisters.capacity();
-	resizeThreadStackReference(cpu, frame.thread, 80);
+	frame.thread.resizeStack(80);
 	assert.notEqual(frame.thread.stackOffset(), oldStack);
 	frame.registers.setFloatBits(0, 0xffa12345);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345));
@@ -188,43 +177,43 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	memory.writeRamRecordByte(rawCell, UPVALUE_RECORD_KIND);
 	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, UPVALUE_OPEN);
 	memory.writeRamRecordWord(rawCell + UPVALUE_OWNER, frame.thread.address | 0x80000000);
-	memory.writeRamRecordWord(rawCell + UPVALUE_OPEN_SLOT, frame.stackBase);
+	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, frame.stackBase);
 	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
-	assert.equal(nativeHeapReference(cpu).gc.cellRecordAddress(rawCell), 0, 'a header outside the allocator does not make a live GC cell');
+	assert.equal(cpu.gc.cellRecordAddress(rawCell), 0, 'a header outside the allocator does not make a live GC cell');
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345), 'a raw open cell needs no host attachment');
 	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, address);
-	resizeThreadStackReference(cpu, frame.thread, oldCapacity);
-	abortFixtureCompletionCall(cpu, 0);
+	frame.thread.resizeStack(oldCapacity);
+	cpu.abortCompletionCall(0);
 	assert.equal(isOpen(memory, address), false);
-	assert.equal(memory.readRamRecordWord(address + UPVALUE_CLOSED_WORD), 0xffa12345);
-	assert.equal(memory.readRamRecordWord(address + UPVALUE_CLOSED_TAG), ValueTag.Float);
+	assert.equal(memory.readRamRecordWord(address + UPVALUE_VALUE_WORD), 0xffa12345);
+	assert.equal(memory.readRamRecordByte(address + UPVALUE_VALUE_TAG), ValueTag.Float);
 	const checkpoint = captureCpuCheckpoint(cpu);
-	memory.writeRamRecordWord(address + UPVALUE_CLOSED_WORD, 0x80000000);
+	memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, 0x80000000);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0x80000000));
 	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, 0);
-	memory.writeRamRecordWord(rawCell + UPVALUE_CLOSED_WORD, 55);
-	memory.writeRamRecordWord(rawCell + UPVALUE_CLOSED_TAG, ValueTag.Integer);
+	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, 55);
+	memory.writeRamRecordByte(rawCell + UPVALUE_VALUE_TAG, ValueTag.Integer);
 	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueInteger(55));
 	restoreCpuCheckpoint(cpu, open);
 	cpu.rootThread.currentFrame!.registers.setInteger(0, 44);
 	restoreCpuCheckpoint(cpu, checkpoint);
-	const restored = asClosure(readStockGlobalValue(cpu.memory, key), nativeHeapReference(cpu).gc);
+	const restored = asClosure(cpu.getGlobalByKey(key), cpu.gc);
 	assert.equal(ClosureRecord.captureAddress(cpu.memory, restored, 0), address);
 	assert.equal(cpu.readClosureUpvalue(restored, 0), valueFloatBits(0xffa12345));
-	nativeHeapReference(cpu).gc.collect();
-	const arena = nativeHeapReference(cpu).heapAllocator, occupied = arena.occupiedBytes();
+	cpu.collectTrackedHeapBytes();
+	const arena = cpu.heapAllocator, occupied = arena.occupiedBytes();
 	const retiredBytes = arena.allocationBytes(closure - GC_OBJECT_PREFIX) + arena.allocationBytes(address - GC_OBJECT_PREFIX);
-	setReferenceGlobal(cpu, key, valueNil());
-	nativeHeapReference(cpu).gc.collect();
+	cpu.setGlobalByKey(key, valueNil());
+	cpu.collectTrackedHeapBytes();
 	assert.equal(arena.occupiedBytes(), occupied - retiredBytes);
-	assert.equal(nativeHeapReference(cpu).gc.cellRecordAddress(address), 0, 'a retired capture has no issued header');
+	assert.equal(cpu.gc.cellRecordAddress(address), 0, 'a retired capture has no issued header');
 	assert.equal(memory.readRamRecordByte(address), 0);
 });
 
 test('reclaimed closures are not visited by the next sweep', () => {
-	const cpu = machine(), { gc } = nativeHeapReference(cpu), frame = cpu.rootThread.currentFrame!;
-	const closure = frame.registers.getPayload(1);
+	const cpu = machine(), { gc } = cpu, frame = cpu.rootThread.currentFrame!;
+	const closure = frame.registers.getClosure(1, gc);
 	const cellAddress = ClosureRecord.captureAddress(cpu.memory, closure, 0);
 	const sweep = () => {
 		while (gc.phase() !== GcPhase.Sweep) gc.step();
@@ -242,16 +231,16 @@ test('reclaimed closures are not visited by the next sweep', () => {
 });
 
 test('restoring a suspended sweep keeps its cursor when a new object is added', () => {
-	const cpu = machine(), { gc } = nativeHeapReference(cpu);
-	const dead = createReferenceTable(cpu);
-	const keep = createReferenceTable(cpu);
+	const cpu = machine(), { gc } = cpu;
+	const dead = cpu.createTable();
+	const keep = cpu.createTable();
 	cpu.rootThread.currentFrame!.registers.set(0, valueTable(keep));
 	while (gc.phase() !== GcPhase.Sweep) gc.step();
 	assert.equal(gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1), 1);
 	assert.equal(gc.tableRecordAddress(dead), dead);
 	const suspended = captureCpuCheckpoint(cpu);
 	const finish = () => {
-		const fresh = createReferenceTable(cpu);
+		const fresh = cpu.createTable();
 		assert.equal(gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1), 1);
 		assert.equal(gc.tableRecordAddress(dead), 0, 'a new head does not disturb the suspended cursor');
 		while (gc.active()) gc.step();

@@ -1,10 +1,8 @@
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { asInteger, isNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asInteger, isNil, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
@@ -82,7 +80,7 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	assert.equal(readStateMachineInstances(sources, guest, 0).available, false);
 	assert.equal(readBehaviorDefinitions(sources, guest, 0, 'cartlib/actioneffects/actioneffect_component').available, false);
 	runGuestToHalt(cpu, 10_000_000);
-	const before = [nativeHeapReference(cpu).luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
+	const before = [cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
 	assert.equal(readStateMachineInstances(sources, guest, 1).available, false);
 	assert.equal(readBehaviorDefinitions(sources, guest, 1, 'cartlib/actioneffects/actioneffect_component').available, false);
 	const instances = readStateMachineInstances(sources, guest, 0);
@@ -141,18 +139,18 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	assert.equal(catalog.items[0].definition, catalog.items[1].definition, 'published aliases remain two entries for one actual definition');
 	assert.ok(properties.some(item => item.source?.resource.path === 'entry.lua'), 'actual retained callback resolves to its compiler source');
 	assert.equal(asInteger(guest.global('callbacks')), 0);
-	assert.deepEqual([nativeHeapReference(cpu).luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before,
+	assert.deepEqual([cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before,
 		'inspection neither allocates guest storage nor executes the guest');
 
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('unbuild'), nativeHeapReference(cpu).gc), []);
+	runCompletionClosure(cpu, asClosure(guest.global('unbuild'), cpu.gc), []);
 	const rebound = readBehaviorTreeInstances(sources, guest, 0).items.find(item => item.label === 'board')!;
 	const unbound = inspectBehaviorTreeInstance(sources, guest, rebound.component);
 	for (const field of ['_layout', '_values'])
 		assert.equal(unbound.find(item => item.identity?.section === 'blackboard' && item.identity.field === field)!.value, 'nil',
 			'an actual unbound blackboard exposes its stored Nil values, not invented named slots');
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('drop'), nativeHeapReference(cpu).gc), []);
+	runCompletionClosure(cpu, asClosure(guest.global('drop'), cpu.gc), []);
 	assert.equal(readStateMachineInstances(sources, guest, 0).items.length, 0);
 	assert.equal(findStateMachineState(sources, guest, 0, componentId, machineId, machineId), undefined);
 	assert.equal(readBehaviorTreeInstances(sources, guest, 0).items.length, 0);

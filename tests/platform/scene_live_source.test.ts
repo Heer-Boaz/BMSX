@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
+import { captureActorTarget } from '../../ide/workbench/contrib/actor_lab/target';
 import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
-import { numberToHost } from '../../machine/ts/machine/cpu/value';
+import { numberToHost, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
@@ -59,12 +60,20 @@ test('the live image, source edits and their history retain the same initialized
 	assert.equal(source.buffer.getText(), original.replace('x = 16, y = 120', 'x = 40, y = 120'), 'only the authored member position changes');
 	assert.equal(cart.buffer.getText(), cartText, 'constructor inputs remain in the original caller');
 	assert.equal(ide.sceneLive.source(0, actor.hashId, ide.sceneSources), undefined, 'uninstalled source is not attributed to the running plan');
-	const initialX = quad.ox;
 	const liveX = () => Array.from(frame.quads).find(quad => quad.hashId === actor.hashId)!.ox;
-	await f.frame();
-	assert.equal(liveX(), initialX);
+	await f.until(() => liveX() === 48 && ide.actorExecution.active === undefined);
+	assert.equal(ide.scenePositions.find(0, actor.hashId)!.x, 40);
 	source.undo(); authoring.refresh();
 	assert.equal(source.buffer.getText(), original);
+	await f.until(() => liveX() === 24 && ide.actorExecution.active === undefined);
+	// Sample the already initialized, seekable instance; no new Scene or controller.
+	controller.inspectActor(input, 0, actor.hashId); controller.refresh(input);
+	const timeline = input.runtime.roots[0].children.flatMap(node => node.children).find(node => node.kind === 'timeline')!;
+	const scrub = ide.actorExecution.start({ kind: 'scrub', target: captureActorTarget(0, input.worldHashId!, input.runtime.roots, timeline),
+		programHashId: ide.guest.identityScalar(ide.guest.readStringMember(timeline.value!, 'program'), ValueTag.Table), time: 500 });
+	await f.until(() => scrub.result !== undefined);
+	assert.equal(scrub.result!.status, 'completed');
+	assert.equal(liveX(), 88, 'scrubbing redraws the actual initialized visual while the game stays paused');
 	part.activeGroup.openEditor(input); controller.inspectActor(input, 0, actor.hashId); editor.update(0);
 	const livePane = part.activeGroup.panes.activePane!; assert.ok(livePane instanceof ActorLabEditorPane);
 	livePane.focus(); editor.update(0);
@@ -83,9 +92,10 @@ test('the live image, source edits and their history retain the same initialized
 	releaseChanges();
 	const moved = authoring.selectedLocalTransform!;
 	assert.notEqual(moved.ox, 16);
-	await f.frame();
-	assert.equal(liveX(), initialX, 'editing source does not redraw the paused cartridge');
-	assert.equal(numberToHost(ide.guest.readStringMember(findRuntimeActor(sources, ide.guest, 0, actor.hashId)!, 'ox')), 16);
+	// The guest composes this binary32 position with its presentation offset.
+	await f.until(() => liveX() === Math.fround(moved.ox + 72) && ide.actorExecution.active === undefined);
+	assert.equal(numberToHost(ide.guest.readStringMember(findRuntimeActor(sources, ide.guest, 0, actor.hashId)!, 'ox')), moved.ox);
+	assert.equal(Array.from(frame.quads).find(quad => quad.hashId === actor.hashId)!.oy, moved.oy);
 	assert.notEqual(moved.oy, 120);
 	// Source integrity is about the edited tokens, not a unique decimal spelling
 	// for the resulting Float32. No other member field, trivia or caller may change.
@@ -101,9 +111,11 @@ test('the live image, source edits and their history retain the same initialized
 	assert.equal((await save.completion).status, 'saved');
 	assert.equal(save.snapshot.source, source.buffer.getText());
 	editor.commands.execute('undo', livePane.commandTarget);
-	await f.frame();
-	assert.equal(liveX(), initialX);
+	await f.until(() => liveX() === 88 && ide.actorExecution.active === undefined);
 	assert.equal(source.buffer.getText(), original, 'one Undo restores both authored axes');
+	controller.refresh(input);
+	const instance = input.runtime.roots[0].children.flatMap(node => node.children).find(node => node.kind === 'timeline')!;
+	assert.equal(numberToHost(ide.guest.readStringMember(instance.value!, 'position_ms')), 500, 'position edits and Undo do not advance the timeline');
 	const restored = ide.sceneLive.source(0, actor.hashId, ide.sceneSources)!;
 	assert.equal(restored.model, source); assert.equal(restored.member.actorHashId, actor.hashId);
 	source.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- intervening source edit\n' }]); source.undo();
@@ -140,4 +152,61 @@ test('runtime source correspondence survives duplicate registry IDs but not proc
 	assert.equal(ide.boots.start('workspace').result!.status, 'reset');
 	assert.equal(ide.sceneLive.isCurrent(first.member), false);
 	assert.equal(ide.sceneLive.source(0, runner.hashId, ide.sceneSources), undefined);
+});
+
+test('Undo queued during a live position write settles the latest source on the same runtime', async t => {
+	const f = await createLiveStudioFixture(t), { ide, sources, editor } = f;
+	const actor = readActorChoices(sources, ide.guest, 0).find(item => item.label === 'studio_test.first')!;
+	const binding = ide.scenePositions.bind(ide.scenePositions.source(0, actor.hashId)!);
+	assert.ok(binding, 'a matching authored position binds to the ordinary initialized actor');
+	const model = binding.authoring.workingCopy, original = model.buffer.getText();
+	assert.equal(binding.authoring.captureLocalPosition()!.apply('x', 40), true);
+	await f.frame();
+	const write = binding.operation!; assert.ok(write !== undefined);
+	model.undo();
+	await f.until(() => write.result !== undefined && ide.actorExecution.active === undefined && binding.x === 16);
+	assert.equal(write.result!.status, 'completed');
+	assert.equal(model.buffer.getText(), original);
+	assert.equal(Array.from(editor.actorLab.viewportPicker.frame.quads).find(quad => quad.hashId === actor.hashId)!.ox, 16);
+});
+
+test('a member change before World admission retires a queued position-only write', async t => {
+	const f = await createLiveStudioFixture(t), { ide, sources } = f;
+	const actor = readActorChoices(sources, ide.guest, 0).find(item => item.label === 'studio_test.first')!;
+	const binding = ide.scenePositions.bind(ide.scenePositions.source(0, actor.hashId)!)!, model = binding.authoring.workingCopy;
+	assert.equal(binding.authoring.captureLocalPosition()!.apply('x', 40), true);
+	await f.frame();
+	const write = binding.operation!;
+	assert.equal(write.invoked, false);
+	const name = "member_id = 'first'", offset = model.buffer.getText().indexOf(name);
+	model.pushEditOperations([{ offset, deleteLength: name.length, text: "member_id = 'renamed'" }]);
+	await f.until(() => write.result !== undefined);
+	assert.equal(write.invoked, false, 'a queued source edit cannot outlive its authored member correspondence');
+	assert.equal(binding.linked, false);
+	assert.equal(numberToHost(ide.guest.readStringMember(findRuntimeActor(sources, ide.guest, 0, actor.hashId)!, 'ox')), 16);
+	assert.equal(model.buffer.getText().includes("member_id = 'renamed'"), true, 'authored changes are retained');
+});
+
+test('a controller-owned physical position rejects the live source write without losing source Undo', async t => {
+	const f = await createLiveStudioFixture(t), { ide, sources, editor } = f;
+	const actor = readActorChoices(sources, ide.guest, 0).find(item => item.label === 'runner')!;
+	const binding = ide.scenePositions.bind(ide.scenePositions.source(0, actor.hashId)!)!, model = binding.authoring.workingCopy;
+	const original = model.buffer.getText(), controller = editor.actorLab, input = controller.resolveInput();
+	controller.inspectActor(input, 0, actor.hashId);
+	const moving = input.runtime.roots[0].children.flatMap(node => node.children).flatMap(node => node.children).find(node => node.name === 'moving')!;
+	const operation = ide.actorExecution.start({ kind: 'action', method: 'transition_to', args: [],
+		target: captureActorTarget(0, input.worldHashId!, input.runtime.roots, moving) });
+	await f.until(() => operation.result !== undefined);
+	assert.equal(binding.authoring.captureLocalPosition()!.apply('x', 210), true);
+	await f.until(() => !binding.linked);
+	const x = numberToHost(ide.guest.readStringMember(findRuntimeActor(sources, ide.guest, 0, actor.hashId)!, 'ox'));
+	assert.notEqual(x, 200, 'ordinary controller code ran at World admission');
+	assert.notEqual(x, 210, 'the source edit did not overwrite a controller-owned pose');
+	assert.equal(ide.scenePositions.find(0, actor.hashId), binding, 'the canonical source history remains reachable');
+	model.undo(); await f.frame();
+	assert.equal(model.buffer.getText(), original);
+	assert.equal(numberToHost(ide.guest.readStringMember(findRuntimeActor(sources, ide.guest, 0, actor.hashId)!, 'ox')), x, 'source Undo is not a rollback of controller execution');
+	assert.equal(ide.boots.start('workspace').result!.status, 'reset');
+	assert.equal(binding.attached, false);
+	assert.equal(ide.scenePositions.find(0, actor.hashId), undefined);
 });

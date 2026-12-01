@@ -1,5 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import { observedNil, observedIsString, type ObservedValue } from '../../../../toolchain/ts/firmware/observed_value';
+import { isNil, valueIsString, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
@@ -10,8 +9,8 @@ import { BehaviorRuntimeProperties, type RuntimeInspectionProperty } from './run
 
 /** Borrowed within one suspended read. Never saved in an editor input. */
 export type ActionEffectInstance = {
-	readonly component: ObservedValue;
-	readonly effect: ObservedValue;
+	readonly component: Value;
+	readonly effect: Value;
 	readonly key: SuspendedGuestValue;
 };
 export type ActionEffectInstanceChoice = QuickPickItem & ActionEffectInstance;
@@ -27,7 +26,7 @@ export function findActionEffectInstance(sources: RuntimeInstalledSourceState, g
 	return result;
 }
 
-function actionEffectInstanceChoice(guest: SuspendedGuestSession, component: ObservedValue, key: SuspendedGuestValue, effect: ObservedValue): ActionEffectInstanceChoice {
+function actionEffectInstanceChoice(guest: SuspendedGuestSession, component: Value, key: SuspendedGuestValue, effect: Value): ActionEffectInstanceChoice {
 	return { label: guest.formatValue(key), description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id'))}`,
 		detail: `OWNER ${guest.formatValue(guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'))}`, component, key, effect };
 }
@@ -62,19 +61,19 @@ export function inspectActionEffectInstance(
 	properties.field('world', 'gameplay_time_ms', 'GAMEPLAY TIME (MS)', guest.readStringMember(world, 'gameplay_time_ms'));
 	for (const [field, label] of INSTANCE_FIELDS) {
 		const value = guest.readStringMember(choice.effect, field);
-		if (!observedNil(value)) properties.field('instance', field, label, value);
+		if (!isNil(value)) properties.field('instance', field, label, value);
 	}
 	return inspectActionEffectDefinition(sources, guest, guest.readStringMember(choice.effect, 'definition'), guest.formatValue(choice.key), properties);
 }
 
 /** Shared property projection for a registry entry or an instance's own retained definition. */
 export function inspectActionEffectDefinition(
-	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, definition: ObservedValue, id: string, properties = new BehaviorRuntimeProperties(sources, guest),
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, definition: Value, id: string, properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
 	properties.text('LOADED DEFINITION', id,
 		'THE SELECTED RETAINED DEFINITION. NOT A MATCH TO THE OPEN AUTHORED REGISTRATION.');
 	guest.visitTableEntries(definition, (key, value) => {
-		const metadata = observedIsString(key) ? ACTION_EFFECT_FIELDS.get(guest.formatValue(key)) : undefined;
+		const metadata = valueIsString(key) ? ACTION_EFFECT_FIELDS.get(guest.formatValue(key)) : undefined;
 		properties.entry('definition', key, value, metadata);
 	});
 	return properties.finish();

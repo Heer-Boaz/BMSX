@@ -1,9 +1,6 @@
-import { MemoryAccessKind, type ScalarMemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
 
-/** Float formats and dynamic pairs are source types, not scalar machine operands. */
-export type SourceMemoryAccessKind = ScalarMemoryAccessKind | 'value' | 'binary32' | 'binary64';
-
-export function getMemoryAccessKindForName(name: string): SourceMemoryAccessKind | null {
+export function getMemoryAccessKindForName(name: string): MemoryAccessKind | null {
 	switch (name) {
 		case 'mem':
 			return MemoryAccessKind.Word;
@@ -14,9 +11,9 @@ export function getMemoryAccessKindForName(name: string): SourceMemoryAccessKind
 		case 'mem32le':
 			return MemoryAccessKind.U32LE;
 		case 'memf32le':
-			return 'binary32';
+			return MemoryAccessKind.F32LE;
 		case 'memf64le':
-			return 'binary64';
+			return MemoryAccessKind.F64LE;
 		default:
 			return null;
 	}

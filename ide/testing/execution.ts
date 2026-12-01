@@ -1,14 +1,9 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { UnitFixture } from './unit_fixture';
-import { STOCK_CURRENT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
-import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import { generateUuid } from '../common/uuid';
 import { FsmTransitionObservation } from './observations/fsm_transition';
 import { ActionEffectObservation } from './observations/actioneffect';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 
-import { valueString } from '../../machine/ts/machine/cpu/value';
-import { observedStringId, observedWord, observedString, type ObservedValue } from '../../toolchain/ts/firmware/observed_value';
+import { asStringId, asThread, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';
@@ -42,8 +37,7 @@ export class TestExecution implements FixtureOutput {
 	private readonly failures: TestFailureContext[] = [];
 	private inspections: Set<TestTargetInspection> | undefined;
 	private inspectionTarget: string | undefined;
-	private readonly strings: StringPool;
-	private readonly fixture: GuestFixture | UnitFixture;
+	private readonly fixture: GuestFixture;
 	private readonly operations: FixtureOperations;
 	private readonly phaseCycleBudget: number;
 	private phase: Phase = 'bind';
@@ -51,11 +45,10 @@ export class TestExecution implements FixtureOutput {
 	private cleanupStartCycles = 0;
 	private fsm: FsmTransitionObservation | null = null;
 	private actioneffects: ActionEffectObservation | null = null;
-	private readonly callArgs: ObservedValue[] = [];
+	private readonly callArgs: Value[] = [];
 	private startTick = 0;
 	private readonly executionHook: ExecutionHook = (domain, pc): boolean => {
 		if (!this.fixture.initialized) return this.fixture.observeInitialization(domain, pc);
-		if (this.fixture.atPublication(pc)) return true;
 		if (this.operations.shouldStopAtPublication()) return true;
 		return !this.cancelling && this.debugger !== undefined && this.debugger.shouldStop(domain, pc);
 	};
@@ -70,8 +63,7 @@ export class TestExecution implements FixtureOutput {
 		mode: TestExecutionMode = 'run',
 	) {
 		this.phaseCycleBudget = program.suite.tests.find(test => test.name === result.test.caseName)!.phaseCycles ?? budgets.phaseCycles;
-		this.strings = new StringPool(target.runtime.machine.memory);
-		this.fixture = program.unitPort ? new UnitFixture(target.runtime, program) : new GuestFixture(target.runtime, program);
+		this.fixture = new GuestFixture(target.runtime, program);
 		this.operations = new FixtureOperations(target, target.input, this, () => this.bindExecutionHook());
 		if (mode === 'debug') this.debugger = new TestDebugger(target.runtime, program, () => this.bindExecutionHook());
 		this.bindExecutionHook();
@@ -80,8 +72,7 @@ export class TestExecution implements FixtureOutput {
 	/** The runner owns the instrumentation port; source matching cannot replace admission/publication. */
 	private bindExecutionHook(): void {
 		const runner = !this.active ? 0 : !this.fixture.initialized ? executionDomainBit(0)
-			: this.fixture instanceof UnitFixture ? executionDomainBit(0)
-			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : executionDomainBit(0);
+			: this.operations.observesPublication ? ALL_EXECUTION_DOMAINS_MASK : 0;
 		const source = this.active && this.fixture.initialized && !this.cancelling ? this.debugger?.domainMask ?? 0 : 0;
 		const mask = runner | source;
 		this.target.runtime.machine.cpu.setExecutionHook(mask === 0 ? null : this.executionHook, mask, runner);
@@ -97,6 +88,7 @@ export class TestExecution implements FixtureOutput {
 
 	private advanceExecution(): boolean {
 		const runtime = this.target.runtime;
+		const cpu = runtime.machine.cpu;
 		this.fsm?.drain(runtime.frameScheduler.lastTickSequence);
 		this.actioneffects?.drain(runtime.frameScheduler.lastTickSequence);
 		const machineFault = readSupervisorFaultReport(runtime);
@@ -106,7 +98,7 @@ export class TestExecution implements FixtureOutput {
 		}
 		if (!this.fixture.initialized) {
 			const before = runtime.machine.scheduler.nowCycles;
-			this.fixture.clockGuest(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
+			this.fixture.advanceInitialization(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
 			this.bootCycles += runtime.machine.scheduler.nowCycles - before;
 			if (this.fixture.entryReached) {
 				this.fixture.bind(this.result.test.caseName);
@@ -139,17 +131,16 @@ export class TestExecution implements FixtureOutput {
 				this.nextPhase(this.program.suite.setup ? 'setup' : 'body');
 				return true;
 			}
-			const values = this.fixture.values;
-			const outcome = this.strings.toString(observedStringId(values[0]));
+			const values = runtime.readCompletionValues();
+			const outcome = cpu.stringPool.toString(asStringId(values[0]));
 			if (outcome === 'yielded') {
 				this.callArgs.length = 1;
 				const unsupported = this.operations.accept(values);
-				if (this.operations.waiting && this.fixture instanceof GuestFixture) this.fixture.releaseGame();
 				if (unsupported !== undefined) this.stop(`Unsupported test operation '${unsupported}'`);
 			}
 			else {
 				if (outcome === 'failed') {
-					this.results.recordFailure(this.result, this.failure(observedWord(values[1]), observedString(values[2], this.strings)));
+					this.results.recordFailure(this.result, this.failure(asThread(values[1], cpu.gc), valueToString(values[2], cpu.stringPool)));
 				}
 				if (this.phase === 'setup' && outcome === 'returned') this.nextPhase('body');
 				else if (this.phase !== 'teardown' && this.program.suite.teardown) this.nextPhase('teardown');
@@ -164,14 +155,12 @@ export class TestExecution implements FixtureOutput {
 		this.phase = phase;
 		if (phase === 'teardown') this.cleanupStartCycles = this.target.runtime.machine.scheduler.nowCycles;
 		this.phaseCycles = 0;
-		if (this.fixture instanceof GuestFixture) {
-			this.callArgs.length = 1;
-			this.callArgs[0] = valueString(this.fixture.stringIndex.find(phase)!);
-		}
+		this.callArgs.length = 1;
+		this.callArgs[0] = valueString(this.target.runtime.machine.cpu.stringPool.intern(phase));
 	}
 
-	public log(tick: number, value: ObservedValue): void {
-		this.results.appendLog(this.result, tick, observedString(value, this.strings));
+	public log(tick: number, value: Value): void {
+		this.results.appendLog(this.result, tick, valueToString(value, this.target.runtime.machine.cpu.stringPool));
 	}
 	public captureRequested(tick: number, label: string): void { this.results.requestCapture(this.result, tick, label); }
 	public captured(sequence: number, label: string): void {
@@ -179,14 +168,14 @@ export class TestExecution implements FixtureOutput {
 		this.capturedFrame?.(this.target, label);
 	}
 	public observeFsm(recorder: number): void {
-		const observation = new FsmTransitionObservation(recorder, this.strings, stockTables(this.target.runtime.machine.cpu.memory),
+		const observation = new FsmTransitionObservation(recorder, this.target.runtime.machine.cpu.stringPool, this.target.runtime.machine.cpu.gc,
 			(sequence, time, tick, lane, previous, target, outcome) =>
 				this.results.appendFsmTransition(trace, sequence, time, tick, lane, previous, target, outcome));
 		const trace = this.results.beginFsmTransitionTrace(this.result, observation.instanceId, observation.machineId, this.program.sourceMedia.cartridgeSlots[0]!.sourceContextId);
 		this.fsm = observation;
 	}
 	public observeActionEffects(recorder: number): void {
-		const observation = new ActionEffectObservation(recorder, this.strings, stockTables(this.target.runtime.machine.cpu.memory), {
+		const observation = new ActionEffectObservation(recorder, this.target.runtime.machine.cpu.stringPool, this.target.runtime.machine.cpu.gc, {
 			trigger: (sequence, time, tick, effect, outcome) => this.results.appendActionEffectTrigger(trace, sequence, time, tick, effect, outcome),
 			activity: (sequence, time, tick, effect, kind, count) => this.results.appendActionEffectActivity(trace, sequence, time, tick, effect, kind, count),
 		});
@@ -233,7 +222,7 @@ export class TestExecution implements FixtureOutput {
 
 	private stop(message: string): void {
 		// An uncooperative continuation is quarantined, not unwound to fake cleanup.
-		this.results.recordFailure(this.result, this.failure(this.target.runtime.machine.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS), message, 'quarantined-cpu'));
+		this.results.recordFailure(this.result, this.failure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'));
 		this.complete();
 	}
 
@@ -254,7 +243,7 @@ export class TestExecution implements FixtureOutput {
 		const cpu = runtime.machine.cpu;
 		if (cooperative && this.phase === 'teardown') return;
 		this.target.input.reset();
-		if (!cooperative || !this.fixture.initialized || this.fixture.callPending || cpu.fixedInterruptActive()) {
+		if (!cooperative || !this.fixture.initialized || this.fixture.callPending || cpu.readExceptionReturnFrameDepth() !== -1) {
 			// There is no safe external call boundary: retain the continuation, never truncate it.
 			this.results.recordFailure(this.result, { phase: 'cancel', message: 'Cleanup incomplete: cancelled outside a cooperative phase boundary.' });
 			this.complete();

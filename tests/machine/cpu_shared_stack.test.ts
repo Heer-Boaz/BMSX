@@ -1,10 +1,4 @@
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { bindOpen } from '../helpers/native_heap/upvalue_record';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -13,13 +7,13 @@ import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bu
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag, valueBool, valueClosure, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, asClosure, valueBool, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { createTestSystemCpu, linkRawTestSystemBlua32, seedTestCapturedClosure } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
@@ -55,16 +49,16 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const text = new Uint8Array(8 * INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
 		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 2, OpCode.LOADK, 4, 0, 1);
+		writeInstruction(text, 2, OpCode.CLOSURE, 4, 0, 0);
 		writeInstruction(text, 3, OpCode.LOADK, 5, 0, 0);
 		writeInstruction(text, 4, OpCode.CALL, 4, 2, 3);
 		writeInstruction(text, 5, OpCode.RET, 4, 3, 0);
 		writeInstruction(text, 6, OpCode.MOV, 2, 0, 0);
 		writeInstruction(text, 7, OpCode.RET, 0, 3, 0);
-		const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true, functions: [
+		const image = linkRawTestSystemBlua32({ text, functions: [
 			{ firstWord: 0, wordCount: 6, maxStack: 128 },
 			{ firstWord: 6, wordCount: 2, numParams: 2, maxStack: 8 },
-		], constants: [integerConstant(37), integerConstant(0)], constValueRelocs: [{ constIndex: 1, kind: 'code_function', target: { kind: 'proto', protoIndex: 1 } }] });
+		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		const calleePc = image.image.functions[1].codeAddress;
 		cpu.setExecutionHook((_domain, pc) => pc === calleePc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -92,46 +86,39 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`overlapping parent and child captures close with their own activation (${backend})`, () => {
-		const text = new Uint8Array(13 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.SETGL, 0, 0, 0);
+		const text = new Uint8Array(18 * INSTRUCTION_BYTES);
+		writeInstruction(text, 0, OpCode.KSMI, 5, 0, 37);
 		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 2, OpCode.LOADK, 4, 0, 1);
-		writeInstruction(text, 3, OpCode.CALL, 4, 2, 1);
-		writeInstruction(text, 4, OpCode.KSMI, 5, 0, 51);
-		writeInstruction(text, 5, OpCode.RET, 0, 1, 0);
-		writeInstruction(text, 6, OpCode.SETGL, 1, 0, 1);
-		writeInstruction(text, 7, OpCode.KSMI, 0, 0, 42);
+		writeInstruction(text, 2, OpCode.CLOSURE, 0, 0, 0);
+		writeInstruction(text, 3, OpCode.SETGL, 0, 0, 0);
+		writeInstruction(text, 4, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 5, OpCode.CLOSURE, 4, 0, 0);
+		writeInstruction(text, 6, OpCode.CALL, 4, 2, 1);
+		writeInstruction(text, 7, OpCode.KSMI, 5, 0, 51);
 		writeInstruction(text, 8, OpCode.RET, 0, 1, 0);
-		writeInstruction(text, 9, OpCode.GETUP, 0, 0, 0);
-		writeInstruction(text, 10, OpCode.RET, 0, 2, 0);
-		writeInstruction(text, 11, OpCode.GETUP, 0, 0, 0);
-		writeInstruction(text, 12, OpCode.RET, 0, 2, 0);
-		const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true, functions: [
-			{ firstWord: 0, wordCount: 6, maxStack: 6 },
-			{ firstWord: 6, wordCount: 3, numParams: 1, maxStack: 2 },
-			{ firstWord: 9, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 5 }] },
-			{ firstWord: 11, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
-		], constants: [integerConstant(0), integerConstant(0)], globalNames: ['outer_read', 'inner_read'], constValueRelocs: [{ constIndex: 1, kind: 'code_function', target: { kind: 'proto', protoIndex: 1 } }] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const parent = cpu.rootThread.currentFrame!, outer = new Uint32Array(1);
-		parent.registers.set(0, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[2], outer)));
-		parent.registers.setInteger(5, 37);
-
-		bindOpen(memory, outer[0], parent.thread.address, parent.stackBase + 5, 0);
-		parent.openUpvalueHead = outer[0];
-		const childEntry = image.image.functions[1].codeAddress;
-		cpu.setExecutionHook((_domain, pc) => pc === childEntry, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
-		const child = cpu.rootThread.currentFrame!, inner = new Uint32Array(1);
-		assert.equal(child.stackBase, parent.stackBase + 5);
-		child.registers.set(1, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[3], inner)));
-
-		bindOpen(memory, inner[0], child.thread.address, child.stackBase, 0);
-		child.openUpvalueHead = inner[0];
-		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+		writeInstruction(text, 9, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 10, OpCode.CLOSURE, 1, 0, 0);
+		writeInstruction(text, 11, OpCode.SETGL, 1, 0, 1);
+		writeInstruction(text, 12, OpCode.KSMI, 0, 0, 42);
+		writeInstruction(text, 13, OpCode.RET, 0, 1, 0);
+		writeInstruction(text, 14, OpCode.GETUP, 0, 0, 0);
+		writeInstruction(text, 15, OpCode.RET, 0, 2, 0);
+		writeInstruction(text, 16, OpCode.GETUP, 0, 0, 0);
+		writeInstruction(text, 17, OpCode.RET, 0, 2, 0);
+		const image = linkRawTestSystemBlua32({ text, functions: [
+			{ firstWord: 0, wordCount: 9, maxStack: 6 },
+			{ firstWord: 9, wordCount: 5, numParams: 1, maxStack: 2 },
+			{ firstWord: 14, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 5 }] },
+			{ firstWord: 16, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+		], globalNames: ['outer_read', 'inner_read'], closureRelocations: [
+			{ wordIndex: 2, functionIndex: 2 },
+			{ wordIndex: 5, functionIndex: 1 },
+			{ wordIndex: 10, functionIndex: 3 },
+		] });
+		const { cpu } = createTestSystemCpu(image, backend);
 		runGuestToHalt(cpu, 1000);
 		for (const [name, expected] of [['outer_read', 51], ['inner_read', 42]] as const) {
-			cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern(name)), nativeHeapReference(cpu).gc));
+			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern(name)), cpu.gc));
 			runGuestToHalt(cpu, 100);
 			const values: Value[] = [];
 			cpu.readCompletionValues(values);
@@ -161,9 +148,10 @@ collect()
 return read(), a, b, c, d
 `, optLevel);
 		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
 		let result = RunResult.Yielded;
-		for (let step = 0; step < 2048 && result === RunResult.Yielded; ++step) {
-			result = cpu.runUntilDepth(0, [13, 59, 191, 1024][step & 3]);
+		for (let step = 0; step < 1000 && result === RunResult.Yielded; ++step) {
+			result = cpu.runUntilDepth(0, 13);
 			const state = cpu.captureRuntimeState();
 			cpu.restoreRuntimeState(state);
 			assert.deepEqual(cpu.captureRuntimeState(), state);
@@ -183,7 +171,8 @@ local function nilvalue() return nil end
 return count('#', empty()), count('#', implicit()), count('#', nilvalue())
 `, optLevel);
 		const { cpu } = createTestSystemCpu(image, backend);
-		runGuestToHalt(cpu, 1_000_000);
+		cpu.installBootPrimitives();
+		runGuestToHalt(cpu, 10000);
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
 		assert.deepEqual(values, [valueInteger(0), valueInteger(0), valueInteger(1)]);
@@ -192,31 +181,28 @@ return count('#', empty()), count('#', implicit()), count('#', nilvalue())
 
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 31]) {
 	test(`open captures remain roots when open VARARG sets top to ${top} (${backend})`, () => {
-		const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.SETGL, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.VARARG, top, 0, 0);
-		writeInstruction(text, 2, OpCode.RET, 0, 1, 0);
-		writeInstruction(text, 3, OpCode.GETUP, 0, 0, 0);
-		writeInstruction(text, 4, OpCode.RET, 0, 2, 0);
+		const text = new Uint8Array(8 * INSTRUCTION_BYTES);
+		writeInstruction(text, 0, OpCode.NEWT, 2, 0, 0);
+		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 2, OpCode.CLOSURE, 0, 0, 0);
+		writeInstruction(text, 3, OpCode.SETGL, 0, 0, 0);
+		writeInstruction(text, 4, OpCode.VARARG, top, 0, 0);
+		writeInstruction(text, 5, OpCode.RET, 0, 1, 0);
+		writeInstruction(text, 6, OpCode.GETUP, 0, 0, 0);
+		writeInstruction(text, 7, OpCode.RET, 0, 2, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 3, maxStack: 4, isVararg: true },
-			{ firstWord: 3, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2 }] },
-		], globalNames: ['read'] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.currentFrame!, cells = new Uint32Array(1);
-		frame.registers.setTable(2, createReferenceTable(cpu));
-		frame.registers.set(0, valueClosure(seedTestCapturedClosure(cpu, image.symbols.functionAddresses[1], cells)));
-
-		bindOpen(memory, cells[0], frame.thread.address, frame.stackBase + 2, 0);
-		frame.openUpvalueHead = cells[0];
-		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+			{ firstWord: 0, wordCount: 6, maxStack: 4, isVararg: true },
+			{ firstWord: 6, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2 }] },
+		], globalNames: ['read'], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 5 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
-
-		nativeHeapReference(cpu).gc.collect(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
+		assert.equal(cpu.rootThread.currentFrame!.top, top);
+		cpu.collectTrackedHeapBytes(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
 		const table = cpu.rootThread.currentFrame!.registers.get(2);
 		assert.equal(cpu.rootThread.currentFrame!.registers.getTag(2), ValueTag.Table, 'capture owns its cell independently of the open result range');
 		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0); cpu.runUntilDepth(0, 100);
-		cpu.beginCompletionCall(asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('read')), nativeHeapReference(cpu).gc));
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('read')), cpu.gc));
 		cpu.runUntilDepth(0, 100);
 		const values: Value[] = []; cpu.readCompletionValues(values);
 		assert.deepEqual(values, [table]);

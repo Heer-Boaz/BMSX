@@ -1,16 +1,10 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { bindOpen } from '../helpers/native_heap/upvalue_record';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
 import assert from 'node:assert/strict';
-import { closeUpvalueReference, storeUpvalueReference } from '../helpers/upvalue_store_reference';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { seedTestCapturedClosure } from '../helpers/blua32';
-import * as Upvalue from '../../toolchain/ts/firmware/stock_upvalue';
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -18,7 +12,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
-import { allocateThreadRecordReference, resizeThreadStackReference } from '../helpers/thread_allocation_reference';
 const runner = process.env.BMSX_CPU32_RUNNER;
 
 type Scenario = 'chain' | 'table' | 'memory' | 'upvalue' | 'words' | 'control' | 'loop';
@@ -28,12 +21,13 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 	cpu.reset();
 	const firstFrame = cpu.activeThread.currentFrame!, owner = firstFrame.executionImage;
 	const cells = new Uint32Array(1);
-	const closure = seedTestCapturedClosure(cpu, firstFrame.functionAddress, cells);
+	const closure = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
+	ClosureRecord.initializeRecord(cpu.memory, closure, cpu.captureClosureBinding(firstFrame.closure), false, cpu.gc.white(), 1);
 	firstFrame.closureAddress = closure;
-	const table = createReferenceTable(cpu, 1, 1), field = nativeHeapReference(cpu).stringPool.find('field')!;
-	const upvalue = cells[0];
-	const other = cpu.bindThread(allocateThreadRecordReference(cpu, 0));
-	resizeThreadStackReference(cpu, other, 24);
+	const table = cpu.createTable(1, 1), field = cpu.stringPool.find('field')!;
+	const upvalue = cells[0]; ClosureRecord.setCaptureAddress(cpu.memory, closure, 0, upvalue);
+	const other = cpu.bindThread(cpu.createThread(0));
+	other.resizeStack(24);
 	function setup(scenario: Scenario, value = v.valueInteger(3), source = 'closed') {
 		const frame = cpu.activeThread.currentFrame!, r = frame.registers;
 		for (let i = 0; i < r.capacity(); ++i) r.setInteger(i, 900 + i);
@@ -45,7 +39,7 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 		if (scenario === 'control') { r.setInteger(0,-2147483648);r.set(1,value); }
 		if (scenario === 'loop') { r.setInteger(0,3);r.setInteger(1,1);r.setInteger(2,0);r.setInteger(3,0); }
 		if (scenario === 'table') {
-			nativeHeapReference(cpu).gc.tables.setInteger(table, 1, v.valueInteger(9));nativeHeapReference(cpu).gc.tables.setStringKey(table, field, v.valueInteger(9));
+			cpu.gc.tables.setInteger(table, 1, v.valueInteger(9));cpu.gc.tables.setStringKey(table, field, v.valueInteger(9));
 			r.setTable(0, table);r.set(1, value);r.setFloat(7, 1);
 		}
 		if (scenario === 'memory') {
@@ -55,11 +49,11 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 		}
 		if (scenario === 'upvalue') {
 			if (source === 'closed') {
-				if (Upvalue.isOpen(memory, upvalue)) closeUpvalueReference(cpu, upvalue);
+				if (Upvalue.isOpen(memory, upvalue)) Upvalue.close(cpu.gc, upvalue);
 			} else {
-				bindOpen(memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0);
+				Upvalue.bindOpen(memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0);
 			}
-			storeUpvalueReference(cpu, upvalue, v.valueTag(value), v.valuePayload(value)); other.stackRegisters.set(8, value);
+			Upvalue.store(cpu.gc, upvalue, v.valueTag(value), v.valuePayload(value)); other.stackRegisters.set(8, value);
 			r.set(0, value);r.set(1, v.valueFloatBits(0xffa54321));
 		}
 	}
@@ -76,7 +70,7 @@ for (const scenario of ['chain', 'table', 'memory', 'upvalue', 'words', 'control
 				m.setup(scenario,scenario==='control'?v.valueInteger(0):v.valueInteger(3));m.cpu.runUntilDepth(0, 1000);
 			}
 		}
-		const js = machines[1], page = js.owner.compiledCodeLookup!.find(readStockClosureBinding(js.cpu.memory, js.closure).codeAddress, 0)!;
+		const js = machines[1], page = js.owner.compiledCodeLookup!.find(js.cpu.captureClosureBinding(js.closure).codeAddress, 0)!;
 		assert.ok(page.compiledBlocks, 'real CPU execution must install a generated region');
 		const regions = new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region));
 		let generatedRuns = 0;
@@ -96,7 +90,7 @@ for (const scenario of ['chain', 'table', 'memory', 'upvalue', 'words', 'control
 					return { result, remaining:m.cpu.instructionBudgetRemaining, pc:frame.pc, top:frame.top,
 						registers:Array.from({ length:24 },(_,i)=>frame.registers.get(i)), completion,
 						epc:m.cpu.readEpcWord(),fault:m.cpu.readLuaFaultReasonWord(),upvalue:Upvalue.load(m.cpu.memory, m.upvalue),
-						other:m.other.stackRegisters.get(8),saved:readStockGlobalValue(m.cpu.memory, nativeHeapReference(m.cpu).stringPool.find('saved')!),
+						other:m.other.stackRegisters.get(8),saved:m.cpu.getGlobalByKey(m.cpu.stringPool.find('saved')!),
 						memory:[m.cpu.memory.readMappedU32LE(DYNAMIC_RAM_BASE+0x200),m.cpu.memory.readMappedU32LE(DYNAMIC_RAM_BASE+0x204)] };
 				});
 				assert.deepEqual(results[1],results[0],`${scenario} ${source}, value ${v.valueTag(value)}:${v.valuePayload(value)}, grant ${grant}`);

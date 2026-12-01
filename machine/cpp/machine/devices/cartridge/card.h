@@ -17,9 +17,8 @@ public:
 	size_t ramByteCount() const {
 		return m_ram ? m_ram->bytes.size() : 0u;
 	}
-	void installRom(std::span<const u8> rom, std::shared_ptr<const std::vector<u8>> owner = {});
+	void installRom(std::span<const u8> rom);
 	const Span<const u8>* romStorage() const { return m_rom ? &m_rom->bytes : nullptr; }
-	std::shared_ptr<const std::vector<u8>> romStorageOwner() const { return m_rom ? m_rom->owner : nullptr; }
 	void attachMappedPageInvalidator(MappedPageInvalidator& invalidator);
 	void detachMappedPageInvalidator();
 	void clearMappedPageWriteWatches();
@@ -41,7 +40,6 @@ public:
 private:
 	struct RomRegion {
 		Span<const u8> bytes;
-		std::shared_ptr<const std::vector<u8>> owner;
 	};
 	struct RamRegion {
 		explicit RamRegion(size_t byteCount)

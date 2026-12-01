@@ -1,13 +1,4 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { StockFirmwareOperand } from '../../toolchain/ts/lua/compiler/program';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { createReferenceTable } from '../helpers/cpu_heap_reference';
-import { setReferenceGlobal } from '../helpers/global_bank_reference';
 import { cartridgeSlots } from '../helpers/cartridge';
-import { CART_EXEC, MANAGED_CART_LAUNCH, MANAGED_CART_PREPARE } from '../helpers/managed_cart_launch';
-import { compileHeapServiceSystem } from '../helpers/heap_service_system';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
@@ -52,16 +43,15 @@ import {
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
 import { decodeBlua32BootHeader } from '../../toolchain/ts/rompack/blua32_image';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { encodeFixedValueCount } from '../../toolchain/ts/lua/compiler/ir_opcode';
+import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueInteger, valueNil, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueNil, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { LUA_BOOT_PRIMITIVES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
@@ -72,9 +62,7 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 import {
 	linkRawTestBlua32Pair,
-	linkTestSystemBlua32,
 	linkTestBlua32Pair,
-	type TestBlua32Image,
 	type TestBlua32Source,
 } from '../helpers/blua32';
 
@@ -123,59 +111,35 @@ function makeExecutionSelectorSystemSource(): TestBlua32Source {
 	};
 }
 
-// The same image is re-entered from its System exception vector. A socket
-// is prepared once per reset; subsequent EXEC keeps its installed operands.
-const managedSelectorSource = `
-bss prepared_slots: u32
-local launch<const> = function()
-	local bit<const> = 1 << mem[${IO_CART_SELECT}]
-	if (*prepared_slots & bit) == 0 then
-		${MANAGED_CART_PREPARE}
-		*prepared_slots = *prepared_slots | bit
-	end
-	${CART_EXEC}
-end
-function exception()
-	launch()
-end
-launch()
-`;
-let managedSelectorImage: TestBlua32Image;
-function managedSelectorSystem(): TestBlua32Image {
-	return managedSelectorImage ??= linkTestSystemBlua32(compileHeapServiceSystem(managedSelectorSource, 3));
-}
-
 function makeClosureCartSource(value: number, path: string, staticClosure: boolean): TestBlua32Source {
-	const text = new Uint8Array(10 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(9 * INSTRUCTION_BYTES);
 	const range = {
 		path,
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: 2 },
 	};
-	writeInstruction(text, 0, OpCode.LOADK, 0, 0, 1, 0);
-	writeInstruction(text, 1, OpCode.LOADK, 1, 0, 2, 0);
-	writeInstruction(text, 2, OpCode.SVC, 0, 2, 0, 0);
-	writeInstruction(text, 3, OpCode.SETGL, 0, 0, 0, 0);
-	writeInstruction(text, 4, OpCode.CALL, 0, encodeFixedValueCount(0), 2, 0);
-	writeInstruction(text, 5, OpCode.SETGL, 0, 0, 1, 0);
-	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0, 0);
-	writeInstruction(text, 7, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(text, 8, OpCode.RET, 0, 2, 0, 0);
-	writeInstruction(text, 9, OpCode.RFE, 0, 0, 0, 0);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 1, 0);
+	writeInstruction(text, 2, OpCode.SETGL, 0, 0, 0, 0);
+	writeInstruction(text, 3, OpCode.CALL, 0, encodeFixedValueCount(0), 2, 0);
+	writeInstruction(text, 4, OpCode.SETGL, 0, 0, 1, 0);
+	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0, 0);
+	writeInstruction(text, 6, OpCode.LOADK, 0, 0, 0, 0);
+	writeInstruction(text, 7, OpCode.RET, 0, 2, 0, 0);
+	writeInstruction(text, 8, OpCode.RFE, 0, 0, 0, 0);
 	return {
 		text,
 		functions: [
-			{ firstWord: 0, wordCount: 7, maxStack: 2 },
-			{ firstWord: 7, wordCount: 2, staticClosure },
-			{ firstWord: 9, wordCount: 1 },
+			{ firstWord: 0, wordCount: 6 },
+			{ firstWord: 6, wordCount: 2, staticClosure },
+			{ firstWord: 8, wordCount: 1 },
 		],
-		constants: [integerConstant(value), integerConstant(StockFirmwareOperand.BindFunction), integerConstant(0)],
-		constValueRelocs: [{ constIndex: 2, kind: 'function_addr', protoIndex: 1 }],
+		constants: [integerConstant(value)],
 		globalNames: [
 			CART_CLOSURE_GLOBAL_NAME,
 			CART_CLOSURE_RESULT_GLOBAL_NAME,
 		],
-		debugRanges: [range, range, range, range, range, range, range, range, range, range],
+		debugRanges: [range, range, range, range, range, range, range, range, range],
 		irqFunctionIndex: 2,
 		exceptionFunctionIndex: 2,
 	};
@@ -479,9 +443,9 @@ test('runtime reset boundary restarts system firmware and preserves cartridge en
 data marker: word = 41
 *marker = *marker + 1
 mem[${IO_IRQ_MASK}] = ${IRQ_VBLANK}
-${MANAGED_CART_LAUNCH}
+cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
 `;
-	const system = compileHeapServiceSystem(systemSource, 3, [], 'system_reset_system.lua');
+	const system = compileLuaChunkToProgram(parseLuaChunk(systemSource, 'system_reset_system.lua'), [], { entrySource: systemSource, programDomain: 'system' });
 	const cartSource = `
 bss marker: word
 function irq(flags)
@@ -499,7 +463,7 @@ return
 	runtime.boot();
 
 	assert.equal(runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 0);
-	runGuestToHalt(runtime.machine.cpu, 100_000);
+	runGuestToHalt(runtime.machine.cpu, 1000);
 	assert.equal(runtime.machine.cpu.isCartridgeExecutionActive(), true);
 	assert.equal(runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 42);
 	assert.equal(runtime.machine.memory.readMappedU32LE(cartMarkerAddress), 99);
@@ -507,12 +471,12 @@ return
 	runtime.machine.irqController.raise(IRQ_VBLANK);
 	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
 	assert.equal(runtime.machine.cpu.isCartridgeExecutionActive(), false);
-	assert.equal(runtime.isDrawPending, true);
+	assert.equal(runtime.pendingCall, 'entry');
 	assert.equal(runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 42);
 	assert.equal(runtime.machine.systemController.captureState().resetRequested, false);
 	assert.equal(runtime.frameScheduler.lastTickSequence, 0);
 
-	runGuestToHalt(runtime.machine.cpu, 100_000);
+	runGuestToHalt(runtime.machine.cpu, 1000);
 	assert.equal(runtime.machine.cpu.isCartridgeExecutionActive(), true);
 	assert.equal(runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 42);
 	assert.equal(runtime.machine.memory.readMappedU32LE(cartMarkerAddress), 99);
@@ -525,7 +489,7 @@ test('an unexecuted second cartridge does not alter guest identity allocation', 
 		makeClosureCartSource(111, 'slot0.lua', true),
 	);
 	const unusedSource = makeClosureCartSource(222, 'slot1.lua', true);
-	unusedSource.constants = [...unusedSource.constants!, 'unused-slot-string'];
+	unusedSource.constants = [integerConstant(222), 'unused-slot-string'];
 	unusedSource.globalNames = [
 		CART_CLOSURE_GLOBAL_NAME,
 		CART_CLOSURE_RESULT_GLOBAL_NAME,
@@ -550,12 +514,12 @@ test('an unexecuted second cartridge does not alter guest identity allocation', 
 	revisedDual.machine.memory.cartridgeController.installRom(1, slot1.cartRomBytes);
 	assert.equal(revisedDual.machine.cpu.isExecutionDomainResident(1), false);
 
-	const singleStringId = nativeHeapReference(single.machine.cpu).stringPool.intern('post-boot-probe');
-	assert.equal(nativeHeapReference(dual.machine.cpu).stringPool.intern('post-boot-probe'), singleStringId);
-	assert.equal(nativeHeapReference(revisedDual.machine.cpu).stringPool.intern('post-boot-probe'), singleStringId);
-	const singleTableId = createReferenceTable(single.machine.cpu, 0, 0);
-	assert.equal(createReferenceTable(dual.machine.cpu, 0, 0), singleTableId);
-	assert.equal(createReferenceTable(revisedDual.machine.cpu, 0, 0), singleTableId);
+	const singleStringId = single.machine.cpu.stringPool.intern('post-boot-probe');
+	assert.equal(dual.machine.cpu.stringPool.intern('post-boot-probe'), singleStringId);
+	assert.equal(revisedDual.machine.cpu.stringPool.intern('post-boot-probe'), singleStringId);
+	const singleTableId = single.machine.cpu.createTable(0, 0);
+	assert.equal(dual.machine.cpu.createTable(0, 0), singleTableId);
+	assert.equal(revisedDual.machine.cpu.createTable(0, 0), singleTableId);
 
 	unusedSlotRom[decodeBlua32BootHeader(unusedSlotRom).imageOffset] ^= 0xff;
 	dual.rebootSystem();
@@ -580,7 +544,7 @@ test('cartridge instruction fetch remains on the EXEC-latched socket when data s
 });
 
 test('guest cartridge selection and EXEC-latched closures survive the runtime save-state wire format', () => {
-	const systemSource = managedSelectorSystem();
+	const systemSource = makeExecutionSelectorSystemSource();
 	const slot0 = linkRawTestBlua32Pair(systemSource, makeClosureCartSource(111, 'slot0.lua', true));
 	const slot1 = linkRawTestBlua32Pair(systemSource, makeClosureCartSource(222, 'slot1.lua', true));
 	const runtime = createSystemResetRuntime(
@@ -591,38 +555,38 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	runtime.boot();
 	const cpu = runtime.machine.cpu;
 
-	runGuestToHalt(cpu, 100_000);
-	const selectedClosureName = nativeHeapReference(cpu).stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
-	const selectedClosureResultName = nativeHeapReference(cpu).stringPool.intern(CART_CLOSURE_RESULT_GLOBAL_NAME);
+	runGuestToHalt(cpu, 100);
+	const selectedClosureName = cpu.stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
+	const selectedClosureResultName = cpu.stringPool.intern(CART_CLOSURE_RESULT_GLOBAL_NAME);
 	assert.equal(cpu.activeCartridgeSlot(), 0);
-	const slot0Closure = readStockGlobalValue(cpu.memory, selectedClosureName);
-	const slot0Object = asClosure(slot0Closure, nativeHeapReference(cpu).gc);
+	const slot0Closure = cpu.getGlobalByKey(selectedClosureName);
+	const slot0Object = asClosure(slot0Closure, cpu.gc);
 	const guest = new SuspendedGuestSession(runtime);
-	assert.deepEqual(guest.linkedFunctionLocation(slot0Closure), { domain: 0, address: readStockClosureBinding(cpu.memory, slot0Object).functionAddress });
-	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(111));
-	const savedClosureName = nativeHeapReference(cpu).stringPool.intern('saved_closure');
-	const closureTableName = nativeHeapReference(cpu).stringPool.intern('closure_table');
-	const closureTable = createReferenceTable(cpu);
-	nativeHeapReference(cpu).gc.tables.set(closureTable, slot0Closure, valueInteger(77));
-	setReferenceGlobal(cpu, savedClosureName, slot0Closure);
-	setReferenceGlobal(cpu, closureTableName, valueTable(closureTable));
+	assert.deepEqual(guest.linkedFunctionLocation(slot0Closure), { domain: 0, address: cpu.captureClosureBinding(slot0Object).functionAddress });
+	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(111));
+	const savedClosureName = cpu.stringPool.intern('saved_closure');
+	const closureTableName = cpu.stringPool.intern('closure_table');
+	const closureTable = cpu.createTable();
+	cpu.gc.tables.set(closureTable, slot0Closure, valueInteger(77));
+	cpu.setGlobalByKey(savedClosureName, slot0Closure);
+	cpu.setGlobalByKey(closureTableName, valueTable(closureTable));
 
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
 	assert.equal(guest.linkedFunctionLocation(slot0Closure)!.domain, 0, 'data selection is not the current instruction bus');
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(guest.linkedFunctionLocation(slot0Closure)!.domain, 0, 'entering a system exception frame does not replace the EXEC latch');
-	runGuestToHalt(cpu, 100_000);
+	runGuestToHalt(cpu, 100);
 	assert.equal(cpu.activeCartridgeSlot(), 1);
-	const slot1Closure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	const slot1Closure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(slot1Closure, slot0Closure, 'different execution domains own distinct canonical closures');
-	assert.equal(readStockClosureBinding(cpu.memory, asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress, readStockClosureBinding(cpu.memory, slot0Object).functionAddress, 'both slots use the same mapped address');
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot0Closure), valueInteger(77));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(closureTable, slot1Closure), valueNil());
-	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: readStockClosureBinding(cpu.memory, asClosure(slot1Closure, nativeHeapReference(cpu).gc)).functionAddress });
-	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(222));
+	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
+	assert.equal(cpu.gc.tables.get(closureTable, slot0Closure), valueInteger(77));
+	assert.equal(cpu.gc.tables.get(closureTable, slot1Closure), valueNil());
+	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress });
+	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
-	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure, nativeHeapReference(cpu).gc)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
+	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure, cpu.gc)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	const slot1SourceRange = blua32SourceRangeAtPc(
 		slot1.cartSymbols,
@@ -645,9 +609,9 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 		const saveBytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	runGuestToHalt(cpu, 100_000);
+	runGuestToHalt(cpu, 100);
 	assert.equal(cpu.activeCartridgeSlot(), 0);
-	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(111));
+	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(111));
 
 		applyRuntimeSaveState(
 			runtime,
@@ -657,50 +621,50 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 				runtime.machine.gxGpu.readVramSnapshotBytes().byteLength,
 			),
 		);
-	const restoredClosure = readStockGlobalValue(cpu.memory, savedClosureName);
-	const restoredTable = valuePayload(readStockGlobalValue(cpu.memory, closureTableName));
+	const restoredClosure = cpu.getGlobalByKey(savedClosureName);
+	const restoredTable = valuePayload(cpu.getGlobalByKey(closureTableName));
 	assert.equal(restoredClosure, slot0Closure, 'restoring the heap retains the slot 0 closure address');
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredClosure), valueInteger(77));
-	const restoredPublishedClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredClosure), valueInteger(77));
+	const restoredPublishedClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(restoredPublishedClosure, restoredClosure);
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredPublishedClosure), valueNil());
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredPublishedClosure), valueNil());
 	assert.equal(cpu.activeCartridgeSlot(), 1);
-	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureResultName), valueInteger(222));
+	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.equal(guest.linkedFunctionLocation(restoredClosure)!.domain, 0, 'wire restore retains the closure-bound domain');
 	assert.equal(guest.linkedFunctionLocation(restoredPublishedClosure)!.domain, 1);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredClosure, nativeHeapReference(cpu).gc)), [valueInteger(111)]);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredPublishedClosure, nativeHeapReference(cpu).gc)), [valueInteger(222)]);
+	assert.deepEqual(runtime.callClosure(asClosure(restoredClosure, cpu.gc)), [valueInteger(111)]);
+	assert.deepEqual(runtime.callClosure(asClosure(restoredPublishedClosure, cpu.gc)), [valueInteger(222)]);
 });
 
 test('distinct non-static closures remain distinct table keys through the runtime save-state wire format', () => {
 	const images = linkRawTestBlua32Pair(
-		managedSelectorSystem(),
+		makeExecutionSelectorSystemSource(),
 		makeClosureCartSource(111, 'slot0.lua', false),
 	);
 	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
 	runtime.boot();
 	const cpu = runtime.machine.cpu;
 
-	runGuestToHalt(cpu, 100_000);
-	const selectedClosureName = nativeHeapReference(cpu).stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
-	const firstClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	runGuestToHalt(cpu, 100);
+	const selectedClosureName = cpu.stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
+	const firstClosure = cpu.getGlobalByKey(selectedClosureName);
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 0);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	runGuestToHalt(cpu, 100_000);
-	const secondClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	runGuestToHalt(cpu, 100);
+	const secondClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(firstClosure, secondClosure);
-	assert.deepEqual(readStockClosureBinding(cpu.memory, asClosure(firstClosure, nativeHeapReference(cpu).gc)), readStockClosureBinding(cpu.memory, asClosure(secondClosure, nativeHeapReference(cpu).gc)));
+	assert.deepEqual(cpu.captureClosureBinding(asClosure(firstClosure, cpu.gc)), cpu.captureClosureBinding(asClosure(secondClosure, cpu.gc)));
 
-	const firstName = nativeHeapReference(cpu).stringPool.intern('first_closure');
-	const secondName = nativeHeapReference(cpu).stringPool.intern('second_closure');
-	const tableName = nativeHeapReference(cpu).stringPool.intern('closure_table');
-	const closureTable = createReferenceTable(cpu, 0, 2);
-	nativeHeapReference(cpu).gc.tables.set(closureTable, firstClosure, valueInteger(11));
-	nativeHeapReference(cpu).gc.tables.set(closureTable, secondClosure, valueInteger(22));
-	setReferenceGlobal(cpu, firstName, firstClosure);
-	setReferenceGlobal(cpu, secondName, secondClosure);
-	setReferenceGlobal(cpu, tableName, valueTable(closureTable));
+	const firstName = cpu.stringPool.intern('first_closure');
+	const secondName = cpu.stringPool.intern('second_closure');
+	const tableName = cpu.stringPool.intern('closure_table');
+	const closureTable = cpu.createTable(0, 2);
+	cpu.gc.tables.set(closureTable, firstClosure, valueInteger(11));
+	cpu.gc.tables.set(closureTable, secondClosure, valueInteger(22));
+	cpu.setGlobalByKey(firstName, firstClosure);
+	cpu.setGlobalByKey(secondName, secondClosure);
+	cpu.setGlobalByKey(tableName, valueTable(closureTable));
 
 	const saveBytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	applyRuntimeSaveState(
@@ -712,17 +676,17 @@ test('distinct non-static closures remain distinct table keys through the runtim
 		),
 	);
 
-	const restoredFirst = readStockGlobalValue(cpu.memory, firstName);
-	const restoredSecond = readStockGlobalValue(cpu.memory, secondName);
-	const restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
+	const restoredFirst = cpu.getGlobalByKey(firstName);
+	const restoredSecond = cpu.getGlobalByKey(secondName);
+	const restoredTable = valuePayload(cpu.getGlobalByKey(tableName));
 	assert.notEqual(restoredFirst, restoredSecond);
-	assert.deepEqual(readStockClosureBinding(cpu.memory, asClosure(restoredFirst, nativeHeapReference(cpu).gc)), readStockClosureBinding(cpu.memory, asClosure(restoredSecond, nativeHeapReference(cpu).gc)));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredFirst), valueInteger(11));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredSecond), valueInteger(22));
+	assert.deepEqual(cpu.captureClosureBinding(asClosure(restoredFirst, cpu.gc)), cpu.captureClosureBinding(asClosure(restoredSecond, cpu.gc)));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredFirst), valueInteger(11));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredSecond), valueInteger(22));
 });
 
 test('mixed static and non-static cartridge closures keep their identities across either save-state latch', () => {
-	const systemSource = managedSelectorSystem();
+	const systemSource = makeExecutionSelectorSystemSource();
 	const slot0 = linkRawTestBlua32Pair(
 		systemSource,
 		makeClosureCartSource(111, 'slot0.lua', false),
@@ -739,26 +703,26 @@ test('mixed static and non-static cartridge closures keep their identities acros
 	runtime.boot();
 	const cpu = runtime.machine.cpu;
 
-	runGuestToHalt(cpu, 100_000);
-	const selectedClosureName = nativeHeapReference(cpu).stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
-	const dynamicClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	runGuestToHalt(cpu, 100);
+	const selectedClosureName = cpu.stringPool.intern(CART_CLOSURE_GLOBAL_NAME);
+	const dynamicClosure = cpu.getGlobalByKey(selectedClosureName);
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	runGuestToHalt(cpu, 100_000);
-	const canonicalClosure = readStockGlobalValue(cpu.memory, selectedClosureName);
+	runGuestToHalt(cpu, 100);
+	const canonicalClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(dynamicClosure, canonicalClosure);
-	assert.equal(readStockClosureBinding(cpu.memory, asClosure(dynamicClosure, nativeHeapReference(cpu).gc)).functionAddress, readStockClosureBinding(cpu.memory, asClosure(canonicalClosure, nativeHeapReference(cpu).gc)).functionAddress);
+	assert.equal(cpu.captureClosureBinding(asClosure(dynamicClosure, cpu.gc)).functionAddress, cpu.captureClosureBinding(asClosure(canonicalClosure, cpu.gc)).functionAddress);
 
-	const dynamicName = nativeHeapReference(cpu).stringPool.intern('dynamic_closure');
-	const canonicalName = nativeHeapReference(cpu).stringPool.intern('canonical_closure');
-	const tableName = nativeHeapReference(cpu).stringPool.intern('mixed_closure_table');
-	const closureTable = createReferenceTable(cpu, 0, 2);
-	nativeHeapReference(cpu).gc.tables.set(closureTable, dynamicClosure, valueInteger(11));
-	nativeHeapReference(cpu).gc.tables.set(closureTable, canonicalClosure, valueInteger(22));
-	setReferenceGlobal(cpu, dynamicName, dynamicClosure);
-	setReferenceGlobal(cpu, canonicalName, canonicalClosure);
-	setReferenceGlobal(cpu, tableName, valueTable(closureTable));
+	const dynamicName = cpu.stringPool.intern('dynamic_closure');
+	const canonicalName = cpu.stringPool.intern('canonical_closure');
+	const tableName = cpu.stringPool.intern('mixed_closure_table');
+	const closureTable = cpu.createTable(0, 2);
+	cpu.gc.tables.set(closureTable, dynamicClosure, valueInteger(11));
+	cpu.gc.tables.set(closureTable, canonicalClosure, valueInteger(22));
+	cpu.setGlobalByKey(dynamicName, dynamicClosure);
+	cpu.setGlobalByKey(canonicalName, canonicalClosure);
+	cpu.setGlobalByKey(tableName, valueTable(closureTable));
 
 	applyRuntimeSaveState(
 		runtime,
@@ -768,17 +732,17 @@ test('mixed static and non-static cartridge closures keep their identities acros
 			runtime.machine.gxGpu.readVramSnapshotBytes().byteLength,
 		),
 	);
-	let restoredDynamic = readStockGlobalValue(cpu.memory, dynamicName);
-	let restoredCanonical = readStockGlobalValue(cpu.memory, canonicalName);
-	let restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
+	let restoredDynamic = cpu.getGlobalByKey(dynamicName);
+	let restoredCanonical = cpu.getGlobalByKey(canonicalName);
+	let restoredTable = valuePayload(cpu.getGlobalByKey(tableName));
 	assert.notEqual(restoredDynamic, restoredCanonical);
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
 
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 0);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	runGuestToHalt(cpu, 100_000);
+	runGuestToHalt(cpu, 100);
 	applyRuntimeSaveState(
 		runtime,
 		decodeRuntimeSaveState(
@@ -787,17 +751,17 @@ test('mixed static and non-static cartridge closures keep their identities acros
 			runtime.machine.gxGpu.readVramSnapshotBytes().byteLength,
 		),
 	);
-	restoredDynamic = readStockGlobalValue(cpu.memory, dynamicName);
-	restoredCanonical = readStockGlobalValue(cpu.memory, canonicalName);
-	restoredTable = valuePayload(readStockGlobalValue(cpu.memory, tableName));
+	restoredDynamic = cpu.getGlobalByKey(dynamicName);
+	restoredCanonical = cpu.getGlobalByKey(canonicalName);
+	restoredTable = valuePayload(cpu.getGlobalByKey(tableName));
 	assert.notEqual(restoredDynamic, restoredCanonical);
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredDynamic), valueInteger(11));
+	assert.equal(cpu.gc.tables.get(restoredTable, restoredCanonical), valueInteger(22));
 
 	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	runGuestToHalt(cpu, 100_000);
-	assert.equal(readStockGlobalValue(cpu.memory, selectedClosureName), restoredCanonical);
-	assert.equal(nativeHeapReference(cpu).gc.tables.get(restoredTable, readStockGlobalValue(cpu.memory, selectedClosureName)), valueInteger(22));
+	runGuestToHalt(cpu, 100);
+	assert.equal(cpu.getGlobalByKey(selectedClosureName), restoredCanonical);
+	assert.equal(cpu.gc.tables.get(restoredTable, cpu.getGlobalByKey(selectedClosureName)), valueInteger(22));
 });

@@ -4,10 +4,6 @@ import type { PreparedUnit } from './build';
 import type { BuildReporter } from '../lib/build_reporter';
 import {
 	BIOS_FUNCTION_EXPORTS,
-	BIOS_PREPARED_ENTRY,
-	BIOS_USER_IRQ_ENTRY,
-	BIOS_EXCEPTION_BRIDGE,
-	BIOS_MANAGED_ENTRIES,
 	SYSTEM_ROM_NAME,
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -21,7 +17,6 @@ import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
-import { SYSTEM_KERNEL_MODULES } from '../../toolchain/ts/rompack/system';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
@@ -78,14 +73,6 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 		includeSymbols: debug,
 		includeSources: debug,
 		optLevel,
-		resetModule: 'kernel/reset',
-		irqModule: 'kernel/irq',
-		exceptionModule: 'kernel/cold_exception',
-		preparedEntry: BIOS_PREPARED_ENTRY,
-		userIrqEntry: BIOS_USER_IRQ_ENTRY,
-		exceptionBridge: BIOS_EXCEPTION_BRIDGE,
-		managedEntries: BIOS_MANAGED_ENTRIES,
-		preloadModules: SYSTEM_KERNEL_MODULES,
 		biosExports: BIOS_FUNCTION_EXPORTS,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		domain: 'system',

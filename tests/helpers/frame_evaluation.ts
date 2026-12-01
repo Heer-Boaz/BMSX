@@ -1,40 +1,28 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { linkManagedTestSystem } from './managed_system';
-import { writeTestBlua32Rom } from './blua32';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
+import { linkTestSystemBlua32 } from './blua32';
 import { systemCaseSource } from './system_case_rom';
 
 /** Actual firmware compiler/REPL and the production packed diagnostic directory. */
 function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, includeDiagnostics = true) {
 	const modules = [
-		...['base', 'number/parse', 'number/decimal', 'table', 'coroutine', 'string/base', 'string/char', 'string/pattern', 'debug/frame_record', 'string/byte', 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
+		...['base', 'number/parse', 'number/decimal', 'table', 'coroutine', 'string/base', 'string/pattern', 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
 		...readdirSync('machine/bios/compiler').filter(name => name.endsWith('.lua')).sort().map(name => `compiler/${name.slice(0, -4)}`),
 	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
-	modules.push({ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `local records<const> = require('debug/frame_record')
-function frame_count(thread)
- if blua32.tag(thread) ~= 9 then error('Invalid argument.') end
- local address<const> = blua32.payload(thread)
- local context<const>: *new_thread_record = address
- local current_thread<const>: *addr = require('kernel/gc_runtime_layout').current_thread_address
- return (context.frame_depth & 0x3ffff) - (address == *current_thread and 1 or 0)
-end
-function running_thread() return require('kernel/current_thread').running() end
-function frame_header(thread, index)
- return records.header(thread, index)
-end
-function get_frame_register(thread, index, ordinal) return records.get_register(thread, index, ordinal) end
-function set_frame_register(thread, index, ordinal, ...)
- if blua32.argument_count() < 4 then error('Invalid argument.') end
- records.set_register(thread, index, ordinal, (...))
-end
-function get_frame_upvalue(thread, index, ordinal) return records.get_upvalue(thread, index, ordinal) end
-local thread_calls<const> = require('kernel/coroutine_control_ids')
-function set_frame_upvalue(thread, index, ordinal, value)
- blua32.svc_value(thread_calls.set_frame_upvalue, thread, index, ordinal, value)
-end
-local coroutines<const> = require('coroutine')
-create_thread = coroutines.create
-yield_thread = coroutines.yield` });
+	modules.push({ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE },
+		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
+running_thread = __bmsx_coroutine_running
+frame_header = __bmsx_frame_header
+get_frame_register = __bmsx_get_frame_register
+set_frame_register = __bmsx_set_frame_register
+get_frame_upvalue = __bmsx_get_frame_upvalue
+set_frame_upvalue = __bmsx_set_frame_upvalue
+create_thread = __bmsx_coroutine_create
+yield_thread = __bmsx_coroutine_yield
+collectgarbage = __bmsx_collect_garbage` });
 	const source = `require('base')
 table = require('table')
 string = require('string/base')
@@ -48,12 +36,10 @@ require('frame_test/primitives')
 escaped = false
 optimization_level = ${optLevel}
 ${execution}`;
-	const linked = linkManagedTestSystem(source, optLevel, modules, [], 'frame_test');
-	return {
-		image: linked.layout,
-		symbols: linked.symbols,
-		romBytes: writeTestBlua32Rom(linked, includeDiagnostics ? linked.diagnosticSources : null),
-	};
+	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'frame_test').chunk!,
+		modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk! })),
+		{ entrySource: source, optLevel, programDomain: 'system' }),
+		includeDiagnostics ? new Map([{ path: 'frame_test', source }, ...modules].map(module => [module.path, { displayPath: `${module.path}.lua`, source: module.source }])) : null);
 }
 
 export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includeDiagnostics = true) {
@@ -84,32 +70,30 @@ local ok, value = coroutine.resume(a, 17)
 assert(ok and value == 17)
 ok, value = coroutine.resume(b, 27)
 assert(ok and value == 27)
--- The suspended frame chain has the guest entry, body, then yield.
-local body_frame<const> = 1
-assert(frame_count(a) == 3 and frame_count(b) == 3)
-local address<const> = frame_header(a, body_frame)
+assert(frame_count(a) == 1 and frame_count(b) == 1)
+local address<const> = frame_header(a, 0.0)
 local descriptor<const>: *word = address
 local reserved<const> = descriptor[format.function_max_stack_word_index]
 local captures<const> = descriptor[format.function_upvalue_count_word_index]
 assert(reserved > 1 and captures == 1)
-assert(get_frame_register(a, body_frame, 0.0) == 17 and get_frame_register(b, body_frame, 0) == 27)
+assert(get_frame_register(a, 0, 0.0) == 17 and get_frame_register(b, 0, 0) == 27)
 -- The later select reserves more argument scratch than the already executed
 -- yield. Its last reserved slot is above current top, but still inspectable.
-set_frame_register(a, body_frame, reserved - 1, 73)
-assert(get_frame_register(a, body_frame, reserved - 1) == 73)
-set_frame_register(a, body_frame, reserved - 1, nil)
-assert(get_frame_register(a, body_frame, reserved - 1) == nil)
-assert(get_frame_upvalue(a, body_frame, 0.0) == 41 and get_frame_upvalue(b, body_frame, 0) == 51)
-set_frame_upvalue(a, body_frame, 0, nil)
-assert(get_frame_upvalue(a, body_frame, 0) == nil)
-set_frame_upvalue(a, body_frame, 0, 43)
-set_frame_upvalue(b, body_frame, 0, 53)
+set_frame_register(a, 0.0, reserved - 1, 73)
+assert(get_frame_register(a, 0, reserved - 1) == 73)
+set_frame_register(a, 0, reserved - 1, nil)
+assert(get_frame_register(a, 0, reserved - 1) == nil)
+assert(get_frame_upvalue(a, 0.0, 0.0) == 41 and get_frame_upvalue(b, 0, 0) == 51)
+set_frame_upvalue(a, 0, 0, nil)
+assert(get_frame_upvalue(a, 0, 0) == nil)
+set_frame_upvalue(a, 0, 0, 43)
+set_frame_upvalue(b, 0, 0, 53)
 local reject<const> = function(operation, ...)
  local accepted, message = pcall(operation, ...)
  assert(not accepted and message == 'Invalid argument.', message)
- assert(frame_count(a) == 3 and frame_count(b) == 3)
- assert(get_frame_register(a, body_frame, 0) == 17 and get_frame_register(b, body_frame, 0) == 27)
- assert(get_frame_upvalue(a, body_frame, 0) == 43 and get_frame_upvalue(b, body_frame, 0) == 53)
+ assert(frame_count(a) == 1 and frame_count(b) == 1)
+ assert(get_frame_register(a, 0, 0) == 17 and get_frame_register(b, 0, 0) == 27)
+ assert(get_frame_upvalue(a, 0, 0) == 43 and get_frame_upvalue(b, 0, 0) == 53)
 end
 local empty<const> = make(61)
 assert(frame_count(empty) == 0)
@@ -121,19 +105,20 @@ end
 for _, operation in ipairs({ frame_header, get_frame_register, set_frame_register, get_frame_upvalue, set_frame_upvalue }) do
  reject(operation, a)
  reject(operation, empty, 0, 0, 99)
- for _, index in ipairs({ -1, 3, 0x80000, 0.5, '0' }) do reject(operation, a, index, 0, 99) end
+ for _, index in ipairs({ -1, 1, 0x80000, 0.5, '0' }) do reject(operation, a, index, 0, 99) end
 end
 for _, operation in ipairs({ get_frame_register, set_frame_register }) do
- reject(operation, a, body_frame)
+ reject(operation, a, 0)
  -- 400000H formerly wrapped both RAM planes back onto the valid R0.
- for _, index in ipairs({ -1, reserved, 0x400000, 0.5, '0' }) do reject(operation, a, body_frame, index, 99) end
+ for _, index in ipairs({ -1, reserved, 0x400000, 0.5, '0' }) do reject(operation, a, 0, index, 99) end
 end
 for _, operation in ipairs({ get_frame_upvalue, set_frame_upvalue }) do
- reject(operation, a, body_frame)
+ reject(operation, a, 0)
  -- 100000H formerly wrapped the capture-word read back onto capture zero.
- for _, index in ipairs({ -1, captures, 0x100000, 0.5, '0' }) do reject(operation, a, body_frame, index, 99) end
+ for _, index in ipairs({ -1, captures, 0x100000, 0.5, '0' }) do reject(operation, a, 0, index, 99) end
 end
-reject(set_frame_register, a, body_frame, 0)
+reject(set_frame_register, a, 0, 0)
+reject(set_frame_upvalue, a, 0, 0)
 ok, value = coroutine.resume(a)
 assert(ok and value == 60 and frame_count(a) == 0)
 for _, operation in ipairs({ frame_header, get_frame_register, set_frame_register, get_frame_upvalue, set_frame_upvalue }) do
@@ -142,33 +127,6 @@ for _, operation in ipairs({ frame_header, get_frame_register, set_frame_registe
 end
 ok, value = coroutine.resume(b)
 assert(ok and value == 80 and frame_count(b) == 0)
-return true`,
-	explicit_error_values: `
-local marker<const> = {}
-local function verify(value)
- local ok<const>, caught<const> = pcall(error, value)
- assert(not ok and blua32.tag(caught) == blua32.tag(value) and blua32.payload(caught) == blua32.payload(value))
-end
-verify(nil)
-verify(marker)
-verify(blua32.float_from_bits(0xff812345))
-return true`,
-	loaded_argument_count: `
-local count<const> = assert(load('return blua32.argument_count()'))
-assert(count() == 0 and count(nil) == 1 and count(false, 3, nil) == 3)
-return true`,
-	loaded_global_assignment: `
-local isa<const> = require('bmsx/blua32')
-local update<const> = assert(load('loaded_counter = loaded_counter + 7; return loaded_counter'))
-local closure<const>: *closure_record = blua32.payload(update)
-local descriptor<const>: *word = closure.prototype
-local code<const>: *word = descriptor[isa.function_code_address_word_index]
-for index = 0, descriptor[isa.function_code_byte_count_word_index] // isa.instruction_bytes - 1 do
- local op<const> = (code[index] >> (3 * isa.max_operand_bits)) & ((1 << isa.max_op_bits) - 1)
- assert(op ~= isa.op_call, 'named global access must not emit a language CALL')
-end
-setglobal('loaded_counter', 35)
-assert(update() == 42 and getglobal('loaded_counter') == 42)
 return true`,
 	grouped_results: `
 local function pair() return 17, 23, nil end

@@ -38,13 +38,9 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 	m_entryLive.assign(blocks.size() * m_liveWordCount, 0);
 	if (m_liveWordCount == 0)
 		return;
-	const auto hasRebase = std::ranges::any_of(blocks, [&](const NativeIrBlock& block) {
-		return block.basisDelta != 0 && block.successors[0] != blocks.size();
-	});
-	m_localLive.assign(m_entryLive.size() * 2u + (hasRebase ? m_liveWordCount : 0), 0);
+	m_localLive.assign(m_entryLive.size() * 2u, 0);
 	const auto uses = std::span(m_localLive).first(m_entryLive.size());
-	const auto definitions = std::span(m_localLive).subspan(m_entryLive.size(), m_entryLive.size());
-	const auto translated = std::span(m_localLive).subspan(m_entryLive.size() * 2u);
+	const auto definitions = std::span(m_localLive).last(m_entryLive.size());
 	for (size_t i = 0; i < blocks.size(); ++i) {
 		const size_t base = i * m_liveWordCount;
 		for (const auto& inst : blocks[i].instructions) {
@@ -67,33 +63,18 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 				}
 			};
 			if (access.readsRange.count != 0 || access.readsRange.open) markRange(access.readsRange, false);
-			if (access.writes.count != 0 && !access.writes.open) markRange(access.writes, true);
+			// A guard miss leaves ITERN's result range untouched.
+			if (access.writes.count != 0 && !access.writes.open
+				&& !std::holds_alternative<NativeTableIterator>(inst.operation)) markRange(access.writes, true);
 		}
 	}
 
 	flow.solve([&](size_t i) {
 		const auto [left, right] = blocks[i].successors;
-		const int delta = blocks[i].basisDelta;
-		std::span<const u64> primary;
-		if (left != blocks.size()) {
-			primary = std::span(m_entryLive).subspan(left * m_liveWordCount, m_liveWordCount);
-			if (delta != 0) {
-				// The live destination slot j is lane (j + delta) at
-				// the source. Only already tracked lanes can be resident.
-				std::ranges::fill(translated, 0);
-				auto reg = m_entryRegisters.begin();
-				forEachEntryRead(left, [&](int guest) {
-					reg = std::lower_bound(reg, m_entryRegisters.end(), guest + delta);
-					if (reg == m_entryRegisters.end() || *reg != guest + delta) return;
-					const size_t index = reg - m_entryRegisters.begin();
-					translated[index / 64u] |= u64{1} << (index % 64u);
-				});
-				primary = translated;
-			}
-		}
 		bool changed = false;
 		for (size_t word = 0; word < m_liveWordCount; ++word) {
-			u64 liveOut = left == blocks.size() ? 0 : primary[word];
+			u64 liveOut = 0;
+			if (left != blocks.size()) liveOut = m_entryLive[left * m_liveWordCount + word];
 			if (right != blocks.size() && right != left) liveOut |= m_entryLive[right * m_liveWordCount + word];
 			const size_t slot = i * m_liveWordCount + word;
 			const u64 live = uses[slot] | (liveOut & ~definitions[slot]);
@@ -114,85 +95,69 @@ bool NativeRegisterUses::entryReads(size_t block, int guest) const {
 }
 
 void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructions) {
-	constexpr size_t chunkWidth = std::numeric_limits<u64>::digits;
+	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_nextUses.clear();
-	m_useChunks.clear();
-	for (size_t first = 0; first < instructions.size(); first += chunkWidth) {
-		const size_t start = m_nextUses.size();
-		m_useChunks.push_back(start);
-		const auto rows = instructions.subspan(first, std::min(chunkWidth, instructions.size() - first));
-		for (size_t i = 0; i < rows.size(); ++i) {
-			const auto& access = rows[i].slots;
-			const u64 position = u64{1} << i;
-			// Normalize this instruction's reads and writes to disjoint intervals
-			// before the sweep: an aliased input/output must not cancel its bit.
-			std::array<NativeSlotRange, 5> ranges;
-			size_t count = 0;
-			const auto insert = [&](NativeSlotRange range) {
-				size_t index = count++;
-				while (index != 0 && range.first < ranges[index - 1].first) {
-					ranges[index] = ranges[index - 1];
-					--index;
-				}
-				ranges[index] = range;
-			};
-			for (const auto range : {access.readsRange, access.writes})
-				if (range.count != 0 || range.open) insert(range);
-			for (const int guest : access.reads)
-				if (guest >= 0) insert({static_cast<u16>(guest), 1});
-			if (count == 0) continue;
-			int first = ranges[0].first, end = ranges[0].end();
-			for (size_t range = 1; range < count; ++range) {
-				if (static_cast<int>(ranges[range].first) <= end) {
-					end = std::max(end, ranges[range].end());
-				} else {
-					m_nextUses.push_back({first, position});
-					m_nextUses.push_back({end, position});
-					first = ranges[range].first;
-					end = ranges[range].end();
-				}
+	for (size_t i = 0; i < instructions.size(); ++i) {
+		const auto& access = instructions[i].slots;
+		const u64 position = u64{1} << i;
+		// Normalize this instruction's reads and writes to disjoint intervals
+		// before the sweep: an aliased input/output must not cancel its bit.
+		std::array<NativeSlotRange, 5> ranges;
+		size_t count = 0;
+		const auto insert = [&](NativeSlotRange range) {
+			size_t index = count++;
+			while (index != 0 && range.first < ranges[index - 1].first) {
+				ranges[index] = ranges[index - 1];
+				--index;
 			}
-			m_nextUses.push_back({first, position});
-			m_nextUses.push_back({end, position});
+			ranges[index] = range;
+		};
+		for (const auto range : {access.readsRange, access.writes})
+			if (range.count != 0 || range.open) insert(range);
+		for (const int guest : access.reads)
+			if (guest >= 0) insert({static_cast<u16>(guest), 1});
+		if (count == 0) continue;
+		int first = ranges[0].first, end = ranges[0].end();
+		for (size_t range = 1; range < count; ++range) {
+			if (static_cast<int>(ranges[range].first) <= end) {
+				end = std::max(end, ranges[range].end());
+			} else {
+				m_nextUses.push_back({first, position});
+				m_nextUses.push_back({end, position});
+				first = ranges[range].first;
+				end = ranges[range].end();
+			}
 		}
-
-		// Sweep disjoint register intervals in place. Adjacent slots with the same
-		// access history share one boundary, even for a wide LOADNIL or word store.
-		std::sort(m_nextUses.begin() + start, m_nextUses.end(),
-			[](const UseBoundary& a, const UseBoundary& b) { return a.guest < b.guest; });
-		size_t read = start, write = start;
-		u64 active = 0;
-		while (read < m_nextUses.size()) {
-			const int guest = m_nextUses[read].guest;
-			const u64 previous = active;
-			do {
-				active ^= m_nextUses[read++].instructions;
-			} while (read < m_nextUses.size() && m_nextUses[read].guest == guest);
-			if (active != previous)
-				m_nextUses[write++] = {guest, active};
-		}
-		m_nextUses.resize(write);
+		m_nextUses.push_back({first, position});
+		m_nextUses.push_back({end, position});
 	}
-	m_useChunks.push_back(m_nextUses.size());
+
+	// Sweep disjoint register intervals in place. Adjacent slots with the same
+	// access history share one boundary, even for a wide LOADNIL or word store.
+	std::sort(m_nextUses.begin(), m_nextUses.end(),
+		[](const UseBoundary& a, const UseBoundary& b) { return a.guest < b.guest; });
+	size_t read = 0, write = 0;
+	u64 active = 0;
+	while (read < m_nextUses.size()) {
+		const int guest = m_nextUses[read].guest;
+		const u64 previous = active;
+		do {
+			active ^= m_nextUses[read++].instructions;
+		} while (read < m_nextUses.size() && m_nextUses[read].guest == guest);
+		if (active != previous)
+			m_nextUses[write++] = {guest, active};
+	}
+	m_nextUses.resize(write);
 }
 
 int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 	if (nextInstruction >= m_instructions.size())
 		return std::numeric_limits<int>::max();
-	constexpr size_t chunkWidth = std::numeric_limits<u64>::digits;
-	size_t skip = nextInstruction % chunkWidth;
-	for (size_t chunk = nextInstruction / chunkWidth; chunk + 1 < m_useChunks.size(); ++chunk) {
-		const auto begin = m_nextUses.begin() + m_useChunks[chunk];
-		const auto end = m_nextUses.begin() + m_useChunks[chunk + 1];
-		const auto after = std::upper_bound(begin, end, guest,
-			[](int slot, const UseBoundary& boundary) { return slot < boundary.guest; });
-		const u64 positions = after == begin ? 0 : (after - 1)->instructions >> skip;
-		if (positions != 0)
-			return static_cast<int>(chunk * chunkWidth + skip + std::countr_zero(positions) - nextInstruction);
-		skip = 0;
-	}
-	return std::numeric_limits<int>::max();
+	const auto after = std::upper_bound(m_nextUses.begin(), m_nextUses.end(), guest,
+		[](int slot, const UseBoundary& boundary) { return slot < boundary.guest; });
+	const u64 positions = after == m_nextUses.begin() ? 0 : (after - 1)->instructions >> nextInstruction;
+	return positions != 0 ? std::countr_zero(positions) : std::numeric_limits<int>::max();
 }
 
 int NativeRegisterUses::nextRead(size_t nextInstruction, int guest) const {
@@ -214,14 +179,26 @@ NativeOperandDemand NativeRegisterUses::nextOperandDemand(size_t nextInstruction
 	const auto& row = m_instructions[nextInstruction + distance];
 	const auto& reads = row.slots.reads;
 	if (std::ranges::find(reads, guest) == reads.end()) return NativeOperandDemand::None;
+	if (std::holds_alternative<NativeTruthBranch>(row.operation)) return NativeOperandDemand::Tag;
+	if (const auto* op = std::get_if<NativeNot>(&row.operation))
+		return op->sourceTruthy ? NativeOperandDemand::None : NativeOperandDemand::Tag;
 	if (const auto* move = std::get_if<NativeMove>(&row.operation)) {
-		if (move->conversion == ValueMoveKind::Tag)
-			return move->sourceTag ? NativeOperandDemand::None : NativeOperandDemand::Tag;
-		if (move->conversion != ValueMoveKind::Copy || move->sourceTag.has_value())
+		if (move->conversion == ValueMoveKind::Copy ? move->copyTag.has_value() : move->conversionCheck == NativeTagCheck::Proved)
 			return NativeOperandDemand::Payload;
 	}
-	if (std::holds_alternative<NativeWordArithmetic>(row.operation)) return NativeOperandDemand::Payload;
-	if (std::holds_alternative<NativeComparison>(row.operation)) return NativeOperandDemand::Payload;
+	if (const auto* cmp = std::get_if<NativeComparison>(&row.operation)) {
+		if (const auto* eq = std::get_if<NativeTaggedEquality>(&cmp->strategy)) {
+			const bool dynamic = guest == (eq->knownLeft ? cmp->right : cmp->left);
+			if (eq->tag <= ValueTag::True) return dynamic ? NativeOperandDemand::Tag : NativeOperandDemand::None;
+			if (!dynamic) return NativeOperandDemand::Payload;
+		} else {
+			const auto strategy = std::get<NativeComparisonStrategy>(cmp->strategy);
+			if (strategy == NativeComparisonStrategy::Word || strategy == NativeComparisonStrategy::Float
+				|| (strategy == NativeComparisonStrategy::LeftInteger && guest != cmp->right)
+				|| (strategy == NativeComparisonStrategy::RightInteger && guest != cmp->left))
+				return NativeOperandDemand::Payload;
+		}
+	}
 	return NativeOperandDemand::Value;
 }
 

@@ -1,8 +1,4 @@
-import { readStockClosureBinding } from '../../toolchain/ts/firmware/stock_closure';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { asClosure } from '../helpers/native_heap/gc_heap';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import assert from 'node:assert/strict';
@@ -52,8 +48,9 @@ function fixture(t: TestContext, program = PROGRAM) {
 	] };
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.debuggerExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
-	const issue = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('issue')!), nativeHeapReference(cpu).gc);
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
+		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	const issue = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('issue')!), cpu.gc);
 	afterTest(t, () => { lifetime.abort(); f.events.dispose(); f.gteHistory.dispose(); f.presenter.dispose(); });
 	return { ...f, tools, lifetime, cpu, issue, target: f.inspection.target };
 }
@@ -72,7 +69,8 @@ test('GTE tool leases are explicit, idempotent and prompt-local without stopping
 	await tools.execute('studio_gte_history', { target, action: 'start' });
 	assert.equal(gteHistory.generation, generation, 'repeated start does not acquire or reset again');
 	const secondLifetime = new AbortController();
-	const second = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.debuggerExecution, f.boots, f.hotResumes, f.events, gteHistory, f.gpuHistory, secondLifetime.signal);
+	const second = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
+		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, gteHistory, f.gpuHistory, secondLifetime.signal);
 	afterTest(t, () => secondLifetime.abort());
 	await second.execute('studio_gte_history', { target, action: 'start' });
 	assert.equal(gteHistory.generation, generation, 'another context joins the same active session');
@@ -152,10 +150,10 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	const f = fixture(t, `ram_issue = assert(load('return function(address, value) return address + value end'))(); return true`);
 	const { tools, target, cpu, runtime, gteHistory } = f;
 	await tools.execute('studio_gte_history', { target, action: 'start' });
-	const chunk = asClosure(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('ram_issue')!), nativeHeapReference(cpu).gc);
+	const chunk = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('ram_issue')!), cpu.gc);
 	// Firmware load accepts Lua syntax. Its genuine writable RAM closure can also
 	// execute raw memory instructions supplied through the central instruction ABI.
-	const codeAddress = cpu.memory.readMappedU32LE(readStockClosureBinding(cpu.memory, chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const codeAddress = cpu.memory.readMappedU32LE(cpu.captureClosureBinding(chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
 	writeInstruction(code, 1, OpCode.RET, 0, 0, 0);
@@ -164,8 +162,8 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
 	assert.equal(gteHistory.count, 1);
 	const record = gteHistory.at(gteHistory.firstSequence);
-	assert.equal(readStockClosureBinding(cpu.memory, chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
-	assert.equal(record.domain, readStockClosureBinding(cpu.memory, chunk).executionDomainId);
+	assert.equal(cpu.captureClosureBinding(chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
+	assert.equal(record.domain, cpu.captureClosureBinding(chunk).executionDomainId);
 	assert.equal(record.pc, codeAddress);
 	assert.ok(record.pc! >= DYNAMIC_RAM_BASE && record.pc! < CART_ROM_BASE);
 	assert.equal(record.image, null, 'RAM execution does not borrow the installed cartridge image');

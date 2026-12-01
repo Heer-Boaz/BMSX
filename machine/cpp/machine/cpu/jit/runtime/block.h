@@ -8,11 +8,10 @@
 #include <vector>
 
 #include "common/primitives.h"
-#include "machine/cpu/constant_words.h"
-#include "machine/cpu/register_words.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/jit/limits.h"
+#include "machine/cpu/table_lookup.h"
 #include "spec/bmsx/cartridge.h"
 #if defined(BMSX_NATIVE_PERF_MAP)
 #include "spec/blua32/execution_domain.h"
@@ -23,11 +22,13 @@
 
 namespace bmsx {
 
+struct CallFrame;
 struct Thread;
 class CPU;
-class Memory;
+class GcHeap;
 class NativeBlock;
 class NativeBlockGate;
+enum class NativeRetirement : u8;
 class NativeLowering;
 class NativeCompiler;
 class NativeCodeCache;
@@ -35,63 +36,100 @@ struct DecodedInstructionPage;
 struct DecodedInstruction;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
+struct NativeTableConstructor;
 
 struct NativeBlockLink {
 	void disconnect();
 	std::uintptr_t patchAddress = 0;
+	std::uintptr_t coldEntry = 0;
 	std::intptr_t executableOffset = 0;
-	// Offset from the executable view of the patch to its inline cold stub.
-	i32 coldEntryOffset = 0;
-	u32 admittedSlots = 0;
 	NativeBlock* target = nullptr;
 	NativeBlockLink* previous = nullptr;
 	NativeBlockLink* next = nullptr;
 };
 
 struct NativeBlockRunState {
-	ConstantWords constants;
-	const RegisterWords* registers = nullptr;
-	Memory* memory = nullptr;
+	ConstValueSpan constants;
+	CallFrame* frame = nullptr;
+	GcHeap* heap = nullptr;
+	const ValueSpan* globalValues = nullptr;
+	const ValueSpan* systemGlobalValues = nullptr;
 	u32* cop0Words = nullptr;
+	StringId tableIndexKey = 0;
 	int remainingCycles = 0;
-	// Owns the selector during the grant. CallFrame is rebound only when
-	// its physical projection is needed outside the generated code.
-	i32 registerBase = 0;
+	int registerTop = 0;
+	u32 closure = 0;
+	i32 stackBase = 0;
+	u32 frameDepth = 0;
 	void* exitCode = nullptr;
 	// Host base of guest main RAM; the gate pins it for the whole native frame.
 	u8* ram = nullptr;
-	u32 windowWidth = 0;
+	size_t registerCapacity = 0;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	DiagnosticNativeOpcodeCounts diagnosticOpcodes;
 #endif
 };
 
-// The dispatch cell owns the executable pointer. Retirement clears that
-// cell, so a jump site never retains a pointer into retired code.
-struct NativeIndirectTarget {
-	const void* root;
-	void* const* cell;
-	u32 pc;
+// Semantic exits with a fixed physical successor. The CPU uses it only if
+// the path taken retained the frame and image. Pure edges branch directly.
+inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
+	switch (exit) {
+	case NativeBlockExit::ReadField: case NativeBlockExit::WriteField:
+	case NativeBlockExit::ReadIndex: case NativeBlockExit::WriteIndex:
+	case NativeBlockExit::ReadInteger: case NativeBlockExit::WriteInteger:
+	case NativeBlockExit::Length:
+	case NativeBlockExit::ReadUpvalue: case NativeBlockExit::WriteUpvalue: case NativeBlockExit::Vararg:
+	case NativeBlockExit::AllocateTable: case NativeBlockExit::Concat: case NativeBlockExit::ConcatRange:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// Emission selects the binding from its compilation owner. Only installed
+// code reaches the CPU gate, which always uses the decoded arm.
+union NativeTableSlotBinding {
+	i32* decoded;
+	i32 standalone;
 };
+
+enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
+
+struct NativeFixedCallPlan {
+	u32 prototype, entryPc, capacity;
+	int copied, padded;
+};
+
+struct NativeFixedCallBinding {
+	NativeFixedCallPlan plan;
+	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells;
+};
+
 
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;
-	// The final word is either the instruction head or the word after WIDE.
-	u8 lastWordOffset = 0;
 	mutable std::array<u8, CARTRIDGE_SLOT_COUNT> sideExitVisits{};
+	mutable NativeCallStrategy callStrategy = NativeCallStrategy::Generic;
 	NativeExitOperands operands{};
 	int cycles = 0;
+	int registerTop = 0;
 	u32 nextPc = 0;
 	u32 currentPc = 0;
-	u32 lastPc() const { return currentPc + lastWordOffset; }
+	u32 lastPc = 0;
+	// Only Continue edges can link to another native entry. Table side
+	// exits instead use the same storage for their callsite prediction.
 	union {
-		NativeBlockLink* link = nullptr;
-		NativeIndirectTarget* indirectTarget;
+		mutable NativeBlockLink link{};
+		mutable NativeTableSlotBinding tableRead;
+		mutable NativeTableSlotBinding tableStore;
+		NativeTableConstructor* recordConstructor;
+		mutable NativeFixedCallBinding fixedCall;
+		DecodedInstruction* observingCall;
 	};
+	// Bound on CPU-side publication for CALL returns and same-frame helpers.
+	// Image-lifetime cells survive retirement of the source or target region.
+	std::array<void* const*, 2> continuationCells{};
 };
-
-static_assert(sizeof(NativeExitOperands) == 8u);
-static_assert(sizeof(NativeBlockExitSite) == 6u * sizeof(u32) + sizeof(void*));
 
 // Entry descriptors share one executable allocation. Source invalidation retires
 // every entry which can reach its internal labels before this storage is freed.
@@ -100,7 +138,7 @@ public:
 	NativeCodeRegion();
 	// Synchronize on the receiving thread before entering worker-emitted code.
 	void synchronizeInstructionStream() const;
-	void retire();
+	void retire(NativeRetirement reason);
 #if defined(BMSX_NATIVE_PERF_MAP)
 	void recordPerfMap(ExecutionDomainId domain, u32 slot, u32 firstPc) const;
 #endif
@@ -113,25 +151,18 @@ public:
 	u8* ram = nullptr;
 private:
 	friend class NativeCompiler;
-	friend class NativeLowering;
 	friend class NativeCodeCache;
-	friend class CPU;
 	friend struct DecodedInstructionPage;
 	friend struct NativeBlockPage;
 	void withdrawFromCache();
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
-	std::vector<NativeBlockLink> m_externalLinks;
-	std::vector<NativeIndirectTarget> m_indirectTargets;
+	std::vector<NativeTableConstructor> m_constructors;
 	NativeCodeCache* m_cache = nullptr;
-	u8* m_residentFunction = nullptr;
-	struct SourcePage {
-		DecodedInstructionPage* page;
-		// One-based page-local entry chain.
-		u16 head = 0;
-	};
-	std::vector<SourcePage> m_pages;
-	bool m_immutableSource = false;
+	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> m_pages{};
+	// One-based page-local entry chains; zero is the empty chain.
+	std::array<u16, NATIVE_VERSION_REGION_MAX_PAGES> m_pageEntries{};
+	u8 m_pageCount = 0;
 	NativeCodeRegion* m_older = nullptr;
 	NativeCodeRegion* m_newer = nullptr;
 };
@@ -142,21 +173,22 @@ public:
 	NativeBlock(const NativeBlock&) = delete;
 	NativeBlock& operator=(const NativeBlock&) = delete;
 
-	const NativeBlockExitSite* run(const RegisterWords& registers, NativeBlockRunState& state) const;
+	const NativeBlockExitSite* run(const ValueSpan& registers, NativeBlockRunState& state) const;
 	void linkFrom(const NativeBlockExitSite& source);
 
 	std::shared_ptr<NativeCodeRegion> region;
 	u32 firstPc = 0;
-	int admissionCycles = 0;
+	bool hasFusedJump = false;
 	NativeBlockExitSite terminal;
 	std::span<NativeBlockExitSite> sideExits;
+	int admissionCycles = 0;
 	// Dependency extent includes the linear successors admitted by this entry.
 	u16 sourceWords = 0;
-	bool hasFusedJump = false;
 
 private:
 	friend struct DecodedInstructionPage;
 	friend class NativeCodeRegion;
+	u16 m_nextPageEntry = 0;
 	friend struct NativeBlockLink;
 	friend class CPU;
 	friend class NativeLowering;
@@ -164,10 +196,7 @@ private:
 	void execute(NativeCpuRunState& state) const;
 	NativeBlock() = default;
 	void* m_body = nullptr;
-	// The admitted label follows the guarded label by just its window check.
-	u16 m_windowAdmissionBytes = 0;
-	u16 m_nextPageEntry = 0;
-	u32 m_requiredSlots = 0;
+	const NativeBlockGate* m_gate = nullptr;
 	NativeBlockLink* m_incoming = nullptr;
 };
 

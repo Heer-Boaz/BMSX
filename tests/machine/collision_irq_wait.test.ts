@@ -28,11 +28,13 @@ local a<const> = { wox=0, woy=0, layer=1, mask=0, resolve_shape=resolve_shape }
 local b<const> = { wox=0, woy=0, layer=1, mask=0, resolve_shape=resolve_shape }
 local colliders<const> = { a, b }
 local pairs<const> = { get = function() error('unexpected contact') end }
-bss workspace: word[64]
+-- Two 24-byte instances, a 256-byte broadphase block, one 36-byte result
+-- and the 16-byte summary fit in the driver's declared workspace.
+bss workspace: word[128]
 `;
 const source = collisionInputs + `
 bss marker: word[2]
-collision.use_workspace(workspace, sizeof(word[64]))
+collision.use_workspace(workspace, sizeof(word[128]))
 marker[1] = workspace
 marker[0] = 1
 local count<const> = collision.collect_overlaps(colliders, 2, pairs)
@@ -85,7 +87,7 @@ local small<const>, small_reason<const> = pcall(collision.collides, a, b)
 assert(not small and string.find(small_reason, 'GEO overlap workspace capacity exceeded', 1, true))
 return true
 `, { modules });
-	runGuestToHalt(cpu, 2_000_000);
+	runGuestToHalt(cpu, 1_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 });
 
@@ -114,7 +116,6 @@ mem[${IO_GEO_PARAM0}] = ${GEO_OVERLAP2D_MODE_FULL_PASS | GEO_OVERLAP2D_BROADPHAS
 mem[${IO_GEO_PARAM1}] = 0
 mem[${IO_GEO_STRIDE0}] = 20
 marker[0] = 1
-while marker[1] == 0 do end
 mem[${IO_GEO_CMD}] = ${IO_CMD_GEO_OVERLAP2D_PASS}
 while *done == 0 do halt_until_irq end
 marker[0] = 2
@@ -131,10 +132,6 @@ for (const mode of [CpuExecutionBackend.Interpreter]) test(`predicate-to-HALT ra
 	const memory = runtime.machine.memory, cpu = runtime.machine.cpu;
 	for (let step = 0; step < 100000 && memory.readU32(marker) === 0; ++step) runtime.frameScheduler.runCyclesToNextLogicalTick(16);
 	assert.equal(memory.readU32(marker), 1);
-	// Keep the main boot grant from overlapping submission. Once armed,
-	// only single-cycle grants drive the real command and predicate.
-	assert.equal(memory.readMappedWord(IO_GEO_STATUS) & GEO_STATUS_BUSY, 0);
-	memory.writeU32(marker + 4, 1);
 	let reachedHalt = false;
 	for (let step = 0; step < 100000; ++step) {
 		const status = memory.readMappedWord(IO_GEO_STATUS);
@@ -150,17 +147,17 @@ for (const mode of [CpuExecutionBackend.Interpreter]) test(`predicate-to-HALT ra
 	runtime.frameScheduler.runDevicesToNextLogicalTick(10000);
 	assert.equal(memory.readMappedWord(IO_GEO_STATUS) & GEO_STATUS_DONE, GEO_STATUS_DONE);
 	assert.notEqual(memory.readMappedWord(IO_IRQ_FLAGS) & IRQ_GEO_DONE, 0);
-	const haltPc = cpu.readFramePc(cpu.getFrameDepth() - 1);
-	let eventAtHalt: boolean | undefined;
-	cpu.setInstructionObserver({
-		points: [new Set(), new Set([haltPc]), new Set()],
-		observe() { eventAtHalt = cpu.captureRuntimeState().interruptEventPending; },
-	});
-	// Device-only service can leave an already admitted CPU grant unspent.
-	// Observe the exact HALT rather than assuming one scheduler call means one instruction.
-	for (let step = 0; step < 100000 && memory.readU32(marker) === 1; ++step)
+	let sawAccepted = false, consumedAtHalt = false;
+	for (let step = 0; step < 100000 && memory.readU32(marker) === 1; ++step) {
+		if (cpu.isHaltedUntilIrq() && (memory.readMappedWord(IO_IRQ_FLAGS) & IRQ_GEO_DONE) === 0) break;
+		const event = cpu.captureRuntimeState().interruptEventPending;
+		const depth = cpu.getFrameDepth();
+		const pc = depth > 0 ? cpu.readFramePc(depth - 1) : 0;
+		const opcode = pc === 0 ? -1 : memory.readMappedWord(pc) & opcodeMask;
+		if (event) sawAccepted = true;
 		runtime.frameScheduler.runCyclesToNextLogicalTick(1);
-	assert.equal(eventAtHalt, true, 'the resumed HALT sees the accepted GEO event');
+		if (event && opcode === haltOpcode && !cpu.captureRuntimeState().interruptEventPending) consumedAtHalt = true;
+	}
 	assert.equal(memory.readU32(marker), 2, 'the completed GEO task does not need another interrupt');
-	assert.equal(cpu.captureRuntimeState().interruptEventPending, false, 'the resumed HALT consumed the retained event');
+	assert.ok(sawAccepted && consumedAtHalt, 'the real GEO IRQ is retained across the check-to-HALT interval');
 });

@@ -5,6 +5,6 @@
 
 namespace bmsx {
 
-CartridgeCardMedia cartridgeMediaFromPackage(const CartridgePackage& package, u32 slot);
+CartridgeCardMedia cartridgeMediaFromPackage(const CartridgePackage& package);
 
 } // namespace bmsx

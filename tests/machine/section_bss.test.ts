@@ -1,36 +1,26 @@
-import { MANAGED_CART_LAUNCH } from '../helpers/managed_cart_launch';
-import { compileTestSystemWithHeap } from '../helpers/heap_service_system';
-import { numberToHost, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { numberToHost, type Value, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
-import { TABLE_CONSTRUCTOR_BINDING } from '../helpers/table_constructor';
 import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
+import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import type { Memory } from '../../machine/ts/machine/memory/memory';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
-import { CART_ROM_BASE, CPU_RESET_BANK_ADDRESS, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import {
-	BLUA32_IMAGE_DATA_ADDRESS_OFFSET, BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET,
-	BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
+import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
+import { Memory } from '../../machine/ts/machine/memory/memory';
+import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { readLE32 } from '../../machine/ts/common/endian';
 import {
 	disassembleTestBlua32Functions,
 	linkTestBlua32Pair,
-	linkTestCartBlua32,
 	linkTestSystemBlua32,
-	writeTestBlua32Rom,
 } from '../helpers/blua32';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { linkManagedTestSystem } from '../helpers/managed_system';
-import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
+import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
 function parseSource(source: string, path: string) {
 	const lexer = new LuaLexer(source, path);
@@ -51,7 +41,7 @@ function constModule(path: string, source: string) {
 }
 
 function compileWithConstModule(entrySource: string, modulePath: string, moduleSource: string): CompiledSystemProgram {
-	return compileTestSystemWithHeap(
+	return compileLuaChunkToProgram(
 		parseSource(entrySource, 'entry.lua'),
 		[constModule(modulePath, moduleSource)],
 		{ entrySource, programDomain: 'system' },
@@ -64,41 +54,18 @@ function disassembleEntryFunction(compiled: CompiledSystemProgram): string {
 	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
 }
 
-const entryBudget = 1_000_000;
-const input = { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} };
-type SectionSystem = ReturnType<typeof linkManagedTestSystem>;
-
-function bootSectionProgram(systemRomBytes: Uint8Array, cartRom?: Uint8Array, cpuExecutionBackend = CpuExecutionBackend.Interpreter) {
-	const runtime = new Runtime({ systemRomBytes, cartridgeSlots: cartridgeSlots(cartRom),
-		machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, input);
-	runtime.boot();
-	assert.equal(runtime.machine.cpu.rootThread.address, CPU_RESET_BANK_ADDRESS);
-	return runtime;
+function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[]; image: ReturnType<typeof linkTestSystemBlua32>['image'] } {
+	const finalized = linkTestSystemBlua32(compiled);
+	memory.installSystemRom(finalized.romBytes);
+	const executionAddressSpace = new ExecutionAddressSpace(memory);
+	const cpu = new CPU(memory, new IrqController(memory), executionAddressSpace);
+	cpu.reset();
+	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	return { memory, values: materializeCpuCompletionValues(cpu), image: finalized.image };
 }
 
-function sectionAddress(symbols: Blua32SymbolsImage, name: string): number {
-	const address = symbols.metadata.staticScopes.declarations.find(declaration => declaration.name === name)?.address;
-	assert.ok(address !== undefined, `linked address of ${name}`);
-	return address;
-}
-
-function runCold(source: string, {
-	optLevel = 0, modules = [], poison,
-}: {
-	optLevel?: 0 | 3;
-	modules?: readonly { path: string; source: string }[];
-	poison?: (memory: Memory, linked: SectionSystem) => void;
-} = {}) {
-	const linked = linkManagedTestSystem(source, optLevel, modules);
-	const runtime = bootSectionProgram(writeTestBlua32Rom(linked));
-	const { cpu, memory } = runtime.machine;
-	// Section storage is installed RAM but not yet visible through the public
-	// CPU aperture. Set the test sentinels before firmware executes.
-	poison?.(memory, linked);
-	runGuestToHalt(cpu, entryBudget);
-	assert.equal(cpu.getFrameDepth(), 0, 'the System entry retired after the BIOS handoff');
-	assert.equal(cpu.captureRuntimeState().hardHalted, false);
-	return { memory, values: runtime.readCompletionValues(), image: linked.layout, symbols: linked.symbols };
+function runCold(source: string, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[] } {
+	return runColdCompiled(compileSource(source), memory);
 }
 
 test('BLua .bss declarations emit RAM section symbols and cold startup zeroes them as code', () => {
@@ -115,112 +82,62 @@ return *counter, &counter
 		byteCount: 4,
 		alignment: 4,
 	}]);
-	const storage = image.link.constValueRelocs.filter(reloc => reloc.kind !== 'code_function');
-	assert.ok(storage.length !== 0 && storage.every(reloc => reloc.kind === 'bss_addr'));
+	assert.equal(image.link.constValueRelocs.every(reloc => reloc.kind === 'bss_addr'), true);
 
-	const result = runCold(source, { poison: (memory, linked) =>
-		memory.writeRamRecordWord(sectionAddress(linked.symbols, 'counter'), 0x11223344) });
-	const counter = sectionAddress(result.symbols, 'counter');
-	assert.equal(result.memory.readMappedU32LE(counter), 0);
-	assert.deepEqual(result.values, [0, counter].map(valueInteger));
-});
-
-test('BLua software value pairs retain eight-byte alignment after linking', () => {
-	const source = `
-struct packed_values
-	prefix: u32
-	pair_slot: value
-end
-bss prefix: word
-bss direct: value
-bss record: packed_values
-return &direct, &record.pair_slot
-`;
-	const linked = linkManagedTestSystem(source, 3);
-	const start = linked.layout.header.bssAddress;
-	const entries = linked.object.sections.bss.symbols;
-	const direct = entries.find(symbol => symbol.name === 'module:main/bss:direct')!;
-	const record = entries.find(symbol => symbol.name === 'module:main/bss:record')!;
-	assert.equal((start + direct.offset) & 7, 0);
-	assert.equal((start + record.offset) & 7, 0);
-	assert.equal(record.alignment, 8);
-	assert.equal(record.byteCount, 16);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
+	const result = runCold(source, memory);
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 0);
+	assert.deepEqual(result.values, [0, DYNAMIC_RAM_BASE].map(valueInteger));
 });
 
 for (const optLevel of [3] as const) for (const words of [1, 7, 8, 9, 17, 33, 4133]) test(`section initialization clears ${words} BSS words without touching neighbors (O${optLevel})`, () => {
 	const source = `data prefix: word = 305419896\nbss scratch: word[${words}]\nreturn *prefix`;
-	const { memory, values, image } = runCold(source, { optLevel, poison: (memory, linked) => {
-		const { bssAddress, bssByteCount, dataAddress } = linked.layout.header;
-		memory.writeRamRecordWord(dataAddress, 0xfeedface);
-		for (let offset = 0; offset <= bssByteCount; offset += 4) memory.writeRamRecordWord(bssAddress + offset, 0xfeedface);
-	} });
-	assert.deepEqual(values, [valueInteger(305419896)]);
-	const { bssAddress, bssByteCount } = image.header;
-	for (let offset = 0; offset < bssByteCount; offset += 4)
-		assert.equal(memory.readMappedU32LE(bssAddress + offset), 0, `BSS byte offset ${offset}`);
-	assert.equal(memory.readMappedU32LE(bssAddress + bssByteCount), 0xfeedface);
+	const compiled = compileLuaChunkToProgram(parseSource(source, 'bulk_bss.lua'), [], {
+		entrySource: source, programDomain: 'system', optLevel,
+	});
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	for (let i = 0; i <= words + 1; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
+	const result = runColdCompiled(compiled, memory);
+	assert.deepEqual(result.values, [305419896].map(valueInteger));
+	for (let i = 0; i < words; i++) assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 + 4 * i), 0, `word ${i}`);
+	assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 + 4 * words), 0xfeedface);
 });
 
 for (const optLevel of [3] as const) for (const byteCount of [1, 3, 31, 32, 33]) test(`section initialization clears aligned byte BSS of ${byteCount} bytes (O${optLevel})`, () => {
 	const source = `bss bytes: u8[${byteCount}]\nreturn &bytes`;
-	const { memory, values, image, symbols } = runCold(source, { optLevel, poison: (memory, linked) => {
-		const { bssAddress, bssByteCount } = linked.layout.header;
-		for (let offset = 0; offset <= bssByteCount; offset += 4) memory.writeRamRecordWord(bssAddress + offset, 0xfeedface);
-	} });
-	assert.deepEqual(values, [valueInteger(sectionAddress(symbols, 'bytes'))]);
-	const { bssAddress, bssByteCount } = image.header;
-	for (let offset = 0; offset < bssByteCount; offset += 4)
-		assert.equal(memory.readMappedU32LE(bssAddress + offset), 0, `BSS byte offset ${offset}`);
-	assert.equal(memory.readMappedU32LE(bssAddress + bssByteCount), 0xfeedface);
+	const compiled = compileLuaChunkToProgram(parseSource(source, 'byte_bss.lua'), [], {
+		entrySource: source, programDomain: 'system', optLevel,
+	});
+	const words = (byteCount + 3) >>> 2;
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	for (let i = 0; i <= words; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
+	const result = runColdCompiled(compiled, memory);
+	assert.deepEqual(result.values, [DYNAMIC_RAM_BASE].map(valueInteger));
+	for (let i = 0; i < words; i++) assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 * i), 0, `word ${i}`);
+	assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 * words), 0xfeedface);
 });
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`system and cartridge each initialize only their own BSS, including after restore (O${optLevel}, backend=${backend})`, () => {
-	const launcher = `
-bss system_scratch: word[9]
-halt_until_irq
-system_scratch[0] = 0x12345678
-${MANAGED_CART_LAUNCH}`;
+for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`system and cartridge each initialize only their own BSS (O${optLevel}, backend=${backend})`, () => {
+	const launcher = `bss system_scratch: word[9]\ncop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`;
 	const cartridge = `data prefix: word = 305419896\nbss scratch: word[17]\nreturn *prefix`;
-	const system = linkManagedTestSystem(launcher, optLevel);
+	const system = compileLuaChunkToProgram(parseSource(launcher, 'system_bss.lua'), [], { entrySource: launcher, programDomain: 'system', optLevel });
 	const cart = compileLuaChunkToProgram(parseSource(cartridge, 'cart_bss.lua'), [], { entrySource: cartridge, programDomain: 'cart', optLevel });
-	const { cartRomBytes, cartImage } = linkTestCartBlua32(system.biosImports, cart);
-	const systemRom = writeTestBlua32Rom(system);
-	const runtime = bootSectionProgram(systemRom, cartRomBytes, backend);
-	const { cpu, memory } = runtime.machine;
-	const systemBss = sectionAddress(system.symbols, 'system_scratch');
-	const { dataAddress: cartData, bssAddress: cartBss, bssByteCount: cartBssBytes } = cartImage.header;
-	const end = cartBss + cartBssBytes;
-	for (let address = system.layout.header.bssAddress; address <= end; address += 4)
-		memory.writeRamRecordWord(address, 0xfeedface);
-
-	runGuestToHalt(cpu, entryBudget);
-	assert.equal(cpu.isHaltedUntilIrq(), true, 'System initialized its BSS and stopped before entering the cartridge');
-	assert.equal(cpu.isCartridgeExecutionActive(), false);
-	for (let i = 0; i < 9; i++) assert.equal(memory.readMappedU32LE(systemBss + 4 * i), 0);
-	for (let address = cartData; address <= end; address += 4)
-		assert.equal(memory.readRamRecordWord(address), 0xfeedface, 'System did not initialize the cartridge regions');
-
-	const restored = bootSectionProgram(systemRom, cartRomBytes, backend);
-	const saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	applyRuntimeSaveState(restored, decodeRuntimeSaveState(saved, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-	for (const state of [runtime, restored]) {
-		const { cpu, memory } = state.machine;
-		assert.equal(cpu.isHaltedUntilIrq(), true);
-		cpu.clearHaltUntilIrq();
-		runGuestToHalt(cpu, entryBudget);
-		assert.equal(cpu.getFrameDepth(), 0);
-		assert.equal(cpu.captureRuntimeState().hardHalted, false);
-		assert.deepEqual(state.readCompletionValues(), [valueInteger(305419896)]);
-		assert.equal(memory.readMappedU32LE(systemBss), 0x12345678, 'cartridge startup did not clear System BSS');
-		for (let i = 1; i < 9; i++) assert.equal(memory.readMappedU32LE(systemBss + 4 * i), 0);
-		assert.equal(memory.readMappedU32LE(cartData), 305419896);
-		for (let i = 0; i < 17; i++) assert.equal(memory.readMappedU32LE(cartBss + 4 * i), 0);
-		assert.equal(memory.readMappedU32LE(end), 0xfeedface);
-	}
-	// State load deliberately requests a fresh VRAM presentation. Compare
-	// architectural CPU state and all installed RAM for this section handoff.
-	assert.deepEqual(cpu.captureRuntimeState(), restored.machine.cpu.captureRuntimeState());
-	assert.equal(Buffer.compare(memory.ramData(), restored.machine.memory.ramData()), 0);
+	const images = linkTestBlua32Pair(system, cart);
+	const memory = new Memory({ systemRom: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const cartBss = images.cartImage.header.bssAddress;
+	for (let address = DYNAMIC_RAM_BASE; address <= cartBss + 17 * 4; address += 4) memory.writeMappedU32LE(address, 0xfeedface);
+	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
+	cpu.reset();
+	let result = RunResult.Yielded;
+	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.runUntilDepth(0, 100000);
+	assert.equal(result, RunResult.Halted);
+	assert.equal(cpu.captureRuntimeState().hardHalted, false);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(305419896)]);
+	for (let i = 0; i < 9; i++) assert.equal(memory.readMappedU32LE(images.systemImage.header.bssAddress + 4 * i), 0);
+	assert.equal(memory.readMappedU32LE(images.cartImage.header.dataAddress), 305419896);
+	for (let i = 0; i < 17; i++) assert.equal(memory.readMappedU32LE(cartBss + 4 * i), 0);
+	assert.equal(memory.readMappedU32LE(cartBss + 17 * 4), 0xfeedface);
 });
 
 test('BLua .bss storage is consumed through typed pointers and struct fields', () => {
@@ -235,7 +152,7 @@ actors[1].xy[0] = 12
 return actors[1].hp, actors[1].xy[0], &actors[1], sizeof(actor)
 `);
 
-	assert.deepEqual(result.values, [99, 12, sectionAddress(result.symbols, 'actors') + 12, 12].map(valueInteger));
+	assert.deepEqual(result.values, [99, 12, DYNAMIC_RAM_BASE + 12, 12].map(valueInteger));
 });
 
 test('const modules export .bss storage symbols without runtime module state', () => {
@@ -262,13 +179,13 @@ return *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'bss_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, TABLE_CONSTRUCTOR_BINDING);
+	assert.doesNotMatch(disasm, /\bNEWT\b/);
 
-	const result = runCold(entrySource, { modules: [constModule('state', moduleSource)], poison: (memory, linked) =>
-		memory.writeRamRecordWord(sectionAddress(linked.symbols, 'counter'), 0x11223344) });
-	const counter = sectionAddress(result.symbols, 'counter');
-	assert.deepEqual(result.values, [77, counter].map(valueInteger));
-	assert.equal(result.memory.readMappedU32LE(counter), 77);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
+	const result = runColdCompiled(compiled, memory);
+	assert.deepEqual(result.values, [77, DYNAMIC_RAM_BASE].map(valueInteger));
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 77);
 });
 
 test('const modules export function call targets without runtime module state', () => {
@@ -291,17 +208,17 @@ return state.read()
 	assert.equal(compiled.staticModulePaths.includes('state'), false);
 	assert.match(compiled.metadata.exportProtoIdBySlot.state__read, /\/static:/);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, TABLE_CONSTRUCTOR_BINDING);
+	assert.doesNotMatch(disasm, /\bNEWT\b/);
 	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
-	assert.equal(image.link.constValueRelocs.some(
-		reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'
-			&& reloc.target.path === 'state'
-			&& reloc.target.exportPathKey === 'read',
+	assert.equal(image.link.constRelocs.some(
+		reloc => reloc.kind === 'export_proto'
+			&& reloc.path === 'state'
+			&& reloc.exportPathKey === 'read',
 	), true);
 
-	const result = runCold(entrySource, { modules: [constModule('state', moduleSource)] });
-	assert.deepEqual(result.values, [valueInteger(41)]);
-	assert.equal(result.memory.readMappedU32LE(sectionAddress(result.symbols, 'counter')), 41);
+	const result = runColdCompiled(compiled);
+	assert.deepEqual(result.values, [41].map(valueInteger));
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 41);
 });
 
 test('const module function export aliases stay call targets', () => {
@@ -311,17 +228,16 @@ local function read()
 end
 return { read = read }
 `;
-	const entrySource = 'local state<const> = require("state")\nlocal read<const> = state.read\nreturn read()';
-	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
+	const compiled = compileWithConstModule('local state<const> = require("state")\nlocal read<const> = state.read\nreturn read()', 'state', moduleSource);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.equal(compiled.moduleProtoMap.has('state'), false);
-	assert.equal(compiled.constValueRelocs.some(
-		reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'
-			&& reloc.target.path === 'state'
-			&& reloc.target.exportPathKey === 'read',
+	assert.equal(compiled.constRelocs.some(
+		reloc => reloc.kind === 'export_proto'
+			&& reloc.path === 'state'
+			&& reloc.exportPathKey === 'read',
 	), true);
 	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
-	assert.deepEqual(runCold(entrySource, { modules: [constModule('state', moduleSource)] }).values, [valueInteger(1)]);
+	assert.deepEqual(runColdCompiled(compiled).values, [1].map(valueInteger));
 });
 
 test('const module value exports are not lowered as call-target symbols', () => {
@@ -357,8 +273,7 @@ local function tiles_per_row()
 end
 return { tiles_per_row = tiles_per_row }
 `;
-	const result = runCold('local state<const> = require("state")\nreturn state.tiles_per_row()',
-		{ modules: [constModule('state', moduleSource)] });
+	const result = runColdCompiled(compileWithConstModule('local state<const> = require("state")\nreturn state.tiles_per_row()', 'state', moduleSource));
 	assert.deepEqual(result.values, [32].map(valueInteger));
 });
 
@@ -381,12 +296,12 @@ return state.read_next()
 `;
 	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
 	const image = encodeCompiledProgramObject(compiled);
-	assert.equal(image.link.constValueRelocs.some(
-		reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'
-			&& reloc.target.path === 'state'
-			&& reloc.target.exportPathKey === 'increment',
+	assert.equal(image.link.constRelocs.some(
+		reloc => reloc.kind === 'export_proto'
+			&& reloc.path === 'state'
+			&& reloc.exportPathKey === 'increment',
 	), true);
-	assert.deepEqual(runCold(entrySource, { modules: [constModule('state', moduleSource)] }).values, [valueInteger(41)]);
+	assert.deepEqual(runColdCompiled(compiled).values, [41].map(valueInteger));
 });
 
 test('const module function call targets reject sibling function exports used as values', () => {
@@ -415,7 +330,7 @@ return { make = make }
 `;
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.make()', 'state', moduleSource),
-		/Static function export.*cannot construct a Table/,
+		/forbidden static opcode NEWT \(table allocation\)/,
 	);
 });
 
@@ -432,7 +347,7 @@ return { read = read }
 	);
 });
 
-test('const module function call targets reject a dynamic generic-for iterator', () => {
+test('const module function call targets reject built-in table traversal', () => {
 	const moduleSource = `
 local function count(next, record)
 	local entries = 0
@@ -443,11 +358,11 @@ return { count = count }
 `;
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.count(1, 2)', 'state', moduleSource),
-		/cannot call a dynamic iterator/,
+		/forbidden static opcode ITERN \(table dispatch\)/,
 	);
 });
 
-test('const module function call targets reject runtime closure allocation', () => {
+test('const module function call targets reject runtime closure allocation opcodes', () => {
 	const moduleSource = `
 local function outer()
 	local function inner() return 1 end
@@ -457,26 +372,24 @@ return { outer = outer }
 `;
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.outer()', 'state', moduleSource),
-		/cannot allocate a runtime Closure/,
+		/forbidden static opcode CLOSURE \(runtime closure allocation\)/,
 	);
 });
 
-test('const module function call targets can read a variadic argument window', () => {
+test('const module function call targets reject vararg opcodes', () => {
 	const moduleSource = `
-local function take(first, ...)
-	local second, third = ...
-	return first, second, third
+local function first(...)
+	return ...
 end
-return { take = take }
+return { first = first }
 `;
-	for (const optLevel of [0, 3] as const) {
-		const result = runCold('local state<const> = require("state")\nreturn state.take(17, false, 4)',
-			{ optLevel, modules: [constModule('state', moduleSource)] });
-		assert.deepEqual(result.values, [valueInteger(17), valueBool(false), valueInteger(4)]);
-	}
+	assert.throws(
+		() => compileWithConstModule('local state<const> = require("state")\nreturn state.first(1)', 'state', moduleSource),
+		/forbidden static opcode VARARG \(vararg dispatch\)/,
+	);
 });
 
-test('const module function call targets reject allocating string concatenation', () => {
+test('const module function call targets reject dynamic concat opcodes', () => {
 	const moduleSource = `
 local function suffix(prefix)
 	return prefix .. "_x"
@@ -485,7 +398,7 @@ return { suffix = suffix }
 `;
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.suffix("a")', 'state', moduleSource),
-		/cannot construct a String by concatenation/,
+		/forbidden static opcode CONCAT \(dynamic string concatenation\)/,
 	);
 });
 
@@ -543,15 +456,15 @@ return { count = count }
 
 test('const-module function exports remain pack-time link targets', () => {
 	const moduleSource = 'local function read() return 1 end\nreturn { read = read }';
-	const compiled = compileTestSystemWithHeap(
+	const compiled = compileLuaChunkToProgram(
 		parseSource('return require("state").read()', 'entry.lua'),
 		[constModule('state', moduleSource)],
 		{ entrySource: 'return require("state").read()', programDomain: 'system' },
 	);
-	assert.equal(compiled.constValueRelocs.some(
-		reloc => reloc.kind === 'code_function' && reloc.target.kind === 'export_proto'
-			&& reloc.target.path === 'state'
-			&& reloc.target.exportPathKey === 'read',
+	assert.equal(compiled.constRelocs.some(
+		reloc => reloc.kind === 'export_proto'
+			&& reloc.path === 'state'
+			&& reloc.exportPathKey === 'read',
 	), true);
 });
 
@@ -565,28 +478,26 @@ local bp<const>: *word = b.counter
 *bp = 22
 return *ap, *bp, a.counter, b.counter
 `;
-	const modules = [
-		constModule('state_a', 'bss counter: word\nreturn { counter = counter }'),
-		constModule('state_b', 'bss counter: word\nreturn { counter = counter }'),
-	];
-	const compiled = compileTestSystemWithHeap(parseSource(entrySource, 'entry.lua'), modules,
-		{ entrySource, programDomain: 'system' });
+	const compiled = compileLuaChunkToProgram(
+		parseSource(entrySource, 'entry.lua'),
+		[
+			constModule('state_a', 'bss counter: word\nreturn { counter = counter }'),
+			constModule('state_b', 'bss counter: word\nreturn { counter = counter }'),
+		],
+		{ entrySource, programDomain: 'system' },
+	);
 	const image = encodeCompiledProgramObject(compiled);
 	assert.deepEqual(image.sections.bss.symbols, [
 		{ name: 'module:state_a/bss:counter', offset: 0, byteCount: 4, alignment: 4 },
 		{ name: 'module:state_b/bss:counter', offset: 4, byteCount: 4, alignment: 4 },
 	]);
-	const result = runCold(entrySource, { modules });
-	const counters = result.symbols.metadata.staticScopes.declarations.filter(declaration => declaration.name === 'counter');
-	assert.equal(counters.length, 2);
-	const address = counters[0].address!;
-	assert.equal(counters[1].address, address + 4);
-	assert.deepEqual(result.values, [11, 22, address, address + 4].map(valueInteger));
+	const result = runColdCompiled(compiled);
+	assert.deepEqual(result.values, [11, 22, DYNAMIC_RAM_BASE, DYNAMIC_RAM_BASE + 4].map(valueInteger));
 });
 
 test('linked system and cart const-module .bss symbols resolve against their own VMA bases', () => {
 	const systemSource = 'local s<const> = require("sys_state")\nreturn s.counter';
-	const systemCompiled = compileTestSystemWithHeap(
+	const systemCompiled = compileLuaChunkToProgram(
 		parseSource(systemSource, 'system.lua'),
 		[constModule('sys_state', 'bss counter: word\nreturn { counter = counter }')],
 		{ entrySource: systemSource, programDomain: 'system' },
@@ -633,11 +544,11 @@ return *counter, &counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_lma_addr' && reloc.symbolIndex === 0), true);
 
-	const result = runCold(source, { poison: (memory, linked) =>
-		memory.writeRamRecordWord(sectionAddress(linked.symbols, 'counter'), 0x11223344) });
-	const counter = sectionAddress(result.symbols, 'counter');
-	assert.deepEqual(result.values, [17, counter].map(valueInteger));
-	assert.equal(result.memory.readMappedU32LE(counter), 17);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
+	const result = runColdCompiled(compiled, memory);
+	assert.deepEqual(result.values, [17, DYNAMIC_RAM_BASE].map(valueInteger));
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 17);
 });
 
 test('BLua static declaration words remain identifiers outside declaration shape', () => {
@@ -651,7 +562,7 @@ bss[0] = bss[0] + 1
 data[0] = data[0] + 1
 rodata[0] = rodata[0] + 1
 return struct[0], bss[0], data[0], rodata[0]
-`);
+`, new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes));
 	assert.deepEqual(result.values, [2, 3, 2, 5].map(valueInteger));
 });
 
@@ -663,13 +574,9 @@ bss scratch: word
 *value = 21
 return *value, *scratch, value, scratch
 `);
-	const value = sectionAddress(result.symbols, 'value');
-	const scratch = sectionAddress(result.symbols, 'scratch');
-	assert.equal(result.image.header.bssAddress, value + 4);
-	assert.ok(scratch >= result.image.header.bssAddress && scratch < result.image.header.bssAddress + result.image.header.bssByteCount);
-	assert.deepEqual(result.values, [21, 14, value, scratch].map(valueInteger));
-	assert.equal(result.memory.readMappedU32LE(value), 21);
-	assert.equal(result.memory.readMappedU32LE(scratch), 14);
+	assert.deepEqual(result.values, [21, 14, DYNAMIC_RAM_BASE, DYNAMIC_RAM_BASE + 4].map(valueInteger));
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 21);
+	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4), 14);
 });
 
 test('const modules export .data storage symbols without runtime module state', () => {
@@ -697,14 +604,13 @@ return before, *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, TABLE_CONSTRUCTOR_BINDING);
-	const result = runCold(entrySource, { modules: [constModule('state', moduleSource)] });
-	assert.deepEqual(result.values, [12, 88, sectionAddress(result.symbols, 'counter')].map(valueInteger));
+	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.deepEqual(runColdCompiled(compiled).values, [12, 88, DYNAMIC_RAM_BASE].map(valueInteger));
 });
 
 test('linked system and cart const-module .data symbols resolve VMA and LMA ranges', () => {
 	const systemSource = 'local s<const> = require("sys_data")\nreturn s.value';
-	const systemCompiled = compileTestSystemWithHeap(
+	const systemCompiled = compileLuaChunkToProgram(
 		parseSource(systemSource, 'system.lua'),
 		[constModule('sys_data', 'data value: word = 10\nreturn { value = value }')],
 		{ entrySource: systemSource, programDomain: 'system' },
@@ -758,8 +664,8 @@ return values[0], values[1], values[2], values
 	}]);
 	assert.deepEqual(Array.from(image.sections.rodata.bytes), [11, 0, 0, 0, 22, 0, 0, 0, 33, 0, 0, 0]);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'rodata_addr' && reloc.symbolIndex === 0), true);
-	const result = runCold(source);
-	assert.deepEqual(result.values, [11, 22, 33, result.symbols.metadata.staticScopes.declarations.find(decl => decl.name === 'values')!.address].map(valueInteger));
+	const result = runColdCompiled(compiled);
+	assert.deepEqual(result.values, [11, 22, 33, result.image.header.rodataAddress].map(valueInteger));
 });
 
 test('BLua .rodata typed storage preserves byte and halfword layout', () => {
@@ -775,8 +681,8 @@ return bytes[0], bytes[1], bytes[2], halves[0], halves[1], bytes, halves
 		{ name: 'module:section_rodata_widths.lua/rodata:bytes', offset: 0, byteCount: 3, alignment: 1 },
 		{ name: 'module:section_rodata_widths.lua/rodata:halves', offset: 4, byteCount: 4, alignment: 2 },
 	]);
-	const result = runCold(source);
-	const bytesAddress = result.symbols.metadata.staticScopes.declarations.find(decl => decl.name === 'bytes')!.address;
+	const result = runColdCompiled(compiled);
+	const bytesAddress = result.image.header.rodataAddress;
 	assert.deepEqual(result.values, [1, 2, 3, 258, 772, bytesAddress, bytesAddress + 4].map(valueInteger));
 });
 
@@ -796,8 +702,7 @@ ${section} record: floating_record = { tag = 7, single = -1.5, double = 2.25 }
 return *scalar, singles[0], singles[1], singles[2],
 	doubles[0], doubles[1], doubles[2], record.tag, record.single, record.double
 `;
-			const compiled = compileTestSystemWithHeap(parseSource(source, 'floating_storage.lua'), [],
-				{ entrySource: source, optLevel, programDomain: 'system' });
+			const compiled = compileLuaSource(source, 'floating_storage.lua', optLevel);
 			const bytes = encodeCompiledProgramObject(compiled).sections[section].bytes;
 			assert.deepEqual(Array.from({ length: bytes.length / 4 }, (_, index) => readLE32(bytes, index * 4)), [
 				0, 0x80000000,
@@ -805,7 +710,7 @@ return *scalar, singles[0], singles[1], singles[2],
 				0x60000000, 0x3fd55555, 0, 0x80000000, 0, 0x3ff00000,
 				7, 0xbfc00000, 0, 0x40020000,
 			]);
-			assert.deepEqual(runCold(source, { optLevel }).values.map(numberToHost),
+			assert.deepEqual(runColdCompiled(compiled).values.map(numberToHost),
 				[-0, Math.fround(1 / 3), -0, 1, Math.fround(1 / 3), -0, 1, 7, -1.5, 2.25]);
 		});
 	}
@@ -827,18 +732,17 @@ return #values, values[0], values[1], values[2]
 });
 
 test('BLua static storage derives dimensions from const-module fields', () => {
-	const source = `
+	const compiled = compileWithConstModule(`
 local layout<const> = require('layout')
 local cell_count<const> = layout.columns * layout.rows
 bss cells: word[cell_count]
 return #cells
-`;
-	const moduleSource = `
+`, 'layout', `
 local columns<const> = 4
 local rows<const> = 3
 return { columns = columns, rows = rows }
-`;
-	assert.deepEqual(runCold(source, { modules: [constModule('layout', moduleSource)] }).values, [valueInteger(12)]);
+`);
+	assert.deepEqual(runColdCompiled(compiled).values, [12].map(valueInteger));
 });
 
 test('BLua static storage exposes exported array dimensions to const-module consumers', () => {
@@ -847,8 +751,10 @@ test('BLua static storage exposes exported array dimensions to const-module cons
 local storage<const> = require('storage')
 return #storage.scratch + #storage.values + #storage.labels
 `;
-	const modules = [
-		constModule('storage', `
+	const compiled = compileLuaChunkToProgram(
+		parseSource(entrySource, 'entry.lua'),
+		[
+			constModule('storage', `
 bss scratch: word[2]
 data values: word[3] = { 1, 2, 3 }
 rodata labels: string[] = { 'ONE', 'TWO', 'THREE', 'FOUR' }
@@ -858,9 +764,11 @@ return {
 	labels = labels,
 }
 `),
-		{ path: 'consumer', source: consumerSource },
-	];
-	assert.deepEqual(runCold(entrySource, { modules }).values, [valueInteger(9)]);
+			{ path: 'consumer', chunk: parseSource(consumerSource, 'consumer.lua'), source: consumerSource },
+		],
+		{ entrySource, programDomain: 'system' },
+	);
+	assert.deepEqual(runColdCompiled(compiled).values, [9].map(valueInteger));
 });
 
 test('BLua .rodata records infer array length and load immutable string fields without tables', () => {
@@ -886,8 +794,8 @@ return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kin
 	]);
 	const disassembly = disassembleEntryFunction(compiled);
 	assert.match(disassembly, /LOADKR/);
-	assert.doesNotMatch(disassembly, TABLE_CONSTRUCTOR_BINDING);
-	assert.deepEqual(runCold(source).values, [valueInteger(2), valueBool(true), valueInteger(25), valueInteger(2), valueInteger(12)]);
+	assert.doesNotMatch(disassembly, /\bNEWT\b/);
+	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(2), valueBool(true), valueInteger(25), valueInteger(2), valueInteger(12)]);
 });
 
 test('cart linking remaps const references stored in physical cart .rodata', () => {
@@ -899,7 +807,7 @@ rodata labels: label[] = { { text = '${text}' } }
 return labels[0].text
 `;
 	const systemSource = recordSource('SYSTEM');
-	const system = compileTestSystemWithHeap(
+	const system = compileLuaChunkToProgram(
 		parseSource(systemSource, 'system_rodata_record.lua'),
 		[],
 		{ entrySource: systemSource, programDomain: 'system' },
@@ -942,9 +850,9 @@ return values[0], values[1], data.values
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'rodata_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, TABLE_CONSTRUCTOR_BINDING);
-	const result = runCold(entrySource, { modules: [constModule('data', moduleSource)] });
-	assert.deepEqual(result.values, [5, 6, sectionAddress(result.symbols, 'values')].map(valueInteger));
+	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	const result = runColdCompiled(compiled);
+	assert.deepEqual(result.values, [5, 6, result.image.header.rodataAddress].map(valueInteger));
 });
 
 test('linked system and cart const-module .rodata symbols resolve against their ROM ranges', () => {

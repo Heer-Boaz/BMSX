@@ -5,7 +5,6 @@ import { WorkspaceRuntimeTools } from '../../../ide/workbench/services/assistant
 import { RuntimeTaskKind } from '../../../hosts/common/runtime_task_queue';
 import { editorFeedbackState } from '../../../ide/common/feedback_state';
 import { check, type StudioFixture } from './studio_fixture';
-import { stockHeapLogicalBytes } from '../../../ide/runtime/stock_heap_inspection';
 
 /** Authored source is installed through Reboot; observations use the ordinary cartlib emitter. */
 const SOURCE = `module<entry>
@@ -60,10 +59,10 @@ export async function runStudioEventNavigation(test: StudioFixture) {
 	for (let index = 0; index < 6; index++) await press('ArrowDown');
 	const selected = view.projection.rows[view.selected], evidence = eventClipboardText(selected);
 	check(ide.events.canSeek(selected), 'selected emission belongs to current retained machine history');
-	const before = cycles(), heap = stockHeapLogicalBytes(runtime.machine.memory);
+	const before = cycles(), heap = runtime.machine.cpu.luaHeap.usedBytes();
 	await press('ArrowDown'); await press('ArrowUp');
 	await press('ControlLeft', 'KeyC');
-	check(await test.clipboard.readText() === evidence && cycles() === before && stockHeapLogicalBytes(runtime.machine.memory) === heap,
+	check(await test.clipboard.readText() === evidence && cycles() === before && runtime.machine.cpu.luaHeap.usedBytes() === heap,
 		'ordinary selection and copy neither seek nor execute or allocate guest values');
 	await press('Enter'); await test.capture?.('event-snapshot');
 	await test.clickTab(view.id); await press('ArrowDown'); await press('ControlLeft', 'KeyC');
@@ -125,7 +124,8 @@ export async function runStudioEventNavigation(test: StudioFixture) {
 	// A queued host-work fence keeps this admitted operation in flight while the
 	// ordinary UI changes its projection. No fake replay or backend is installed.
 	const lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(ide.inspection, ide.frameNavigation, ide.gameCapture, ide.debuggerExecution, ide.boots, ide.hotResumes, ide.events, ide.gte, ide.gpu, lifetime.signal);
+	const tools = new WorkspaceRuntimeTools(ide.inspection, ide.frameNavigation, ide.gameCapture, ide.luaEvaluation,
+		ide.debuggerExecution, ide.actorExecution, ide.boots, ide.hotResumes, ide.events, ide.gte, ide.gpu, lifetime.signal);
 	const generation = ide.events.generation;
 	const reply = tools.execute('studio_seek_event', { target: ide.inspection.target, generation, sequence: previous.sequence });
 	const operation = ide.frameNavigation.active!;

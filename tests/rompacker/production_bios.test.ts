@@ -38,16 +38,16 @@ test('the full production debug BIOS fits its ROM window and retains both source
 	assert.equal(symbols.metadata.debugRanges.length, layout.header.textByteCount / INSTRUCTION_BYTES);
 	assert.equal(symbols.metadata.debugInlineCallSiteChainIds.length, symbols.metadata.debugRanges.length);
 	assert.equal(symbols.functionAddresses.length, layout.functions.length);
-	for (const path of ['kernel/reset', 'compiler/compiler', 'debug/scopes', 'shell/source_location'])
+	for (const path of ['main', 'base', 'table', 'kernel/interrupts'])
 		assert.ok(symbols.metadata.compiledModulePaths.includes(path), `the production module ${path} is included`);
 
-	const modulePath = 'kernel/table_read';
+	const modulePath = 'table';
 	const source = entries.find(entry => entry.type === 'lua' && entry.resid === modulePath);
 	assert.ok(source, 'the original production source is embedded');
 	const authored = new Uint8Array(await readFile(`machine/bios/${modulePath}.lua`));
 	assert.deepEqual(bytes.subarray(source.start, source.end), authored);
 	const word = symbols.metadata.debugRanges.findIndex(range => range?.path === modulePath);
-	assert.ok(word >= 0, 'the production table reader has a mapped source instruction');
+	assert.ok(word >= 0, 'the production Table library has a mapped source instruction');
 	const pc = layout.header.textAddress + word * INSTRUCTION_BYTES;
 	const range = blua32SourceRangeAtPc(symbols, layout.header.textAddress, pc)!;
 

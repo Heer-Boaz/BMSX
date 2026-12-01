@@ -1,4 +1,3 @@
-import { STOCK_CURRENT_THREAD_ADDRESS, STOCK_ROOT_THREAD_ADDRESS } from '../../toolchain/ts/firmware/stock_thread';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
@@ -34,8 +33,8 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3, cartSour
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-debugger-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const media = await buildScenarioMediaFixture(directory, [{ path: PATH, source }], {
-		systemSource: "module<entry>\nrequire('base')\ncoroutine = require('coroutine')", launchCartridge: true,
-		systemModules: [{ path: 'base', source: 'local raise<const> = require([[kernel/raise]])\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = require([[kernel/set_metatable]])' },
+		systemSource: "module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]",
+		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' },
 			...COROUTINE_FIRMWARE_MODULES],
 		cartSource, cartModules: [{ path: 'game', source: 'return { after_publication = 0 }' }],
 	});
@@ -162,14 +161,9 @@ return { kind = 'unit',
 		assert.equal(debug.sources.setBreakpoints(compiled.source, [6, 11]), points, 'unchanged requests reuse exact bindings');
 		debug.resume(Mode.Continue); const stopped = debug.wait(); f.advance();
 		assert.equal((await stopped).reason, 'breakpoint'); assert.equal(f.line(), 11); assert.equal(debug.phase, 'body');
-		const thread = target.runtime.machine.memory.readRamRecordWord(STOCK_CURRENT_THREAD_ADDRESS);
-		assert.notEqual(thread, target.runtime.machine.memory.readRamRecordWord(STOCK_ROOT_THREAD_ADDRESS), 'the guest testlib owns a real phase coroutine');
+		const thread = target.runtime.machine.cpu.activeThread.address;
+		assert.notEqual(thread, target.runtime.machine.cpu.rootThread.address, 'the guest testlib owns a real phase coroutine');
 		debug.resume(Mode.StepInto); f.advance();
-		// A captured read can call real System ROM before the inlined child.
-		while (debug.source.stop?.domain === -1) {
-			assert.equal(debug.source.stop.thread, thread);
-			debug.resume(Mode.StepInto); f.advance();
-		}
 		assert.equal(f.line(), 3); assert.equal(debug.source.stop!.thread, thread);
 		debug.resume(Mode.StepOver); f.advance(); assert.equal(f.line(), 4);
 		debug.resume(Mode.StepOut); f.advance(); assert.equal(f.line(), 12);
@@ -178,7 +172,7 @@ return { kind = 'unit',
 		assert.equal((await finished).status, 'finished'); assert.equal(execution.active, false);
 		assert.equal(f.result.state, 'passed', JSON.stringify(f.result.failures)); assert.equal(f.result.logs.at(0).text, 'cleanup');
 		assert.deepEqual(captureRuntimeMachineState(authoring.runtime), original);
-		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.run(1000), RunResult.ExecutionStopped);
+		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
 		assert.equal(authoringStops, 1, 'binding the test debugger never overwrites the authoring hook');
 	});
 
@@ -206,10 +200,9 @@ while true do
 end`;
 		const f = await fixture(t, source, optLevel, game), { debug } = f;
 		f.advance();
-		assert.ok(f.execution.active, JSON.stringify(f.result.failures));
 		const compiled = debug.sources.catalog.find(entry => entry.domain === 0 && entry.path === 'entry.lua')!;
 		assert.equal(debug.sources.setBreakpoints(compiled.source, [7])[0].status, 'bound');
-		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.reason, 'breakpoint', JSON.stringify(f.result.failures)); assert.equal(f.line(), 7);
+		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.reason, 'breakpoint'); assert.equal(f.line(), 7);
 		debug.resume(Mode.StepOver); f.advance();
 		assert.equal(debug.reason, 'test-boundary', 'publication wins before the next game statement or test resume');
 		debug.resume(Mode.Continue); f.advance();
@@ -230,10 +223,10 @@ end`;
 		f.advance(); const compiled = debug.sources.catalog.find(entry => entry.path === PATH)!;
 		assert.equal(debug.sources.setBreakpoints(compiled.source, [cancelAt === 'body' ? 6 : 3])[0].status, 'bound');
 		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.phase, cancelAt);
-		const cpu = f.target.runtime.machine.cpu, pc = cpu.pc, backing = cpu.backingAddress, basis = cpu.registerBase;
+		const cpu = f.target.runtime.machine.cpu, thread = cpu.activeThread, frame = thread.currentFrame!, pc = frame.pc;
 		execution.cancel(); const completion = debug.wait();
 		if (cancelAt === 'body') {
-			assert.equal(execution.active, false); assert.equal(cpu.pc, pc); assert.equal(cpu.backingAddress, backing); assert.equal(cpu.registerBase, basis);
+			assert.equal(execution.active, false); assert.equal(frame.pc, pc); assert.ok(thread.frameIndex(frame) >= 0);
 			assert.match(f.result.failures[0].message, /outside a cooperative phase boundary/);
 		} else {
 			assert.equal(debug.status, 'cancelling'); assert.equal(execution.active, true);

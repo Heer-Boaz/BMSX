@@ -154,6 +154,16 @@ export class BehaviorLensEditorPane extends WorkbenchViewEditorPane<BehaviorLens
 			}, () => this.editProperty()),
 			run: () => inputFocus.executeCommand('behaviorLens.editProperty', this.focusTarget),
 		});
+		this.focusTarget.registerCommand('behaviorLens.testEffect', {
+			isEnabled: () => this.hasInput && this.controller.canTestEffect(this.input),
+			capture: () => {
+				const intent = this.captureSourceIntent('definition');
+				if (intent === undefined) return;
+				return { isEnabled: () => intent.isCurrent() && this.controller.canTestEffect(intent.input),
+					run: () => this.controller.testEffect(intent.input, this.group, this.quickInput, intent.isCurrent) };
+			},
+			run: () => inputFocus.executeCommand('behaviorLens.testEffect', this.focusTarget),
+		});
 		for (const target of [this.focusTarget, this.graph.focusTarget]) target.registerCommand('behaviorLens.details', {
 			isEnabled: () => this.input.view.selectionState.selected !== null && !this.inspector.visible,
 			run: () => this.openDetails(),

@@ -3,8 +3,9 @@ local layout<const> = require('tty/layout')
 local source_location<const> = require('shell/source_location')
 local frame_scopes<const> = require('debug/frame')
 
-local byte<const> = require('string/byte')
-local stack<const> = require('debug/software_stack')
+local byte<const> = __bmsx_string_byte
+local running<const> = __bmsx_coroutine_running
+local frame_header<const> = __bmsx_frame_header
 
 local monitor_commands<const> = {}
 local system_control<const>: *word = 0x0801034c
@@ -56,7 +57,6 @@ local exception_code_data_bus_error<const> = 7
 local exception_code_reserved_instruction<const> = 10
 local exception_code_coprocessor_unusable<const> = 11
 local exception_code_trap<const> = 13
-local exception_code_integer_divide_by_zero<const> = 15
 local exception_nmi<const> = 0xfffffffb
 local exception_unknown<const> = 0xfffffffa
 
@@ -94,7 +94,6 @@ rodata exception_registry: monitor_exception[] = {
 	{ code = exception_code_reserved_instruction, mnemonic = 'RI', description = 'RESERVED INSTRUCTION', has_bad_address = 0 },
 	{ code = exception_code_coprocessor_unusable, mnemonic = 'CPU', description = 'COPROCESSOR UNUSABLE', has_bad_address = 0 },
 	{ code = exception_code_trap, mnemonic = 'TRAP', description = 'LUA RUNTIME FAULT', has_bad_address = 0 },
-	{ code = exception_code_integer_divide_by_zero, mnemonic = 'DIV0', description = 'INTEGER DIVIDE BY ZERO', has_bad_address = 0 },
 }
 
 bss monitor_command_producer: word
@@ -104,6 +103,7 @@ bss monitor_command_value: word
 bss monitor_command_address: word
 bss monitor_command_remaining: word
 bss monitor_command_columns: word
+bss monitor_retained_frames: word
 bss monitor_command_fault_section: word
 bss monitor_completion_commands: word[#command_registry]
 bss monitor_completion_start: word
@@ -351,10 +351,11 @@ local arguments_end<const> = function(line, index, length)
 	return skip_spaces(line, index, length) == length
 end
 
-function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason, irq_mask, error_value, columns)
+function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason, irq_mask, error_value, columns, retained_frames)
 	monitor_frame_scopes = nil
 	monitor_frame_scope_error = nil
 	*monitor_command_columns = columns
+	*monitor_retained_frames = retained_frames
 	*monitor_entry_status = status
 	*monitor_entry_cause = cause
 	*monitor_entry_epc = epc
@@ -547,7 +548,7 @@ function monitor_commands.start(line, length)
 			and (frame_end == length or source[frame_end] == ascii_space) then
 			local digits
 			frame_index, first, digits = parse_count(line, frame_end, length)
-			if digits == 0 or frame_index >= stack.count() then return start_usage(command) end
+			if digits == 0 or frame_index >= *monitor_retained_frames then return start_usage(command) end
 			inline_depth, first, digits = parse_count(line, first, length)
 			if digits == 0 then return start_usage(command) end
 			context = 'frame'
@@ -682,13 +683,13 @@ function monitor_commands.next_row(row)
 		if cursor == 0 then
 			write_text(row, 0, 'INDEX    FUNCTION PC (HEX)', palette_accent)
 			*monitor_command_cursor = 1
-			if stack.count() == 0 then
+			if *monitor_retained_frames == 0 then
 				*monitor_command_producer = producer_none
 				return row_done
 			end
 			return row_more
 		end
-		local index<const> = stack.count() - cursor
+		local index<const> = *monitor_retained_frames - cursor
 		local list<const> = monitor_frame_scopes
 		if list ~= nil or monitor_frame_scope_error ~= nil then
 			if list ~= nil then
@@ -712,10 +713,10 @@ function monitor_commands.next_row(row)
 			end
 			return row_more
 		end
-		local selected<const> = stack.frame(index)
+		local address<const>, pc<const> = frame_header(running(), index)
 		local column = write_hex(row, 0, index, palette_accent)
-		column = write_hex(row, column + 1, selected.fn, palette_text)
-		write_hex(row, column + 1, selected.pc, palette_text)
+		column = write_hex(row, column + 1, address, palette_text)
+		write_hex(row, column + 1, pc, palette_text)
 		monitor_frame_scopes, monitor_frame_scope_error = frame_scopes.list(index)
 		*monitor_command_value = 1
 		return row_more

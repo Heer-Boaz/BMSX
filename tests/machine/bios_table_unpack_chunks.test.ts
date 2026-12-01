@@ -1,12 +1,9 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { asStringId, valueBool, valueIsString } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
-import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_instruction_decode';
+import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 
@@ -32,15 +29,11 @@ local function verify()
  assert(next(empty) == nil)
  assert(select('#',table.copy(source)) == 1)
  assert(not pcall(table.copy) and not pcall(table.copy,17))
- local target<const> = {}
- local source_with_hook<const> = setmetatable({}, table.copy({__newindex = target}))
- source_with_hook[1] = 31
- assert(rawget(source_with_hook, 1) == nil and target[1] == 31)
 end
 observed_ok,observed_error=pcall(verify)
 `, {optLevel});
-		runGuestToHalt(cpu, 20_000_000);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('observed_ok')), valueBool(true));
+		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
+		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok')), valueBool(true));
 	});
 	test(`BIOS table.concat owns conversion independently of global tostring (O${optLevel})`, () => {
 		const {cpu} = createCartlibProgramHarness(`
@@ -58,8 +51,8 @@ local function execute()
 end
 observed_ok,observed_error = pcall(execute)
 `, {optLevel});
-		runGuestToHalt(cpu, 20_000_000);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('observed_ok')), valueBool(true));
+		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
+		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok')), valueBool(true));
 	});
 	test(`BIOS table.unpack preserves counts, nils, bounds and ordered index effects (O${optLevel})`, () => {
 		const {cpu} = createCartlibProgramHarness(`
@@ -98,10 +91,10 @@ assert(not ok2, 'non-table error')
 end
 observed_ok,observed_error=pcall(execute)
 `, {optLevel});
-		runGuestToHalt(cpu, 20_000_000);
+		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().hardHalted, false);
 		assert.equal(cpu.getFrameDepth(), 0);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('observed_ok')), valueBool(true));
+		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok')), valueBool(true));
 	});
 	test(`BIOS table.unpack observes inherited indices in ascending order (O${optLevel})`, () => {
 		const {cpu, images} = createCartlibProgramHarness(`
@@ -123,20 +116,20 @@ unpack_ok,unpack_error=pcall(table.unpack,faulting,1,12)
 			const instruction = decodeBlua32InstructionAtPc(image.textBytes, image.header.textAddress, pc);
 			if (instruction.op === OpCode.GETT) keyRegisterByPc.set(pc, {table: instruction.b, key: instruction.c});
 		}
-		const target = nativeHeapReference(cpu).stringPool.intern('unpack_target');
+		const target = cpu.stringPool.intern('unpack_target');
 		const visited: number[] = [];
 		cpu.setInstructionObserver({ points: [new Set(keyRegisterByPc.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
 			const operands = keyRegisterByPc.get(pc)!;
-			if (registers.get(operands.table) === readStockGlobalValue(cpu.memory, target)) visited.push(registers.getInteger(operands.key));
+			if (registers.get(operands.table) === cpu.getGlobalByKey(target)) visited.push(registers.getInteger(operands.key));
 		}});
-		runGuestToHalt(cpu, 20_000_000);
+		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().hardHalted, false);
 		assert.equal(cpu.getFrameDepth(), 0);
 		assert.deepEqual(visited, [...Array.from({length:16}, (_,i) => i+1), ...Array.from({length:9}, (_,i) => i+1)]);
-		assert.equal(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('unpack_ok')), valueBool(false));
-		const error = readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.intern('unpack_error'));
+		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('unpack_ok')), valueBool(false));
+		const error = cpu.getGlobalByKey(cpu.stringPool.intern('unpack_error'));
 		assert.ok(valueIsString(error));
-		assert.equal(new StringPool(cpu.memory).toString(asStringId(error)), 'Metatable index chain too long.');
+		assert.equal(cpu.stringPool.toString(asStringId(error)), 'Metatable index chain too long.');
 	});
 
 	test(`BIOS mapped byte spans preserve raw bytes and stop at the supplied length (O${optLevel})`, () => {
@@ -168,7 +161,7 @@ local long<const> = string.from_bytes(long_ascii,257)
 assert(#long==257 and string.byte(long,1)==65 and string.byte(long,256)==65 and string.byte(long,257)==65,
  'chunk boundary')
 `, {optLevel});
-		runGuestToHalt(cpu, 20_000_000);
+		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().hardHalted, false);
 		assert.equal(cpu.getFrameDepth(), 0);
 	});

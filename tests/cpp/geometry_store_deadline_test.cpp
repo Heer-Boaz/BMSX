@@ -6,6 +6,7 @@
 #include "machine/devices/geometry/contracts.h"
 #include "machine/runtime/cpu_executor.h"
 #include "machine/runtime/runtime.h"
+#include "spec/blua32/builtin.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/opcode.h"
@@ -14,7 +15,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
-#include "support/physical_cpu_fixture.h"
+#include "support/cpu_execution_parity.h"
 
 #include <array>
 #include <cstdio>
@@ -29,11 +30,6 @@ public:
 	bool supervisorRequestLineHigh() const override { return false; }
 	void applyInputControllerVibrationEffect(i32, f64, f64) override {}
 };
-void enterAt(CPU& cpu, u32 pc, u32 r0, u32 r1) {
-	test::enterAt(cpu, pc);
-	test::writeRegister(cpu, 0, r0);
-	test::writeRegister(cpu, 1, r1);
-}
 struct Result {
 	u32 sample, memory, pc, processed, phase;
 	i64 now, used, remaining;
@@ -45,29 +41,43 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_D), 1, 0, static_cast<u8>(MemoryAccessKind::U32LE), 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
 	image.functions = {{.firstWord = 0u, .wordCount = 2u, .maxStack = 2u}};
-	const u32 publicEnd = (output + GEO_OVERLAP2D_SUMMARY_BYTES + HEAP_PAGE_SIZE - 1u) & ~(HEAP_PAGE_SIZE - 1u);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, publicEnd - DYNAMIC_RAM_BASE);
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
 	const u32 entryPc = DYNAMIC_RAM_BASE + 0x8000u + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 	IdleInput input;
 	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.setNativeCompilationProfiling(true);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
+	auto& frame = *cpu.activeThread()->frameAtDepth(0);
 	auto& memory = machine.memory;
-	// The probe executes from, and stores into, public RAM.
-	memory.setRamBusEnd(publicEnd);
 	memory.writeBytes(entryPc, image.text.data(), image.text.size());
-	enterAt(cpu, entryPc, DYNAMIC_RAM_BASE + 0x4000u, 0u);
-	for (int i = 0; i < 30; ++i) cpu.run(128);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(native == (cpu.readNativeCompilationProfile().entriesPublished != 0),
-		"only the native route publishes the STORE entry during warmup");
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entryPc);
+	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
+	frame.registers.set(1, valueInteger(0u));
+	for (int i = 0; i < 30; ++i) cpu.runUntilDepth(0, 128);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	if (native) test::waitForFixtureWorkerRequests(cpu);
 #endif
-	enterAt(cpu, entryPc, vertex, 0x10000u);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (native) {
+		const auto* sourcePage = frame.executionImage->nativeCodeLookup->find(entryPc, 0u);
+		require(sourcePage != nullptr, "STORE page is decoded");
+		const auto& page = *sourcePage;
+		const u32 entry = (entryPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		test::waitForNativeEntry(cpu, page, entry);
+		require(page.words[entry].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
+			&& page.nativeBlocks && page.nativeBlocks->entry(entry)
+			&& page.nativeBlocks->entry(entry)->admissionCycles == 0 && page.nativeBlocks->entry(entry)->sourceWords == 1,
+			"one-instruction STORE entry really compiled and admits grant 1");
+	}
+#endif
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entryPc);
+	frame.registers.set(0, valueInteger(vertex)); frame.registers.set(1, valueInteger(0x10000u));
 	memory.writeU32(vertex, 0u); memory.writeU32(vertex + 4u, 0u);
 	for (u32 i = 0; i < 12u; ++i) memory.writeU32(record + i * 4u, 0u);
 	memory.writeU32(record + GEO_XFORM2_RECORD_BYTES + GEO_XFORM2_RECORD_VERTEX_COUNT_OFFSET, 1u);
@@ -84,7 +94,8 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		memory.writeMappedWord(IO_GEO_DST1, output);
 		memory.writeMappedWord(IO_GEO_COUNT, 0u);
 		memory.writeMappedWord(IO_GEO_PARAM0, GEO_OVERLAP2D_MODE_FULL_PASS);
-		enterAt(cpu, entryPc, IO_GEO_CMD, IO_CMD_GEO_OVERLAP2D_PASS);
+		frame.registers.set(0, valueInteger(IO_GEO_CMD));
+		frame.registers.set(1, valueInteger(IO_CMD_GEO_OVERLAP2D_PASS));
 		FrameState budget; budget.cycleBudgetRemaining = 100;
 		require(runtime.cpuExecution.runInstruction(runtime, budget) == InstructionStepResult::Executed, "CPU actually rings GEO's doorbell");
 		require(machine.scheduler.nowCycles() == 3, "STORE completes at its charged edge");
@@ -95,7 +106,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		advanceRuntimeTime(runtime, 1);
 		require(memory.readU32(output) == 0u && memory.readIoU32(IO_GEO_STATUS) == GEO_STATUS_DONE
 			&& (memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GEO_DONE) != 0u, "the exact paid edge publishes the summary and IRQ");
-		return {memory.readU32(output), memory.readIoU32(IO_GEO_STATUS), cpu.pc(),
+		return {memory.readU32(output), memory.readIoU32(IO_GEO_STATUS), frame.readControl(FrameField::Pc),
 			memory.readIoU32(IO_GEO_PROCESSED), machine.geometryController.captureState().overlap.phase,
 			machine.scheduler.nowCycles(), budget.activeCpuUsedCycles, budget.cycleBudgetRemaining};
 	}
@@ -108,7 +119,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	require(runtime.cpuExecution.runInstruction(runtime, budget) == InstructionStepResult::Executed, "runtime executes STORE");
 	const auto state = machine.geometryController.captureState();
 	require(state.pendingCycles == (crossing ? 17 : 16), "GEO second record started at its actual deadline");
-	return {state.xform.vertices[0], memory.readU32(vertex), cpu.pc(), memory.readIoU32(IO_GEO_PROCESSED), state.xform.phase,
+	return {state.xform.vertices[0], memory.readU32(vertex), frame.readControl(bmsx::FrameField::Pc), memory.readIoU32(IO_GEO_PROCESSED), state.xform.phase,
 		machine.scheduler.nowCycles(), budget.activeCpuUsedCycles, budget.cycleBudgetRemaining};
 }
 }

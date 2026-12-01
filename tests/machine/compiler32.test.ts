@@ -1,8 +1,3 @@
-import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { compileHeapServiceSystem, compileTestSystemWithHeap } from '../helpers/heap_service_system';
-import { runGuestToHalt } from '../helpers/cpu_execution';
 import { readLuaNumberLiteral, formatLuaNumberExpression } from '../../toolchain/ts/lua/syntax/number_expression';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -21,17 +16,14 @@ import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import * as v from '../../machine/ts/machine/cpu/value';
-import { runCpuWithinBudget } from '../helpers/cpu_execution';
 
 function compile(source: string, optLevel: 0 | 1 | 2 | 3) {
 	return compileLuaChunkToProgram(parseLuaChunk(source, 'numbers.lua').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
 }
 function execute(source: string, opt: 0 | 1 | 2 | 3, backend: CpuExecutionBackend) {
-	const compiled = compileTestSystemWithHeap(parseLuaChunk(source, 'numbers.lua').chunk, [],
-		{ entrySource: source, optLevel: opt, programDomain: 'system' });
-	const image = linkTestSystemBlua32(compiled);
+	const image = linkTestSystemBlua32(compile(source, opt));
 	const { cpu } = createTestSystemCpu(image, backend);
-	runGuestToHalt(cpu, 100_000);
+	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
 	const results: v.Value[] = []; cpu.readCompletionValues(results); return { cpu, results, image };
 }
 
@@ -89,7 +81,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 	test(`O${opt} backend ${backend}: real source, linker and CPU retain subtype, rounding and word arithmetic`, () => {
 		const { results, cpu, image } = execute(source, opt, backend);
 		assert.deepEqual(results.slice(0, -1), expected);
-		assert.equal(new StringPool(cpu.memory).toString(v.asStringId(results.at(-1)!)), '3.0/3');
+		assert.equal(cpu.stringPool.toString(v.asStringId(results.at(-1)!)), '3.0/3');
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'integer' && c.word === 100000000));
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'float' && c.word === v.valuePayload(v.valueFloat(100000000))));
 	});
@@ -99,7 +91,7 @@ const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
 for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: native scalar CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
 	const { image, cpu, results } = execute(program, opt, CpuExecutionBackend.Interpreter);
-	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + new StringPool(cpu.memory).toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });
 
@@ -123,11 +115,11 @@ for (const opt of [3] as const) test(`O${opt}: f32 and external f64 data initial
 for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations update raw Integer/Float records`, () => {
 	const source = "local assets<const> = require('assets')\nreturn assets.start+4,assets.start/2";
 	const moduleSource = 'module<const>\nreturn {start=0}';
-	const compiled = compileTestSystemWithHeap(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 0x7ffffffc]]) }], { entrySource: source, programDomain: 'system', optLevel: opt });
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 0x7ffffffc]]) }], { entrySource: source, programDomain: 'system', optLevel: opt });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
 	for (const address of [0x7ffffffc, 0x1000000, 0xffffffff]) {
 		applyBlua32LinkValues(linked, compiled.constValueRelocs, 'assets', new Map([['start', address]]));
-		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); runGuestToHalt(cpu, 100000);
+		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.runUntilDepth(0, 100000);
 		const results: v.Value[] = []; cpu.readCompletionValues(results);
 		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2)]);
 	}
@@ -141,10 +133,10 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 
 for (const opt of [3] as const) test(`O${opt}: loop unrolling follows wrapping Integer and binary32 additions`, () => {
 	for (const range of ['0x7ffffffe,0x7fffffff,1', '16777216.0,16777218.0,1.0']) {
-		const image = linkTestSystemBlua32(compileHeapServiceSystem(`ticks=0;for i=${range} do ticks=ticks+1 end;return ticks`, opt));
+		const image = linkTestSystemBlua32(compile(`ticks=0;for i=${range} do ticks=ticks+1 end;return ticks`, opt));
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-		assert.equal(runCpuWithinBudget(cpu, 20000), RunResult.Yielded);
-		assert.ok(v.asInteger(readStockGlobalValue(cpu.memory, nativeHeapReference(cpu).stringPool.find('ticks')!)) > 3);
+		assert.equal(cpu.runUntilDepth(0, 20000), RunResult.Yielded);
+		assert.ok(v.asInteger(cpu.getGlobalByKey(cpu.stringPool.find('ticks')!)) > 3);
 	}
 });
 

@@ -1,6 +1,9 @@
 #include "machine/cpu/jit/runtime/block.h"
+#include "machine/cpu/call_state.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
+#include "machine/cpu/jit/runtime/record_constructor.h"
+#include "machine/cpu/thread.h"
 
 #if defined(BMSX_NATIVE_PERF_MAP)
 #include <cstdio>
@@ -42,29 +45,29 @@ NativeCodeRegion::~NativeCodeRegion() {
 }
 
 NativeBlock::~NativeBlock() {
-	if (terminal.exit == NativeBlockExit::Continue && terminal.link) terminal.link->disconnect();
+	if (terminal.exit == NativeBlockExit::Continue) terminal.link.disconnect();
 	for (auto& exit : sideExits)
-		if (exit.exit == NativeBlockExit::Continue && exit.link) exit.link->disconnect();
+		if (exit.exit == NativeBlockExit::Continue) exit.link.disconnect();
 	while (m_incoming) m_incoming->disconnect();
 
 }
 
-const NativeBlockExitSite* NativeBlock::run(const RegisterWords& registers, NativeBlockRunState& state) const {
-	const auto& gate = nativeBlockGate();
-	state.exitCode = gate.exit;
+const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBlockRunState& state) const {
+	state.exitCode = m_gate->exit;
 	state.ram = region->ram;
-	state.registers = &registers;
-	state.windowWidth = static_cast<u32>(registers.size()) + static_cast<u32>(state.registerBase);
-	return reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&state, m_body, &registers);
+	if (state.frame) {
+		state.closure = state.frame->closureAddress();
+		state.stackBase = state.frame->stackBase();
+	}
+	return reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state, m_body, &registers);
 }
 
 void NativeBlock::execute(NativeCpuRunState& state) const {
-	reinterpret_cast<NativeBlockGate::Entry>(state.gateEntry)(&state.state, m_body, state.state.registers);
+	reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state.state, m_body, &state.state.frame->registers);
 }
 
 void NativeBlockLink::disconnect() {
 	if (!target) return;
-	const auto coldEntry = patchAddress + executableOffset + coldEntryOffset;
 	sljit_set_jump_addr(patchAddress, coldEntry, executableOffset);
 	if (previous) previous->next = next;
 	else target->m_incoming = next;
@@ -74,11 +77,9 @@ void NativeBlockLink::disconnect() {
 }
 
 void NativeBlock::linkFrom(const NativeBlockExitSite& source) {
-	auto& link = *source.link;
+	auto& link = source.link;
 	link.disconnect();
-	const auto entry = reinterpret_cast<sljit_uw>(m_body)
-		+ (link.admittedSlots >= m_requiredSlots ? m_windowAdmissionBytes : 0u);
-	sljit_set_jump_addr(link.patchAddress, entry, link.executableOffset);
+	sljit_set_jump_addr(link.patchAddress, reinterpret_cast<sljit_uw>(m_body), link.executableOffset);
 	link.target = this;
 	link.next = m_incoming;
 	if (m_incoming) m_incoming->previous = &link;

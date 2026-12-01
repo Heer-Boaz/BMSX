@@ -1,26 +1,26 @@
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include "common/compiler.h"
 #include "common/float32.h"
 #include "machine/cpu/string_pool.h"
+#include "spec/blua32/builtin.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/numeric.h"
 
 namespace bmsx {
+class GcHeap;
 struct Thread;
 
 // Only transient complete values use this transport word. Persistent slots use
 // ValueStorage's separate 32-bit payload and byte-tag planes, never Value[].
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
-	Nil, False, True, Integer, Float, String, Table, Closure, Thread = 9,
+	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
 	DeadKey, // Table retirement metadata; never a language-level value.
-	CodeFunction = 12, // Immutable ROM Function with no environment.
-	Record = 13, // Managed nominal record.
-	Array = 14, // Managed fixed-length homogeneous array.
 };
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
@@ -42,10 +42,11 @@ inline constexpr Value valueString(StringId id) { return valueFromTag(ValueTag::
 inline constexpr Value valueTable(uint32_t address) { return valueFromTag(ValueTag::Table, address); }
 inline constexpr Value valueClosure(uint32_t reference) { return valueFromTag(ValueTag::Closure, reference); }
 inline constexpr Value valueThread(uint32_t reference) { return valueFromTag(ValueTag::Thread, reference); }
-inline constexpr Value valueRecord(uint32_t reference) { return valueFromTag(ValueTag::Record, reference); }
-inline constexpr Value valueArray(uint32_t reference) { return valueFromTag(ValueTag::Array, reference); }
-inline constexpr bool valueTagIsStorageReference(ValueTag tag) {
-	return (tag >= ValueTag::String && tag <= ValueTag::Thread) || tag == ValueTag::Record || tag == ValueTag::Array;
+inline constexpr Value valueBuiltinFunction(BuiltinFunctionId id) {
+	return valueFromTag(ValueTag::BuiltinFunction, static_cast<uint32_t>(id));
+}
+inline constexpr bool valueTagHasGcEdge(ValueTag tag) {
+	return tag >= ValueTag::String && tag <= ValueTag::Thread && tag != ValueTag::BuiltinFunction;
 }
 inline constexpr bool valueIsInteger(Value value) { return valueTag(value) == ValueTag::Integer; }
 inline constexpr bool valueIsFloat(Value value) { return valueTag(value) == ValueTag::Float; }
@@ -59,13 +60,13 @@ inline constexpr bool valueIsString(Value value) { return valueTag(value) == Val
 inline constexpr bool valueIsTable(Value value) { return valueTag(value) == ValueTag::Table; }
 inline constexpr bool valueIsClosure(Value value) { return valueTag(value) == ValueTag::Closure; }
 inline constexpr bool valueIsThread(Value value) { return valueTag(value) == ValueTag::Thread; }
-inline constexpr bool valueIsRecord(Value value) { return valueTag(value) == ValueTag::Record; }
-inline constexpr bool valueIsArray(Value value) { return valueTag(value) == ValueTag::Array; }
+inline constexpr bool valueIsBuiltinFunction(Value value) { return valueTag(value) == ValueTag::BuiltinFunction; }
 inline constexpr bool valueIsBool(Value value) { return valueTag(value) == ValueTag::False || valueTag(value) == ValueTag::True; }
 inline constexpr bool valueToBool(Value value) { return valueTag(value) == ValueTag::True; }
 inline constexpr int32_t asInteger(Value value) { return static_cast<int32_t>(valuePayload(value)); }
 inline float asFloat(Value value) { return f32BitsToNumber(valuePayload(value)); }
 inline constexpr StringId asStringId(Value value) { return valuePayload(value); }
+inline constexpr BuiltinFunctionId asBuiltinFunctionId(Value value) { return static_cast<BuiltinFunctionId>(valuePayload(value)); }
 // Number admission belongs to the instruction; mixed arithmetic converts its
 // Integer operand before computing, not after a wider intermediate result.
 inline float numberAsFloat(Value value) { return valueIsInteger(value) ? static_cast<float>(asInteger(value)) : asFloat(value); }
@@ -94,8 +95,44 @@ inline bool valuesEqual(Value left, Value right) {
 	const auto tag = valueTag(left);
 	return tag <= ValueTag::True ? tag == valueTag(right) : left == right;
 }
+inline Value canonicalTableKey(Value value) {
+	if (valueTag(value) <= ValueTag::True) return valueFromTag(valueTag(value));
+	if (!valueIsFloat(value)) return value;
+	int32_t integer;
+	if (luaFloatToInteger(valuePayload(value), integer)) return valueInteger(integer);
+	return value;
+}
+struct ValueEq {
+	bool operator()(Value left, Value right) const { return canonicalTableKey(left) == canonicalTableKey(right); }
+};
+// A table operation normalizes its key before selecting the array or hash.
+inline constexpr int TABLE_HASH_ROTATE = 14, TABLE_HASH_SHIFT = 13;
+inline constexpr u32 TABLE_HASH_MULTIPLIER = 0x85ebca6bu;
+inline uint32_t hashCanonicalTableKey(Value value) {
+	switch (valueTag(value)) {
+		case ValueTag::Integer:
+		case ValueTag::Float:
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: {
+			uint32_t bits = valuePayload(value);
+			bits ^= std::rotl(bits, TABLE_HASH_ROTATE); bits *= TABLE_HASH_MULTIPLIER; bits ^= bits >> TABLE_HASH_SHIFT;
+			return bits;
+		}
+		case ValueTag::Nil: return 0x27d4eb2du;
+		case ValueTag::False: return 0x85ebca6bu;
+		case ValueTag::True: return 0x9e3779b9u;
+		// The payload is an interned record address, not a byte offset key.
+		case ValueTag::String: return valuePayload(value) >> BLUA32_STRING_RECORD_ALIGNMENT_SHIFT;
+		case ValueTag::BuiltinFunction: return (valuePayload(value) + 1u) * 0x27d4eb2du;
+		default: BMSX_UNREACHABLE();
+	}
+}
+uint32_t asClosure(Value value, const GcHeap& heap);
+uint32_t asThread(Value value, const GcHeap& heap);
+
 void appendValueString(std::string& out, Value value, const StringPool& strings);
 // Longest non-String spelling: a signed seven-digit Float such as -1.234567e-30.
 inline constexpr u32 MAX_NON_STRING_TEXT_BYTES = 13;
 std::string valueToString(Value value, const StringPool& strings);
+const char* valueTypeName(Value value);
+const char* valueTypeNameForLua(Value value);
 } // namespace bmsx

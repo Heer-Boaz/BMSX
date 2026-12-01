@@ -1,13 +1,4 @@
-// Kinds 1, 4, 7 and 12 and above are reserved.
-export const enum ValueMoveKind {
-	Copy = 0, FloatFromBits = 2, Tag = 3,
-	ReadIndexed = 5, WriteIndexed = 6,
-	Payload = 8, ReadBase = 9, SetBase = 10, AddBase = 11,
-}
-export function isReservedValueMoveKind(kind: number): boolean {
-	return kind === 1 || kind === 3 || kind === 4 || kind === 7 || kind > ValueMoveKind.AddBase;
-}
-export const enum RegisterJumpMode { Jump = 0, Link = 1 }
+export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
 
 export const INSTRUCTION_BYTES = 4;
 
@@ -19,7 +10,6 @@ export const EXT_A_BITS = 2;
 export const EXT_B_BITS = 3;
 export const EXT_C_BITS = 3;
 export const EXT_BX_BITS = 8;
-export const MAX_DISPLACED_MEMORY_WORD_OFFSET = (1 << EXT_BX_BITS) - 1;
 
 export const BASE_OPERAND_A_BITS = MAX_OPERAND_BITS + EXT_A_BITS;
 export const BASE_OPERAND_BC_BITS = MAX_OPERAND_BITS + EXT_B_BITS;
@@ -43,8 +33,11 @@ export const MAX_EXT_REGISTER_A = (MAX_WIDE << BASE_OPERAND_A_BITS) | MAX_BASE_O
 export const MAX_EXT_REGISTER_BC = (MAX_WIDE << BASE_OPERAND_BC_BITS) | MAX_BASE_OPERAND_BC;
 export const MAX_EXT_REGISTER = MAX_EXT_REGISTER_BC;
 export const MAX_EXT_CONST = (1 << (MAX_OPERAND_BITS + EXT_B_BITS - 1)) - 1;
-export const MAX_WIDE_RK_CONST = MAX_EXT_REGISTER_BC >>> 1;
 export const MAX_EXT_BX = (MAX_WIDE << BASE_BX_BITS) | MAX_BASE_BX;
+
+export const CLOSURE_ADDRESS_REGISTER_WIDE_C = 1 << (MAX_OPERAND_BITS - 1);
+export const CLOSURE_ADDRESS_REGISTER_FLAG = CLOSURE_ADDRESS_REGISTER_WIDE_C << (MAX_OPERAND_BITS + EXT_C_BITS);
+
 
 export function signExtend(value: number, bits: number): number {
 	const shift = 32 - bits;
@@ -57,6 +50,10 @@ export function instructionOpcode(word: number): number {
 
 export function instructionLowB(word: number): number {
 	return (word >>> MAX_OPERAND_BITS) & MAX_LOW_OPERAND;
+}
+
+export function instructionFieldExtraHashSlots(head: number, width: number): number {
+	return width === 2 ? head >>> 24 : 0;
 }
 
 export function instructionBx(body: number, wideB: number): number {

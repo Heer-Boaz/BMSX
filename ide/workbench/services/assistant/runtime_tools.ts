@@ -5,11 +5,13 @@ import type { RuntimeEventHistory } from '../../../runtime/event_history';
 import { GteCommandSnapshot, type RuntimeGteHistory } from '../../../runtime/gte_history';
 import type { IDisposable } from '../../../common/lifecycle';
 import { encodeGteCommand } from './gte_tool_protocol';
+import type { ActorExecutionService } from '../../contrib/actor_lab/execution';
 import type { RuntimeDebuggerExecution } from '../../../runtime/debugger_execution';
 import { DebuggerSourceContext } from './debugger_sources';
 import type { RuntimeInspection, RuntimeInspectionService } from '../../../runtime/inspection';
 import type { GameImageCapture } from '../../../../hosts/common/image';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
+import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import { decodeRuntimeToolRequest, encodeHotResumeOperation, encodeBootOperation } from './runtime_tool_protocol';
 import type { BootService } from '../execution/boot';
 import { StudioToolInputError } from './tool_input';
@@ -26,7 +28,7 @@ export class WorkspaceRuntimeTools {
 	private readonly lifetime = new AbortController();
 	private readonly onDisconnect = () => this.dispose();
 	public constructor(private readonly owner: RuntimeInspectionService, private readonly navigation: RuntimeFrameNavigation,
-		private readonly gameCapture: GameImageCapture, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly boots: BootService, private readonly hotResumes: HotResumeService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
+		private readonly gameCapture: GameImageCapture, private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly hotResumes: HotResumeService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
 		connection.throwIfAborted();
 		this.debugSources = new DebuggerSourceContext(debuggerExecution.state);
 		connection.addEventListener('abort', this.onDisconnect, { once: true });
@@ -157,9 +159,29 @@ export class WorkspaceRuntimeTools {
 				const operation = this.boots.reboot(undefined, signal);
 				return operation.completion.then(() => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...encodeBootOperation(operation) } }));
 			}
-			case 'studio_list_actor_operations':
-				if (this.actors === undefined) throw new StudioToolInputError('Inspect the current actor tree before requesting its operations.');
-				return { kind: 'runtime' as const, data: this.actors.operations(request.node) };
+			case 'studio_actor_execution_status': case 'studio_control_actor': {
+				if (request.target !== this.owner.target) throw new StudioToolInputError('Actor execution requires this authoring target.');
+				const service = this.actorExecution;
+				if (request.name === 'studio_actor_execution_status') return { kind: 'runtime' as const, data: { target: this.owner.target,
+					canExecute: service.canExecute, canControl: service.canControl, active: service.active === undefined ? undefined : service.observe(service.active),
+					lastResult: service.lastResult === undefined ? undefined : service.observe(service.lastResult) } };
+				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
+				signal.throwIfAborted();
+				const operation = service.active;
+				if (operation === undefined || operation.id !== request.operation) throw new StudioToolInputError('Actor operation is no longer active.');
+				service.setPaused(operation, request.action === 'pause');
+				return service.waitForStop(operation, signal).then(data => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...data } }));
+			}
+			case 'studio_list_actor_operations': case 'studio_actor_action': case 'studio_call_actor_method': {
+				if (this.actors === undefined) throw new StudioToolInputError('Inspect the actual actor tree before requesting its operations.');
+				if (request.name === 'studio_list_actor_operations') return { kind: 'runtime' as const,
+					data: { ...this.actors.operations(request.node), canExecute: this.actorExecution.canExecute } };
+				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
+				signal.throwIfAborted();
+				const invocation = this.actors.invocation(request.node, request.name === 'studio_actor_action' ? 'action' : 'method', request.method, request.arguments);
+				const operation = this.actorExecution.start(invocation, { signal });
+				return this.actorExecution.waitForStop(operation, signal).then(data => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...data } }));
+			}
 			case 'studio_list_actors': case 'studio_read_actor_tree': case 'studio_read_actor_node': {
 				const inspection = this.inspection;
 				if (inspection === undefined || request.name === 'studio_list_actors' && inspection.id !== request.inspection) {
@@ -172,6 +194,32 @@ export class WorkspaceRuntimeTools {
 				const data = request.name === 'studio_list_actors' ? this.actors.list(request.start, request.count)
 					: request.name === 'studio_read_actor_tree' ? this.actors.tree(request.actor, request.start, request.count) : this.actors.read(request.node);
 				return { kind: 'runtime' as const, data };
+			}
+			case 'studio_terminal_status':
+			case 'studio_evaluate_lua':
+			case 'studio_evaluate_frame':
+			case 'studio_control_lua': {
+				if (request.target !== this.owner.target) throw new StudioToolInputError('Target is not this Studio authoring runtime');
+				if (request.name === 'studio_terminal_status') return { kind: 'runtime' as const, data: {
+					target: this.owner.target, canEvaluate: this.luaEvaluation.canEvaluate, canControl: this.luaEvaluation.canToggleExecution,
+					active: this.luaEvaluation.active === undefined ? undefined : this.luaEvaluation.observe(this.luaEvaluation.active),
+					lastResult: this.luaEvaluation.lastResult === undefined ? undefined : this.luaEvaluation.observe(this.luaEvaluation.lastResult),
+				} };
+				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
+				signal.throwIfAborted();
+				let operation;
+				if (request.name === 'studio_evaluate_lua') operation = this.luaEvaluation.evaluate(request.source, request.context);
+				else if (request.name === 'studio_evaluate_frame') {
+					if (this.inspection === undefined) throw new StudioToolInputError('Open a suspended inspection before evaluating a frame');
+					const frame = this.inspection.stackFrame(request.frame);
+					operation = this.luaEvaluation.evaluate(request.source, this.luaEvaluation.frameContext(frame));
+				} else {
+					operation = this.luaEvaluation.active;
+					if (operation === undefined || operation.id !== request.evaluation) throw new StudioToolInputError('Lua evaluation is no longer active');
+					this.luaEvaluation.setPaused(operation, request.action === 'pause');
+				}
+				return this.luaEvaluation.waitForStop(operation, signal).then(result => ({ kind: 'runtime' as const,
+					data: { target: this.owner.target, ...result } }));
 			}
 			case 'studio_runtime_status': return { kind: 'runtime' as const, data: { ...this.owner.status(),
 				hotResume: this.hotResumes.latestOperation === null ? undefined : encodeHotResumeOperation(this.hotResumes.latestOperation),

@@ -4,7 +4,6 @@
 #include "spec/bmsx/cartridge.h"
 
 #include <array>
-#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -15,7 +14,6 @@ struct CartridgeCardMedia {
 	std::optional<std::span<const u8>> rom;
 	std::optional<size_t> ramByteCount;
 	bool mailboxPresent = false;
-	std::shared_ptr<const std::vector<u8>> romOwner;
 };
 
 using CartridgeSocketMediaPair = std::array<

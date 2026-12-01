@@ -91,7 +91,7 @@ module system_supervisor_integration_tb;
     reg cpu_user_mode=1,supervisor_edge=0,cpu_nmi_accepted=0,reset_taken=0;
     reg geo_quiescent=0,imgdec_quiescent=0,gpu_quiescent=0;
     reg [31:0] cpu_cause=32'h11223344,cpu_epc=32'h55667788,cpu_bad_address=32'h99aabbcc,
-               cpu_domain=1;
+               cpu_lua_reason=32'hdeadbeef,cpu_domain=1;
     wire gpu_control_quiesce,gpu_boundary_quiesce,producer_quiesce,apu_voice_hold,cpu_boundary_hold;
     wire nmi_request,reset_request,gpu_enter,gpu_leave;
     wire [31:0] status_word;
@@ -100,7 +100,7 @@ module system_supervisor_integration_tb;
        .access_ready(system_ready),.response_valid(system_rsp_valid),.response_data(system_rdata),.response_fault(system_fault_code),
        .diagnostic_valid(debug_byte_valid),.diagnostic_data(debug_byte),.diagnostic_ready(debug_byte_ready),
        .cpu_user_mode(cpu_user_mode),.cpu_cause(cpu_cause),.cpu_epc(cpu_epc),.cpu_bad_address(cpu_bad_address),
-       .cpu_domain(cpu_domain),.supervisor_edge(supervisor_edge),
+       .cpu_lua_reason(cpu_lua_reason),.cpu_domain(cpu_domain),.supervisor_edge(supervisor_edge),
        .cpu_nmi_accepted(cpu_nmi_accepted),.reset_taken(reset_taken),.geo_quiescent(geo_quiescent),
        .imgdec_quiescent(imgdec_quiescent),.gpu_quiescent(gpu_quiescent),.dma_local_boundary_ready(supervisor_boundary_ready),
        .producer_quiesce(producer_quiesce),.gpu_control_quiesce(gpu_control_quiesce),.gpu_boundary_quiesce(gpu_boundary_quiesce),
@@ -204,7 +204,7 @@ module system_supervisor_integration_tb;
       write_reg(32'h0801034c,32'h18);
       read_reg(32'h08010428,1);read_reg(32'h0801042c,32'h11223344);
       read_reg(32'h08010430,32'h55667788);read_reg(32'h08010434,32'h99aabbcc);
-      read_reg(32'h0801043c,1);
+      read_reg(32'h08010438,32'hdeadbeef);read_reg(32'h0801043c,1);
       edge_supervisor();read_reg(32'h08010350,7);
       // An eligible DMA block can be admitted on the same edge as the CPU's
       // LEAVE write. It writes FAULT during BUS quiescence. The redirect must

@@ -1,20 +1,20 @@
-import { reserveThreadFrameReference } from '../helpers/thread_allocation_reference';
-import { nativeHeapReference } from '../helpers/native_heap/reference';
-import { setReferenceSystemGlobal } from '../helpers/global_bank_reference';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { BUILTIN_FUNCTIONS } from '../../machine/ts/machine/cpu/builtin_values';
+import { PROTECTED_CALL_BYTES, ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
-import { seedTestRomClosure } from '../helpers/blua32';
-import { createManagedTestOpcodeCpu, linkManagedTestOpcodes } from '../helpers/managed_opcode';
+import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { valueBool, valueBuiltinFunction, valueInteger, valueNil, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
@@ -22,10 +22,10 @@ test('all nominal opcode prices include instruction issue, while WIDE remains fr
 	const expected = [
 		0, 2, 2, 2, 3, 2, 2, 2,
 		2, 2, 8, 2, 3, 3, 16, 16,
-		2, 2, 2, 2, 32, 34, 33, 128,
-		2, 2, 2, 2, 2, 2, 2, 2,
+		24, 2, 2, 2, 32, 34, 33, 128,
+		2, 2, 2, 2, 2, 2, 3, 2,
 		2, 3, 2, 2, 2, 2, 2, 2,
-		2, 2, 2, 2, 3, 4, 3, 32,
+		2, 2, 2, 8, 3, 4, 3, 32,
 		16, 3, 3, 3, 2, 2, 3, 4,
 		3, 4, 8, 8, 16, 16, 17, 2,
 	];
@@ -41,7 +41,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			let word = 1;
 			const divWord = word;
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
-			writeInstruction(text, word++, OpCode.FDIV, 0, 4, 5);
+			writeInstruction(text, word++, OpCode.DIV, 0, 4, 5);
 			const floorWord = word;
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
 			writeInstruction(text, word++, OpCode.FLOORDIV, 1, 4, 5);
@@ -50,8 +50,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const jumpWord = word;
 			writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
 			++word;
-			const image = linkManagedTestOpcodes({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: quotient + 6 }] });
-			const { cpu } = createManagedTestOpcodeCpu(image, backend);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: quotient + 6 }] });
+			const { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.frameAtDepth(0), base = frame.pc;
 			frame.registers.setInteger(3, 9); frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
 			cpu.runUntilDepth(0, 7100);
@@ -90,18 +90,18 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		test(`skipped division bodies pay no execution budget (${backend}, WIDE=${wide})`, () => {
 			const text = new Uint8Array(7 * INSTRUCTION_BYTES);
 			let word = 0;
-			writeInstruction(text, word++, OpCode.IEQ, 0, 4, 4);
+			writeInstruction(text, word++, OpCode.EQ, 0, 4, 4);
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
-			writeInstruction(text, word++, OpCode.FDIV, 0, 4, 5);
+			writeInstruction(text, word++, OpCode.DIV, 0, 4, 5);
 			const second = word;
-			writeInstruction(text, word++, OpCode.IEQ, 0, 4, 4);
+			writeInstruction(text, word++, OpCode.EQ, 0, 4, 4);
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
 			writeInstruction(text, word++, OpCode.FLOORDIV, 1, 4, 5);
 			const jump = word;
 			writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
 			++word;
-			const image = linkManagedTestOpcodes({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: 258 }] });
-			const { cpu } = createManagedTestOpcodeCpu(image, backend);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: 258 }] });
+			const { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.frameAtDepth(0), base = frame.pc;
 			frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
 			cpu.runUntilDepth(0, 600);
@@ -122,6 +122,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 test('builtin cost resolution uses fixed VM primitive tiers', () => {
 	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.Next].cost, { base: 1, perArg: 0, perRet: 0 });
 	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.Error].cost, { base: 2, perArg: 0, perRet: 0 });
+	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.PCall].cost, { base: 4, perArg: 0, perRet: 0 });
+	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.StringChar].cost, { base: 2, perArg: 0, perRet: 0 });
 });
 
 
@@ -130,31 +132,30 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		test(`RET charges selected result slots including padding (${backend}, B=${producedOperand}, C=${wantedOperand})`, () => {
 			const text = new Uint8Array(8 * INSTRUCTION_BYTES);
 			writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, 1, OpCode.LOADK, 0, 0, 2);
+			writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
 			writeInstruction(text, 2, OpCode.MOV, 4, 0, 0);
 			writeInstruction(text, 3, OpCode.LOADK, 5, 0, 0);
 			writeInstruction(text, 4, OpCode.LOADK, 6, 0, 1);
 			writeInstruction(text, 5, OpCode.CALL, 4, 3, wantedOperand);
 			writeInstruction(text, 6, OpCode.JMP, 0, 63, 59, 255);
 			writeInstruction(text, 7, OpCode.RET, 0, producedOperand, 0);
-			const image = linkManagedTestOpcodes({ text, verifiedControlFlow: true, constants: [integerConstant(17), integerConstant(29), integerConstant(0)], functions: [
+			const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [
 				{ firstWord: 0, wordCount: 7, maxStack: 16 },
 				{ firstWord: 7, wordCount: 1, numParams: 2, maxStack: 2 },
-			], constValueRelocs: [{ constIndex: 2, kind: 'code_function', target: { kind: 'proto', protoIndex: 1 } }] });
-			const { cpu } = createManagedTestOpcodeCpu(image, backend);
+			], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+			const { cpu } = createTestSystemCpu(image, backend);
 			cpu.runUntilDepth(0, 1000);
 			const produced = producedOperand === 0 ? 2 : producedOperand - 1;
 			const placed = wantedOperand === 0 ? produced : wantedOperand - 1;
 			for (const grant of [1, 2, 3, 2 + placed]) {
 				cpu.runUntilDepth(1, 100);
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
-				for (let grant = 0; grant < 32 && (cpu.getFrameDepth() !== 2); ++grant) cpu.runUntilDepth(0, 1);
-				assert.ok(!(cpu.getFrameDepth() !== 2), 'fixture reached its measured instruction');
+				while (cpu.getFrameDepth() !== 2) cpu.runUntilDepth(0, 1);
 				assert.equal(cpu.runUntilDepth(1, grant), RunResult.Halted);
 				assert.equal(cpu.instructionBudgetRemaining, grant - BASE_CYCLES[OpCode.RET] - placed, 'the admitted RET completes atomically, including an overrun');
 				const caller = cpu.rootThread.currentFrame!;
 				assert.equal(caller.pc, image.image.functions[0].codeAddress + 6 * INSTRUCTION_BYTES);
-
+				assert.equal(caller.top, 4 + placed);
 				for (let i = 0; i < placed; ++i) assert.equal(caller.registers.get(4 + i), i < produced ? valueInteger([17, 29][i]) : valueNil());
 			}
 		});
@@ -165,8 +166,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0);
 			writeInstruction(text, 1, OpCode.LOADK, 1, 0, 1);
 			writeInstruction(text, 2, OpCode.RET, 0, producedOperand, 0);
-			const image = linkManagedTestOpcodes({ text, constants: [integerConstant(17), integerConstant(29)], functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] });
-			const { cpu } = createManagedTestOpcodeCpu(image, backend);
+			const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] });
+			const { cpu } = createTestSystemCpu(image, backend);
 			cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.LOADK]);
 			runGuestToHalt(cpu, 1);
 			const count = producedOperand === 0 ? 2 : producedOperand - 1;
@@ -175,9 +176,66 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			assert.deepEqual(values, [valueInteger(17), valueInteger(29)].slice(0, count));
 		});
 	}
+	for (const wanted of [0, 1, 2, 6, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.ramBytes + 1]) {
+		test(`nested protected RET accounts each completed receiving range (${backend}, C=${wanted})`, () => {
+			const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+			writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
+			writeInstruction(text, 1, OpCode.GETSYS, 1, 0, 0);
+			writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
+			writeInstruction(text, 3, OpCode.CLOSURE, 2, 0, 0);
+			writeInstruction(text, 4, OpCode.CALL, 0, 3, 0);
+			writeInstruction(text, 5, OpCode.JMP, 0, 63, 63, 255);
+			writeInstruction(text, 6, OpCode.RET, 0, 3, 0);
+			const image = linkRawTestSystemBlua32({ text, systemGlobalNames: ['pcall'], functions: [
+				{ firstWord: 0, wordCount: 6, maxStack: 8 }, { firstWord: 6, wordCount: 1, maxStack: 2 },
+			], closureRelocations: [{ wordIndex: 3, functionIndex: 1 }] });
+			const { cpu } = createTestSystemCpu(image, backend);
+			cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
+			while (cpu.getFrameDepth() !== 2) cpu.runUntilDepth(0, 1);
+			const thread = cpu.rootThread;
+			assert.equal(thread.protectedDepth, 2);
+			thread.currentFrame!.registers.setInteger(0, 17); thread.currentFrame!.registers.setInteger(1, 29);
+			const failFirst = wanted === PSX_MACHINE_SPEC.ramBytes + 1;
+			const controls = cpu.memory.readRamRecordWord(thread.address + ThreadField.ProtectedBlock);
+			cpu.memory.writeRamRecordWord(controls + (failFirst ? PROTECTED_CALL_BYTES : 0) + ProtectedField.Wanted,
+				failFirst ? PSX_MACHINE_SPEC.ramBytes : wanted);
+			const fault = wanted >= PSX_MACHINE_SPEC.ramBytes;
+			if (fault) assert.throws(() => cpu.runUntilDepth(1, 2), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
+			else assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
+			const outer = wanted === 0 ? 4 : wanted - 1;
+			assert.equal(cpu.instructionBudgetRemaining, 2 - BASE_CYCLES[OpCode.RET] - (failFirst ? 0 : 3) - (fault ? 0 : outer), 'only completed result placement is charged, even when a later allocation fails');
+			if (!fault) assert.deepEqual(Array.from({ length: outer }, (_, i) => thread.currentFrame!.registers.get(i)), [valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()].slice(0, outer));
+		});
+	}
 }
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
+	for (const wanted of [0, 1, 2, 6]) test(`coroutine root RET counts status and selected receiver slots (${backend}, C=${wanted})`, () => {
+		const text = new Uint8Array(9 * INSTRUCTION_BYTES);
+		writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
+		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
+		writeInstruction(text, 3, OpCode.CALL, 0, 2, 2);
+		writeInstruction(text, 4, OpCode.GETSYS, 4, 0, 1);
+		writeInstruction(text, 5, OpCode.MOV, 5, 0, 0);
+		writeInstruction(text, 6, OpCode.CALL, 4, 2, wanted);
+		writeInstruction(text, 7, OpCode.JMP, 0, 63, 63, 255);
+		writeInstruction(text, 8, OpCode.RET, 0, 3, 0);
+		const image = linkRawTestSystemBlua32({ text, systemGlobalNames: ['create', 'resume'], functions: [
+			{ firstWord: 0, wordCount: 8, maxStack: 12 }, { firstWord: 8, wordCount: 1, maxStack: 2 },
+		], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.setSystemGlobalByKey(cpu.stringPool.intern('create'), valueBuiltinFunction(BuiltinFunctionId.CoroutineCreate));
+		cpu.setSystemGlobalByKey(cpu.stringPool.intern('resume'), valueBuiltinFunction(BuiltinFunctionId.CoroutineResume));
+		while (cpu.activeThread === cpu.rootThread) cpu.runUntilDepth(0, 1);
+		cpu.activeThread.currentFrame!.registers.setInteger(0, 17); cpu.activeThread.currentFrame!.registers.setInteger(1, 29);
+		assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
+		const placed = wanted === 0 ? 3 : wanted - 1;
+		assert.equal(cpu.instructionBudgetRemaining, 2 - BASE_CYCLES[OpCode.RET] - placed);
+		assert.equal(cpu.activeThread, cpu.rootThread);
+		assert.deepEqual(Array.from({ length: placed }, (_, i) => cpu.rootThread.currentFrame!.registers.get(4 + i)), [valueBool(true), valueInteger(17), valueInteger(29), valueNil(), valueNil()].slice(0, placed));
+	});
+
 	test(`builtin CALL result placement charges copied and padded slots (${backend})`, () => {
 		const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
@@ -185,29 +243,55 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		writeInstruction(text, 2, OpCode.LOADK, 2, 0, 1);
 		writeInstruction(text, 3, OpCode.CALL, 0, 3, 5);
 		writeInstruction(text, 4, OpCode.JMP, 0, 63, 63, 255);
-		const image = linkManagedTestOpcodes({ text, constants: [integerConstant(17), integerConstant(29)], systemGlobalNames: ['tointeger'], functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }] });
-		const { cpu } = createManagedTestOpcodeCpu(image, backend);
-		setReferenceSystemGlobal(cpu, nativeHeapReference(cpu).stringPool.intern('tointeger'), valueBuiltinFunction(BuiltinFunctionId.ToInteger));
-		for (let grant = 0; grant < 32 && (cpu.rootThread.currentFrame!.pc !== image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES); ++grant) cpu.runUntilDepth(0, 1);
-		assert.ok(!(cpu.rootThread.currentFrame!.pc !== image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES), 'fixture reached its measured instruction');
+		const image = linkRawTestSystemBlua32({ text, constants: ['#', integerConstant(17)], systemGlobalNames: ['select'], functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }] });
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.setSystemGlobalByKey(cpu.stringPool.intern('select'), valueBuiltinFunction(BuiltinFunctionId.Select));
+		while (cpu.rootThread.currentFrame!.pc !== image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES) cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 1 - 4, 'CALL base, builtin tier and four placed slots');
-		assert.deepEqual(Array.from({ length: 4 }, (_, i) => cpu.rootThread.currentFrame!.registers.get(i)), [valueInteger(17), valueNil(), valueNil(), valueNil()]);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 1 - 4, 'CALL base, select tier and four placed slots');
+		assert.deepEqual(Array.from({ length: 4 }, (_, i) => cpu.rootThread.currentFrame!.registers.get(i)), [valueInteger(1), valueNil(), valueNil(), valueNil()]);
 	});
 
+	test(`xpcall handler RET charges its error receiving range (${backend})`, () => {
+		const text = new Uint8Array(12 * INSTRUCTION_BYTES);
+		writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
+		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
+		writeInstruction(text, 3, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, 4, OpCode.CLOSURE, 2, 0, 0);
+		writeInstruction(text, 5, OpCode.CALL, 0, 3, 6);
+		writeInstruction(text, 6, OpCode.JMP, 0, 63, 63, 255);
+		writeInstruction(text, 7, OpCode.GETSYS, 0, 0, 1);
+		writeInstruction(text, 8, OpCode.LOADK, 1, 0, 0);
+		writeInstruction(text, 9, OpCode.CALL, 0, 2, 1);
+		writeInstruction(text, 10, OpCode.RET, 0, 1, 0);
+		writeInstruction(text, 11, OpCode.RET, 0, 2, 0);
+		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17)], systemGlobalNames: ['xpcall', 'error'], functions: [
+			{ firstWord: 0, wordCount: 7, maxStack: 8 }, { firstWord: 7, wordCount: 4, maxStack: 4 }, { firstWord: 11, wordCount: 1, numParams: 1, maxStack: 1 },
+		], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }, { wordIndex: 4, functionIndex: 2 }] });
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.setSystemGlobalByKey(cpu.stringPool.intern('xpcall'), valueBuiltinFunction(BuiltinFunctionId.XPCall));
+		cpu.setSystemGlobalByKey(cpu.stringPool.intern('error'), valueBuiltinFunction(BuiltinFunctionId.Error));
+		while (cpu.activeThread.currentFrame!.functionAddress !== image.symbols.functionAddresses[2]) cpu.runUntilDepth(0, 1);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1, 'error CALL, error primitive and one handler argument placement');
+		assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.RET] - 5);
+		assert.deepEqual(Array.from({ length: 5 }, (_, i) => cpu.rootThread.currentFrame!.registers.get(i)), [valueBool(false), valueInteger(17), valueNil(), valueNil(), valueNil()]);
+	});
 }
 
 for (const backend of [CpuExecutionBackend.Interpreter]) test(`completion-latch RET charges its result range (${backend})`, () => {
 	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.JMP, 0, 63, 63, 255);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 63, 255);
 	writeInstruction(text, 3, OpCode.RET, 0, 0, 0);
-	const image = linkManagedTestOpcodes({ text, functions: [
-		{ firstWord: 0, wordCount: 1, maxStack: 8 }, { firstWord: 3, wordCount: 1, numParams: 2, maxStack: 2 },
-	] });
-	const { cpu } = createManagedTestOpcodeCpu(image, backend);
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]);
-	const closure = seedTestRomClosure(cpu, image.symbols.functionAddresses[1]);
-	reserveThreadFrameReference(cpu, cpu.rootThread, 16);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 3, maxStack: 8 }, { firstWord: 3, wordCount: 1, numParams: 2, maxStack: 2 },
+	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+	const { cpu } = createTestSystemCpu(image, backend);
+	cpu.runUntilDepth(0, 1);
+	const closure = cpu.rootThread.currentFrame!.registers.getClosure(0, cpu.gc);
 	for (let call = 0; call < 16; ++call) {
 		cpu.beginCompletionCall(closure, [valueInteger(17), valueInteger(29)]);
 		assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
