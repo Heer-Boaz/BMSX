@@ -2,7 +2,7 @@
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Actieve opdracht: R2 — homogene typed arrays. Geblokkeerd op de Buffer/u32-activeringsgrens; arrays geïmplementeerd en gemeten, niet op master geïntegreerd.**
+**Actieve opdracht: R2 — homogene typed arrays. Buffer en zijn unsigned voorwaarde worden nu afgerond; arrays geïmplementeerd en gemeten, niet op master geïntegreerd.**
 
 **Na R2: L1 — verplichte signatures, expliciete dynamiek en systeemgrenzen. Niet gestart.**
 
@@ -20,7 +20,7 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
 | R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
-| R2 | Typed arrays en echte consumer | R1 | Geblokkeerd | [R2.md](blua32-redesign-reports/R2.md) |
+| R2 | Typed arrays en echte consumer | R1 | In uitvoering: Buffer/u32 | [R2.md](blua32-redesign-reports/R2.md) |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
 | C1 | Functieroots en bereikbaarheid | L1; standaard na R3 | Niet gestart | — |
@@ -72,10 +72,4 @@ R1 heeft `runtime_bench/model.lua` naar `row`/`velocity`/`stats` gemigreerd: i32
 
 Op master blijft de gepubliceerde R1 staan. De R2-checkpointbranch migreert `history` naar `array<i32>`, rows naar `array<model.row?>` en actor_ids naar `array<string?>`, inclusief alle directe consumers. De vaste performancevergelijking slaagt 153/153; de compilerselectie eveneens 153/153. BIOS-, image-, native/browser/replay-, inspectie- en productieoracles zijn uitgevoerd en in R2.md geregistreerd.
 
-**Open blokkade:** opdracht00 §2 deelt een aparte Buffer-operatie voor groei aan R2 toe. Contract §6/§8 beschrijft `buffer<T>` met `length:u32`, terwijl §1 u32-typed fields/expressies tot L1 verbiedt. De gewone newarray/kopie/ownerfield-publicatie en oude-aliassemantiek zijn getest, maar een ingebouwde Buffer-collectie is niet geïmplementeerd. De fasegrens mag niet stil worden gewijzigd. Volgens AGENTS.md zijn tijdelijke facades en bouwen om een ontbrekende voorwaarde heen verboden. Er is een expliciet besluit nodig over Buffer nu met de noodzakelijke u32-voorwaarden, of een expliciete verplaatsing van die voorziening naar L1. Er lopen geen componentjobs meer.
-
-## Bijwerken
-
-De integratie-eigenaar werkt deze tabel en de volgende-opdrachtregel bij in dezelfde commit als het afgeronde werk. Noteer exacte resultaten in `plans/blua32-redesign-reports/<ID>.md`. De eigen implementatie-SHA wordt na commit in de afsluitende chat vermeld; een volgend gesprek kan die SHA hier aanvullen. Gitgeschiedenis blijft de bron voor de commit die een fase heeft opgeleverd.
-
-Gebruik statussen `Niet gestart`, `Bezig`, `Geblokkeerd`, `Klaar voor integratie` en `Geïntegreerd`. Een fase is pas `Geïntegreerd` na haar relevante gates, volledige contractovergang en publicatie op master; beperkingen of onuitgevoerde gates blijven expliciet zichtbaar.
+**Voortzetting na de gemelde fasegrens:** de gebruiker heeft opnieuw opdracht gegeven door te gaan. De oorspronkelijke complete R2-scope blijft behouden: Buffer wordt afgerond met de noodzakelijke volledige typed u32-voorwaarde. Er komt geen i32-facade en Buffer wordt niet uitgesteld. De overige L1-verplichtingen blijven niet gestart. De concrete freeze, actieve componenten en nog ontbrekende gates staan in [R2-buffer.md](blua32-redesign-reports/R2-buffer.md). De eerdere arraymetingen bewijzen hun vastgelegde bronstand en zijn geen acceptatie van de nieuwe Buffer-kandidaat.

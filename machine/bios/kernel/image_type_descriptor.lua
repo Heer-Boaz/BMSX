@@ -48,7 +48,7 @@ local storage_shape<const> = function(header, system, type_ref)
 		return target.body_bytes, target.alignment, 0
 	end
 	if reference.detail ~= 0 then return -1, 0, 0 end
-	if kind == 1 or kind == 2 or kind == 4 then return 4, 4, 0 end
+	if kind == 1 or kind == 2 or kind == 3 or kind == 4 then return 4, 4, 0 end
 	if kind == 7 then return 4, 4, 5 end
 	if kind == 8 then return 4, 4, 6 end
 	if kind == 9 then return 4, 4, 9 end
@@ -65,9 +65,10 @@ end
 -- Array names describe their concrete element contract. Nominal element
 -- spelling is already owner-qualified; a nullable suffix belongs to the
 -- element, never to the array descriptor itself.
-rodata primitive_spelling: u8[32] = {
+rodata primitive_spelling: u8[35] = {
 	98, 111, 111, 108, -- bool
 	105, 51, 50, -- i32
+	117, 51, 50, -- u32
 	102, 51, 50, -- f32
 	115, 116, 114, 105, 110, 103, -- string
 	116, 97, 98, 108, 101, -- table
@@ -79,11 +80,12 @@ local primitive_name<const> = function(kind)
 	local first<const> = &primitive_spelling[0]
 	if kind == 1 then return first, 4 end
 	if kind == 2 then return first + 4, 3 end
-	if kind == 4 then return first + 7, 3 end
-	if kind == 7 then return first + 10, 6 end
-	if kind == 8 then return first + 16, 5 end
-	if kind == 9 then return first + 21, 6 end
-	return first + 27, 5
+	if kind == 3 then return first + 7, 3 end
+	if kind == 4 then return first + 10, 3 end
+	if kind == 7 then return first + 13, 6 end
+	if kind == 8 then return first + 19, 5 end
+	if kind == 9 then return first + 24, 6 end
+	return first + 30, 5
 end
 
 local array_name<const> = function(type_id)

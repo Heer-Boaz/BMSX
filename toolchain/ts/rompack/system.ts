@@ -1,6 +1,7 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
 import type { Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
+import { STOCK_UNSIGNED_EXPORTS } from '../lua/compiler/program';
 import { STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_POWER, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_ARITHMETIC_EXPORTS, STOCK_EQUAL, STOCK_ORDER, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR, STOCK_MANAGED_RESERVE, STOCK_MANAGED_PUBLISH, STOCK_MANAGED_BARRIER } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
 
@@ -13,6 +14,7 @@ export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
 export const SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT = 0x00004000;
 
 export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
+	...STOCK_UNSIGNED_EXPORTS,
 	...BIOS_FUNCTION_SLOTS, STOCK_FLOAT_DECODE, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_LENGTH, STOCK_POWER, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, ...STOCK_ARITHMETIC_EXPORTS, STOCK_FUNCTION_BINDING,
 	{ path: 'kernel/gc_full', exportPathKey: 'collect_full', softwareResults: 0 },
 	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE, STOCK_TABLE_INDEX, STOCK_MANAGED_RESERVE, STOCK_MANAGED_PUBLISH, STOCK_MANAGED_BARRIER,
@@ -69,7 +71,7 @@ export const SYSTEM_KERNEL_MODULES = [
 	'kernel/table_assignment', 'kernel/table_resize', 'kernel/table_plan', 'kernel/table_insert_existing',
 	'kernel/allocate_captured_closure', 'kernel/closure_capture_create', 'kernel/vblank_irq', 'kernel/gc_maintenance', 'kernel/gc_vblank', 'kernel/gc_step',
 	'kernel/gc_mark_quantum', 'kernel/gc_atomic_quantum', 'kernel/gc_sweep_quantum', 'kernel/gc_epoch',
-	'kernel/gc_runtime_layout', 'kernel/global_bank', 'kernel/gc_root_inputs', 'kernel/gc_pace', 'kernel/heap_admission', 'kernel/word_arithmetic', 'kernel/value_type',
+	'kernel/gc_runtime_layout', 'kernel/global_bank', 'kernel/gc_root_inputs', 'kernel/gc_pace', 'kernel/heap_admission', 'kernel/word_arithmetic', 'kernel/word_unsigned', 'kernel/value_type',
 	'kernel/allocate_string_slice', 'kernel/string_slice', 'kernel/string_char_bytes', 'kernel/number_bytes', 'kernel/boot_image_admission', 'kernel/gc_stopped_roots',
 ] as const;
 

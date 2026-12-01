@@ -34,6 +34,7 @@ export class RecordTypes {
 	private readonly imports = new Map<string, Map<string, { statement: LuaTypeImportStatement; importedName: string }>>();
 	private readonly layouts = new Map<string, ProgramRecordType>();
 	private readonly arrayElements = new Map<string, ProgramTypeReference>();
+	private readonly bufferArrays = new Map<string, ProgramTypeReference>();
 	private readonly layoutBusy = new Set<string>();
 	private readonly external = new Map<string, ProgramRecordType>();
 	private readonly usedExternal = new Set<string>();
@@ -91,6 +92,8 @@ export class RecordTypes {
 		if (reference.arrayLengths.length !== 0) this.fail(path, reference.span, 'Packed storage fields are not active in managed types; use array<T>.');
 		const type = reference.name === 'array' && reference.elementType !== undefined
 			? this.arrayType(this.resolve(path, reference.elementType))
+			: reference.name === 'buffer' && reference.elementType !== undefined
+				? this.bufferType(this.resolve(path, reference.elementType))
 			: primitive.get(reference.name) ?? this.named(path, reference.name, reference.span);
 		if (!reference.nullable) return type;
 		if (!referenceKinds.has(recordBaseKind(type))) this.fail(path, reference.span, 'Only managed references may be nullable.');
@@ -112,6 +115,50 @@ export class RecordTypes {
 		if (expression.callee.kind !== S.IdentifierExpression || expression.callee.name !== 'array'
 			|| expression.method !== null || expression.typeArgument === undefined) return undefined;
 		return this.arrayType(this.resolve(path, expression.typeArgument));
+	}
+
+	private bufferType(element: ProgramTypeReference): ProgramTypeReference {
+		const name = `buffer<${recordTypeName(element)}>`;
+		const data = this.arrayType(element), type = { kind: K.Record, name };
+		this.bufferArrays.set(name, data);
+		if (this.external.has(name)) this.usedExternal.add(name);
+		else if (!this.layouts.has(name)) this.layouts.set(name, { name, descriptorKind: 1, bodyBytes: 24,
+			alignment: 4, stride: 0, exported: false,
+			fields: [{ name: 'data', type: data, offset: 0 }, { name: 'length', type: { kind: K.U32, name: '' }, offset: 4 }],
+			edges: [{ offset: 0, kind: 14 }] });
+		return type;
+	}
+
+	public bufferArrayType(type: ProgramTypeReference): ProgramTypeReference | undefined {
+		if (recordBaseKind(type) !== K.Record) return undefined;
+		const known = this.bufferArrays.get(type.name);
+		if (known !== undefined) return known;
+		// An imported field can introduce a builtin buffer without a local type
+		// annotation. Its canonical nominal name and exact ordinary record schema
+		// identify the same builtin; no new runtime object kind is involved.
+		const layout = this.external.get(type.name);
+		const data = layout?.fields[0]?.type;
+		if (data === undefined || data.kind !== K.Array) return undefined;
+		const element = this.layout(data).elementType!;
+		if (type.name !== `buffer<${recordTypeName(element)}>` || layout!.bodyBytes !== 24 || layout!.alignment !== 4
+			|| layout!.fields.length !== 2 || layout!.fields[0].name !== 'data' || layout!.fields[0].offset !== 0
+			|| layout!.fields[1].name !== 'length' || layout!.fields[1].offset !== 4 || layout!.fields[1].type.kind !== K.U32)
+			return undefined;
+		this.bufferArrays.set(type.name, data);
+		return data;
+	}
+
+	public bufferConstructorType(path: string, expression: LuaCallExpression): ProgramTypeReference | undefined {
+		if (expression.callee.kind !== S.IdentifierExpression || expression.callee.name !== 'buffer'
+			|| expression.method !== null || expression.typeArgument === undefined) return undefined;
+		return this.bufferType(this.resolve(path, expression.typeArgument));
+	}
+
+	public isBufferResize(path: string, expression: LuaCallExpression): boolean {
+		const callee = expression.callee;
+		return expression.method === null && callee.kind === S.MemberExpression
+			&& callee.base.kind === S.IdentifierExpression && callee.base.name === 'buffer' && callee.member.name === 'resize'
+			&& this.snapshot.getFileData(path)!.referencesBySyntax.get(callee.base)?.referenceKind === 'intrinsic';
 	}
 
 	public defaultable(type: ProgramTypeReference): boolean {
@@ -345,8 +392,9 @@ export class RecordTypes {
 	}
 
 	public callResults(path: string, expression: LuaCallExpression): readonly ProgramTypeReference[] {
-		const constructor = this.arrayConstructorType(path, expression) ?? this.constructorType(path, expression);
+		const constructor = this.arrayConstructorType(path, expression) ?? this.bufferConstructorType(path, expression) ?? this.constructorType(path, expression);
 		if (constructor !== undefined) return [constructor];
+		if (this.isBufferResize(path, expression)) return [];
 		if (expression.callee.kind === S.IdentifierExpression && expression.method === null && this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee)?.referenceKind === 'intrinsic') {
 			if (expression.callee.name === 'box') return [RECORD_VALUE];
 			if (expression.callee.name === 'i32') return [i32];
@@ -485,6 +533,8 @@ export class RecordTypes {
 						if (target.kind === S.MemberExpression || target.kind === S.IndexExpression) {
 							const owner = recordBaseKind(this.expression(path, target.base));
 							if (owner === K.Array && target.kind === S.MemberExpression) this.fail(path, target.span, 'Array length is readonly.');
+							if (owner === K.Record && this.bufferArrayType(this.expression(path, target.base)) !== undefined)
+								this.fail(path, target.span, 'Buffer data and length are readonly; use buffer.resize.');
 							if (owner !== K.Record && owner !== K.Struct && owner !== K.Array) continue;
 							if (recordBaseKind(expected) === K.Struct) {
 								inlinePayloads.add(target);
@@ -518,7 +568,8 @@ export class RecordTypes {
 	}
 
 	private validateCall(path: string, expression: LuaCallExpression, inlinePayloads: WeakSet<LuaExpression>): void {
-		const array = this.arrayConstructorType(path, expression);
+		const buffer = this.bufferConstructorType(path, expression);
+		const array = buffer === undefined ? this.arrayConstructorType(path, expression) : this.bufferArrayType(buffer);
 		if (array !== undefined) {
 			const element = this.layout(array).elementType!;
 			const requireElement = (value: LuaExpression): void => {
@@ -534,9 +585,22 @@ export class RecordTypes {
 				}
 			} else {
 				if (expression.arguments.length < 1 || expression.arguments.length > 2) this.fail(path, expression.span, 'Array construction requires a length and optional fill value.');
-				this.require(path, expression.arguments[0], i32);
+				this.require(path, expression.arguments[0], buffer === undefined ? i32 : { kind: K.U32, name: '' });
 				if (expression.arguments.length === 2) requireElement(expression.arguments[1]);
 				else if (!this.defaultable(element)) this.fail(path, expression.span, 'Array element type requires an explicit initializer.');
+			}
+			return;
+		}
+		if (this.isBufferResize(path, expression)) {
+			if (expression.typeArgument !== undefined || expression.arguments.length < 2 || expression.arguments.length > 3)
+				this.fail(path, expression.span, 'buffer.resize requires a buffer, a u32 length and an optional fill value.');
+			const owner = this.expression(path, expression.arguments[0]), data = this.bufferArrayType(owner);
+			if (data === undefined || owner.kind & RECORD_NULLABLE) this.fail(path, expression.span, 'buffer.resize requires a nonnullable buffer.');
+			this.require(path, expression.arguments[1], { kind: K.U32, name: '' });
+			if (expression.arguments.length === 3) {
+				const element = this.layout(data).elementType!, fill = expression.arguments[2];
+				this.require(path, fill, element);
+				if (recordBaseKind(element) === K.Struct) inlinePayloads.add(fill);
 			}
 			return;
 		}

@@ -173,6 +173,11 @@ export type ProgramFunctionSymbol = {
 export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2 };
 export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1 };
 export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0 };
+export const STOCK_UNSIGNED_DIVIDE: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'divide', softwareResults: 1 };
+export const STOCK_UNSIGNED_MODULUS: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'modulus', softwareResults: 1 };
+export const STOCK_UNSIGNED_TO_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'to_f32', softwareResults: 1 };
+export const STOCK_UNSIGNED_FROM_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'from_f32', softwareResults: 1 };
+export const STOCK_UNSIGNED_EXPORTS = [STOCK_UNSIGNED_DIVIDE, STOCK_UNSIGNED_MODULUS, STOCK_UNSIGNED_TO_FLOAT, STOCK_UNSIGNED_FROM_FLOAT] as const;
 
 export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',

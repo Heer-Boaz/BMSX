@@ -1164,6 +1164,16 @@ class SemanticBuilder {
 				const callExpression = expression;
 				const methodName = callExpression.method?.name;
 				const callResult = this.createExpressionValueSource(callExpression);
+				const member = callExpression.callee;
+				if (methodName === undefined && member.kind === LuaSyntaxKind.MemberExpression
+					&& member.base.kind === LuaSyntaxKind.IdentifierExpression && member.base.name === 'buffer'
+					&& member.member.name === 'resize' && this.resolveName('buffer') === null) {
+					for (const syntax of [member.base, member.member]) this.recordReference({ syntax, namePath: [syntax.name], name: syntax.name,
+						isWrite: false, referenceKind: 'intrinsic', staticExpressionPath: null });
+					for (const argument of callExpression.arguments) this.visitExpression(argument, { tableBaseDecl: null, tableBasePath: null });
+					this.readValuesBySyntax.set(expression, callResult);
+					return { namePath: null, decl: null, valueSource: callResult };
+				}
 				if (methodName === undefined && callExpression.callee.kind === LuaSyntaxKind.IdentifierExpression) {
 					const callee = callExpression.callee;
 					const type = callExpression.argumentList === null && callExpression.arguments.length === 1

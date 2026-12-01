@@ -5789,7 +5789,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return values;
 	}
 
-	private compileArrayConstructor(expression: LuaCallExpression, type: ProgramTypeReference, target: number, resultCount: number): void {
+	private compileArrayConstructor(expression: LuaCallExpression, type: ProgramTypeReference, target: number, resultCount: number,
+		buffer?: ProgramTypeReference): void {
 		const mark = this.tempTop, layout = this.program.records.layout(type), element = layout.elementType!;
 		const length = this.allocTemp();
 		const literal = expression.argumentList === null ? expression.arguments[0] as LuaTableConstructorExpression : undefined;
@@ -5810,6 +5811,25 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.compileExpressionInto(expression.arguments[0], length, 1);
 			if (expression.arguments.length === 2) initialize(expression.arguments[1], 0);
 		}
+		let count = length;
+		if (buffer !== undefined) {
+			this.emitBufferLengthCheck(length);
+			count = this.allocTemp();
+			this.emitABC(OpCode.MOV, count, length, ValueMoveKind.Payload);
+		}
+		const data = this.emitArrayAllocation(type, count, leaves, literal?.fields.length, expression.arguments.length === 2);
+		const result = buffer === undefined ? data : this.emitRecordAllocation(buffer, [
+			{ offset: 0, type, register: data }, { offset: 4, type: { kind: RecordTypeKind.U32, name: '' }, register: length },
+		]);
+		this.emitABC(OpCode.MOV, target, result, ValueMoveKind.Copy);
+		this.tempTop = mark;
+		for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
+	}
+
+	private emitArrayAllocation(type: ProgramTypeReference, length: number,
+		leaves: readonly { offset: number; type: ProgramTypeReference; register: number }[], literalLength: number | undefined, fill: boolean,
+		prefix?: { data: number; length: number }): number {
+		const layout = this.program.records.layout(type);
 		// Every initializer is now an ordinary typed root. Reservation validates
 		// length/extent before allocation and may assist, collect or suspend.
 		this.reserveWindow = true;
@@ -5832,20 +5852,36 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return occupied;
 		};
-		if (literal !== undefined) {
+		if (literalLength !== undefined) {
 			const occupied = storeLeaves();
-			const payloadBytes = Math.ceil(literal.fields.length * layout.stride / 8) * 8;
+			const payloadBytes = Math.ceil(literalLength * layout.stride / 8) * 8;
 			for (let offset = 0; offset < payloadBytes; offset += 4) if (!occupied.has(offset))
 				this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, reservation, RECORD_HEADER_BYTES + offset, zero);
 		} else if (layout.stride !== 0) {
 			const payloadBytes = this.allocTemp(), offset = this.allocTemp();
 			this.emitABC(OpCode.MUL, payloadBytes, length, this.encodeConstOperand(this.program.constIndex(integerConstant(layout.stride))), RK_C);
-			const fill = expression.arguments.length === 2;
+			this.emitLoadConst(offset, integerConstant(0));
+			if (prefix !== undefined) {
+				const copiedBytes = this.allocTemp(), word = this.allocTemp();
+				this.emitABC(OpCode.MOV, copiedBytes, length, ValueMoveKind.Copy);
+				this.emitABC(OpCode.ILT, 0, prefix.length, length);
+				const shorter = this.emitJumpPlaceholder();
+				this.emitABC(OpCode.MOV, copiedBytes, prefix.length, ValueMoveKind.Copy);
+				this.patchJump(shorter, this.code.length);
+				this.emitABC(OpCode.MUL, copiedBytes, copiedBytes, this.encodeConstOperand(this.program.constIndex(integerConstant(layout.stride))), RK_C);
+				const copy = this.code.length;
+				this.emitABC(OpCode.ILT, 0, offset, copiedBytes);
+				const copied = this.emitJumpPlaceholder();
+				this.emitMemoryLoad(word, MemoryAccessKind.U32LE, undefined, this.managedAddress(prefix.data, offset), RECORD_HEADER_BYTES);
+				this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, this.managedAddress(reservation, offset), RECORD_HEADER_BYTES, word);
+				this.emitABC(OpCode.ADD, offset, offset, this.encodeConstOperand(this.program.constIndex(integerConstant(4))), RK_C);
+				this.emitAsBx(OpCode.JMP, 0, copy - (this.code.length + 1));
+				this.patchJump(copied, this.code.length);
+			}
 			if (!fill) {
 				this.emitABC(OpCode.ADD, payloadBytes, payloadBytes, this.encodeConstOperand(this.program.constIndex(integerConstant(7))), RK_C);
 				this.emitABC(OpCode.BAND, payloadBytes, payloadBytes, this.encodeConstOperand(this.program.constIndex(integerConstant(-8))), RK_C);
 			}
-			this.emitLoadConst(offset, integerConstant(0));
 			const loop = this.code.length;
 			this.emitABC(OpCode.ILT, 0, offset, payloadBytes);
 			const complete = this.emitJumpPlaceholder();
@@ -5872,46 +5908,102 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABC(OpCode.MOV, publication + 3, length, ValueMoveKind.Copy);
 		this.emitABC(OpCode.MOV, publication + 4, reservation + 1, ValueMoveKind.Copy);
 		this.emitManagedFirmwareCall(STOCK_MANAGED_PUBLISH, publication, 4, 1, ValueTag.Array);
-		this.emitABC(OpCode.MOV, target, publication, ValueMoveKind.Copy);
+		return publication;
+	}
+
+	private emitBufferLengthCheck(length: number): void {
+		this.emitABC(OpCode.LTU, 1, length, this.encodeConstOperand(this.program.constIndex(integerConstant(0x80000000))), RK_C);
+		const valid = this.emitJumpPlaceholder();
+		this.emitManagedFault(9);
+		this.patchJump(valid, this.code.length);
+	}
+
+	private compileBufferResize(expression: LuaCallExpression, target: number, resultCount: number): void {
+		const mark = this.tempTop, records = this.program.records;
+		const ownerType = records.expression(this.moduleId, expression.arguments[0]), dataType = records.bufferArrayType(ownerType)!;
+		const element = records.layout(dataType).elementType!;
+		const owner = this.allocTemp(), length = this.allocTemp(), data = this.allocTemp(), oldLength = this.allocTemp();
+		this.compileExpressionInto(expression.arguments[0], owner, 1);
+		this.compileExpressionInto(expression.arguments[1], length, 1);
+		const fill = expression.arguments[2], leaves: { offset: number; type: ProgramTypeReference; register: number }[] = [];
+		if (fill !== undefined) {
+			if (recordBaseKind(element) === RecordTypeKind.Struct) leaves.push(...this.recordInitializer(element, fill));
+			else {
+				const register = this.allocTemp();
+				this.compileExpressionInto(fill, register, 1);
+				leaves.push({ offset: 0, type: element, register });
+			}
+		}
+		this.emitBufferLengthCheck(length);
+		const count = this.allocTemp();
+		this.emitABC(OpCode.MOV, count, length, ValueMoveKind.Payload);
+		// Evaluate every argument before reading the current data: an argument
+		// may itself resize this owner. The retained owner is an ordinary root.
+		this.emitManagedLoad(data, owner, RECORD_HEADER_BYTES, dataType);
+		this.emitMemoryLoad(oldLength, MemoryAccessKind.U32LE, undefined, data, 12);
+		if (fill === undefined && !records.defaultable(element)) {
+			this.emitABC(OpCode.ILE, 1, count, oldLength);
+			const valid = this.emitJumpPlaceholder();
+			this.emitInvalidArgument();
+			this.patchJump(valid, this.code.length);
+		}
+		const replacement = this.emitArrayAllocation(dataType, count, leaves, undefined, fill !== undefined, { data, length: oldLength });
+		this.emitManagedStore(owner, RECORD_HEADER_BYTES, dataType, replacement, true);
+		this.emitManagedStore(owner, RECORD_HEADER_BYTES + 4, { kind: RecordTypeKind.U32, name: '' }, length, false);
 		this.tempTop = mark;
-		for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
+		if (resultCount !== 0) this.emitLoadNil(target, resultCount);
+	}
+
+	private emitRecordAllocation(type: ProgramTypeReference,
+		values: readonly { offset: number; type: ProgramTypeReference; register: number }[]): number {
+		const layout = this.program.records.layout(type);
+		// Reserve the complete physical caller/callee extent before the private
+		// allocation. All RHS references remain ordinary rooted values below A.
+		this.reserveWindow = true;
+		const descriptor = this.allocTemp();
+		this.emitABx(OpCode.LOADK, descriptor, this.program.recordTypeConstant(type));
+		const reservation = this.allocTempBlock(3);
+		this.emitABC(OpCode.MOV, reservation + 1, descriptor, ValueMoveKind.Copy);
+		this.emitLoadConst(reservation + 2, integerConstant(0));
+		this.emitManagedFirmwareCall(STOCK_MANAGED_RESERVE, reservation, 2, 2);
+		const occupied = new Set<number>();
+		for (const leaf of values) {
+			this.emitManagedStore(reservation, RECORD_HEADER_BYTES + leaf.offset, leaf.type, leaf.register, false);
+			occupied.add(leaf.offset);
+			if (recordBaseKind(leaf.type) === RecordTypeKind.Value) occupied.add(leaf.offset + 4);
+		}
+		const zero = this.allocTemp();
+		this.emitLoadConst(zero, integerConstant(0));
+		for (let offset = 0; offset < layout.bodyBytes - RECORD_HEADER_BYTES; offset += 4)
+			if (!occupied.has(offset)) this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, reservation, RECORD_HEADER_BYTES + offset, zero);
+		const publication = this.allocTempBlock(5);
+		this.emitABC(OpCode.MOV, publication + 1, reservation, ValueMoveKind.Copy);
+		this.emitABC(OpCode.MOV, publication + 2, descriptor, ValueMoveKind.Copy);
+		this.emitLoadConst(publication + 3, integerConstant(0));
+		this.emitABC(OpCode.MOV, publication + 4, reservation + 1, ValueMoveKind.Copy);
+		this.emitManagedFirmwareCall(STOCK_MANAGED_PUBLISH, publication, 4, 1, ValueTag.Record);
+		return publication;
 	}
 
 	private compileManagedCall(expression: LuaCallExpression, target: number, resultCount: number): boolean {
 		if (!this.program.records.active(this.moduleId)) return false;
 		const array = this.program.records.arrayConstructorType(this.moduleId, expression);
 		if (array !== undefined) { this.compileArrayConstructor(expression, array, target, resultCount); return true; }
+		const buffer = this.program.records.bufferConstructorType(this.moduleId, expression);
+		if (buffer !== undefined) {
+			this.compileArrayConstructor(expression, this.program.records.bufferArrayType(buffer)!, target, resultCount, buffer);
+			return true;
+		}
+		if (this.program.records.isBufferResize(this.moduleId, expression)) {
+			this.compileBufferResize(expression, target, resultCount);
+			return true;
+		}
 		const type = this.program.records.constructorType(this.moduleId, expression);
 		if (type !== undefined) {
 			const mark = this.tempTop;
 			const values = this.recordInitializer(type, expression);
 			if (recordBaseKind(type) === RecordTypeKind.Struct) { this.inlineManagedValues.set(target, values); return true; }
-			const layout = this.program.records.layout(type);
-			// Reserve the complete physical caller/callee extent before the private
-			// allocation. All RHS references remain ordinary rooted values below A.
-			this.reserveWindow = true;
-			const descriptor = this.allocTemp();
-			this.emitABx(OpCode.LOADK, descriptor, this.program.recordTypeConstant(type));
-			const reservation = this.allocTempBlock(3);
-			this.emitABC(OpCode.MOV, reservation + 1, descriptor, ValueMoveKind.Copy);
-			this.emitLoadConst(reservation + 2, integerConstant(0));
-			this.emitManagedFirmwareCall(STOCK_MANAGED_RESERVE, reservation, 2, 2);
-			const occupied = new Set<number>();
-			for (const leaf of values) {
-				this.emitManagedStore(reservation, RECORD_HEADER_BYTES + leaf.offset, leaf.type, leaf.register, false);
-				occupied.add(leaf.offset);
-				if (recordBaseKind(leaf.type) === RecordTypeKind.Value) occupied.add(leaf.offset + 4);
-			}
-			const zero = this.allocTemp();
-			this.emitLoadConst(zero, integerConstant(0));
-			for (let offset = 0; offset < layout.bodyBytes - RECORD_HEADER_BYTES; offset += 4)
-				if (!occupied.has(offset)) this.emitMemoryStore(MemoryAccessKind.U32LE, undefined, reservation, RECORD_HEADER_BYTES + offset, zero);
-			const publication = this.allocTempBlock(5);
-			this.emitABC(OpCode.MOV, publication + 1, reservation, ValueMoveKind.Copy);
-			this.emitABC(OpCode.MOV, publication + 2, descriptor, ValueMoveKind.Copy);
-			this.emitLoadConst(publication + 3, integerConstant(0));
-			this.emitABC(OpCode.MOV, publication + 4, reservation + 1, ValueMoveKind.Copy);
-			this.emitManagedFirmwareCall(STOCK_MANAGED_PUBLISH, publication, 4, 1, ValueTag.Record);
+			const publication = this.emitRecordAllocation(type, values);
 			this.emitABC(OpCode.MOV, target, publication, ValueMoveKind.Copy);
 			this.tempTop = mark;
 			for (let index = 1; index < resultCount; ++index) this.emitLoadNil(target + index, 1);
@@ -5999,9 +6091,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return address;
 	}
 	private emitInvalidArgument(): void {
+		this.emitManagedFault(10);
+	}
+	private emitManagedFault(code: number): void {
 		const fault = this.allocTempBlock(2);
 		this.emitLoadConst(fault, integerConstant(0x10024));
-		this.emitLoadConst(fault + 1, integerConstant(10));
+		this.emitLoadConst(fault + 1, integerConstant(code));
 		this.emitABC(OpCode.SVC, fault, 2, 0);
 		this.code[this.code.length - 1].inlineSupervisorWindow = true;
 	}

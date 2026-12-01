@@ -1,0 +1,50 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/machine/managed_array_sources.test.ts tests/machine/managed_array_values.test.ts tests/machine/managed_record_values.test.ts
+
+✔ managed array source rejects wrong scalar literal (8.603103ms)
+✔ managed array source rejects named literal element (2.930894ms)
+✔ managed array source rejects keyed literal element (0.954448ms)
+✔ managed array source rejects missing nonnullable initializer (1.286097ms)
+✔ managed array source rejects missing value initializer (0.507008ms)
+✔ managed array source rejects wrong fill (0.600936ms)
+✔ managed array source rejects noninteger length (0.676107ms)
+✔ managed array source rejects missing length (0.575139ms)
+✔ managed array source rejects too many arguments (0.963471ms)
+✔ managed array source rejects fractional index (1.365805ms)
+✔ managed array source rejects dynamic index (0.950532ms)
+✔ managed array source rejects wrong assignment (0.751809ms)
+✔ managed array source rejects wrong compound result (0.639283ms)
+✔ managed array source rejects readonly length (0.600526ms)
+✔ managed array source rejects unknown property (0.423445ms)
+✔ managed array source rejects nullable access (0.456834ms)
+✔ managed array source rejects nullable length (0.445957ms)
+✔ managed array source rejects wrong element nullability (0.522692ms)
+✔ managed array source rejects wrong nominal element (0.782895ms)
+✔ managed array source rejects table assignment (0.342195ms)
+✔ managed array source rejects implicit boxing (0.36571ms)
+✔ managed array source rejects raw reference store (0.493588ms)
+✔ managed array source rejects array enumeration (0.587336ms)
+✔ managed array source rejects array metatable (0.46106ms)
+✔ managed array source rejects table insert (0.523713ms)
+✔ managed array source rejects standalone inline element (0.756116ms)
+✔ managed array source rejects unsigned remains inactive (0.330968ms)
+✔ managed array layouts contain one element contract and canonical nested types (2.977282ms)
+✔ managed array source preserves nested generic closes, tuple contracts and cross-module identity (6.073591ms)
+✔ array constructor uses imported canonical descriptor and its element closure (0.507348ms)
+✔ legacy array identifiers preserve ordinary comparison parsing (0.462733ms)
+✔ local table and enumeration names preserve ordinary typed callable shadowing (1.512031ms)
+✔ managed array references terminate otherwise recursive inline element layouts (1.055046ms)
+✔ O0: managed arrays preserve initialization, exact values, nested owners and inline aliases (4076.784725ms)
+✔ O3: managed arrays preserve initialization, exact values, nested owners and inline aliases (4416.952461ms)
+✔ managed record values preserve evaluation, inline copies and exact scalar encodings at O0 (4193.312897ms)
+✔ managed record values preserve evaluation, inline copies and exact scalar encodings at O3 (4469.561335ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19054.851927

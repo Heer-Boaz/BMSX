@@ -1204,12 +1204,12 @@ export class LuaParser {
 				expression = this.parseNamedAccess(expression, this.previous());
 				continue;
 			}
-			if (expression.kind === LuaSyntaxKind.IdentifierExpression && (expression.name === 'unbox' || expression.name === 'array')
+			if (expression.kind === LuaSyntaxKind.IdentifierExpression && (expression.name === 'unbox' || expression.name === 'array' || expression.name === 'buffer')
 				&& (expression.name === 'unbox' || this.startsArrayTypeArguments()) && this.match(LuaTokenType.Less)) {
 				this.markNominalTypes();
 				const typeArgument = this.parseTypeReference();
 				this.consumeTypeGreater();
-				if (!this.check(LuaTokenType.LeftParen) && !(expression.name === 'array' && this.check(LuaTokenType.LeftBrace)))
+				if (!this.check(LuaTokenType.LeftParen) && !(expression.name !== 'unbox' && this.check(LuaTokenType.LeftBrace)))
 					throw this.error(this.current(), 'Expected constructor arguments after type argument.');
 				expression = { ...this.createCallExpression(expression, this.parseCallArguments(), null), typeArgument };
 				continue;
@@ -1224,7 +1224,7 @@ export class LuaParser {
 		return expression;
 	}
 
-	/** `array` remains a valid legacy identifier in ordinary comparisons. */
+	/** Collection names remain valid identifiers in ordinary comparisons. */
 	private startsArrayTypeArguments(): boolean {
 		if (!this.check(LuaTokenType.Less)) return false;
 		let offset = 1, remaining: LuaTokenType | undefined;
@@ -1242,7 +1242,7 @@ export class LuaParser {
 			if (remaining !== undefined || kind() !== LuaTokenType.Identifier && kind() !== LuaTokenType.Nil) return false;
 			const name = this.peek(offset)!.lexeme;
 			advance();
-			if (name === 'array' && kind() === LuaTokenType.Less) {
+			if ((name === 'array' || name === 'buffer') && kind() === LuaTokenType.Less) {
 				advance(); if (!type() || !close()) return false;
 			}
 			if (kind() === LuaTokenType.Question) advance();
@@ -1405,6 +1405,8 @@ export class LuaParser {
 		parsedArguments: ParsedArguments,
 		method: LuaIdentifierExpression | null,
 	): LuaCallExpression {
+		if (method === null && callee.kind === LuaSyntaxKind.MemberExpression
+			&& callee.base.kind === LuaSyntaxKind.IdentifierExpression && callee.base.name === 'buffer') this.markNominalTypes();
 		if (method === null && callee.kind === LuaSyntaxKind.IdentifierExpression
 			&& (callee.name === 'box' || callee.name === 'i32' || callee.name === 'f32'
 				|| (parsedArguments.argumentList === null && parsedArguments.arguments[0]?.kind === LuaSyntaxKind.TableConstructorExpression))) {
@@ -1538,7 +1540,7 @@ export class LuaParser {
 		const arrayLengths: Array<LuaExpression | null> = [];
 		let end = this.tokenEndOffset(nameToken);
 		let elementType: LuaTypeReference | undefined;
-		if (nameToken.lexeme === 'array' && this.match(LuaTokenType.Less)) {
+		if ((nameToken.lexeme === 'array' || nameToken.lexeme === 'buffer') && this.match(LuaTokenType.Less)) {
 			this.markNominalTypes();
 			elementType = this.parseTypeReference();
 			end = this.tokenEndOffset(this.consumeTypeGreater());
