@@ -1,0 +1,284 @@
+{
+  "purpose": "one current recipe validation per target, not a three-trial performance comparison",
+  "biosTreatment": "each target used a fresh empty store; runtime_bench includes a new system build in its own process",
+  "runs": [
+    {
+      "target": "system",
+      "node": "v24.22.3",
+      "baseCommit": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+      "environment": {
+        "platform": "linux",
+        "arch": "x64",
+        "kernel": "6.18.57",
+        "cpu": "AMD EPYC 9V45 96-Core Processor",
+        "memoryMax": "8589934592",
+        "optLevel": 3,
+        "debug": true
+      },
+      "store": "isolated-empty",
+      "process": "fresh",
+      "buildMs": 10824.031169,
+      "totalMs": 10842.142313999999,
+      "peakRssKiB": 1174544,
+      "cpu": {
+        "user": 16862402,
+        "system": 3343461
+      },
+      "artifact": "c26a805df9d54401722a50e92869fdcc6323eaedf3c99aecee1c9f0aa3d7c37f",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 5.174049999999966,
+          "heapUsed": 38747872,
+          "rss": 135024640,
+          "milliseconds": 962.083569
+        },
+        {
+          "name": "Lint system",
+          "at": 967.257619,
+          "heapUsed": 96844968,
+          "rss": 264216576,
+          "milliseconds": 548.995782
+        },
+        {
+          "name": "Scan system resources",
+          "at": 1516.253401,
+          "heapUsed": 90525224,
+          "rss": 451387392,
+          "milliseconds": 12.901361000000179
+        },
+        {
+          "name": "Load system resources",
+          "at": 1529.1547620000001,
+          "heapUsed": 93452160,
+          "rss": 454008832,
+          "milliseconds": 1.786134999999831
+        },
+        {
+          "name": "Build system textures",
+          "at": 1530.940897,
+          "heapUsed": 94134704,
+          "rss": 454774784,
+          "milliseconds": 8.403960000000097
+        },
+        {
+          "name": "Compile system audio events",
+          "at": 1539.344857,
+          "heapUsed": 105203408,
+          "rss": 455815168,
+          "milliseconds": 0.2949499999999716
+        },
+        {
+          "name": "Build system assets",
+          "at": 1539.639807,
+          "heapUsed": 104885344,
+          "rss": 455815168,
+          "milliseconds": 4.192567000000054
+        },
+        {
+          "name": "Compile system Lua",
+          "at": 1543.832374,
+          "heapUsed": 106021400,
+          "rss": 455815168,
+          "milliseconds": 8989.45176
+        },
+        {
+          "name": "Write system ROM",
+          "at": 10533.284134,
+          "heapUsed": 776599208,
+          "rss": 1182265344,
+          "milliseconds": 265.9638350000005
+        },
+        {
+          "name": "Publish artifact",
+          "at": 10799.247969,
+          "heapUsed": 767082496,
+          "rss": 1202339840,
+          "milliseconds": 1.8990739999990183
+        },
+        {
+          "name": "Export artifact",
+          "at": 10801.147042999999,
+          "heapUsed": 767169672,
+          "rss": 1202339840,
+          "milliseconds": 22.885779000000184
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 10824.032822,
+          "heapUsed": 767251752,
+          "rss": 1202339840,
+          "milliseconds": 6.3227050000004965
+        }
+      ]
+    },
+    {
+      "target": "runtime_bench",
+      "node": "v24.22.3",
+      "baseCommit": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+      "environment": {
+        "platform": "linux",
+        "arch": "x64",
+        "kernel": "6.18.57",
+        "cpu": "AMD EPYC 9V45 96-Core Processor",
+        "memoryMax": "8589934592",
+        "optLevel": 3,
+        "debug": true
+      },
+      "store": "isolated-empty",
+      "process": "fresh",
+      "buildMs": 17113.591516,
+      "totalMs": 17130.931368999998,
+      "peakRssKiB": 1560876,
+      "cpu": {
+        "user": 25880455,
+        "system": 3957740
+      },
+      "artifact": "7f68d62e64e635b7a9659ed328c7940ab8689271cb5c14066bd79acc1951c7d3",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 4.8301270000000045,
+          "heapUsed": 35368320,
+          "rss": 106332160,
+          "milliseconds": 566.0738309999999
+        },
+        {
+          "name": "Lint system",
+          "at": 570.903958,
+          "heapUsed": 84185472,
+          "rss": 213868544,
+          "milliseconds": 500.92327
+        },
+        {
+          "name": "Scan system resources",
+          "at": 1071.827228,
+          "heapUsed": 138020848,
+          "rss": 463298560,
+          "milliseconds": 8.87080600000013
+        },
+        {
+          "name": "Load system resources",
+          "at": 1080.698034,
+          "heapUsed": 140830672,
+          "rss": 464347136,
+          "milliseconds": 1.2520489999999427
+        },
+        {
+          "name": "Build system textures",
+          "at": 1081.9500830000002,
+          "heapUsed": 141101112,
+          "rss": 464961536,
+          "milliseconds": 6.912613999999849
+        },
+        {
+          "name": "Compile system audio events",
+          "at": 1088.862697,
+          "heapUsed": 152518936,
+          "rss": 465711104,
+          "milliseconds": 0.31275700000014695
+        },
+        {
+          "name": "Build system assets",
+          "at": 1089.1754540000002,
+          "heapUsed": 152173000,
+          "rss": 465711104,
+          "milliseconds": 3.837145999999848
+        },
+        {
+          "name": "Compile system Lua",
+          "at": 1093.0126,
+          "heapUsed": 153418240,
+          "rss": 465842176,
+          "milliseconds": 8648.060338
+        },
+        {
+          "name": "Write system ROM",
+          "at": 9741.072938,
+          "heapUsed": 785336752,
+          "rss": 1152405504,
+          "milliseconds": 273.8723599999994
+        },
+        {
+          "name": "Scan resources",
+          "at": 10014.945297999999,
+          "heapUsed": 771590024,
+          "rss": 1183100928,
+          "milliseconds": 43.68680800000038
+        },
+        {
+          "name": "Load resources",
+          "at": 10058.632106,
+          "heapUsed": 814766904,
+          "rss": 1185198080,
+          "milliseconds": 0.2027830000006361
+        },
+        {
+          "name": "Generate GX textures",
+          "at": 10058.834889,
+          "heapUsed": 814807280,
+          "rss": 1185198080,
+          "milliseconds": 0.021031000000220956
+        },
+        {
+          "name": "Compile audio events",
+          "at": 10058.85592,
+          "heapUsed": 814809432,
+          "rss": 1185198080,
+          "milliseconds": 0.05959900000016205
+        },
+        {
+          "name": "Generate ROM assets",
+          "at": 10058.915519,
+          "heapUsed": 814812808,
+          "rss": 1185198080,
+          "milliseconds": 0.7438699999984237
+        },
+        {
+          "name": "Compile cartridge Lua",
+          "at": 10059.659388999999,
+          "heapUsed": 815164336,
+          "rss": 1185329152,
+          "milliseconds": 6689.623175999999
+        },
+        {
+          "name": "Lint cart + shared Lua",
+          "at": 16749.282564999998,
+          "heapUsed": 985256824,
+          "rss": 1581359104,
+          "milliseconds": 238.72440500000084
+        },
+        {
+          "name": "Write cartridge ROM",
+          "at": 16988.00697,
+          "heapUsed": 1078303040,
+          "rss": 1581359104,
+          "milliseconds": 99.26098800000182
+        },
+        {
+          "name": "Publish artifact",
+          "at": 17087.267958,
+          "heapUsed": 1072334072,
+          "rss": 1582145536,
+          "milliseconds": 2.3100779999986116
+        },
+        {
+          "name": "Export artifact",
+          "at": 17089.578036,
+          "heapUsed": 1072624056,
+          "rss": 1582145536,
+          "milliseconds": 24.01663499999995
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 17113.594671,
+          "heapUsed": 1073215136,
+          "rss": 1583194112,
+          "milliseconds": 5.43276600000172
+        }
+      ]
+    }
+  ]
+}

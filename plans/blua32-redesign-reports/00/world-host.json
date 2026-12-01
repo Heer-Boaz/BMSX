@@ -1,0 +1,128 @@
+{
+  "runs": [
+    {
+      "baseCommit": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+      "environment": {
+        "node": "v24.22.3",
+        "platform": "linux",
+        "arch": "x64",
+        "kernel": "6.18.57",
+        "cpu": "AMD EPYC 9V45 96-Core Processor",
+        "memoryMax": "8589934592",
+        "optLevel": 3,
+        "debug": true,
+        "cpuBackend": "typescript-interpreter"
+      },
+      "workload": "runtime_bench world/reset(2,3), start, update, reset(2,3), update, live collection, clear, dead collection",
+      "sourceSha256": "6de6425f9c8ff8adc5859907274d7541619256fb43e01e225feb2d43870ec2ff",
+      "compileBootMs": 11735.179227,
+      "result": [
+        512,
+        3030768,
+        1,
+        1,
+        512,
+        0,
+        1,
+        512
+      ],
+      "codeBytes": {
+        "system": 1980304,
+        "cart": 1626708
+      },
+      "mode": "unobserved-fresh-process",
+      "grantCycles": 1000000,
+      "maximumGrants": 2000,
+      "grants": 294,
+      "totalCycles": 293050987,
+      "hostUnobservedMs": 4111.601209000002,
+      "finalHeap": {
+        "logicalBytes": 109079,
+        "physicalBytes": 145680
+      }
+    },
+    {
+      "baseCommit": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+      "environment": {
+        "node": "v24.22.3",
+        "platform": "linux",
+        "arch": "x64",
+        "kernel": "6.18.57",
+        "cpu": "AMD EPYC 9V45 96-Core Processor",
+        "memoryMax": "8589934592",
+        "optLevel": 3,
+        "debug": true,
+        "cpuBackend": "typescript-interpreter"
+      },
+      "workload": "runtime_bench world/reset(2,3), start, update, reset(2,3), update, live collection, clear, dead collection",
+      "sourceSha256": "6de6425f9c8ff8adc5859907274d7541619256fb43e01e225feb2d43870ec2ff",
+      "compileBootMs": 10930.008631,
+      "result": [
+        512,
+        3030768,
+        1,
+        1,
+        512,
+        0,
+        1,
+        512
+      ],
+      "codeBytes": {
+        "system": 1980304,
+        "cart": 1626708
+      },
+      "mode": "unobserved-fresh-process",
+      "grantCycles": 1000000,
+      "maximumGrants": 2000,
+      "grants": 294,
+      "totalCycles": 293050987,
+      "hostUnobservedMs": 4335.624763,
+      "finalHeap": {
+        "logicalBytes": 109079,
+        "physicalBytes": 145680
+      }
+    },
+    {
+      "baseCommit": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+      "environment": {
+        "node": "v24.22.3",
+        "platform": "linux",
+        "arch": "x64",
+        "kernel": "6.18.57",
+        "cpu": "AMD EPYC 9V45 96-Core Processor",
+        "memoryMax": "8589934592",
+        "optLevel": 3,
+        "debug": true,
+        "cpuBackend": "typescript-interpreter"
+      },
+      "workload": "runtime_bench world/reset(2,3), start, update, reset(2,3), update, live collection, clear, dead collection",
+      "sourceSha256": "6de6425f9c8ff8adc5859907274d7541619256fb43e01e225feb2d43870ec2ff",
+      "compileBootMs": 11507.410082,
+      "result": [
+        512,
+        3030768,
+        1,
+        1,
+        512,
+        0,
+        1,
+        512
+      ],
+      "codeBytes": {
+        "system": 1980304,
+        "cart": 1626708
+      },
+      "mode": "unobserved-fresh-process",
+      "grantCycles": 1000000,
+      "maximumGrants": 2000,
+      "grants": 294,
+      "totalCycles": 293050987,
+      "hostUnobservedMs": 4083.716649,
+      "finalHeap": {
+        "logicalBytes": 109079,
+        "physicalBytes": 145680
+      }
+    }
+  ],
+  "medianHostMs": 4111.601209000002
+}

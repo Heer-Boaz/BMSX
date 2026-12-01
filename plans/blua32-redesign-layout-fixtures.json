@@ -1,0 +1,531 @@
+{
+  "basis": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+  "status": "target-contract-not-implemented-in-00",
+  "objectAlignment": 8,
+  "allocationPrefixBytes": 8,
+  "headerBytes": 16,
+  "descriptorBytes": 48,
+  "edgeDescriptorBytes": 8,
+  "newValueTags": {
+    "Record": 13,
+    "Array": 14
+  },
+  "newObjectKinds": {
+    "Record": 13,
+    "Array": 14
+  },
+  "rootKinds": {
+    "String": 5,
+    "Table": 6,
+    "Closure": 7,
+    "Thread": 9,
+    "Record": 13,
+    "Array": 14,
+    "Callable": 16,
+    "ValuePair": 255
+  },
+  "headers": [
+    {
+      "name": "kind",
+      "offset": 0,
+      "bytes": 1
+    },
+    {
+      "name": "color",
+      "offset": 1,
+      "bytes": 1
+    },
+    {
+      "name": "flags",
+      "offset": 2,
+      "bytes": 2
+    },
+    {
+      "name": "grayLink",
+      "offset": 4,
+      "bytes": 4
+    },
+    {
+      "name": "typeId",
+      "offset": 8,
+      "bytes": 4
+    },
+    {
+      "name": "lengthOrZero",
+      "offset": 12,
+      "bytes": 4
+    }
+  ],
+  "records": [
+    {
+      "name": "Velocity",
+      "bodyBytes": 24,
+      "allocationRequestBytes": 32,
+      "fields": [
+        {
+          "name": "x",
+          "type": "f32",
+          "offset": 16,
+          "bytes": 4
+        },
+        {
+          "name": "y",
+          "type": "f32",
+          "offset": 20,
+          "bytes": 4
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "Row",
+      "bodyBytes": 32,
+      "allocationRequestBytes": 40,
+      "fields": [
+        {
+          "name": "id",
+          "type": "i32",
+          "offset": 16,
+          "bytes": 4
+        },
+        {
+          "name": "velocity",
+          "type": "Velocity",
+          "offset": 20,
+          "bytes": 4
+        },
+        {
+          "name": "next",
+          "type": "Row?",
+          "offset": 24,
+          "bytes": 4
+        }
+      ],
+      "padding": [
+        {
+          "offset": 28,
+          "bytes": 4
+        }
+      ],
+      "edges": [
+        {
+          "offset": 4,
+          "kind": 13
+        },
+        {
+          "offset": 8,
+          "kind": 13
+        }
+      ]
+    },
+    {
+      "name": "Stats",
+      "bodyBytes": 32,
+      "allocationRequestBytes": 40,
+      "fields": [
+        {
+          "name": "ticks",
+          "type": "u32",
+          "offset": 16,
+          "bytes": 4
+        },
+        {
+          "name": "sum",
+          "type": "f32",
+          "offset": 20,
+          "bytes": 4
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "offset": 24,
+          "bytes": 4
+        }
+      ],
+      "padding": [
+        {
+          "offset": 28,
+          "bytes": 4
+        }
+      ],
+      "edges": []
+    }
+  ],
+  "arrays": [
+    {
+      "name": "History8",
+      "element": "f32",
+      "length": 8,
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytes": 48,
+      "allocationRequestBytes": 56,
+      "edgesPerElement": [],
+      "publicLengthType": "i32"
+    },
+    {
+      "name": "RowRefs8",
+      "element": "Row?",
+      "length": 8,
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytes": 48,
+      "allocationRequestBytes": 56,
+      "edgesPerElement": [
+        {
+          "offset": 0,
+          "kind": 13
+        }
+      ]
+    },
+    {
+      "name": "ExplicitDynamic8",
+      "element": "Value",
+      "length": 8,
+      "indexBase": 1,
+      "stride": 8,
+      "dataOffset": 16,
+      "bodyBytes": 80,
+      "allocationRequestBytes": 88,
+      "edgesPerElement": [
+        {
+          "offset": 0,
+          "kind": 255
+        }
+      ]
+    }
+  ],
+  "nullable": {
+    "managedReference": {
+      "words": 1,
+      "nil": 0
+    },
+    "typedCallable": {
+      "words": 1,
+      "nil": 0
+    },
+    "scalar": "forbidden"
+  },
+  "callable": {
+    "words": 1,
+    "directCodeBit": 1,
+    "directFunctionAlignment": 16,
+    "closureAlignment": 8,
+    "dynamicBoxTags": {
+      "direct": 12,
+      "closure": 7
+    }
+  },
+  "images": {
+    "targetHeaderBytes": 116,
+    "typedFunctionBytes": 48,
+    "functionAlignment": 16,
+    "headerBytesAtAssignment00": 92,
+    "functionBytesAtAssignment00": 32,
+    "fixedMagic": "0x32334c42",
+    "contractChange": "replace all producers/readers together; invalidate derived artifacts/caches; rebuild system, cartridges and tools; no versioning or backwardscompatibility",
+    "metadataOffsets": {
+      "typeDirectory": 92,
+      "typeCount": 96,
+      "signatureDirectory": 100,
+      "signatureCount": 104,
+      "contractManifest": 108,
+      "manifestBytes": 112
+    }
+  },
+  "typeRefBytes": 8,
+  "signatureDescriptorBytes": 32,
+  "fieldDescriptorBytes": 16,
+  "logicalCharge": "bodyBytes",
+  "polymorphism": {
+    "concreteCallbacks": true,
+    "builtinCollections": [
+      "Array<T>",
+      "Buffer<T>"
+    ],
+    "interfaces": false,
+    "userGenericFunctions": false
+  },
+  "activation": {
+    "R1": [
+      "i32",
+      "f32",
+      "bool",
+      "String",
+      "Table",
+      "Thread",
+      "Record",
+      "Value"
+    ],
+    "R2": [
+      "Array"
+    ],
+    "L1": [
+      "u32",
+      "typed Callable",
+      "typed Cell",
+      "mandatory signatures and effects"
+    ]
+  },
+  "syntaxCases": [
+    {
+      "id": "record-fields",
+      "activation": "R1",
+      "accept": true,
+      "source": "record Point\n x: i32\n y: i32\nend\nlocal p = Point { x=7, y=9 }\np.x = p.x + 1"
+    },
+    {
+      "id": "record-type-import",
+      "activation": "R1",
+      "accept": true,
+      "source": "import type { Row, Velocity } from 'model'\nlocal row = Row { id=1, velocity=Velocity{x=0.0,y=0.0}, next=nil }",
+      "note": "Row/Velocity must be exported/imported or in scope; imports carry no runtime Table slots"
+    },
+    {
+      "id": "array-scalar",
+      "activation": "R2",
+      "accept": true,
+      "source": "local a = array<i32> {1,2,3}\na[2]=9",
+      "expected": "length 3, values [1,9,3]"
+    },
+    {
+      "id": "record-unknown-field",
+      "activation": "R1",
+      "accept": false,
+      "source": "p.extra = 1",
+      "reason": "field not in nominal descriptor"
+    },
+    {
+      "id": "record-reflection",
+      "activation": "R1",
+      "accept": false,
+      "source": "pairs(p)",
+      "reason": "record is not Table"
+    },
+    {
+      "id": "record-metatable",
+      "activation": "R1",
+      "accept": false,
+      "source": "setmetatable(p,{})",
+      "reason": "record is not Table"
+    },
+    {
+      "id": "table-cast",
+      "activation": "R1",
+      "accept": false,
+      "source": "unbox<Point>(box({x=1,y=2}))",
+      "reason": "runtime exact kind and TypeId mismatch"
+    },
+    {
+      "id": "nullable-reference",
+      "activation": "R1",
+      "accept": true,
+      "source": "local next: Point? = nil",
+      "words": [
+        0
+      ]
+    },
+    {
+      "id": "nullable-scalar",
+      "activation": "L1",
+      "accept": false,
+      "source": "local n: i32? = nil",
+      "reason": "nullable scalars excluded"
+    },
+    {
+      "id": "typed-arity",
+      "activation": "L1",
+      "accept": false,
+      "source": "local f: fn(i32): i32 effects() = function(x) return x end\nf(1,2)",
+      "reason": "exact argument arity"
+    },
+    {
+      "id": "implicit-dynamic",
+      "activation": "L1",
+      "accept": false,
+      "source": "return { f = function(x) return x end }",
+      "reason": "export signature required; no implicit Value"
+    },
+    {
+      "id": "unsigned-range",
+      "activation": "L1",
+      "accept": false,
+      "source": "i32(u32(0xffffffff))",
+      "reason": "checked numeric conversion overflows"
+    },
+    {
+      "id": "array-bounds",
+      "activation": "R2",
+      "accept": false,
+      "source": "local z = a[0]",
+      "reason": "invalid index, static error if proven or INVALID_ARGUMENT when checked at runtime",
+      "additionalIndices": [
+        -1,
+        4,
+        1.5
+      ]
+    },
+    {
+      "id": "raw-reference-store",
+      "activation": "L1",
+      "accept": false,
+      "source": "store_record_reference_into_unregistered_raw_buffer(p)",
+      "reason": "no descriptor/root ownership; schematic unsafe negative case"
+    },
+    {
+      "id": "mismatched-type-import",
+      "activation": "R1",
+      "accept": false,
+      "input": {
+        "importType": "Point{x:i32,y:i32}",
+        "exportType": "Point{x:f32,y:i32}"
+      },
+      "reason": "exact current nominal type/layout contents mismatch; no historical format accepted"
+    },
+    {
+      "id": "stale-signature",
+      "activation": "L1",
+      "accept": false,
+      "input": {
+        "importSignature": "fn(i32): i32",
+        "exportSignature": "fn(f32): f32"
+      },
+      "reason": "exact manifest mismatch"
+    },
+    {
+      "id": "borrow-across-insert",
+      "activation": "R3",
+      "accept": false,
+      "source": "slot=find_slot(t,k); insert_without_growth(t,k2,v); store_existing_slot(t,slot,v2)",
+      "reason": "same-backing insert may relocate nodes, invalidating borrowed slot"
+    },
+    {
+      "id": "uninitialized-safepoint",
+      "activation": "R1",
+      "accept": false,
+      "source": "u=reserve_object<Point>(type,8); collectgarbage(); init_object(u,fields)",
+      "reason": "Uninit may not cross a safepoint"
+    },
+    {
+      "id": "mutable-capture-register",
+      "activation": "L1",
+      "accept": false,
+      "source": "capture_physical_register_as_mutable_local()",
+      "reason": "lexical identity must use a managed Cell, schematic compiler negative case"
+    },
+    {
+      "id": "rhs-temporary-root",
+      "activation": "R1",
+      "accept": false,
+      "ir": "first=alloc(); drop_root(first); second=alloc(); init_object(...,first,second)",
+      "reason": "reference temporary must remain rooted across second allocation"
+    },
+    {
+      "id": "interfaces-excluded",
+      "activation": "L1",
+      "accept": false,
+      "source": "interface Tickable end",
+      "reason": "concrete callbacks and common records are the bounded polymorphism contract"
+    }
+  ],
+  "productLayouts": [
+    {
+      "name": "runtime_bench.Velocity",
+      "activation": "R1",
+      "bodyBytes": 24,
+      "allocationRequestBytes": 32,
+      "fields": {
+        "x": {
+          "type": "i32",
+          "offset": 16
+        },
+        "y": {
+          "type": "i32",
+          "offset": 20
+        }
+      },
+      "edges": []
+    },
+    {
+      "name": "runtime_bench.Stats",
+      "activation": "R1",
+      "bodyBytes": 32,
+      "allocationRequestBytes": 40,
+      "fields": {
+        "energy": {
+          "type": "i32",
+          "offset": 16
+        },
+        "visits": {
+          "type": "i32",
+          "offset": 20
+        },
+        "pulses": {
+          "type": "i32",
+          "offset": 24
+        }
+      },
+      "edges": []
+    },
+    {
+      "name": "runtime_bench.Row",
+      "activation": "R1",
+      "bodyBytes": 40,
+      "allocationRequestBytes": 48,
+      "fields": {
+        "index": {
+          "type": "i32",
+          "offset": 16
+        },
+        "x": {
+          "type": "i32",
+          "offset": 20
+        },
+        "y": {
+          "type": "i32",
+          "offset": 24
+        },
+        "velocity": {
+          "type": "runtime_bench.Velocity",
+          "offset": 28
+        },
+        "stats": {
+          "type": "runtime_bench.Stats",
+          "offset": 32
+        },
+        "history": {
+          "type": "Table",
+          "offset": 36
+        }
+      },
+      "edges": [
+        {
+          "offset": 12,
+          "kind": 13
+        },
+        {
+          "offset": 16,
+          "kind": 13
+        },
+        {
+          "offset": 20,
+          "kind": 6
+        }
+      ]
+    }
+  ],
+  "fixtureUse": "Normative future-language acceptance data; not compiled by the current compiler in assignment 00.",
+  "contract": "blua32-redesign-00-layout",
+  "tableChargesAt00": {
+    "headerPhysicalBytes": 36,
+    "headerLogicalBytes": 32,
+    "arrayPhysicalAndLogicalBytesPerSlot": 5,
+    "hashLogicalBytesPerSlot": 10,
+    "hashPhysicalBytesPerSlotThrough128": 11,
+    "hashPhysicalBytesPerSlotAbove128": 14,
+    "censusExtraAbove64": 4,
+    "binsExtraAtLeast1024": 128
+  }
+}

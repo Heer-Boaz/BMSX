@@ -1,0 +1,617 @@
+{
+  "origin": "archived-unprofiled-builds",
+  "sourceCommit": "f1a232cb2ea7de9dec6fbf14b3898a214a7e877b",
+  "verifiedEquivalentBase": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
+  "sourceEquivalence": "git diff is empty for toolchain, scripts/rompacker, machine/bios, cartlib and carts/pietious",
+  "environment": {
+    "node": "v24.22.3",
+    "optLevel": 3,
+    "debug": true,
+    "process": "fresh per target per trial",
+    "store": "one isolated store per trial, system built first; cartridge reused=false",
+    "hostCpu": "not captured in archived report; do not infer portable seconds or compare host environments",
+    "biosTreatment": "Each Pietious process reuses the already built BIOS in its trial store. Its Lua phase and full cartridge build exclude BIOS compilation; system has its own fresh-process measurement."
+  },
+  "runs": [
+    {
+      "target": "system",
+      "node": "v24.22.3",
+      "buildMs": 10706.200565000001,
+      "totalMs": 10712.653805,
+      "peakRssKiB": 1134764,
+      "cpu": {
+        "user": 17218273,
+        "system": 3203416
+      },
+      "artifact": "521011e90852790d48c0e19e2d66310917f1319ea927a5e681b447da288d2559",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 5.00510799999995,
+          "heapUsed": 43068552,
+          "rss": 139268096,
+          "milliseconds": 793.041574
+        },
+        {
+          "name": "Lint system",
+          "at": 798.0466819999999,
+          "heapUsed": 82478056,
+          "rss": 269967360,
+          "milliseconds": 553.8751120000002
+        },
+        {
+          "name": "Scan system resources",
+          "at": 1351.921794,
+          "heapUsed": 152377296,
+          "rss": 481923072,
+          "milliseconds": 15.411005999999816
+        },
+        {
+          "name": "Load system resources",
+          "at": 1367.3328,
+          "heapUsed": 155199624,
+          "rss": 485855232,
+          "milliseconds": 2.345800000000054
+        },
+        {
+          "name": "Build system textures",
+          "at": 1369.6786,
+          "heapUsed": 89798352,
+          "rss": 486666240,
+          "milliseconds": 7.632049000000052
+        },
+        {
+          "name": "Compile system audio events",
+          "at": 1377.310649,
+          "heapUsed": 100502448,
+          "rss": 487350272,
+          "milliseconds": 0.2695019999998749
+        },
+        {
+          "name": "Build system assets",
+          "at": 1377.580151,
+          "heapUsed": 100512104,
+          "rss": 487350272,
+          "milliseconds": 3.9771850000001905
+        },
+        {
+          "name": "Compile system Lua",
+          "at": 1381.557336,
+          "heapUsed": 102113392,
+          "rss": 487612416,
+          "milliseconds": 9048.312197000001
+        },
+        {
+          "name": "Write system ROM",
+          "at": 10429.869533000001,
+          "heapUsed": 721861544,
+          "rss": 1144594432,
+          "milliseconds": 250.89026899999953
+        },
+        {
+          "name": "Publish artifact",
+          "at": 10680.759802,
+          "heapUsed": 704894128,
+          "rss": 1161605120,
+          "milliseconds": 2.037990999999238
+        },
+        {
+          "name": "Export artifact",
+          "at": 10682.797793,
+          "heapUsed": 704991448,
+          "rss": 1161605120,
+          "milliseconds": 23.405456000000413
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 10706.203249,
+          "heapUsed": 705073720,
+          "rss": 1161605120,
+          "milliseconds": 6.435412999999244
+        }
+      ],
+      "trial": 1
+    },
+    {
+      "target": "pietious",
+      "node": "v24.22.3",
+      "buildMs": 34530.484467999995,
+      "totalMs": 34544.307258,
+      "peakRssKiB": 2223444,
+      "cpu": {
+        "user": 48583525,
+        "system": 4354160
+      },
+      "artifact": "a992fe48af1c4ca85fcb6e73e0e671701347d7d3a4e44323c6f6a3703e40f310",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 2.9421500000000265,
+          "heapUsed": 32955536,
+          "rss": 104570880,
+          "milliseconds": 547.470895
+        },
+        {
+          "name": "Scan resources",
+          "at": 550.413045,
+          "heapUsed": 88110280,
+          "rss": 242102272,
+          "milliseconds": 250.0868109999999
+        },
+        {
+          "name": "Load resources",
+          "at": 800.4998559999999,
+          "heapUsed": 204535456,
+          "rss": 369111040,
+          "milliseconds": 6.957703000000038
+        },
+        {
+          "name": "Generate GX textures",
+          "at": 807.457559,
+          "heapUsed": 205251328,
+          "rss": 370487296,
+          "milliseconds": 215.136211
+        },
+        {
+          "name": "Compile audio events",
+          "at": 1022.59377,
+          "heapUsed": 194918080,
+          "rss": 450719744,
+          "milliseconds": 8.297953000000007
+        },
+        {
+          "name": "Generate ROM assets",
+          "at": 1030.891723,
+          "heapUsed": 197561544,
+          "rss": 451375104,
+          "milliseconds": 2592.7701070000003
+        },
+        {
+          "name": "Compile cartridge Lua",
+          "at": 3623.66183,
+          "heapUsed": 130804776,
+          "rss": 522493952,
+          "milliseconds": 29410.417087
+        },
+        {
+          "name": "Lint cart + shared Lua",
+          "at": 33034.078917,
+          "heapUsed": 1704734280,
+          "rss": 2235650048,
+          "milliseconds": 587.4778719999958
+        },
+        {
+          "name": "Write cartridge ROM",
+          "at": 33621.556788999995,
+          "heapUsed": 1772715272,
+          "rss": 2276413440,
+          "milliseconds": 616.5552620000017
+        },
+        {
+          "name": "Publish artifact",
+          "at": 34238.112051,
+          "heapUsed": 230497808,
+          "rss": 2200043520,
+          "milliseconds": 3.84949300000153
+        },
+        {
+          "name": "Export artifact",
+          "at": 34241.961544,
+          "heapUsed": 230663784,
+          "rss": 2200043520,
+          "milliseconds": 288.55010400000174
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 34530.511648,
+          "heapUsed": 231438232,
+          "rss": 2200174592,
+          "milliseconds": 13.774597999996331
+        }
+      ],
+      "trial": 1
+    },
+    {
+      "target": "system",
+      "node": "v24.22.3",
+      "buildMs": 9596.445853,
+      "totalMs": 9602.221982,
+      "peakRssKiB": 1009656,
+      "cpu": {
+        "user": 16905983,
+        "system": 816517
+      },
+      "artifact": "521011e90852790d48c0e19e2d66310917f1319ea927a5e681b447da288d2559",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 5.282541999999978,
+          "heapUsed": 33501728,
+          "rss": 104652800,
+          "milliseconds": 382.50035199999996
+        },
+        {
+          "name": "Lint system",
+          "at": 387.78289399999994,
+          "heapUsed": 79077000,
+          "rss": 228085760,
+          "milliseconds": 364.599376
+        },
+        {
+          "name": "Scan system resources",
+          "at": 752.38227,
+          "heapUsed": 141438312,
+          "rss": 350900224,
+          "milliseconds": 8.278392000000053
+        },
+        {
+          "name": "Load system resources",
+          "at": 760.660662,
+          "heapUsed": 144267936,
+          "rss": 351817728,
+          "milliseconds": 1.1747129999998833
+        },
+        {
+          "name": "Build system textures",
+          "at": 761.8353749999999,
+          "heapUsed": 144538360,
+          "rss": 352653312,
+          "milliseconds": 8.184302000000116
+        },
+        {
+          "name": "Compile system audio events",
+          "at": 770.019677,
+          "heapUsed": 92179688,
+          "rss": 355213312,
+          "milliseconds": 0.29835499999990134
+        },
+        {
+          "name": "Build system assets",
+          "at": 770.3180319999999,
+          "heapUsed": 91957976,
+          "rss": 355213312,
+          "milliseconds": 3.5486150000001544
+        },
+        {
+          "name": "Compile system Lua",
+          "at": 773.8666470000001,
+          "heapUsed": 93166400,
+          "rss": 355475456,
+          "milliseconds": 8592.172670999998
+        },
+        {
+          "name": "Write system ROM",
+          "at": 9366.039318,
+          "heapUsed": 368821712,
+          "rss": 1010810880,
+          "milliseconds": 208.55440700000145
+        },
+        {
+          "name": "Publish artifact",
+          "at": 9574.593725,
+          "heapUsed": 358812760,
+          "rss": 1019162624,
+          "milliseconds": 1.994656999999279
+        },
+        {
+          "name": "Export artifact",
+          "at": 9576.588382,
+          "heapUsed": 358917456,
+          "rss": 1019162624,
+          "milliseconds": 19.85998500000096
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 9596.448367,
+          "heapUsed": 359015176,
+          "rss": 1019293696,
+          "milliseconds": 5.755747999999585
+        }
+      ],
+      "trial": 2
+    },
+    {
+      "target": "pietious",
+      "node": "v24.22.3",
+      "buildMs": 34131.20592,
+      "totalMs": 34150.91583300001,
+      "peakRssKiB": 2211720,
+      "cpu": {
+        "user": 48189991,
+        "system": 4068310
+      },
+      "artifact": "a992fe48af1c4ca85fcb6e73e0e671701347d7d3a4e44323c6f6a3703e40f310",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 3.0031510000000026,
+          "heapUsed": 32950704,
+          "rss": 104243200,
+          "milliseconds": 437.567755
+        },
+        {
+          "name": "Scan resources",
+          "at": 440.570906,
+          "heapUsed": 81895416,
+          "rss": 236920832,
+          "milliseconds": 213.75547400000005
+        },
+        {
+          "name": "Load resources",
+          "at": 654.32638,
+          "heapUsed": 188167208,
+          "rss": 384376832,
+          "milliseconds": 5.284575000000018
+        },
+        {
+          "name": "Generate GX textures",
+          "at": 659.6109550000001,
+          "heapUsed": 188882016,
+          "rss": 385748992,
+          "milliseconds": 184.65103499999998
+        },
+        {
+          "name": "Compile audio events",
+          "at": 844.26199,
+          "heapUsed": 218314000,
+          "rss": 448909312,
+          "milliseconds": 9.92855499999996
+        },
+        {
+          "name": "Generate ROM assets",
+          "at": 854.1905449999999,
+          "heapUsed": 220946600,
+          "rss": 449302528,
+          "milliseconds": 2678.940641
+        },
+        {
+          "name": "Compile cartridge Lua",
+          "at": 3533.131186,
+          "heapUsed": 130790040,
+          "rss": 520028160,
+          "milliseconds": 29375.000552
+        },
+        {
+          "name": "Lint cart + shared Lua",
+          "at": 32908.131738000004,
+          "heapUsed": 1128389528,
+          "rss": 2244722688,
+          "milliseconds": 427.25295899999765
+        },
+        {
+          "name": "Write cartridge ROM",
+          "at": 33335.384697,
+          "heapUsed": 1256783840,
+          "rss": 2245640192,
+          "milliseconds": 551.6127489999999
+        },
+        {
+          "name": "Publish artifact",
+          "at": 33886.997446,
+          "heapUsed": 1252800624,
+          "rss": 2249093120,
+          "milliseconds": 3.5308790000053705
+        },
+        {
+          "name": "Export artifact",
+          "at": 33890.52832500001,
+          "heapUsed": 1252958136,
+          "rss": 2249093120,
+          "milliseconds": 240.6850659999982
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 34131.213391000005,
+          "heapUsed": 1253635544,
+          "rss": 2250010624,
+          "milliseconds": 19.682472000000416
+        }
+      ],
+      "trial": 2
+    },
+    {
+      "target": "system",
+      "node": "v24.22.3",
+      "buildMs": 11200.627067,
+      "totalMs": 11208.974173999999,
+      "peakRssKiB": 1112888,
+      "cpu": {
+        "user": 19633717,
+        "system": 1306300
+      },
+      "artifact": "521011e90852790d48c0e19e2d66310917f1319ea927a5e681b447da288d2559",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 4.525893999999994,
+          "heapUsed": 32089120,
+          "rss": 103399424,
+          "milliseconds": 384.054454
+        },
+        {
+          "name": "Lint system",
+          "at": 388.580348,
+          "heapUsed": 92185952,
+          "rss": 222449664,
+          "milliseconds": 475.9408759999999
+        },
+        {
+          "name": "Scan system resources",
+          "at": 864.5212239999998,
+          "heapUsed": 158366024,
+          "rss": 375455744,
+          "milliseconds": 9.33380000000011
+        },
+        {
+          "name": "Load system resources",
+          "at": 873.855024,
+          "heapUsed": 161186536,
+          "rss": 376504320,
+          "milliseconds": 1.7639019999999164
+        },
+        {
+          "name": "Build system textures",
+          "at": 875.6189259999999,
+          "heapUsed": 161457088,
+          "rss": 377167872,
+          "milliseconds": 7.7061700000001565
+        },
+        {
+          "name": "Compile system audio events",
+          "at": 883.325096,
+          "heapUsed": 172446168,
+          "rss": 377782272,
+          "milliseconds": 0.3295619999998962
+        },
+        {
+          "name": "Build system assets",
+          "at": 883.6546579999999,
+          "heapUsed": 172029368,
+          "rss": 377782272,
+          "milliseconds": 3.9845560000001115
+        },
+        {
+          "name": "Compile system Lua",
+          "at": 887.639214,
+          "heapUsed": 173769864,
+          "rss": 377913344,
+          "milliseconds": 9947.67862
+        },
+        {
+          "name": "Write system ROM",
+          "at": 10835.317834,
+          "heapUsed": 776392400,
+          "rss": 1120808960,
+          "milliseconds": 335.3909650000005
+        },
+        {
+          "name": "Publish artifact",
+          "at": 11170.708799,
+          "heapUsed": 764521384,
+          "rss": 1139335168,
+          "milliseconds": 3.3042439999990165
+        },
+        {
+          "name": "Export artifact",
+          "at": 11174.013042999999,
+          "heapUsed": 764626208,
+          "rss": 1139335168,
+          "milliseconds": 26.618601000000126
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 11200.631644,
+          "heapUsed": 764723928,
+          "rss": 1139335168,
+          "milliseconds": 8.323481999999785
+        }
+      ],
+      "trial": 3
+    },
+    {
+      "target": "pietious",
+      "node": "v24.22.3",
+      "buildMs": 32669.690631999998,
+      "totalMs": 32683.473584,
+      "peakRssKiB": 2221128,
+      "cpu": {
+        "user": 50109433,
+        "system": 2995774
+      },
+      "artifact": "a992fe48af1c4ca85fcb6e73e0e671701347d7d3a4e44323c6f6a3703e40f310",
+      "reused": false,
+      "phases": [
+        {
+          "name": "Capture inputs",
+          "at": 3.6417490000000043,
+          "heapUsed": 34297720,
+          "rss": 107114496,
+          "milliseconds": 579.207531
+        },
+        {
+          "name": "Scan resources",
+          "at": 582.84928,
+          "heapUsed": 79334552,
+          "rss": 253177856,
+          "milliseconds": 282.41937800000005
+        },
+        {
+          "name": "Load resources",
+          "at": 865.2686580000001,
+          "heapUsed": 188176808,
+          "rss": 387133440,
+          "milliseconds": 5.9168909999998505
+        },
+        {
+          "name": "Generate GX textures",
+          "at": 871.1855489999999,
+          "heapUsed": 188892464,
+          "rss": 388423680,
+          "milliseconds": 194.15658500000018
+        },
+        {
+          "name": "Compile audio events",
+          "at": 1065.342134,
+          "heapUsed": 216205336,
+          "rss": 450600960,
+          "milliseconds": 11.201045999999906
+        },
+        {
+          "name": "Generate ROM assets",
+          "at": 1076.5431800000001,
+          "heapUsed": 219501360,
+          "rss": 450994176,
+          "milliseconds": 2788.214743
+        },
+        {
+          "name": "Compile cartridge Lua",
+          "at": 3864.757923,
+          "heapUsed": 130726248,
+          "rss": 521457664,
+          "milliseconds": 28024.461990999996
+        },
+        {
+          "name": "Lint cart + shared Lua",
+          "at": 31889.219913999998,
+          "heapUsed": 614893640,
+          "rss": 2266947584,
+          "milliseconds": 450.6500980000019
+        },
+        {
+          "name": "Write cartridge ROM",
+          "at": 32339.870012,
+          "heapUsed": 686311472,
+          "rss": 2267996160,
+          "milliseconds": 309.5989479999989
+        },
+        {
+          "name": "Publish artifact",
+          "at": 32649.46896,
+          "heapUsed": 733693624,
+          "rss": 2273062912,
+          "milliseconds": 2.780840999999782
+        },
+        {
+          "name": "Export artifact",
+          "at": 32652.249800999998,
+          "heapUsed": 733852720,
+          "rss": 2273062912,
+          "milliseconds": 17.44771100000071
+        },
+        {
+          "name": "Collect offline artifacts",
+          "at": 32669.697512,
+          "heapUsed": 734530296,
+          "rss": 2273456128,
+          "milliseconds": 13.756492000000435
+        }
+      ],
+      "trial": 3
+    }
+  ]
+}

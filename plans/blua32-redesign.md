@@ -19,7 +19,7 @@ Het gekozen eindresultaat:
 - De BIOS-kernel gebruikt een getypeerde systeemlaag voor woorden, adressen, descriptors, allocator, collector en hardware. Dynamische waarden bestaan alleen aan een inhoudelijk dynamische grens.
 - De compiler heeft duurzame semantische SSA, afzonderlijke type- en representatiefeiten, een aparte machine-IR en late ABI-/registerplaatsing.
 - De compiler blijft bruikbaar in Node én in de browser-IDE. Hetzelfde guestcontract blijft uitvoerbaar in de TypeScript- en C++-machine.
-- Er blijft één productiecompiler, één eigenaar per runtimecontract en één geldig artifact-/ABI-contract per build bestaan.
+- Er blijft één productiecompiler, één eigenaar per runtimecontract en één actueel artifact-/ABI-contract bestaan.
 
 ### De beslissende volgorde
 
@@ -111,12 +111,12 @@ De rapportupdate hoort bij de implementatiecommit. Zet niet de nog onbekende eig
 
 ### Regels die gedurende het hele traject gelden
 
-- Geen tweede productcompiler of `--legacy`/`--v2`-schakelaar. Een historische checkout als externe gedragsreferentie is toegestaan.
+- Geen versioning of backwardscompatibility. Geen runtime-ABI-/formaatversies, capabilityonderhandeling, historische decoders, migratiefallbacks of tweede productcompiler. Iedere contractwijziging vervangt alle producenten en consumers tegelijk en vereist invalidatie van afgeleide artifacts/caches en volledige herbouw. Een historische checkout mag uitsluitend als externe gedragsreferentie dienen.
 - Geen route `oude register-IR -> nieuwe SSA -> oude register-IR` als architectuurmijlpaal.
 - Een definitieve dynamische `Table` naast een definitief managed `record` is geen compatibiliteitslaag: het zijn verschillende taalvoorzieningen. Een record stilzwijgend als Table implementeren is verboden.
 - Geen verhoging van RAM-/ROM-limieten, testgeheugenlimieten of uitschakeling van GC/optimalisaties om de metingen te laten slagen.
 - Geen hostintrinsics die guestwerk uit de meting halen. Wijzigingen aan gedeelde machinecontracten omvatten TS, C++, ROM/linker, BIOS, debugger en overige readers.
-- Behoud numeric semantics, interrupts, coroutine-/exceptiongedrag, replay en het overeengekomen hot-resumecontract. Een gewijzigd type/layout kan een expliciete rebuild vereisen; een stale ABI mag niet stilzwijgend worden uitgevoerd.
+- Behoud numeric semantics, interrupts, coroutine-/exceptiongedrag, replay en het overeengekomen hot-resumecontract. Een gewijzigd type/layout vereist herbouw van de getroffen artifacts. Valideer de actuele inhoud en concrete type-/signaturebindingen; ondersteun geen eerdere formaten en voeg daarvoor geen versiemechanisme toe.
 - De eerder geparkeerde Pietious/Float/DBE-bug is geen afzonderlijke werkstroom in dit plan. Alleen wanneer een owning gate aantoonbaar dezelfde fout raakt, behandel de noodzakelijke onderliggende correctheid met gerichte scope.
 - Bewerk geen oude handleidingen onder `docs/` zonder opdracht. Het bijwerken van dit uitvoeringsplan en de bijbehorende overdracht is wel onderdeel van deze opdracht.
 
@@ -158,7 +158,7 @@ De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runt
 
 ## 5. Contracten die opdracht 00 moet vastleggen
 
-Opdracht 00 sluit onderstaande keuzes in één versieerbaar contractregister. Latere gesprekken kiezen syntax, layouts of ABI niet opnieuw. Onderstaande namen zijn ontwerpbegrippen, geen claim dat die syntax nu al bestaat.
+Opdracht 00 sluit onderstaande keuzes in één contractregister in git. Latere gesprekken kiezen syntax, layouts of ABI niet opnieuw. Onderstaande namen zijn ontwerpbegrippen, geen claim dat die syntax nu al bestaat.
 
 | Onderwerp | Vereist besluit |
 | --- | --- |
@@ -175,11 +175,13 @@ Opdracht 00 sluit onderstaande keuzes in één versieerbaar contractregister. La
 | GC | Moving/nonmoving, interior pointers, safepoints, rootlocaties, barrierregels, weak/dynamic gedrag en publicatie. Geen late vrije wijziging hiervan. |
 | Constructie | RHS-volgorde, tijdelijke roots, allocatiefalen, initialisatie en publicatiemoment. Een initializer zonder GC/callback is een bewezen effectcontract. |
 | Call-ABI | Woordvorm per type, arguments/resultaten, frame-/unwind-/rootmetadata, supervisor- en suspend/resume-grenzen. Publiceer alle echte externe ABI-verplichtingen. |
-| Images/tooling | Type-/layoutidentiteit, descriptorlocaties/relocaties, stale BIOS/cart-detectie, save/replay, debugger en hot-resume. |
+| Images/tooling | Type-/layoutidentiteit, descriptorlocaties/relocaties, exacte actuele BIOS/cart-inhoudsbinding, volledige herbouw bij contractwijzigingen, save/replay, debugger en hot-resume. Geen versioning of backwardscompatibility. |
 | Compiler | Semantische waarde-/block-/type-ID's en effecten; aparte machinevormen, liveness en allocatie. Geen callBase of machine-PC in de semantische eigenaar. |
 | Strings | Bestaande interning/equality en ROM/RAM-binding behouden of bewust vervangen. Kies het Table-hashcontract afzonderlijk; contracteer de operatie zodat niet iedere frontend het algoritme dupliceert. |
 
 Het register bevat concrete voorbeelden, toegestane/verboden programma's, fysieke layouts en de grens tussen bestaande en nieuwe semantiek. Het herontwerpen van de complete collectorstrategie is geen automatisch subdoel; kies een correct, begrensd model op basis van de machine en leg de compilerverplichtingen vast.
+
+De besluiten van 00 staan in [blua32-redesign-contracts.md](blua32-redesign-contracts.md), met [layoutfixtures](blua32-redesign-layout-fixtures.json), [consumers](blua32-redesign-consumers.md) en [volledige meetbasis/overdracht](blua32-redesign-reports/00.md). Deze concrete afspraken zijn het vertrekpunt voor R1.
 
 ## 6. Uitvoerbare opdrachten
 
@@ -289,7 +291,7 @@ Gebruik `Value` alleen waar de API werkelijk dynamisch is, met motivatie in de m
 
 **Werk:** bepaal concrete argument-/resultaatlanes, parallelle transfers, clobbers, homes en spills in de machinefase. Normale waarden worden op hun lifetimes gealloceerd; pin alleen werkelijk observeerbare homes. Leid rootmaps af van de uiteindelijke machine-liveness. Vervang overlappende frame-/word-/window-eigenaars en werk iedere ABI-consumer samen bij.
 
-**Klaar voor integratie wanneer:** de machinefixtures echte fysieke instructies en geldige root-/continuationmetadata opleveren. In I1 moeten recursie, vaste en dynamische calls, captures, tail transfers waar ondersteund, supervisorentries, exceptions en suspend/resume slagen. Roots omvatten tussenresultaten tijdens nested allocaties en registers/spills/cells in stilgezette frames. Copy-coalescing en parallelle moves behouden overlapcorrectheid. Geen ongelezen lokale tags of lege vensterbewegingen zonder waarneembaar effect; geen nieuwe semantische typeanalyse uitsluitend door fysieke verplaatsing. Stale artifacts worden aan hun grens herkend.
+**Klaar voor integratie wanneer:** de machinefixtures echte fysieke instructies en geldige root-/continuationmetadata opleveren. In I1 moeten recursie, vaste en dynamische calls, captures, tail transfers waar ondersteund, supervisorentries, exceptions en suspend/resume slagen. Roots omvatten tussenresultaten tijdens nested allocaties en registers/spills/cells in stilgezette frames. Copy-coalescing en parallelle moves behouden overlapcorrectheid. Geen ongelezen lokale tags of lege vensterbewegingen zonder waarneembaar effect; geen nieuwe semantische typeanalyse uitsluitend door fysieke verplaatsing. De actuele artifacts worden strikt gevalideerd; bij contractwijziging worden alle getroffen artifacts en caches ongeldig en opnieuw gebouwd, zonder eerdere formaten te ondersteunen.
 
 ### I1 — Gezamenlijke productie-integratie van C5, C6 en C7
 
