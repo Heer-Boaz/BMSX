@@ -1,13 +1,21 @@
-# blua32 contractregister — actief R1/R2 en herzien doelcontract
+# blua32 — historisch contractregister van de vervallen migratie
 
-**Status op 1 december 2026:** R1 en R2 zijn gepubliceerd; de productbasis is
-`f3c090a417999263d605370192657ce9d27499d4`. L1 is begonnen en vervolgens expliciet
-gepauzeerd voor ontwerpcorrectie. De [D1-herziening](blua32-redesign-design-review.md)
-vervangt strijdige toekomstige afspraken uit opdracht 00 en vroege L1-checkpoints.
-A1 (machineprimitieven/codekwaliteit) en A2 (images/werkset/levensduur) gaan vóór
-hervatting van de herziene L1. Deze documentwijziging activeert geen nieuwe code.
+**Actuele status op 1 december 2026:** de gebruiker heeft de migratie weg van de
+Lua-bewuste CPU/host-runtime laten vervallen. Het [herstelplan](blua32-recovery-selection.md)
+is de actieve architectuurkeuze. Alle toekomstige A1/A2/L1-, R/C/I/M/G/Z-,
+freeze- en activeringsopdrachten in dit register zijn ingetrokken. De bewaarde
+formuleringen hieronder beschrijven het historische ontwerp, ook waar zij
+"normatief", "actief" of "moet" zeggen; zij sturen geen herstelwerk aan.
 
-**Actief R1/R2:** nominale records, vaste typed arrays, `buffer<T>`, concrete
+R1/R2 zijn destijds gepubliceerd en hun code staat nog op master totdat de
+complete herstelversie landt. Dit register blijft bruikbaar als beschrijving
+van die bronstand, niet als eis om haar nieuwe features op C opnieuw te bouwen.
+De algemene harde ontwerpregels staan in `AGENTS.md`; de feitelijke voortgang
+staat in het [statusbestand](blua32-redesign-status.md).
+
+## Historische R1/R2-contracten en ingetrokken doelafspraken
+
+**Gepubliceerd R1/R2-gedrag:** nominale records, vaste typed arrays, `buffer<T>`, concrete
 u32-scalars, roots/barriers/tracing, image- en observatieconsumers. De bestaande
 bron gebruikt nog expliciete `box`/`unbox`; unsigned Values en nullable scalars
 zijn nog niet geactiveerd. Dit is een beschrijving van bestaand gedrag, geen
@@ -17,8 +25,8 @@ van 32 bytes. [R2](blua32-redesign-reports/R2.md),
 [u32](blua32-redesign-reports/R2-u32-compiler.md) bewaren de precieze implementatie
 en validatie. Historische cijfers worden door D1 niet opnieuw als meting geclaimd.
 
-**Normatief doel:** de algemene resource-, RISC-, codekwaliteit- en taalregels in
-[D1 §1–7](blua32-redesign-design-review.md) gelden voor iedere volgende wijziging.
+**Ingetrokken D1-doel:** de resource-, RISC-, codekwaliteit- en taalregels in
+[D1 §1–7](blua32-redesign-design-review.md) waren het toenmalige toekomstige contract.
 Volledige compilerkennis is niet hetzelfde als verplichte handgeschreven headers.
 Gewone native arithmetic krijgt machineprimitieven/korte sequences; Tables en
 GC blijven runtime. Representatieovergangen zijn compilerverantwoordelijkheid.

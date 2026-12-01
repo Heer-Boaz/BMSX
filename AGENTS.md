@@ -68,14 +68,14 @@ sound. A violation must be corrected at its owner before integration.
 - Explicit conversions remain appropriate when they choose numeric meaning,
   loss of information or an unsafe operation. They are not a substitute for
   ordinary typed assignment, calls, returns, conditions or operand selection.
-- Context inference must have complete evidence. Missing type information is a
-  diagnostic, not permission to invent a dynamic Value, universal effect set or
-  permissive compatibility path.
-- A complete compiler/interface contract does not require every fact to be
-  handwritten. Use body, context and recursive-group inference where they give
-  a unique valid answer. Preserve argument presence, tuple cardinality, ordinary
-  Lua result adjustment, truthiness and receiver evaluation independently of
-  physical lanes. Nullable is not the same property as optional argument presence.
+- Respect the recovered Lua type model, including its intentional dynamic values.
+  For an explicit static guarantee, require evidence rather than silently
+  weakening that guarantee. Do not impose the cancelled L1 signature/effect
+  system as a prerequisite for ordinary baseline Lua code.
+- Do not require handwritten facts that the compiler can infer. Preserve argument
+  presence, tuple cardinality, ordinary Lua result adjustment, truthiness and
+  receiver evaluation independently of physical lanes. Nullable is not the same
+  property as optional argument presence.
 - Public names inherited from Lua follow the selected Lua semantic profile.
   Record intentional extensions and unsupported features explicitly. Existing
   tests of a deviation are migration evidence, not its design justification.
@@ -84,22 +84,23 @@ sound. A violation must be corrected at its owner before integration.
   then recognize or parse them again. Public formatting APIs keep their meaning;
   compiler recognition requires proven callee identity, not a familiar name.
 
-### RISC primitives, software algorithms and generated code
+### Execution owners and generated code
 
-- BMSX targets a RISC machine. The CPU owns general word/scalar operations,
-  memory, control flow, faults and timing. Compiler/runtime owners define Lua
-  values, Tables, object layouts, metamethods, allocation and GC. General
-  byte/range operations are assessed on their machine contract, not their name.
-- Known elementary i32/u32 word operations, including signed/unsigned division
-  and remainder, and elementary f32 primitives must use direct machine operations
-  or a short bounded acyclic sequence. Exponentiation, transcendentals and genuine
-  multiword algorithms have a separate operation-class contract. No computational
-  BIOS call, software loop or dynamic Value dispatch may compensate for a missing normal primitive in our configurable ISA. Add
-  the missing machine primitive when no short correct lowering exists.
-- State per-operation limits for emitted words, executed instructions, branches,
-  temporaries/spills and cycles before accepting a lowering. Count call setup
-  and all callees. Inlining a long algorithm does not make it a short operation.
-  Separate necessary type/range/error guards from the computational path.
+- The chosen target is the Lua-aware host-runtime architecture based on
+  `c6ce4c19cade0466a6879e2d218d0e53e15b7e83`: heap state in guest RAM, Table,
+  allocator and GC algorithms in TS/C++, and the matching Lua-aware CPU services,
+  compiler, JIT, IDE and hosts. The migration away from that architecture to a
+  guest BIOS runtime and a strictly language-independent RISC CPU is cancelled.
+- Keep elementary operations on appropriate compiler/executor/JIT paths. Do not
+  expand them into guest algorithms merely to remove Lua-aware CPU services.
+  Lua builtins may use BIOS code where that is their legitimate owner. Select
+  direct operations, short sequences or shared helpers by semantic need and
+  complete cost, not by an architectural purity requirement.
+- Assess generated instructions, branches, calls, temporaries/spills, code size
+  and cycles together. Count call setup and all callees. Inlining a long algorithm
+  does not make it a short operation. Preserve numeric/error semantics and
+  deterministic guest work accounting; no historical A1 gate is a prerequisite
+  for the selected recovery.
 - Genuine multiword and variable-size algorithms may use typed shared software
   procedures. Compare specialization, bounded inlining and shared calls using
   both execution cost and code size. Do not duplicate whole algorithms at each
@@ -111,10 +112,35 @@ sound. A violation must be corrected at its owner before integration.
 
 ### Active design status
 
-- L1 implementation is paused by user instruction. Follow
-  `plans/blua32-redesign-design-review.md` and the current status file. The
-  preserved L1 branches are incomplete evidence, not accepted implementations.
-  This design revision does not authorize silently resuming L1.
+- The user has cancelled the migration plan, including D1's future A1/A2/L1
+  sequence and the remaining R/C/I/M/G/Z migration phases. They are not paused
+  work awaiting resumption. Follow `plans/blua32-recovery-selection.md`, the
+  selected fixes in `plans/blua32-host-baseline-audit.md`, and
+  `plans/blua32-redesign-status.md` for the chosen recovery and actual progress.
+- Use C as a coherent product baseline and filter later changes by applicability.
+  Later IDE/host/test adaptations are not a mandatory port list. R1/R2 feature
+  rebuilding is excluded from recovery; preserve its history without importing
+  unsupported consumers. Old plans, contracts, inventories and L1 checkpoints are
+  historical evidence, not active prerequisites.
+- The architecture decision is effective now. Production remains on its current
+  R2 implementation until the complete recovery is validated and integrated; do
+  not confuse adoption of the plan with a completed code change.
+- Keep one current format with coordinated producers and consumers. No runtime
+  ABI versioning, backwards compatibility paths, dual-runtime switches or
+  transitional wrappers. Rebuild derived artifacts after a contract change.
+
+## Git and handoff
+
+- Preserve other people's working changes. Develop the complete recovery in an
+  isolated C-based worktree; integrate its reviewed target tree as a forward
+  change on the then-current master, preserving history and unrelated new work.
+  Do not force-reset master or blindly merge a C-based branch over the migration.
+- Commit and push coherent checkpoints regularly, including before long test
+  runs or handoffs. Record basis, owner, incomplete work and checks actually run.
+  Checkpoint branches are not accepted master deliveries. Do not publish partial
+  owner/consumer transitions as completed recovery.
+- Use expected-head/non-force updates and verify publication with a fresh fetch
+  and comparison of the complete remote tree to the reviewed local result.
 
 ## Tests
 

@@ -1,8 +1,20 @@
-# D1 — herzien ontwerp voor blua, BIOS en de RISC-machine
+# D1 — historische ontwerpherziening; migratie vervallen
+
+**Ingetrokken als uitvoeringsplan op 1 december 2026.** De gebruiker heeft de
+migratie weg van de Lua-bewuste CPU/host-runtime laten vervallen en het
+[herstelplan](blua32-recovery-selection.md) gekozen. De strikte RISC-grens,
+A1/A2/L1-volgorde en latere migratieverplichtingen hieronder zijn historisch,
+ook waar de bewaarde tekst gebiedende of normatieve formuleringen gebruikt.
+Zij zijn geen actieve voorwaarden of vervolgopdrachten voor het herstel.
+De algemene eisen aan doelhardware, eigenaarschap, kosten en taalontwerp blijven
+actief via `AGENTS.md`; [de status](blua32-redesign-status.md) registreert het
+gekozen herstel en de feitelijke, nog ongewijzigde productiecode.
+
+## Historische D1-beoordeling
 
 Datum: 1 december 2026. Integratie-eigenaar: `/root`.
 
-**Besluit:** L1-implementatie is gepauzeerd op verzoek van de gebruiker. Deze
+**Toenmalig besluit:** L1-implementatie werd gepauzeerd op verzoek van de gebruiker. Deze
 wijziging levert het herziene ontwerp, de herstelvolgorde en acceptatievoorwaarden;
 zij integreert geen gedeeltelijke compiler-, BIOS-, ISA- of imagewijziging.
 Productbasis blijft R2, commit `f3c090a417999263d605370192657ce9d27499d4`.
@@ -14,8 +26,9 @@ Dit besluit vervangt strijdige toekomstige afspraken uit opdracht 00 en de
 vroege L1-freeze. Bestaande R1/R2-rapporten blijven historische bewijsstukken.
 Een geaccepteerde R2-meting bewijst haar gemeten eigenschappen; zij rechtvaardigt
 geen ongeschikte ROM-owner, verplichte representatiesyntax of toekomstige ABI.
-De actuele afspraken staan ook in het [contractregister](blua32-redesign-contracts.md),
-het [uitvoeringsplan](blua32-redesign.md) en de [voortgang](blua32-redesign-status.md).
+De toenmalige afspraken stonden ook in het [contractregister](blua32-redesign-contracts.md)
+en het [inmiddels vervallen uitvoeringsplan](blua32-redesign.md). De
+[voortgang](blua32-redesign-status.md) beschrijft nu de gekozen herstelrichting.
 
 ## 1. Algemene eisen die iedere ontwerpbeslissing begrenzen
 

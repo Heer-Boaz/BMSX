@@ -1,10 +1,12 @@
 # BLua32 host baseline improvement audit
 
-Date: 1 December 2026. Status: completed source audit; implementation is not started.
+Date: 1 December 2026. Status: completed source audit supporting the chosen
+host-runtime recovery; implementation is not started. The user has cancelled
+the migration away from the Lua-aware CPU/host runtime.
 
 **Scope refinement:** the [repository-wide recovery selection](blua32-recovery-selection.md)
 checks the supplied 618-commit inventory, graphics/audio, IDE/hosts, tests, symbols
-and developer tools. It recommends C as a coherent product baseline plus selected
+and developer tools. It adopts C as a coherent product baseline plus selected
 applicable improvements. Later peripheral changes are filtered by cause, not
 automatically retained. R1/R2 feature rebuilding is outside the recovery scope;
 performance claims and the historical cycle comparison are qualified there.
@@ -13,7 +15,7 @@ performance claims and the historical cycle comparison are qualified there.
 
 The selected host-runtime baseline is a credible foundation for a focused recovery. It contains independent compiler and native-execution defects, plus identifiable redundant work, that can be corrected without moving Tables, allocation and garbage collection into BIOS software. Several useful typed-JIT improvements exist in the intervening history even though the corresponding instruction families have since disappeared.
 
-This supports building an improved version of the baseline as a concrete alternative. It does not establish a Cortex-A7 frame time or prove that the historical room-switch problems are all resolved by the selected changes. The recovered architecture would retain Lua-aware host services; it would not meet the later requirement for a CPU exposing only general machine operations.
+The user has selected an improved version of the baseline as the recovery architecture. This audit does not establish a Cortex-A7 frame time or prove that the historical room-switch problems are all resolved by the selected changes. The recovered architecture retains Lua-aware host services. The later strict RISC migration requirement has been withdrawn; it is not an outstanding objection or a phase to resume after recovery.
 
 ## Fixed comparison and scope
 
@@ -125,9 +127,9 @@ Retain the baseline emitted-code cap and bounded preparation while adapting the 
 
 Canonical guest-RAM state and a language-independent CPU are separate goals. The baseline already has RAM-backed runtime state and explicit GC work/cursors. There are also concrete faults and inefficiencies within that design. The code comparison therefore gives no basis to dismiss the old architecture merely because world construction or room switching had problems.
 
-Conversely, host execution does not guarantee a frame deadline. Hash distribution, Table growth, allocation volume, tracing work, cold/native preparation and memory working sets still matter. The selected changes cannot yet be said to resolve the original transition stalls. A strict removal of all Lua-aware CPU services would require the other architectural direction; recovering this baseline is a deliberate choice of contract.
+Conversely, host execution does not guarantee a frame deadline. Hash distribution, Table growth, allocation volume, tracing work, cold/native preparation and memory working sets still matter. The selected changes cannot yet be said to resolve the original transition stalls. The deliberate active contract is the Lua-aware host-runtime recovery; the plan to remove those services has been cancelled.
 
-The useful next implementation unit would be one complete recovery from the pinned baseline: correctness repairs, selected matching compiler/JIT/runtime improvements, coordinated metadata consumers and the independently applicable product/tooling changes in the [recovery selection](blua32-recovery-selection.md). Restore the baseline's matching IDE, hosts and tests; do not retain migration-dependent peripheral adapters by default. Do not copy entire mixed commits or introduce temporary parallel representations. The current L1 pause remains in force; this audit does not resume it or change the accepted design contract.
+The next implementation unit is one complete recovery from the pinned baseline: correctness repairs, selected matching compiler/JIT/runtime improvements, coordinated metadata consumers and the independently applicable product/tooling changes in the [recovery selection](blua32-recovery-selection.md). Restore the baseline's matching IDE, hosts and tests; do not retain migration-dependent peripheral adapters by default. Do not copy entire mixed commits or introduce temporary parallel representations. L1 and the remaining migration phases are cancelled, not paused prerequisites. Adoption of recovery does not itself claim any production change or validation result.
 
 Validation should follow changed behavior: owning regressions grouped by the integrated changes, then an existing fixed gameplay/replay scenario covering construction, ordinary play and repeated room switching, with matching graphics/audio and host integration checks. Record completed work, actual guest-cycle deltas and host deadline observations together. Compare only provenance-matched workloads and cost models; without such a reference, report observations rather than an improvement ratio. Physical-Mini claims require an actual target run. The user rejected a preliminary historical-build campaign, so no A/B/C build matrix is required. Keep raw logs and large generated artifacts out of Git; a small result summary is sufficient. There is no need for a benchmark dossier per historical commit or an arbitrary compiler-time percentage gate during porting.
 

@@ -1,13 +1,15 @@
 # Host-runtime recovery: repository-wide selection
 
-Date: 1 December 2026. Status: completed source review and recovery recommendation;
-no production recovery has been implemented. L1 remains paused.
+Date: 1 December 2026. Status: **chosen recovery plan; the migration away from the
+Lua-aware CPU/host runtime is cancelled by explicit user decision**. No production
+recovery has been implemented yet. A1/A2/L1 and the remaining migration phases
+have no active or paused execution status.
 
 This document refines the scope of the [host-baseline audit](blua32-host-baseline-audit.md).
 Reviewing the whole repository means filtering all changes by their cause and
 applicability. It does not mean porting every newer file, test or feature removal.
 
-## 1. Recommended recovery boundary
+## 1. Adopted recovery boundary
 
 Use **`c6ce4c19cade0466a6879e2d218d0e53e15b7e83` as the coherent code baseline**
 for the recovery, including its matching compiler, runtime, IDE, host scheduling,
@@ -35,12 +37,19 @@ temporary emulation wrappers. A later request to rebuild those features requires
 one complete compiler/runtime/GC/image/debugger integration, with compiler-owned
 representation transitions rather than mandatory source `box`/`unbox` rituals.
 
-This is a recommended recovery contract, not evidence that C is the fastest old
-revision. It deliberately differs from D1's strict language-independent RISC
-boundary: C retains Lua-aware CPU instructions/services. The generic D1 requirements
-on supported targets, data ownership, bounded costs and idiomatic source remain
-requirements for the recovered target. This report does not silently amend the active design contract, implement
-the recovery, or resume A1/A2/L1.
+This is the adopted recovery contract. The user clarified that recovery is meant
+to cancel the migration plan itself, not provide a temporary alternative before
+resuming it. D1's strict language-independent RISC boundary and the A1/A2/L1 and
+later migration sequence are withdrawn. C's Lua-aware CPU services are part of
+the chosen architecture. The generic requirements on supported targets, data
+ownership, bounded costs and idiomatic source remain hard requirements in
+`AGENTS.md`; they do not carry the cancelled migration's type-system or ISA
+prerequisites with them.
+
+This decision does not establish that C is the fastest historical revision and
+does not claim the recovery is already implemented. Current production code
+remains R2 until the complete selected recovery is validated and integrated.
+The next implementation is this recovery, not A1, A2, L1 or a resumed migration.
 
 ## 2. Scope and supplied inventory
 
@@ -294,8 +303,8 @@ cycle threshold.
    branch based on C must not be blindly merged into later master: ordinary merge
    semantics can retain the intervening migration. Integrate the verified complete
    target tree in a commit whose parent is the then-current master, preserving all
-   history and any intervening unrelated work. Update the active architecture and
-   status documentation consistently if that recovery direction is adopted. Verify
+   history and any intervening unrelated work. Update the implementation status
+   under the already adopted recovery architecture. Verify
    the published tree after a fresh fetch; never force-reset master to the old SHA.
 
 This source review ran no builds, tests, replay or benchmarks. It changes only

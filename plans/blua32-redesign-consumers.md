@@ -1,8 +1,15 @@
-# blua32 consumerinventaris — R2 arrays, Buffer en typed u32
+# blua32 — historische consumerinventaris van R1/R2 en de vervallen migratie
 
-## Actuele R2-overgang
+**Status op 1 december 2026:** de migratie weg van de Lua-bewuste CPU/host-runtime
+is vervallen; het [herstelplan](blua32-recovery-selection.md) is de actieve
+opdracht. Deze inventaris bewaart de onderzochte R1/R2-bronstanden en toenmalige
+faseverdeling. Zij is geen portlijst en activeert geen A1/A2/L1- of latere
+migratieopdracht. De productiecode is door dit besluit nog niet teruggezet;
+zie de [actuele voortgang](blua32-redesign-status.md).
 
-R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_bench`-consumers, de ingebouwde `buffer<T>`-constructie/resize en de daarvoor benodigde concrete typed u32-semantiek, met hun compiler-, BIOS-, image-, inspectie- en save/replayketen. Deze ownerreconciliatie gebruikt bronstand `714effe7b7ae7368d113bd1f26a499b836b6215b`. Gezamenlijke acceptatie, metingen en publicatie staan afzonderlijk in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). L1 is vervolgens gestart en op gebruikersverzoek gepauzeerd; haar wijzigingen zijn niet geïntegreerd. De D1-herziening hieronder bepaalt de toekomstige consumergrenzen. De overige productmigraties zijn niet gestart.
+## Gepubliceerde R2-overgang
+
+R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_bench`-consumers, de ingebouwde `buffer<T>`-constructie/resize en de daarvoor benodigde concrete typed u32-semantiek, met hun compiler-, BIOS-, image-, inspectie- en save/replayketen. Deze ownerreconciliatie gebruikt bronstand `714effe7b7ae7368d113bd1f26a499b836b6215b`. Gezamenlijke acceptatie, metingen en publicatie staan afzonderlijk in [R2.md](blua32-redesign-reports/R2.md) en de [voortgang](blua32-redesign-status.md). L1 is vervolgens gestart, gepauzeerd en nu met de migratie vervallen; haar wijzigingen zijn niet geïntegreerd. De D1-herziening hieronder bewaart de toenmalige toekomstige consumergrenzen zonder actuele opdrachtstatus. De overige productmigraties zijn niet gestart en zijn eveneens vervallen.
 
 | Consumergrens | R2-representatie en eigenaar |
 | --- | --- |
@@ -16,12 +23,13 @@ R1 is gepubliceerd. De R2-uitvoeringsbron bevat de geselecteerde echte `runtime_
 
 De opnieuw uitgevoerde [volledige R2-census](blua32-redesign-reports/R2/inventory.json) omvat 65 carts (2 data-only), 764 Lua-bronnen, 360 BIOS/cartlib API-modules, 909 embedded owners (888 testowners), 1744 JS/TS-testowners en 2811 reverse-importconsumers. Daarnaast blijven 643 native consumers en 44 generatorowners zichtbaar. De telling gebruikt de geïntegreerde Buffer/u32-bronstand `16cc3fa1e`; de bestaande cpu_values_manual-afwijking is de enige parsefailure, zodat 763/764 Lua-bronnen parsen. Embedded owners zijn mogelijke bronlocaties, geen claim dat ieder fragment zelfstandig compileert. De oudere arraycensus is bewaard op checkpoint `1f42a98aadfe356584a73286bf2356e0d919ad14`. De cijfers hieronder blijven de exact geregistreerde **R1-referentie**.
 
-## Ontwerpwijziging D1: aanvullende consumergrenzen
+## Historische ontwerpwijziging D1: ingetrokken consumeropdrachten
 
 De R2-census en onderstaande representatiebeschrijving zijn historie van de
-geïntegreerde productbasis. [D1](blua32-redesign-design-review.md) vervangt de
-vroegere toekomstige L1-freeze; [voortgang](blua32-redesign-status.md) bewaart de
-vier onvoltooide checkpoints. Geen migratiecensus daarvan is productacceptatie.
+geïntegreerde productbasis. [D1](blua32-redesign-design-review.md) verving destijds
+de vroege L1-freeze; inmiddels zijn beide ingetrokken.
+[Voortgang](blua32-redesign-status.md) bewaart de vier onvoltooide checkpoints.
+Geen migratiecensus daarvan is productacceptatie of een herstelopdracht.
 
 | Opdracht | Gezamenlijk te controleren consumers |
 | --- | --- |
