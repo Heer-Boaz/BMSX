@@ -18,6 +18,8 @@ import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_d
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
+import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { blua32DebugValueAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
@@ -78,8 +80,10 @@ export type RuntimeCpuFaultFrame = {
 	readonly codeAddress: number;
 	readonly codeByteCount: number;
 	readonly tracePc: number;
-	readonly registers: readonly ValueSnapshot[];
-	readonly tables: GuestValueSnapshot['tables'];
+	readonly registerWords: Uint32Array;
+	readonly locals: readonly (ValueSnapshot | null)[];
+	readonly outers: readonly (ValueSnapshot | null)[];
+	readonly objects: GuestValueSnapshot['objects'];
 	readonly upvalues: readonly ValueSnapshot[];
 };
 
@@ -130,11 +134,11 @@ export function clearFaultSnapshot(fault: RuntimeFaultState): void {
 }
 
 function captureRuntimeCpuFaultFrames(
-	physical: readonly RuntimeStackFrame[], runtime: Runtime, guest: SuspendedGuestSession, tagPlane: number,
+	physical: readonly RuntimeStackFrame[], runtime: Runtime, guest: SuspendedGuestSession, wordEnd: number,
 ): RuntimeCpuFaultFrame[] {
 	const cpu = runtime.machine.cpu;
 	const frames = new Array<RuntimeCpuFaultFrame>(physical.length);
-	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory));
+	const snapshot = new GuestValueSnapshot(new StringPool(cpu.memory), stockTables(cpu.memory), new RecordRecords(cpu.memory));
 	snapshot.begin();
 	const slot = new ValueSlots(1);
 	// Spend the bounded table/string preview budget at the fault site first.
@@ -143,12 +147,13 @@ function captureRuntimeCpuFaultFrames(
 		const { executionDomainId, toolingImage: image, functionIndex, functionAddress } = frame;
 		const fn = image.layout.functions[functionIndex];
 		const { codeAddress, codeByteCount } = fn;
-		const registerCount = Math.min(fn.maxStack, (tagPlane - frame.words) / 4);
-		const registers = new Array<ValueSnapshot>(registerCount);
-		for (let registerIndex = 0; registerIndex < registerCount; registerIndex += 1) {
-			slot.set(0, guest.frameRegister(frame, registerIndex));
-			registers[registerIndex] = snapshot.read(slot, 0);
-		}
+		const registerWords = new Uint32Array(Math.min(fn.maxStack, (wordEnd - frame.words) / 4));
+		for (let index = 0; index < registerWords.length; ++index) registerWords[index] = cpu.memory.readRamRecordWord(frame.words + index * 4);
+		const metadata = image.symbols?.metadata;
+		const locals = metadata === undefined ? [] : metadata.localSlotsByFunction[functionIndex].map(local => {
+			const location = blua32DebugValueAtPc(local.valueLocations, codeAddress, frame.tracePc);
+			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location));
+		});
 		const closure = guest.frameCallable(frame);
 		const binding = guest.functionLocation(closure);
 		const upvalueCount = functionIndex >= 0 && binding?.address === image.layout.functions[functionIndex].address && binding.domain === executionDomainId
@@ -158,6 +163,12 @@ function captureRuntimeCpuFaultFrames(
 			slot.set(0, guest.readCapture(closure, upvalueIndex));
 			upvalues[upvalueIndex] = snapshot.read(slot, 0);
 		}
+		const outers = metadata === undefined ? [] : metadata.outerBindingsByFunction[functionIndex].map(outer => {
+			if (outer.location === null || !blua32SlotLiveAtPc(outer.liveWordRanges, codeAddress, frame.tracePc)) return null;
+			if (!outer.location.inStack) return upvalues[outer.location.index];
+			const location = blua32DebugValueAtPc(outer.valueLocations, codeAddress, frame.tracePc);
+			return location === undefined ? null : snapshot.readValue(guest.frameValue(frame, location));
+		});
 		frames[frameIndex] = {
 			executionDomainId,
 			toolingImage: image,
@@ -166,8 +177,9 @@ function captureRuntimeCpuFaultFrames(
 			codeAddress,
 			codeByteCount,
 			tracePc: frame.tracePc,
-			registers,
-			tables: snapshot.tables,
+			registerWords,
+			locals, outers,
+			objects: snapshot.objects,
 			upvalues,
 		};
 	}

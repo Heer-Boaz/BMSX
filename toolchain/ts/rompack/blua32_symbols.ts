@@ -1,3 +1,4 @@
+import type { Blua32DebugValueLocation, Blua32DebugValueRange } from '../../../machine/ts/spec/blua32/debug_value';
 import type { OptimizationLevel } from '../lua/compiler/optimizer';
 import type { Blua32UpvalueRecord } from './blua32_image';
 import type { Blua32SystemBuildRecipe } from './blua32_image_builder';
@@ -37,6 +38,7 @@ export type Blua32InlineCallSite = {
 };
 
 export type Blua32LocalSlotDebug = {
+	readonly valueLocations: readonly Blua32DebugValueRange[];
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
 	readonly liveWordRanges: Blua32WordRanges;
@@ -49,6 +51,7 @@ export type Blua32LocalSlotDebug = {
 };
 
 export type Blua32OuterBindingDebug = {
+	readonly valueLocations: readonly Blua32DebugValueRange[];
 	declarationIndex: number;
 	location: Blua32UpvalueRecord | null;
 	inlineCallSites: Blua32InlineCallSites;
@@ -177,6 +180,16 @@ export function blua32SlotLiveAtPc(ranges: readonly ProgramWordRange[], codeAddr
 		else high = middle;
 	}
 	return low < ranges.length && ranges[low].start <= word;
+}
+
+export function blua32DebugValueAtPc(ranges: readonly Blua32DebugValueRange[], codeAddress: number, pc: number): Blua32DebugValueLocation | undefined {
+	const word = (pc - codeAddress) / INSTRUCTION_BYTES;
+	let low = 0, high = ranges.length;
+	while (low < high) {
+		const middle = (low + high) >>> 1;
+		if (ranges[middle].end <= word) low = middle + 1; else high = middle;
+	}
+	return low < ranges.length && ranges[low].start <= word ? ranges[low].location : undefined;
 }
 
 export function blua32InlineCallSitesAtPc(

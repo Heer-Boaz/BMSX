@@ -11,7 +11,9 @@ import type {
 	Blua32SoftwareFrameDebug,
 	Blua32SymbolsImage,
 } from './blua32_symbols';
-import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from './blua32_symbols';
+import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32DebugValueAtPc } from './blua32_symbols';
+import { Blua32DebugValueKind, blua32DebugValueLocationsEqual, type Blua32DebugValueLocation } from '../../../machine/ts/spec/blua32/debug_value';
+import { assertRetainedBlua32Types } from './blua32_type_metadata';
 import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import {
@@ -81,8 +83,13 @@ function activeLocalLayoutMatches(
 	previousInlineCallSites: ReadonlyArray<Blua32InlineCallSite>,
 	freshInlineCallSites: ReadonlyArray<Blua32InlineCallSite>,
 	liveRegisters: readonly number[],
+	previousWord: number,
+	freshWord: number,
 	correspondence: LuaSourceCorrespondence,
 ): boolean {
+	const retained = (location: Blua32DebugValueLocation | undefined): boolean => location !== undefined
+		&& (location.kind === Blua32DebugValueKind.Constant || liveRegisters.includes(location.registerIndex)
+			|| location.kind === Blua32DebugValueKind.Pair && liveRegisters.includes(location.tagRegisterIndex));
 	let previousIndex = 0;
 	let freshIndex = 0;
 	while (true) {
@@ -93,7 +100,7 @@ function activeLocalLayoutMatches(
 				previousRange,
 				previousInlineCallSites,
 			);
-			if (liveRegisters.includes(slot.registerIndex) && contextRange !== null
+			if (retained(blua32DebugValueAtPc(slot.valueLocations, 0, previousWord * INSTRUCTION_BYTES)) && contextRange !== null
 				&& slot.scope.path === contextRange.path
 				&& sourcePositionInRange(
 					contextRange.start.line,
@@ -111,7 +118,7 @@ function activeLocalLayoutMatches(
 				freshRange,
 				freshInlineCallSites,
 			);
-			if (liveRegisters.includes(slot.registerIndex) && contextRange !== null
+			if (retained(blua32DebugValueAtPc(slot.valueLocations, 0, freshWord * INSTRUCTION_BYTES)) && contextRange !== null
 				&& slot.scope.path === contextRange.path
 				&& sourcePositionInRange(
 					contextRange.start.line,
@@ -130,7 +137,9 @@ function activeLocalLayoutMatches(
 		// An implicit receiver's definition is its function, not a named declaration.
 		const definition = correspondence.declaration(previousSlot.definition)
 			?? correspondence.functionRange(previousSlot.definition);
-		if (previousSlot.name !== freshSlot.name || previousSlot.registerIndex !== freshSlot.registerIndex
+		if (previousSlot.name !== freshSlot.name || !blua32DebugValueLocationsEqual(
+			blua32DebugValueAtPc(previousSlot.valueLocations, 0, previousWord * INSTRUCTION_BYTES)!,
+			blua32DebugValueAtPc(freshSlot.valueLocations, 0, freshWord * INSTRUCTION_BYTES)!)
 			|| definition === undefined || !sourceRangesEqual(definition, freshSlot.definition)) {
 			return false;
 		}
@@ -241,7 +250,7 @@ function mapSoftwareContinuations(
 				=== freshSymbols.metadata.functionIds[fresh.targetFunctions[index]])
 			|| !activeLocalLayoutMatches(previousSymbols.metadata.localSlotsByFunction[previousIndex],
 				freshSymbols.metadata.localSlotsByFunction[freshIndex], range, mappedRange, inline, mappedInline,
-				call.liveAfter, correspondence)) continue;
+				call.liveAfter, call.continuationWordOffset, fresh.continuationWordOffset, correspondence)) continue;
 		const oldWord = (previousBase - previousImage.header.textAddress) / INSTRUCTION_BYTES + call.continuationWordOffset;
 		const newWord = (freshBase - freshImage.header.textAddress) / INSTRUCTION_BYTES + fresh.continuationWordOffset;
 		let shared = 0;
@@ -333,6 +342,7 @@ function mapChangedFunctionProgramCounters(
 				previousPoint.inlineCallSites,
 				freshPoint.inlineCallSites,
 				freshPoint.liveRegisters,
+				previousPoint.wordOffset, freshPoint.wordOffset,
 				correspondence,
 			)) {
 			continue;
@@ -383,6 +393,7 @@ export function buildBlua32ExecutionRevision(
 	sources: ReadonlyMap<string, string>,
 	correspondence = new LuaSourceCorrespondence(previousSources, sources),
 ): Blua32ExecutionImageRevision {
+	assertRetainedBlua32Types(previousImage, linked.layout);
 	const installed = previousSymbols.staticLayoutToken;
 	const replacement = linked.retainedBssToken ?? linked.symbols.staticLayoutToken;
 	if (installed.lo !== replacement.lo || installed.hi !== replacement.hi) {

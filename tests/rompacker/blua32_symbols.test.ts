@@ -4,9 +4,12 @@ import { test } from 'node:test';
 
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { Blua32DebugValueKind as DebugKind } from '../../machine/ts/spec/blua32/debug_value';
+import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
 import {
 	blua32InlineCallSitesAtPc,
 	blua32SlotLiveAtPc,
+	blua32DebugValueAtPc,
 	decodeBlua32SymbolsImage,
 	encodeBlua32SymbolsImage,
 	type Blua32SymbolsImage,
@@ -65,12 +68,17 @@ function fixture(): Blua32SymbolsImage {
 			]],
 			softwareFramesByFunction: [undefined],
 			localSlotsByFunction: [[{ argumentIndex: 2, name: 'value', isConst: true, registerIndex: 1, definition: innerCallRange,
-				scope: outerCallRange, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }] }]],
+				scope: outerCallRange, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }], valueLocations: [
+					{ start: 2, end: 3, location: { kind: DebugKind.Scalar, registerIndex: 1, tag: ValueTag.Record, zeroIsNil: true } },
+					{ start: 3, end: 4, location: { kind: DebugKind.Boolean, registerIndex: 1 } },
+					{ start: 6, end: 7, location: { kind: DebugKind.Pair, registerIndex: 1, tagRegisterIndex: 2 } },
+					{ start: 7, end: 8, location: { kind: DebugKind.Constant, tag: ValueTag.Float, word: 0x80000000 } },
+				] }]],
 			outerBindingsByFunction: [[
-				{ declarationIndex: 0, location: { inStack: true, index: 17 }, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }] },
-				{ declarationIndex: 0, location: { inStack: false, index: 0 }, inlineCallSites: [], liveWordRanges: [{ start: 0, end: 8 }] },
-				{ declarationIndex: 0, location: null, inlineCallSites, liveWordRanges: [] },
-				{ declarationIndex: 1, location: null, inlineCallSites: [], liveWordRanges: [] },
+				{ declarationIndex: 0, location: { inStack: true, index: 17 }, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }], valueLocations: [{ start: 2, end: 4, location: { kind: DebugKind.Scalar, registerIndex: 17, tag: ValueTag.Integer, zeroIsNil: false } }] },
+				{ declarationIndex: 0, location: { inStack: false, index: 0 }, inlineCallSites: [], liveWordRanges: [{ start: 0, end: 8 }], valueLocations: [] },
+				{ declarationIndex: 0, location: null, inlineCallSites, liveWordRanges: [], valueLocations: [] },
+				{ declarationIndex: 1, location: null, inlineCallSites: [], liveWordRanges: [], valueLocations: [] },
 			]],
 			lexicalDeclarations: [{
 				kind: LexicalDeclarationKind.Local,
@@ -135,6 +143,8 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 	for (let word = 0; word <= 9; word += 1) {
 		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, 0x2000, 0x2000 + word * INSTRUCTION_BYTES),
 			word >= 2 && word < 4 || word >= 6 && word < 8, 'word intervals are half-open with explicit gaps');
+		assert.equal(blua32DebugValueAtPc(slot.valueLocations, 0x2000, 0x2000 + word * INSTRUCTION_BYTES) !== undefined,
+			word >= 2 && word < 4 || word >= 6 && word < 8, 'typed locations preserve the exact PC gaps');
 	}
 	assert.equal(blua32SlotLiveAtPc([], 0x2000, 0x2000), false);
 	assert.deepEqual(decoded.metadata.lexicalDeclarations, symbols.metadata.lexicalDeclarations);

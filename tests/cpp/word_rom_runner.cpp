@@ -1,5 +1,7 @@
 #include "common/mmap_file.h"
 #include "machine/runtime/runtime.h"
+#include "machine/runtime/save_state.h"
+#include "machine/runtime/save_state/codec.h"
 #include "rompack/image.h"
 #include "spec/bmsx/model.h"
 #include <fstream>
@@ -43,8 +45,8 @@ struct NativeInterval {
 // owns its BIOS, heap and assertions; the runner only grants CPU cycles.
 int main(int argc, char** argv) {
 	using namespace bmsx;
-	if (argc != 5 && argc != 7) {
-		std::cerr << "Usage: word_rom_runner ROM OUTPUT_RAM scalar|native GRANT [START_PC END_PC]\n";
+	if (argc != 5 && argc != 7 && argc != 9) {
+		std::cerr << "Usage: word_rom_runner ROM OUTPUT_RAM scalar|native GRANT [START_PC END_PC [STATE_IN|- STATE_OUT]]\n";
 		return 2;
 	}
 	const std::string mode(argv[3]);
@@ -56,10 +58,15 @@ int main(int argc, char** argv) {
 	NoInput input;
 	Runtime runtime({system.bytes, {}, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
+	if (argc == 9 && std::string(argv[7]) != "-") {
+		MmapFile saved;
+		if (!saved.open(argv[7])) return 2;
+		applyRuntimeSaveState(runtime, decodeRuntimeSaveState({saved.data(), saved.size()}, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
+	}
 	auto& cpu = runtime.machine.cpu;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	NativeInterval interval{cpu, 0, 0};
-	if (argc == 7) {
+	if (argc >= 7) {
 		interval.firstPc = std::stoul(argv[5], nullptr, 0);
 		interval.lastPc = std::stoul(argv[6], nullptr, 0);
 		InstructionObserverBinding observer;
@@ -69,7 +76,7 @@ int main(int argc, char** argv) {
 		cpu.setInstructionObserver(std::move(observer));
 	}
 #else
-	if (argc == 7) {
+	if (argc >= 7) {
 		std::cerr << "Native cycle intervals require BMSX_DIAGNOSTIC_CPU_SLICES.\n";
 		return 2;
 	}
@@ -97,7 +104,7 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	if (argc == 7 && !interval.completed) {
+	if (argc >= 7 && !interval.completed) {
 		std::cerr << "ROM did not traverse the native diagnostic interval.\n";
 		return 1;
 	}
@@ -107,8 +114,14 @@ int main(int argc, char** argv) {
 	output.write(reinterpret_cast<const char*>(memory.ramData()), memory.ramByteCount());
 	std::cout << "cycles=" << cycles << " pc=" << cpu.pc();
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	if (argc == 7) std::cout << " native_cycles=" << interval.cycles;
+	if (argc >= 7) std::cout << " native_cycles=" << interval.cycles;
 #endif
 	std::cout << '\n';
+	if (argc == 9) {
+		const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+		std::ofstream stateOutput(argv[8], std::ios::binary);
+		stateOutput.write(reinterpret_cast<const char*>(saved.data()), saved.size());
+		if (!stateOutput) return 1;
+	}
 	return output ? 0 : 1;
 }

@@ -1,3 +1,5 @@
+import { Blua32DebugValueKind as DebugKind } from '../../../machine/ts/spec/blua32/debug_value';
+import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,6 +37,15 @@ function* symbolImages(): Generator<Blua32SymbolsImage> {
 	const range = base!.metadata.debugRanges.find(value => value !== null)!;
 	yield { ...base!, imageAddress: 0xf0000010, staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 },
 		metadata: { ...base!.metadata,
+			localSlotsByFunction: base!.metadata.localSlotsByFunction.map((slots, index) => index !== 0 ? slots : [{
+				argumentIndex: -1, name: 'typed', isConst: false, registerIndex: 17, definition: range, scope: range, inlineCallSites: [],
+				liveWordRanges: [{ start: 0, end: 4 }], valueLocations: [
+					{ start: 0, end: 1, location: { kind: DebugKind.Scalar, registerIndex: 17, tag: ValueTag.Record, zeroIsNil: true } },
+					{ start: 1, end: 2, location: { kind: DebugKind.Boolean, registerIndex: 17 } },
+					{ start: 2, end: 3, location: { kind: DebugKind.Pair, registerIndex: 17, tagRegisterIndex: 18 } },
+					{ start: 3, end: 4, location: { kind: DebugKind.Constant, tag: ValueTag.Float, word: 0x80000000 } },
+				],
+			}]),
 			debugRanges: [...new Array(1024).fill(range), null, { ...range, end: { ...range.end, column: range.end.column + 1 } }],
 			debugInlineCallSiteChains: [[], []], debugInlineCallSiteChainIds: [...new Array(1024).fill(0), 0, 1],
 			softwareFramesByFunction: base!.metadata.functionIds.map((_, index) => index === 0

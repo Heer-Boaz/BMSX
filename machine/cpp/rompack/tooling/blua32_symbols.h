@@ -1,4 +1,5 @@
 #pragma once
+#include "spec/blua32/debug_value.h"
 
 #include "rompack/tooling/declaration_kind.h"
 #include "rompack/tooling/blua32_image.h"
@@ -40,6 +41,7 @@ struct Blua32LocalSlotDebug {
 	Blua32SourceRange scope;
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
+	Blua32DebugValueRanges valueLocations;
 };
 
 struct Blua32OuterBindingDebug {
@@ -47,6 +49,7 @@ struct Blua32OuterBindingDebug {
 	std::optional<Blua32UpvalueRecord> location;
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
+	Blua32DebugValueRanges valueLocations;
 };
 
 struct Blua32LexicalDeclarationDebug {

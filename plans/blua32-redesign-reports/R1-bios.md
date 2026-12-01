@@ -80,3 +80,48 @@ The final ordinary-root gate is committed with this report. Native parity,
 production-cart oracles, whole-project typechecks and final performance gates
 belong to the integration report; this component report makes no claim that
 those broader gates have completed.
+
+## Browser compilation and execution gate
+
+`tests/conformance/managed_records/browser.test.ts` bundles the production
+`buildBlua32Image` compiler/linker and runtime into real headless Chromium. Node
+supplies the same repository source texts to both hosts; Chromium parses and
+compiles them itself. The test compares every byte of the independently produced
+System and cartridge ROMs, including type descriptors, manifests, symbols and
+diagnostic sources. No browser compiler, runtime or media API is mocked.
+
+The fixture imports a public System record with a private inline struct and
+private nullable record dependency, plus cartridge-local exported record and
+inline types. Ordinary `setglobal`/`getglobal` transport a boxed System record
+into the cartridge. Constructors, inline copies, swaps, bool/f32 fields, explicit
+Value fields, nullable boxing, UTF-8 strings and a history Table survive a real
+full collection. The runtime verifies the exact immutable descriptor addresses
+in the resulting Record13 headers in both physical sockets. No host-injected
+root, object or collector color participates.
+
+The gate passed on source base `15340bd556914d281497e6e70a48e1b81af5169c`
+with the two browser test owners committed alongside this report. Chromium
+reported `158.0.8127.0`; its package was `@sparticuz/chromium@158.0.0`, installed
+outside the repository because the environment's `/usr/bin/chromium` wrapper
+pointed to a missing executable. Repository dependency and lock files were not
+changed. This is a correctness gate, not a host-performance measurement.
+
+```sh
+unshare --user --map-root-user --mount --cgroup bash -c \
+  'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec "$@"' bmsx-tests \
+  env BMSX_CHROMIUM_EXECUTABLE=/tmp/chromium npm test -- \
+  tests/conformance/managed_records/browser.test.ts
+```
+
+`BMSX_CHROMIUM_EXECUTABLE` may point to a normal installed Chromium; when omitted,
+Playwright uses its installed browser. The memory cap remains 8 GiB.
+
+| Optimization | System ROM bytes | Cartridge ROM bytes | Boot cycles, each socket | Execution cycles, socket 0 / 1 |
+| --- | ---: | ---: | ---: | ---: |
+| O0 | 3,121,662 | 11,998 | 732,977 | 513,085 / 514,275 |
+| O3 | 4,429,334 | 10,602 | 322,682 | 247,861 / 247,553 |
+
+Result: **3/3 tests passed** (two optimization cases and their parent), with
+byte-exact ROM and guest-cycle parity. A focused TypeScript check of both new
+owners under `tsconfig.base.json`, also through `npm run test:exec`, reported
+**zero owner diagnostics and zero imported diagnostics**.

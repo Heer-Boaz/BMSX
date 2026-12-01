@@ -6,7 +6,6 @@ import {
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from '../runtime/suspended_guest';
-import { formatValueSnapshot, type ValueSnapshot } from '../runtime/value_snapshot';
 import { LogLevel, type LogOutput } from '../../hosts/common/log';
 import {
 	recordSupervisorFault,
@@ -23,11 +22,11 @@ import {
 
 function formatInstructionOperandDebug(
 	operand: InstructionOperandDebugInfo,
-	registers: ReadonlyArray<ValueSnapshot>,
+	registers: Uint32Array,
 ): string {
 	let text = `${operand.label}=${operand.text}`;
 	if (operand.registerIndex >= 0 && operand.registerIndex < registers.length) {
-		text += `(${formatValueSnapshot(registers[operand.registerIndex])})`;
+		text += `(0x${registers[operand.registerIndex].toString(16).padStart(8, '0')})`;
 	}
 	return text;
 }
@@ -79,7 +78,7 @@ function logFaultInstruction(
 		);
 	}
 	const operandSummary = instruction.operands
-		.map(operand => formatInstructionOperandDebug(operand, faultFrame.registers))
+		.map(operand => formatInstructionOperandDebug(operand, faultFrame.registerWords))
 		.join(' ');
 	logOutput.log(
 		LogLevel.Error,

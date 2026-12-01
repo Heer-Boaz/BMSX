@@ -1,4 +1,4 @@
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
 import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/property_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
@@ -51,36 +51,40 @@ export class RuntimeValueTree {
 		}
 		const element = node.element as Property;
 		let cycle = false;
-		if (tag === ValueTag.Table) for (let parent = node.parent; parent !== null; parent = parent.parent) {
+		const container = tag === ValueTag.Table || tag === ValueTag.Record;
+		if (container) for (let parent = node.parent; parent !== null; parent = parent.parent) {
 			const ancestor = this.values.get(parent)!;
-			if (ancestor.tag === ValueTag.Table && ancestor.scalar === scalar) { cycle = true; break; }
+			if (ancestor.tag === tag && ancestor.scalar === scalar) { cycle = true; break; }
 		}
-		const display = tag === ValueTag.Table ? `${this.guest.previewValue(value, 1, 3)}${cycle ? ' (cycle)' : ''}`
+		const display = container ? `${this.guest.previewValue(value, 1, 3)}${cycle ? ' (cycle)' : ''}`
 			: changed || element.value === '' ? this.guest.formatValue(value) : element.value;
 		if (element.value !== display || element.description !== description) {
 			element.value = display; element.description = description;
 			this.tree.textDirty = true;
 		}
-		element.kind = tag === ValueTag.Table ? 'group' : 'property';
-		node.expandable = tag === ValueTag.Table && !cycle;
+		element.kind = container ? 'group' : 'property';
+		node.expandable = container && !cycle;
 		if (!node.expandable || node.collapsed) return;
 		const entries = row.entries ??= new Map<ValueTag, Map<number | string, Node>>();
 		const generation = ++this.generation;
 		let count = 0;
-		this.guest.visitTableEntries(value, (key, entry) => {
-			const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag);
+		const visit = (keyTag: ValueTag, keyScalar: number | string, label: string, entry: SuspendedGuestValue): void => {
 			let byScalar = entries.get(keyTag);
 			if (byScalar === undefined) { byScalar = new Map(); entries.set(keyTag, byScalar); }
 			let child = byScalar.get(keyScalar);
 			if (child === undefined) {
-				const keyText = this.guest.formatValue(key);
-				child = this.append(node, keyTag === ValueTag.String ? keyText : `[${keyText}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`);
+				child = this.append(node, label);
 				byScalar.set(keyScalar, child);
 			}
 			this.values.get(child)!.seen = generation;
 			if (node.children[count] !== child) { node.children[count] = child; this.topologyChanged = true; }
 			count++;
 			this.update(child, entry, this.guest.formatValue(entry));
+		};
+		if (tag === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
+		else this.guest.visitTableEntries(value, (key, entry) => {
+			const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
+			visit(keyTag, keyScalar, keyTag === ValueTag.String ? text : `[${text}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`, entry);
 		});
 		if (node.children.length !== count) { node.children.length = count; this.topologyChanged = true; }
 		for (const [keyTag, byScalar] of entries) {

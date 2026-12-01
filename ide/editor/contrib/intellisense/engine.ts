@@ -1,3 +1,4 @@
+import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { SYSTEM_ROM_SIZE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { CodeEditorContext } from '../../ui/code_editor_state';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
@@ -62,11 +63,19 @@ export function buildMemberCompletionItems(
 	const resolved = readRuntimeLuaValue(runtime, sources, fault, guest, analysis, identity, fault.faultSnapshot !== null
 		? fault.lastCpuFaultExecutionDomainId : cpu.pc < SYSTEM_ROM_SIZE ? -1 : cpu.activeCartridgeSlot(), chain, line, column);
 	let response: LuaMemberCompletion[];
-	if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
+	if (resolved.kind === 'snapshot' && resolved.value.kind === 'record') {
+		const registry = new Map<string, LuaMemberCompletion>();
+		for (const field of resolved.value.fields) registerTableMemberCompletion(registry, field.name.split('.')[0], field.value.kind === 'function', operator);
+		response = sortedTableMemberCompletions(registry);
+	} else if (resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Record) {
+		const registry = new Map<string, LuaMemberCompletion>();
+		guest.records.visitFields(valuePayload(resolved.value), (name, value) => registerTableMemberCompletion(registry, name.split('.')[0], guest.kind(value) === SuspendedGuestValueKind.Function, operator));
+		response = sortedTableMemberCompletions(registry);
+	} else if (resolved.kind === 'snapshot' && resolved.value.kind === 'table') {
 		const registry = new Map<string, LuaMemberCompletion>();
 		for (const { key, value } of resolved.value.entries) {
 			if (key.kind === 'string' && !key.omitted) registerTableMemberCompletion(registry, key.value,
-				value.kind === 'function' || value.kind === 'builtin', operator);
+				value.kind === 'function', operator);
 		}
 		response = sortedTableMemberCompletions(registry);
 	} else if (resolved.kind === 'value' && guest.kind(resolved.value) === SuspendedGuestValueKind.Table) {
@@ -476,7 +485,7 @@ export function inspectLuaRuntimeExpression(
 	}
 	if (resolved.kind === 'snapshot') {
 		const value = resolved.value;
-		const valueType = value.kind === 'integer' || value.kind === 'float' ? 'number' : value.kind === 'builtin' ? 'function' : value.kind;
+		const valueType = value.kind === 'integer' || value.kind === 'float' ? 'number' : value.kind;
 		return { expression, lines: [formatValueSnapshot(value)], valueType, state: 'value' };
 	}
 	const formatted = describeSuspendedGuestValueForInspector(guest, resolved.value);
@@ -627,6 +636,10 @@ function describeSuspendedGuestValueForInspector(
 				],
 				valueType: 'table',
 			};
+		case SuspendedGuestValueKind.Record:
+			return { lines: [guest.formatValue(value), guest.previewValue(value, PREVIEW_MAX_DEPTH, PREVIEW_MAX_ENTRIES)], valueType: 'record' };
+		case SuspendedGuestValueKind.Thread:
+			return { lines: ['<thread>'], valueType: 'thread' };
 		case SuspendedGuestValueKind.Function:
 			return { lines: ['<function>'], valueType: 'function' };
 	}

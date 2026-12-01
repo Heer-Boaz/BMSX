@@ -7,8 +7,8 @@ import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimize
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
 import { RecordTypes } from '../../toolchain/ts/lua/static/record_types';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
-import { runCompiledLua } from '../helpers/cpu_test_harness';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { runGuestToHalt } from '../helpers/cpu_execution';
+import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
 
 type SourceModule = { path: string; source: string };
 
@@ -73,13 +73,19 @@ for (const [name, source, diagnostic] of invalid) {
 }
 
 for (const optLevel of [0, 3] as const) test(`O${optLevel}: typed tuple expansion obeys the ordinary source result boundaries`, () => {
-	const result = runCompiledLua(`local pair = function(): (i32, i32) return 3, 5 end
+	const source = `bss result: u32[5]
+local pair = function(): (i32, i32) return 3, 5 end
 local add = function(a: i32, b: i32): i32 return a + b end
 local forward = function(): (i32, i32) return pair() end
 local truncated = function(): (i32, i32) return pair(), 7 end
 local a: i32, b: i32 = forward()
-return add(pair()), a, b, truncated()`, 'main', optLevel);
-	assert.deepEqual(result, [8, 3, 5, 3, 7].map(valueInteger));
+result[0], result[1], result[2], result[3], result[4] = add(pair()), a, b, truncated()
+halt_until_irq`;
+	const linked = linkManagedTestSystem(source, optLevel);
+	const { cpu, memory } = bootManagedTestSystem(linked);
+	runGuestToHalt(cpu, 300_000);
+	const address = linked.layout.header.bssAddress + linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
+	assert.deepEqual(Array.from({ length: 5 }, (_, i) => memory.readMappedWord(address + 4 * i)), [8, 3, 5, 3, 7]);
 });
 
 test('record layout has one header, deterministic padding and inline tracing edges', () => {
@@ -179,4 +185,26 @@ test('type-only imports can bind exact System-owned external descriptors', () =>
 	assert.deepEqual(records.importedTypes(), [external]);
 	assert.equal(records.ownTypes()[0].fields[0].type.name, external.name);
 	assert.throws(() => validateTypes("import type { node } from 'system/model'\nreturn 1", [], [{ ...external, exported: false }]), /No public type export/);
+});
+
+for (const optLevel of [0, 3] as const) test(`O${optLevel}: type-only source and its require dependency never execute an initializer`, () => {
+	const source = `import type { row } from 'type_owner'
+bss result: u32[3]
+local instance: row = row { x = 37 }
+result[0] = type_owner_touched == nil and 1 or 0
+result[1] = dependency_touched == nil and 1 or 0
+result[2] = instance.x
+halt_until_irq`;
+	const modules = [
+		{ path: 'type_owner', source: `export record row x: i32 end
+local dependency = require('dependency')
+type_owner_touched = 19
+return dependency` },
+		{ path: 'dependency', source: 'dependency_touched = 23\nreturn {}' },
+	];
+	const linked = linkManagedTestSystem(source, optLevel, modules);
+	const { cpu, memory } = bootManagedTestSystem(linked);
+	runGuestToHalt(cpu, 300_000);
+	const address = linked.layout.header.bssAddress + linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
+	assert.deepEqual(Array.from({ length: 3 }, (_, i) => memory.readMappedWord(address + 4 * i)), [1, 1, 37]);
 });

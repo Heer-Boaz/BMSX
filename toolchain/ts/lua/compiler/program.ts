@@ -16,7 +16,7 @@ export function constantValueTag(value: ProgramConstant): ValueTag {
 }
 
 /** An immutable physical Function reference is introduced by the executable linker. */
-export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function' | 'type_descriptor'; readonly word: number };
+export type LinkedProgramConstant = ProgramConstant | { readonly kind: 'code_function'; readonly word: number } | { readonly kind: 'type_descriptor'; readonly word: number };
 
 export const STOCK_CALLBACK_PENDING_ADDRESS = 0x08040000;
 
