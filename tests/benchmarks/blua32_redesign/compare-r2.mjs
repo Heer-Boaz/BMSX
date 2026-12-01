@@ -80,6 +80,7 @@ for (const target of ['system', 'pietious']) {
   const runs = directory => [1, 2, 3].map(trial => read(directory, `${target}-${trial}.json`));
   const original = runs(baselineDirectory), updated = runs(candidateDirectory);
   for (const [side, rows] of [['baseline', original], ['R2', updated]]) for (const [index, row] of rows.entries()) {
+    if (index > 0) same(`${target} ${side} trial ${index + 1} artifact`, row.artifact, rows[0].artifact);
     same(`${target} ${side} trial ${index + 1} cold`, row.reused, false);
     same(`${target} ${side} trial ${index + 1} store`, row.store, target === 'system' ? 'empty-store' : 'prepared-bios');
     same(`${target} ${side} trial ${index + 1} cap`, row.environment.memoryMax, '8589934592');

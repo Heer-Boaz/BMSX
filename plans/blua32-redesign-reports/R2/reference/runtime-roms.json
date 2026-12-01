@@ -1,0 +1,61 @@
+{
+  "system": {
+    "file": "bmsx-bios.debug.rom",
+    "sha256": "bb514894b4e61de0cf2fac44e71e5fa4da368c60f156fe12ac88e5cd9d1059db",
+    "romBytes": 10822514,
+    "executableTextSha256": "5c930ee99cf2b53618873d9e0092f71e483672e72b5e580ed62994d0001cca36",
+    "executableTextBytes": 2524628,
+    "executableImageBytes": 2934516,
+    "hostDebugSymbolsPayloadBytes": 2884192,
+    "diagnosticDirectoryPayloadBytes": 3892231,
+    "embeddedLuaSourcePayloadBytes": 1037777,
+    "tocBytes": 47254,
+    "packageMetadataBytes": 2521,
+    "typeDescriptorBytes": 0,
+    "arrayElementTypeRefBytes": 0,
+    "typeContractManifestBytes": 4,
+    "types": []
+  },
+  "cart": {
+    "file": "runtime_bench.debug.rom",
+    "sha256": "52e760a12a98a79dc2fc71a6393d0c55214464e5f6ca4156d6400625244e5d05",
+    "romBytes": 6617967,
+    "executableTextSha256": "4d91610ab3ac3e8aba4416613d93af52ac4f76c6a7c69c99d922c59030593528",
+    "executableTextBytes": 2936468,
+    "executableImageBytes": 3356188,
+    "hostDebugSymbolsPayloadBytes": 1356782,
+    "diagnosticDirectoryPayloadBytes": 1387765,
+    "embeddedLuaSourcePayloadBytes": 506639,
+    "tocBytes": 10351,
+    "packageMetadataBytes": 0,
+    "typeDescriptorBytes": 144,
+    "arrayElementTypeRefBytes": 0,
+    "typeContractManifestBytes": 508,
+    "types": [
+      {
+        "name": "model.row",
+        "kind": 1,
+        "bodyBytes": 40,
+        "stride": 0,
+        "fields": 6,
+        "edges": 3
+      },
+      {
+        "name": "model.stats",
+        "kind": 1,
+        "bodyBytes": 32,
+        "stride": 0,
+        "fields": 3,
+        "edges": 0
+      },
+      {
+        "name": "model.velocity",
+        "kind": 1,
+        "bodyBytes": 24,
+        "stride": 0,
+        "fields": 2,
+        "edges": 0
+      }
+    ]
+  }
+}

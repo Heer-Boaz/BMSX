@@ -1,0 +1,85 @@
+{
+  "system": {
+    "file": "bmsx-bios.debug.rom",
+    "sha256": "38145b778f7f960a41757ec5fbf87a98177164d64174121087fbe39424fd7951",
+    "romBytes": 10787833,
+    "executableTextSha256": "2bb0e29eb0add132e53ac62fc6d2324313683795886b621377bc6458ae73ea0f",
+    "executableTextBytes": 2528420,
+    "executableImageBytes": 2938652,
+    "hostDebugSymbolsPayloadBytes": 2829368,
+    "diagnosticDirectoryPayloadBytes": 3902107,
+    "embeddedLuaSourcePayloadBytes": 1043906,
+    "tocBytes": 47257,
+    "packageMetadataBytes": 2521,
+    "typeDescriptorBytes": 0,
+    "arrayElementTypeRefBytes": 0,
+    "typeContractManifestBytes": 4,
+    "types": []
+  },
+  "cart": {
+    "file": "runtime_bench.debug.rom",
+    "sha256": "e8d3f6efeefad32285b1a47e0418c266bb35d477766207fdfe840fa939ae10b6",
+    "romBytes": 6622043,
+    "executableTextSha256": "568953ae568f59f873f45d6a8581bd07ab5a3bf12ccf125abfc47f6c52869944",
+    "executableTextBytes": 2938800,
+    "executableImageBytes": 3359092,
+    "hostDebugSymbolsPayloadBytes": 1357296,
+    "diagnosticDirectoryPayloadBytes": 1387644,
+    "embeddedLuaSourcePayloadBytes": 507420,
+    "tocBytes": 10351,
+    "packageMetadataBytes": 0,
+    "typeDescriptorBytes": 288,
+    "arrayElementTypeRefBytes": 24,
+    "typeContractManifestBytes": 520,
+    "types": [
+      {
+        "name": "array<i32>",
+        "kind": 2,
+        "bodyBytes": 16,
+        "stride": 4,
+        "fields": 0,
+        "edges": 0
+      },
+      {
+        "name": "array<model.row?>",
+        "kind": 2,
+        "bodyBytes": 16,
+        "stride": 4,
+        "fields": 0,
+        "edges": 1
+      },
+      {
+        "name": "array<string?>",
+        "kind": 2,
+        "bodyBytes": 16,
+        "stride": 4,
+        "fields": 0,
+        "edges": 1
+      },
+      {
+        "name": "model.row",
+        "kind": 1,
+        "bodyBytes": 40,
+        "stride": 0,
+        "fields": 6,
+        "edges": 3
+      },
+      {
+        "name": "model.stats",
+        "kind": 1,
+        "bodyBytes": 32,
+        "stride": 0,
+        "fields": 3,
+        "edges": 0
+      },
+      {
+        "name": "model.velocity",
+        "kind": 1,
+        "bodyBytes": 24,
+        "stride": 0,
+        "fields": 2,
+        "edges": 0
+      }
+    ]
+  }
+}

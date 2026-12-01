@@ -1,0 +1,15 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected --test-name-pattern=selected actor managed tests/studio/actor_details.test.ts
+
+✔ selected actor managed array pins observe payloads beyond their preview across selection changes (5357.440527ms)
+✔ selected actor managed record pins observe payloads beyond their preview across selection changes (3205.493601ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9698.422528

@@ -1,33 +1,1361 @@
 {
-  "status": "in-progress",
-  "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
-  "tests": [
+  "status": "blocked-buffer-activation",
+  "arrayImplementation": "implemented-and-validated",
+  "masterPublication": "not-performed; origin/master remains R1",
+  "referenceCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "candidateBaseCommit": "1d3c5796d2f64586bab8e81d51532801c3723f34",
+  "measuredProductionSourceCommit": "6989fc2f1a6c37295e82b9897f8632c81c510428",
+  "memoryCapBytes": 8589934592,
+  "blocker": {
+    "originalSources": [
+      "plans/blua32-redesign-reports/00.md §2",
+      "plans/blua32-redesign-contracts.md §1, §6, §8",
+      "plans/blua32-redesign.md R2"
+    ],
+    "conflict": "Assignment00 assigns a separate Buffer growth operation to R2; the described buffer<T> has length:u32, but genuine u32 typed fields/expressions are prohibited before L1.",
+    "implemented": "Immutable arrays plus explicit new-array allocation, copy, barriered ownerfield publication and old-alias preservation.",
+    "notImplemented": "Builtin buffer<T> source form, Buffer intrinsic or public resize API.",
+    "requiredDecision": "Authorize Buffer in R2 with its u32 prerequisites, or explicitly move that Buffer obligation to L1. No interim i32 facade and no silent scope removal."
+  },
+  "arrayAcceptance": {
+    "status": "passed",
+    "checks": 153,
+    "failed": [],
+    "exitCode": 0,
+    "result": "plans/blua32-redesign-reports/R2/comparison.json",
+    "command": "npm run test:exec -- node tests/benchmarks/blua32_redesign/compare-r2.mjs R1 R2 OUTPUT",
+    "doesNotCloseBufferObligation": true
+  },
+  "testSelections": [
     {
-      "command": "npm test -- tests/studio/managed_record_inspection.test.ts",
-      "passed": 6,
-      "failed": 0,
+      "name": "compiler/source/execution O0/O3",
+      "pass": 153,
+      "fail": 0,
       "exitCode": 0,
-      "scope": "host inspector transition; before array metadata integration"
+      "registration": "plans/blua32-redesign-reports/R2/validation/compiler/validation.json"
     },
     {
-      "command": "npm test -- tests/studio/managed_array_inspection.test.ts tests/studio/managed_record_inspection.test.ts",
-      "passed": 12,
-      "failed": 0,
+      "name": "BIOS array admission/import/GC/roots",
+      "pass": 124,
+      "fail": 0,
       "exitCode": 0,
-      "scope": "host inspector values, direct pages, snapshots, aliases, cycles, binary32 payloads; all three image domains",
-      "evidence": "R2/validation/inspection.log"
+      "registration": "plans/blua32-redesign-reports/R2/validation/bios-validation.json"
     },
     {
-      "command": "npm run test:exec -- node tests/studio/managed_array_typecheck.mjs",
-      "ownDiagnostics": 0,
-      "importedDiagnostics": 3,
+      "name": "BIOS existing record regressions",
+      "pass": 116,
+      "fail": 0,
       "exitCode": 0,
-      "scope": "17 owning files; imported unused declarations remain separately visible",
-      "evidence": "R2/validation/inspector-typecheck.log"
+      "registration": "plans/blua32-redesign-reports/R2/validation/bios-validation.json"
+    },
+    {
+      "name": "record/array metadata TS and native",
+      "pass": 11,
+      "fail": 0,
+      "exitCode": 0,
+      "log": "plans/blua32-redesign-reports/R2/validation/images.log"
+    },
+    {
+      "name": "integrated native2/browser3/replay6; native contains16 matrix comparisons",
+      "pass": 11,
+      "fail": 0,
+      "exitCode": 0,
+      "log": "plans/blua32-redesign-reports/R2/validation/integrated-native-browser-replay.log"
+    },
+    {
+      "name": "final array/record inspection and lazy expansion",
+      "pass": 19,
+      "fail": 0,
+      "exitCode": 0,
+      "log": "plans/blua32-redesign-reports/R2/validation/final-inspection.log"
+    },
+    {
+      "name": "source-level debugger and event observer",
+      "pass": 4,
+      "fail": 0,
+      "scope": "four successful cases within the separately failing94-case regression selection",
+      "log": "plans/blua32-redesign-reports/R2/validation/compiler-regression-debug.log"
+    },
+    {
+      "name": "selected/cross-selection watches for arrays and records",
+      "pass": 2,
+      "fail": 0,
+      "exitCode": 0,
+      "registration": "plans/blua32-redesign-reports/R2/validation/watch-validation.json"
+    },
+    {
+      "name": "production16/128/512 allmodes and restart",
+      "pass": 3,
+      "fail": 0,
+      "exitCode": 0,
+      "result": "plans/blua32-redesign-reports/R2/arrays/oracles.json"
+    },
+    {
+      "name": "production16PCRTCticks",
+      "exitCode": 0,
+      "completedUpdates": 4,
+      "completedWork": 2048,
+      "debtCycles": 0,
+      "result": "plans/blua32-redesign-reports/R2/arrays/frames.json"
     }
   ],
-  "componentValidation": [
-    "R2/validation/bios-validation.json",
-    "R2-images.md"
+  "typechecks": [
+    {
+      "name": "compile:toolchain",
+      "exitCode": 0,
+      "log": "plans/blua32-redesign-reports/R2/validation/compiler/compile-toolchain.txt"
+    },
+    {
+      "name": "final inspector, watch and debug owners",
+      "files": 21,
+      "ownDiagnostics": 0,
+      "importedDiagnostics": 40,
+      "exitCode": 0,
+      "scope": "focused owners only; full-project green is not claimed",
+      "log": "plans/blua32-redesign-reports/R2/validation/final-inspector-typecheck.log",
+      "referenceLog": "plans/blua32-redesign-reports/R2/validation/reference-inspector-typecheck.log",
+      "referenceImportedDiagnostics": 40,
+      "diagnosticHeadersIdentical": true
+    },
+    {
+      "name": "benchmark owners",
+      "files": 9,
+      "ownDiagnostics": 0,
+      "importedDiagnostics": 38,
+      "exitCode": 0,
+      "log": "plans/blua32-redesign-reports/R2/validation/final-benchmark-typecheck.log"
+    },
+    {
+      "name": "expanded image/runtime owners",
+      "ownDiagnostics": 0,
+      "importedDiagnostics": 24,
+      "exitCode": 1,
+      "baselineHasExactSameDiagnostics": true,
+      "log": "plans/blua32-redesign-reports/R2/validation/image-runtime-typecheck.log"
+    }
+  ],
+  "baselineFailures": {
+    "compiler": {
+      "baselinePass": 82,
+      "baselineTests": 90,
+      "candidateWithFourDebugTestsPass": 86,
+      "candidateTests": 94,
+      "fail": 8,
+      "exitCode": 1,
+      "registration": "plans/blua32-redesign-reports/R2/validation/regression-comparison.json"
+    },
+    "properties": {
+      "pass": 3,
+      "tests": 9,
+      "fail": 6,
+      "sameOnCleanBaseline": true,
+      "registration": "plans/blua32-redesign-reports/R2/validation/array-inspection-validation.json"
+    },
+    "genericO3ArgumentCopy": {
+      "arrayFreeDifferentialProbes": 2,
+      "sameR1AndR2": true,
+      "corruptedInputs": [
+        8,
+        3
+      ],
+      "inputCounts": [
+        9,
+        9
+      ],
+      "registration": "plans/blua32-redesign-reports/R2/validation/compiler/validation.json"
+    }
+  },
+  "coldTrials": {
+    "trialsPerTargetAndSide": 3,
+    "otherCompilerProfilerTestJobsStopped": true,
+    "orderFile": "plans/blua32-redesign-reports/R2/cold-trial-order.sh",
+    "sameArtifactPerTargetAcrossTrials": true,
+    "summary": [
+      {
+        "target": "system",
+        "baseline": {
+          "luaMs": 13409.368801999999,
+          "buildMs": 15129.81652,
+          "peakRssKiB": 1136304
+        },
+        "candidate": {
+          "luaMs": 13101.970007,
+          "buildMs": 14702.996001000001,
+          "peakRssKiB": 1161108
+        },
+        "ratios": {
+          "luaMs": 0.9770758191873915,
+          "buildMs": 0.971789445137303,
+          "peakRssKiB": 1.021828665568369
+        }
+      },
+      {
+        "target": "pietious",
+        "baseline": {
+          "luaMs": 39884.70280499999,
+          "buildMs": 46229.401139999994,
+          "peakRssKiB": 2225116
+        },
+        "candidate": {
+          "luaMs": 41172.704262,
+          "buildMs": 47597.421351,
+          "peakRssKiB": 2221660
+        },
+        "ratios": {
+          "luaMs": 1.0322931190761824,
+          "buildMs": 1.029591995078135,
+          "peakRssKiB": 0.9984468225476784
+        }
+      }
+    ]
+  },
+  "sourceFreeze": {
+    "basis": "Current checkpoint bytes; untouched source is inherited from the R1 reference commit. Local development SHA differs from app-created remote commit SHA.",
+    "measuredProductionSourcesUnchangedSince": "6989fc2f1",
+    "productionDirectoriesCompared": [
+      "machine",
+      "toolchain",
+      "cartlib",
+      "carts",
+      "scripts",
+      "hosts",
+      "package.json",
+      "package-lock.json"
+    ],
+    "productionDifferences": [],
+    "componentSourceHashes": {
+      "bios": "all match current",
+      "compiler": "all match current",
+      "watches": "all match current",
+      "inspection": "only managed_array_typecheck.mjs extended from19to21owners; final rerun recorded"
+    },
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "bytes": 2447,
+        "sha256": "a840218122254365e64671565fbf9671a042644598c7914306a04c529487129b"
+      },
+      {
+        "path": "carts/runtime_bench/model.lua",
+        "bytes": 1395,
+        "sha256": "b3c710010216c41d0eab544755b131caa7921c0624024a5dfb8a3421e04f2e10"
+      },
+      {
+        "path": "carts/runtime_bench/presentation.lua",
+        "bytes": 2370,
+        "sha256": "0665152d4a2742346157db67cd5396d192bedf206b9470aae8a35d36f943fa1d"
+      },
+      {
+        "path": "carts/runtime_bench/simulation.lua",
+        "bytes": 4263,
+        "sha256": "cf48c5f9f9d244d771e48188e0efe8ab1f1b08cef14560c7bac47c485f5c7a43"
+      },
+      {
+        "path": "ide/AGENTS.md",
+        "bytes": 2084,
+        "sha256": "ea092221f4a38ed71be628b102680e9a2a4e8919337ae66f1a079e1959156c23"
+      },
+      {
+        "path": "ide/editor/contrib/intellisense/engine.ts",
+        "bytes": 26076,
+        "sha256": "579d51fd840653a21b6bd87a51373521e0d998b86a68d9304f88f581d73392d8"
+      },
+      {
+        "path": "ide/runtime/event_history.ts",
+        "bytes": 6546,
+        "sha256": "94f6f08467e15120209f7d3203f77a3f0209bc3607d30b08bb7fae34f12d2945"
+      },
+      {
+        "path": "ide/runtime/fault_state.ts",
+        "bytes": 12761,
+        "sha256": "7b6aa10d120143551671b0981beaf5642af9f3dfa424f321c6bd1f186c5a4a20"
+      },
+      {
+        "path": "ide/runtime/inspection_values.ts",
+        "bytes": 6838,
+        "sha256": "659adf247861b32aa76f3df135e74e3a0e2676283e4b075168cf58fa8081bd4f"
+      },
+      {
+        "path": "ide/runtime/lua_inspection.ts",
+        "bytes": 21314,
+        "sha256": "39d9180089920eedfd9c740d50005587ef1e54ff171743f15caa231c94ec263f"
+      },
+      {
+        "path": "ide/runtime/record_lifetimes.ts",
+        "bytes": 1898,
+        "sha256": "d890848453d5e78c09adde8655eb15dc8ccf52c04d2fd594c17e33da4288dc48"
+      },
+      {
+        "path": "ide/runtime/suspended_guest.ts",
+        "bytes": 16649,
+        "sha256": "76ef275ad9e9807e7f9acc6ab5f8418c1cb502c7c520a724569054e60d6d9a0b"
+      },
+      {
+        "path": "ide/runtime/value_pages.ts",
+        "bytes": 627,
+        "sha256": "22988e88d9de58e181197a9435346f648ebe5c8752ff112669eb314e3197cd8a"
+      },
+      {
+        "path": "ide/runtime/value_presentation.ts",
+        "bytes": 4931,
+        "sha256": "b453420fecca0d1d86af33ca68b0b79203ff43543ec4007004cfc8c371a74ece"
+      },
+      {
+        "path": "ide/runtime/value_snapshot.ts",
+        "bytes": 7336,
+        "sha256": "8d7bba4ed3e175918dc97b2db878201065a05e3cb87d3d94e151f60060865aab"
+      },
+      {
+        "path": "ide/workbench/contrib/actor_lab/watches.ts",
+        "bytes": 11153,
+        "sha256": "ff0af02423ab881d11dfbfd290d1d2710baa8283772a3107a0fe3ac883290b67"
+      },
+      {
+        "path": "ide/workbench/contrib/behavior_lens/runtime_properties.ts",
+        "bytes": 21093,
+        "sha256": "51861d3692ab3e0d5d91d59e3d1c667ce89ec9c2df267ed237ce559f50d96a22"
+      },
+      {
+        "path": "ide/workbench/contrib/debugger/runtime_value_tree.ts",
+        "bytes": 6604,
+        "sha256": "00c4d8c371d5a67b83d0ad1a639c1b779f6212f05fd994195729ddadef78eebd"
+      },
+      {
+        "path": "ide/workbench/contrib/events/presentation.ts",
+        "bytes": 7995,
+        "sha256": "7a72512e46673df70b90ccda8f0b518cad86fccd8f2ae71462e21a74abf4e5a2"
+      },
+      {
+        "path": "machine/bios/base.lua",
+        "bytes": 4338,
+        "sha256": "a808eb670b283a5c45d4e040cac21259d9ee3eacc8b4b9724d058c74dc36fcdc"
+      },
+      {
+        "path": "machine/bios/kernel/gc_barrier.lua",
+        "bytes": 10532,
+        "sha256": "1e201f854ecf7dea50cf7cfb3653be44b6882233c3384da282e9e55e054af139"
+      },
+      {
+        "path": "machine/bios/kernel/gc_managed_trace.lua",
+        "bytes": 2416,
+        "sha256": "150ae544ebe0156cdb97baf93b726295ff5322902f42f75035ca516186f88b12"
+      },
+      {
+        "path": "machine/bios/kernel/gc_mark.lua",
+        "bytes": 4682,
+        "sha256": "ea8d218fc335fb6e689776893f9e07f5b58c1d8437cbcbbf593e742fcbb028d5"
+      },
+      {
+        "path": "machine/bios/kernel/gc_objects.lua",
+        "bytes": 8538,
+        "sha256": "3a64ecf01749cc7231e916b83001a88438354b4e1ec162b1cedccf7d6568f4d5"
+      },
+      {
+        "path": "machine/bios/kernel/gc_trace.lua",
+        "bytes": 8376,
+        "sha256": "6435f9a1a09e931ff29f96efab1f3b633a31915b112e95fcd6618b7cd302a259"
+      },
+      {
+        "path": "machine/bios/kernel/gc_weak_table.lua",
+        "bytes": 8148,
+        "sha256": "2c18e53b8fa89434d3efb90bf5c984d3fd079ffc3c5f2218c11be82ffb304739"
+      },
+      {
+        "path": "machine/bios/kernel/image_imports.lua",
+        "bytes": 3638,
+        "sha256": "da21513d9370f87f5340610441f81869d02e8b21c27eb5234f571be223f2d825"
+      },
+      {
+        "path": "machine/bios/kernel/image_type_descriptor.lua",
+        "bytes": 8096,
+        "sha256": "6dd6e66160d73bade8982cba17ee3f8f671ae999b6f1ac9f295054f00b918a4c"
+      },
+      {
+        "path": "machine/bios/kernel/image_type_graph.lua",
+        "bytes": 2348,
+        "sha256": "78ccaf85016d7260ac6c08fcc658ecf39dad353662464a51028cb4c1ad554f63"
+      },
+      {
+        "path": "machine/bios/kernel/image_type_manifest.lua",
+        "bytes": 5762,
+        "sha256": "998c1d8b6f9ff8eb18118621c40be6b4914d4e6743b6f21be59333e7f5e19709"
+      },
+      {
+        "path": "machine/bios/kernel/image_type_retention.lua",
+        "bytes": 2314,
+        "sha256": "b034439e35e0bcf66084c79e04b4b5a1db44f33e33a1b33ee909ae122532510a"
+      },
+      {
+        "path": "machine/bios/kernel/managed_object.lua",
+        "bytes": 5514,
+        "sha256": "e28458329072850f8b80127a9846c63803ae17d518c6ff526ebb54ed37347ed0"
+      },
+      {
+        "path": "machine/bios/kernel/managed_record_layout.lua",
+        "bytes": 892,
+        "sha256": "86790f50a8b6e480c4888043250a1dea55fa63c5eefd919baf501652b237ae5f"
+      },
+      {
+        "path": "machine/bios/kernel/string_slice.lua",
+        "bytes": 24494,
+        "sha256": "e69a197ed1598e029b4597e288795b8fc34804308e2cf154b29490d95887e383"
+      },
+      {
+        "path": "machine/bios/kernel/table_grow.lua",
+        "bytes": 21243,
+        "sha256": "eb45613ab397b8a14eb128cd2a87d7b95f30ba8e9b1602aa0bc9be461ab418fa"
+      },
+      {
+        "path": "machine/bios/kernel/value_length.lua",
+        "bytes": 2317,
+        "sha256": "c42d0da76ffa279e0ade3df4afe316b09d1d61e34c3d123d93ebb0c5f158f8c3"
+      },
+      {
+        "path": "machine/bios/kernel/value_type.lua",
+        "bytes": 575,
+        "sha256": "2fe5919cc77fd17640b79ec100a7879c0802fe760362181fa3ac5865a89b8ad4"
+      },
+      {
+        "path": "machine/cpp/machine/cpu/value.cpp",
+        "bytes": 1065,
+        "sha256": "f9462858c6e49a2c1cc66fd43a0094ebf8a1c47d46b6d4cb5505cb2e761c9803"
+      },
+      {
+        "path": "machine/cpp/machine/cpu/value.h",
+        "bytes": 6737,
+        "sha256": "a0d4ee2509971d6b322472053695e814bc2774eeb34581919ea51c92dc371c75"
+      },
+      {
+        "path": "machine/cpp/rompack/blua32_type_relocation.h",
+        "bytes": 7196,
+        "sha256": "05857ab3bf0483804a2af0e4a2685102cde79b7fe527af8e6c861a57eb7d47e7"
+      },
+      {
+        "path": "machine/cpp/rompack/tooling/blua32_type_metadata.cpp",
+        "bytes": 22094,
+        "sha256": "2598a8c94781224f3dcc018c8239f152452d5a913209eafff486f51a2a33b2f1"
+      },
+      {
+        "path": "machine/cpp/rompack/tooling/blua32_type_metadata.h",
+        "bytes": 2402,
+        "sha256": "87d61b90ca0dcc9e6c07970bab982e9cfa56cfbba216e6ef549817a3a4e81b2b"
+      },
+      {
+        "path": "machine/cpp/spec/blua32/type_format.h",
+        "bytes": 2631,
+        "sha256": "169eba4c1b61ffcfc4d675f481e71d6ea1a926b013ffd88cc73a37bbcb136ab2"
+      },
+      {
+        "path": "machine/ts/machine/cpu/value.ts",
+        "bytes": 7089,
+        "sha256": "5c78c99d349b05d6cbc097c2a722a57cb36c4abc55d5c1da3fcaac51fa7f9410"
+      },
+      {
+        "path": "machine/ts/rompack/blua32_type_relocation.ts",
+        "bytes": 7255,
+        "sha256": "a9f8f0234adde6ed898573ad4c577323689143a4540e0817bdc55c8421c91543"
+      },
+      {
+        "path": "machine/ts/spec/blua32/type_format.ts",
+        "bytes": 2322,
+        "sha256": "053ae8a38fe95b9fb899d5cceeebf2af442cbd07cf64c5a4542012b0995e33a5"
+      },
+      {
+        "path": "machine/ts/spec/blua32/value_tag.ts",
+        "bytes": 395,
+        "sha256": "5cec3c9a0519d821b3c0427ab3f9a277f35c4e08d2fd814aa31569c5c17cbc1d"
+      },
+      {
+        "path": "package-lock.json",
+        "bytes": 96368,
+        "sha256": "bcbd7ff13a7077c508b6f49751776abd46fbf7ecb2a34a53656afcecadcadf7b"
+      },
+      {
+        "path": "package.json",
+        "bytes": 26231,
+        "sha256": "b0eaab38dbf8e3c6de0b3286b5fef791b39b4ce46a53a531e52797c09dec3e40"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/README.md",
+        "bytes": 18996,
+        "sha256": "cfa6c0ad9cc21bfbbba0a9175e0c2361f6423223878192ab02fd51932b95ba86"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/compare-r2.mjs",
+        "bytes": 9762,
+        "sha256": "b5a8a0c6786a4c2690470439a7dab974f05b69d6051c7d52bbe72d786effbcdb"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/kernels-records.lua",
+        "bytes": 4417,
+        "sha256": "ce8ca48e117d37bb9e068e9b95eeff00dfe057d2a61c47b268fb51e152443b29"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/kernels.lua",
+        "bytes": 4382,
+        "sha256": "3cc9bbe9ab660dc9b7b7e437849ee186d01e8dcd941589615687878e2fa9d1f5"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/kernels.ts",
+        "bytes": 8876,
+        "sha256": "2a6a495a502b3efbcd4970e4540d97cd7c7f8a9db748dd7d4af981b33ba359fd"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/observe.ts",
+        "bytes": 21919,
+        "sha256": "d8b9f257954539f58b13198cd02ed7e8cfe768ab97d711284ed354b3a553778b"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/rom_sizes.ts",
+        "bytes": 2444,
+        "sha256": "db66a404ff0e50f60baa0b5bd8f9f3b752c68eaa7343f2b2f06f7019aca8ae79"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/verify-r2.mjs",
+        "bytes": 1562,
+        "sha256": "0cc3325ac9469b6f37bd7c1909775298ecf47c016cada47413412855a146d27b"
+      },
+      {
+        "path": "tests/benchmarks/blua32_redesign/world.lua",
+        "bytes": 1426,
+        "sha256": "50ecc366c8142b6147592ad50f80d76e1874c07db5201a8ebcc3f3d14bad915f"
+      },
+      {
+        "path": "tests/carts/runtime_bench/determinism_assert.lua",
+        "bytes": 5129,
+        "sha256": "945a8e3958d157b69c0dd1bd4a6bf59815cce1aaa2fb90ecb5ff41ca07f13a23"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_admission.test.ts",
+        "bytes": 10087,
+        "sha256": "8bacac55a404cc42f168873d3ea80eb05243586df458f50ceba9e57ee74e4f85"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_gc.test.ts",
+        "bytes": 7901,
+        "sha256": "847707417d46ad96a498e4efd59ed40c3ec23c286e8bfc4d87fa61c7a1a5f4fc"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_import_admission.test.ts",
+        "bytes": 10286,
+        "sha256": "4becb3b68d562a3c87002ea71c5916e99272ec62ef299b238f43de43871f72ef"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_native.test.ts",
+        "bytes": 8784,
+        "sha256": "c07cf962a6621dbb2eaa09144158644c680a235c27b567eab343e50a00505183"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_replay.test.ts",
+        "bytes": 8050,
+        "sha256": "80c690325b15e2df4373688f571d938e1a4d20d4a401ff997d744075907875b6"
+      },
+      {
+        "path": "tests/conformance/heap_allocator/managed_array_root_lifetimes.test.ts",
+        "bytes": 4059,
+        "sha256": "5b3f545ac8143ac82db398efa15cfc29300932298e092bfd1aa31c21450375d5"
+      },
+      {
+        "path": "tests/conformance/managed_records/browser.test.ts",
+        "bytes": 4202,
+        "sha256": "72072c0f06987f7fe2a86aa6b372fd987a06eebaf4eefb16b9bfeb058ac09f28"
+      },
+      {
+        "path": "tests/conformance/managed_records/browser_runner.ts",
+        "bytes": 13764,
+        "sha256": "8ec32b1569c3dfe7734301d95e8cd53ada87ba66b4618e351a7e3f24cb3d28c7"
+      },
+      {
+        "path": "tests/cpp/managed_record_image_conformance_runner.cpp",
+        "bytes": 3286,
+        "sha256": "1f8abf5a7301f26af096b3c1e914bb44f0fe5f72493c1b65861c98acfcb9d568"
+      },
+      {
+        "path": "tests/helpers/managed_type_images.ts",
+        "bytes": 7624,
+        "sha256": "ae4bf96bb12ca8f190aed2355c2cbe8f5258932da588aea9cd9b773f18884441"
+      },
+      {
+        "path": "tests/machine/managed_array_assignment.test.ts",
+        "bytes": 2331,
+        "sha256": "ec0644b576de83191ed452c94ca34f194658d55f42ff58771437aedfa69b861c"
+      },
+      {
+        "path": "tests/machine/managed_array_faults.test.ts",
+        "bytes": 4294,
+        "sha256": "7fc379746c5af77369a1f2cf6ea7a8dd1fff35ee79d0bfe1ee990cf92aa6a016"
+      },
+      {
+        "path": "tests/machine/managed_array_sources.test.ts",
+        "bytes": 7599,
+        "sha256": "3e795f2f7784170eff7f994171536df1bafd4ed5a970dfa73657ea50bcc7bea6"
+      },
+      {
+        "path": "tests/machine/managed_array_values.test.ts",
+        "bytes": 5662,
+        "sha256": "bdf113e30715735eb2ddf62dab1163b69e937777a86ceea5bfe4a237561a3c72"
+      },
+      {
+        "path": "tests/machine/managed_record_preflight.test.ts",
+        "bytes": 5483,
+        "sha256": "b983f1ada1375327ab4bab91e84ad31438fec6fc7acfe76b0eed4737e9569c9f"
+      },
+      {
+        "path": "tests/machine/managed_record_sources.test.ts",
+        "bytes": 21544,
+        "sha256": "5518ddfbc16e40e825993a6d0cc0e5897be4732fbe72c31da2182d4eaa09d2cd"
+      },
+      {
+        "path": "tests/rompacker/managed_array_metadata.test.ts",
+        "bytes": 5972,
+        "sha256": "f990e2dea35bdbea718945e274363c0c3b60397ef48a4a490c0b7493046a6cb4"
+      },
+      {
+        "path": "tests/rompacker/managed_array_native_images.test.ts",
+        "bytes": 3539,
+        "sha256": "225753139eaf10afd0d932948d84e8739fc49ff851020da2aab8eca2450840cd"
+      },
+      {
+        "path": "tests/rompacker/managed_array_typecheck.mjs",
+        "bytes": 1849,
+        "sha256": "912d44bfabd72e5f5e059fcb9f887a0cb940b674b0554c1aa693e19a529e0ca2"
+      },
+      {
+        "path": "tests/rompacker/managed_record_native_images.test.ts",
+        "bytes": 8304,
+        "sha256": "0e0f21faf8a59fb7905d454f33548b3434ceefed04890c791a76f5eb52caa9f7"
+      },
+      {
+        "path": "tests/studio/actor_details.test.ts",
+        "bytes": 66777,
+        "sha256": "5e4648aa6abd38dc49ca665081ab72fe67cdd9ee448af8e121c9585fa4555e79"
+      },
+      {
+        "path": "tests/studio/debug_word_values.test.ts",
+        "bytes": 8588,
+        "sha256": "0ec09701b570cf65ab03d4c538cee246f3ca10dd3659d67071d634369faaae6c"
+      },
+      {
+        "path": "tests/studio/event_history.test.ts",
+        "bytes": 15628,
+        "sha256": "5519be18a4fb2b980ce1aa05932b7755dd7b9bd427fc5f720df04e7bc8ca9890"
+      },
+      {
+        "path": "tests/studio/event_view_layout.test.ts",
+        "bytes": 26405,
+        "sha256": "a833fd9a2b2cb1902e607db9414b45c5fac07753b40b938f83c5147f70af062e"
+      },
+      {
+        "path": "tests/studio/managed_array_expansion.test.ts",
+        "bytes": 15837,
+        "sha256": "0f0dd0e7eebd5a1e6a4a62a43244de62e72becaeb3c380907303af40e7fd0f18"
+      },
+      {
+        "path": "tests/studio/managed_array_inspection.test.ts",
+        "bytes": 7802,
+        "sha256": "827f2f7f99ebcabd0f3288a60c4fce7990ba4a666c0853d3656ba8c56a4c5550"
+      },
+      {
+        "path": "tests/studio/managed_array_typecheck.mjs",
+        "bytes": 1779,
+        "sha256": "86512367ae8e1f07472023a092dea8d607ae5fd36147fa9cf057c3908ae62254"
+      },
+      {
+        "path": "tests/studio/managed_record_inspection.test.ts",
+        "bytes": 9431,
+        "sha256": "3dec471d36efb8aecabd1c0de1e24b453e87f5011463d8b27cfb91eb884b56d7"
+      },
+      {
+        "path": "toolchain/ts/firmware/stock_managed.ts",
+        "bytes": 7742,
+        "sha256": "4df52bda0902c3dc4e6052ca05f31fad3e8b5262a33078a011f9f2f280e07d14"
+      },
+      {
+        "path": "toolchain/ts/firmware/stock_table_key.ts",
+        "bytes": 1838,
+        "sha256": "af14c525fc0921c0cb9b60be9ed23245f9e488b7b654dad7f348d3995280fc42"
+      },
+      {
+        "path": "toolchain/ts/firmware/stock_tables.ts",
+        "bytes": 21759,
+        "sha256": "98f34ed579b614e8911d9721a0fcf6e11a9c95e9bfc2eaf78e297607629a0c28"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler.ts",
+        "bytes": 365619,
+        "sha256": "74df1f9e327d0c949da6216762f5f251e2168ac7f204b7091718f938add5a91c"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/optimizer/index.ts",
+        "bytes": 74554,
+        "sha256": "a7d71158825b6621c470596af25762950dc33e9e5224f17e6fa5ef53800a4220"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/optimizer/value_types.ts",
+        "bytes": 24140,
+        "sha256": "52fdb1352e3e3dae57389cd401e84aa32f81dd3209a5b51d6e581295cd212bb7"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/optimizer/word_roots.ts",
+        "bytes": 6412,
+        "sha256": "eda02e7bb811427e752e7a53c8b6e837fe97b47ff4860cefb44cbd1e1b7db6a6"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/passes/init_participants.ts",
+        "bytes": 5358,
+        "sha256": "dcc33d88f1457d21d8fbfba3e4d863a4f91eeb257c4b6d744196e2675fc8ef09"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/program.ts",
+        "bytes": 11759,
+        "sha256": "02ca29a4fae19587617ed22a26e279a4f73ddae270e729e071aa9de92314ba4e"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/record_types.ts",
+        "bytes": 2362,
+        "sha256": "b5d6dfcac18dc530d1a6560404258d7cd714883d8a0f190560f671d8b8f414b3"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/table_access.ts",
+        "bytes": 17429,
+        "sha256": "7bcc451d3fb3859a40737a795a0b4aefb92723b0ac051816e811e9171c1fa0ef"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/table_access_facts.ts",
+        "bytes": 23751,
+        "sha256": "716940cb3e5ec84b1c50d73e915a4fa3ca7a3181d51100758e3afab638f18fdb"
+      },
+      {
+        "path": "toolchain/ts/lua/compiler/word_values.ts",
+        "bytes": 7068,
+        "sha256": "867ff9c84e5008653ae4c68151db2b41c13198a2bb62da8060b623b236b67636"
+      },
+      {
+        "path": "toolchain/ts/lua/semantic/model.ts",
+        "bytes": 87642,
+        "sha256": "410622d609b3f78ca95f03533b877ba66fcddd29a054533b76de6aa3233cfc87"
+      },
+      {
+        "path": "toolchain/ts/lua/static/record_types.ts",
+        "bytes": 39205,
+        "sha256": "c27b7f6b610b9968abb70fdf8496788114793d3248c9ef38dcdbfec593a90894"
+      },
+      {
+        "path": "toolchain/ts/lua/syntax/ast/index.ts",
+        "bytes": 14082,
+        "sha256": "eea95da3ac2b67b987cb66c80766a91c75e6faf808c47a07e4cdc4aaef8e58e3"
+      },
+      {
+        "path": "toolchain/ts/lua/syntax/ast/traversal.ts",
+        "bytes": 9334,
+        "sha256": "afe634a44521f44c9f40a370bfb8fccbe1ab36a4bab93ffd1c581d6a28e911c1"
+      },
+      {
+        "path": "toolchain/ts/lua/syntax/parser.ts",
+        "bytes": 72278,
+        "sha256": "2324381008da4ccfb15ee0675492acaa1a63faf5e53a5ff932331451550d6f41"
+      },
+      {
+        "path": "toolchain/ts/rompack/blua32_type_contracts.ts",
+        "bytes": 13684,
+        "sha256": "288ca59a033a495b9ff6f501e133773a0c0292d445c32e90b9d4f3a73a265b35"
+      },
+      {
+        "path": "toolchain/ts/rompack/blua32_type_metadata.ts",
+        "bytes": 20224,
+        "sha256": "2b3d28b8cef5ed213f8bb1732a48ce98540993cdf8026c09a8545b4429ef6de9"
+      },
+      {
+        "path": "toolchain/ts/rompack/system.ts",
+        "bytes": 6529,
+        "sha256": "78bb9da287117d57d2b7c05cd48c633d1cf9d75c841571e373ca70807b1e079b"
+      }
+    ],
+    "deleted": [
+      "machine/bios/kernel/gc_record_trace.lua",
+      "machine/bios/kernel/managed_record.lua",
+      "toolchain/ts/firmware/stock_records.ts"
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "plans/blua32-redesign-consumers.md",
+      "bytes": 25580,
+      "sha256": "f62666d19ee60f884fc5321d340555b027b3d3edf19a569f02c3fec27f146da4"
+    },
+    {
+      "path": "plans/blua32-redesign-contracts.md",
+      "bytes": 60262,
+      "sha256": "af802b83018f4ddaac89e03cd962e6173b95c787da3c6a14a7376a95ea7c6752"
+    },
+    {
+      "path": "plans/blua32-redesign-layout-fixtures.json",
+      "bytes": 19723,
+      "sha256": "c3567dd8a284191f1fed5bbd5c68c66d264d757cd7d6a4d9b1f86e743bdf1f36"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/frames.json",
+      "bytes": 40721,
+      "sha256": "cf148d161699638c35e01de8161870752b856222ac31c55404a8109bd59f5940"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/kernels.json",
+      "bytes": 289828,
+      "sha256": "2f889fb4b750da48f09383906c8c9e464e12d689cb93536f61b91c81398ae8ce"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/oracles.json",
+      "bytes": 2202,
+      "sha256": "6d79fb6e3341593139ab18a9938eaeed6be89d63016110d56df2a094ad9fa9b2"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-1.json",
+      "bytes": 42665,
+      "sha256": "e27bae21ca5e0e64ee91aec231cf5892d883899ea13eb377625a06403d27861d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-1.log",
+      "bytes": 28969,
+      "sha256": "3c56a244444120230c8d702b3528081c63f8e228e584d9fd59c199dfb955fd73"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-2.json",
+      "bytes": 42782,
+      "sha256": "ce0997874d5ce190761433797a6e78299b05e8bf4e69b7f9b2b546e695f28c6d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-2.log",
+      "bytes": 29085,
+      "sha256": "33fd80274a3b65e12e37c02d031a5e4475b21a2f31695a41be67ab5a5c52502d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-3.json",
+      "bytes": 42739,
+      "sha256": "65c23263217ce381c71a1e36ef38176379197b48a795cde7f416fcaa932a6c57"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/pietious-3.log",
+      "bytes": 29042,
+      "sha256": "d868bfd968b8fd8951bd8399cadd02dba371882359d157484e540b4e7d6a6723"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/roms.json",
+      "bytes": 1292,
+      "sha256": "adccfe62aa064bb347b481df49825c9939b9f4a3dd04b2feb9efde7625e8ee99"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/runtime-build.json",
+      "bytes": 71158,
+      "sha256": "c4fe51a09fa61231bcafbc2f48458367810bbc368600244181d5c17742fc0057"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/runtime-roms.json",
+      "bytes": 2224,
+      "sha256": "a46cb32fc4eedba102eb74e9d2aeb1122cf2bfb743ebc0f75bda029105586217"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-1.json",
+      "bytes": 42857,
+      "sha256": "b741e0889907fb190c8e870c3e06cf99c52685379636584dafc52b3c03215ef1"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-1.log",
+      "bytes": 29157,
+      "sha256": "51caad665bf51f223a85c61c11fcc5f148253af7bdb14f0e79cf93767d19a138"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-2.json",
+      "bytes": 42768,
+      "sha256": "830461d22b8c8749fac1acbd364c046e6cfe200615d597618b93cf07cc924f05"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-2.log",
+      "bytes": 29068,
+      "sha256": "08de34c51a0ff22027d2c5ad8d7f085368b6116b55040a74849e3bc424041be9"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-3.json",
+      "bytes": 42787,
+      "sha256": "597867d740b95e54d842b41fd5c44239f7a8452fb47863155cbe2ec8ad4635fd"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/system-3.log",
+      "bytes": 29087,
+      "sha256": "6f0433720842be9709a57a776c975cc39d8987400f34fa07ef8accdceff3b6db"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-1.json",
+      "bytes": 985,
+      "sha256": "5d5d0f8cf565e7da43e02864a5d665445bd5e3584c79e565e5534f2781ac6e78"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-1.log",
+      "bytes": 433,
+      "sha256": "8c5c815a411940dd9bf8644c057558b32018c25a8ba1e443a7627c192999d5b6"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-2.json",
+      "bytes": 979,
+      "sha256": "dfbf79c5c98499c17879689509f82ada5d6f7ff5a2fd1288f865354157a93638"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-2.log",
+      "bytes": 433,
+      "sha256": "868d98d67691b51c1124b77992211e90cfe73c736cf5a21d84a5b23897174271"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-3.json",
+      "bytes": 992,
+      "sha256": "5f16b76e361795a76535c5741d9ad93e729355018cf7a445631747d7496e19cc"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world-host-3.log",
+      "bytes": 433,
+      "sha256": "0713e90b067f447e33f982e9083319068cb1a8690c7f50a234dec1dc71daa303"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/arrays/world.json",
+      "bytes": 404298,
+      "sha256": "e43aea4dc90d289c32a435a69b8624e03f511e751ed76ea93fca1d830840b3fa"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/cold-series.log",
+      "bytes": 2731,
+      "sha256": "263351fce3219f1fb7ee51aa967ec3147b1607b756743d380d522a6bdd348e3b"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/cold-trial-order.sh",
+      "bytes": 2261,
+      "sha256": "90af598a488f4105eab4b4a828d5f3cbe60459ea4babe6dc5a5f261910a5338e"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/comparison.json",
+      "bytes": 29276,
+      "sha256": "93f160c8477f146c8b32a49fb13111da0b2f96fe254fb5c01be2b9af3f8d5cf4"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/cost-attribution.json",
+      "bytes": 6368,
+      "sha256": "4e2436a78cef9ef42b3594aecadff57f660be9f61db887f8a4ae4c2a06a9640f"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/inventory.json",
+      "bytes": 1947726,
+      "sha256": "bbdb156dd92e0e382ff84822b7c4ecf242320242bc47f2a6564bff11f9af34e4"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/kernels.json",
+      "bytes": 285513,
+      "sha256": "037e2d2f6dfa634a13865ac3cf0217905b9704af654dda0e50a85f889482d1e9"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-1.json",
+      "bytes": 42672,
+      "sha256": "55b5c01f5e69c87359115d1b09bd5fdb84dd7712ff447294245aa889c477dff7"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-1.log",
+      "bytes": 28984,
+      "sha256": "8c0ca1f5fd99c485a7906aca544e42d2c6520e0bc053ea36b5ae05dba0e8e1b8"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-2.json",
+      "bytes": 42698,
+      "sha256": "d4d3c2df74190b9c8805507bcd93f771668533fbdb0e7d4d50d98b0cfa0a3ade"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-2.log",
+      "bytes": 29010,
+      "sha256": "75dcdb18321b182d4ab4209a22a72dbfc5442c5aa049c2eb3f9baf5a146a7bd7"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-3.json",
+      "bytes": 42733,
+      "sha256": "65e1f93e6295fa3ce7e8e87829439c1bfe53e55f5715c5d9f9da18dc1c44ec8d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/pietious-3.log",
+      "bytes": 29045,
+      "sha256": "40fbfe3ad94e98e0582b168a6f9dd12594a85de2b68fb67024d82826f1adc696"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/roms.json",
+      "bytes": 1292,
+      "sha256": "4fa201e2762472befda1fbc9262d262ce1971aa6d13ff9f1f9a46ef7c562b394"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/runtime-build.json",
+      "bytes": 42825,
+      "sha256": "aecae3a2af67983fd5ad46c2fe2922b29d4375427f3778ecc141228b8d42f45a"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/runtime-roms.json",
+      "bytes": 1756,
+      "sha256": "5612e3561d27738197f7078b15e1954342bce7f77e84af74b735265171a64a65"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-1.json",
+      "bytes": 42788,
+      "sha256": "5dbc99c5c949d414e78112cbdb2540f59f7e76c3f6ed0b7d31417980d436c6cd"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-1.log",
+      "bytes": 29098,
+      "sha256": "7a508b9d17fcf9812656920a2b3c420714e15e38b1d2d6d6a87c28c2d76cac30"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-2.json",
+      "bytes": 42835,
+      "sha256": "23d1ce068ff5679c327fd019c11bff26e7e0798c225a168713bf6338c9a95239"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-2.log",
+      "bytes": 29144,
+      "sha256": "f1b2b3db3ec28d506b14e1e804d8dbe75ad6e570b7bcdc81aa61d7d36e2f4ecb"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-3.json",
+      "bytes": 42818,
+      "sha256": "d7f305f79b118573945d5079ee438e7ad1c5dc6e4d32400b52213d56514a6f81"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/system-3.log",
+      "bytes": 29127,
+      "sha256": "05afa8b989292b2b0af318e919c9b8ee5a2bd953c54dce0537969a2cd20c1abd"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-1.json",
+      "bytes": 985,
+      "sha256": "ee565da97e96c646ef30c15d7de874090a21e5220082ee67e7260abfa15715c1"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-1.log",
+      "bytes": 436,
+      "sha256": "4a2aea655431ddecb90aac71bb3f5e3164713bd1533d83768144fee169285d3f"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-2.json",
+      "bytes": 984,
+      "sha256": "1f3e53261caee6a5a3c7798df461f6eeda66f162ab20d8c8c93dc0164d41418c"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-2.log",
+      "bytes": 436,
+      "sha256": "936f904ff654e52dc692be66bc7e26b03fb5011ca56398a3452ecfde30096170"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-3.json",
+      "bytes": 979,
+      "sha256": "4e0074ecc7159221ae646cc85d32f042b1528a15a21a22cd6ff8f1daa37011a6"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world-host-3.log",
+      "bytes": 436,
+      "sha256": "6162a42ee2d2e876030e38dc2e7c6447eb72d806812273ec62630163f7975a21"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/reference/world.json",
+      "bytes": 402517,
+      "sha256": "13f41f03b86df4914be0b18563061500f1ef1bc236c3363fb78654c3c77a79c2"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-browser.log",
+      "bytes": 1196,
+      "sha256": "b40710a3dafd9f6722572eebea9a2415f04ccfd1232cc3936484ffc3d68e7e24"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-inspection-gates.log",
+      "bytes": 2139,
+      "sha256": "a07b881d1a477600509bd0edeb45aa9c26d6f84b8b22c48f5775509f1d5db052"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-inspection-typecheck.log",
+      "bytes": 1202,
+      "sha256": "93c62e573c594ac2a2f36879fc58d356e5620e9b9c581356213fb9a13d18dfd9"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-inspection-validation.json",
+      "bytes": 4266,
+      "sha256": "d147d1ab4308b07984b10de8c439905776a87107dd27e305bb19159baf84e13d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-kernels.log",
+      "bytes": 1101,
+      "sha256": "a7e8923fcf08083c24606b1a979b4021c59a79f2c569d42b3d9894793f495fb9"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-native.log",
+      "bytes": 18251,
+      "sha256": "9d824bea984f1d6bbff0f32fad8d1a85ae499969d24f2b8ef9b19b1e0df2c0de"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-properties-baseline.log",
+      "bytes": 7525,
+      "sha256": "7a9d1fdf24137a66dcc5da7fd64d0213557eb02e15a854cab6aa6bb705c86be7"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-properties-candidate.log",
+      "bytes": 7889,
+      "sha256": "29e373d773c8fedee47b2ae0df922c22a200ca176ccf6c8f945756991397e8df"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-replay.log",
+      "bytes": 1115,
+      "sha256": "8a577eee3a8eead260d9562a93d0820b4e3a6a855a91371fe2702b17e490e328"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/array-world.log",
+      "bytes": 677,
+      "sha256": "7c24e0c9c15fe5ba1484edc6770ada68cdfaca55ac146d971bbd990bb72231c5"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/benchmark-typecheck.log",
+      "bytes": 387,
+      "sha256": "df26d6913606840f01865afdb926cb18dc0eab4f9f96392ed1ea40751c4b589c"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/bios-arrays.log",
+      "bytes": 7730,
+      "sha256": "3157d03d7ab3565adda6bc503174e8b7297619e895eb633f74ded86cb3fd3c51"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/bios-record-regression.log",
+      "bytes": 6797,
+      "sha256": "65499c17a59216cd5f033823ea1ac99e04745499fa3cbc81627851999b4154fd"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/bios-validation.json",
+      "bytes": 4240,
+      "sha256": "3f428b3446e2006b0afbd3e7ef557d7123fc77e353f5605ddec084609840bbdb"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/comparison.log",
+      "bytes": 1991,
+      "sha256": "e946239c73533c6604f38131a998cd35fb3f4e95cd63760543a3a821e63f8484"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/compile-toolchain.txt",
+      "bytes": 403,
+      "sha256": "33a23c49e327cd1decf570bfd50fcee861f126645674c17c804ba87238ac38a3"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-candidate.txt",
+      "bytes": 957,
+      "sha256": "56b109fe23ef1f5383016f37e2168119ec0d7dd3728be5271aab360911c54548"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-probe.mts",
+      "bytes": 2125,
+      "sha256": "d89fa759f981efcb318be44fdb77647cd822b5cec4b2cfecb581726af096b002"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-reference.txt",
+      "bytes": 960,
+      "sha256": "5122cc9ff518d8313859bf54824a18ab63bf33b274d01c580681f512c8254215"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two-candidate.txt",
+      "bytes": 909,
+      "sha256": "330f094a58f37bbba32eccf93ef7857c78e4bea792ecffac33c4dcbb72977485"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two-reference.txt",
+      "bytes": 912,
+      "sha256": "5e3d9c41c39747ceba816869136c961bb6f5d8cfb0800605e7c6d40fe00ab0f3"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two.mts",
+      "bytes": 1862,
+      "sha256": "29dc440d8cf5098ca6d89873a6b8ad97dd5818f32e915043d940b300030c6eff"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/recursive-array-gates.txt",
+      "bytes": 3005,
+      "sha256": "db831663c95e8027acdac4f3d5949bd80e066f962d989650b58e3cd662bfb033"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/selected-before-recursive-arrays.txt",
+      "bytes": 12133,
+      "sha256": "d51c59107b1e091858e3a77c3d4500f47d3c4ad4e2afb4ce59249849890b6f18"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/selected.txt",
+      "bytes": 12226,
+      "sha256": "a03c0d788ee3d0cc1a13b00ca47156080789947a0ce2999cc906db22f36c8e6e"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler/validation.json",
+      "bytes": 8679,
+      "sha256": "31462cc62be69c47f467cadc48c8f387d13a60b3af4bc74b7c63ed4a0672210c"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/compiler-regression-debug.log",
+      "bytes": 19220,
+      "sha256": "6531a9c6b588c2c356f19a0dc110cb0713bbb0e803b7ca5e2ddbcc27fbf24189"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/final-benchmark-typecheck.log",
+      "bytes": 387,
+      "sha256": "df26d6913606840f01865afdb926cb18dc0eab4f9f96392ed1ea40751c4b589c"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/final-inspection.log",
+      "bytes": 2781,
+      "sha256": "7203abc3e4a009b087491b104607477c4522e1e2a1a3b262ea4490ea122128b4"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/final-inspector-typecheck.log",
+      "bytes": 16106,
+      "sha256": "e6ab4216c95149b7377c8206d8374b964c2acb65a4696e56090da8aa83cf61b2"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/final-inventory.log",
+      "bytes": 642,
+      "sha256": "d7dff21c965b85a832d5bb8344a763751ed3a08abf257ce039b4952a521969c1"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/frames.log",
+      "bytes": 680,
+      "sha256": "4008b31d644edc10e6ce21c181421bfdb8866c5085cb7aa5a9c4767d77d0a10e"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/image-runtime-r1-typecheck.log",
+      "bytes": 9343,
+      "sha256": "240725c455a08d11c8c8e93fe503dd374fe4fce8bf210297dee621ee2972cad8"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/image-runtime-typecheck.log",
+      "bytes": 9296,
+      "sha256": "0983cb0980d2ce797eb6d1151f153a620deb9e62f30c52e2437c3ef27f6f9234"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/image-typecheck.log",
+      "bytes": 362,
+      "sha256": "ccac202f1e640a1a3aa4229f39d4758b33fbc4571372d377f5e1d0035119dd99"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/images.log",
+      "bytes": 2191,
+      "sha256": "4ae35c8aff912171a0f63a3054c1b63145fb66bd56ecbea2cf753d9d67788a12"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/inspection.log",
+      "bytes": 1632,
+      "sha256": "f31fa9a78ef8dfcb6b750a5d86039863c542f48055c437ae2691103aa7cc5273"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/inspector-typecheck.log",
+      "bytes": 1202,
+      "sha256": "014e773e78b23dc4566f59964441caf370d30054ffdd82d14c29567791f8d840"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/integrated-native-browser-replay.log",
+      "bytes": 3481,
+      "sha256": "9b4cfe4493f1ba5fd4799d659b8a6720b10742385dacc78362d6c95519457b09"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/inventory.log",
+      "bytes": 642,
+      "sha256": "a0387477ef79ae2973dd29fd839709ad5c33a28c589e9432ab2e22128f37894c"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/oracles.log",
+      "bytes": 1705,
+      "sha256": "1674611ff539d8f9734df52d5a9c6e170a1b0be421f6b2bc355a17953d8f3ee5"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/reference-inspector-typecheck.log",
+      "bytes": 16139,
+      "sha256": "fc90304ace58e9ac123aff66268f2940bca7a7accdaab88f0a0255695b0db51f"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/reference-inspector-typecheck.mjs",
+      "bytes": 1944,
+      "sha256": "a501dfc55cb856852e2ea365e717316d9b45f652d28cb685e1fa9e0a69a2b8f6"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/reference-runtime-build.log",
+      "bytes": 29147,
+      "sha256": "8cff6fd9aa66d9f0e1d59d7abc63e0867658cf543a0be4cf6ff03970263f8eeb"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/regression-comparison.json",
+      "bytes": 1333,
+      "sha256": "1d75eb511b610103b2806f93a70b46a698bfe377e49998bde4a2becdc198c71d"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/watch-gates.log",
+      "bytes": 673,
+      "sha256": "9564739d14b4be41d9ff39ed892dde637d5d8713ebde01a47e7e456c39c044a0"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2/validation/watch-validation.json",
+      "bytes": 1003,
+      "sha256": "d25af011a6759e6cc7a7a7cdb784389109226c8713ae19de3e712064fc1bac79"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2-array-inspection.md",
+      "bytes": 3888,
+      "sha256": "304c3641840ca332c4b4bf67690e594994159f36ccb0442a4e12e762126b75d0"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2-bios.md",
+      "bytes": 4449,
+      "sha256": "c6ec261d177f2d1acc5b5e051647c7acf0b5601e499beff2b204497a9897b813"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2-compiler.md",
+      "bytes": 6318,
+      "sha256": "a25a7eb398d7cd957c08571632f82522def18b28037d1d104a35ee1983c47b55"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2-consumer-review.md",
+      "bytes": 4471,
+      "sha256": "8807af1edd3d4fc736e05c07f21b9d172099b75bf47cca3310a2803dc9b1e87b"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2-images.md",
+      "bytes": 12737,
+      "sha256": "ae1979c5237a948054d635fa20e03d604e90367bf33ff7e95781e124005ab3c6"
+    },
+    {
+      "path": "plans/blua32-redesign-reports/R2.md",
+      "bytes": 19345,
+      "sha256": "69cd8e873efa866aaa26ac21a33ea8b671efa32005127c41516d6d20c8571f8f"
+    },
+    {
+      "path": "plans/blua32-redesign-status.md",
+      "bytes": 9240,
+      "sha256": "46686a74a2db430ccfa424bd892770f9402317252a99c70599edbb0df0880aa1"
+    },
+    {
+      "path": "plans/blua32-redesign.md",
+      "bytes": 55053,
+      "sha256": "0cb80e79982e16c62fcde54738f6da969ef563137cb79fcd60893e3923adffc0"
+    }
+  ],
+  "checkpointHistory": [
+    {
+      "commit": "da52ddc15354bf32fbed32a735d8061a4d6410cd",
+      "tree": "a17c8a3728c8f0068f77ecc0b0aa022d67b4a0ac"
+    },
+    {
+      "commit": "abfd2e6579b479e3451f29871fa90c2e120929ba",
+      "tree": "c34448c93fcc1242df53eff3ce13c889f3b61a69"
+    },
+    {
+      "commit": "99d937a9baf6bff319beeb4554257f6f817f0232",
+      "tree": "b9e0201edd392e9b81af16ff62f7e73b165fde8d"
+    },
+    {
+      "commit": "87f8cc6cecf0e864c44b58110d542b1351b7c21b",
+      "tree": "b4eb84c0325e78bf2983d154c713e8a2857cf8db"
+    }
+  ],
+  "finalCheckpoint": "Identified by git history; verify commit and full tree after fresh fetch before reporting publication.",
+  "notes": [
+    "Raw compiler logs retain their original blank EOF lines; source diff whitespace is clean.",
+    "Test-selection counts overlap historical reruns and are not summed as unique tests.",
+    "No mobile deadline, full native product/GPU or full-suite claim."
   ]
 }

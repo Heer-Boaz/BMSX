@@ -1,0 +1,18 @@
+{"side": "reference", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/system-1.json", "luaMs": 13015.030036, "buildMs": 15682.25208, "peakRssKiB": 1163104}
+{"side": "reference", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/pietious-1.json", "luaMs": 39693.205705, "buildMs": 46055.100878, "peakRssKiB": 2221752}
+{"side": "reference", "host": 5585.475351000001, "cycles": 273218350}
+{"side": "arrays", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/system-1.json", "luaMs": 13037.663347, "buildMs": 14702.996001000001, "peakRssKiB": 1129704}
+{"side": "arrays", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/pietious-1.json", "luaMs": 41172.704262, "buildMs": 47597.421351, "peakRssKiB": 2266944}
+{"side": "arrays", "host": 5557.145281000001, "cycles": 277903597}
+{"side": "arrays", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/system-2.json", "luaMs": 13365.359997, "buildMs": 15022.436329, "peakRssKiB": 1162460}
+{"side": "arrays", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/pietious-2.json", "luaMs": 41552.675975, "buildMs": 48295.510587000004, "peakRssKiB": 2176144}
+{"side": "arrays", "host": 6014.617112, "cycles": 277903597}
+{"side": "reference", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/system-2.json", "luaMs": 13409.368801999999, "buildMs": 15129.81652, "peakRssKiB": 1136304}
+{"side": "reference", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/pietious-2.json", "luaMs": 39884.70280499999, "buildMs": 46229.401139999994, "peakRssKiB": 2236652}
+{"side": "reference", "host": 5724.392127000003, "cycles": 273218350}
+{"side": "reference", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/system-3.json", "luaMs": 13586.889969, "buildMs": 15114.462131, "peakRssKiB": 1115072}
+{"side": "reference", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/reference/pietious-3.json", "luaMs": 40365.112689, "buildMs": 47303.294723, "peakRssKiB": 2225116}
+{"side": "reference", "host": 5364.836088, "cycles": 273218350}
+{"side": "arrays", "target": "system", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/system-3.json", "luaMs": 13101.970007, "buildMs": 14661.913336, "peakRssKiB": 1161108}
+{"side": "arrays", "target": "pietious", "report": "/workspace/scratch/0211f28d0ddb/r2-results/arrays/pietious-3.json", "luaMs": 40261.998694, "buildMs": 46873.209394, "peakRssKiB": 2221660}
+{"side": "arrays", "host": 5785.0956320000005, "cycles": 277903597}

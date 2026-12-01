@@ -1,0 +1,36 @@
+{
+  "system": {
+    "file": "bmsx-bios.debug.rom",
+    "sha256": "bb514894b4e61de0cf2fac44e71e5fa4da368c60f156fe12ac88e5cd9d1059db",
+    "romBytes": 10822514,
+    "executableTextSha256": "5c930ee99cf2b53618873d9e0092f71e483672e72b5e580ed62994d0001cca36",
+    "executableTextBytes": 2524628,
+    "executableImageBytes": 2934516,
+    "hostDebugSymbolsPayloadBytes": 2884192,
+    "diagnosticDirectoryPayloadBytes": 3892231,
+    "embeddedLuaSourcePayloadBytes": 1037777,
+    "tocBytes": 47254,
+    "packageMetadataBytes": 2521,
+    "typeDescriptorBytes": 0,
+    "arrayElementTypeRefBytes": 0,
+    "typeContractManifestBytes": 4,
+    "types": []
+  },
+  "cart": {
+    "file": "pietious.debug.rom",
+    "sha256": "05b60ee724588dd0d65f402f36eb662e4e8fba15fb1fd6c1a1ff0c13af2c5085",
+    "romBytes": 46757359,
+    "executableTextSha256": "1a168c920d87bf6d81be05efc9eb834fb0ac57374d75eea3d119f50ea05c3247",
+    "executableTextBytes": 11979140,
+    "executableImageBytes": 13582800,
+    "hostDebugSymbolsPayloadBytes": 4767827,
+    "diagnosticDirectoryPayloadBytes": 4840716,
+    "embeddedLuaSourcePayloadBytes": 1590570,
+    "tocBytes": 105103,
+    "packageMetadataBytes": 54097,
+    "typeDescriptorBytes": 0,
+    "arrayElementTypeRefBytes": 0,
+    "typeContractManifestBytes": 4,
+    "types": []
+  }
+}

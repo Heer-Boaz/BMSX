@@ -1,0 +1,225 @@
+{
+  "source": "R2/reference/world.json and R2/arrays/world.json",
+  "categoryCycles": [
+    {
+      "category": "allocator",
+      "reference": 25896987,
+      "arrays": 24803500,
+      "delta": -1093487
+    },
+    {
+      "category": "cartlib",
+      "reference": 33302059,
+      "arrays": 33415980,
+      "delta": 113921
+    },
+    {
+      "category": "firmware.other",
+      "reference": 16991319,
+      "arrays": 17011237,
+      "delta": 19918
+    },
+    {
+      "category": "gc.barrier",
+      "reference": 2943119,
+      "arrays": 3078923,
+      "delta": 135804
+    },
+    {
+      "category": "gc.marker",
+      "reference": 10841008,
+      "arrays": 11345378,
+      "delta": 504370
+    },
+    {
+      "category": "gc.pacing_dispatch",
+      "reference": 5508962,
+      "arrays": 5457552,
+      "delta": -51410
+    },
+    {
+      "category": "gc.remark_weak",
+      "reference": 1806263,
+      "arrays": 1836181,
+      "delta": 29918
+    },
+    {
+      "category": "gc.roots",
+      "reference": 179865,
+      "arrays": 197349,
+      "delta": 17484
+    },
+    {
+      "category": "gc.string_mark_and_sweep",
+      "reference": 830679,
+      "arrays": 816188,
+      "delta": -14491
+    },
+    {
+      "category": "gc.sweep",
+      "reference": 2310850,
+      "arrays": 2338977,
+      "delta": 28127
+    },
+    {
+      "category": "gc.trace",
+      "reference": 17792487,
+      "arrays": 17222284,
+      "delta": -570203
+    },
+    {
+      "category": "program_and_library",
+      "reference": 11478742,
+      "arrays": 11218591,
+      "delta": -260151
+    },
+    {
+      "category": "table",
+      "reference": 143335936,
+      "arrays": 149161383,
+      "delta": 5825447
+    }
+  ],
+  "tracing": {
+    "reference": {
+      "arraySlots": 25320,
+      "hashTagLoads": 113084,
+      "liveHashSlots": 39236,
+      "referenceTagsInLiveTableSlots": 69806,
+      "referenceMarkAttempts": 32729,
+      "ramStringMarkVisits": 6195,
+      "captureCellMarkAttempts": 1431,
+      "openCaptureSlotVisits": 0,
+      "fixedFrameRootEntries": 63,
+      "sweepObjectVisits": 27727,
+      "objectPops": 13845,
+      "rescans": 154,
+      "recordEdges": 3072,
+      "recordValueTagWords": 0,
+      "recordPayloadWords": 3072,
+      "hashSlots": 56542
+    },
+    "arrays": {
+      "arraySlots": 15080,
+      "hashTagLoads": 112872,
+      "liveHashSlots": 39151,
+      "referenceTagsInLiveTableSlots": 67711,
+      "referenceMarkAttempts": 32640,
+      "ramStringMarkVisits": 5725,
+      "captureCellMarkAttempts": 1425,
+      "openCaptureSlotVisits": 0,
+      "fixedFrameRootEntries": 61,
+      "sweepObjectVisits": 27721,
+      "objectPops": 13839,
+      "rescans": 154,
+      "recordEdges": 3072,
+      "recordValueTagWords": 0,
+      "recordPayloadWords": 3072,
+      "arrayEdges": 1536,
+      "arrayValueTagWords": 0,
+      "arrayPayloadWords": 1536,
+      "arrayObjectPops": 1030,
+      "scalarArrayPops": 1024,
+      "hashSlots": 56436
+    }
+  },
+  "largestFunctionCycleIncreases": [
+    {
+      "name": "module:kernel/table_grow/module/static:kernel__table_grow__internal__find_hash_node",
+      "referenceCycles": 25984145,
+      "arrayCycles": 29913010,
+      "delta": 3928865,
+      "referenceEntries": 320265,
+      "arrayEntries": 324342
+    },
+    {
+      "name": "module:kernel/gc_managed_trace/module/static:kernel__gc_managed_trace__trace",
+      "referenceCycles": 0,
+      "arrayCycles": 1469421,
+      "delta": 1469421,
+      "referenceEntries": 0,
+      "arrayEntries": 4104
+    },
+    {
+      "name": "module:kernel/managed_object/module/static:kernel__managed_object__reserve",
+      "referenceCycles": 0,
+      "arrayCycles": 1411390,
+      "delta": 1411390,
+      "referenceEntries": 0,
+      "arrayEntries": 4102
+    },
+    {
+      "name": "module:kernel/table_insert_existing/module/static:kernel__table_insert_existing__insert_hash_without_growth",
+      "referenceCycles": 6297087,
+      "arrayCycles": 7659012,
+      "delta": 1361925,
+      "referenceEntries": 34166,
+      "arrayEntries": 35193
+    },
+    {
+      "name": "module:kernel/table_reinsert/module/static:kernel__table_reinsert__internal__insert_absent_hash_key",
+      "referenceCycles": 3883655,
+      "arrayCycles": 4783605,
+      "delta": 899950,
+      "referenceEntries": 44907,
+      "arrayEntries": 44907
+    },
+    {
+      "name": "module:kernel/table_read/module/static:kernel__table_read__index",
+      "referenceCycles": 36363841,
+      "arrayCycles": 37207321,
+      "delta": 843480,
+      "referenceEntries": 126885,
+      "arrayEntries": 131997
+    },
+    {
+      "name": "module:kernel/managed_object/module/static:kernel__managed_object__publish",
+      "referenceCycles": 0,
+      "arrayCycles": 557872,
+      "delta": 557872,
+      "referenceEntries": 0,
+      "arrayEntries": 4102
+    },
+    {
+      "name": "module:cartlib/world/world/module/decl:world_class._reconcile_object",
+      "referenceCycles": 1671452,
+      "arrayCycles": 1836438,
+      "delta": 164986,
+      "referenceEntries": 2052,
+      "arrayEntries": 2052
+    },
+    {
+      "name": "module:entry.lua/section_init/indirect_transfer",
+      "referenceCycles": 7028327,
+      "arrayCycles": 7122765,
+      "delta": 94438,
+      "referenceEntries": 267983,
+      "arrayEntries": 271023
+    },
+    {
+      "name": "module:kernel/value_length/module/static:kernel__value_length__measure",
+      "referenceCycles": 1588863,
+      "arrayCycles": 1675131,
+      "delta": 86268,
+      "referenceEntries": 21567,
+      "arrayEntries": 21567
+    },
+    {
+      "name": "module:kernel/gc_barrier/module/static:kernel__gc_barrier__table_entries_moved",
+      "referenceCycles": 253344,
+      "arrayCycles": 336192,
+      "delta": 82848,
+      "referenceEntries": 12656,
+      "arrayEntries": 16804
+    },
+    {
+      "name": "module:kernel/gc_mark/module/static:kernel__gc_mark__mark_value",
+      "referenceCycles": 2640484,
+      "arrayCycles": 2697671,
+      "delta": 57187,
+      "referenceEntries": 25464,
+      "arrayEntries": 25441
+    }
+  ],
+  "interpretation": "Exclusive source attribution. Table lookup/insertion/probe work dominates the measured increase; allocator and aggregate tracing cycles decrease. The reports do not isolate a causal percentage for key distribution, added Array dead-key predicates, new allocations or each changed source. No claim that every reference-array access is faster."
+}

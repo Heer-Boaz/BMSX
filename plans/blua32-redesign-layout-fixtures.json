@@ -1,6 +1,6 @@
 {
   "basis": "5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af",
-  "status": "target-contract-with-r1-active",
+  "status": "r2-arrays-implemented-phase-blocked-buffer-activation",
   "objectAlignment": 8,
   "allocationPrefixBytes": 8,
   "headerBytes": 16,
@@ -165,7 +165,10 @@
       "bodyBytes": 48,
       "allocationRequestBytes": 56,
       "edgesPerElement": [],
-      "publicLengthType": "i32"
+      "publicLengthType": "i32",
+      "activation": "R2",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16
     },
     {
       "name": "RowRefs8",
@@ -181,7 +184,11 @@
           "offset": 0,
           "kind": 13
         }
-      ]
+      ],
+      "activation": "R2",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16,
+      "publicLengthType": "i32"
     },
     {
       "name": "ExplicitDynamic8",
@@ -197,7 +204,27 @@
           "offset": 0,
           "kind": 255
         }
-      ]
+      ],
+      "activation": "R2",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16,
+      "publicLengthType": "i32"
+    },
+    {
+      "name": "EmptyInlineMaxLength",
+      "element": "empty",
+      "elementDeclaration": "struct empty end",
+      "length": 2147483647,
+      "indexBase": 1,
+      "stride": 0,
+      "dataOffset": 16,
+      "bodyBytes": 16,
+      "allocationRequestBytes": 24,
+      "edgesPerElement": [],
+      "publicLengthType": "i32",
+      "activation": "R2",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16
     }
   ],
   "nullable": {
@@ -207,7 +234,8 @@
     },
     "typedCallable": {
       "words": 1,
-      "nil": 0
+      "nil": 0,
+      "activation": "L1"
     },
     "scalar": "forbidden"
   },
@@ -219,7 +247,8 @@
     "dynamicBoxTags": {
       "direct": 12,
       "closure": 7
-    }
+    },
+    "activation": "L1"
   },
   "images": {
     "targetHeaderBytes": 116,
@@ -237,7 +266,27 @@
       "contractManifest": 108,
       "manifestBytes": 112
     },
-    "activationNote": "R1 uses targetHeaderBytes with 32-byte Function records and an empty signature directory; typedFunctionBytes is the L1 target, not an active R1 layout."
+    "activationNote": "R1/R2 use the 116-byte header with 32-byte Function records and an empty signature directory. R2 activates descriptor kind 2 and its exact element TypeRef/import closure. typedFunctionBytes remains the inactive L1 target.",
+    "activeTypeDescriptorKinds": [
+      1,
+      2,
+      5
+    ],
+    "arrayTypeContract": {
+      "headerBytes": 24,
+      "order": [
+        "descriptor_kind",
+        "body_bytes",
+        "alignment",
+        "stride",
+        "field_count=0",
+        "edge_count",
+        "elementTypeRef(kind,nameBytes,name,pad4)",
+        "edges"
+      ],
+      "fixedLengthWord": false,
+      "objectLengthOffset": 12
+    }
   },
   "typeRefBytes": 8,
   "signatureDescriptorBytes": 32,
@@ -250,7 +299,11 @@
       "buffer<T>"
     ],
     "interfaces": false,
-    "userGenericFunctions": false
+    "userGenericFunctions": false,
+    "activeBuiltinCollections": [
+      "array<T>"
+    ],
+    "activationNote": "builtinCollections and concreteCallbacks describe the final target; only array<T> is active in R2. buffer<T> has no active source syntax, intrinsic or grow API; its u32/signature conditions remain L1."
   },
   "activation": {
     "R1": [
@@ -333,7 +386,7 @@
     },
     {
       "id": "nullable-scalar",
-      "activation": "L1",
+      "activation": "R1",
       "accept": false,
       "source": "local n: i32? = nil",
       "reason": "nullable scalars excluded"
@@ -363,8 +416,8 @@
       "id": "array-bounds",
       "activation": "R2",
       "accept": false,
-      "source": "local z = a[0]",
-      "reason": "invalid index, static error if proven or INVALID_ARGUMENT when checked at runtime",
+      "source": "local a=array<i32>{1,2,3}\nlocal z=a[0]",
+      "reason": "i32 index outside 1..length raises INVALID_ARGUMENT; fractional indices are rejected by the source typechecker",
       "additionalIndices": [
         -1,
         4,
@@ -432,6 +485,62 @@
       "accept": false,
       "source": "interface tickable end",
       "reason": "concrete callbacks and common records are the bounded polymorphism contract"
+    },
+    {
+      "id": "array-default",
+      "activation": "R2",
+      "accept": true,
+      "source": "local a=array<i32>(3)\nlocal refs=array<table?>(2)",
+      "expected": "a contains three zeros; refs contains two nil references"
+    },
+    {
+      "id": "array-value-fill",
+      "activation": "R2",
+      "accept": true,
+      "source": "local a=array<value>(2,box(nil))",
+      "expected": "explicit Value fill; no implicit value default"
+    },
+    {
+      "id": "array-value-missing-fill",
+      "activation": "R2",
+      "accept": false,
+      "source": "local a=array<value>(2)",
+      "reason": "value requires explicit literal elements or fill"
+    },
+    {
+      "id": "array-nested",
+      "activation": "R2",
+      "accept": true,
+      "source": "local a=array<array<i32>>{array<i32>{7}}\nlocal value=a[1][1]",
+      "expected": "exact nested element contract; value is 7"
+    },
+    {
+      "id": "array-inline-copy",
+      "activation": "R2",
+      "accept": true,
+      "source": "struct point x:i32 end\nlocal a=array<point>{point{x=3},point{x=5}}\na[1],a[2]=a[2],a[1]",
+      "expected": "inline value-copy swap preserves both original RHS values"
+    },
+    {
+      "id": "array-recursive-managed-reference",
+      "activation": "R2",
+      "accept": true,
+      "source": "struct node children:array<node> end\nlocal leaves=array<node>{}",
+      "expected": "finite inline body4 and stride4; child array reference edge14"
+    },
+    {
+      "id": "array-readonly-length",
+      "activation": "R2",
+      "accept": false,
+      "source": "local a=array<i32>(3)\na.length=4",
+      "reason": "array length is immutable"
+    },
+    {
+      "id": "array-owner-replacement",
+      "activation": "R2",
+      "accept": true,
+      "source": "record owner data:array<i32> end\nlocal current=owner{data=array<i32>{3,5}}\nlocal previous=current.data\nlocal replacement=array<i32>(4)\nfor index=1,#previous do replacement[index]=previous[index] end\ncurrent.data=replacement",
+      "expected": "previous retains length2 and values3,5; current.data has length4; ordinary owner barrier publishes the new reference"
     }
   ],
   "productLayouts": [
@@ -450,7 +559,8 @@
           "offset": 20
         }
       },
-      "edges": []
+      "edges": [],
+      "canonicalType": "model.velocity"
     },
     {
       "name": "runtime_bench.stats",
@@ -471,11 +581,12 @@
           "offset": 24
         }
       },
-      "edges": []
+      "edges": [],
+      "canonicalType": "model.stats"
     },
     {
       "name": "runtime_bench.row",
-      "activation": "R1",
+      "activation": "R2",
       "bodyBytes": 40,
       "allocationRequestBytes": 48,
       "fields": {
@@ -500,7 +611,7 @@
           "offset": 32
         },
         "history": {
-          "type": "table",
+          "type": "array<i32>",
           "offset": 36
         }
       },
@@ -515,12 +626,92 @@
         },
         {
           "offset": 20,
-          "kind": 6
+          "kind": 14
         }
-      ]
+      ],
+      "historyObject": "runtime_bench.row.history",
+      "introduced": "R1",
+      "canonicalType": "model.row"
+    },
+    {
+      "name": "runtime_bench.row.history",
+      "activation": "R2",
+      "canonicalType": "array<i32>",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16,
+      "element": "i32",
+      "length": 8,
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytes": 48,
+      "allocationRequestBytes": 56,
+      "edgesPerElement": []
+    },
+    {
+      "name": "runtime_bench.simulation.state.rows",
+      "activation": "R2",
+      "canonicalType": "array<model.row?>",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16,
+      "element": "model.row?",
+      "modeLength": {
+        "plain": "state.count",
+        "world_no_draw": 0,
+        "world_draw": 0
+      },
+      "lengths": [
+        0,
+        16,
+        128,
+        512
+      ],
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytesFormula": "alignUp(16 + length * 4, 8)",
+      "allocationRequestBytesFormula": "bodyBytes + 8",
+      "edgesPerElement": [
+        {
+          "offset": 0,
+          "kind": 13
+        }
+      ],
+      "publication": "boxed array reference in the existing state Table; a new fixed extent per reset"
+    },
+    {
+      "name": "runtime_bench.simulation.state.actor_ids",
+      "activation": "R2",
+      "canonicalType": "array<string?>",
+      "descriptorKind": 2,
+      "descriptorBodyBytes": 16,
+      "element": "string?",
+      "modeLength": {
+        "plain": 0,
+        "world_no_draw": "state.count",
+        "world_draw": "state.count"
+      },
+      "lengths": [
+        0,
+        16,
+        128,
+        512
+      ],
+      "indexBase": 1,
+      "stride": 4,
+      "dataOffset": 16,
+      "bodyBytesFormula": "alignUp(16 + length * 4, 8)",
+      "allocationRequestBytesFormula": "bodyBytes + 8",
+      "edgesPerElement": [
+        {
+          "offset": 0,
+          "kind": 5
+        }
+      ],
+      "publication": "boxed array reference in the existing state Table; replacements change elements, not the extent"
     }
   ],
-  "fixtureUse": "Normative language/layout acceptance data, introduced without implementation in assignment 00. R1 forms are now implemented; explicit R2/L1 cases remain future contracts. Illustrative records and actual runtime_bench productLayouts are separate schemas. Array fixture names are stable case labels, not authored type declarations.",
+  "fixtureUse": "Normative language/layout acceptance data introduced in assignment 00, reconciled with implemented R1/R2 source. The R2 array feature is measured; full-phase acceptance is blocked by the original Buffer/u32 activation conflict. No completed publication claim. Illustrative records/arrays and actual runtime_bench productLayouts are separate schemas. Fixture names are stable case labels, not authored type declarations. Explicit L1/future entries remain inactive.",
   "contract": "blua32-redesign-00-layout",
   "tableChargesAt00": {
     "headerPhysicalBytes": 36,
@@ -533,5 +724,18 @@
     "binsExtraAtLeast1024": 128
   },
   "sourceNameConvention": "All authored BLua identifiers and nominal/builtin type names are lowercase. Metadata enum keys and layout fixture IDs are labels, not source identifiers.",
-  "activationNote": "R1 record, type-import, field, root, barrier, GC and image/tooling contracts are implemented; publication and final acceptance remain tracked in blua32-redesign-status.md. R2 arrays and L1 signatures/effects, typed callables/cells and u32 source semantics are not active."
+  "activationNote": "R1 is published. R2 immutable arrays and selected consumers are implemented and measured on the checkpoint branch. The separate Buffer obligation is unresolved: original assignment00 assigns its growth operation to R2, while u32 typed fields are forbidden until L1. No Buffer API, interim i32 facade or early u32 activation is implemented; R2 is not integrated on master.",
+  "reconciledSource": "95c482d301cfc4305a366563fc32d5b6d61edf97",
+  "arrayReplacement": {
+    "activation": "R2",
+    "inPlaceResize": false,
+    "steps": [
+      "construct a new fixed array",
+      "copy required elements",
+      "publish its reference in the ordinary owner field using the owner barrier"
+    ],
+    "oldAlias": "keeps its original array identity, extent and contents",
+    "bufferApiActive": false,
+    "lengthType": "i32"
+  }
 }

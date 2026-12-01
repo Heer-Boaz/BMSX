@@ -1,0 +1,190 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node /workspace/scratch/0211f28d0ddb/r2-reference-inspector-typecheck.mjs
+
+{"scope":"R1 corresponding existing inspector owners","files":18,"ownDiagnostics":0,"importedDiagnostics":40}
+[96mide/testing/execution.ts[0m:[93m99[0m:[93m9[0m - [91merror[0m[90m TS6133: [0m'cpu' is declared but its value is never read.
+
+[7m99[0m   const cpu = runtime.machine.cpu;
+[7m  [0m [91m        ~~~[0m
+[96mide/testing/play_fixture.ts[0m:[93m64[0m:[93m40[0m - [91merror[0m[90m TS6133: [0m'cpu' is declared but its value is never read.
+
+[7m64[0m   const runtime = this.target.runtime, cpu = runtime.machine.cpu;
+[7m  [0m [91m                                       ~~~[0m
+[96mide/workbench/contrib/aem/editor_pane.ts[0m:[93m60[0m:[93m20[0m - [91merror[0m[90m TS6138: [0mProperty 'group' is declared but its value is never read.
+
+[7m60[0m   private readonly group: EditorGroupView, scope: InputFocusScope, private readonly quickInput: QuickInputController) {
+[7m  [0m [91m                   ~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m11[0m:[93m10[0m - [91merror[0m[90m TS2305: [0mModule '"../../machine/ts/machine/cpu/errors"' has no exported member 'LUA_OUT_OF_MEMORY_SIGNAL'.
+
+[7m11[0m import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
+[7m  [0m [91m         ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m12[0m:[93m15[0m - [91merror[0m[90m TS2305: [0mModule '"../../machine/ts/machine/cpu/execution_image"' has no exported member 'Blua32FunctionRecordLatch'.
+
+[7m12[0m import type { Blua32FunctionRecordLatch } from '../../machine/ts/machine/cpu/execution_image';
+[7m  [0m [91m              ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m60[0m:[93m22[0m - [91merror[0m[90m TS2339: [0mProperty 'openUpvalueHead' does not exist on type 'CallFrame'.
+
+[7m60[0m  let address = frame.openUpvalueHead;
+[7m  [0m [91m                     ~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m74[0m:[93m19[0m - [91merror[0m[90m TS2339: [0mProperty 'openUpvalueHead' does not exist on type 'CallFrame'.
+
+[7m74[0m  let next = frame.openUpvalueHead;
+[7m  [0m [91m                  ~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m82[0m:[93m28[0m - [91merror[0m[90m TS2339: [0mProperty 'openUpvalueHead' does not exist on type 'CallFrame'.
+
+[7m82[0m  if (previous === 0) frame.openUpvalueHead = cell;
+[7m  [0m [91m                           ~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m113[0m:[93m29[0m - [91merror[0m[90m TS2339: [0mProperty 'captureCount' does not exist on type 'CallFrame'.
+
+[7m113[0m   if (upvalueIndex >= frame.captureCount) throw BIOS_FAULT_INVALID_ARGUMENT;
+[7m   [0m [91m                            ~~~~~~~~~~~~[0m
+[96mtests/helpers/captured_closure_reference.ts[0m:[93m114[0m:[93m27[0m - [91merror[0m[90m TS2339: [0mProperty 'captureAddress' does not exist on type 'CallFrame'.
+
+[7m114[0m   upvalues[index] = frame.captureAddress(upvalueIndex);
+[7m   [0m [91m                          ~~~~~~~~~~~~~~[0m
+[96mtests/helpers/cpu_execution.ts[0m:[93m44[0m:[93m21[0m - [91merror[0m[90m TS2339: [0mProperty 'activeThread' does not exist on type 'CPU'.
+
+[7m44[0m  const thread = cpu.activeThread;
+[7m  [0m [91m                    ~~~~~~~~~~~~[0m
+[96mtests/helpers/cpu_test_harness.ts[0m:[93m31[0m:[93m19[0m - [91merror[0m[90m TS2339: [0mProperty 'getFrameDepth' does not exist on type 'CPU'.
+
+[7m31[0m  assert.equal(cpu.getFrameDepth(), 0, 'the compiled System entry returned');
+[7m  [0m [91m                  ~~~~~~~~~~~~~[0m
+[96mtests/helpers/cpu_test_harness.ts[0m:[93m37[0m:[93m6[0m - [91merror[0m[90m TS2339: [0mProperty 'readCompletionValues' does not exist on type 'CPU'.
+
+[7m37[0m  cpu.readCompletionValues(values);
+[7m  [0m [91m     ~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/cpu_test_harness.ts[0m:[93m43[0m:[93m6[0m - [91merror[0m[90m TS2339: [0mProperty 'beginCompletionCall' does not exist on type 'CPU'.
+
+[7m43[0m  cpu.beginCompletionCall(closure, args);
+[7m  [0m [91m     ~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m30[0m:[93m32[0m - [91merror[0m[90m TS2305: [0mModule '"../../machine/ts/spec/bmsx/memory_map"' has no exported member 'CPU_RESET_BANK_ADDRESS'.
+
+[7m30[0m import { CPU_FIXED_STACK_BASE, CPU_RESET_BANK_ADDRESS, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+[7m  [0m [91m                               ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m144[0m:[93m18[0m - [91merror[0m[90m TS2339: [0mProperty 'activeThread' does not exist on type 'CPU'.
+
+[7m144[0m  const raw = cpu.activeThread, root = allocateThreadRecordReference(cpu, 0);
+[7m   [0m [91m                 ~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m148[0m:[93m10[0m - [91merror[0m[90m TS2339: [0mProperty 'status' does not exist on type 'Thread'.
+
+[7m148[0m  adopted.status = ThreadStatus.Running;
+[7m   [0m [91m         ~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m161[0m:[93m8[0m - [91merror[0m[90m TS2339: [0mProperty 'rootThreadAddress' does not exist on type 'CpuRuntimeState'.
+
+[7m161[0m  state.rootThreadAddress = state.activeThreadAddress = state.completionThreadAddress = root;
+[7m   [0m [91m       ~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m161[0m:[93m34[0m - [91merror[0m[90m TS2339: [0mProperty 'activeThreadAddress' does not exist on type 'CpuRuntimeState'.
+
+[7m161[0m  state.rootThreadAddress = state.activeThreadAddress = state.completionThreadAddress = root;
+[7m   [0m [91m                                 ~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m161[0m:[93m62[0m - [91merror[0m[90m TS2339: [0mProperty 'completionThreadAddress' does not exist on type 'CpuRuntimeState'.
+
+[7m161[0m  state.rootThreadAddress = state.activeThreadAddress = state.completionThreadAddress = root;
+[7m   [0m [91m                                                             ~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/heap_service_system.ts[0m:[93m172[0m:[93m94[0m - [91merror[0m[90m TS2345: [0mArgument of type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' is not assignable to parameter of type 'MemoryByteView'.
+  Property 'byteLength' is missing in type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' but required in type 'MemoryByteView'.
+
+[7m172[0m  executionAddressSpace.bindReadOnlyView(domain, boot.imageAddress, BLUA32_IMAGE_HEADER_SIZE, view);
+[7m   [0m [91m                                                                                             ~~~~[0m
+
+  [96mmachine/ts/machine/memory/memory.ts[0m:[93m204[0m:[93m2[0m
+    [7m204[0m  byteLength: number;
+    [7m   [0m [96m ~~~~~~~~~~[0m
+    'byteLength' is declared here.
+[96mtests/helpers/heap_service_system.ts[0m:[93m178[0m:[93m114[0m - [91merror[0m[90m TS2345: [0mArgument of type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' is not assignable to parameter of type 'MemoryByteView'.
+  Property 'byteLength' is missing in type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' but required in type 'MemoryByteView'.
+
+[7m178[0m   readLE32(header, h + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET), constantCount * BLUA32_CONSTANT_RECORD_SIZE, view);
+[7m   [0m [91m                                                                                                                 ~~~~[0m
+
+  [96mmachine/ts/machine/memory/memory.ts[0m:[93m204[0m:[93m2[0m
+    [7m204[0m  byteLength: number;
+    [7m   [0m [96m ~~~~~~~~~~[0m
+    'byteLength' is declared here.
+[96mtests/helpers/heap_service_system.ts[0m:[93m194[0m:[93m126[0m - [91merror[0m[90m TS2345: [0mArgument of type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' is not assignable to parameter of type 'MemoryByteView'.
+  Property 'byteLength' is missing in type '{ bytes: Uint8Array<ArrayBuffer>; byteOffset: number; }' but required in type 'MemoryByteView'.
+
+[7m194[0m    executionAddressSpace.bindReadOnlyView(domain, readLE32(header, h + tableOffset), count * BLUA32_GLOBAL_NAME_RECORD_SIZE, view);
+[7m   [0m [91m                                                                                                                             ~~~~[0m
+
+  [96mmachine/ts/machine/memory/memory.ts[0m:[93m204[0m:[93m2[0m
+    [7m204[0m  byteLength: number;
+    [7m   [0m [96m ~~~~~~~~~~[0m
+    'byteLength' is declared here.
+[96mtests/helpers/native_heap/gc_heap.ts[0m:[93m14[0m:[93m54[0m - [91merror[0m[90m TS6133: [0m'ThreadField' is declared but its value is never read.
+
+[7m14[0m import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
+[7m  [0m [91m                                                     ~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/gc_heap.ts[0m:[93m19[0m:[93m10[0m - [91merror[0m[90m TS2305: [0mModule '"../../../machine/ts/machine/cpu/errors"' has no exported member 'LUA_OUT_OF_MEMORY_SIGNAL'.
+
+[7m19[0m import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../../machine/ts/machine/cpu/errors';
+[7m  [0m [91m         ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/gc_heap.ts[0m:[93m412[0m:[93m67[0m - [91merror[0m[90m TS2339: [0mProperty 'Closure' does not exist on type 'typeof FrameField'.
+
+[7m412[0m      this.markClosure(memory.readRamRecordWord(frame + FrameField.Closure));
+[7m   [0m [91m                                                                  ~~~~~~~[0m
+[96mtests/helpers/native_heap/lua_heap.ts[0m:[93m4[0m:[93m10[0m - [91merror[0m[90m TS2305: [0mModule '"../../../machine/ts/machine/cpu/errors"' has no exported member 'LUA_OUT_OF_MEMORY_SIGNAL'.
+
+[7m4[0m import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../../machine/ts/machine/cpu/errors';
+[7m [0m [91m         ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m10[0m - [91merror[0m[90m TS2305: [0mModule '"../../../machine/ts/machine/cpu/call_state"' has no exported member 'FRAME_COMPLETION'.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m         ~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m10[0m - [91merror[0m[90m TS6133: [0m'FRAME_COMPLETION' is declared but its value is never read.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m         ~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m49[0m - [91merror[0m[90m TS6133: [0m'FRAME_EXCEPTION' is declared but its value is never read.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m                                                ~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m97[0m - [91merror[0m[90m TS6133: [0m'frameExecutionBank' is declared but its value is never read.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m                                                                                                ~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m117[0m - [91merror[0m[90m TS2305: [0mModule '"../../../machine/ts/machine/cpu/call_state"' has no exported member 'frameCaptureCount'.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m                                                                                                                    ~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m7[0m:[93m117[0m - [91merror[0m[90m TS6133: [0m'frameCaptureCount' is declared but its value is never read.
+
+[7m7[0m import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, FrameField, frameExecutionBank, frameCaptureCount } from '../../../machine/ts/machine/cpu/call_state';
+[7m [0m [91m                                                                                                                    ~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m10[0m:[93m1[0m - [91merror[0m[90m TS6133: [0m'BIOS_FAULT_INVALID_ARGUMENT' is declared but its value is never read.
+
+[7m10[0m import { BIOS_FAULT_INVALID_ARGUMENT } from '../bios_fault_reason';
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m12[0m:[93m1[0m - [91merror[0m[90m TS6133: [0m'Closure' is declared but its value is never read.
+
+[7m12[0m import * as Closure from '../../../toolchain/ts/firmware/stock_closure';
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m13[0m:[93m1[0m - [91merror[0m[90m TS6133: [0m'Upvalue' is declared but its value is never read.
+
+[7m13[0m import * as Upvalue from '../../../toolchain/ts/firmware/stock_upvalue';
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m14[0m:[93m1[0m - [91merror[0m[90m TS6192: [0mAll imports in import declaration are unused.
+
+[7m14[0m import { ValueTag, valueBool, valueInteger } from '../../../machine/ts/machine/cpu/value';
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/thread_record.ts[0m:[93m15[0m:[93m1[0m - [91merror[0m[90m TS6133: [0m'integerOperand' is declared but its value is never read.
+
+[7m15[0m import { integerOperand } from '../../../machine/ts/machine/cpu/value_arithmetic';
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96mtests/helpers/native_heap/upvalue_record.ts[0m:[93m3[0m:[93m15[0m - [91merror[0m[90m TS6133: [0m'Value' is declared but its value is never read.
+
+[7m3[0m import { type Value, type ValueTag, valuePayload, valueTag, valueTagIsStorageReference } from '../../../machine/ts/machine/cpu/value';
+[7m [0m [91m              ~~~~~[0m
+[96mtests/helpers/thread_allocation_reference.ts[0m:[93m1[0m:[93m10[0m - [91merror[0m[90m TS2724: [0m'"../../toolchain/ts/firmware/stock_thread"' has no exported member named 'THREAD_INITIAL_FRAMES'. Did you mean 'THREAD_INITIAL_VALUES'?
+
+[7m1[0m import { THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND, StockThreadField } from '../../toolchain/ts/firmware/stock_thread';
+[7m [0m [91m         ~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96mtoolchain/ts/firmware/stock_thread.ts[0m:[93m4[0m:[93m14[0m
+    [7m4[0m export const THREAD_INITIAL_VALUES = 8;
+    [7m [0m [96m             ~~~~~~~~~~~~~~~~~~~~~[0m
+    'THREAD_INITIAL_VALUES' is declared here.
+

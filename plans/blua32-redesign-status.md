@@ -2,7 +2,7 @@
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Actieve opdracht: R2 — homogene typed arrays. Bezig; nog niet geïntegreerd.**
+**Actieve opdracht: R2 — homogene typed arrays. Geblokkeerd op de Buffer/u32-activeringsgrens; arrays geïmplementeerd en gemeten, niet op master geïntegreerd.**
 
 **Na R2: L1 — verplichte signatures, expliciete dynamiek en systeemgrenzen. Niet gestart.**
 
@@ -20,7 +20,7 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
 | R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
-| R2 | Typed arrays en echte consumer | R1 | Bezig | [R2.md](blua32-redesign-reports/R2.md) |
+| R2 | Typed arrays en echte consumer | R1 | Geblokkeerd | [R2.md](blua32-redesign-reports/R2.md) |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
 | C1 | Functieroots en bereikbaarheid | L1; standaard na R3 | Niet gestart | — |
@@ -41,16 +41,16 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | G1 | GC-pacing en heapacceptatie op nieuw model | M1, M2, M3a, M3b, M3c | Niet gestart | — |
 | Z1 | Productintegratie en eindbudgetten | Alle bovenstaande | Niet gestart | — |
 
-## Actieve parallelle opdrachten
+## Uitgevoerde parallelle componenten
 
-R2 heeft één integratie-eigenaar (`/root`) op master en de checkpointref `redesign/r2-checkpoint`. Uitgangsbasis is `a764ad10daa1904660784e01639d1b2cbd35d811`. De onderstaande disjuncte componenten starten na de gedeelde contractfreeze; zij zijn samen één R2-productintegratie, geen losse masterfasen.
+R2 heeft één integratie-eigenaar (`/root`) op de werkbranch `redesign/r2-work` en remote checkpointref `redesign/r2-checkpoint`. De oorspronkelijke lokale ontwikkelgeschiedenis blijft op `redesign/r2-local-history`. Master blijft de gepubliceerde R1. Uitgangsbasis is `a764ad10daa1904660784e01639d1b2cbd35d811`. De onderstaande disjuncte componenten zijn uitgevoerd na de gedeelde contractfreeze; zij zijn samen één R2-productintegratie, geen losse masterfasen.
 
 | Component | Branch / worktree | Eigenaarschap | Integratie |
 | --- | --- | --- | --- |
 | Frontend/compiler | `redesign/r2-compiler`, `BMSX-r2-compiler` | `toolchain/ts/lua`, compiler/source-gates | `/root` |
 | Guest runtime | `redesign/r2-bios`, `BMSX-r2-bios` | `machine/bios`, allocator/GC/admission-gates | `/root` |
 | Images/native metadata | `redesign/r2-images`, `BMSX-r2-images` | ROMpack type contracts, TS/C++ image readers/relocation, metadata-gates | `/root` |
-| Integratie/product/tooling | master | Shared spec freeze, `runtime_bench`, debugger/stock readers, acceptance, docs | `/root` |
+| Integratie/product/tooling | `redesign/r2-work` | Shared spec freeze, `runtime_bench`, debugger/stock readers, acceptance, docs | `/root` |
 
 Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdracht-ID, basis-SHA, branch/worktree, bestanden/contracten en integratie-eigenaar. Branchgereed is niet mastergereed.
 
@@ -60,7 +60,7 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 - Datamodel en GC-contracten gaan vóór de compilerkern; R1/R2 bewijzen complete definitieve capabilities met de bestaande productiecompiler.
 - Na C4 is I1 de volgende hoofdopdracht. C5/C6/C7 zijn paralleliseerbare componenten met één gezamenlijke productintegratie; geen losse halfwerkende masterversies.
 - blua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
-- blua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïntegreerd; R2-arrays en L1-signatures/effecten, typed callables/cells en unsigned semantics blijven niet gestart.
+- blua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïntegreerd. R2-arrays zijn op de checkpointbranch geïmplementeerd; de Buffer-activering staat open. L1-signatures/effecten, typed callables/cells en unsigned semantics zijn niet gestart.
 - Browsercompilatie, TS/C++-pariteit en bestaande hardwarelimieten blijven productvoorwaarden.
 - De opdracht-00-worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
 - ROM-contenthash bestaat al; het Table-buckethashcontract wordt afzonderlijk beslist.
@@ -70,7 +70,9 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 
 R1 heeft `runtime_bench/model.lua` naar `row`/`velocity`/`stats` gemigreerd: i32-scalars, bodies van 40/24/32 bytes, één allocatie per record en alle readers/writers gezamenlijk aangepast. Gewone roots, barriers, objectaccounting, begrensde tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit zijn onderdeel van die integratie. De 16/128/512-oracles, alle drie modes en restart zijn behouden en geslaagd; de bestaande afwijkingen blijven in het rapport zichtbaar.
 
-`history` blijft een Table. R2 is de volgende geplande opdracht en is **niet gestart**. Zij behoudt haar bestaande scope uit het plan; deze oplevering stopt na R1 en begint geen typed-array-, signature- of effectmigratie.
+Op master blijft de gepubliceerde R1 staan. De R2-checkpointbranch migreert `history` naar `array<i32>`, rows naar `array<model.row?>` en actor_ids naar `array<string?>`, inclusief alle directe consumers. De vaste performancevergelijking slaagt 153/153; de compilerselectie eveneens 153/153. BIOS-, image-, native/browser/replay-, inspectie- en productieoracles zijn uitgevoerd en in R2.md geregistreerd.
+
+**Open blokkade:** opdracht00 §2 deelt een aparte Buffer-operatie voor groei aan R2 toe. Contract §6/§8 beschrijft `buffer<T>` met `length:u32`, terwijl §1 u32-typed fields/expressies tot L1 verbiedt. De gewone newarray/kopie/ownerfield-publicatie en oude-aliassemantiek zijn getest, maar een ingebouwde Buffer-collectie is niet geïmplementeerd. De fasegrens mag niet stil worden gewijzigd. Volgens AGENTS.md zijn tijdelijke facades en bouwen om een ontbrekende voorwaarde heen verboden. Er is een expliciet besluit nodig over Buffer nu met de noodzakelijke u32-voorwaarden, of een expliciete verplaatsing van die voorziening naar L1. Er lopen geen componentjobs meer.
 
 ## Bijwerken
 

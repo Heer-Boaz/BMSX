@@ -8,6 +8,7 @@ const files = [
   'ide/runtime/fault_state.ts', 'ide/runtime/event_history.ts', 'ide/editor/contrib/intellisense/engine.ts',
   'ide/workbench/contrib/debugger/runtime_value_tree.ts', 'ide/workbench/contrib/behavior_lens/runtime_properties.ts',
   'ide/workbench/contrib/events/presentation.ts', 'tests/studio/managed_array_inspection.test.ts',
+  'ide/workbench/contrib/actor_lab/watches.ts', 'tests/studio/debug_word_values.test.ts',
   'ide/runtime/value_pages.ts', 'tests/studio/managed_array_expansion.test.ts',
 ].map(file => path.resolve(file));
 const config = ts.readConfigFile('tsconfig.base.json', ts.sys.readFile);

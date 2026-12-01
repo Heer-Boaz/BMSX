@@ -1,0 +1,41 @@
+{
+  "baseCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "kernel": "6.18.64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "memoryMax": "8589934592",
+    "optLevel": 3,
+    "debug": true,
+    "cpuBackend": "typescript-interpreter"
+  },
+  "workload": "runtime_bench world/reset(2,3), start, update, reset(2,3), update, live collection, clear, dead collection",
+  "sourceSha256": "685465e8c19dd21c739cf7571e3c0f13ae2d8a4bd1d74a61d30330b024354395",
+  "compileBootMs": 17323.876085,
+  "result": [
+    512,
+    3030768,
+    1,
+    1,
+    512,
+    0,
+    1,
+    512
+  ],
+  "codeBytes": {
+    "system": 2011448,
+    "cart": 1618736
+  },
+  "mode": "unobserved-fresh-process",
+  "grantCycles": 1000000,
+  "maximumGrants": 2000,
+  "grants": 274,
+  "totalCycles": 273218350,
+  "hostUnobservedMs": 5364.836088,
+  "finalHeap": {
+    "logicalBytes": 109055,
+    "physicalBytes": 145656
+  }
+}

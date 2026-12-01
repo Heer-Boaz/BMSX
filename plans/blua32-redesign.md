@@ -4,7 +4,7 @@ Opgesteld op 1 december 2026 voor overdracht tussen ChatGPT-/Codex-conversaties.
 
 Repository: <https://github.com/Heer-Boaz/BMSX>
 
-**Integratie R1:** managed records en de volledige `runtime_bench`-consumerovergang zijn afgerond; implementatie, metingen en bekende baselineafwijkingen staan in [R1.md](blua32-redesign-reports/R1.md). `history` blijft een Table. Er is na R1 gestopt; R2 is niet gestart. De onderstaande fasevolgorde en latere opdrachten blijven ongewijzigd.
+**Integratie R1:** managed records en de volledige `runtime_bench`-consumerovergang zijn afgerond; implementatie, metingen en bekende baselineafwijkingen staan in [R1.md](blua32-redesign-reports/R1.md). Master blijft R1. Op de R2-checkpointbranch zijn typed arrays en hun echte consumers geïmplementeerd en gemeten; de gehele R2-fase is geblokkeerd op de oorspronkelijke Buffer/u32-activeringsgrens. Zie [R2.md](blua32-redesign-reports/R2.md). L1 is niet gestart. De onderstaande fasevolgorde en latere opdrachten blijven ongewijzigd.
 
 Dit is een uitvoeringsopdracht voor een overeengekomen architectuurrichting. De code en de actuele `AGENTS.md` blijven de bron voor bestaand gedrag. Controleer iedere voorgestelde fasegrens tegen de actuele implementatie. Een noodzakelijke correctie van dit plan mag geen aanleiding worden om het eindontwerp te verkleinen, een verkeerd model in te pakken of ontbrekende voorwaarden met een fallback te omzeilen.
 
