@@ -4,7 +4,7 @@
 local scratch_record_batch<const> = {}
 scratch_record_batch.__index = scratch_record_batch
 
-function scratch_record_batch.new(initial_capacity)
+function scratch_record_batch.new(initial_capacity: value): table effects(alloc, callback, mmio, unsafe)
 	local items<const> = {}
 	local count<const> = initial_capacity or 0
 	local i = 0
@@ -18,7 +18,7 @@ function scratch_record_batch.new(initial_capacity)
 end
 
 -- disable-next-line ensure_local_alias_pattern -- this is the retained batch's high-water allocation, not an ensure wrapper.
-function scratch_record_batch:get(index)
+function scratch_record_batch:get(index: i32): table effects(alloc, callback, mmio, unsafe)
 	local item = self.items[index]
 	if item == nil then
 		item = {}

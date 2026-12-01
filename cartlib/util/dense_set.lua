@@ -1,20 +1,20 @@
 local dense_set<const> = {}
 
-function dense_set.new()
+function dense_set.new(): table effects(alloc)
 	return {
 		items = {},
 		indices = {},
 	}
 end
 
-function dense_set.add(set, value)
+function dense_set.add(set: table, value: value): () effects(alloc, callback, mmio, unsafe)
 	local items<const> = set.items
 	local index<const> = #items + 1
 	items[index] = value
 	set.indices[value] = index
 end
 
-function dense_set.remove(set, value)
+function dense_set.remove(set: table, value: value): () effects(alloc, callback, mmio, unsafe)
 	local items<const> = set.items
 	local indices<const> = set.indices
 	local index<const> = indices[value]

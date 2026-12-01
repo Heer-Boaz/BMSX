@@ -2,7 +2,7 @@
 -- identity, dirty propagation and revisions; these kernels allocate nothing.
 local affine2<const> = { identity = { 1, 0, 0, 1, 0, 0 } }
 
-function affine2.evaluate(node, parent, basis_changed, origin_changed)
+function affine2.evaluate(node: table, parent: table?, basis_changed: bool, origin_changed: bool): () effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		if basis_changed then
 			node.wxx = node.xx
@@ -40,7 +40,7 @@ end
 
 -- Re-express the current world pose under a proposed parent. Only the new
 -- parent's basis is inverted; a singular child remains representable.
-function affine2.relative_world(node, parent)
+function affine2.relative_world(node: table, parent: table?): bool effects(alloc, callback, mmio, unsafe)
 	local xx<const> = node.wxx
 	local xy<const> = node.wxy
 	local yx<const> = node.wyx
@@ -82,7 +82,7 @@ function affine2.relative_world(node, parent)
 	return true
 end
 
-function affine2.origin_from_world(node, parent, x, y)
+function affine2.origin_from_world(node: table, parent: table?, x: value, y: value): bool effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		node.ox = x
 		node.oy = y
@@ -104,7 +104,7 @@ function affine2.origin_from_world(node, parent, x, y)
 	return true
 end
 
-function affine2.from_world(node, parent, xx, xy, yx, yy, ox, oy)
+function affine2.from_world(node: table, parent: table?, xx: value, xy: value, yx: value, yy: value, ox: value, oy: value): bool effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		node.xx = xx
 		node.xy = xy
@@ -142,7 +142,7 @@ end
 
 -- Full local affine arithmetic uses retained named-field destinations. All
 -- source operands are loaded before writes, so destination aliasing is valid.
-function affine2.compose(destination, left, right)
+function affine2.compose(destination: table, left: table, right: table): () effects(alloc, callback, mmio, unsafe)
 	local axx<const>, axy<const>, ayx<const>, ayy<const> = left.xx, left.xy, left.yx, left.yy
 	local aox<const>, aoy<const> = left.ox, left.oy
 	local bxx<const>, bxy<const>, byx<const>, byy<const> = right.xx, right.xy, right.yx, right.yy
@@ -155,7 +155,7 @@ function affine2.compose(destination, left, right)
 	destination.oy = axy * box + ayy * boy + aoy
 end
 
-function affine2.inverse(destination, source)
+function affine2.inverse(destination: table, source: table): bool effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, yx<const>, yy<const> = source.xx, source.xy, source.yx, source.yy
 	local ox<const>, oy<const> = source.ox, source.oy
 	local determinant<const> = xx * yy - yx * xy
@@ -176,7 +176,7 @@ end
 
 -- Returns coefficients in the canonical column order. Rotation is radians;
 -- scale acts on the local axes before rotation, and translation acts last.
-function affine2.trs(ox, oy, rotation, scale_x, scale_y, skew)
+function affine2.trs(ox: value, oy: value, rotation: value, scale_x: value, scale_y: value, skew: value): (value, value, value, value, value, value) effects(alloc, callback, mmio, unsafe)
 	if skew == nil then skew = 0 end
 	local cosine<const> = math.cos(rotation)
 	local sine<const> = math.sin(rotation)
@@ -191,7 +191,7 @@ end
 -- their supplied signed scales and unwrapped angle, even at zero scale. A raw
 -- basis replacement clears that knowledge; extraction then follows one fixed
 -- convention, never changing the geometric coefficients.
-function affine2.write_trs(node, ox, oy, rotation, scale_x, scale_y, skew)
+function affine2.write_trs(node: table, ox: value, oy: value, rotation: value, scale_x: value, scale_y: value, skew: value): () effects(alloc, callback, mmio, unsafe)
 	if skew == nil then skew = 0 end
 	node.xx, node.xy, node.yx, node.yy, node.ox, node.oy =
 		affine2.trs(ox, oy, rotation, scale_x, scale_y, skew)
@@ -201,7 +201,7 @@ function affine2.write_trs(node, ox, oy, rotation, scale_x, scale_y, skew)
 	node._semantic_flags = 7
 end
 
-function affine2.rotation(node)
+function affine2.rotation(node: table): value effects(alloc, callback, mmio, unsafe)
 	local flags<const> = node._semantic_flags
 	if (flags & 1) ~= 0 then return node._rotation end
 	if (flags & 8) ~= 0 then return nil end
@@ -219,7 +219,7 @@ end
 -- Matrix-derived X scale is nonnegative; reflection is carried by Y. At zero
 -- determinant there is no reflection sign, so the column lengths remain
 -- nonnegative. Source-known editing values retain their original signs.
-function affine2.scale(node)
+function affine2.scale(node: table): (value, value) effects(alloc, callback, mmio, unsafe)
 	local flags<const> = node._semantic_flags
 	if (flags & 2) ~= 0 then return node._scale_x, node._scale_y end
 	local xx<const>, xy<const>, yx<const>, yy<const> = node.xx, node.xy, node.yx, node.yy
@@ -231,7 +231,7 @@ function affine2.scale(node)
 	return sx, sy
 end
 
-function affine2.skew(node)
+function affine2.skew(node: table): value effects(alloc, callback, mmio, unsafe)
 	local flags<const> = node._semantic_flags
 	if (flags & 4) ~= 0 then return node._skew end
 	if (flags & 16) ~= 0 then return nil end
@@ -249,19 +249,19 @@ function affine2.skew(node)
 	return skew
 end
 
-function affine2.transform_point(node, x, y)
+function affine2.transform_point(node: table, x: value, y: value): (value, value) effects(alloc, callback, mmio, unsafe)
 	return node.wxx * x + node.wyx * y + node.wox,
 		node.wxy * x + node.wyy * y + node.woy
 end
 
-function affine2.transform_vector(node, x, y)
+function affine2.transform_vector(node: table, x: value, y: value): (value, value) effects(alloc, callback, mmio, unsafe)
 	return node.wxx * x + node.wyx * y, node.wxy * x + node.wyy * y
 end
 
 -- Origin-free bounds of an affine rectangle. Geometry consumers retain these
 -- offsets while their basis/source is unchanged; translation adds only origin.
 -- Project the two source intervals, not four point calls or a temporary array.
-function affine2.basis_bounds(xx, xy, yx, yy, left, top, right, bottom)
+function affine2.basis_bounds(xx: value, xy: value, yx: value, yy: value, left: value, top: value, right: value, bottom: value): (value, value, value, value) effects(alloc, callback, mmio, unsafe)
 	local xx0, xx1 = xx * left, xx * right
 	local xy0, xy1 = xy * left, xy * right
 	local yx0, yx1 = yx * top, yx * bottom
@@ -273,7 +273,7 @@ function affine2.basis_bounds(xx, xy, yx, yy, left, top, right, bottom)
 	return xx0 + yx0, xy0 + yy0, xx1 + yx1, xy1 + yy1
 end
 
-function affine2.inverse_transform_point(node, x, y)
+function affine2.inverse_transform_point(node: table, x: value, y: value): (bool, value...) effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, yx<const>, yy<const> = node.wxx, node.wxy, node.wyx, node.wyy
 	local determinant<const> = xx * yy - yx * xy
 	if determinant == 0 then
@@ -284,7 +284,7 @@ function affine2.inverse_transform_point(node, x, y)
 	return true, (yy * dx - yx * dy) * reciprocal, (xx * dy - xy * dx) * reciprocal
 end
 
-function affine2.inverse_transform_vector(node, x, y)
+function affine2.inverse_transform_vector(node: table, x: value, y: value): (bool, value...) effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, yx<const>, yy<const> = node.wxx, node.wxy, node.wyx, node.wyy
 	local determinant<const> = xx * yy - yx * xy
 	if determinant == 0 then

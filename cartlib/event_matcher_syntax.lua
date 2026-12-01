@@ -39,21 +39,21 @@ local symbols<const> = {
 	payload = generated_symbol('payload'),
 }
 
-local add_operand<const> = function(state, operand)
+local add_operand<const> = function(state: table, operand: value): table effects(alloc, callback, mmio, unsafe)
 	local operands<const> = state.operands
 	local index<const> = #operands + 1
 	operands[index] = operand
 	return index_expression(reference(symbols.operands), numeric_literal(index))
 end
 
-local append_condition<const> = function(expression, condition)
+local append_condition<const> = function(expression: table?, condition: table?): table? effects(alloc, callback, mmio, unsafe)
 	if expression == nil then
 		return condition
 	end
 	return binary_expression(syntax.binary_and, expression, condition)
 end
 
-local build_any_entries<const> = function(state, expression, entries)
+local build_any_entries<const> = function(state: table, expression: table?, entries: table?): table? effects(alloc, callback, mmio, unsafe)
 	if entries == nil then
 		return expression
 	end
@@ -70,7 +70,7 @@ local build_any_entries<const> = function(state, expression, entries)
 	return expression
 end
 
-local build_payload_match<const> = function(state, matcher)
+local build_payload_match<const> = function(state: table, matcher: table): table? effects(alloc, callback, mmio, unsafe)
 	local expression
 	local equals<const> = matcher.equals
 	if equals ~= nil then
@@ -120,7 +120,7 @@ local build_payload_match<const> = function(state, matcher)
 end
 
 local build_matcher
-build_matcher = function(state, matcher)
+build_matcher = function(state: table, matcher: table): table effects(alloc, callback, mmio, unsafe)
 	if not matcher then
 		return boolean_literal(true)
 	end
@@ -156,7 +156,7 @@ build_matcher = function(state, matcher)
 	return expression
 end
 
-function event_matcher_syntax.build(matcher)
+function event_matcher_syntax.build(matcher: table?): (table, table) effects(alloc, callback, mmio, unsafe)
 	local state<const> = {
 		operands = {},
 		uses_payload_fields = false,

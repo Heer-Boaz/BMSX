@@ -101,14 +101,14 @@ local effect_kind<const> = {
 }
 evaluation_program_syntax.effect_kind = effect_kind
 
-local operand_expression<const> = function(index)
+local operand_expression<const> = function(index: i32): table effects(alloc, callback, mmio, unsafe)
 	if index == 0 then
 		return syntax_factory.nil_literal()
 	end
 	return index_expression(reference(symbols.operands), numeric_literal(index))
 end
 
-local emit_effect<const> = function(statements, effect, player_index, clock_source)
+local emit_effect<const> = function(statements: table, effect: table, player_index: i32, clock_source: i32): () effects(alloc, callback, mmio, unsafe)
 	if effect.kind == effect_kind.trigger then
 		statements[#statements + 1] = call_statement(call_expression(reference(symbols.trigger), {
 			member_expression(reference(symbols.owner), 'actioneffects'),
@@ -154,7 +154,7 @@ local emit_effect<const> = function(statements, effect, player_index, clock_sour
 	end
 end
 
-local emit_effect_range<const> = function(statements, values, first, last)
+local emit_effect_range<const> = function(statements: table, values: table, first: value, last: value): () effects(alloc, callback, mmio, unsafe)
 	if last == nil then
 		return
 	end
@@ -164,7 +164,7 @@ local emit_effect_range<const> = function(statements, values, first, last)
 	end
 end
 
-local emit_match<const> = function(statements, record_match)
+local emit_match<const> = function(statements: table, record_match: value): () effects(alloc, callback, mmio, unsafe)
 	if record_match then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.matched),
@@ -173,7 +173,7 @@ local emit_match<const> = function(statements, record_match)
 	end
 end
 
-local emit_input<const> = function(statements, values, binding, binding_index, slot)
+local emit_input<const> = function(statements: table, values: table, binding: table, binding_index: i32, slot: table): () effects(alloc, callback, mmio, unsafe)
 	local member<const> = slot.member
 	if binding[member] == nil then
 		return
@@ -210,7 +210,7 @@ local emit_input<const> = function(statements, values, binding, binding_index, s
 	statements[#statements + 1] = if_statement({ if_clause(condition, block(body)) })
 end
 
-local mode_expression<const> = function(mode, mode_index)
+local mode_expression<const> = function(mode: table, mode_index: i32): table? effects(alloc, callback, mmio, unsafe)
 	local path_match
 	if mode.path ~= nil then
 		path_match = call_expression(member_expression(
@@ -246,7 +246,7 @@ local mode_expression<const> = function(mode, mode_index)
 	return result
 end
 
-local build_mode_condition<const> = function(modes)
+local build_mode_condition<const> = function(modes: table): table? effects(alloc, callback, mmio, unsafe)
 	local condition = mode_expression(modes[1], 1)
 	for index = 2, #modes do
 		condition = binary_expression(
@@ -258,7 +258,7 @@ local build_mode_condition<const> = function(modes)
 	return condition
 end
 
-local emit_binding_body<const> = function(statements, values, binding, binding_index)
+local emit_binding_body<const> = function(statements: table, values: table, binding: table, binding_index: i32): () effects(alloc, callback, mmio, unsafe)
 	if values.has_release then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.armed),
@@ -294,7 +294,7 @@ local emit_binding_body<const> = function(statements, values, binding, binding_i
 	end
 end
 
-local emit_binding<const> = function(statements, values, binding, binding_index)
+local emit_binding<const> = function(statements: table, values: table, binding: table, binding_index: i32): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		reference(symbols.binding),
 		index_expression(reference(symbols.bindings), numeric_literal(binding_index))
@@ -321,7 +321,7 @@ local emit_binding<const> = function(statements, values, binding, binding_index)
 	statements[#statements + 1] = if_statement(clauses)
 end
 
-local emit_release_latch_clears<const> = function(statements, bindings, first)
+local emit_release_latch_clears<const> = function(statements: table, bindings: table, first: i32): () effects(alloc, callback, mmio, unsafe)
 	for binding_index = first, #bindings do
 		if bindings[binding_index].release ~= nil then
 			statements[#statements + 1] = assignment_statement(
@@ -332,7 +332,7 @@ local emit_release_latch_clears<const> = function(statements, bindings, first)
 	end
 end
 
-local emit_bindings<const> = function(statements, values)
+local emit_bindings<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	local bindings<const> = values.bindings
 	for binding_index = 1, #bindings do
 		local binding<const> = bindings[binding_index]
@@ -349,7 +349,7 @@ local emit_bindings<const> = function(statements, values)
 	end
 end
 
-local emit_release_state<const> = function(statements, values)
+local emit_release_state<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	if values.program.release_binding_count == 0 then
 		return
 	end
@@ -377,7 +377,7 @@ local emit_release_state<const> = function(statements, values)
 	)
 end
 
-local emit_input_locals<const> = function(statements, program)
+local emit_input_locals<const> = function(statements: table, program: table): () effects(alloc, callback, mmio, unsafe)
 	if program.has_press then
 		statements[#statements + 1] = local_statement(reference(symbols.press), nil, false, nil)
 	end
@@ -399,7 +399,7 @@ local emit_input_locals<const> = function(statements, program)
 	end
 end
 
-local emit_dependency_captures<const> = function(statements, effect_program)
+local emit_dependency_captures<const> = function(statements: table, effect_program: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.bindings),
 		identifier('action_bindings'),
@@ -428,7 +428,7 @@ local emit_dependency_captures<const> = function(statements, effect_program)
 	end
 end
 
-local emit_command_flush<const> = function(statements)
+local emit_command_flush<const> = function(statements: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		member_expression(reference(symbols.component), 'queued_command_count'),
 		reference(symbols.queued_command_count)
@@ -464,7 +464,7 @@ local emit_command_flush<const> = function(statements)
 	)
 end
 
-local emit_event_flush<const> = function(statements)
+local emit_event_flush<const> = function(statements: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		member_expression(reference(symbols.component), 'queued_event_count'),
 		reference(symbols.queued_event_count)
@@ -499,7 +499,7 @@ local emit_event_flush<const> = function(statements)
 	)
 end
 
-function evaluation_program_syntax.build(program, effect_program, player_index, clock_source)
+function evaluation_program_syntax.build(program: table, effect_program: table, player_index: i32, clock_source: i32): table effects(alloc, callback, mmio, unsafe)
 	local values<const> = {
 		program = program,
 		bindings = program.bindings,

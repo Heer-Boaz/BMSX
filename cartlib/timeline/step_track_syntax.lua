@@ -35,7 +35,7 @@ local step_symbols<const> = {
 	next_key = generated_symbol('next_key'),
 }
 
-function step_track_syntax.emit_dependency_captures(statements, values)
+function step_track_syntax.emit_dependency_captures(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	if values.has_frame_steps then
 		statements[#statements + 1] = local_statement(
 			reference(step_symbols.apply_step_bucket),
@@ -57,7 +57,7 @@ function step_track_syntax.emit_dependency_captures(statements, values)
 	end
 end
 
-local flag_set_expression<const> = function(flag, runner_symbols)
+local flag_set_expression<const> = function(flag: i32, runner_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	return binary_expression(
 		syntax.binary_not_equal,
 		binary_expression(
@@ -72,7 +72,7 @@ end
 -- Property-path steps compile to two-operand appliers. Callback steps alone
 -- carry cart parameters and the authored evaluation record across the runner
 -- boundary.
-local append_callback_arguments<const> = function(arguments, values, runner_symbols)
+local append_callback_arguments<const> = function(arguments: table, values: table, runner_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	if values.step_has_evaluation_callbacks then
 		arguments[#arguments + 1] = reference(runner_symbols.params)
 		arguments[#arguments + 1] = reference(runner_symbols.evaluation)
@@ -80,7 +80,7 @@ local append_callback_arguments<const> = function(arguments, values, runner_symb
 	return arguments
 end
 
-local emit_position_frame_steps<const> = function(statements, values, runner_symbols)
+local emit_position_frame_steps<const> = function(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			flag_set_expression(values.sample_flag, runner_symbols),
@@ -98,7 +98,7 @@ local emit_position_frame_steps<const> = function(statements, values, runner_sym
 	})
 end
 
-local emit_frame_bucket<const> = function(values, runner_symbols, lane, frame)
+local emit_frame_bucket<const> = function(values: table, runner_symbols: table, lane: string, frame: table): table effects(alloc, callback, mmio, unsafe)
 	local spans<const> = member_expression(reference(runner_symbols.steps), lane)
 	local arguments<const> = { reference(runner_symbols.entry) }
 	if values.packed_frame_steps then
@@ -112,7 +112,7 @@ local emit_frame_bucket<const> = function(values, runner_symbols, lane, frame)
 		append_callback_arguments(arguments, values, runner_symbols), nil, nil))
 end
 
-local emit_play_frame_steps<const> = function(statements, values, runner_symbols)
+local emit_play_frame_steps<const> = function(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	local sample_body<const> = {}
 	local discontinuity<const> = binary_expression(
 		syntax.binary_or,
@@ -179,7 +179,7 @@ local emit_play_frame_steps<const> = function(statements, values, runner_symbols
 	})
 end
 
-local apply_time_boundary_state_statements<const> = function(values, runner_symbols)
+local apply_time_boundary_state_statements<const> = function(values: table, runner_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	return {
 		local_statement(
 			reference(step_symbols.state),
@@ -237,7 +237,7 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 	}
 end
 
-local advance_time_step_statements<const> = function(values, runner_symbols)
+local advance_time_step_statements<const> = function(values: table, runner_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	return {
 		local_statement(
 			reference(step_symbols.key),
@@ -304,7 +304,7 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 	}
 end
 
-local retreat_time_step_statements<const> = function(values, runner_symbols)
+local retreat_time_step_statements<const> = function(values: table, runner_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	return {
 		local_statement(
 			reference(step_symbols.key),
@@ -387,7 +387,7 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 	}
 end
 
-local emit_play_time_steps<const> = function(statements, values, runner_symbols)
+local emit_play_time_steps<const> = function(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	local reset_body<const> = {}
 	reset_body[#reset_body + 1] = if_statement({
 		if_clause(
@@ -426,7 +426,7 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 	})
 end
 
-local emit_position_time_steps<const> = function(statements, values, runner_symbols)
+local emit_position_time_steps<const> = function(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = call_statement(call_expression(
 		reference(step_symbols.sample_time_step_tracks),
 		append_callback_arguments({
@@ -437,7 +437,7 @@ local emit_position_time_steps<const> = function(statements, values, runner_symb
 	, nil, nil))
 end
 
-function step_track_syntax.emit_play(statements, values, runner_symbols)
+function step_track_syntax.emit_play(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if values.has_frame_steps then
 		emit_play_frame_steps(statements, values, runner_symbols)
 	end
@@ -446,7 +446,7 @@ function step_track_syntax.emit_play(statements, values, runner_symbols)
 	end
 end
 
-function step_track_syntax.emit_position(statements, values, runner_symbols)
+function step_track_syntax.emit_position(statements: table, values: table, runner_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if values.has_frame_steps then
 		emit_position_frame_steps(statements, values, runner_symbols)
 	end

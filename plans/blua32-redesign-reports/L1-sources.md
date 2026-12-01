@@ -1,6 +1,8 @@
 # L1 sources and generated programs
 
-Status: in progress, not integrated. Base:
+Status: **paused for the user-requested design review; incomplete and not
+integrated**. No further production edits or tests are authorized by this
+checkpoint. Base:
 `d4b12b97c7798c2d0fc07a2db1500e5089292442`. Owner:
 `/root/l1_migration_audit`, branch `redesign/l1-sources`.
 
@@ -43,6 +45,40 @@ selecting comma-separated paths with `--files`. `--syntax-root` can select the
 shared frontend worktree while the L1 components remain separate. Full source
 compilation awaits the shared frontend/runtime integration. No L1 runtime test,
 product build or performance acceptance is claimed by this checkpoint.
+
+## Paused source checkpoint
+
+Before the explicit pause, three coherent source reviews covered 201 function
+boundaries: 15 utility functions, 30 affine functions and 156 generator helper
+functions. Their exact preimages, chosen contracts and reasons are retained in
+`L1/source-families/`. This includes three utility signatures already present in
+the earlier checkpoint; 201 is a reviewed-boundary count, not a count of new
+features or accepted tests. Ordinary colon receivers remain in the source.
+
+The generator review distinguishes concrete AST Tables, names, generated symbol
+objects, flags, indices and floating constants. Its parameters comprise 295
+Tables, 13 nullable Tables, 56 i32 values, 38 bool values, 17 strings, one f32 and
+15 deliberate dynamic Values. Dynamic parameters represent literal payloads,
+optional scalar protocols and the existing heterogeneous five/six-argument
+direction-builder callback. They are not unresolved-type defaults.
+
+`scripts/migrations/blua32_l1_contract_graph.mjs` builds offline body/caller
+evidence using the actual binder and callable declarations. It accepts source
+overlays for the compiler and runtime owners. It is not part of the production
+compiler. The latest successful shared snapshot covered 766 parseable files,
+4,612 functions and 22,768 calls; it left 1,226 functions and 178 call targets
+unresolved. The 3,386 remaining entries were candidates for review, not compiler
+acceptance. One pre-existing non-finite-literal source failed parsing.
+
+The compact `L1/source-graph-evidence.json` retains historical run statistics and
+the exact preimages of analyzed function-containing files. The complete derived
+dumps remain local analysis products; they are not duplicated in the publication
+tree. Every manual source decision is retained in full. `L1/source-paused.json`
+records snapshot hashes, graph-tool limitations and the distinction between
+historical input evidence and the paused source tree. The final raw/unsigned
+diagnostic tightening was not rerun before the pause. No L1 product test, build,
+benchmark or integration gate passed in this source workstream; none is
+represented as having passed.
 
 ## Generated callable contracts
 
@@ -87,10 +123,10 @@ The implementation and fixture migration must follow that same contract.
 | `*u8`/`*u32` loads and raw narrowing | Signedness, address range and truncation are observable | Concrete raw storage types and explicit semantic numeric conversions remain necessary. No implicit unknown type or dynamic escape. |
 | `const_string_index` in raw ROM structs | Stored pool index differs from a managed string reference | The storage type is necessary; the existing string literal initializer remains ordinary source. |
 
-## Open work
+## Paused work
 
 The remaining BIOS/cartlib/cart function contracts, generated-callable consumers,
-embedded positive fixtures and consumer validation remain in progress. The
+embedded positive fixtures and consumer validation remain incomplete and paused. The
 offline whole-source usage graph derives review evidence, not production
 inference. Unresolved inventory entries are real remaining work and cannot be
 integrated as a complete L1 migration.

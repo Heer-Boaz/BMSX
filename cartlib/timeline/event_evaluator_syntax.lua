@@ -30,7 +30,7 @@ local include_previous_initial<const> = 2
 
 -- Factory captures and evaluator bodies share generated-symbol identity. The
 -- spelling is diagnostic metadata; it is not the binding contract.
-local new_method_symbols<const> = function()
+local new_method_symbols<const> = function(): table effects(alloc)
 	return {
 		lanes = generated_symbol('event_lanes'),
 		forward = {
@@ -62,11 +62,11 @@ local symbols<const> = {
 	scrub = new_method_symbols(),
 }
 
-local intersects<const> = function(shape, mask)
+local intersects<const> = function(shape: i32, mask: i32): bool effects()
 	return shape & mask ~= 0
 end
 
-local flag_set_expression<const> = function(flag, evaluation_symbols)
+local flag_set_expression<const> = function(flag: i32, evaluation_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	return binary_expression(
 		syntax.binary_not_equal,
 		binary_expression(
@@ -78,14 +78,7 @@ local flag_set_expression<const> = function(flag, evaluation_symbols)
 	)
 end
 
-local event_range_statement<const> = function(
-	lane_symbols,
-	evaluation_symbols,
-	previous,
-	current,
-	direction,
-	include_previous
-)
+local event_range_statement<const> = function(lane_symbols: table, evaluation_symbols: table, previous: table, current: table, direction: table, include_previous: table): table effects(alloc, callback, mmio, unsafe)
 	return call_statement(call_expression(reference(symbols.emit_event_range), {
 		reference(lane_symbols.lane),
 		reference(evaluation_symbols.owner),
@@ -98,14 +91,14 @@ end
 
 -- A nil time operand denotes the timeline origin. Every call creates owned AST
 -- occurrences because semantic binding annotates generated syntax in place.
-local time_operand<const> = function(symbol)
+local time_operand<const> = function(symbol: table): table effects(alloc, callback, mmio, unsafe)
 	if symbol == nil then
 		return numeric_literal(0)
 	end
 	return reference(symbol)
 end
 
-local include_previous_expression<const> = function(mode, initial_flag, evaluation_symbols)
+local include_previous_expression<const> = function(mode: i32, initial_flag: i32, evaluation_symbols: table): table effects(alloc, callback, mmio, unsafe)
 	if mode == include_previous_never then
 		return boolean_literal(false)
 	end
@@ -115,15 +108,7 @@ local include_previous_expression<const> = function(mode, initial_flag, evaluati
 	return flag_set_expression(initial_flag, evaluation_symbols)
 end
 
-local singleton_time_intersection<const> = function(
-	lane_symbols,
-	evaluation_symbols,
-	previous_symbol,
-	current_symbol,
-	forward,
-	include_previous,
-	initial_flag
-)
+local singleton_time_intersection<const> = function(lane_symbols: table, evaluation_symbols: table, previous_symbol: table, current_symbol: table, forward: bool, include_previous: i32, initial_flag: i32): table effects(alloc, callback, mmio, unsafe)
 	local previous_operator = forward and syntax.binary_less or syntax.binary_greater
 	if include_previous == include_previous_always then
 		previous_operator = forward and syntax.binary_less_equal or syntax.binary_greater_equal
@@ -159,17 +144,7 @@ local singleton_time_intersection<const> = function(
 	)
 end
 
-local time_event_range_statement<const> = function(
-	lane_symbols,
-	evaluation_symbols,
-	previous_symbol,
-	current_symbol,
-	forward,
-	dynamic_direction,
-	include_previous,
-	initial_flag,
-	singleton
-)
+local time_event_range_statement<const> = function(lane_symbols: table, evaluation_symbols: table, previous_symbol: table, current_symbol: table, forward: bool, dynamic_direction: bool, include_previous: i32, initial_flag: i32, singleton: bool): table effects(alloc, callback, mmio, unsafe)
 	local direction_expression
 	if dynamic_direction then
 		direction_expression = reference(evaluation_symbols.direction)
@@ -228,7 +203,7 @@ local time_event_range_statement<const> = function(
 	})
 end
 
-local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, reverse)
+local event_dispatch_loop<const> = function(lane_symbols: table, evaluation_symbols: table, reverse: bool): table effects(alloc, callback, mmio, unsafe)
 	local start_expression<const> = reverse
 		and unary_expression(syntax.unary_length, reference(symbols.bucket))
 		or numeric_literal(1)
@@ -293,13 +268,7 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 	}
 end
 
-local frame_direction_statements<const> = function(
-	lane_symbols,
-	evaluation_symbols,
-	forward,
-	wrapped_flag,
-	initial_flag
-)
+local frame_direction_statements<const> = function(lane_symbols: table, evaluation_symbols: table, forward: bool, wrapped_flag: i32, initial_flag: i32): table effects(alloc, callback, mmio, unsafe)
 	local wrapped_ranges
 	local adjacent_condition
 	if forward then
@@ -419,14 +388,7 @@ local frame_direction_statements<const> = function(
 	}
 end
 
-local time_direction_statements<const> = function(
-	lane_symbols,
-	evaluation_symbols,
-	forward,
-	wrapped_flag,
-	initial_flag,
-	singleton
-)
+local time_direction_statements<const> = function(lane_symbols: table, evaluation_symbols: table, forward: bool, wrapped_flag: i32, initial_flag: i32, singleton: bool): table effects(alloc, callback, mmio, unsafe)
 	local wrapped_ranges
 	if forward then
 		wrapped_ranges = {
@@ -518,18 +480,7 @@ local time_direction_statements<const> = function(
 	}
 end
 
-local emit_directional_domain<const> = function(
-	statements,
-	method_symbols,
-	evaluation_symbols,
-	has_forward,
-	has_backward,
-	build_direction,
-	wrapped_flag,
-	initial_flag,
-	forward_specialization,
-	backward_specialization
-)
+local emit_directional_domain<const> = function(statements: table, method_symbols: table, evaluation_symbols: table, has_forward: bool, has_backward: bool, build_direction: value, wrapped_flag: i32, initial_flag: i32, forward_specialization: bool, backward_specialization: bool): () effects(alloc, callback, mmio, unsafe)
 	local forward_block
 	local backward_block
 	if has_forward then
@@ -578,32 +529,32 @@ local emit_directional_domain<const> = function(
 	statements[#statements + 1] = if_statement(clauses)
 end
 
-local any_frame_domain<const> = function(values)
+local any_frame_domain<const> = function(values: table): bool effects(alloc, callback, mmio, unsafe)
 	return (values.play_event_shape
 		| values.seek_event_shape
 		| values.scrub_event_shape) & event_lane_shape.frame_mask ~= 0
 end
 
-local any_time_domain<const> = function(values)
+local any_time_domain<const> = function(values: table): bool effects(alloc, callback, mmio, unsafe)
 	return (values.play_event_shape
 		| values.seek_event_shape
 		| values.scrub_event_shape) & event_lane_shape.time_mask ~= 0
 end
 
-local has_multi_time_lane<const> = function(shape)
+local has_multi_time_lane<const> = function(shape: i32): bool effects(alloc, callback, mmio, unsafe)
 	return (intersects(shape, event_lane_shape.forward_time)
 		and not intersects(shape, event_lane_shape.forward_single_time))
 		or (intersects(shape, event_lane_shape.backward_time)
 			and not intersects(shape, event_lane_shape.backward_single_time))
 end
 
-local any_multi_time_domain<const> = function(values)
+local any_multi_time_domain<const> = function(values: table): bool effects(alloc, callback, mmio, unsafe)
 	return has_multi_time_lane(values.play_event_shape)
 		or has_multi_time_lane(values.seek_event_shape)
 		or has_multi_time_lane(values.scrub_event_shape)
 end
 
-function event_evaluator_syntax.capture_dependencies(statements, values)
+function event_evaluator_syntax.capture_dependencies(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	if any_frame_domain(values) then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.emit_event_range),
@@ -620,14 +571,7 @@ function event_evaluator_syntax.capture_dependencies(statements, values)
 	end
 end
 
-local capture_direction_lane<const> = function(
-	statements,
-	lanes_symbol,
-	lane_symbols,
-	forward,
-	present,
-	single_time
-)
+local capture_direction_lane<const> = function(statements: table, lanes_symbol: table, lane_symbols: table, forward: bool, present: bool, single_time: bool): () effects(alloc, callback, mmio, unsafe)
 	if not present then
 		return
 	end
@@ -654,12 +598,7 @@ local capture_direction_lane<const> = function(
 	end
 end
 
-local capture_event_lanes<const> = function(
-	statements,
-	method_symbols,
-	method,
-	shape
-)
+local capture_event_lanes<const> = function(statements: table, method_symbols: table, method: i32, shape: i32): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(method_symbols.lanes),
 		index_expression(reference(symbols.events), numeric_literal(method + 1)),
@@ -683,7 +622,7 @@ local capture_event_lanes<const> = function(
 	)
 end
 
-function event_evaluator_syntax.capture_program(statements, values, evaluation_symbols)
+function event_evaluator_syntax.capture_program(statements: table, values: table, evaluation_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	local has_frame<const> = any_frame_domain(values)
 	local has_time<const> = any_time_domain(values)
 	if not has_frame and not has_time then
@@ -735,13 +674,7 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 	end
 end
 
-local emit_domains<const> = function(
-	statements,
-	method_symbols,
-	evaluation_symbols,
-	shape,
-	values
-)
+local emit_domains<const> = function(statements: table, method_symbols: table, evaluation_symbols: table, shape: i32, values: table): () effects(alloc, callback, mmio, unsafe)
 	local has_forward_frame<const> = intersects(shape, event_lane_shape.forward_frame)
 	local has_backward_frame<const> = intersects(shape, event_lane_shape.backward_frame)
 	local has_forward_time<const> = intersects(shape, event_lane_shape.forward_time)
@@ -776,13 +709,7 @@ local emit_domains<const> = function(
 	end
 end
 
-function event_evaluator_syntax.emit(
-	statements,
-	values,
-	evaluation_symbols,
-	evaluator_name,
-	method
-)
+function event_evaluator_syntax.emit(statements: table, values: table, evaluation_symbols: table, evaluator_name: string, method: i32): () effects(alloc, callback, mmio, unsafe)
 	if evaluator_name == 'play' then
 		emit_domains(
 			statements,

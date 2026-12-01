@@ -12,7 +12,7 @@ local contract_i32<const> = type_reference('i32', false)
 -- Metamethod or user callback dispatch may perform every registered effect.
 local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
 
-local scalar_parameter_types<const> = function(channels, analysis)
+local scalar_parameter_types<const> = function(channels: table, analysis: table): table effects(alloc, callback, mmio, unsafe)
 	local types<const> = { contract_table }
 	local has_frame<const> = #channels.linear_tracks > 0 or #channels.cubic_tracks > 0
 	if has_frame then types[#types + 1] = contract_value end
@@ -73,7 +73,7 @@ local symbols<const> = {
 	source_channels = generated_symbol('source_channels'),
 }
 
-local new_track_family<const> = function(track_list_member, single_track_member)
+local new_track_family<const> = function(track_list_member: string, single_track_member: string): table effects(alloc)
 	return {
 		track_list_member = track_list_member,
 		single_track_member = single_track_member,
@@ -98,7 +98,7 @@ local track_families<const> = {
 	cubic_time_family,
 }
 
-local evaluator_parameters<const> = function(channels, analysis)
+local evaluator_parameters<const> = function(channels: table, analysis: table): table effects(alloc, callback, mmio, unsafe)
 	local parameters<const> = { reference(symbols.entry) }
 	if #channels.linear_tracks > 0 or #channels.cubic_tracks > 0 then
 		parameters[#parameters + 1] = reference(symbols.frame)
@@ -120,7 +120,7 @@ local evaluator_parameters<const> = function(channels, analysis)
 	return parameters
 end
 
-local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
+local emit_locals<const> = function(statements: table, analysis: table, has_cubic_tracks: bool): () effects(alloc, callback, mmio, unsafe)
 	if analysis.has_key_arrays then
 		statements[#statements + 1] = local_statement(reference(symbols.keys), nil, false, nil)
 	end
@@ -168,7 +168,7 @@ local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
 	end
 end
 
-local emit_segment_search<const> = function(statements, track, position_key, key_count)
+local emit_segment_search<const> = function(statements: table, track: table, position_key: string, key_count: i32): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		reference(symbols.key),
 		index_expression(
@@ -260,7 +260,7 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 	})
 end
 
-local emit_interpolation<const> = function(statements, position_key, cubic, key_symbol)
+local emit_interpolation<const> = function(statements: table, position_key: string, cubic: bool, key_symbol: table): () effects(alloc, callback, mmio, unsafe)
 	local position_delta<const> = binary_expression(
 		syntax.binary_subtract,
 		reference(symbols.position),
@@ -323,7 +323,7 @@ local emit_interpolation<const> = function(statements, position_key, cubic, key_
 	)
 end
 
-local emit_track_sample<const> = function(statements, track, position_key, cubic, resolved_track_symbols)
+local emit_track_sample<const> = function(statements: table, track: table, position_key: string, cubic: bool, resolved_track_symbols: table?): () effects(alloc, callback, mmio, unsafe)
 	local key_count<const> = #track.keys
 	if key_count == 1 then
 		local value_source
@@ -408,15 +408,7 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 	})
 end
 
-local emit_track<const> = function(
-	statements,
-	source_keys,
-	resolved_track_symbols,
-	track,
-	position_key,
-	cubic,
-	callback_symbols
-)
+local emit_track<const> = function(statements: table, source_keys: table?, resolved_track_symbols: table?, track: table, position_key: string, cubic: bool, callback_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if source_keys ~= nil then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.keys),
@@ -453,14 +445,7 @@ local emit_track<const> = function(
 	end
 end
 
-local emit_tracks<const> = function(
-	statements,
-	family,
-	tracks,
-	position_key,
-	cubic,
-	callback_symbols
-)
+local emit_tracks<const> = function(statements: table, family: table, tracks: table, position_key: string, cubic: bool, callback_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	local track_count<const> = #tracks
 	for track_index = 1, track_count do
 		local track<const> = tracks[track_index]
@@ -490,13 +475,7 @@ local emit_tracks<const> = function(
 	end
 end
 
-local emit_frame_lane<const> = function(
-	statements,
-	channels,
-	analysis,
-	sample_flag,
-	callback_symbols
-)
+local emit_frame_lane<const> = function(statements: table, channels: table, analysis: table, sample_flag: i32, callback_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if #channels.linear_tracks == 0 and #channels.cubic_tracks == 0 then
 		return
 	end
@@ -529,7 +508,7 @@ local emit_frame_lane<const> = function(
 	})
 end
 
-local emit_time_lane<const> = function(statements, channels, analysis, callback_symbols)
+local emit_time_lane<const> = function(statements: table, channels: table, analysis: table, callback_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if #channels.linear_time_tracks == 0 and #channels.cubic_time_tracks == 0 then
 		return
 	end
@@ -558,7 +537,7 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 	)
 end
 
-local emit_single_track_captures<const> = function(statements, family, track)
+local emit_single_track_captures<const> = function(statements: table, family: table, track: table): () effects(alloc, callback, mmio, unsafe)
 	local single_symbols<const> = family.single_symbols
 	statements[#statements + 1] = local_statement(
 		reference(single_symbols.keys),
@@ -592,7 +571,7 @@ local emit_single_track_captures<const> = function(statements, family, track)
 	end
 end
 
-function scalar_channel_syntax.build(channels, analysis, sample_flag)
+function scalar_channel_syntax.build(channels: table, analysis: table, sample_flag: i32): table effects(alloc, callback, mmio, unsafe)
 	local evaluator_contract<const> = function_signature(scalar_parameter_types(channels, analysis), {}, dynamic_effects, false, false)
 	local factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false) }, dynamic_effects, false, false)
 	local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)
@@ -662,7 +641,7 @@ end
 
 -- One explicit group owns its scalar sampling and one publication. All target
 -- and coefficient names below are cooked syntax, never runtime property paths.
-function scalar_channel_syntax.build_spatial(group, analysis)
+function scalar_channel_syntax.build_spatial(group: table, analysis: table): table effects(alloc, callback, mmio, unsafe)
 	local parameter_types<const> = { contract_table, contract_value, contract_value }
 	if group.mixed_domain then parameter_types[#parameter_types + 1] = contract_bool end
 	local evaluator_contract<const> = function_signature(parameter_types, {}, dynamic_effects, false, false)

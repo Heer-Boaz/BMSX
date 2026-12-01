@@ -49,7 +49,8 @@ const functionsIn = chunk => {
     const name = names.get(node) ?? '<anonymous>';
     const occurrence = (occurrences.get(name) ?? 0) + 1;
     occurrences.set(name, occurrence);
-    functions.push({ node, name: `${name}#${occurrence}`, line: chunk.locations.range(node.span).start.line });
+    functions.push({ node, name: `${name}#${occurrence}`, line: chunk.locations.range(node.span).start.line,
+      offset: chunk.locations.offset(node.span.unit, node.span.start) });
   });
   return functions;
 };
@@ -91,21 +92,22 @@ for (const file of files) {
     continue;
   }
   const functions = functionsIn(chunk);
-  const contracts = new Map((moduleReview?.functions ?? []).map(contract => [contract.name, contract]));
+  const contracts = new Map((moduleReview?.functions ?? []).map(contract => [contract.offset === undefined ? contract.name : `offset:${contract.offset}`, contract]));
   const edits = [];
   for (const fn of functions) {
-    const contract = contracts.get(fn.name);
+    const key = contracts.has(`offset:${fn.offset}`) ? `offset:${fn.offset}` : fn.name;
+    const contract = contracts.get(key);
     if (!contract) {
       inventory.push({ path: file, function: fn.name, line: fn.line, status: 'unresolved',
         parameters: fn.node.parameters.map(parameter => parameter.name) });
       continue;
     }
-    contracts.delete(fn.name);
+    contracts.delete(key);
     if (!contract.reason || !Array.isArray(contract.parameters) || !Array.isArray(contract.results)
       || !Array.isArray(contract.effects)) throw new Error(`Incomplete reviewed contract ${file}:${fn.name}`);
     if (contract.parameters.length !== fn.node.parameters.length)
       throw new Error(`Parameter arity mismatch ${file}:${fn.name}`);
-    if (contract.parameters.concat(contract.results).includes('value') && !contract.dynamicReason)
+    if ((contract.parameters.concat(contract.results).some(type => /\bvalue\b/.test(type)) || contract.openResults || contract.variadic) && !contract.dynamicReason)
       throw new Error(`Explicit Value needs a semantic reason ${file}:${fn.name}`);
     const start = chunk.locations.offset(fn.node.span.unit, fn.node.span.start);
     const body = chunk.locations.offset(fn.node.body.span.unit, fn.node.body.startInclusive);
@@ -140,6 +142,11 @@ for (const file of files) {
         headerEnd = chunk.locations.offset(last.span.unit, last.span.end) + 1;
       }
     }
+    if (fn.node.effects !== undefined) headerEnd = chunk.locations.offset(fn.node.effects.span.unit, fn.node.effects.span.end) + 1;
+    const existingAbi = fn.node.abi === undefined ? '' : ' ' + source.slice(
+      chunk.locations.offset(fn.node.abi.span.unit, fn.node.abi.span.start),
+      chunk.locations.offset(fn.node.abi.span.unit, fn.node.abi.span.end) + 1);
+    if (fn.node.abi !== undefined) headerEnd = chunk.locations.offset(fn.node.abi.span.unit, fn.node.abi.span.end) + 1;
     const prefix = originalHeader.slice(0, open + 1);
     if (contract.parameterNames && contract.parameterNames.length !== fn.node.parameters.length)
       throw new Error(`Parameter-name arity mismatch ${file}:${fn.name}`);
@@ -150,7 +157,7 @@ for (const file of files) {
     } else if (contract.variadic) throw new Error(`Review adds variadic arity ${file}:${fn.name}`);
     const results = contract.results.length === 1 && !contract.openResults ? contract.results[0]
       : `(${contract.results.concat(contract.openResults ? ['value...'] : []).join(', ')})`;
-    const signature = `${prefix}${params.join(', ')}): ${results} effects(${contract.effects.join(', ')})`;
+    const signature = `${prefix}${params.join(', ')}): ${results} effects(${contract.effects.join(', ')})${existingAbi}`;
     edits.push({ start, end: headerEnd, text: signature });
     inventory.push({ path: file, function: fn.name, line: fn.line, status: 'reviewed', ...contract });
   }

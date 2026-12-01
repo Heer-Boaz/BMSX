@@ -1,0 +1,4678 @@
+{
+  "status": "historical-offline-evidence-not-acceptance",
+  "summary": {
+    "files": 766,
+    "parseErrors": 1,
+    "functions": 4612,
+    "selected": 4612,
+    "candidates": 3386,
+    "unresolved": 1226,
+    "calls": 22768,
+    "unresolvedCalls": 178,
+    "passes": 15,
+    "parameters": {
+      "table": 3506,
+      "string": 125,
+      "value": 1827,
+      "<unresolved>": 1895,
+      "i32": 1436,
+      "word": 336,
+      "table?": 127,
+      "bool": 145,
+      "addr": 58,
+      "string?": 21,
+      "ptr:word": 2,
+      "f32": 1,
+      "fn(): (value...) effects(alloc, callback, mmio, unsafe)": 1,
+      "fn(i32, ...: value): (value, value...) effects(suspend, trap, unsafe)": 1,
+      "u32": 80,
+      "row": 2,
+      "buffer<signature_pair_node>": 4,
+      "fn(): (table) effects(alloc)": 1
+    }
+  },
+  "sourceRoot": "/workspace/scratch/67ef73de0e36/BMSX-l1-sources",
+  "overlays": [
+    {
+      "prefix": "machine/bios/compiler/",
+      "root": "/workspace/scratch/67ef73de0e36/BMSX"
+    },
+    {
+      "prefix": "machine/bios/kernel/",
+      "root": "/workspace/scratch/67ef73de0e36/BMSX-l1-runtime"
+    }
+  ],
+  "sourceErrors": [
+    {
+      "path": "carts/cpu_values_manual/cart.lua",
+      "error": "Syntax Error: [LuaLexer] Numeric literal is not finite."
+    }
+  ],
+  "functionContainingFilePreimages": [
+    {
+      "path": "cartlib/actioneffects.lua",
+      "sourceSha256": "abb6413aa598c1c4a54056444869a249b42a4845fbd9570e546863dc1ed2221f",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/actioneffects/actioneffect_component.lua",
+      "sourceSha256": "29ac7d63dbc41cd6bfcbd1ab73f778ce71bc27d42cd9b5de84e4502f7488f5c7",
+      "functions": 24,
+      "candidates": 12,
+      "unresolved": 12
+    },
+    {
+      "path": "cartlib/actioneffects/actioneffect_system.lua",
+      "sourceSha256": "d0859f714ff0561bcf2930cfa6fa9e900dde63bc53c80ebc9e1c575905bc094e",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/aem.lua",
+      "sourceSha256": "96d71d7e0db44b98f338d48d9e93bdb793342c03e3afbf0c552c5d0f9e773f03",
+      "functions": 47,
+      "candidates": 36,
+      "unresolved": 11
+    },
+    {
+      "path": "cartlib/apu.lua",
+      "sourceSha256": "c30a243910cbb1f2d0ff4ce367289b16eb813179eadadfb0274f0f8141193d55",
+      "functions": 13,
+      "candidates": 9,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/behaviour_tree/blackboard.lua",
+      "sourceSha256": "ce6ae4914a5883e8647c082df8a2ec4fdc6a561bd67e09d3175ce4e0ee9fe4ba",
+      "functions": 9,
+      "candidates": 7,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/behaviour_tree/blackboard_program.lua",
+      "sourceSha256": "facb3e6847ab838693c54248e5f67b06e00b002fe6a73940db8a6bec8a9c21b4",
+      "functions": 21,
+      "candidates": 13,
+      "unresolved": 8
+    },
+    {
+      "path": "cartlib/behaviour_tree/bt_component.lua",
+      "sourceSha256": "29f084b7b5b8b0dee034a38831cda7f40b8f9062de91236665263dca54bd1293",
+      "functions": 12,
+      "candidates": 8,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/behaviour_tree/bt_system.lua",
+      "sourceSha256": "4e06129395eea16b14d5a5d220d51613b6466d8baaba7cb1ab7111d4d58c7aca",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/behaviour_tree/decorator_program.lua",
+      "sourceSha256": "2655cca4e5c32e470527c224fee06b7553153cd223b0fab036c78e6f47e7b52a",
+      "functions": 21,
+      "candidates": 3,
+      "unresolved": 18
+    },
+    {
+      "path": "cartlib/behaviour_tree/execution_layout.lua",
+      "sourceSha256": "e3334580d76fc300af8f32f23a11de3e2e9a255080f3c27169e57f351caae7fd",
+      "functions": 10,
+      "candidates": 9,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/behaviour_tree/library.lua",
+      "sourceSha256": "8a4a49452397bce5e08a71179154fd64c99209a99239b9328de3ac2c075f3347",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/behaviour_tree/node_program.lua",
+      "sourceSha256": "7da81119a5d93639ef680223229b20d0a7869aae340cb36e3f910a9be6839e53",
+      "functions": 31,
+      "candidates": 9,
+      "unresolved": 22
+    },
+    {
+      "path": "cartlib/behaviour_tree/observer_program.lua",
+      "sourceSha256": "ed4d60706d451794490647383818433a071cb45e4b53710a6c9f71a6eef82d34",
+      "functions": 20,
+      "candidates": 9,
+      "unresolved": 11
+    },
+    {
+      "path": "cartlib/behaviour_tree/program.lua",
+      "sourceSha256": "5d445216ce5dd73f164f86d2f25416bff8f95c58cf5381c9f1b34ba5467b3d3e",
+      "functions": 8,
+      "candidates": 1,
+      "unresolved": 7
+    },
+    {
+      "path": "cartlib/behaviour_tree/service_program.lua",
+      "sourceSha256": "f3a1049ecb9bcc145af4dd142c456d37e1c72a2597774d8972f8aadb0533fa39",
+      "functions": 16,
+      "candidates": 1,
+      "unresolved": 15
+    },
+    {
+      "path": "cartlib/behaviour_tree/task_program.lua",
+      "sourceSha256": "36968d8e45974f605a913a73403aa1061f2c646f4e444ba45cd699f8f11b7124",
+      "functions": 15,
+      "candidates": 3,
+      "unresolved": 12
+    },
+    {
+      "path": "cartlib/behaviour_tree/timeline_task.lua",
+      "sourceSha256": "687e595c3ff6b44a453ce02932fa113bedac08ac674d9e3d532b56178ecb0ca8",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/behaviour_tree/wait_task.lua",
+      "sourceSha256": "8e2c6f25f63a4e648163aa6e892df1d9a3bbe7ba5606a23c415894dee656ddc1",
+      "functions": 4,
+      "candidates": 3,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/bin.lua",
+      "sourceSha256": "4ee6bf59ce428c92cbb8c93846cc3b51f0505ad3bd89ad2ea6214641c115c478",
+      "functions": 13,
+      "candidates": 11,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/clock.lua",
+      "sourceSha256": "5aeca69b145a36b587b25f99816e713450dc90f1a7305f71c04be345dad6f4da",
+      "functions": 5,
+      "candidates": 2,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/collision/collider_2d_component.lua",
+      "sourceSha256": "74bb691f1099c557fef9647118e51e226f22b34db03ab83e4a4450b34f6e0399",
+      "functions": 22,
+      "candidates": 11,
+      "unresolved": 11
+    },
+    {
+      "path": "cartlib/collision/collision_2d.lua",
+      "sourceSha256": "d3f4f27eee332fdcaa8a03961911d566329bf67c0606b3a72a5ea0e9140cea8d",
+      "functions": 13,
+      "candidates": 8,
+      "unresolved": 5
+    },
+    {
+      "path": "cartlib/collision/collision_shape.lua",
+      "sourceSha256": "074ad24016c76c8dd163fc6c4448916a99381e0a6a02ce17e8d0346ce02b6fee",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/collision/geometry_pool.lua",
+      "sourceSha256": "da5c8f92ceb3a3d0d9106f89c8a23f465a4660da7232d7f3bb5c81dd5e1664e4",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/collision/overlap_2d_system.lua",
+      "sourceSha256": "9aefa09354427661037ff334affe29fa72b428c9b92749cc5f79c5003d5acfd3",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/collision/shape_geometry.lua",
+      "sourceSha256": "89c21e764c3a024ace894d13858149c6b4689799c8f59c4c2ef01437ca802f25",
+      "functions": 9,
+      "candidates": 6,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/collision/sprite_shape.lua",
+      "sourceSha256": "bb173c21e35d34c6695f07b0de7c98553ad61cd4d63a52e19e3fd0b09e0e958a",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/collision/tile_collision_component.lua",
+      "sourceSha256": "f86a9c144e748722dceb24d6a405d99e46a56096e40d40a8256333cc4bbda437",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/collision/tile_collision_system.lua",
+      "sourceSha256": "d5ba7f853821163ab69beef6c644cba26507c586c2503754a338ba73f02791d5",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/collision/tile_strip_collider_2d_component.lua",
+      "sourceSha256": "a6f7533572ca404a4b45d29bee8ebf40caf44e71f1f4276374dfcf35afbbbc7b",
+      "functions": 7,
+      "candidates": 3,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/color.lua",
+      "sourceSha256": "96f9380a53abc5ae5ea60dc0d687669458d11f8a4eba5fd28d027ec93171a000",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/component/base_component.lua",
+      "sourceSha256": "3272672fbb989b59dc8d20edccdc90c614f5d651e21fec0f70d5d13a360b5c36",
+      "functions": 9,
+      "candidates": 9,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/component/component_class.lua",
+      "sourceSha256": "28264870f14fb4d59792657a3745ed1a4c6862a980d83421cc74cb3a0629c250",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/component/custom_visual_2d_component.lua",
+      "sourceSha256": "b397532b45ff327fbb3d23cd5616de57bf16bfcd118e2ac1ad421874638224ce",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/component/custom_visual_component.lua",
+      "sourceSha256": "e135215693c5eee8609a322a93e3f1295cba7f716fe20fddb695006fd86189c9",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/component/model_renderer_component.lua",
+      "sourceSha256": "fc0736981be77cf449481df3b8984ea5de532ebe51407e880d3925aaf955a94c",
+      "functions": 6,
+      "candidates": 2,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/component/rectangle_component.lua",
+      "sourceSha256": "f6532d4447f92fcd59f120317b83c508ac6017ca5b4781e712623901387cd730",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/component/sprite_animation_component.lua",
+      "sourceSha256": "76dfc08d4e43881793285d6bb2d60d6fa2abbbd276bd25d71ea251bdf10ada71",
+      "functions": 7,
+      "candidates": 2,
+      "unresolved": 5
+    },
+    {
+      "path": "cartlib/component/sprite_animation_system.lua",
+      "sourceSha256": "4c8375be17620131d644e96f85564ce7455d28d5640d41e11244e7a4ab87aac1",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/component/sprite_component.lua",
+      "sourceSha256": "80489fd0bae7e0cec41a6d439740c4cbe24c4bd0ec613579c37d14ef193e809c",
+      "functions": 10,
+      "candidates": 4,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/component/static_model_component.lua",
+      "sourceSha256": "e9f5b4ce08d56c9e1ef1e4b0713e00cb685960d2756ba18533cd7b9f07e3e937",
+      "functions": 9,
+      "candidates": 1,
+      "unresolved": 8
+    },
+    {
+      "path": "cartlib/component/surface_component.lua",
+      "sourceSha256": "9e2c2a6dc95a99cdd0d5a31091f80d768c3ba21469b2f70e245af92c1f446950",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/component/tile_layer_component.lua",
+      "sourceSha256": "17bd057c8f63c6998c0d01a4f697e2369a23b1f8b5a6746d32de68455bd6040c",
+      "functions": 10,
+      "candidates": 3,
+      "unresolved": 7
+    },
+    {
+      "path": "cartlib/component/tile_layer_row.lua",
+      "sourceSha256": "9f9deaca495e5f22ecfe4e39fa27e67970aba05517f27002469262b4c451e729",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/component/tile_strip_component.lua",
+      "sourceSha256": "4d237bd77b42e1563370d0ed2090f4650f43a1f81ba0585c08d50f38a3bb8166",
+      "functions": 5,
+      "candidates": 3,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/component/visual_2d_component.lua",
+      "sourceSha256": "1cce2498c05282e899a5eda83410bcb4724fb86ccf9594e3b2b0cac53c672091",
+      "functions": 8,
+      "candidates": 2,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/component/visual_component.lua",
+      "sourceSha256": "6e21d4980808c755ee03f41708940227d15e160e84465469463a8ed000d63021",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/dma.lua",
+      "sourceSha256": "80d38ac39ea5932ebe53856e1707f664149651673d542a41ade407a1b8e55362",
+      "functions": 11,
+      "candidates": 9,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/easing.lua",
+      "sourceSha256": "eb2131cfa106b3011e3458fe40000a853cd83013bfcf2653260842ba1ac17860",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/event_emitter.lua",
+      "sourceSha256": "a0b44fde0739b681e0072ea4930fa196f17b6bbc9bb5a567beb0d880e03681c3",
+      "functions": 11,
+      "candidates": 10,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/event_matcher.lua",
+      "sourceSha256": "d16bb0bf8bdd46b7bdc54e540615bec5967454d24307d5e50201e69c284baa79",
+      "functions": 4,
+      "candidates": 3,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/event_matcher_syntax.lua",
+      "sourceSha256": "a086af89ee5425ac9b1ba8e635c21344b01d45ee50d5c1f3a60f096f95297b7e",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/font.lua",
+      "sourceSha256": "6e5752bc110174ed789d3d1528e51afd8d05af27340b4e6a71a746542d34e048",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/fsm/frame_program.lua",
+      "sourceSha256": "fc28dcfcef59e3d970313ccf2eb53afbf9915dc74b320bf65864c0215135bec0",
+      "functions": 9,
+      "candidates": 7,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/fsm/fsm.lua",
+      "sourceSha256": "a9b32d5e2872375ae031f4a1f3f2f393845559a8b71276112b856665bd330ca0",
+      "functions": 70,
+      "candidates": 58,
+      "unresolved": 12
+    },
+    {
+      "path": "cartlib/fsm/fsm_component.lua",
+      "sourceSha256": "aa32e361e227ede51a9659c80dfe270eafc202be87aea607e078e1d41b65ee3b",
+      "functions": 21,
+      "candidates": 11,
+      "unresolved": 10
+    },
+    {
+      "path": "cartlib/fsm/fsm_system.lua",
+      "sourceSha256": "caca177649c6c1c2756c53004509328a24226859c5836945111fd4a2b1053f9e",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/fsm/library.lua",
+      "sourceSha256": "d0dd99a6b8bafe5a2aa185f8768c1701f605f99a13b58858c2c233a8da783376",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/affine_batch.lua",
+      "sourceSha256": "6265bfa902118082d3644549425c85fea4d6bc52e93ff4b84f93deaec2a2edce",
+      "functions": 12,
+      "candidates": 12,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/atlas.lua",
+      "sourceSha256": "2a96e027a6a3748544e724fd859ec52a0e280eeced2a1e22f4a39a5c1e78224f",
+      "functions": 16,
+      "candidates": 16,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/command_list.lua",
+      "sourceSha256": "523c0503db6b7993ddf54aa33138431b338e618668f9bffd4c4b5f04198fb295",
+      "functions": 42,
+      "candidates": 13,
+      "unresolved": 29
+    },
+    {
+      "path": "cartlib/gx/display.lua",
+      "sourceSha256": "d527a7c0fb0ecda886895d8b08e33eef03cefa08a38f0009ae3c0310323c7e8f",
+      "functions": 17,
+      "candidates": 16,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/gx/gp0.lua",
+      "sourceSha256": "fec0526f2d5f1d60fdcb6d356f61ac686b9140af599b75d34310b9e4615d531b",
+      "functions": 10,
+      "candidates": 10,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/gpu.lua",
+      "sourceSha256": "89a53679ba266c8858b69295e9254502b4a159680ef6f2328585718baa9f8460",
+      "functions": 18,
+      "candidates": 15,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/gx/gte.lua",
+      "sourceSha256": "40a15044e0f9a32565b020ebdb0eca37c0ad6bcaab593389ccff2a53ac176b0e",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/gte_transform.lua",
+      "sourceSha256": "6b537d69ef88f6f3f3d83cc86dc36d0ee9a5b00cda10fbeaf755270184540856",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/image.lua",
+      "sourceSha256": "a96472d9df282c951732dfbc8663ce145e1d0eb64262d6535ac14582c389b7f1",
+      "functions": 10,
+      "candidates": 5,
+      "unresolved": 5
+    },
+    {
+      "path": "cartlib/gx/imgdec.lua",
+      "sourceSha256": "940ed9bc75d38a4d4a435211b1567d26f5eba28361abebdde6f6d78a2bfdf06d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/model_asset.lua",
+      "sourceSha256": "47b922c7a8c484a9ca3c7f8ca1550cad1bd87c2d1d033dce5d2cbb0911ad1822",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/model_batch.lua",
+      "sourceSha256": "76c3bbfbd2282b02bd2bdcf33739d05d3e3d27a3a3db6e0faa8527b31757091b",
+      "functions": 10,
+      "candidates": 4,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/gx/primitives.lua",
+      "sourceSha256": "526a0544c7f51aebc8b78b2ab6980c97ec6279a8fd9de336e9e9be58efce1435",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/static_model.lua",
+      "sourceSha256": "b111ed211dd25fd175ad18330d146bdbec480809d2012c8d4485292d77e626d6",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/upload.lua",
+      "sourceSha256": "d4281440421531848577e5b3995615759757fa974e2606bf13044f27b7f11697",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/gx/vblank.lua",
+      "sourceSha256": "55e97a0dfe0d97d6e52f8b57788376dccfc1ce4874496ee4b5e27b8147d458d2",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/gx/vram.lua",
+      "sourceSha256": "62810993bff4c738b8159bdea619d075a1361eef3a1353ad9568c893450a2e70",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/input/action_parser.lua",
+      "sourceSha256": "21de1d9cba7dd2b745f0945e6f578291ebfb5720b8179a49dcfe6c0bb793e031",
+      "functions": 23,
+      "candidates": 21,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/input/action_program_syntax.lua",
+      "sourceSha256": "e36827aaa01c8f06f93c952d65aa16fe48513914def1498ad525738b77a52675",
+      "functions": 16,
+      "candidates": 16,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/input/action_state_program.lua",
+      "sourceSha256": "3fc40ac431c128203a0394a57042915c1c9155b9c95d47563f9aba40dba5b82a",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/input/action_state_program_syntax.lua",
+      "sourceSha256": "be23c0a67c5da704f6509d1a265980d2f4d24f1f80daffd62cc6817308becfdf",
+      "functions": 13,
+      "candidates": 13,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/input/actioneffect/actioneffect_component.lua",
+      "sourceSha256": "004bffdc117aa42d5751bdf73edbf9d61ea133a873ddc45e5a696115362d8567",
+      "functions": 5,
+      "candidates": 2,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/input/actioneffect/compiler.lua",
+      "sourceSha256": "8289db8d1c629da2fc70a4539e7ea5efdb60f778923eb1b15383457b345a0c99",
+      "functions": 6,
+      "candidates": 4,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/input/actioneffect/evaluation_program.lua",
+      "sourceSha256": "3f334acb35b9fe07145a8e73c1f1e3a724c062d7b8452a8422a2cb5dcf94918b",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/input/actioneffect/evaluation_program_syntax.lua",
+      "sourceSha256": "afa627f38d2d8198b2a9e30cc9fdda6421ef886df8910571338792692fbbea1e",
+      "functions": 17,
+      "candidates": 17,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/input/actioneffect/system.lua",
+      "sourceSha256": "65bc746db631bc1eb55c5f690ebe6714f6fccaa5f2bc559e113bd06c0fee9cd1",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/input/input.lua",
+      "sourceSha256": "f3db5a3c121da104eb25fecf535ac036c37e92f2cf0c99ab5d37e1a427275bb0",
+      "functions": 48,
+      "candidates": 32,
+      "unresolved": 16
+    },
+    {
+      "path": "cartlib/input/input_system.lua",
+      "sourceSha256": "213bc3dd99e6014c5bd544746eafdd6c0272739334f62b0cc32daca9793834e3",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/irq.lua",
+      "sourceSha256": "caccea7597fe8c24a6e4d7f2026fab35bf9397462e03c85243d197b21d0ba2df",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/math/affine2.lua",
+      "sourceSha256": "513f537b118f66cb0badcc7d854b87c68c85609bd7bc022450ccf30d3a66e0a0",
+      "functions": 16,
+      "candidates": 11,
+      "unresolved": 5
+    },
+    {
+      "path": "cartlib/math/affine3.lua",
+      "sourceSha256": "4cb62fcb62ed1a70f9b1ef17e96174aaa64c115b87d814ee167432ec47e29871",
+      "functions": 14,
+      "candidates": 8,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/memory.lua",
+      "sourceSha256": "97b0509e14ca13199a5e841d0c94ae261b44f6b02b050d0353ad3fe5b3a7bb0d",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/physics/ballistic_movement_component.lua",
+      "sourceSha256": "064da387d9f7a3207cdf395db41baa7782ab265c7d53d78c58aa220a4ba6fd1d",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/physics/bouncing_movement_component.lua",
+      "sourceSha256": "c0f94f6683053b60f9420b705452ef5336726209755ddd542444746767d9ba0f",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/physics/fixed_point_velocity_component.lua",
+      "sourceSha256": "c73c64e010a8fb344927f573024dfbdabaf31e5a4d375b81311341821b594e02",
+      "functions": 8,
+      "candidates": 3,
+      "unresolved": 5
+    },
+    {
+      "path": "cartlib/physics/kinematic_movement_component.lua",
+      "sourceSha256": "e812e195b68b8b2d999cc4c34f764a7a45a6e9d7ad9cf4812bcd09897f5aea4e",
+      "functions": 14,
+      "candidates": 5,
+      "unresolved": 9
+    },
+    {
+      "path": "cartlib/physics/prohibit_leaving_screen_component.lua",
+      "sourceSha256": "9c6bcc5c7778592634236222f9f93f3a03fc943518e6922c79283cfd2bbfa40d",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/physics/screen_boundary_capture_system.lua",
+      "sourceSha256": "aa2ec4b32d55edee53163c190dcd91ef3f4316417ae6fbdd719fff05892be2e5",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/physics/screen_boundary_component.lua",
+      "sourceSha256": "0dc9972998895d49ae0c8c7a0d0eb929b647802826cad98b30a5ebec3c5dd64e",
+      "functions": 8,
+      "candidates": 4,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/physics/screen_boundary_system.lua",
+      "sourceSha256": "ad4e32c54a1a66e4f8ed0996048870acf03326139dc663ce303444646ca94054",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/physics/velocity_component.lua",
+      "sourceSha256": "0c80f9b1c9864825306c6a4efc7acb4c547c97fde861a47b9c3b44ef5bdc6b2c",
+      "functions": 6,
+      "candidates": 4,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/physics/velocity_system.lua",
+      "sourceSha256": "e2892a4e8b0b11a8dd95455e799bd1691729294644962b69014f4d437a9b6902",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/progression.lua",
+      "sourceSha256": "5c50248615371745063a22d07e7bc27e779fdbc048f1b3ca4ea94b8824c13455",
+      "functions": 23,
+      "candidates": 17,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/registry.lua",
+      "sourceSha256": "7fa8ce9637f8416501bdc620fd404907e45b7d1476660e85fe0b468cef6f3a90",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/rom_dir.lua",
+      "sourceSha256": "0411400fc08c4fba79c9d67558560bd9bed7078f3a7d057a38cf63b79c849597",
+      "functions": 24,
+      "candidates": 17,
+      "unresolved": 7
+    },
+    {
+      "path": "cartlib/sprite.lua",
+      "sourceSha256": "5703b0f9c7fbdb65dfe92053e872d5b1815b03d1bb2aae42ba2c3ac4737a34ee",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/text/font_catalog.lua",
+      "sourceSha256": "efe9401e5671ac0885afab7137609d5a51fdce114debf26bedfd7f0bbb9091dc",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/text/text_component.lua",
+      "sourceSha256": "b139c53b10d64434b59ae0eb8aaf6acd9ffc5e9f6ee02f3b508cafede21941c3",
+      "functions": 21,
+      "candidates": 13,
+      "unresolved": 8
+    },
+    {
+      "path": "cartlib/text/text_object.lua",
+      "sourceSha256": "4b5751eaa10bc482e0280163f08a3cdbd1a98b9b7e0bfead6e70046e40636cb2",
+      "functions": 37,
+      "candidates": 28,
+      "unresolved": 9
+    },
+    {
+      "path": "cartlib/timeline/apply.lua",
+      "sourceSha256": "1fcdd722a75c6d83912247eda68a953541f5d70c2e1ee34d27d32e6dc6d12038",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/timeline/apply_syntax.lua",
+      "sourceSha256": "6e477b99b5d9492e6aed0c7b71163e1f20f164c8ca1348867f5779c193276faf",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/channel_binding.lua",
+      "sourceSha256": "725f640c849589b18cb3357157b3eeb44b2be2c7006419655c5d76290db4499c",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/child_transport_syntax.lua",
+      "sourceSha256": "da27df07938be033cce557520822b35c6878966581fe141391c0f2c5529b3bc7",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/evaluation_context.lua",
+      "sourceSha256": "12703e0cafd638c8793b2c5ec9d802760cf75e4dc72e71d8e1e350e039cb5041",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/timeline/evaluation_program.lua",
+      "sourceSha256": "cfbfc713aa0ddafb13139114451a2b0b1769afc4a8ae3186a44f56d6cf3718f4",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/timeline/evaluation_program_syntax.lua",
+      "sourceSha256": "4a39de1aa6e4421bb8147730c9ee3e9f1a9f1304ec7012f51c724293a8da860f",
+      "functions": 12,
+      "candidates": 12,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/event_evaluator_syntax.lua",
+      "sourceSha256": "904cc7dcf5d9329c744e3632b29cc579daf56d003a0555a303c356e12d16b28e",
+      "functions": 22,
+      "candidates": 21,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/timeline/event_lane_shape.lua",
+      "sourceSha256": "efe49a7724ae028ebd2252f4fe1ff5ed3d502028e75883f6742d2a290c5a6e35",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/frame_program.lua",
+      "sourceSha256": "04f366e0d2a6036bb33a6288c4c8b975cc155f7ca34d1bd033147a0c1dbe8add",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/timeline/packed_steps.lua",
+      "sourceSha256": "24344da844860e6d5e95c8e07d4c63d749ffb879012eb2e15bee9f3e18905724",
+      "functions": 4,
+      "candidates": 1,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/timeline/program.lua",
+      "sourceSha256": "0466c25abf330ebfb7f947ce33808a09a0ca01faa6ca1333dee4f9c9cae0c67b",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/timeline/scalar_channel.lua",
+      "sourceSha256": "328c0bf85d6543bd1f861ce30e9b8192f5a525244376f811e31d8b90fdf6c2d6",
+      "functions": 11,
+      "candidates": 8,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/timeline/scalar_channel_syntax.lua",
+      "sourceSha256": "bd3243b93c95d32e61b94b0c77424024f8fa504ea6c0234083744440206a3da2",
+      "functions": 14,
+      "candidates": 14,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/sequence_evaluator.lua",
+      "sourceSha256": "ce859bc672d4a256643289b995ff5a66d5a6b9d369b7f8c1dab81b0fed236e86",
+      "functions": 24,
+      "candidates": 18,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/timeline/sequence_evaluator_syntax.lua",
+      "sourceSha256": "075b935e2a18e2a5b93a18dee5d6174bb5354d57c076f93779a63dd1933f40d8",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/sequence_program.lua",
+      "sourceSha256": "d339ac1262480eac13301b79ad83b464c9d75b31425c62dc9603e5fb64d86727",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/timeline/step_track_syntax.lua",
+      "sourceSha256": "59ed0256d0bcbc17f4a0345d3f9b2b08cc0296f4d310d768f9fc0a1c0525e998",
+      "functions": 13,
+      "candidates": 13,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/time_transform.lua",
+      "sourceSha256": "b4650efc85e5d2fdc6f3d1aa8fc2dde427c559890470d63ef17afef1c324ee95",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/timeline/time_transform_syntax.lua",
+      "sourceSha256": "44de01db47a1a0d780c27b8b84b8be51bbaaaa7cbb59834a3b5651a364342d6b",
+      "functions": 21,
+      "candidates": 21,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/timeline.lua",
+      "sourceSha256": "eee7b3f69a6d1d6e0dfd7666997664ee2461b3a43f2a07bff1e5aa6f3447a3fd",
+      "functions": 39,
+      "candidates": 6,
+      "unresolved": 33
+    },
+    {
+      "path": "cartlib/timeline/timeline_component.lua",
+      "sourceSha256": "5bbd50f21a2178608690f3a9d10778820ba33dee6454c0344ea7b2525347eef8",
+      "functions": 29,
+      "candidates": 11,
+      "unresolved": 18
+    },
+    {
+      "path": "cartlib/timeline/timeline_system.lua",
+      "sourceSha256": "43ae9ff4ced295a96ed89dee51fa5690ec015b4e9f896c9e13db099b8b49ac31",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/timeline/track_evaluator.lua",
+      "sourceSha256": "9038ab77d89e17f3c03cbce1ddaecc6ec893ac61b7d69a857a53cf693f10c8f5",
+      "functions": 26,
+      "candidates": 13,
+      "unresolved": 13
+    },
+    {
+      "path": "cartlib/timeline/track_evaluator_syntax.lua",
+      "sourceSha256": "ff93f73f3ba698da4f6557aaf92db451a84a0cb70521db69e718de1135b441d4",
+      "functions": 10,
+      "candidates": 10,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/timeline/track_program.lua",
+      "sourceSha256": "c72728f021596401b1e3314187a35580a8da45b86500f04d362141505ab36241",
+      "functions": 16,
+      "candidates": 14,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/timeline/value_runner_signature.lua",
+      "sourceSha256": "fc3a75028b5032ead785e224194a27600f45b021aeb85e902e6f1354c48ddfbd",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/bool01.lua",
+      "sourceSha256": "6855be470c60e0a4d33a9d8b3b14ae97c82381a2bb5fc41c548246b826da2387",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/clamp.lua",
+      "sourceSha256": "cf2af61e8ff172fc1fe3ba1f9bb3b2f33c2b6c391fb0c6467c1d755a4887185a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/clear_map.lua",
+      "sourceSha256": "a46535ba8f334ef73fe2da47abc24a461e49bcae5e40e351f8e7a269ce470108",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/dense_set.lua",
+      "sourceSha256": "59a5198687ebbda15473bd85aa804c611fcb49fe6ded540fe78bbb560e770220",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/div_toward_zero.lua",
+      "sourceSha256": "e8b1b1c7b4c189273768a9cc38895055b2f5bb071dd4e33111bb805c7974acd3",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/rect_overlaps.lua",
+      "sourceSha256": "66ea13cc6dbd59d3b2686e122b0c900c493a7c731ea5a192302d4f87ff41302d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/rol8.lua",
+      "sourceSha256": "cf30fb7f7091f77592c357a46dc2c4939495ded0886b4913341464bf64afbd95",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/util/scratch_record_batch.lua",
+      "sourceSha256": "f86f40d84b544c42db4756773716ba3715e0eb2b86d31aa1381749fc7a353e47",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/util/swap_remove.lua",
+      "sourceSha256": "2c53a2ccc8d7fdd83bbfdb80f19cf66d5c43bb2ff62645b6a4ee9dc1f3bff6fd",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/util/text.lua",
+      "sourceSha256": "450df10e8779946ec010ad2c300bbc64110f8b29a40fe77182aa0e86b5240f39",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/velocity.lua",
+      "sourceSha256": "d1e71dc5317615f08442f06f46f8c699e97b74d8058622239286d24d2b5aed69",
+      "functions": 6,
+      "candidates": 3,
+      "unresolved": 3
+    },
+    {
+      "path": "cartlib/world/base_system.lua",
+      "sourceSha256": "2507043ab49b9e65734772ac9b97e464302b0556a3bd52a09a0a710585e2aefc",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/world/object_2d.lua",
+      "sourceSha256": "8944dcd7074df2caf04dd046a6d731976a21507fbbaf866ad928ca523043d077",
+      "functions": 13,
+      "candidates": 5,
+      "unresolved": 8
+    },
+    {
+      "path": "cartlib/world/object_3d.lua",
+      "sourceSha256": "f0c3ef964197136225a0651d984aa2c779aca54b50b8667812d7d37ccbccedaf",
+      "functions": 12,
+      "candidates": 5,
+      "unresolved": 7
+    },
+    {
+      "path": "cartlib/world/prefab.lua",
+      "sourceSha256": "192f27de75bc810ad2878e3cb28bbcb96da861f9fbfbdece85a053d6c1d9cb6f",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/world/scene.lua",
+      "sourceSha256": "24516a628f6cc821b9a854aa2c3783af984bafd74b6c8c9babafc71fbc18bc60",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/world/scene_library.lua",
+      "sourceSha256": "38df11ef0d807b2b30b282507fcfebd2b60d0b0d49eda93d5c3e02e4fb7e175a",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "cartlib/world/scene_plan.lua",
+      "sourceSha256": "7749618aba8928700e5c9d60481e0af46458b4c6a579f1926eb1d822e1a1dd6d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/world/space.lua",
+      "sourceSha256": "d8e2a94197c6c3a5828c864119d21d2a017561f6df74dd572992db4799044b0e",
+      "functions": 17,
+      "candidates": 13,
+      "unresolved": 4
+    },
+    {
+      "path": "cartlib/world/spatial_hierarchy.lua",
+      "sourceSha256": "ed052fb1399f37b0895bc4ab2de0ea47a97aeb411387194c258b5d90f4f8523c",
+      "functions": 27,
+      "candidates": 17,
+      "unresolved": 10
+    },
+    {
+      "path": "cartlib/world/system_manager.lua",
+      "sourceSha256": "56def9f1ae8ee9c57e884d7f3c3e79a30d49574b72acfaeb362fd4b42a6a3309",
+      "functions": 6,
+      "candidates": 4,
+      "unresolved": 2
+    },
+    {
+      "path": "cartlib/world/tick_schedule.lua",
+      "sourceSha256": "f5da83f5a9c2579ad743d2869122693591a6805f5a5e4cc6844ba8d26c302229",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "cartlib/world/world.lua",
+      "sourceSha256": "78131f670e2fa635897b98f17e16f449eb5bca1977c6f46099ad2214e59f3ebf",
+      "functions": 62,
+      "candidates": 56,
+      "unresolved": 6
+    },
+    {
+      "path": "cartlib/world/world_object.lua",
+      "sourceSha256": "a771d88704cd70f61db5b7fda05a361e9209df35d238a774ca1daebbd828c1ef",
+      "functions": 22,
+      "candidates": 20,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/2024/cart.lua",
+      "sourceSha256": "936a7d303882fb1409d638195dedb1456c2180df098ac6551290c0188e0c5eea",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2024/quiz.lua",
+      "sourceSha256": "405bc0cb8b2ab1d18024466e7238809e8445959695094d57064d410862673f20",
+      "functions": 16,
+      "candidates": 8,
+      "unresolved": 8
+    },
+    {
+      "path": "carts/2024/sint.lua",
+      "sourceSha256": "83484fe09e9bb63510bcce099f2b89a0aceb51c143b131b1a44d445e918031e9",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/2024/sint_font.lua",
+      "sourceSha256": "6bc7cfbd416afd8867c0905ec30b4e3216f0e157cb97cb38514bb17dcf9a5530",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/cart.lua",
+      "sourceSha256": "98acbfe9b6174ad59f6bfb9a1935712fd32b594bba3fc98c5f84db2966613375",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/combat.lua",
+      "sourceSha256": "efe1535a12e42490060c53c9fd57158e8022923c307e7e123c594694aa43afa8",
+      "functions": 71,
+      "candidates": 65,
+      "unresolved": 6
+    },
+    {
+      "path": "carts/2025/combat_pose.lua",
+      "sourceSha256": "dec4ef6674a8970d759d475024bd4c86dfc90fbda6e93ba9de090bff12d56b2c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/dialogue.lua",
+      "sourceSha256": "1d71b5eeb01b5cd072896d9088fa2ef9e7cc5eda6d6f5dc5e8e47dcb5b689bfc",
+      "functions": 24,
+      "candidates": 20,
+      "unresolved": 4
+    },
+    {
+      "path": "carts/2025/director.lua",
+      "sourceSha256": "d37141bab7e39b04ce920378258d246b5277b2fc70eaf9537ab8dee64dff3464",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/globals.lua",
+      "sourceSha256": "a898be186b88891b24a8089b62dd0c40f2658a196b9208886ee169a11faea53b",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/overlay_component.lua",
+      "sourceSha256": "113e353310ac18b2ea90a53adabe7c00974157eca816f103ff451828d373495a",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/pietsona_font.lua",
+      "sourceSha256": "67b02ca6b1d2150c5069ab96977c4d2ffd1a8f3750de02f3128acf5e79651b11",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/presentation.lua",
+      "sourceSha256": "ad1b87dd97f3f0c760bb0c5df57e5f736386df42dd21df1ce70f94582b55859e",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/scenes/combat.lua",
+      "sourceSha256": "ddd912d7cd32ab03b13a49d6eeb958491d0420a377f2a96d300c6423c5138c12",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/scenes/dialogue.lua",
+      "sourceSha256": "e9ccda8b917f5cf046a28c2df11b3c3c3ae36bc0847f58869eef90316e7d8583",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/scenes/transition.lua",
+      "sourceSha256": "21b40f392c59f9c9c87cff29fe60d006374f50330c5b0ebaa92738896423dde1",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/session.lua",
+      "sourceSha256": "dda8a6102df9f4aee090b1889d2b86ee6a87ce35d54e288bf1d4fd51f6909510",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/slash_component.lua",
+      "sourceSha256": "babdd9bd3a0fda4cda85b4510cbc7b846f4ceb3195fa871661984079b74bb5a9",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/stagger.lua",
+      "sourceSha256": "defbd3f19b84c58bc13da20174d2b06d6e0be60ac4804b426c6134684e610375",
+      "functions": 7,
+      "candidates": 4,
+      "unresolved": 3
+    },
+    {
+      "path": "carts/2025/tests/studio_combat_assert.lua",
+      "sourceSha256": "fdf7fe4da5982004d39cc29ee1e5cfe738fd76430dc18997720be3aef2c4995d",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/tests/studio_transition_assert.lua",
+      "sourceSha256": "23d0f7a678f48e0d93dc1a85c7ea09445b3b0f51b6d9b542cce0929b0ac67037",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/2025/timelinebuilders.lua",
+      "sourceSha256": "400e0d58b98d4c6a0e36178894837eb39d77f9195e2026dfafb11468aeb09fcd",
+      "functions": 18,
+      "candidates": 3,
+      "unresolved": 15
+    },
+    {
+      "path": "carts/2025/transition.lua",
+      "sourceSha256": "d1e2dfa156aee193b218db6a22e05255018fc5a53430326cec595e4112baa601",
+      "functions": 19,
+      "candidates": 16,
+      "unresolved": 3
+    },
+    {
+      "path": "carts/apu_manual/cart.lua",
+      "sourceSha256": "212aa637786cd3fc09f3641a2b3889bb83a7a9790289141973640eee67a95aef",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/bare_metal_cart/cart.lua",
+      "sourceSha256": "b22797fd558f9386c8496dc662a137cd662d785f0dfb47106b987948ff84a461",
+      "functions": 66,
+      "candidates": 57,
+      "unresolved": 9
+    },
+    {
+      "path": "carts/bios_base_manual/cart.lua",
+      "sourceSha256": "ef78c8895359a5545be9e1a6cad3245b335b544d7132d549df46b9d17f1de91c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/bios_loader_manual/entry.lua",
+      "sourceSha256": "d59ab8e9951f5d4166bc56dcb9937bbd2d692385f1c391d0055113773a50915c",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/bios_math_manual/entry.lua",
+      "sourceSha256": "2ac5c89ff1224f1a40a9d13903965b2d39fe465736c88658b2244787e17649ed",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/bios_pattern_manual/cart.lua",
+      "sourceSha256": "ae2e404e7b511ba46465616d853e7885c9e6b92680835ab863c2253ee108f149",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/bios_table_manual/cart.lua",
+      "sourceSha256": "5b6faaef15fed28acdebdae6f514ca7782683a7cd04c1ef222e28ce469671f9f",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/bricklane/entry.lua",
+      "sourceSha256": "f98e2f6f615b539f62aca8a1d4aeebc02bb208c5e32c1f6a14b938ebf2469bbb",
+      "functions": 6,
+      "candidates": 5,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/bricklane/keyboard_assert.lua",
+      "sourceSha256": "27be7f55c28057c6df478936da40e5145e810e23b92cee7f765fc98198bb86c3",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/cartridge_conformance/entry.lua",
+      "sourceSha256": "c0dc1d4ff777292e56e745abc74c580779390c371ac89e5f5880b6b67f1dc83f",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/coroutines_manual/cart.lua",
+      "sourceSha256": "6874077849d38461c725e030554a909c5db253644cf496219f375fa34686cc79",
+      "functions": 12,
+      "candidates": 10,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/cpu_irq_manual/cart.lua",
+      "sourceSha256": "b92ffbc9d7f8e9d102e69807e8134ce34688b4ee280e79a485c3d7383a5e2788",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/cpu_manual/cart.lua",
+      "sourceSha256": "21ba9234acc9c38e0e401f03cafeae785921ecb418b9af9c555289873abd5a5a",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/cpu_soak/entry.lua",
+      "sourceSha256": "04a3647e503d8a0ec904cc46f7efbd31be54170a0701505fdd9e70a5a32c3baf",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/display_manual/cart.lua",
+      "sourceSha256": "e76422317b6bf46b84327b5fe5dca46214abfd417ebc7741cb3d92b14ff57523",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/dma_manual/cart.lua",
+      "sourceSha256": "9dc3688034af460782b7ecf27e477c23b1cf0578ae26ea016124d02e9d59f930",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/emptycart/entry.lua",
+      "sourceSha256": "a42611d4753958d1d61d330a6828404b4a2c160d75cf8d8a062b346905503162",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/fade_probe/entry.lua",
+      "sourceSha256": "53a3825aac46cdc281f8c7685104dd6cb60e9dcfadc4faff66184e4fa0cc27c1",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/geo_manual/cart.lua",
+      "sourceSha256": "e35ec22193444e0614c4942a5826d939ab3e6e76ca464cbb773998f779932b4d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/geo_scene_manual/cart.lua",
+      "sourceSha256": "f0c943ce33e9846e013ef99707bf502d73f72e10c76da93f0e7cf988df564672",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/gpu_coverage_manual/cart.lua",
+      "sourceSha256": "68957ce0d42ebcc7cf994eaba92004a372afb9336c8341d886b8fee3767786c1",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/gpu_dither_manual/cart.lua",
+      "sourceSha256": "e9b76ebe526f888e77eb0ee2f4ea0d57acc8dc97d44e7e8ae7490c4a28c8b60f",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/gpu_dma_manual/cart.lua",
+      "sourceSha256": "2460fd5d53dd7649eb10af02484b552c4dbf3afcf47ad880e8e57a73c20ac3ee",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/gpu_manual/cart.lua",
+      "sourceSha256": "4a4d17495276fbaf692e8eb78556686251f49bba3617a29ff1d02d068d34f7e8",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/gte_clip_manual/cart.lua",
+      "sourceSha256": "a6686b6f72d62acfa56d68a92cd9a17529ee8500e56b14f5683cbb3d85a327db",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/gte_cue_manual/cart.lua",
+      "sourceSha256": "dae3eae899841ecac6bca8a0372650e3aa05eb3fe7fad0d3d412763d0d496900",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/gte_manual/cart.lua",
+      "sourceSha256": "9e2b8ae7543aefbe03c64d16fb1406f2290c625692aa572a0af84c8d028667e7",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/hot_resume_test/entry.lua",
+      "sourceSha256": "18bc177404c7c61dc1de53e6f4d52696a6fca43399f32cde12d7bbb2a006b99e",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/hot_resume_test/value.lua",
+      "sourceSha256": "7341a0615a9eab276b36d2824a90e678579bb8effbd4451a2d8d565a11226be6",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/imgdec_manual/cart.lua",
+      "sourceSha256": "9bcad288b79771b5c7298dbf2669f88d058cf4b753cec41be6a6d0bb0800b99a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/input_manual/cart.lua",
+      "sourceSha256": "9869dd23d55e0bea0f5ffeeb1a25b4869c69fc87345434f4f4c5c67eec4c9cdf",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/irq_manual/cart.lua",
+      "sourceSha256": "2867cc13cbb310de26ad3a0eb117238ad4b0ff9f90a20f0cb290190d131aed00",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/iterators_manual/entry.lua",
+      "sourceSha256": "2248acbfb66305328f9c54b41bcb2dbb0a29f01a1f541c2d46371cccf9e16ce7",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/language_manual/cart.lua",
+      "sourceSha256": "7509c84426103c344481c8ca8830c057dfb9b7dad28426b4969f868bb208d732",
+      "functions": 14,
+      "candidates": 11,
+      "unresolved": 3
+    },
+    {
+      "path": "carts/loops_manual/entry.lua",
+      "sourceSha256": "160567daf9eb176efb5d35533fb2a88a980de0c126d466664a7294e6b6248f79",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/lua_rebuild_bench/entry.lua",
+      "sourceSha256": "bd57cc5f42218274fb242af7010be4b89519c96145e002411fc5376a02bdfa62",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/modules_manual/lib/counter.lua",
+      "sourceSha256": "d2e8e61b97043072875fc62ac0fa1ea412abc9d11d41adea4a999b74841cdadf",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/monitor_fault_probe/entry.lua",
+      "sourceSha256": "6cd5aaf0e4f3fb3d4e6805b5f344ca0643021e9081d0fe81bf2db0190320082c",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/cart.lua",
+      "sourceSha256": "135471bde8f42270c1bee79b4e6ab1d5733a3d684d561c343d486df294d12e70",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/director.lua",
+      "sourceSha256": "5732234f7183a1d555fbdadec180bcba237920d54ddb6be8c2c1d6f89868269c",
+      "functions": 30,
+      "candidates": 28,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/effects/chimney_wreck.lua",
+      "sourceSha256": "0e4e34817b4619d5935ee87f83430e4f8b332953c970870612126fdd8dd8fdf5",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/effects/explosion.lua",
+      "sourceSha256": "1c33dc9971fd2affa8725f167c5395e0a0bae46f60d2267f3d3889753f314965",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/end_demo.lua",
+      "sourceSha256": "db23190afc76afa5de5752b7662dd2c3485c5e5cf9bf54bf30f6b71a9c04a89f",
+      "functions": 9,
+      "candidates": 5,
+      "unresolved": 4
+    },
+    {
+      "path": "carts/nemesis_s/enemies/bel.lua",
+      "sourceSha256": "337b12975e4c75bb32b8995e2da050147faa46652862f6da993bb5e40d6f0796",
+      "functions": 16,
+      "candidates": 15,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/destroyed_sneeuwpop.lua",
+      "sourceSha256": "ded0aaba4cad4dc7ae4d616395ca7a84bddee1ca2fa45130fe991971c34695ca",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/enemy.lua",
+      "sourceSha256": "12e3328eb347d5d0a5dc21d8e2442303902ac4a115734212f097236005a675b7",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/enemy_bullet.lua",
+      "sourceSha256": "3728bdf5b0831cd3328bb1aab58028cda1618545cd7ad2d9385d4b5eb50b5b96",
+      "functions": 8,
+      "candidates": 6,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/enemies/foe.lua",
+      "sourceSha256": "5c946049fe67219a618cc8ef3516b28f3f5c3ab40a784ca60664e5a6ea090729",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/ground_foe.lua",
+      "sourceSha256": "eedeb279079aa4bd498930cac8137160ccfaa7a807e22e473797a18d266fb23a",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/havengeschut.lua",
+      "sourceSha256": "dab5befd081dc6d3444e98d38b286a63941938906751bac6b41dc4e00bc56870",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/kerk.lua",
+      "sourceSha256": "6cd092767f7290f35ee2898c6f803261e8e81fe026a3f4ba360be8cb43acba17",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/mijter_foe.lua",
+      "sourceSha256": "626df8c914894659f1511d64d38536168681259f1c1992a75eaa17e8c66cbeac",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/mini_moon.lua",
+      "sourceSha256": "f65a5c7b7849e4faa777f0b6a580503aaaa2f1f25721f13cd0b224d0af7fa78f",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/molen.lua",
+      "sourceSha256": "3dec9e267c50f325f3532b0457f31e44305116ef6f13594debe164badb6a0be5",
+      "functions": 11,
+      "candidates": 11,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/moon.lua",
+      "sourceSha256": "6c0f13268d5ed263a635936744620a69985f05637cbc7d0ed78f2613515766f4",
+      "functions": 28,
+      "candidates": 27,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/moon_death_ray.lua",
+      "sourceSha256": "2260887ffd881a9d59321c08d87114390f027783e065134cef54a06bb9d924ad",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/moon_small_ray.lua",
+      "sourceSha256": "6ca08b7b320407dad0c15827614892801135986deba1bdcee1eec60afd535244",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/moon_tree.lua",
+      "sourceSha256": "ffab7423fe8bfca46a61a433d9390353bb457f1b0881c3071ad616ec1fe0ca96",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/noot.lua",
+      "sourceSha256": "47fcebc2f9c4ee1774358905e2df6c76da88e48206b27fe5a4ee1d5e8c7eb0d6",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/rook.lua",
+      "sourceSha256": "d1d5b3128c36c35ed1b47ebc58f7b5775efe7da763baa586557b609a06833ef0",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/rook_generator.lua",
+      "sourceSha256": "66f21d0e574b8e756cb19aa4291924ca25f907956784838781ec7c2f2cc7ffac",
+      "functions": 8,
+      "candidates": 6,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/enemies/schoorsteen_foe.lua",
+      "sourceSha256": "3fc349054933c8b57d37a021914a1a1e1e9afa93e10ded9976ccf5a1f8ed1958",
+      "functions": 12,
+      "candidates": 11,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/schoorsteen_ray.lua",
+      "sourceSha256": "f6ad5d0c46aafc6f0e493d5af3835cfc23629b05b31a7ce1624e9967b7b8fdf4",
+      "functions": 7,
+      "candidates": 5,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/enemies/sint_pop.lua",
+      "sourceSha256": "0c3f4f9f5424d4b4a8a39411ed6df4f06b84571ea19e9d29bf74119ac132e516",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/sint_pop_flight_system.lua",
+      "sourceSha256": "be079a8f6043588833d948c0b23355f957c21ec77ec763386d098bd7d804e189",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/enemies/sneeuwpop.lua",
+      "sourceSha256": "12217181fb9ea1454cd08082ce5660050f8b5ec0b5bc8da97e631d6259dd0b90",
+      "functions": 10,
+      "candidates": 9,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/enemies/sneeuwpop_ray.lua",
+      "sourceSha256": "a07b9c25ca2d2a946371e4948159b5e8f4bab7d1014a2c6d78ae9a12f3928f04",
+      "functions": 7,
+      "candidates": 5,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/enemies/zak_foe.lua",
+      "sourceSha256": "a00f9f501ca49277ebe7c64114826acdab8724662a479d9291188346227305fc",
+      "functions": 13,
+      "candidates": 13,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/grachtwater.lua",
+      "sourceSha256": "2987116460e94a6b03170a04417756a87099a679b1a8ceecffcf4015d29601e5",
+      "functions": 5,
+      "candidates": 3,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/hangar_ship.lua",
+      "sourceSha256": "190b631d3373a9a13fbed38fb1f939bab6b6404f2c218e422416ad5603854cfb",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/havenanimatie.lua",
+      "sourceSha256": "3fc7967d758b307b164f609ff88692cb95e884201896a24768730b37213af7fc",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/intro.lua",
+      "sourceSha256": "16367b8d3c421f0ec08d4478081d6433fa040e1ed24c3f50a6ec7d29d6afebfa",
+      "functions": 8,
+      "candidates": 6,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/items/option_pickup.lua",
+      "sourceSha256": "615280b01b6b6b1e501006a70d6ca3bd2572ca327bb9f65db2195c0bdf748e77",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/items/roodje.lua",
+      "sourceSha256": "37f9054374b7bccf6af97a8b1c3b0c1827ec7097eaf4ebc285f49dd083590293",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/nemesis_font.lua",
+      "sourceSha256": "c3b6b272b95950e7c8ff12056ad8c587d57230be5aa1df3957af80539aacb36c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/player/actioneffects.lua",
+      "sourceSha256": "73955282b9ff9f677cbfba7ff0450d98eba3446a493c28773f3371589c84ae7b",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/player/player.lua",
+      "sourceSha256": "d19db8ebe43be37ef684fc8b7580c324a99b9d45aa2f83a77b9c9af3d68366f0",
+      "functions": 50,
+      "candidates": 41,
+      "unresolved": 9
+    },
+    {
+      "path": "carts/nemesis_s/player/player_start.lua",
+      "sourceSha256": "a7ef249fe0afb4878f2728735a33d05d202fb64bf1288669439f710cf2c3bb25",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/player/player_state.lua",
+      "sourceSha256": "9ff3e3a2cb9ff58061aafc4e5f4cf4817a50d1cca574a975ed97ae2ab0d15c67",
+      "functions": 11,
+      "candidates": 9,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/presentation.lua",
+      "sourceSha256": "54296f3338684f3811681da04f8d5a4e5c3066d78f1db74c0ac59848579ca327",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/presentation/caption.lua",
+      "sourceSha256": "f6b38ca5a99d4d4389b5316c11abe3cdb09e20fe32da2e3733bfc3a76e617a08",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/presentation/curtain.lua",
+      "sourceSha256": "9304142035778d7de5ae152b49652997855e7f3078236f2354dbece769499003",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/presentation/curtain_component.lua",
+      "sourceSha256": "80777833dc2dc5a40ea2caf7d5ae058f7ee0364ffa325b6718b29245ed5ce44a",
+      "functions": 4,
+      "candidates": 3,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/scenes/end_demo.lua",
+      "sourceSha256": "403e1973af7b4873ca4e3340a455cde79ffdec6affd5524ff33a38dec33ae941",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/gameplay.lua",
+      "sourceSha256": "0723066617ca432d0f8d755eb0aa736ac8fdec33189affe05b5bfb5e894bbc15",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/hangar.lua",
+      "sourceSha256": "dcfd56ea9939636677962c382c03931a32daa2b285d289269e9820163dc5ca19",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/intro.lua",
+      "sourceSha256": "2d710532a9572e0c3c101b0312001729e7cd7b91fda4dfce204bf1fb14a4a355",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/root.lua",
+      "sourceSha256": "40c8fc7a3d13ca6109afc0df5d78e33f11775be38be4b5ffa1753962336334d7",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/story.lua",
+      "sourceSha256": "91e45b82f720ed80702bf3c3329baa3188f410f0bdfa3dcab4edee05e76bbfe5",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/scenes/title.lua",
+      "sourceSha256": "840f20630e7b1947c081373101f60c1920d049182479ac8d1ee39a0be21d9a9f",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/stage.lua",
+      "sourceSha256": "5aac5103c020b20595a69d64894b0392c8fb798b012095c204143d0459d4f7e3",
+      "functions": 23,
+      "candidates": 17,
+      "unresolved": 6
+    },
+    {
+      "path": "carts/nemesis_s/stage_actor_cues.lua",
+      "sourceSha256": "d6da04d074c7fb3c72ec8ec196e4d81285e15328f0364afbee2fac4500e0fcc6",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/stage_collision.lua",
+      "sourceSha256": "02aa5f3f4eaf4004608b44f3a75031c323b4b6069e1a89cdaec5abe7db38b34a",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/stage_scroll_follower_component.lua",
+      "sourceSha256": "95e552a20d84cd8b72c7ec051336237496503b5c7a4f9b399d172afe43d50eea",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/stage_tape.lua",
+      "sourceSha256": "62bce8e27f24967f10df31354a507ba626229def3ad3ed9502e4067d67a677e7",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/stage_tiles_component.lua",
+      "sourceSha256": "81c376851949b0bfd7420e1eab0afea7526204eca1c49a6103bfd038cdcd11c1",
+      "functions": 13,
+      "candidates": 7,
+      "unresolved": 6
+    },
+    {
+      "path": "carts/nemesis_s/starfield.lua",
+      "sourceSha256": "88c3a5a3aa717de53b061e1031ce0fe973940c334d72a5b65746984abc3bfeea",
+      "functions": 11,
+      "candidates": 9,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/nemesis_s/status_bar.lua",
+      "sourceSha256": "20de0ea7801a04f06c6cfe81ab3acd48203bc95717421aaf9f71afd3650089a2",
+      "functions": 9,
+      "candidates": 9,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/nemesis_s/story.lua",
+      "sourceSha256": "c4888e14448e3847b0e3dd281bfc04c5b90cf01be6d3042e9e3c3f338a187b7d",
+      "functions": 11,
+      "candidates": 7,
+      "unresolved": 4
+    },
+    {
+      "path": "carts/nemesis_s/tile_art.lua",
+      "sourceSha256": "8a7a3a3d93481c40fa8f885574950616833a78652aef8ef6167a82b5ac2a556a",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/nemesis_s/title_screen.lua",
+      "sourceSha256": "fbc8d8c0e9ed3065ec359d1046acc0f0e16b346695e706d188355cbf12bfd9e5",
+      "functions": 14,
+      "candidates": 12,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/pcrtc_mix_manual/cart.lua",
+      "sourceSha256": "6ca04a347d49f98c089fb80fc24449878cfc1ed0b0063c2984f3abcb1161fc88",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pcrtc_sampling_manual/cart.lua",
+      "sourceSha256": "a9d6eace4dda771a7b4e845efb5b3a47d43d28fc9955d6a4007259da8d235189",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pcrtc_window_manual/cart.lua",
+      "sourceSha256": "30cea9e56ac1ac1a923d49f8d530dedca37e6116cebb808f157393e8c10ee793",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/boss/death_visual_component.lua",
+      "sourceSha256": "821419564a5a79d0a4d85c1bf6375a96acd5ba8cd5168fb12d9466009d5c8a1f",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/boss/spawn_projectile.lua",
+      "sourceSha256": "ba67fa1c7cae9dd3b94ebee3d45cdbb5f6e9c016d44f81711d1cd5789b970879",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/boss/world1_daemon.lua",
+      "sourceSha256": "f35605c46fabbc2f6627adac57ab1bc74fd33fb64fedc8a6c4d60331ab3bfee1",
+      "functions": 28,
+      "candidates": 27,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/boss/world1_daemon_tree.lua",
+      "sourceSha256": "66b13dfdc34850dec77db420d526c0f4f51ea5e2559ac7df8899d869e57435ac",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/cart.lua",
+      "sourceSha256": "101526b5c0509f2dd545e5453cbf3b45057cdfe40efbccb606900872374a1021",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/castle/castle.lua",
+      "sourceSha256": "14f7b75033bd4e1736ffc94f92d5beaf7cfaab97e6c0192eedd7e83ba03c3a79",
+      "functions": 48,
+      "candidates": 37,
+      "unresolved": 11
+    },
+    {
+      "path": "carts/pietious/castle/map.lua",
+      "sourceSha256": "99b2649b54018f8aa6b39a81f569e27a0163285ac2a8d7f457d2e6140e08abe3",
+      "functions": 23,
+      "candidates": 23,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/combat/damage.lua",
+      "sourceSha256": "7964dce199dde86f25a49c23446c66b1d6a35ab6f153415deb6c12790142d573",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/combat/overlap.lua",
+      "sourceSha256": "60c95f1302ec03a0614c80a141c5a3f605b470f2dc57368bd8013880d2e5b8bd",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/daemon_cloud.lua",
+      "sourceSha256": "799cb8764818980ea262e1ee5b99ed4d36ab3ae8c35396c76f74d6328da9795c",
+      "functions": 6,
+      "candidates": 5,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/director.lua",
+      "sourceSha256": "2e8ed58d6f985acb53cbc48c1b03c4ca389e9f5a9586ac2670ab6132055680b4",
+      "functions": 66,
+      "candidates": 59,
+      "unresolved": 7
+    },
+    {
+      "path": "carts/pietious/draaideur.lua",
+      "sourceSha256": "2d26b21b2788c990a9b93a2132bfaa4052e09203615ce7c285aaa61fa3d0face",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/elevator/elevator.lua",
+      "sourceSha256": "09cf5b377a328a919557594bcfa761373c786ba4056f70aefdbba10431595690",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/elevator/system.lua",
+      "sourceSha256": "7c1cec00184d17abd1872a1e3a89f853fc341ff395fe98ae00e89363c976cda0",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/end_demo.lua",
+      "sourceSha256": "05b0ccb5c65c8f5dbf52309f1fb84e2417cd2f5af6e64c77447927f36b51970f",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/boekfoe.lua",
+      "sourceSha256": "e022d9ca35aa0bc9c0a2967aba3f2ee51afd45dd5cbf0ef515ccf0841ded35a9",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/breakablewall.lua",
+      "sourceSha256": "ecfd0d4f9add92cd7a0876b9c1011ac902890798a73e3f3328ff1cdf27761831",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/cloud.lua",
+      "sourceSha256": "67b69e68818fb855fd6d19b9b89151b712e796ff3bbbf9e74f8f2b398c656d4b",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/crossfoe.lua",
+      "sourceSha256": "29665c950c3ce66e178eb63eb4995aa1db294b47947adee32ae84042c0647734",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/disappearingwall.lua",
+      "sourceSha256": "a68c43a2172ea777c71addb863de2684980f325f22473e001aec7ab9ca737df3",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/enemy_base.lua",
+      "sourceSha256": "a0215054ab9b26e8c6d24092d0fb83c514418a6c8a28038311bea69614dba3ce",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/enemies/explosion.lua",
+      "sourceSha256": "24d3557095213de21784d05e6d8d41057e884eb93d9b6f5deee95da78f6947e4",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/enemies/marspeinenaardappel.lua",
+      "sourceSha256": "ba453c93adcf6c5311ac2ebe262d64b1f2cef3f043990ae2d3f8bcad3fd99b27",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/mijterfoe.lua",
+      "sourceSha256": "0004c4f04f9cef4afb7513eec7ec4c57cca4b25ba7377c50b4973e9cd6306576",
+      "functions": 10,
+      "candidates": 10,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/muziekfoe.lua",
+      "sourceSha256": "bc193cbe2625d37d51931e2e185379a3eb190eba99f6c5e33b411027db667216",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/enemies/nootfoe.lua",
+      "sourceSha256": "e6bc6577943a08d2b937d8124a71f144e01a1237f699b363f2df0a9672f8f3af",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/paperfoe.lua",
+      "sourceSha256": "2b8238209bcb14c5c16ca8852a5a1f089fa39f40d12e05b70cea5f1feb6d4b4b",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/stafffoe.lua",
+      "sourceSha256": "86e24c603544ba39e728f06a5cb160eca344d345adb541d92348fa29c3f7bf03",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/staffspawn.lua",
+      "sourceSha256": "db7cb41281058aa9952cb1347476bee3a3ee94fcae33b25b86433e20cae27730",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/vlokfoe.lua",
+      "sourceSha256": "1bcfd79a9056fb0b116d5d838fc371acd5961d23c503c559bac42adffa80bf6c",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/vlokspawner.lua",
+      "sourceSha256": "e964fa0ce8bb255d1b380f09187c727484d97196526285e6d795b3ef987a8faf",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/enemies/zakfoe.lua",
+      "sourceSha256": "a6f6a0a32d1d42d22457d107cee54ec29b931a5057f7c69a1b7f944207f881d1",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/intro.lua",
+      "sourceSha256": "90cba1f120daa100a7c1d2dd9f20f7396a2539e18274f2124594ba3f222444c3",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/item_screen.lua",
+      "sourceSha256": "41cd03555ba4cdd762c2f54b87922f7278f88ad9e9759e81a70b26b8f65640e4",
+      "functions": 9,
+      "candidates": 8,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/lithograph/lithograph.lua",
+      "sourceSha256": "fffc963f3a84e14637d20810066a0acfd7376fa66b519d788c77fc55a9f2bf00",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/lithograph/screen.lua",
+      "sourceSha256": "92f8abc5d0b153dc5b50263109c7bd79252b2c6d725de20becea70d3a1e9badb",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/loot_drop.lua",
+      "sourceSha256": "2850f7352d97a0902f29710ac581420e8941456c9acfe5a300c98e235d3db189",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/map_visual_component.lua",
+      "sourceSha256": "015b64482b9e145cff3f58bfbe3db434a1434309025dde68e05579c9e7ee5153",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/map_widget.lua",
+      "sourceSha256": "fe62fb42f971d158da89b11ceeb00ec34e9bfbfad8a282b8fc6427b549bf29fb",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/narrative_screen.lua",
+      "sourceSha256": "1d915942c9e8fc609e30383a5adbc0e3f70f851b1a94e9fec794514def7c933b",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/pepernoot_projectile.lua",
+      "sourceSha256": "68692300185ca637d0a54ef711edd3fcbec81fb446dd8aed97dafd53e6f807fb",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/pietious_font.lua",
+      "sourceSha256": "31cac47f5ea620a86a0d16574997af26d415766d83d415612e2a32b664063ab5",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/player/actioneffects.lua",
+      "sourceSha256": "4f651f8f72f141bc57d9707ef5d7351118b34f1081da64592a06f37919b287c7",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/player/player.lua",
+      "sourceSha256": "8c0beee608a37f03cb342e594bebdd8f6733643bfbcac2e292c894aa736b5588",
+      "functions": 164,
+      "candidates": 146,
+      "unresolved": 18
+    },
+    {
+      "path": "carts/pietious/presentation.lua",
+      "sourceSha256": "ced75a9597a96d403420538cd80552b7aa3f5c76e843519ce61e679a8a67eec0",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/rock.lua",
+      "sourceSha256": "1c40570047ff712e28b2aa634f91dc4fc3021c79e046fad9cce7bcae756b82fb",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/room/collision.lua",
+      "sourceSha256": "04de06953ed1ba4649c985060716cd9776489598b2de645cc234d01b0e001fef",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/room/room.lua",
+      "sourceSha256": "a04f53a7529711becfa551f0b80825e7111d5a49567799d67745e887f18b4213",
+      "functions": 33,
+      "candidates": 20,
+      "unresolved": 13
+    },
+    {
+      "path": "carts/pietious/room/spawner.lua",
+      "sourceSha256": "c8f9ee9cf26567e38513151c16905b0ed63905ae38fc5d1d4a937f9ad9b52649",
+      "functions": 13,
+      "candidates": 11,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/pietious/room/terrain.lua",
+      "sourceSha256": "5ee34994aa9bec8f3600f2a3ba085f2ec67945fe87e2c7dd0bf97df3585757f0",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "carts/pietious/scenes/effects.lua",
+      "sourceSha256": "c8b834b99a9954be1434c7b585cafc9678291eeab684785a69363b3d570990a1",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/end_demo.lua",
+      "sourceSha256": "edaa61ce8d13783f065ea453a2e47a2b3bb2a1f30620a78a7af0f237c9b06c84",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/gameplay.lua",
+      "sourceSha256": "bf92fadb8b77406f0be3b0d7c1e96d56199a9dbbd34ecb84766c893daec124b8",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/intro.lua",
+      "sourceSha256": "bf1be74c30f0491e9a118038bdfa589cd84ec63b43bbebdb63525b0b57fa8d7d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/inventory.lua",
+      "sourceSha256": "b8198adb0b9dd58f69ece7128f01e5d03a5b3898e2a5f1415951f829e1cf7447",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/lithograph.lua",
+      "sourceSha256": "e88ce6972d8dc03d8abb9a58c4d376800348a637e541451490e4d7cf55a84240",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/narrative.lua",
+      "sourceSha256": "6dfc6686ae973a90696a66ee6bf26033bbd50bc5313bd04158471f79bf61b73b",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/shrine.lua",
+      "sourceSha256": "024d57b37065f64e056119bd1bbf925974dbbfc2c16e5fd3fcca2beee5f405cc",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/title.lua",
+      "sourceSha256": "112246675b6c51492e712a83543864fac337f113254b46264f8f1192daad97a4",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/scenes/transition.lua",
+      "sourceSha256": "d66e5fb641fc192e1c09efc7bc11049a4784d0e81187dc97fb42230bd1c123cd",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/seal.lua",
+      "sourceSha256": "9a819d90a4f7c082e5abd4d9813cf6235aec59a14786b737bcbeb9e715b81a68",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/session.lua",
+      "sourceSha256": "f20aedf015d324760b2f8ca301c0286d533d54782f416e0d4a4258e4343c1f9f",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/shrine.lua",
+      "sourceSha256": "970d3a99a176138e5f1116fe14822668029ca61bc06bfc3cd73903a5d3b0ce18",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/title_screen.lua",
+      "sourceSha256": "dce0dac3298cff5c67f5f9ec77f0c75f88c9a024dd2a57c97a363a8252027c89",
+      "functions": 12,
+      "candidates": 12,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/transition.lua",
+      "sourceSha256": "0995045d14825adc73fba1033509c1ef7062d51eabee7adf368575d7561e89b2",
+      "functions": 6,
+      "candidates": 5,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/pietious/ui.lua",
+      "sourceSha256": "afb3035cf21b07e96b8baad57b861058416e635612257fa9652db21238f39834",
+      "functions": 14,
+      "candidates": 11,
+      "unresolved": 3
+    },
+    {
+      "path": "carts/pietious/world/entrance.lua",
+      "sourceSha256": "376a5c48ccb77ed8e5156d3bb40700a96a11cfadd7bdd4437bdd7da9b6e6760a",
+      "functions": 11,
+      "candidates": 11,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/pietious/world/item.lua",
+      "sourceSha256": "cae6945833716a30f29717da8280d9ce949c931235366fde886631ab26b58602",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/renderhwtest/entry.lua",
+      "sourceSha256": "52beea3b3b2fe7dcf85fa3d56a333202d490cd9f9a37e09cdb98527732a91bdf",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/runtime_bench/actor.lua",
+      "sourceSha256": "6f3787a10958e3248e210f5f9c15f7965ce0f62b1f38c38954f750335d848aef",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/runtime_bench/model.lua",
+      "sourceSha256": "6e2b39d614c96bcbd1cb8bc8dfb642ca03f8a15cc58e238036225b95e2f04b87",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/runtime_bench/presentation.lua",
+      "sourceSha256": "fadd705f0e26d1dba6db52d5a6f234e804272c491a4a84eb8f4d2145d88cc691",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/runtime_bench/simulation.lua",
+      "sourceSha256": "36a2e9af0f99c07f1cbcef15375a247bcded0cc8b1a8eac946bd13c2cfb3f170",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/actions.lua",
+      "sourceSha256": "3601338d73434674971ebccb6bb0e0afd5877677f94baec20137982fdaa511ec",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/combat.lua",
+      "sourceSha256": "a8f23cb6094e29da524130bf0b889a486970cb8c0a239cceea146e081d92e95d",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/entry.lua",
+      "sourceSha256": "e254319e4c5420add083e5018a561a774ecc25846ac7f82105db6be476012c53",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/game.lua",
+      "sourceSha256": "39e2b8ce1a8d9fe2ebb7c330b74d0418af7a854bd9003ad6b47d8ba9b4ed00ab",
+      "functions": 17,
+      "candidates": 16,
+      "unresolved": 1
+    },
+    {
+      "path": "carts/starcatch/milestones.lua",
+      "sourceSha256": "dfbbf8a3ac733b56a249d55b5093b8ef536a0a7300c9e16b53f6ef7de358ace0",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/scene_renderer.lua",
+      "sourceSha256": "8e245b40234c2568628ef9a8774c084ceca924ca069ea79c63a01e3127fb73be",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/scenes.lua",
+      "sourceSha256": "ab834c6716c2e46408e4b4073dcefabee3e56e60d09f4e037334469ddeb00a2f",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/starcatch/sentinel.lua",
+      "sourceSha256": "c328f22a77794f36d5c55d7503ada99ad8247773144932f7782d7571e609b5a2",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/cart.lua",
+      "sourceSha256": "897dd793093cce643e492639a9259625dd9427c2402dd91e9c375bfd6347b4e6",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/animated.lua",
+      "sourceSha256": "bd8cc4c99fc608d3efa7ef80612a5b9f2a4367967c08968b5fb25dbeeb84b8f6",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/artwork.lua",
+      "sourceSha256": "f722e25976a622d56c1e4e0ea82eb368edcc44e3ca299a77a86668b187898479",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/boolean.lua",
+      "sourceSha256": "bf222d3ae0fc82182165982e0ebb596af858c3e9c328a37f5eb19c28042884ca",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/live.lua",
+      "sourceSha256": "580078da914ae5732a141e293558bf5c4742c3b2733098725e3df155cc1cfd82",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/root.lua",
+      "sourceSha256": "7a2600a14f962fb22b7d06856e24580b435a45ff43ab7efcd9acdd05356a111f",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/strings.lua",
+      "sourceSha256": "904e303f34513a552eee99f87b638f92568d8d1b5b453264c25e2322dc949c31",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/studio_test/scenes/text.lua",
+      "sourceSha256": "1470aa4dbb1aad71a476807090a3506db2a196f3e0c261aa5284445ff5115339",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/system_manual/cart.lua",
+      "sourceSha256": "f2fc387be8609179b7918a6be6112652ac7e77cf67019d3ee19c73d65b6ab133",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/system_print_test/entry.lua",
+      "sourceSha256": "4ab82893b46f2dbcff5f66cc0d9ce8d3829b237681d771d875aabacf8c8c780c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "carts/vblanktest/entry.lua",
+      "sourceSha256": "ef79ef9988f9bd8855e1427913742cad53cca70b8ddda43ed089f375f07f31e3",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/base.lua",
+      "sourceSha256": "a808eb670b283a5c45d4e040cac21259d9ee3eacc8b4b9724d058c74dc36fcdc",
+      "functions": 12,
+      "candidates": 10,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/compiler/api.lua",
+      "sourceSha256": "85b5d819dcff63d54bdf82763c4653cbbe12abee687b1d68c9ba24bb7be414b0",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/compiler/arena.lua",
+      "sourceSha256": "f897ec7edcc52a3c8629a69c2712f68f55b593afa742e0b148575781a828f594",
+      "functions": 4,
+      "candidates": 3,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/compiler/bytecode.lua",
+      "sourceSha256": "eeeb124acee87dec2dd869574f02c56bd73e6a8928135a2b28eed896de99f5d8",
+      "functions": 10,
+      "candidates": 10,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/compiler/call.lua",
+      "sourceSha256": "dd8b6b36f995035ece239da0594a38e7fa458ea19339657e733ad3d86c001890",
+      "functions": 12,
+      "candidates": 12,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/compiler/compiler.lua",
+      "sourceSha256": "0e8a202011f98a38b1acd7d782492185c74f09dcde2dbed0e874daf9f6576b1c",
+      "functions": 52,
+      "candidates": 52,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/compiler/contracts.lua",
+      "sourceSha256": "e10d5c3c56cab759f7ff454c8963f8cfae7e48de614f0659b0274c8e4259841c",
+      "functions": 17,
+      "candidates": 16,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/compiler/lexer.lua",
+      "sourceSha256": "2a471a8824f7bd7ef069df14e18869551db992facf51c1efaf6d7d90d0043461",
+      "functions": 21,
+      "candidates": 20,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/compiler/linker.lua",
+      "sourceSha256": "8973e39e571b973168833936889810970aa9ef8f8ea1f0f2e2f07ddf43a86c19",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/compiler/load.lua",
+      "sourceSha256": "818508b6b46fded7d6aa1614a046c16c7d08cc0d98ebb33cee05d7a26071ee8e",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/compiler/parser.lua",
+      "sourceSha256": "8e5edd5cdff184c59ba6e82226c7334e03c7a56bf5fb9445f7f7f402d3f8e639",
+      "functions": 32,
+      "candidates": 30,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/compiler/semantic.lua",
+      "sourceSha256": "27a49b581508dab4a301aab90c69e06142dab61ade6fc657227c136d98235e5b",
+      "functions": 22,
+      "candidates": 21,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/compiler/stack_maps.lua",
+      "sourceSha256": "249b7887273fa99b6a5e155fe2a877b03022848d7e6aab0d903137a5d8f06d67",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/compiler/syntax_factory.lua",
+      "sourceSha256": "1b9aca6be401d76d46b90c4269e7648275899927282c5b7267a6ebd8c844aa1b",
+      "functions": 31,
+      "candidates": 28,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/coroutine.lua",
+      "sourceSha256": "54cad9ec18f73d62f73449a8d2a3e4b3bfff97f7ea626846e255e26a97f0b724",
+      "functions": 9,
+      "candidates": 5,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/debug/frame.lua",
+      "sourceSha256": "e2ed4181d2028598e1ad4ab325779c0792d553d132bd367afc45b3e9df686a4b",
+      "functions": 6,
+      "candidates": 3,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/debug/frame_record.lua",
+      "sourceSha256": "fdcc6cb4997269b6042f6e95c50f4df07810996a4f8d835beb39b1261d1fd181",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/debug/frame_scopes.lua",
+      "sourceSha256": "11acf5f705f7e249daf9ccc800f4e9ee8c36c32c816535f7a0ff66a87260647e",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/debug/scopes.lua",
+      "sourceSha256": "1d83582928b3a916e7fc34fdb0fd7eedcd4faeece925435f37b6e633e1de5e57",
+      "functions": 5,
+      "candidates": 0,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/debug/software_stack.lua",
+      "sourceSha256": "14af67bb2d511d9edfff1a85bedd9b96be295535caeb091be6ed9b86960aeb3e",
+      "functions": 5,
+      "candidates": 2,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/gpu/commandlist.lua",
+      "sourceSha256": "e295627b31dc03749b71d170f05055d605553483320f831aa0efe8590375c30b",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/gpu/gpu.lua",
+      "sourceSha256": "1289667a55442d6ec2b4af6da8fe971d948b63a21441f628f28ed124b716b763",
+      "functions": 17,
+      "candidates": 10,
+      "unresolved": 7
+    },
+    {
+      "path": "machine/bios/gpu/system_vram_region.lua",
+      "sourceSha256": "360d9cc24e4d3a425c05a291a1b271ef71ee8a8cb157f4e90cb9cae0c6407902",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/allocate_captured_closure.lua",
+      "sourceSha256": "d65aa075cd98ba7ea4b6caf9c1189196f1b4dcc4d1c3675e9eb7cc51d1dc32d1",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/allocate_record.lua",
+      "sourceSha256": "478303ecf802205b4a205b2bbd1d1a510d9f5ffc29ac19e7437f7ca0750b1add",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/allocate_string_slice.lua",
+      "sourceSha256": "9d7c765269f60fb5030b9c950f70a5712da57837f5ff799e4eb20310c50189ef",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/bind_image_entry.lua",
+      "sourceSha256": "6745908994100fd1b429da1bfec0bc27781b4455ed5a757e4ca91b5c93584883",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/bios_concat.lua",
+      "sourceSha256": "bb2b4fdff299207d530b873271d0e01f73e452808f2c00dad875a49b46425195",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/bios_copy_table.lua",
+      "sourceSha256": "8104ffd829c5970d23d49fa5209d652dd58b25c94c97ff13e67973a76626807a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/bios_create_table.lua",
+      "sourceSha256": "d76bdcaaddfdac8ccf1cb896d4afaaa9b460c3c369f193f6dec602770504c826",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/bios_table_store.lua",
+      "sourceSha256": "3e28515c45cc7284134e211b81bfda680adba3b937f416531882397a18575559",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/boot_diagnostics.lua",
+      "sourceSha256": "918e4d0b58f0bc476a8692651b4fab7731921618f6f265651e390d5f8cce2144",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/boot_image_admission.lua",
+      "sourceSha256": "bf4726826737cd548cf5e0948e7f59c86330233f347ffb3b2b08fbcbc2e9b72c",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/byte_string_input.lua",
+      "sourceSha256": "a08ad7d27f1c688d701950f0b18dbe51af748e6a1b32c8e13acac72c9628c5bf",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/canonical_closure_index.lua",
+      "sourceSha256": "b97ca3576a4dcfada5b53effa4a8aeb3c56d457d2e7275c2ed830dcf81a5ea3a",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/capture_access.lua",
+      "sourceSha256": "da4e575b1d50df8bcd7520983490af1ac196072f184e052b862640df3c9bd6d3",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/closure_capture_create.lua",
+      "sourceSha256": "e754a5c26fad3f48a96d792aabc18c935de03062aa2d05c2a34ddd56afaf7653",
+      "functions": 7,
+      "candidates": 1,
+      "unresolved": 6
+    },
+    {
+      "path": "machine/bios/kernel/closure_create.lua",
+      "sourceSha256": "d7120151557dcdc985f52a0f198755bfe2bacf1b2aa2807725413e549cf47ae9",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_close.lua",
+      "sourceSha256": "18cbf25aa8705ebc1a316d8669c28e7dca156d4673f1900852d0ce152a2497f9",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_control_ids.lua",
+      "sourceSha256": "cc2672e3e32994aa4ff21cdf0c43496860e9ace2495a575018ddb82aed07cbec",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_entry.lua",
+      "sourceSha256": "c05083b1522000f01eb69ad5109ff3b163926be4aeda5c6c5f7592fd96c19657",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_resume.lua",
+      "sourceSha256": "9917e3f24519a1cc69f766d99690be2023afe4756c4c697c4fd67f7956281ccf",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_transfer.lua",
+      "sourceSha256": "77207048a44e92e84d43451d30d64416d15fc4bfb1719bb145bb332ec54c6cc4",
+      "functions": 8,
+      "candidates": 0,
+      "unresolved": 8
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_yield.lua",
+      "sourceSha256": "69a407af42351e6512421c721df85d5f1dc62e7f8cb7f4b29fff263d151cbe6d",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/coroutine_yieldable.lua",
+      "sourceSha256": "2152b660b505e9a3cc43339e079211b00b8bc0e94b83b00c866b28a42aaa96dd",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/current_thread.lua",
+      "sourceSha256": "5365f2b15411de074ffa491a23c7649db87039baa33c6952815b7fa67df3caa4",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/dlmalloc.lua",
+      "sourceSha256": "6aa5d45b7aa8c16dcd7dce4dd3e6e8076cb597bba6b96c8280359999d522ae10",
+      "functions": 43,
+      "candidates": 24,
+      "unresolved": 19
+    },
+    {
+      "path": "machine/bios/kernel/dlmalloc_record.lua",
+      "sourceSha256": "d55466eed3803e5c166e2304b4597e135eda023e807d6f47d4c92776395b37c9",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/dma.lua",
+      "sourceSha256": "93555d793b670a41eaecee4b9fca25ec363ebab5a20a202d78ea78410be33122",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/exception_bridge.lua",
+      "sourceSha256": "c206313ab3b0285de3e7158a94fc2e543dfc695b8807d682a3301f9ae0f75eaa",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/exception_report.lua",
+      "sourceSha256": "3a686ae485979505ffd88df3b3349538de4a7e622db0241f05636396abe51b8c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/function_binding.lua",
+      "sourceSha256": "3d51d7b167f21711b94330e3653ff9c43a86669d575b19077758b3eca295f75b",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/function_contract.lua",
+      "sourceSha256": "3fefdea32598cf58283bb2d513b62dba0fe1592792a98684d43834f6b3c1ac44",
+      "functions": 6,
+      "candidates": 3,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_atomic_quantum.lua",
+      "sourceSha256": "2d348e5f53d8f1c0602877c9306144539be3346b4287db1e746bccdad2c2a852",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_barrier.lua",
+      "sourceSha256": "1e201f854ecf7dea50cf7cfb3653be44b6882233c3384da282e9e55e054af139",
+      "functions": 13,
+      "candidates": 10,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_capture_trace.lua",
+      "sourceSha256": "8604f461b99d9167009b1555088f72911632e99fa33c36625a067e22ee41344b",
+      "functions": 10,
+      "candidates": 2,
+      "unresolved": 8
+    },
+    {
+      "path": "machine/bios/kernel/gc_collect_step.lua",
+      "sourceSha256": "95821f4b584f260670f8917068abd75cee381363c64023b51dcb445495702973",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/gc_control.lua",
+      "sourceSha256": "03fc0fcf434f270dcbd1cfde96773bcf7fd0d0ba0070c448bbbc62525cfc8944",
+      "functions": 8,
+      "candidates": 3,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/kernel/gc_epoch.lua",
+      "sourceSha256": "95ef4369a9fdddb9017d1428aabe734f68038e0b07d14336e7e533df69e452d8",
+      "functions": 6,
+      "candidates": 3,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_full.lua",
+      "sourceSha256": "12e8a71e52518808eed6f511b4b5715ed2f153dc10695e6c233d62fbb020bd57",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_maintenance.lua",
+      "sourceSha256": "28ab649ab52fed5ee98751cf72605efa1f94501c9782904faaef5820a4ab4106",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_managed_trace.lua",
+      "sourceSha256": "150ae544ebe0156cdb97baf93b726295ff5322902f42f75035ca516186f88b12",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_mark.lua",
+      "sourceSha256": "ea8d218fc335fb6e689776893f9e07f5b58c1d8437cbcbbf593e742fcbb028d5",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/gc_mark_quantum.lua",
+      "sourceSha256": "6e09572f6342c6729d6624f21207ba1874117612fca672af004d463c0c788bc5",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_objects.lua",
+      "sourceSha256": "3a64ecf01749cc7231e916b83001a88438354b4e1ec162b1cedccf7d6568f4d5",
+      "functions": 5,
+      "candidates": 2,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_operand_roots.lua",
+      "sourceSha256": "8ba01efde80b216868cd50103fb9d4ac0378be357a8c6a004b1147ee96b6470a",
+      "functions": 4,
+      "candidates": 1,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_pace.lua",
+      "sourceSha256": "2accb3ae6ddf17295c1370ad0bf30f4babe061e0568336c06a0755569821e79f",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_remark.lua",
+      "sourceSha256": "a06c4140fbeb8d7bd4bf358f626c3a10c0ec8eb966cfec9c759cf3696689de6c",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_root_banks.lua",
+      "sourceSha256": "b35578fb12de5a62c0c4ecad4c13a247a30e5326a2e9a620e1eeef895a91ac5a",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/gc_root_inputs.lua",
+      "sourceSha256": "69dc61151483c7d1d3965474ee84bb85130ba1bb75b349c144e54d50bd172a45",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/gc_stack_map.lua",
+      "sourceSha256": "3068c634507d42b68597a8ea03bb1c7550b0e73557565df335d9bf40684b3855",
+      "functions": 4,
+      "candidates": 1,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_step.lua",
+      "sourceSha256": "1c7ff71f1ad079cdc0ac4cde4177550c72d844cc874a334e8c2111fec174b977",
+      "functions": 7,
+      "candidates": 2,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/kernel/gc_stopped_roots.lua",
+      "sourceSha256": "ef6bb27b4f3a3326603346e56f1047f1d168b79d84bee4b9a2774e1b88ef570f",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/gc_strings.lua",
+      "sourceSha256": "b6fddb323d55232a2510ced692b7ab9cbbb5c7d0e6d1f7b7b34116c0a8ad2be3",
+      "functions": 9,
+      "candidates": 6,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_sweep_quantum.lua",
+      "sourceSha256": "e3859d357b4f87ef3bdcf2950a6f53204ba975a29e4cfc73604107d1b8185ba7",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_table_head.lua",
+      "sourceSha256": "60d99d99e5da124bca8e62d6b341d0944e55c77cb035dc9a098020d626d2fdf8",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_table_mode.lua",
+      "sourceSha256": "6fa07ddc53cc684aac78b529464b69a6d0d04fcfe0edb7893db17fe11c24acf0",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/gc_table_trace.lua",
+      "sourceSha256": "aa842b75076310c600f2335f9857489eb5ae1b649033d65ee03cc8121f5eccf0",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/gc_thread_trace.lua",
+      "sourceSha256": "2ff9f53d4a50e8fff459dd57fa87f3f651e361acc9e70440864bfa70568b29dd",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_trace.lua",
+      "sourceSha256": "6435f9a1a09e931ff29f96efab1f3b633a31915b112e95fcd6618b7cd302a259",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/gc_vblank.lua",
+      "sourceSha256": "c416a77ce00b2dbeb56719b27080a8c30321a7f7acbb03c3056d07d95dda88f1",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_weak_mode.lua",
+      "sourceSha256": "6e3a0e7730f914a8e4ab769b889ff02bdcbdc0a993ccc99b40ea89d57fc7c83b",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/gc_weak_quantum.lua",
+      "sourceSha256": "300e7ec5028027dda3b2b5eb423af641ef936c56aefa1dff25a45acd0e7c3604",
+      "functions": 4,
+      "candidates": 1,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/gc_weak_table.lua",
+      "sourceSha256": "2c18e53b8fa89434d3efb90bf5c984d3fd079ffc3c5f2218c11be82ffb304739",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/get_global_entry.lua",
+      "sourceSha256": "95bfb8b4c9bbe9d8d3f0904079b286fb6cfe7980ba312e6045da24db5d595e5b",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/get_metatable.lua",
+      "sourceSha256": "989663b510ddaaa82471d56242d8e19df757eb792a9b0eda8c11c410cd1d6413",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/global_bank.lua",
+      "sourceSha256": "9bf9236caf0e5aa7fee2c7444e032821710a9acc5de6fec2ec0f5924313746a9",
+      "functions": 13,
+      "candidates": 4,
+      "unresolved": 9
+    },
+    {
+      "path": "machine/bios/kernel/heap_admission.lua",
+      "sourceSha256": "c4ba5c9fd77c9fc0ff00fe8b1361678b8117c4ab358784987f9a81e5314e469f",
+      "functions": 13,
+      "candidates": 4,
+      "unresolved": 9
+    },
+    {
+      "path": "machine/bios/kernel/heap_bootstrap.lua",
+      "sourceSha256": "f82326d67f7157ea291d9b98c6850d3ed383788eddb9743056b86203ea23d565",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/heap_floor.lua",
+      "sourceSha256": "ecb4b270d8294b60bf48a1e29d27b37d2b59313d8c57de5c09ec62b1c24fb6e9",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/image_control_call.lua",
+      "sourceSha256": "dce581b6e08d51dd0a7e215da006b2afbb330e4392a73eed7a1261c7682c3805",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/image_imports.lua",
+      "sourceSha256": "da21513d9370f87f5340610441f81869d02e8b21c27eb5234f571be223f2d825",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/image_type_address.lua",
+      "sourceSha256": "4cf88797b62ce433d2915097c89e3dc699a6e830ddca3c02d457c066502e7f5f",
+      "functions": 8,
+      "candidates": 0,
+      "unresolved": 8
+    },
+    {
+      "path": "machine/bios/kernel/image_type_descriptor.lua",
+      "sourceSha256": "79dc738b4f9e477ac193733bd193f613d7e85e71028c1e84409ee02cf4c8ce1c",
+      "functions": 7,
+      "candidates": 0,
+      "unresolved": 7
+    },
+    {
+      "path": "machine/bios/kernel/image_type_graph.lua",
+      "sourceSha256": "78ccaf85016d7260ac6c08fcc658ecf39dad353662464a51028cb4c1ad554f63",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/image_type_manifest.lua",
+      "sourceSha256": "998c1d8b6f9ff8eb18118621c40be6b4914d4e6743b6f21be59333e7f5e19709",
+      "functions": 9,
+      "candidates": 0,
+      "unresolved": 9
+    },
+    {
+      "path": "machine/bios/kernel/image_type_retention.lua",
+      "sourceSha256": "b034439e35e0bcf66084c79e04b4b5a1db44f33e33a1b33ee909ae122532510a",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/image_types.lua",
+      "sourceSha256": "103811405634216b27e1d0aff375f7545664d1f3ab5134c14a40a6fda97b0920",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/live_image_bind.lua",
+      "sourceSha256": "350b66edc127a3bd393bf839fa32b9e0fbb2c3019b7170259ef2979b34c02f14",
+      "functions": 9,
+      "candidates": 0,
+      "unresolved": 9
+    },
+    {
+      "path": "machine/bios/kernel/managed_exception.lua",
+      "sourceSha256": "b8483414de87d59f7b4f98e59afc261de6c6cd9550d1b3502aadf695883219d6",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/managed_object.lua",
+      "sourceSha256": "e28458329072850f8b80127a9846c63803ae17d518c6ff526ebb54ed37347ed0",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/managed_reset.lua",
+      "sourceSha256": "98a404a6a85b40d41b64b1ee29dc065e4ed19be21ebb20da6acc4469a19a8e9a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/metadata_address.lua",
+      "sourceSha256": "db797b7f743668c203200856307cbee6cee9a9ad23fb7eeb7e61a5e4bf952a76",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/named_global.lua",
+      "sourceSha256": "c3acd76384baf03fee456e4179f17691dff39c056609bb153de8f0e5a4685a62",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/number_bytes.lua",
+      "sourceSha256": "32fc19a337cb1c353af606135835eca2a0f043b0a07cd68edb20f89bc6ad59fe",
+      "functions": 8,
+      "candidates": 3,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/kernel/protected_body.lua",
+      "sourceSha256": "f6295167c6e04db3950e0bf999f4de253ed862d92181115901fcda91d99a484c",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/protected_call.lua",
+      "sourceSha256": "2941d446cf6550b0762505e5347c032b9cb637eeaf8f1b68eed06deb9ba751b5",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/protected_return.lua",
+      "sourceSha256": "0fc4561be33f8d41e54aa2053107bb672ce58d334eb58245a17bc71a44c77387",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/protected_scope.lua",
+      "sourceSha256": "61cab974e72440ad22a3455c80100b8f25f8e4c56146bf6a4f2e84d7e3b560e1",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/protected_xcall.lua",
+      "sourceSha256": "082ce6dda6b7dad441737dee7906eabe32759d5f024faa78432d4ebd74f5b8cf",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/raise.lua",
+      "sourceSha256": "850f2579a537227de698a78f4c664ab0ba3abe0afd03fe0d958071b75c48c533",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/rawget.lua",
+      "sourceSha256": "a8ddebc51028c69c4e0a12688a7b007e6cbfe8fa51f55a485a52272650261746",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/reset.lua",
+      "sourceSha256": "bd2d264bd571343701c2a88b08a1b8d95265e3d4756db8d532bcc6918df2f367",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/root_activation.lua",
+      "sourceSha256": "e9050a1d400a98998a43cd60cb17735ab781267e4603bb46b1d1b82b65078fc0",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/runtime_code.lua",
+      "sourceSha256": "1f0db1e6f79d2a403e17a29b1effa685d925dfcc74b62a6c5197f256be0505ae",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/set_global.lua",
+      "sourceSha256": "a0ea22ad306dfdfc32bded7977270c804d7e9b0afb441f6b8fb0fbe970effbbb",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/set_global_entry.lua",
+      "sourceSha256": "61cbf8fff246f4f6af4474426fe84729ab77c36f7c8c67916dea90df7cac6cf2",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/set_metatable.lua",
+      "sourceSha256": "3f0c4df567c5a84ff3c6f7969e0423b302b42ed34f3dfeeab99bdef708b39a01",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/string_char_bytes.lua",
+      "sourceSha256": "026b1a55a7a71b3bdbbc063798a380011c86e3504902d49d5f87852ea2373a95",
+      "functions": 4,
+      "candidates": 0,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/string_record.lua",
+      "sourceSha256": "e7155182786b25e182acb4bd40a28e073bcfd4b8e9f53509927bfe7d3aa2f6fa",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/string_slice.lua",
+      "sourceSha256": "e69a197ed1598e029b4597e288795b8fc34804308e2cf154b29490d95887e383",
+      "functions": 22,
+      "candidates": 3,
+      "unresolved": 19
+    },
+    {
+      "path": "machine/bios/kernel/system_image_bind.lua",
+      "sourceSha256": "75685e761cb95a11528c728c935bc4ca7b09b638420ec011ce9d3bc2d89ae107",
+      "functions": 6,
+      "candidates": 1,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/kernel/table_assignment.lua",
+      "sourceSha256": "d9503b144510e5e91ebf8bc8656ac8f4e4db30eb6a58830dea5cc5883c5d7d24",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/table_create.lua",
+      "sourceSha256": "41f61c23cde985024c1c65812e14faba8166ab37161fb7b44f0227cc33402bfc",
+      "functions": 11,
+      "candidates": 3,
+      "unresolved": 8
+    },
+    {
+      "path": "machine/bios/kernel/table_finish_resize.lua",
+      "sourceSha256": "4efe296bc8e841a250df6ff32aa1f04676308ba87ef393a7bb80f410b1e8a26b",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/table_grow.lua",
+      "sourceSha256": "eb45613ab397b8a14eb128cd2a87d7b95f30ba8e9b1602aa0bc9be461ab418fa",
+      "functions": 8,
+      "candidates": 2,
+      "unresolved": 6
+    },
+    {
+      "path": "machine/bios/kernel/table_insert_existing.lua",
+      "sourceSha256": "529c336ebab19107290dec208c493a15574c7c436019f5776ff11b9b13b0385c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/table_next.lua",
+      "sourceSha256": "c192bb06f702230f614183e0dff7d5dfa7b9ab1a9e004aa26dd673785f8f2e42",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/table_plan.lua",
+      "sourceSha256": "36beb404c0ef70a678fbc844e1d80ad81b780448f378592bb2dd2d88e3e5c19c",
+      "functions": 8,
+      "candidates": 2,
+      "unresolved": 6
+    },
+    {
+      "path": "machine/bios/kernel/table_prepare_rebuild.lua",
+      "sourceSha256": "8b8404a8b6ad0e24dfbd83cc5be5d537293c06a8bd4cf107fb10ccd45d894060",
+      "functions": 9,
+      "candidates": 2,
+      "unresolved": 7
+    },
+    {
+      "path": "machine/bios/kernel/table_publish_growth.lua",
+      "sourceSha256": "343ac36eeb7abc187023973435c5560bbe7fbbb35fab3ab0333624a4a760a3cf",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/table_read.lua",
+      "sourceSha256": "267f5a466e39aced6858a81eba048d5bbb429d80cfcea78bfe7f263cade92270",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/table_reinsert.lua",
+      "sourceSha256": "962eb0ebe21221552e7cf757c62602cb383d93aa8e5248b34bea52eec75e5d35",
+      "functions": 7,
+      "candidates": 0,
+      "unresolved": 7
+    },
+    {
+      "path": "machine/bios/kernel/table_reserve_growth.lua",
+      "sourceSha256": "7c42e6d2f985063e15bc1d087c41d20f691d63f63efd5575f878e35b37047937",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/kernel/table_resize.lua",
+      "sourceSha256": "71794ecc8d82cf3ad41ac8326a4162fc3d26a1b4c263e332af7b3f7c00e518b3",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/thread_create.lua",
+      "sourceSha256": "47cfd292967a6feb2d70249a9904d98092a61f8f3bc333d61fd3514c5e528d58",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/thread_frame_storage.lua",
+      "sourceSha256": "eed24ef2fb4062a036c013b2560b50712823313436e78184ec30112b7f896018",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "machine/bios/kernel/thread_retire.lua",
+      "sourceSha256": "890f2caed837b5626398bcc822103ad121c4cdf288dcbd715d3d7fdde83c39cc",
+      "functions": 3,
+      "candidates": 1,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/value_length.lua",
+      "sourceSha256": "c42d0da76ffa279e0ade3df4afe316b09d1d61e34c3d123d93ebb0c5f158f8c3",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/kernel/value_order.lua",
+      "sourceSha256": "c1f61e98c06f6aa40680cd7be8c9b961372199a810ab94d18f37f0642c3a2b69",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/vblank.lua",
+      "sourceSha256": "4e7010a062ef6cff6529b2a8a1fa9236e698ec3cce7e14edbc90355f9859b110",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/vblank_irq.lua",
+      "sourceSha256": "02e5be09d82e86689acb4121fe6d5af5a34297e0ed98ca692625fbfad433f7f5",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/kernel/warm_bindings.lua",
+      "sourceSha256": "b19fc0d056aaf33309cf744d10464ece72e0a8345e0b4b266a20d391e658fa12",
+      "functions": 3,
+      "candidates": 0,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/word_arithmetic.lua",
+      "sourceSha256": "95770d9b9abe07181546dd6251a7be3e235d184250d2390815a4e2e7cbe5ea38",
+      "functions": 4,
+      "candidates": 1,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/kernel/word_unsigned.lua",
+      "sourceSha256": "5201c89c5294b2b1edd5ca9ecf022f224fb836d458b91996f2d698b615757c93",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/main.lua",
+      "sourceSha256": "b5ddf7febc396fccfe1a6d3e6ebd4f083487af8221d75b584cefac784116bdde",
+      "functions": 6,
+      "candidates": 4,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/math.lua",
+      "sourceSha256": "dc2cc820a6fa6acb47ba36eb510c558e707a35b072314d881f73269f3b357fc4",
+      "functions": 28,
+      "candidates": 25,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/math/sin.lua",
+      "sourceSha256": "3b9af5922f7372568b115b94b1a35b94d0eeb9f96ac1736618bb31c69c8cb93b",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/math/trig.lua",
+      "sourceSha256": "503f0118e05a5c95e6564e975ab973b5e666627810da351b8b0328f2da389abf",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/math/trig/reduce.lua",
+      "sourceSha256": "1f5b0e426d50cc9790705d6d377a91d349614e8262ba334a1f20c7a43e72641b",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/arithmetic.lua",
+      "sourceSha256": "64609f8b57661e889d5f6ef6becea61363ad05974a84a3ff2fb854252fa76f01",
+      "functions": 11,
+      "candidates": 1,
+      "unresolved": 10
+    },
+    {
+      "path": "machine/bios/number/binary64_encode.lua",
+      "sourceSha256": "10b70f0565cb6c74331930a92ad00d894dcfe49712951737a901fb1d9290966c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/binary_decode.lua",
+      "sourceSha256": "72ed0d655b08827c017b01f41330723af5115a716873ea38050953dddfad6e84",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/compare_mixed.lua",
+      "sourceSha256": "8dc249980a8f27e0dd9d987165a4f89300936e1d65075ffd81417b69a6bdfd2a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/decimal.lua",
+      "sourceSha256": "efa4757f4d8932c966080917fa0390ba02ce9e3d2854c3da31c8051eb048109d",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/exact_integer.lua",
+      "sourceSha256": "6119ed5069c86c286c927d9b03cc60afb9d52f37aa92c7777b0e4cbbb1c034ce",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/number/format.lua",
+      "sourceSha256": "bcc30cd76fbfa0c7ef416edeb5c2489adaad04efdadbcd804272c5ec2090df3d",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/parse.lua",
+      "sourceSha256": "2b26982966bcab566df41e02819c89d387ccd8c0646d989372a27cbbb9719203",
+      "functions": 10,
+      "candidates": 10,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/power.lua",
+      "sourceSha256": "c496c8e6580691ccff251f56d03159ed63199a581e2a3c4379c6b9df290c9cf3",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/number/remainder.lua",
+      "sourceSha256": "661a67834575a2ad7af49e809a2913df743fb19c1e15deb9f7d4c21e50ab0bc2",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/number/rounding.lua",
+      "sourceSha256": "1b6bc5599771c4c10d93ec1bf478d2a32af57960827f95d7bbc0ce5c68472b90",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/number/tointeger.lua",
+      "sourceSha256": "8aa229373aa8d9bd31f9478421b0348766a39c6e5fa6508894c67b278414d583",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/os.lua",
+      "sourceSha256": "d5ef52c610515deddafac027aef0cfe79e254b22ee146e30bb66d46bd0a92d77",
+      "functions": 22,
+      "candidates": 19,
+      "unresolved": 3
+    },
+    {
+      "path": "machine/bios/shell/commands.lua",
+      "sourceSha256": "44ac0f14dafcbdd739e30316491bd6616ee85e0ec4c8d1af40f58c358a7ac5b2",
+      "functions": 28,
+      "candidates": 6,
+      "unresolved": 22
+    },
+    {
+      "path": "machine/bios/shell/editor.lua",
+      "sourceSha256": "dc764a329031d887484d078b6a598c6a95b21c10af92e0f218f7e86092dcc2d6",
+      "functions": 30,
+      "candidates": 25,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/shell/monitor.lua",
+      "sourceSha256": "ebb5c8f6f9163e467d1969ed3334f0c2b1a0e24b67449f34c659945c2478a50e",
+      "functions": 15,
+      "candidates": 7,
+      "unresolved": 8
+    },
+    {
+      "path": "machine/bios/shell/repl.lua",
+      "sourceSha256": "4a561d83e6ea7666805426e9371ab9c1dbc44685a1de9392d24ccc393c9606f3",
+      "functions": 7,
+      "candidates": 2,
+      "unresolved": 5
+    },
+    {
+      "path": "machine/bios/shell/source_location.lua",
+      "sourceSha256": "81ea2d5b795593060fa3129abd2ddf58837197b0437a79344e4ae9edb9135a83",
+      "functions": 5,
+      "candidates": 3,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/string/base.lua",
+      "sourceSha256": "6e5a7c11b2ebd53a396124f9c020e6360721b01ce56de1d5d1413e5270977c40",
+      "functions": 8,
+      "candidates": 7,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/string/byte.lua",
+      "sourceSha256": "c7b65079fa273d93d5d8541f04f826474501368ee7c76d004ec018fd8707387c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/string/char.lua",
+      "sourceSha256": "71ea06068e4c2518802f72c634433b983e73c41373d46766571a1896d695abba",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/string/float/decode.lua",
+      "sourceSha256": "15a030f403767efb3e4622bd56f89b5722a7b6c8098939a4129e0503cd67c878",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/string/float/encode.lua",
+      "sourceSha256": "7fce477288572dfb35effbbc0d3e4db083e188b7a6278b569b1a1e37eaa6bfa4",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/string/format.lua",
+      "sourceSha256": "3f894beaf846c3cb0239d8f8201e0e1b49f3259dc76c1f0507f672cbc012db88",
+      "functions": 9,
+      "candidates": 8,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/string/from_bytes.lua",
+      "sourceSha256": "980889840239007cd0b0233f8a37f4e170c02cc373ddb5d52acab8329c28f598",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/string/pack.lua",
+      "sourceSha256": "04cb86b8fd58f1c22464deae59fb325883f368a6f84cf01a264b3d0f76f63340",
+      "functions": 17,
+      "candidates": 17,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/string/pattern.lua",
+      "sourceSha256": "ae7db5788ac6aae78997dd1ce77b85b7f67b0a4b394dc234ee0c66c951c82a4f",
+      "functions": 27,
+      "candidates": 27,
+      "unresolved": 0
+    },
+    {
+      "path": "machine/bios/table.lua",
+      "sourceSha256": "2b93581c8985ce388e2398d9bbd8047bae72fc9994e91103d1889dd310618f96",
+      "functions": 10,
+      "candidates": 8,
+      "unresolved": 2
+    },
+    {
+      "path": "machine/bios/tty/console.lua",
+      "sourceSha256": "883f5711fca9794c6bff670c6f3fd4845354eaddaac6a83b0552606e204796ea",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "machine/bios/tty/terminal.lua",
+      "sourceSha256": "16698b207d573d92d955a2168c9481276078da7a677907e2de09f3d5b895b88a",
+      "functions": 32,
+      "candidates": 21,
+      "unresolved": 11
+    },
+    {
+      "path": "machine/bios/utf8.lua",
+      "sourceSha256": "c63e7bb8423810adc96a742c9be143e354d1d7be46e432c8ac706ede7137ecf5",
+      "functions": 4,
+      "candidates": 2,
+      "unresolved": 2
+    },
+    {
+      "path": "testlib/actioneffects/recorder.lua",
+      "sourceSha256": "3c66a6f24b485e7100c7df45538769504c960caccf1415a59b818d9933cf060a",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "testlib/behaviour_tree/compile_recorder.lua",
+      "sourceSha256": "f521c087617cc075a0b2e78dba698c7b72226c2dc1b99e667b4d6cdb262b94f8",
+      "functions": 6,
+      "candidates": 3,
+      "unresolved": 3
+    },
+    {
+      "path": "testlib/context.lua",
+      "sourceSha256": "792eb0d9bb3c3e0be56a70645b9cb9749b3cdbcadeb30775f5a68481fa11b6bd",
+      "functions": 11,
+      "candidates": 2,
+      "unresolved": 9
+    },
+    {
+      "path": "testlib/execution.lua",
+      "sourceSha256": "fa4a6653c44ca10d1c7aa6c1cd46668ef295cbbfb0d005b50f5f4a8e75093df0",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "testlib/fsm/transition_recorder.lua",
+      "sourceSha256": "4df83777aa2e2a4fc910e4ebe33a3acb2466640dd73de765c018451d95ddb023",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/benchmarks/blua32_redesign/kernels-records.lua",
+      "sourceSha256": "ce8ca48e117d37bb9e068e9b95eeff00dfe057d2a61c47b268fb51e152443b29",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/benchmarks/blua32_redesign/kernels-table.lua",
+      "sourceSha256": "d517b8a62ee602cb2ce59d326b9f77d5e4e70126da8d9fe6a60b97c08dcef667",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/benchmarks/blua32_redesign/kernels.lua",
+      "sourceSha256": "3cc9bbe9ab660dc9b7b7e437849ee186d01e8dcd941589615687878e2fa9d1f5",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/2024/2024_navigation_assert.lua",
+      "sourceSha256": "d12fd33b0cb27dc0d86dd5394caafe98d4d3a7481ad9de3a415c99a6cb27f18e",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/2025/2025_scene_lifecycle_assert.lua",
+      "sourceSha256": "d7ee70d43f1da628c74486bf04e99ca167d4fbf6011a7f5c0506e13e9c6244a8",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/2025/eventmatcher_assert.lua",
+      "sourceSha256": "33ad630fe037994cac248faa341d5a015121b120c275217b0aa0b5324b4ccadf",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/2025/input_action_program_assert.lua",
+      "sourceSha256": "0d285fb1d1f5c225b720cc7958643aff289837e632c12ed9ff738b8850de03b5",
+      "functions": 5,
+      "candidates": 1,
+      "unresolved": 4
+    },
+    {
+      "path": "tests/carts/2025/timeline_assert.lua",
+      "sourceSha256": "95c9cb1ccf0cea7b3c275b6f8424280059a9c133a01036727dfce7ddf4054ce6",
+      "functions": 40,
+      "candidates": 33,
+      "unresolved": 7
+    },
+    {
+      "path": "tests/carts/apu_download_manual/apu_download_manual_assert.lua",
+      "sourceSha256": "1f1a0bff04278aef8d3fb35ad8dcda8ce9346a35915a19378c83e2647bb96c11",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/apu_manual/apu_manual_assert.lua",
+      "sourceSha256": "9f2c058cbee3ae40fc71c279fb8d6c018ce0a48d7eff62653f5d8696cd46aed7",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/collider_empty_strip_assert.lua",
+      "sourceSha256": "060654c4ce09f620b13d64b90cc9ddcaaa9567e28bd2eeb1aeeec837d481c9f5",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/cartlib_test/collider_query_pose_assert.lua",
+      "sourceSha256": "b53219ae501e99c20b6b411e1c90f35e00df3aebd428874ea6554dfebd009766",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/collider_reactivation_assert.lua",
+      "sourceSha256": "b953602a2c2819769634bc0963cd4176833fe605d9167b65faed8fa7c5eaf6c4",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/collider_sprite_flip_assert.lua",
+      "sourceSha256": "1ec668d7da884bd4a243898b95feaeca25794e69c2b3a1ddc57b2f1b3eb68617",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/gte_plus_runtime_assert.lua",
+      "sourceSha256": "5d93f0fbb3460d4c0de4891311d9f81102f7701148db1f4848cc82b1b0413a70",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/input_clock_resume_assert.lua",
+      "sourceSha256": "cb9869b1b3879c25a8d1824abe8cefdafbf05c940104be731740f51d4da74bef",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/cartlib_test/input_keyboard_sequence_assert.lua",
+      "sourceSha256": "f0a54780d78b8c89f9ed14d86f71d9d81c7fa7856aa20c9e0f7447f5e1d3d695",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/cartlib_test/progression_assert.lua",
+      "sourceSha256": "67d462a7e53aedc37780407d70955f019acd5811292ef70d82936c3448e4801e",
+      "functions": 5,
+      "candidates": 3,
+      "unresolved": 2
+    },
+    {
+      "path": "tests/carts/cartlib_test/scene_collection_assert.lua",
+      "sourceSha256": "8c5a5da1fe5a9e3819ea09548f8428d492f669999701b23ae701fb92b280467b",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cartlib_test/world_mutation_boundary_assert.lua",
+      "sourceSha256": "e5bfb217b8daf20efe528a2d8076ca2ec3705a2dcc4763b151d46245d22c50de",
+      "functions": 7,
+      "candidates": 6,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/cartridge_manual/cartridge_manual_assert.lua",
+      "sourceSha256": "eda5f69eeac5c0cb5db470511f6d5be9419e6ae617d54336facbac0f0c97df9b",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cpu_irq_manual/cpu_irq_manual_assert.lua",
+      "sourceSha256": "a8b47a0410bbbffb348c4bbcaea2fa94a91a4388cfefaf78991b755bbf8074e1",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cpu_manual/cpu_manual_assert.lua",
+      "sourceSha256": "ed4865b32c68c71dfc78a5af264e0f29f2f53629d0d812aea7133c34c7e4b48e",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/cpu_values_manual/cpu_values_manual_assert.lua",
+      "sourceSha256": "6165bc06b37ed48ac32fc6da84d2a34bced46b11dfc511abc1c9b8522b6e921c",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/display_manual/display_manual_assert.lua",
+      "sourceSha256": "176249b139d633a151b6c458c345dfef930be9f0cae16bb6b33a10d8bd405898",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/dma_manual/dma_manual_assert.lua",
+      "sourceSha256": "efa189b065f6fa054207b6c1edf4fbce7f12ab055bb6e526cdfa651c3066b302",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/emptycart/bios_runtime_assert.lua",
+      "sourceSha256": "79a622c958eae12556cb1631c1b475149273061c3046743411a20206edd4277e",
+      "functions": 14,
+      "candidates": 9,
+      "unresolved": 5
+    },
+    {
+      "path": "tests/carts/geo_manual/geo_manual_assert.lua",
+      "sourceSha256": "4e09daaeb08abe255340752f7cf2cdf34dfc70cf2e48cad5670befcff1c54fb6",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/geo_scene_manual/geo_scene_manual_assert.lua",
+      "sourceSha256": "96d028601e65e81cb430835770ed4bcf5bc2d46edfde5b9deae87d80e57dece8",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gpu_coverage_manual/gpu_coverage_manual_assert.lua",
+      "sourceSha256": "6dea8e3cbfccfd574c814675c39f121f41962b9f65f158ef081aeb09e8bfd14e",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gpu_dither_manual/gpu_dither_manual_assert.lua",
+      "sourceSha256": "95374c3ad6401a263f1249c71d146246551fc0f585a7eca318063bba579186fb",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gpu_dma_manual/gpu_dma_manual_assert.lua",
+      "sourceSha256": "6394f5b8afabec39a38ac569bd7becaec95c4ef14d0bce190a3cece3fd016620",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gpu_manual/gpu_manual_assert.lua",
+      "sourceSha256": "f0e9a8f078fbe2c560f35a52419a8c30213929a2253a596ca322cd83e9a9c617",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gte_clip_manual/gte_clip_manual_assert.lua",
+      "sourceSha256": "e2a5f38167cd8f17442ba62f724fc5b6c69debf9f2267fe662fbcbb87e0a45f4",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gte_cue_manual/gte_cue_manual_assert.lua",
+      "sourceSha256": "484d655521aed9b9821d44571e0827e7bcbc7eda9827484e38d1fa79d7a16b08",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/gte_manual/gte_manual_assert.lua",
+      "sourceSha256": "31db24071cc67f7a662736c173dcaf9a2c05bfd6d06c4b091be23a3705fed71e",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/imgdec_manual/imgdec_manual_assert.lua",
+      "sourceSha256": "484e01e591ffd9bc6bcaded38007057659abc73a0758bbc5db4ce90947dd0266",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/imgdec_streaming/cart.lua",
+      "sourceSha256": "f273ea1fbb18140cd5de635c168dfaa73e91029d145fe857d34940a105382255",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/input_manual/input_manual_assert.lua",
+      "sourceSha256": "7e09dfc4c79f4befb26d0f0bcea1db9672f92199b30527876708401fea828a8a",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/irq_manual/irq_manual_assert.lua",
+      "sourceSha256": "d73c9bdbc85a2a67d9797330b1dc8b89d676a67132d74b73b0b56b0eb1d2a3c2",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/language_manual/language_manual_assert.lua",
+      "sourceSha256": "4d740900453bd30d71bfa4b046c4cbdc32929340d4a4c93b52ff0ff017445948",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/loops_manual/loops_manual_assert.lua",
+      "sourceSha256": "ad53e42061e2c3d411144de82b14a8f0d99edae0575ffe88a0a7c0ef112dae65",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/memory_manual/memory_manual_assert.lua",
+      "sourceSha256": "d9c0941bbd656de99733473f0ad5fff5246bdc2baa732ce3dc8a6df498d572cb",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/memory_manual/memory_vram_assert.lua",
+      "sourceSha256": "d204302dc95384384d14f3f8a2f1df800de0390d7596e17eb3814e41a01f820a",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/modules_manual/modules_manual_assert.lua",
+      "sourceSha256": "3904caee8a15aa51217da3bfcfa5f4239f53bf427a9e403f3834660b4d90f262",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/fixture.lua",
+      "sourceSha256": "0c3835a30cc02d0bebe5b4069bae7f561c9cda5fff3b92fee43f0047a2f1d410",
+      "functions": 6,
+      "candidates": 5,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/nemesis_s/harbor_animation_assert.lua",
+      "sourceSha256": "840f5f782224c9b63d1df17d6d763b75a031e8a0a020c190c950e7bee35d3705",
+      "functions": 5,
+      "candidates": 4,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_intro_input_assert.lua",
+      "sourceSha256": "9bf8c8a992a6e831e8d80381f567c7178b27d976ba9f9108deb016da9645f8dd",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_moon_encounter_assert.lua",
+      "sourceSha256": "b298016747b5e5ea0633806b026ca1f24f9ec45f1388c6e6751b599be6278bb1",
+      "functions": 17,
+      "candidates": 17,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_pause_assert.lua",
+      "sourceSha256": "90930694a4127d3834ae6b25d9a12b597438934e607cc9b9b5f93224ddcc0a5c",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_player_spatial_assert.lua",
+      "sourceSha256": "f10d265283f826779e9e0483941e0b7ed2294451bbe432305a57ad35dcec6ab2",
+      "functions": 2,
+      "candidates": 0,
+      "unresolved": 2
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_projectile_reactivation_assert.lua",
+      "sourceSha256": "e2cfc220b7716b1522f624e6f55a0f0e4215c969361b1e9e2fbd3960de22183b",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_scene_compositions_assert.lua",
+      "sourceSha256": "78f180921be567fa398d91b9aea8921dabfbd5ec241bb904df8cccdc8dd7715e",
+      "functions": 9,
+      "candidates": 9,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_scene_identity_assert.lua",
+      "sourceSha256": "9a5e0b2f418e3d45c46ffadb4e960802bbaca24c4ebaa0b5fb5139d549640a7c",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_scene_lifecycle_assert.lua",
+      "sourceSha256": "e84242e449099a85eaa99a2fbcc714975c8e8d03f434df13b242f21ca7cd6a74",
+      "functions": 5,
+      "candidates": 5,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/nemesis_s_visual_components_assert.lua",
+      "sourceSha256": "85474b593c35a9287567989e116450f2b7a872691799c2e49b833cf0e2900346",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/presentation_steps_assert.lua",
+      "sourceSha256": "8920432351278e4b6d48a34a716f5e6b4d5edab94b6d2c7058eb0273635f525c",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/schoorsteen_clip_assert.lua",
+      "sourceSha256": "0cb8dd671e9d8f2e3dcf82993666e129d7eb2018041e93503744a81dd8ce641b",
+      "functions": 11,
+      "candidates": 11,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/stage_stream_long_assert.lua",
+      "sourceSha256": "057e48751a3dde04f131b36b6016418510e87a3e833a0aa416df5059c9dd113f",
+      "functions": 6,
+      "candidates": 6,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/nemesis_s/stage_window_assert.lua",
+      "sourceSha256": "06fe92ece498ae5b2c019338a736cdf3dfedf5bbe99683e1d0f28ce4d1195052",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/nemesis_s/water_tape_assert.lua",
+      "sourceSha256": "c6bd55db778f4b9ef37b7378334d6f5606537f2917127b0e173b4ef00a655998",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/pcrtc_mix_manual/pcrtc_mix_manual_assert.lua",
+      "sourceSha256": "514dd4b6486ab3cdf402ea5952b6e4cc84a4f11833fc3e5e82460919a04b9e09",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pcrtc_sampling_manual/pcrtc_sampling_manual_assert.lua",
+      "sourceSha256": "735b9a35a0f8b0c5d793bba8bf9db7628f99927d545aeaa60c912070b56010cb",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pcrtc_window_manual/pcrtc_window_manual_assert.lua",
+      "sourceSha256": "5e3e49f388558a04842166de1169679f16a4cffc884a10f1eaf23e64927698a5",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/fixture.lua",
+      "sourceSha256": "d39941d4ab6ce59af3f6ad67cd00465396d5abb711d6f186c782d109d718236f",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_aem_completion_assert.lua",
+      "sourceSha256": "0c65bbe455bd3784f715ffb8003622fc6bef1b6fa26a76ed706ae189312afdea",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_black_wait_admission_assert.lua",
+      "sourceSha256": "b9121d69f5bb9e8135dcdbc19ad86b962864be693ae16351b4baa67e1c05429c",
+      "functions": 13,
+      "candidates": 12,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/pietious/pietious_death_restart_assert.lua",
+      "sourceSha256": "b675be1c362975a76f28666f71c8812a22b757a33d298aedbd9c3d76a345a592",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_pause_assert.lua",
+      "sourceSha256": "b14a5044549b826016a8fbb248d7edbe390cb2ab1a4663f8fa3181e44919a5a0",
+      "functions": 8,
+      "candidates": 8,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_player_damage_assert.lua",
+      "sourceSha256": "a20d909ef5aa01de5556e83a65dccc24d83e4c406bbca7a0ff4a8b7b6989b256",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_player_spatial_assert.lua",
+      "sourceSha256": "a1427341a0738930175e180a0baeda03524ded9b4baf330968881b56f3468abd",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/pietious/pietious_room_music_transition_assert.lua",
+      "sourceSha256": "9c2b4973dbaa9217717cff663cf6ae67ea13da0b2865d749158c01987045dbe4",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_room_reload_assert.lua",
+      "sourceSha256": "bccae6f0f5d290f4548138f06d00d668a56b88102256c436c4b78923ebb88f29",
+      "functions": 5,
+      "candidates": 2,
+      "unresolved": 3
+    },
+    {
+      "path": "tests/carts/pietious/pietious_scanout_assert.lua",
+      "sourceSha256": "8352eb3c55a3d06c3026513207c6dd4ebaf12463e56fd3ded970a3f5bf907444",
+      "functions": 7,
+      "candidates": 7,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_scene_lifecycle_assert.lua",
+      "sourceSha256": "60dcf2480f90959eaf77eeba833a91ff58e1fe896c911175180dd89418a44c4e",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_scene_order_assert.lua",
+      "sourceSha256": "20dfbcab5eee5474b68cec5ffb06ee5cb7be8a243f461ed00e5b838ca64499e0",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_scene_rooms_scanout_assert.lua",
+      "sourceSha256": "8d7df7bcb2aa6cd519aade11e4108e7ffc69a057da504024aa8275605dc4a9af",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_session_lifetime_assert.lua",
+      "sourceSha256": "0009c856f8c1a3b9a581efa6cb7c97333cfa8b4cb4b1c7bf2641f511a14df017",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_session_rebind_assert.lua",
+      "sourceSha256": "92a8e593a802090964a6a53a8ef23dcd2c9113488f1deb1e89bbf3f3ba996196",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/pietious/pietious_shrine_input_resume_assert.lua",
+      "sourceSha256": "da3ae33ca34cf1c4c9aabb5d286bc14a2b40708009e8879196ee219f3acbbf26",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_spatial_admission_assert.lua",
+      "sourceSha256": "1577f24747297696439cf081c61663fd425e3a8ccfd1f086e77240c113930791",
+      "functions": 3,
+      "candidates": 3,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/pietious/pietious_spyglass_input_assert.lua",
+      "sourceSha256": "dd3406f2500612fb66057930b9b168ecd16ab07f2c6e9ec5e76f924c34a4150c",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/renderhwtest/renderhwtest_affine_boot_assert.lua",
+      "sourceSha256": "ea144dfd714128db2ccc96d8bd8b56882a4e5993e026cec988ebb6fac655cc96",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/runtime_bench/determinism_assert.lua",
+      "sourceSha256": "945a8e3958d157b69c0dd1bd4a6bf59815cce1aaa2fb90ecb5ff41ca07f13a23",
+      "functions": 15,
+      "candidates": 10,
+      "unresolved": 5
+    },
+    {
+      "path": "tests/carts/starcatch/starcatch_assert.lua",
+      "sourceSha256": "cb94b5923bab01b409a420bf7a942aa8deffbe4c359e60e3c2d3f91a1675b114",
+      "functions": 21,
+      "candidates": 20,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/carts/studio_test/scene_preview_assert.lua",
+      "sourceSha256": "aa21022388e23e5bc7aabf8677660073e8b5e12013100c98c6023813f7bf1555",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/studio_test/studio_assert.lua",
+      "sourceSha256": "cdfe78f1ccdc7a44d430f5ecefd4adcd08e31918cc8a5456b5289f63fd7337ac",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/studio_test/textured_model_assert.lua",
+      "sourceSha256": "aaacac99bef13a69ca819b841a01419a203221581e5c19c3b9dc8adbae95a3fe",
+      "functions": 4,
+      "candidates": 4,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/system_manual/system_manual_assert.lua",
+      "sourceSha256": "606c88427d5b873fc6d5f061a21ff5bd14efe52fa6b6b8d1797b045e6bc8fa6f",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/carts/vblanktest/vblanktest_irq_assert.lua",
+      "sourceSha256": "967ada5313bd771fdf1a6101182d067610ff0217abaac7a58cce7d3655e22db3",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/conformance/frame_evaluation/native_fsm.lua",
+      "sourceSha256": "e347d6d9c051d28475910ad23edc06a38fdc76d9305f272f2b8cfb4ecf43ae09",
+      "functions": 13,
+      "candidates": 9,
+      "unresolved": 4
+    },
+    {
+      "path": "tests/conformance/runtime_replay/host_rewind.lua",
+      "sourceSha256": "66620916b0f68e229372902a5be871be2d00da484e0c84d5fdd53717de6bb9a0",
+      "functions": 3,
+      "candidates": 2,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/fixtures/compiler32/asset-lookup.lua",
+      "sourceSha256": "310d458f3ae3d997cb4f9b3481def63a9ab24d008a5d9a9ece11591e0678d6de",
+      "functions": 1,
+      "candidates": 1,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/fixtures/compiler32/fixed-motion.lua",
+      "sourceSha256": "7e31fcff4b072dbd56ac1c61b88423312427791783d9740d1645d25cfd09a4da",
+      "functions": 2,
+      "candidates": 1,
+      "unresolved": 1
+    },
+    {
+      "path": "tests/fixtures/compiler32/functions.lua",
+      "sourceSha256": "960fda08552df75345bcd890d9c2904b42d34de7e0889ca62e5c3909869bbd93",
+      "functions": 2,
+      "candidates": 2,
+      "unresolved": 0
+    },
+    {
+      "path": "tests/fixtures/compiler32/word-moves-load.lua",
+      "sourceSha256": "73accdff6ceab1bfe8bf7a310c9decf7e17a2f9c6569ba633f86a210ef9246d1",
+      "functions": 1,
+      "candidates": 0,
+      "unresolved": 1
+    }
+  ],
+  "limitations": [
+    "This is a compact inventory of source preimages that contain analyzed functions, not a full product tree integrity manifest.",
+    "Complete derived graphs are reproducible analysis products, not hand-authored design decisions; they are not included in the publication tree.",
+    "All hand-authored migration decisions are retained separately in source-families."
+  ]
+}

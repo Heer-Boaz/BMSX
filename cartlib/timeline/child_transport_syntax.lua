@@ -18,15 +18,15 @@ local call_statement<const> = syntax_factory.call_statement
 local if_clause<const> = syntax_factory.if_clause
 local if_statement<const> = syntax_factory.if_statement
 
-local target_member<const> = function(symbols, name)
+local target_member<const> = function(symbols: table, name: string): table effects(alloc, callback, mmio, unsafe)
 	return member_expression(reference(symbols.target), name)
 end
 
-local program_member<const> = function(symbols, name)
+local program_member<const> = function(symbols: table, name: string): table effects(alloc, callback, mmio, unsafe)
 	return member_expression(reference(symbols.program), name)
 end
 
-function child_transport_syntax.emit_captures(statements, values, symbols)
+function child_transport_syntax.emit_captures(statements: table, values: table, symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if not values.position then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate),
@@ -56,24 +56,14 @@ function child_transport_syntax.emit_captures(statements, values, symbols)
 	end
 end
 
-local direction_expression<const> = function(direction, dynamic_direction, symbols)
+local direction_expression<const> = function(direction: i32, dynamic_direction: bool, symbols: table): table effects(alloc, callback, mmio, unsafe)
 	if dynamic_direction then
 		return reference(symbols.direction)
 	end
 	return numeric_literal(direction)
 end
 
-local emit_boundary_callback<const> = function(
-	statements,
-	values,
-	symbols,
-	previous_frame_symbol,
-	frame_symbol,
-	previous_time_symbol,
-	time_symbol,
-	direction,
-	dynamic_direction
-)
+local emit_boundary_callback<const> = function(statements: table, values: table, symbols: table, previous_frame_symbol: table?, frame_symbol: table?, previous_time_symbol: table, time_symbol: table, direction: i32, dynamic_direction: bool): () effects(alloc, callback, mmio, unsafe)
 	if not values.has_boundary_callback then
 		return
 	end
@@ -125,16 +115,7 @@ local emit_boundary_callback<const> = function(
 	, nil, nil))
 end
 
-local emit_continuous_range<const> = function(
-	statements,
-	values,
-	symbols,
-	previous_time_symbol,
-	time_symbol,
-	direction,
-	dynamic_direction,
-	range_flags
-)
+local emit_continuous_range<const> = function(statements: table, values: table, symbols: table, previous_time_symbol: table, time_symbol: table, direction: i32, dynamic_direction: bool, range_flags: i32): () effects(alloc, callback, mmio, unsafe)
 	if values.active then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.flags),
@@ -190,16 +171,7 @@ local emit_continuous_range<const> = function(
 	end
 end
 
-local emit_frame_range<const> = function(
-	statements,
-	values,
-	symbols,
-	previous_time_symbol,
-	time_symbol,
-	direction,
-	dynamic_direction,
-	range_flags
-)
+local emit_frame_range<const> = function(statements: table, values: table, symbols: table, previous_time_symbol: table, time_symbol: table, direction: i32, dynamic_direction: bool, range_flags: i32): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.previous_frame),
 		target_member(symbols, 'head'),
@@ -334,16 +306,7 @@ local emit_frame_range<const> = function(
 	end
 end
 
-function child_transport_syntax.emit_range(
-	statements,
-	values,
-	symbols,
-	previous_time_symbol,
-	time_symbol,
-	direction,
-	dynamic_direction,
-	range_flags
-)
+function child_transport_syntax.emit_range(statements: table, values: table, symbols: table, previous_time_symbol: table, time_symbol: table, direction: i32, dynamic_direction: bool, range_flags: i32): () effects(alloc, callback, mmio, unsafe)
 	if values.continuous then
 		emit_continuous_range(
 			statements,

@@ -3,7 +3,7 @@
 -- dirty propagation, revisions and structural links.
 local affine3<const> = { identity = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 } }
 
-function affine3.evaluate(node, parent, basis_changed, origin_changed)
+function affine3.evaluate(node: table, parent: table?, basis_changed: bool, origin_changed: bool): () effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		if basis_changed then
 			node.wxx = node.xx
@@ -65,7 +65,7 @@ end
 
 -- Compute the new local affine before the hierarchy changes the parent link.
 -- A singular child remains representable; only the parent needs an inverse.
-function affine3.relative_world(node, parent)
+function affine3.relative_world(node: table, parent: table?): bool effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		node.xx = node.wxx
 		node.xy = node.wxy
@@ -137,7 +137,7 @@ function affine3.relative_world(node, parent)
 	return true
 end
 
-function affine3.origin_from_world(node, parent, x, y, z)
+function affine3.origin_from_world(node: table, parent: table?, x: value, y: value, z: value): bool effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		node.ox = x
 		node.oy = y
@@ -180,7 +180,7 @@ function affine3.origin_from_world(node, parent, x, y, z)
 	return true
 end
 
-function affine3.from_world(node, parent, xx, xy, xz, yx, yy, yz, zx, zy, zz, ox, oy, oz)
+function affine3.from_world(node: table, parent: table?, xx: value, xy: value, xz: value, yx: value, yy: value, yz: value, zx: value, zy: value, zz: value, ox: value, oy: value, oz: value): bool effects(alloc, callback, mmio, unsafe)
 	if parent == nil then
 		node.xx = xx
 		node.xy = xy
@@ -232,7 +232,7 @@ function affine3.from_world(node, parent, xx, xy, xz, yx, yy, yz, zx, zy, zz, ox
 	return true
 end
 
-function affine3.compose(destination, left, right)
+function affine3.compose(destination: table, left: table, right: table): () effects(alloc, callback, mmio, unsafe)
 	local axx<const>, axy<const>, axz<const> = left.xx, left.xy, left.xz
 	local ayx<const>, ayy<const>, ayz<const> = left.yx, left.yy, left.yz
 	local azx<const>, azy<const>, azz<const> = left.zx, left.zy, left.zz
@@ -255,7 +255,7 @@ function affine3.compose(destination, left, right)
 	destination.oz = axz * box + ayz * boy + azz * boz + aoz
 end
 
-function affine3.inverse(destination, source)
+function affine3.inverse(destination: table, source: table): bool effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, xz<const> = source.xx, source.xy, source.xz
 	local yx<const>, yy<const>, yz<const> = source.yx, source.yy, source.yz
 	local zx<const>, zy<const>, zz<const> = source.zx, source.zy, source.zz
@@ -294,7 +294,7 @@ end
 -- rotation is a unit quaternion, as in Bevy's scale/rotation/translation
 -- affine constructor. No decomposition or quaternion repair is performed.
 -- https://github.com/bevyengine/bevy/blob/main/crates/bevy_transform/src/components/transform.rs
-function affine3.trs(ox, oy, oz, qx, qy, qz, qw, scale_x, scale_y, scale_z)
+function affine3.trs(ox: value, oy: value, oz: value, qx: value, qy: value, qz: value, qw: value, scale_x: value, scale_y: value, scale_z: value): (value, value, value, value, value, value, value, value, value, value, value, value) effects(alloc, callback, mmio, unsafe)
 	local x2<const>, y2<const>, z2<const> = qx + qx, qy + qy, qz + qz
 	local xx<const>, xy<const>, xz<const> = qx * x2, qx * y2, qx * z2
 	local yy<const>, yz<const>, zz<const> = qy * y2, qy * z2, qz * z2
@@ -308,7 +308,7 @@ end
 -- Source-known channels are retained separately from this canonical affine's
 -- lazily extracted editing view. Geometry and hierarchy evaluation never need
 -- this extraction and never discard shear.
-function affine3.write_trs(node, ox, oy, oz, qx, qy, qz, qw, scale_x, scale_y, scale_z)
+function affine3.write_trs(node: table, ox: value, oy: value, oz: value, qx: value, qy: value, qz: value, qw: value, scale_x: value, scale_y: value, scale_z: value): () effects(alloc, callback, mmio, unsafe)
 	node.xx, node.xy, node.xz, node.yx, node.yy, node.yz,
 		node.zx, node.zy, node.zz, node.ox, node.oy, node.oz =
 		affine3.trs(ox, oy, oz, qx, qy, qz, qw, scale_x, scale_y, scale_z)
@@ -320,7 +320,7 @@ end
 -- Matrix-derived X/Y scales are nonnegative; reflection is carried by Z.
 -- Singular bases still have well-defined column lengths, without an invented
 -- orientation or a repaired geometric basis.
-function affine3.scale(node)
+function affine3.scale(node: table): (value, value, value) effects(alloc, callback, mmio, unsafe)
 	local flags<const> = node._semantic_flags
 	if (flags & 2) ~= 0 then return node._scale_x, node._scale_y, node._scale_z end
 	local xx<const>, xy<const>, xz<const> = node.xx, node.xy, node.xz
@@ -342,7 +342,7 @@ end
 -- rotation, including when the third scale is zero. A missing first axis or
 -- dependent second axis cannot supply that orientation. Failure is memoized
 -- until a real basis replacement or an explicit semantic write.
-function affine3.rotation(node)
+function affine3.rotation(node: table): (value, value...) effects(alloc, callback, mmio, unsafe)
 	local flags<const> = node._semantic_flags
 	if (flags & 1) ~= 0 then
 		return node._rotation_x, node._rotation_y, node._rotation_z, node._rotation_w
@@ -386,19 +386,19 @@ function affine3.rotation(node)
 	return qx, qy, qz, qw
 end
 
-function affine3.transform_point(node, x, y, z)
+function affine3.transform_point(node: table, x: value, y: value, z: value): (value, value, value) effects(alloc, callback, mmio, unsafe)
 	return node.wxx * x + node.wyx * y + node.wzx * z + node.wox,
 		node.wxy * x + node.wyy * y + node.wzy * z + node.woy,
 		node.wxz * x + node.wyz * y + node.wzz * z + node.woz
 end
 
-function affine3.transform_vector(node, x, y, z)
+function affine3.transform_vector(node: table, x: value, y: value, z: value): (value, value, value) effects(alloc, callback, mmio, unsafe)
 	return node.wxx * x + node.wyx * y + node.wzx * z,
 		node.wxy * x + node.wyy * y + node.wzy * z,
 		node.wxz * x + node.wyz * y + node.wzz * z
 end
 
-function affine3.inverse_transform_point(node, x, y, z)
+function affine3.inverse_transform_point(node: table, x: value, y: value, z: value): (bool, value...) effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, xz<const> = node.wxx, node.wxy, node.wxz
 	local yx<const>, yy<const>, yz<const> = node.wyx, node.wyy, node.wyz
 	local zx<const>, zy<const>, zz<const> = node.wzx, node.wzy, node.wzz
@@ -417,7 +417,7 @@ function affine3.inverse_transform_point(node, x, y, z)
 		(cxz * dx + (yx * xz - xx * yz) * dy + (xx * yy - yx * xy) * dz) * reciprocal
 end
 
-function affine3.inverse_transform_vector(node, x, y, z)
+function affine3.inverse_transform_vector(node: table, x: value, y: value, z: value): (bool, value...) effects(alloc, callback, mmio, unsafe)
 	local xx<const>, xy<const>, xz<const> = node.wxx, node.wxy, node.wxz
 	local yx<const>, yy<const>, yz<const> = node.wyx, node.wyy, node.wyz
 	local zx<const>, zy<const>, zz<const> = node.wzx, node.wzy, node.wzz

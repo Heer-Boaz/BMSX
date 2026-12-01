@@ -1,0 +1,702 @@
+{
+  "family": "cartlib/math affine transforms",
+  "review": "Reviewed both full authored bodies and graph. Preserved Integer/Float channels, nullable parent and success/failure tuple counts. No body, algorithm, storage, receiver syntax or callers rewritten.",
+  "modules": [
+    {
+      "path": "cartlib/math/affine2.lua",
+      "beforeSha256": "513f537b118f66cb0badcc7d854b87c68c85609bd7bc022450ccf30d3a66e0a0",
+      "functions": [
+        {
+          "name": "affine2.evaluate",
+          "offset": 212,
+          "parameters": [
+            "table",
+            "table?",
+            "bool",
+            "bool"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.relative_world",
+          "offset": 1237,
+          "parameters": [
+            "table",
+            "table?"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.origin_from_world",
+          "offset": 2308,
+          "parameters": [
+            "table",
+            "table?",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.from_world",
+          "offset": 2865,
+          "parameters": [
+            "table",
+            "table?",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.compose",
+          "offset": 3958,
+          "parameters": [
+            "table",
+            "table",
+            "table"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.inverse",
+          "offset": 4552,
+          "parameters": [
+            "table",
+            "table"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.trs",
+          "offset": 5351,
+          "parameters": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.write_trs",
+          "offset": 6065,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.rotation",
+          "offset": 6412,
+          "parameters": [
+            "table"
+          ],
+          "results": [
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.scale",
+          "offset": 7062,
+          "parameters": [
+            "table"
+          ],
+          "results": [
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.skew",
+          "offset": 7513,
+          "parameters": [
+            "table"
+          ],
+          "results": [
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.transform_point",
+          "offset": 8146,
+          "parameters": [
+            "table",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.transform_vector",
+          "offset": 8285,
+          "parameters": [
+            "table",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.basis_bounds",
+          "offset": 8639,
+          "parameters": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.inverse_transform_point",
+          "offset": 9099,
+          "parameters": [
+            "table",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": true,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion. The original success/failure branches return different tuple arities; the fixed prefix and explicit open Value tail preserve that observable protocol.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine2.inverse_transform_vector",
+          "offset": 9521,
+          "parameters": [
+            "table",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": true,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion. The original success/failure branches return different tuple arities; the fixed prefix and explicit open Value tail preserve that observable protocol.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/math/affine3.lua",
+      "beforeSha256": "4cb62fcb62ed1a70f9b1ef17e96174aaa64c115b87d814ee167432ec47e29871",
+      "functions": [
+        {
+          "name": "affine3.evaluate",
+          "offset": 286,
+          "parameters": [
+            "table",
+            "table?",
+            "bool",
+            "bool"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.relative_world",
+          "offset": 2119,
+          "parameters": [
+            "table",
+            "table?"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.origin_from_world",
+          "offset": 4419,
+          "parameters": [
+            "table",
+            "table?",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.from_world",
+          "offset": 5817,
+          "parameters": [
+            "table",
+            "table?",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.compose",
+          "offset": 7748,
+          "parameters": [
+            "table",
+            "table",
+            "table"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.inverse",
+          "offset": 9018,
+          "parameters": [
+            "table",
+            "table"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.trs",
+          "offset": 10728,
+          "parameters": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.write_trs",
+          "offset": 11510,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.scale",
+          "offset": 12170,
+          "parameters": [
+            "table"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.rotation",
+          "offset": 13324,
+          "parameters": [
+            "table"
+          ],
+          "results": [
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": true,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion. The original success/failure branches return different tuple arities; the fixed prefix and explicit open Value tail preserve that observable protocol.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.transform_point",
+          "offset": 15383,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.transform_vector",
+          "offset": 15612,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value",
+            "value",
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": false,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.inverse_transform_point",
+          "offset": 15809,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": true,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion. The original success/failure branches return different tuple arities; the fixed prefix and explicit open Value tail preserve that observable protocol.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        },
+        {
+          "name": "affine3.inverse_transform_vector",
+          "offset": 16680,
+          "parameters": [
+            "table",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "openResults": true,
+          "reason": "Spatial nodes are existing dynamic Tables; an absent parent denotes world space. Dirty flags are concrete bool. Coefficients, coordinates, quaternions and editing channels retain their authored Integer/Float subtype and arithmetic, including identity copies without numeric coercion. The original success/failure branches return different tuple arities; the fixed prefix and explicit open Value tail preserve that observable protocol.",
+          "dynamicReason": "The spatial Table fields and scalar arithmetic are deliberate dynamic numeric APIs, not missing type evidence. General Table lookup and Value arithmetic can dispatch user metamethods, whose registered effects are retained."
+        }
+      ]
+    }
+  ]
+}

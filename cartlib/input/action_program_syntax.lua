@@ -183,20 +183,20 @@ local modifier_requirement<const> = {
 	[modifier_kind.repeat_count] = requirement_repeat_state,
 }
 
-local add_action_requirement<const> = function(state, action_index, requirement)
+local add_action_requirement<const> = function(state: table, action_index: i32, requirement: value): () effects(alloc, callback, mmio, unsafe)
 	if requirement ~= nil then
 		state.action_requirement_masks[action_index] = state.action_requirement_masks[action_index] | requirement
 	end
 end
 
-local window_expression<const> = function(window)
+local window_expression<const> = function(window: value): table effects(alloc, callback, mmio, unsafe)
 	if window == nil then
 		return reference(symbols.win)
 	end
 	return numeric_literal(window)
 end
 
-local modifier_expression<const> = function(spec)
+local modifier_expression<const> = function(spec: table): table? effects(alloc, callback, mmio, unsafe)
 	local state_field<const> = modifier_state_field[spec.kind]
 	local result
 	if state_field ~= nil then
@@ -243,14 +243,14 @@ local modifier_expression<const> = function(spec)
 	return result
 end
 
-local append_condition<const> = function(condition, term)
+local append_condition<const> = function(condition: table?, term: table?): table? effects(alloc, callback, mmio, unsafe)
 	if condition == nil then
 		return term
 	end
 	return binary_expression(syntax.binary_and, condition, term)
 end
 
-local action_condition<const> = function(node, bare_requires_pressed)
+local action_condition<const> = function(node: table, bare_requires_pressed: bool): table? effects(alloc, callback, mmio, unsafe)
 	local condition
 	local specs<const> = node.mod_specs
 	if #specs == 0 and bare_requires_pressed then
@@ -271,7 +271,7 @@ local action_condition<const> = function(node, bare_requires_pressed)
 	return condition
 end
 
-local emit_action<const> = function(statements, state, node, target_symbol, bare_requires_pressed)
+local emit_action<const> = function(statements: table, state: table, node: table, target_symbol: table, bare_requires_pressed: bool): () effects(alloc, callback, mmio, unsafe)
 	state.uses_state = true
 	local specs<const> = node.mod_specs
 	if #specs == 0 and bare_requires_pressed then
@@ -316,7 +316,7 @@ end
 local emit_evaluation
 local emit_edge_collection
 
-local emit_edge_match<const> = function(statements, edge_spec, window)
+local emit_edge_match<const> = function(statements: table, edge_spec: table, window: value): () effects(alloc, callback, mmio, unsafe)
 	local match
 	if edge_spec.state_field ~= nil then
 		match = member_expression(reference(symbols.state), edge_spec.state_field)
@@ -334,7 +334,7 @@ local emit_edge_match<const> = function(statements, edge_spec, window)
 	)
 end
 
-local emit_edge_empty<const> = function(statements, matches)
+local emit_edge_empty<const> = function(statements: table, matches: bool): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		reference(symbols.edge_ok),
 		boolean_literal(matches)
@@ -353,7 +353,7 @@ local emit_edge_empty<const> = function(statements, matches)
 	)
 end
 
-local emit_edge_reset<const> = function(statements)
+local emit_edge_reset<const> = function(statements: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = assignment_statement(
 		reference(symbols.edge_eligible),
 		numeric_literal(0)
@@ -368,7 +368,7 @@ local emit_edge_reset<const> = function(statements)
 	)
 end
 
-local emit_edge_and_continuation<const> = function(statements, state, node, window, edge_spec)
+local emit_edge_and_continuation<const> = function(statements: table, state: table, node: table, window: value, edge_spec: table): () effects(alloc, callback, mmio, unsafe)
 	local body<const> = {
 		local_statement(
 			reference(symbols.left_eligible),
@@ -415,7 +415,7 @@ local emit_edge_and_continuation<const> = function(statements, state, node, wind
 	})
 end
 
-local emit_edge_function<const> = function(statements, state, node, window, edge_spec)
+local emit_edge_function<const> = function(statements: table, state: table, node: table, window: value, edge_spec: table): () effects(alloc, callback, mmio, unsafe)
 	local args<const> = node.args
 	if node.function_kind == function_kind.all then
 		if #args == 0 then
@@ -450,7 +450,7 @@ local emit_edge_function<const> = function(statements, state, node, window, edge
 	emit_edge_reset(statements)
 end
 
-emit_edge_collection = function(statements, state, node, window, edge_spec)
+emit_edge_collection = function(statements: table, state: table, node: table, window: value, edge_spec: table): () effects(alloc, callback, mmio, unsafe)
 	local kind<const> = node.kind
 	if kind == node_kind.action then
 		emit_action(statements, state, node, symbols.edge_ok, false)
@@ -493,7 +493,7 @@ emit_edge_collection = function(statements, state, node, window, edge_spec)
 	end
 end
 
-local edge_result_expression<const> = function(edge_spec)
+local edge_result_expression<const> = function(edge_spec: table): table effects(alloc, callback, mmio, unsafe)
 	if edge_spec.all then
 		return binary_expression(
 			syntax.binary_and,
@@ -512,7 +512,7 @@ local edge_result_expression<const> = function(edge_spec)
 	return binary_expression(syntax.binary_and, reference(symbols.edge_ok), reference(symbols.edge_any))
 end
 
-local emit_function_evaluation<const> = function(statements, state, node, target_symbol, inherited_window)
+local emit_function_evaluation<const> = function(statements: table, state: table, node: table, target_symbol: table, inherited_window: value): () effects(alloc, callback, mmio, unsafe)
 	local window = inherited_window
 	if node.window ~= nil then
 		window = node.window
@@ -576,7 +576,7 @@ local emit_function_evaluation<const> = function(statements, state, node, target
 	end
 end
 
-emit_evaluation = function(statements, state, node, target_symbol, window)
+emit_evaluation = function(statements: table, state: table, node: table, target_symbol: table, window: value): () effects(alloc, callback, mmio, unsafe)
 	local kind<const> = node.kind
 	if kind == node_kind.action then
 		emit_action(statements, state, node, target_symbol, true)
@@ -608,7 +608,7 @@ emit_evaluation = function(statements, state, node, target_symbol, window)
 	end
 end
 
-function action_program_syntax.build(ast, action_count)
+function action_program_syntax.build(ast: table, action_count: i32): (table, table) effects(alloc, callback, mmio, unsafe)
 	local action_requirement_masks<const> = {}
 	local action_state_symbols<const> = {}
 	for action_index = 1, action_count do

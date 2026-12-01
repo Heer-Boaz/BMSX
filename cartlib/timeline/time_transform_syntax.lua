@@ -13,7 +13,7 @@ local contract_bool<const> = type_reference('bool', false)
 -- Metamethod or user callback dispatch may perform every registered effect.
 local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
 
-local transform_parameter_types<const> = function(position, active)
+local transform_parameter_types<const> = function(position: bool, active: bool): table effects(alloc, callback, mmio, unsafe)
 	local types<const> = { contract_table, contract_table, contract_value, contract_value }
 	if position then types[#types + 1] = contract_bool end
 	if not active then types[#types + 1] = contract_bool end
@@ -82,15 +82,15 @@ local symbols<const> = {
 	frame = generated_symbol('frame'),
 }
 
-local target_member<const> = function(name)
+local target_member<const> = function(name: string): table effects(alloc, callback, mmio, unsafe)
 	return member_expression(reference(symbols.target), name)
 end
 
-local clip_member<const> = function(name)
+local clip_member<const> = function(name: string): table effects(alloc, callback, mmio, unsafe)
 	return member_expression(reference(symbols.clip), name)
 end
 
-local mapped_time_expression<const> = function(parent_time_symbol, affine)
+local mapped_time_expression<const> = function(parent_time_symbol: table, affine: i32): table effects(alloc, callback, mmio, unsafe)
 	if affine == affine_identity then
 		return reference(parent_time_symbol)
 	end
@@ -112,7 +112,7 @@ local mapped_time_expression<const> = function(parent_time_symbol, affine)
 	)
 end
 
-local emit_once_time_mapping<const> = function(statements, values)
+local emit_once_time_mapping<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	if values.affine == affine_translation then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.time_offset_ms),
@@ -148,7 +148,7 @@ local emit_once_time_mapping<const> = function(statements, values)
 	, nil)
 end
 
-local emit_cyclic_captures<const> = function(statements, values)
+local emit_cyclic_captures<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.clip),
 		target_member('clip'),
@@ -175,7 +175,7 @@ local emit_cyclic_captures<const> = function(statements, values)
 	, nil)
 end
 
-local clamp_time_statement<const> = function(time_symbol)
+local clamp_time_statement<const> = function(time_symbol: table): table effects(alloc, callback, mmio, unsafe)
 	return if_statement({
 		if_clause(
 			binary_expression(
@@ -198,7 +198,7 @@ local clamp_time_statement<const> = function(time_symbol)
 	})
 end
 
-local emit_bounds<const> = function(statements, bounded)
+local emit_bounds<const> = function(statements: table, bounded: bool): () effects(alloc, callback, mmio, unsafe)
 	if not bounded then
 		return
 	end
@@ -222,7 +222,7 @@ local emit_bounds<const> = function(statements, bounded)
 	})
 end
 
-local emit_direction<const> = function(statements)
+local emit_direction<const> = function(statements: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.direction),
 		numeric_literal(0),
@@ -250,7 +250,7 @@ end
 
 local emit_transport_captures<const> = child_transport_syntax.emit_captures
 local emit_child_range<const> = child_transport_syntax.emit_range
-local transform_parameters<const> = function(position, active)
+local transform_parameters<const> = function(position: bool, active: bool): table effects(alloc, callback, mmio, unsafe)
 	local parameters<const> = {
 		reference(symbols.target),
 		reference(symbols.owner),
@@ -266,7 +266,7 @@ local transform_parameters<const> = function(position, active)
 	return parameters
 end
 
-local transform_chunk<const> = function(statements, position, active)
+local transform_chunk<const> = function(statements: table, position: bool, active: bool): table effects(alloc, callback, mmio, unsafe)
 	local transform_contract<const> = function_signature(transform_parameter_types(position, active), {}, dynamic_effects, false, false)
 	local chunk_contract<const> = function_signature({}, { callable_type(transform_contract, false) }, { 'alloc' }, false, false)
 	return syntax_factory.chunk(block({
@@ -276,7 +276,7 @@ local transform_chunk<const> = function(statements, position, active)
 	}), chunk_contract)
 end
 
-function time_transform_syntax.build_once(values)
+function time_transform_syntax.build_once(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	emit_once_time_mapping(statements, values)
 	emit_bounds(statements, values.bounded)
@@ -297,7 +297,7 @@ function time_transform_syntax.build_once(values)
 	return transform_chunk(statements, values.direction == 0, values.active)
 end
 
-local emit_loop_position<const> = function(statements, values)
+local emit_loop_position<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
 	statements[#statements + 1] = assignment_statement(
@@ -335,7 +335,7 @@ local emit_loop_position<const> = function(statements, values)
 	)
 end
 
-local loop_delta_expression<const> = function(values)
+local loop_delta_expression<const> = function(values: table): table effects(alloc, callback, mmio, unsafe)
 	local delta
 	if values.direction > 0 then
 		delta = binary_expression(
@@ -360,7 +360,7 @@ local loop_delta_expression<const> = function(values)
 	)
 end
 
-local emit_loop_play<const> = function(statements, values)
+local emit_loop_play<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
 	statements[#statements + 1] = assignment_statement(
@@ -513,7 +513,7 @@ local emit_loop_play<const> = function(statements, values)
 	})
 end
 
-function time_transform_syntax.build_loop(values)
+function time_transform_syntax.build_loop(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	if values.direction == 0 then
 		emit_loop_position(statements, values)
@@ -523,13 +523,7 @@ function time_transform_syntax.build_loop(values)
 	return transform_chunk(statements, values.direction == 0, values.active)
 end
 
-local emit_pingpong_time<const> = function(
-	statements,
-	values,
-	parent_time_symbol,
-	phase_symbol,
-	time_symbol
-)
+local emit_pingpong_time<const> = function(statements: table, values: table, parent_time_symbol: table, phase_symbol: table, time_symbol: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(phase_symbol),
 		binary_expression(
@@ -562,7 +556,7 @@ local emit_pingpong_time<const> = function(
 	})
 end
 
-local emit_pingpong_position<const> = function(statements, values)
+local emit_pingpong_position<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
 	statements[#statements + 1] = local_statement(
@@ -601,7 +595,7 @@ local emit_pingpong_position<const> = function(statements, values)
 	)
 end
 
-local emit_pingpong_initial_segment<const> = function(statements, backward)
+local emit_pingpong_initial_segment<const> = function(statements: table, backward: bool): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.cursor_ms),
 		reference(symbols.previous_time_ms),
@@ -698,7 +692,7 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 	})
 end
 
-local emit_pingpong_play<const> = function(statements, values)
+local emit_pingpong_play<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	local backward<const> = values.direction < 0
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
@@ -845,7 +839,7 @@ local emit_pingpong_play<const> = function(statements, values)
 	})
 end
 
-function time_transform_syntax.build_pingpong(values)
+function time_transform_syntax.build_pingpong(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	if values.direction == 0 then
 		emit_pingpong_position(statements, values)

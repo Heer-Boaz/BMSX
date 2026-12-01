@@ -83,7 +83,7 @@ local symbol_by_operand<const> = {
 	[operand.evaluation] = symbols.evaluation,
 }
 
-local evaluator_parameters<const> = function()
+local evaluator_parameters<const> = function(): table effects(alloc, callback, mmio, unsafe)
 	return {
 		reference(symbols.entry),
 		reference(symbols.owner),
@@ -96,7 +96,7 @@ local evaluator_parameters<const> = function()
 	}
 end
 
-local build_dependency_captures<const> = function(values)
+local build_dependency_captures<const> = function(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	if values.has_tags then
 		statements[#statements + 1] = local_statement(
@@ -139,7 +139,7 @@ local build_dependency_captures<const> = function(values)
 	return statements
 end
 
-local build_program_captures<const> = function(values)
+local build_program_captures<const> = function(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	event_evaluator_syntax.capture_program(statements, values, symbols)
 	if values.has_values then
@@ -214,7 +214,7 @@ local build_program_captures<const> = function(values)
 	return statements
 end
 
-local emit_evaluation_context<const> = function(statements, values, update_method)
+local emit_evaluation_context<const> = function(statements: table, values: table, update_method: i32): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.sample),
 		binary_expression(
@@ -246,7 +246,7 @@ local emit_evaluation_context<const> = function(statements, values, update_metho
 	, nil)
 end
 
-local emit_tags<const> = function(statements, evaluator_name)
+local emit_tags<const> = function(statements: table, evaluator_name: string): () effects(alloc, callback, mmio, unsafe)
 	if evaluator_name == 'play' then
 		statements[#statements + 1] = call_statement(call_expression(
 			reference(symbols.evaluate_play_tags),
@@ -274,7 +274,7 @@ local emit_tags<const> = function(statements, evaluator_name)
 	end
 end
 
-local value_runner_arguments<const> = function(values, position)
+local value_runner_arguments<const> = function(values: table, position: bool): table effects(alloc, callback, mmio, unsafe)
 	local operands = values.play_value_operands
 	if position then
 		operands = values.position_value_operands
@@ -286,7 +286,7 @@ local value_runner_arguments<const> = function(values, position)
 	return arguments
 end
 
-local emit_values<const> = function(statements, values, evaluator_name)
+local emit_values<const> = function(statements: table, values: table, evaluator_name: string): () effects(alloc, callback, mmio, unsafe)
 	local position<const> = evaluator_name ~= 'play' and values.has_position_values
 	local runner_symbol<const> = position
 		and symbols.position_value_runner
@@ -297,7 +297,7 @@ local emit_values<const> = function(statements, values, evaluator_name)
 	, nil, nil))
 end
 
-local emit_sample<const> = function(statements, values)
+local emit_sample<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	local sample_statements<const> = {}
 	if values.has_apply_function then
 		sample_statements[#sample_statements + 1] = call_statement(call_expression(
@@ -354,7 +354,7 @@ local emit_sample<const> = function(statements, values)
 	})
 end
 
-local emit_sequences<const> = function(statements, values, evaluator_name, update_method)
+local emit_sequences<const> = function(statements: table, values: table, evaluator_name: string, update_method: i32): () effects(alloc, callback, mmio, unsafe)
 	if evaluator_name == 'play' then
 		statements[#statements + 1] = call_statement(call_expression(
 			reference(symbols.evaluate_play_sequences),
@@ -380,7 +380,7 @@ local emit_sequences<const> = function(statements, values, evaluator_name, updat
 	}, nil, nil))
 end
 
-local build_evaluator_body<const> = function(values, evaluator_name, update_method)
+local build_evaluator_body<const> = function(values: table, evaluator_name: string, update_method: i32): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = {}
 	if values.has_evaluation_context then
 		emit_evaluation_context(statements, values, update_method)
@@ -401,7 +401,7 @@ local build_evaluator_body<const> = function(values, evaluator_name, update_meth
 	return statements
 end
 
-local build_evaluator_declaration<const> = function(symbol, body)
+local build_evaluator_declaration<const> = function(symbol: table, body: table): table effects(alloc, callback, mmio, unsafe)
 	return local_statement(
 		reference(symbol),
 		function_expression(evaluator_parameters(), block(body), evaluator_contract),
@@ -409,7 +409,7 @@ local build_evaluator_declaration<const> = function(symbol, body)
 	, nil)
 end
 
-function evaluation_program_syntax.build(values)
+function evaluation_program_syntax.build(values: table): table effects(alloc, callback, mmio, unsafe)
 	local statements<const> = build_dependency_captures(values)
 	local factory_body<const> = build_program_captures(values)
 	factory_body[#factory_body + 1] = build_evaluator_declaration(

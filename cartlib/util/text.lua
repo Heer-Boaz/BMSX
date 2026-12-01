@@ -3,7 +3,7 @@ local byte<const> = string.byte
 local wrap_whitespace_bytes<const> = { [32] = true, [9] = true }
 local find<const> = string.find
 
-local count_lines<const> = function(text)
+local count_lines<const> = function(text: string): i32 effects(alloc, callback, mmio, unsafe)
 	local count = 1
 	local line_start = 1
 	while true do
@@ -16,7 +16,7 @@ local count_lines<const> = function(text)
 	end
 end
 
-local wrap_text_lines<const> = function(text, max_chars, first_prefix, next_prefix)
+local wrap_text_lines<const> = function(text: string, max_chars: i32, first_prefix: string?, next_prefix: string?): (table, table) effects(alloc, callback, mmio, unsafe)
 	local lines<const> = {}
 	local line_map<const> = {}
 	if #text == 0 then
@@ -107,7 +107,7 @@ local wrap_text_lines<const> = function(text, max_chars, first_prefix, next_pref
 	return lines, line_map
 end
 
-local split_lines<const> = function(value)
+local split_lines<const> = function(value: string): table effects(alloc, callback, mmio, unsafe)
 	local lines<const> = {}
 	for line in value:gmatch('[^\r\n]+') do
 		lines[#lines + 1] = line

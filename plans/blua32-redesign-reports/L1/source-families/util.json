@@ -1,0 +1,357 @@
+{
+  "family": "cartlib/util",
+  "review": "Body and caller graph reviewed for numeric subtype preservation, general map identity, dense sequence positions, string APIs, optional inputs and ordinary colon receivers.",
+  "modules": [
+    {
+      "path": "cartlib/util/bool01.lua",
+      "beforeSha256": "6855be470c60e0a4d33a9d8b3b14ae97c82381a2bb5fc41c548246b826da2387",
+      "functions": [
+        {
+          "name": "<anonymous>",
+          "offset": 21,
+          "parameters": [
+            "value"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "variadic": false,
+          "openResults": false,
+          "reason": "A truthiness adapter deliberately accepts every Lua payload and returns exactly 0 or 1.",
+          "dynamicReason": "A truthiness adapter deliberately accepts every Lua payload and returns exactly 0 or 1. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/clamp.lua",
+      "beforeSha256": "cf2af61e8ff172fc1fe3ba1f9bb3b2f33c2b6c391fb0c6467c1d755a4887185a",
+      "functions": [
+        {
+          "name": "<anonymous>",
+          "offset": 21,
+          "parameters": [
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "value"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Clamp preserves the chosen operand, including Integer/Float subtype and dynamic comparison semantics; current callers include both geometric fractions and integer counters.",
+          "dynamicReason": "Clamp preserves the chosen operand, including Integer/Float subtype and dynamic comparison semantics; current callers include both geometric fractions and integer counters. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/clear_map.lua",
+      "beforeSha256": "a46535ba8f334ef73fe2da47abc24a461e49bcae5e40e351f8e7a269ce470108",
+      "functions": [
+        {
+          "name": "clear_map",
+          "offset": 25,
+          "parameters": [
+            "table"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Clear operates on an authored dynamic key map; iteration and Table writes carry the map protocol effects.",
+          "dynamicReason": "Clear operates on an authored dynamic key map; iteration and Table writes carry the map protocol effects. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/dense_set.lua",
+      "beforeSha256": "59a5198687ebbda15473bd85aa804c611fcb49fe6ded540fe78bbb560e770220",
+      "functions": [
+        {
+          "name": "dense_set.new",
+          "offset": 29,
+          "parameters": [],
+          "results": [
+            "table"
+          ],
+          "effects": [
+            "alloc"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Construct the retained items/indices Table pair.",
+          "dynamicReason": "Construct the retained items/indices Table pair. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        },
+        {
+          "name": "dense_set.add",
+          "offset": 102,
+          "parameters": [
+            "table",
+            "value"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "The set stores arbitrary identity keys/payloads. It is broader than the current object-only callers, so the key contract remains deliberately Value.",
+          "dynamicReason": "The set stores arbitrary identity keys/payloads. It is broader than the current object-only callers, so the key contract remains deliberately Value. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        },
+        {
+          "name": "dense_set.remove",
+          "offset": 257,
+          "parameters": [
+            "table",
+            "value"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Removal uses the same arbitrary-key identity map and retains the moved payload without conversion.",
+          "dynamicReason": "Removal uses the same arbitrary-key identity map and retains the moved payload without conversion. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/div_toward_zero.lua",
+      "beforeSha256": "e8b1b1c7b4c189273768a9cc38895055b2f5bb071dd4e33111bb805c7974acd3",
+      "functions": [
+        {
+          "name": "<anonymous>",
+          "offset": 21,
+          "parameters": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [
+            "trap"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "The helper performs signed integer division/remainder and returns a signed integer, with division-by-zero trapping.",
+          "dynamicReason": "The helper performs signed integer division/remainder and returns a signed integer, with division-by-zero trapping. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/rect_overlaps.lua",
+      "beforeSha256": "66ea13cc6dbd59d3b2686e122b0c900c493a7c731ea5a192302d4f87ff41302d",
+      "functions": [
+        {
+          "name": "<anonymous>",
+          "offset": 21,
+          "parameters": [
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value",
+            "value"
+          ],
+          "results": [
+            "bool"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Rectangle coordinates and extents preserve the existing Integer/Float numeric protocol used by spatial Tables; comparisons produce a concrete bool.",
+          "dynamicReason": "Rectangle coordinates and extents preserve the existing Integer/Float numeric protocol used by spatial Tables; comparisons produce a concrete bool. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/rol8.lua",
+      "beforeSha256": "cf30fb7f7091f77592c357a46dc2c4939495ded0886b4913341464bf64afbd95",
+      "functions": [
+        {
+          "name": "<anonymous>",
+          "offset": 21,
+          "parameters": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Eight-bit rotation is a signed integer bit operation with a masked result.",
+          "dynamicReason": "Eight-bit rotation is a signed integer bit operation with a masked result. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/scratch_record_batch.lua",
+      "beforeSha256": "f86f40d84b544c42db4756773716ba3715e0eb2b86d31aa1381749fc7a353e47",
+      "functions": [
+        {
+          "name": "scratch_record_batch.new",
+          "offset": 178,
+          "parameters": [
+            "value"
+          ],
+          "results": [
+            "table"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "The optional initial capacity is a real nil-or-numeric protocol (initial_capacity or 0); the constructor always returns a Table batch.",
+          "dynamicReason": "The optional initial capacity is a real nil-or-numeric protocol (initial_capacity or 0); the constructor always returns a Table batch. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        },
+        {
+          "name": "scratch_record_batch.get",
+          "offset": 562,
+          "parameters": [
+            "i32"
+          ],
+          "results": [
+            "table"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "A dense integer slot names a reusable Table record; absent slots allocate a Table. The colon receiver remains idiomatic source and is derived from the declared Table owner.",
+          "dynamicReason": "A dense integer slot names a reusable Table record; absent slots allocate a Table. The colon receiver remains idiomatic source and is derived from the declared Table owner. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/swap_remove.lua",
+      "beforeSha256": "2c53a2ccc8d7fdd83bbfdb80f19cf66d5c43bb2ff62645b6a4ee9dc1f3bff6fd",
+      "functions": [
+        {
+          "name": "swap_remove",
+          "offset": 27,
+          "parameters": [
+            "table",
+            "i32"
+          ],
+          "results": [],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "Swap-remove takes a dense integer position in a heterogeneous sequence Table and copies its final payload without conversion.",
+          "dynamicReason": "Swap-remove takes a dense integer position in a heterogeneous sequence Table and copies its final payload without conversion. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/text.lua",
+      "beforeSha256": "450df10e8779946ec010ad2c300bbc64110f8b29a40fe77182aa0e86b5240f39",
+      "functions": [
+        {
+          "name": "count_lines",
+          "offset": 187,
+          "parameters": [
+            "string"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "The newline scanner accepts text and counts lines with integer byte positions.",
+          "dynamicReason": "The newline scanner accepts text and counts lines with integer byte positions. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        },
+        {
+          "name": "wrap_text_lines",
+          "offset": 451,
+          "parameters": [
+            "string",
+            "i32",
+            "string?",
+            "string?"
+          ],
+          "results": [
+            "table",
+            "table"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "UTF-8 wrapping uses a concrete integer character budget and optional string prefixes; outputs are the dynamic line list and logical line map.",
+          "dynamicReason": "UTF-8 wrapping uses a concrete integer character budget and optional string prefixes; outputs are the dynamic line list and logical line map. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        },
+        {
+          "name": "split_lines",
+          "offset": 3823,
+          "parameters": [
+            "string"
+          ],
+          "results": [
+            "table"
+          ],
+          "effects": [
+            "alloc",
+            "callback",
+            "mmio",
+            "unsafe"
+          ],
+          "variadic": false,
+          "openResults": false,
+          "reason": "String pattern iteration produces a dynamic line list; the string receiver is the actual API, not an inferred object Table.",
+          "dynamicReason": "String pattern iteration produces a dynamic line list; the string receiver is the actual API, not an inferred object Table. General Table/metamethod or dynamic callable operations may invoke user code; their effects are recorded from those operations."
+        }
+      ]
+    }
+  ]
+}

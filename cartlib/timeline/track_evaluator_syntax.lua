@@ -14,7 +14,7 @@ local contract_i32<const> = type_reference('i32', false)
 -- Metamethod or user callback dispatch may perform every registered effect.
 local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
 
-local scalar_parameter_types<const> = function(values)
+local scalar_parameter_types<const> = function(values: table): table effects(alloc, callback, mmio, unsafe)
 	local types<const> = { contract_table }
 	if values.has_scalar_frame_channels then types[#types + 1] = contract_value end
 	if values.has_scalar_time_channels then types[#types + 1] = contract_value end
@@ -75,7 +75,7 @@ local runner_symbols<const> = {
 
 local operand<const> = value_runner_signature.operand
 
-local operand_parameter_types<const> = function(operands)
+local operand_parameter_types<const> = function(operands: table): table effects(alloc, callback, mmio, unsafe)
 	local types<const> = {}
 	for index = 1, #operands do
 		local kind<const>: i32 = operands[index]
@@ -108,7 +108,7 @@ local runner_symbol_by_operand<const> = {
 	[operand.evaluation] = runner_symbols.evaluation,
 }
 
-local operand_references<const> = function(operands)
+local operand_references<const> = function(operands: table): table effects(alloc, callback, mmio, unsafe)
 	local parameters<const> = {}
 	for index = 1, #operands do
 		parameters[index] = reference(runner_symbol_by_operand[operands[index]])
@@ -116,7 +116,7 @@ local operand_references<const> = function(operands)
 	return parameters
 end
 
-local scalar_runner_arguments<const> = function(values)
+local scalar_runner_arguments<const> = function(values: table): table effects(alloc, callback, mmio, unsafe)
 	local arguments<const> = { reference(runner_symbols.entry) }
 	if values.has_scalar_frame_channels then
 		arguments[#arguments + 1] = reference(runner_symbols.frame)
@@ -136,7 +136,7 @@ local scalar_runner_arguments<const> = function(values)
 	return arguments
 end
 
-local emit_dependency_captures<const> = function(statements, values)
+local emit_dependency_captures<const> = function(statements: table, values: table): () effects(alloc, callback, mmio, unsafe)
 	step_track_syntax.emit_dependency_captures(statements, values)
 	if values.sample_functions ~= nil then
 		statements[#statements + 1] = local_statement(
@@ -161,14 +161,14 @@ local emit_dependency_captures<const> = function(statements, values)
 	end
 end
 
-local sample_target<const> = function(track)
+local sample_target<const> = function(track: table): table effects(alloc, callback, mmio, unsafe)
 	if track.binding_index == 1 then
 		return reference(runner_symbols.primary_binding)
 	end
 	return index_expression(reference(runner_symbols.bindings), numeric_literal(track.binding_index))
 end
 
-local emit_sample_track<const> = function(statements, track, tau, sample_function_symbols, sample_condition)
+local emit_sample_track<const> = function(statements: table, track: table, tau: f32, sample_function_symbols: table, sample_condition: table?): () effects(alloc, callback, mmio, unsafe)
 	if track.kind == 'spatial' then
 		local arguments<const> = { reference(runner_symbols.entry),
 			track.has_frame and reference(runner_symbols.frame) or numeric_literal(0),
@@ -267,7 +267,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 	end
 end
 
-local emit_sample<const> = function(statements, values, sample_function_symbols)
+local emit_sample<const> = function(statements: table, values: table, sample_function_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if not values.has_sample_tracks then
 		return
 	end
@@ -338,12 +338,7 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 	end
 end
 
-local emit_value_runner<const> = function(
-	statements,
-	values,
-	position,
-	sample_function_symbols
-)
+local emit_value_runner<const> = function(statements: table, values: table, position: bool, sample_function_symbols: table): () effects(alloc, callback, mmio, unsafe)
 	if values.step_has_evaluation_callbacks
 	or (
 		values.has_sample_params
@@ -369,7 +364,7 @@ local emit_value_runner<const> = function(
 	emit_sample(statements, values, sample_function_symbols)
 end
 
-function track_evaluator_syntax.build(values)
+function track_evaluator_syntax.build(values: table): table effects(alloc, callback, mmio, unsafe)
 	local play_contract<const> = function_signature(operand_parameter_types(values.play_value_operands), {}, dynamic_effects, false, false)
 	local result_types<const> = { callable_type(play_contract, false) }
 	local position_contract

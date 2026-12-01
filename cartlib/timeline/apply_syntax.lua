@@ -37,7 +37,7 @@ local symbols<const> = {
 }
 
 local collect_frame_assignments
-collect_frame_assignments = function(statements, node, path, paths, path_offset)
+collect_frame_assignments = function(statements: table, node: table, path: table, paths: table, path_offset: i32): () effects(alloc, callback, mmio, unsafe)
 	for key, value in pairs(node) do
 		local path_index<const> = #path + 1
 		path[path_index] = key
@@ -57,7 +57,7 @@ collect_frame_assignments = function(statements, node, path, paths, path_offset)
 	end
 end
 
-function apply_syntax.build_frame(frame, path_offset)
+function apply_syntax.build_frame(frame: table, path_offset: i32): (table, table) effects(alloc, callback, mmio, unsafe)
 	local body<const> = {}
 	local paths<const> = {}
 	collect_frame_assignments(body, frame, {}, paths, path_offset)
@@ -71,7 +71,7 @@ function apply_syntax.build_frame(frame, path_offset)
 	}), frame_chunk_contract), paths
 end
 
-function apply_syntax.build_step(path, binding_index, writer_index, output_index)
+function apply_syntax.build_step(path: table, binding_index: i32, writer_index: value, output_index: value): table effects(alloc, callback, mmio, unsafe)
 	local binding = member_expression(reference(symbols.entry), 'primary_binding')
 	if binding_index ~= 1 then
 		binding = index_expression(

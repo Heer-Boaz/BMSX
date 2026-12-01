@@ -1,0 +1,84 @@
+{
+  "status": "paused-for-design-review",
+  "integrated": false,
+  "accepted": false,
+  "reason": "User explicitly paused L1 implementation and replaced the active goal with a language/standard-library design review.",
+  "lastSourceCheckpointBeforeThis": "174677a02",
+  "reviewedFunctionBoundaries": 201,
+  "families": [
+    {
+      "path": "plans/blua32-redesign-reports/L1/source-families/affine.json",
+      "sha256": "3732bea8de2f7b060f24a516c2e01bd5780e0bc5fe7f693d745cfc2fc16bb305",
+      "modules": 2,
+      "reviewedFunctions": 30
+    },
+    {
+      "path": "plans/blua32-redesign-reports/L1/source-families/generators.json",
+      "sha256": "c4c337b0e895722b0f50414e414ff3554d87889a25a47f69ade299f55228907d",
+      "modules": 13,
+      "reviewedFunctions": 156
+    },
+    {
+      "path": "plans/blua32-redesign-reports/L1/source-families/util.json",
+      "sha256": "91d1dee040ec3dc9f376082b4a972b100093b0e32307e9e3fd2e8454f4968d8b",
+      "modules": 10,
+      "reviewedFunctions": 15
+    }
+  ],
+  "productValidation": {
+    "testsRun": [],
+    "compilerAcceptance": false,
+    "buildAcceptance": false,
+    "performanceAcceptance": false,
+    "explanation": "Only offline census, AST/preimage inspection, generator arity inspection and review application commands were run in this source workstream. No product test/build acceptance is claimed."
+  },
+  "graphEvidence": {
+    "status": "historical-pre-migration-candidates-not-acceptance",
+    "latestSuccessfulRun": {
+      "files": 766,
+      "parseErrors": 1,
+      "functions": 4612,
+      "candidates": 3386,
+      "unresolved": 1226,
+      "calls": 22768,
+      "unresolvedCalls": 178,
+      "passes": 15
+    },
+    "limitations": [
+      "Evidence records its exact source preimages and includes live compiler/kernel overlays.",
+      "The 201 reviewed source boundaries were applied after that successful graph snapshot; it is not a census of the paused final tree.",
+      "Two interim graph attempts did not converge because temporary nil-padding facts were repeatedly allocated; the successful snapshot was produced after that tool defect was corrected.",
+      "The final graph-tool edits rejecting raw/unsigned-to-Value candidate joins and normalizing raw view boundaries have not been rerun; the user paused implementation before that rerun.",
+      "Every complete graph entry is a review candidate. Unresolved declarations, callee effects and representation choices remain real open work."
+    ],
+    "historicalLocalSnapshots": [
+      {
+        "file": "contract-graph.json",
+        "bytes": 11977739,
+        "sha256": "60d8300c9283d81ce17171a9d1b049df508d0c43eb92febd667a49afcb660af2"
+      },
+      {
+        "file": "contract-graph-shared.json",
+        "bytes": 12209110,
+        "sha256": "b268d3f4cbb2e79b5504d3dfce6db70fbe87471e83fe86aa41caae06a6508129"
+      },
+      {
+        "file": "compiler-contract-candidates.json",
+        "bytes": 671612,
+        "sha256": "7e439be0fc4beccd093b452310a7d0a120c2ae2887e5671d83c53de786b66c8e"
+      },
+      {
+        "file": "kernel-contract-candidates.json",
+        "bytes": 1312332,
+        "sha256": "9f3df3bc0a8da062be83d689e0cc252eb2b5b414dfe5d7cb4309ae6f4b6da66e"
+      }
+    ],
+    "compactManifest": {
+      "path": "plans/blua32-redesign-reports/L1/source-graph-evidence.json",
+      "sha256": "0df08989e4f2239c6fd9472b8e03e647b63168cd7fe9e0c9940c3da56c3d9fa3",
+      "bytes": 149873,
+      "functionContainingFiles": 660
+    }
+  },
+  "nextPhase": "Read-only language and standard-library design audit; no new production edits or tests."
+}

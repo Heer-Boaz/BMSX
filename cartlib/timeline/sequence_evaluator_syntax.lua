@@ -35,7 +35,7 @@ local symbols<const> = {
 	time_ms = generated_symbol('time_ms'),
 }
 
-function sequence_evaluator_syntax.build_active_runner_factory(count)
+function sequence_evaluator_syntax.build_active_runner_factory(count: i32): table effects(alloc, callback, mmio, unsafe)
 	local factory_body<const> = {}
 	local runner_body<const> = {}
 	for index = 1, count do

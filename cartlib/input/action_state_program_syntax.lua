@@ -95,11 +95,11 @@ local direct_state_fields<const> = {
 	{ key = 'value_q16', symbol = symbols.value_q16 },
 }
 
-local requirement_enabled<const> = function(mask, flag)
+local requirement_enabled<const> = function(mask: i32, flag: i32): bool effects()
 	return mask & flag ~= 0
 end
 
-local build_shape<const> = function(mask)
+local build_shape<const> = function(mask: i32): table effects(alloc, callback, mmio, unsafe)
 	local guarded_just_pressed<const> = requirement_enabled(mask, requirement.guarded_just_pressed)
 	local repeat_state<const> = requirement_enabled(mask, requirement.repeat_state)
 	local shape<const> = {
@@ -135,7 +135,7 @@ local build_shape<const> = function(mask)
 	return shape
 end
 
-local emit_accumulator_locals<const> = function(statements, shape)
+local emit_accumulator_locals<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.pressed),
@@ -232,7 +232,7 @@ local emit_accumulator_locals<const> = function(statements, shape)
 	end
 end
 
-local emit_button_captures<const> = function(statements, shape)
+local emit_button_captures<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.button),
 		index_expression(reference(symbols.list), reference(symbols.button_index)),
@@ -302,7 +302,7 @@ local emit_button_captures<const> = function(statements, shape)
 	end
 end
 
-local emit_boolean_aggregation<const> = function(statements, shape)
+local emit_boolean_aggregation<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.pressed then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.pressed),
@@ -365,7 +365,7 @@ local emit_boolean_aggregation<const> = function(statements, shape)
 	end
 end
 
-local emit_delta_aggregation<const> = function(statements, shape)
+local emit_delta_aggregation<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.press_delta then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.press_delta),
@@ -430,7 +430,7 @@ local emit_delta_aggregation<const> = function(statements, shape)
 	end
 end
 
-local emit_pressed_aggregation<const> = function(statements, shape)
+local emit_pressed_aggregation<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if not shape.press_time and not shape.press_id then
 		return
 	end
@@ -489,7 +489,7 @@ local emit_pressed_aggregation<const> = function(statements, shape)
 	end
 end
 
-local emit_value_aggregation<const> = function(statements, shape)
+local emit_value_aggregation<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_value_q16),
@@ -553,7 +553,7 @@ local emit_value_aggregation<const> = function(statements, shape)
 	end
 end
 
-local emit_source_locals<const> = function(statements, shape)
+local emit_source_locals<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.all_just_pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.source_all_just_pressed),
@@ -589,7 +589,7 @@ local emit_source_locals<const> = function(statements, shape)
 	end
 end
 
-local emit_source_fold<const> = function(statements, shape)
+local emit_source_fold<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	if shape.all_just_pressed then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.all_just_pressed),
@@ -655,7 +655,7 @@ local emit_source_fold<const> = function(statements, shape)
 	end
 end
 
-local emit_source_loop<const> = function(statements, shape)
+local emit_source_loop<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.sources),
 		member_expression(reference(symbols.state), 'resolved_sources'),
@@ -692,7 +692,7 @@ local emit_source_loop<const> = function(statements, shape)
 	)
 end
 
-local emit_state_writes<const> = function(statements, shape)
+local emit_state_writes<const> = function(statements: table, shape: table): () effects(alloc, callback, mmio, unsafe)
 	for index = 1, #direct_state_fields do
 		local field<const> = direct_state_fields[index]
 		if shape[field.key] then
@@ -742,7 +742,7 @@ local emit_state_writes<const> = function(statements, shape)
 	)
 end
 
-function action_state_program_syntax.build(requirement_mask)
+function action_state_program_syntax.build(requirement_mask: i32): table effects(alloc, callback, mmio, unsafe)
 	local shape<const> = build_shape(requirement_mask)
 	local body<const> = {}
 	emit_accumulator_locals(body, shape)
