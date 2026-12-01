@@ -1,5 +1,5 @@
 import { encodeBlua32StackMaps } from './blua32_stack_maps';
-import { assertRetainedBlua32Types, bindBlua32TypeMetadata, planBlua32TypeMetadata,
+import { assertRetainedBlua32Types, bindBlua32ImageTypes, planBlua32TypeMetadata,
 	type Blua32RecordTypeImport, type Blua32TypeMetadataPlan } from './blua32_type_metadata';
 import { blua32TypeClosure } from './blua32_type_contracts';
 import { textToByteString } from '../../../machine/ts/common/byte_string';
@@ -592,8 +592,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	let dataLoadOffset = 0;
 	let typeMetadata: Blua32TypeMetadataPlan;
 	const importedTypes = input.domain === 'cart' ? input.recordImports : [];
+	const typeSocket = input.previous === undefined ? 0 : (input.previous.image.header.contractManifestAddress >>> 31) as 0 | 1;
 	const planTypes = (firstOffset: number) => planBlua32TypeMetadata(rodata.recordTypes, rodata.recordImports,
-		importedTypes, input.loadAddress, firstOffset);
+		importedTypes, input.loadAddress, firstOffset, typeSocket);
 	if (input.domain === 'cart') {
 		rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 		offset = rodataOffset + rodata.bytes.byteLength;
@@ -1024,7 +1025,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		metadata,
 	};
 	const layout = decodeBlua32Image(bytes, input.loadAddress);
-	const records = bindBlua32TypeMetadata(layout, importedTypes);
+	const records = bindBlua32ImageTypes(layout, importedTypes);
 	if (input.previous !== undefined) assertRetainedBlua32Types(input.previous.image, layout);
 	if (input.domain === 'system') {
 		const byName = new Map(records.map(entry => [entry.type.name, entry]));

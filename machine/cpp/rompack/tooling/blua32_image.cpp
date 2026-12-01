@@ -151,6 +151,12 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 	header.textAddress = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	header.textByteCount = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
 	header.initFunctionAddress = readLE32(bytes.data() + BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET);
+	header.typeDirectoryAddress = readLE32(bytes.data() + BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET);
+	header.typeCount = readLE32(bytes.data() + BLUA32_IMAGE_TYPE_COUNT_OFFSET);
+	header.signatureDirectoryAddress = readLE32(bytes.data() + BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET);
+	header.signatureCount = readLE32(bytes.data() + BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET);
+	header.contractManifestAddress = readLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET);
+	header.contractManifestByteCount = readLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET);
 
 	if (header.imageByteCount != bytes.size()) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image byte count does not match its ROM record.");
@@ -249,6 +255,9 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 			case Blua32ConstantTag::CodeFunction:
 				image.constants.emplace_back(Blua32CodeFunctionConstant{readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)});
 				break;
+			case Blua32ConstantTag::TypeDescriptor:
+				image.constants.emplace_back(Blua32TypeDescriptorConstant{readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)});
+				break;
 			case Blua32ConstantTag::String:
 				image.constants.emplace_back(decodeString(
 					bytes,
@@ -276,6 +285,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 		header.systemGlobalNameTableAddress,
 		header.systemGlobalNameCount
 	);
+	static_cast<Blua32TypeMetadata&>(image) = readBlua32TypeMetadata(bytes, imageAddress, header);
 	return image;
 }
 

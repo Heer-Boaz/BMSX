@@ -109,8 +109,8 @@ int main(int argc, char** argv) {
 		bootableCartFile.data(),
 		bootableCartFile.size());
 	const bmsx::CartridgeSocketMediaPair cartridgeMedia{{
-		bmsx::cartridgeMediaFromPackage(dataCartImage),
-		bmsx::cartridgeMediaFromPackage(bootableCartImage),
+		bmsx::cartridgeMediaFromPackage(dataCartImage, 0),
+		bmsx::cartridgeMediaFromPackage(bootableCartImage, 1),
 	}};
 	IdleInput input;
 	bmsx::Runtime runtime(

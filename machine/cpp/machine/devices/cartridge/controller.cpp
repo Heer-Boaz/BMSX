@@ -50,8 +50,8 @@ void CartridgeController::connect(Memory& memory, IrqController& irq, DmaControl
 	memory.mapIoRead(IO_CART_RAM_BYTE_COUNT, this, &CartridgeController::readRamByteCountThunk);
 }
 
-void CartridgeController::installRom(u32 slotIndex, std::span<const u8> rom) {
-	m_cards[slotIndex]->installRom(rom);
+void CartridgeController::installRom(u32 slotIndex, std::span<const u8> rom, std::shared_ptr<const std::vector<u8>> owner) {
+	m_cards[slotIndex]->installRom(rom, std::move(owner));
 	if (slotIndex == selectedSlot()) selectCpuSlot(m_selectionWord);
 }
 

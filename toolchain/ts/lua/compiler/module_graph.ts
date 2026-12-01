@@ -99,6 +99,7 @@ export function selectLuaProgramModules<T extends { path: string; chunk: LuaChun
 	entry: LuaChunk,
 	modules: readonly T[],
 	moduleRoots: readonly string[],
+	includeTypes = true,
 ): T[] {
 	const byPath = new Map(modules.map(module => [module.path, module]));
 	const paths = new Set(byPath.keys());
@@ -110,7 +111,7 @@ export function selectLuaProgramModules<T extends { path: string; chunk: LuaChun
 		}
 		roots.push(module.chunk);
 	}
-	const included = new Set(collectLuaModuleDependencyClosure(roots, paths, path => byPath.get(path)!.chunk, true));
+	const included = new Set(collectLuaModuleDependencyClosure(roots, paths, path => byPath.get(path)!.chunk, includeTypes));
 	for (const path of moduleRoots) included.add(path);
 	return modules.filter(module => included.has(module.path));
 }

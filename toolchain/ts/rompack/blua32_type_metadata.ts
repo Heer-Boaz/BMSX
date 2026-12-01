@@ -10,6 +10,7 @@ import {
 	BLUA32_TYPE_DESCRIPTOR_SIZE, BLUA32_TYPE_FIELD_SIZE, BLUA32_TYPE_REF_SIZE, BLUA32_TYPE_EDGE_SIZE,
 } from '../../../machine/ts/spec/blua32/type_format';
 import type { ProgramRecordType } from '../lua/compiler/record_types';
+import type { LinkedProgramConstant } from '../lua/compiler/program';
 import type { Blua32RomStringLayout } from './blua32_rom_strings';
 import {
 	blua32BytesEqual, blua32TypeClosure, decodeBlua32ContractManifest, encodeBlua32ContractManifest,
@@ -64,14 +65,14 @@ export type Blua32TypeMetadataPlan = {
 	write(bytes: Uint8Array, strings: Blua32RomStringLayout): void;
 };
 
-export function blua32MetadataAddress(address: number, imageAddress: number): number {
-	return imageAddress < CART_ROM_BASE ? address : (address | CART_READ_QUALIFIER) >>> 0;
+export function blua32MetadataAddress(address: number, imageAddress: number, socket: 0 | 1 = 0): number {
+	return imageAddress < CART_ROM_BASE ? address : (address | CART_READ_QUALIFIER | (socket === 1 ? 0x80000000 : 0)) >>> 0;
 }
 
 /** Physical addresses are emitted once; the mount owner selects the socket. */
 export function planBlua32TypeMetadata(
 	types: readonly ProgramRecordType[], requestedImports: readonly ProgramRecordType[],
-	imports: readonly Blua32RecordTypeImport[], imageAddress: number, firstOffset: number,
+	imports: readonly Blua32RecordTypeImport[], imageAddress: number, firstOffset: number, socket: 0 | 1 = 0,
 ): Blua32TypeMetadataPlan {
 	const system = imageAddress < CART_ROM_BASE;
 	if (system && requestedImports.length !== 0) throw new Error('System type imports are not active in R1.');
@@ -87,7 +88,7 @@ export function planBlua32TypeMetadata(
 		imported.filter(entry => entry.type.exported).map(entry => entry.type.name));
 	if (expectedClosure.length !== imported.length || expectedClosure.some(type => !requestedImports.some(entry => entry.name === type.name)))
 		throw new Error('BLua32 imports are not the exact reachable public type closure.');
-	const address = (offset: number) => blua32MetadataAddress(imageAddress + offset, imageAddress);
+	const address = (offset: number) => blua32MetadataAddress(imageAddress + offset, imageAddress, socket);
 	let offset = align(imageAddress + firstOffset, 8) - imageAddress;
 	const descriptors = types.map(type => {
 		const descriptor = offset; offset += BLUA32_TYPE_DESCRIPTOR_SIZE;
@@ -118,7 +119,7 @@ export function planBlua32TypeMetadata(
 		contractManifestAddress: address(manifestOffset), contractManifestByteCount: manifest.length,
 	};
 	return { endOffset: offset, header, addresses, write(bytes, strings) {
-		const stringAddress = (name: string) => blua32MetadataAddress(strings.addressOf(textToByteString(name)), imageAddress);
+		const stringAddress = (name: string) => blua32MetadataAddress(strings.addressOf(textToByteString(name)), imageAddress, socket);
 		for (let index = 0; index < descriptors.length; ++index) {
 			const item = descriptors[index], type = item.type, at = item.descriptor;
 			writeLE32(bytes, directory + index * 4, address(at));
@@ -264,6 +265,22 @@ export function bindBlua32TypeMetadata(metadata: Blua32TypeMetadata, imports: re
 		return { type, address: descriptor.address, contractBytes };
 	});
 	validateBlua32TypeLayouts([...own.map(entry => entry.type), ...imported.map(entry => entry.type)]);
+	return own;
+}
+
+/** Image constants must name an admitted descriptor, including imported owners. */
+export function bindBlua32ImageTypes(
+	image: Blua32TypeMetadata & { readonly constants: readonly LinkedProgramConstant[] },
+	imports: readonly Blua32RecordTypeImport[],
+): Blua32RecordTypeImport[] {
+	const own = bindBlua32TypeMetadata(image, imports);
+	const addresses = new Set(own.map(entry => entry.address));
+	const importedNames = new Set(image.contractManifest.filter(entry => entry.kind === Blua32ManifestKind.ImportType).map(entry => entry.name));
+	for (const entry of imports) if (importedNames.has(entry.type.name)) addresses.add(entry.address);
+	for (const constant of image.constants) {
+		if (typeof constant === 'object' && constant !== null && constant.kind === 'type_descriptor' && !addresses.has(constant.word))
+			throw new Error('BLua32 TypeId constant is not bound to a declared descriptor owner.');
+	}
 	return own;
 }
 

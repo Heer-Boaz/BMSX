@@ -37,7 +37,7 @@ type WordActivation = {
 	tagWrites?: Uint8Array;
 };
 
-type Body = { borrowedTypes: () => ReturnType<typeof inferSsaValueTypes>; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
+type Body = { borrowedTypes: () => ReturnType<typeof inferSsaValueTypes>; borrowedDebug: (analysis: ReturnType<typeof inferSsaValueTypes>, lanes: WordLanes) => void; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
 type CallSite = { caller: number; instruction: number; producer: number; targets: readonly number[]; targetLive: readonly number[];
 	tailDefinition: number };
 type ResultRange = { min: number; max: number };
@@ -144,8 +144,10 @@ function proveBorrowedValues(body: Body, analysis: ReturnType<typeof inferSsaVal
 	if (!scalarInputs) return;
 	points.sort((left, right) => left - right);
 	const home = inferWordHomeTypes(rows, analysis, body.proto.maxStack, body.proto.numParams, resolveClosure, formals);
-	const roots = planCallRootMaps(rows, scalarWindowLanes(home), analysis, resolveClosure, points, null, false);
+	const lanes = scalarWindowLanes(home);
+	const roots = planCallRootMaps(rows, lanes, analysis, resolveClosure, points, null, false);
 	for (const map of roots.values()) if (map.roots.some(root => (root & BLUA32_STACK_MAP_PAIR_BIT) !== 0)) return;
+	body.borrowedDebug(analysis, lanes);
 	return { inputs: scalarWindowLanes(formals, 1), results: scalarWindowLanes(results), roots, callInputs };
 }
 

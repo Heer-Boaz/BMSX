@@ -7,14 +7,14 @@ import { computeInstructionLivenessAt, visitInstructionOpenUpvalueRegisters } fr
 import { isWordArithmetic, lowerBinary32Store, lowerDynamicNegate, lowerWordArithmetic, lowerWordBitwise, isWordBitwise, lowerWordComparison, selectRawFloatProducer, selectWordNumericOperation } from './compiler/word_numeric';
 import { emitWordValuePayload, emitWordValueTag } from './compiler/word_values';
 import { incomingTupleLifetime, planCallRootMaps } from './compiler/optimizer/word_roots';
-import { inferWordHomeTypes, planWordFrame, type WordFrame } from './compiler/optimizer/word_frame';
+import { inferWordHomeTypes, planWordFrame, type WordFrame, type WordLanes } from './compiler/optimizer/word_frame';
 import { planWordTagWrites } from './compiler/optimizer/word_tags';
 import { boundedReturnCount, returnTypes, inferSsaValueTypes, nullableWordReference, tagMask, SsaValueType, WordValueWidth, wordValueWidth, type SsaValueTypeObserver } from './compiler/optimizer/value_types';
 import { layoutPhysicalBranches, resolveStackMapContinuations, type BranchLayoutBody } from './compiler/physical_branch_layout';
 import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, ReturnSource, CallOperation, type InstructionOperation, decodeValueCount, encodeFixedValueCount } from './compiler/ir_opcode';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
 import { RegisterJumpMode, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
-import { orderLuaModuleBodies } from './compiler/module_graph';
+import { orderLuaModuleBodies, selectLuaProgramModules } from './compiler/module_graph';
 // start repeated-sequence-acceptable -- Program codegen keeps opcode/slot emission direct; helper extraction would add dispatch in compile hot paths.
 // start normalized-body-acceptable -- Resolver/emitter specializations share shapes but preserve distinct compiler ownership.
 import type { FileSemanticData } from './semantic/model';
@@ -1221,6 +1221,7 @@ class ProgramBuilder {
 		const bodies = this.protos.map((proto, index) => ({ proto, hardware: hardware.has(index), id: this.protoIds[index], constants: this.constPool, relocationBySlot, linkValueTagSlot,
 			reserveWindow: this.protoInstructionSets[index].reserveWindow,
 			borrowedTypes: () => this.physicalCodeOwners[index].physicalWordTypes(formalTypes[index]),
+			borrowedDebug: (types: ReturnType<typeof inferSsaValueTypes>, lanes: WordLanes) => this.physicalCodeOwners[index].planBorrowedDebugValues(types, lanes),
 			instructions: this.physicalCodeOwners[index].physicalInstructions(),
 		}));
 		const lowered = lowerWindowCalls(bodies, staticProtos, escaped, (index, direct, closed, boundedExtras, wordEntry) => this.physicalCodeOwners[index].allocateWordActivation(this.activationRecordWords.get(index) ?? 0, formalTypes[index], direct || hardware.has(index), closed, hardware.has(index), boundedExtras, wordEntry),
@@ -2050,6 +2051,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			constPool: this.program.constPool, relocatedConstIndices: this.program.relocatedConstIndexSet(),
 			closureWrittenRegisters: this.closureWrittenRegisters, getClosureUpvalues: resolve,
 		});
+	}
+
+	public planBorrowedDebugValues(types: ReturnType<typeof inferSsaValueTypes>, lanes: WordLanes): void {
+		this.debugWordValues = planDebugWordValues(this.physicalInstructions(), types, lanes, undefined,
+			this.localDebugSlots, this.debugOuterBindings, this.allocatedFrame);
 	}
 
 	public allocateWordActivation(recordWords: number, incomingTypes: Uint16Array, direct: boolean, closed: boolean, hardware: boolean, boundedExtras: number | undefined, wordEntry = false) {
@@ -7850,14 +7856,21 @@ export function compileLuaChunkToProgram(
 			managedEntryBySymbol.set(symbol, entry);
 		}
 	}
-	const compiledModulePaths = new Array<string>(canonicalModules.length + 1);
-	compiledModulePaths[0] = toLuaModulePath(chunk.locations.path);
+	// Type imports select semantic/layout owners only. Their runtime require
+	// dependencies and initializer bodies do not become executable roots.
+	const runtimeRoots = [...(options.preloadModules ?? [])];
+	if (options.programDomain === 'system') {
+		for (const path of [resetPath, irqPath, exceptionPath]) if (path !== undefined) runtimeRoots.push(path);
+		for (const entry of managedEntries ?? []) runtimeRoots.push(entry.path);
+		for (const entry of options.linkedStaticExports ?? []) runtimeRoots.push(entry.path);
+	}
+	const runtimeModules = selectLuaProgramModules(chunk, canonicalModules, runtimeRoots, false);
+	const compiledModulePaths = [toLuaModulePath(chunk.locations.path), ...runtimeModules.map(module => module.path)];
 	const sourceMaps = new Map<string, LuaSourceMap>();
 	if (options.entrySourceMap !== undefined) {
 		sourceMaps.set(options.entrySourceMap.generatedPath, options.entrySourceMap);
 	}
 	for (let index = 0; index < canonicalModules.length; index += 1) {
-		compiledModulePaths[index + 1] = canonicalModules[index].path;
 		const sourceMap = canonicalModules[index].sourceMap;
 		if (sourceMap !== undefined) {
 			sourceMaps.set(sourceMap.generatedPath, sourceMap);
@@ -7868,15 +7881,15 @@ export function compileLuaChunkToProgram(
 	if (semanticErrors.length > 0) {
 		throw new Error(buildCompileFailureMessage(semanticErrors));
 	}
-	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend);
+	const moduleCompileContext = buildModuleCompileContext(runtimeModules, frontend);
 	const compileErrors: CompileError[] = [];
 	try {
 		validateInitParticipantPlacement(chunk);
 	} catch (error) {
 		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
 	}
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
+	for (let index = 0; index < runtimeModules.length; index += 1) {
+		const module = runtimeModules[index];
 		try {
 			const moduleInfo = moduleCompileContext.modulesByPath.get(module.path);
 			validateInitParticipantPlacement(
@@ -7893,7 +7906,7 @@ export function compileLuaChunkToProgram(
 	const tableShapes: TableShapes | undefined = optLevel === 3 ? { fresh: new Map(), growth: new Map() } : undefined;
 	if (tableShapes !== undefined) {
 		predictTableShapes(chunk, frontend.getFile(chunk.locations.path), tableShapes);
-		for (const module of canonicalModules) predictTableShapes(module.chunk, frontend.getFile(module.path), tableShapes);
+		for (const module of runtimeModules) predictTableShapes(module.chunk, frontend.getFile(module.path), tableShapes);
 	}
 	const records = new RecordTypes(frontend.snapshot, options.biosRecordTypes);
 	records.validate();
@@ -7929,8 +7942,8 @@ export function compileLuaChunkToProgram(
 		}
 	}
 	recordModuleExportContracts(programBuilder, moduleCompileContext);
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
+	for (let index = 0; index < runtimeModules.length; index += 1) {
+		const module = runtimeModules[index];
 		if (managedEntryByPath.has(module.path)) continue;
 		const info = moduleCompileContext.modulesByPath.get(module.path);
 		if (info === undefined || !info.staticStorage) {
@@ -7952,7 +7965,7 @@ export function compileLuaChunkToProgram(
 			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
 		}
 	}
-	const staticFunctionModules = canonicalModules.filter(module => {
+	const staticFunctionModules = runtimeModules.filter(module => {
 		const info = moduleCompileContext.modulesByPath.get(module.path);
 		return !managedEntryByPath.has(module.path) && info !== undefined && info.staticFunctionExportByPathKey.size > 0;
 	});
@@ -8057,8 +8070,8 @@ export function compileLuaChunkToProgram(
 	} catch (error) {
 		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
 	}
-	for (let i = 0; i < canonicalModules.length; i += 1) {
-		const module = canonicalModules[i];
+	for (let i = 0; i < runtimeModules.length; i += 1) {
+		const module = runtimeModules[i];
 		const managedEntry = managedEntryByPath.get(module.path);
 		if (managedEntry !== undefined) {
 			const { symbol: managedSymbol } = managedEntry;
@@ -8168,8 +8181,8 @@ export function compileLuaChunkToProgram(
 			throw new Error(`System exception module '${exceptionPath}' cannot be initialized as an ordinary module.`);
 	}
 	if (programDomain === 'system') {
-		for (let index = 0; index < canonicalModules.length; index += 1) {
-			const path = canonicalModules[index].path;
+		for (let index = 0; index < runtimeModules.length; index += 1) {
+			const path = runtimeModules[index].path;
 			if (path !== resetPath && path !== irqPath && path !== exceptionPath && !managedEntryByPath.has(path))
 				entryBuilder.markStaticModulePath(path);
 		}

@@ -7,6 +7,7 @@ import {
 	parseCartridgePackage,
 	parseSystemRomImage,
 } from '../../../machine/ts/rompack/image';
+import { relocateBlua32RomTypeReferences } from '../../../machine/ts/rompack/blua32_type_relocation';
 
 export type RomToolingMedia = {
 	system: RomToolingLayer<'system'>;
@@ -22,8 +23,8 @@ export async function loadRomToolingMedia(
 ): Promise<RomToolingMedia> {
 	const systemImage = parseSystemRomImage(systemRom);
 	const cartridgeImages = [
-		cartridgeSlots[0] ? parseCartridgePackage(cartridgeSlots[0]) : null,
-		cartridgeSlots[1] ? parseCartridgePackage(cartridgeSlots[1]) : null,
+		cartridgeSlots[0] ? parseCartridgePackage(relocateBlua32RomTypeReferences(cartridgeSlots[0], 0)) : null,
+		cartridgeSlots[1] ? parseCartridgePackage(relocateBlua32RomTypeReferences(cartridgeSlots[1], 1)) : null,
 	] as const;
 	const [system, slot0, slot1] = await Promise.all([
 		buildSystemToolingLayer(systemImage),

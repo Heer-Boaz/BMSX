@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
 	const std::span<const u32> words(reinterpret_cast<const u32*>(inputFile.data()), inputFile.size() / sizeof(u32));
 	if (inputFile.size() % (sizeof(u32) * INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT)) return 2;
 	RecordedInput input;
-	Runtime runtime({system.bytes, {cartridgeMediaFromPackage(cart), std::nullopt}, PSX_MACHINE_SPEC}, input);
+	Runtime runtime({system.bytes, {cartridgeMediaFromPackage(cart, 0), std::nullopt}, PSX_MACHINE_SPEC}, input);
 	OffscreenOutput output;
 	auto backend = std::make_unique<SoftwareBackend>(320, 240, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend->resizePresentationTarget(320, 240);

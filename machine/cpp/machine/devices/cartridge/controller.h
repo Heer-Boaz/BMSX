@@ -21,7 +21,10 @@ public:
 	explicit CartridgeController(const CartridgeSocketMediaPair& media);
 
 	void connect(Memory& memory, IrqController& irq, DmaController& dma);
-	void installRom(u32 slotIndex, std::span<const u8> rom);
+	void installRom(u32 slotIndex, std::span<const u8> rom, std::shared_ptr<const std::vector<u8>> owner = {});
+	std::shared_ptr<const std::vector<u8>> romStorageOwner(u32 slotIndex) const {
+		return m_cards[slotIndex] ? m_cards[slotIndex]->romStorageOwner() : nullptr;
+	}
 	const Span<const u8>* romStorage(u32 slotIndex) const {
 		return m_cards[slotIndex] ? m_cards[slotIndex]->romStorage() : nullptr;
 	}

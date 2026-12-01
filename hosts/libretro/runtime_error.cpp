@@ -61,17 +61,20 @@ void reportLibretroRuntimeError(
 
 	CPU& cpu = runtime.machine.cpu;
 	Blua32ToolingMedia toolingMedia;
+	const auto& systemBytes = runtime.machine.memory.systemRomStorage();
 	toolingMedia.system = loadBlua32ToolingImage(
-		systemRom,
+		RomImage{{systemBytes.data(), systemBytes.size()}, parseCartHeader(systemBytes.data(), systemBytes.size())},
 		SYSTEM_ROM_BASE
 	);
+	const auto systemTypes = toolingMedia.system ? bindBlua32ImageTypes(toolingMedia.system->layout, {}) : std::vector<Blua32RecordTypeImport>{};
 	for (u32 slot = 0u; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
-		const std::optional<CartridgePackage>& package = cartridgePackages[slot];
-		if (!package) continue;
+		const auto* bytes = runtime.machine.cartridgeController.romStorage(slot);
+		if (bytes == nullptr) continue;
 		toolingMedia.cartridgeSlots[slot] =
 			loadBlua32ToolingImage(
-				RomImage{package->bytes, package->header},
+				RomImage{{bytes->data(), bytes->size()}, parseCartHeader(bytes->data(), bytes->size())},
 				CART_ROM_BASE);
+		if (toolingMedia.cartridgeSlots[slot]) bindBlua32ImageTypes(toolingMedia.cartridgeSlots[slot]->layout, systemTypes);
 	}
 	const int executionDomainId = cpu.readLastExecutionDomain();
 	const Blua32ToolingImage& toolingImage =

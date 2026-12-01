@@ -30,7 +30,7 @@ import {
 } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
 import { scalarReplacePrivateTables } from './table_scalar_replacement';
-import { inferSsaValueTypes, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
+import { inferSsaValueTypes, nullableWordReference, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
 import { wordValueTag } from '../word_values';
 import { integerConstant } from '../../number';
 import {
@@ -2149,7 +2149,7 @@ export function optimizeWordInstructions(
 			const row = current.instructions[i];
 			if (row.op === OpCode.MOV) {
 				const type = types.operand(i, 'b');
-				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && wordValueWidth(type) !== WordValueWidth.Pair)
+				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && !nullableWordReference(type) && wordValueWidth(type) !== WordValueWidth.Pair)
 					replaceWithConst(row, row.a, integerConstant(wordValueTag(type)), context);
 				// A tag guard does not canonicalize a raw Boolean/nil payload.
 				// Only Integer projection is also a language-value copy.

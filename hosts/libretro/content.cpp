@@ -27,7 +27,7 @@ CartridgeSocketMediaPair makeCartridgeMedia(
 	for (u32 slotIndex = 0; slotIndex < CARTRIDGE_SLOT_COUNT; ++slotIndex) {
 		const std::optional<CartridgePackage>& package = packages[slotIndex];
 		if (!package) continue;
-		media[slotIndex] = cartridgeMediaFromPackage(*package);
+		media[slotIndex] = cartridgeMediaFromPackage(*package, slotIndex);
 	}
 	return media;
 }

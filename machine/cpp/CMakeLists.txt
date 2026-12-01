@@ -552,6 +552,7 @@ if(BMSX_BUILD_LIBRETRO OR BMSX_BUILD_TESTS)
 
 	add_library(bmsx_blua32_tooling STATIC
 		rompack/tooling/blua32_image.cpp
+		rompack/tooling/blua32_type_metadata.cpp
 		rompack/tooling/blua32_symbols.cpp
 		rompack/tooling/blua32_symbols_codec.cpp
 		rompack/tooling/blua32_media.cpp

@@ -32,11 +32,38 @@ local valid_header<const> = function(header, extent, slot)
 	return image.manifest_bytes >= 4 and range(header, image.manifest, image.manifest_bytes, 4)
 end
 
+local utf8<const> = function(address, length)
+	local bytes<const>: *u8 = address
+	local index = 0
+	while index < length do
+		local first<const> = bytes[index]
+		local count, minimum, maximum = 0, 0x80, 0xbf
+		if first < 0x80 then count = 0
+		elseif first >= 0xc2 and first <= 0xdf then count = 1
+		elseif first >= 0xe0 and first <= 0xef then
+			count = 2
+			if first == 0xe0 then minimum = 0xa0 elseif first == 0xed then maximum = 0x9f end
+		elseif first >= 0xf0 and first <= 0xf4 then
+			count = 3
+			if first == 0xf0 then minimum = 0x90 elseif first == 0xf4 then maximum = 0x8f end
+		else return false end
+		if count >= length - index then return false end
+		for rest = 1, count do
+			local value<const> = bytes[index + rest]
+			if value < minimum or value > maximum then return false end
+			minimum, maximum = 0x80, 0xbf
+		end
+		index = index + count + 1
+	end
+	return true
+end
+
 local name_length<const> = function(header, address)
 	if not range(header, address, 16, 8) then return -1 end
 	local words<const>: *u32 = address
 	local length<const> = words[2]
-	if words[0] ~= 0x10005 or length <= 0 or not range(header, address, 16 + length, 8) then return -1 end
+	if words[0] ~= 0x10005 or length <= 0 or not range(header, address, 16 + length, 8)
+		or not utf8(address + 16, length) then return -1 end
 	return length
 end
 
@@ -67,4 +94,5 @@ local owner<const> = function(header, system, address)
 end
 
 return { range = range, valid_header = valid_header, name_length = name_length,
-	equal_bytes = equal_bytes, equal_names = equal_names, index_of = index_of, owner = owner }
+	equal_bytes = equal_bytes, equal_names = equal_names, index_of = index_of, owner = owner,
+	internal = { utf8 = utf8 } }

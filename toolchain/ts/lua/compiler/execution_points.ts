@@ -1,4 +1,4 @@
-import type { Blua32DebugValueRange } from '../../../../machine/ts/spec/blua32/debug_value';
+import { Blua32DebugValueKind, type Blua32DebugValueRange } from '../../../../machine/ts/spec/blua32/debug_value';
 import { debugValueLocationsEqual, type DebugWordValues } from './optimizer/debug_word_values';
 import type { SourceRange } from '../source_range';
 import type {
@@ -244,14 +244,20 @@ export function buildProgramDebugPoints(
 	const valueLocations = (register: number, live: readonly ProgramWordRange[]): Blua32DebugValueRange[] => {
 		const result: Blua32DebugValueRange[] = [];
 		for (const fact of debugWordValues?.get(logical(register)) ?? []) {
+			// Borrowed windows bias their logical lanes after value analysis.
+			const original = fact.location;
+			const location = wordFrame !== undefined || physicalRegisterBase === 0 || original.kind === Blua32DebugValueKind.Constant
+				? original : original.kind === Blua32DebugValueKind.Pair
+					? { ...original, registerIndex: original.registerIndex + physicalRegisterBase, tagRegisterIndex: original.tagRegisterIndex + physicalRegisterBase }
+					: { ...original, registerIndex: original.registerIndex + physicalRegisterBase };
 			const start = instructionWordOffsets[fact.start], end = fact.end < instructions.length ? instructionWordOffsets[fact.end] : wordCount;
 			for (const range of live) {
 				const first = Math.max(start, range.start), last = Math.min(end, range.end);
 				if (first >= last) continue;
 				const previous = result[result.length - 1];
-				if (previous !== undefined && previous.end === first && debugValueLocationsEqual(previous.location, fact.location))
+				if (previous !== undefined && previous.end === first && debugValueLocationsEqual(previous.location, location))
 					result[result.length - 1] = { start: previous.start, end: last, location: previous.location };
-				else result.push({ start: first, end: last, location: fact.location });
+				else result.push({ start: first, end: last, location });
 			}
 		}
 		return result;

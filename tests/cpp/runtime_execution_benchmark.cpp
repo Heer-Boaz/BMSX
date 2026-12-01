@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
 		const auto system = parseSystemRomImage(systemFile.data(), systemFile.size());
 		const auto cart = parseCartridgePackage(cartFile.data(), cartFile.size());
 		RecordedInput input;
-		Runtime runtime({system.bytes, {cartridgeMediaFromPackage(cart), std::nullopt}, PSX_MACHINE_SPEC}, input);
+		Runtime runtime({system.bytes, {cartridgeMediaFromPackage(cart, 0), std::nullopt}, PSX_MACHINE_SPEC}, input);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		runtime.machine.cpu.setNativeCompilationProfiling(profileCompilation);
 		NativeCompilationProfile compilationStart;

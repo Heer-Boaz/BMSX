@@ -391,6 +391,22 @@ export class RecordTypes {
 					const values = this.values(path, node.right);
 					for (let index = 0; index < node.left.length; ++index) {
 						const target = node.left[index];
+						if (this.rawStore(path, target)) {
+							let actual = values[index] ?? RECORD_NIL;
+							const written = node.right[index];
+							if (actual.kind === K.Value && written?.kind === S.CallExpression && written.arguments.length === 1 && written.callee.kind === S.IdentifierExpression
+								&& written.callee.name === 'box' && this.snapshot.getFileData(path)!.referencesBySyntax.get(written.callee)?.referenceKind === 'intrinsic') {
+								actual = this.expression(path, written.arguments[0]);
+							}
+							const kind = recordBaseKind(actual);
+							// The legacy raw string view stores a constant-pool index. It is
+							// distinct from the managed reference representation.
+							const storage = this.rawStorage(path, target.kind === S.UnaryExpression ? target.operand : target);
+							const constantString = kind === K.String && storage?.name === 'string';
+							if (!constantString && (referenceKinds.has(kind) || kind === K.Struct && this.layout(actual).edges.length !== 0))
+								this.fail(path, target.span, 'Managed references cannot be stored in unregistered raw memory.');
+							continue;
+						}
 						if (target.kind !== S.IdentifierExpression && target.kind !== S.MemberExpression) continue;
 						const expected = this.expression(path, target);
 						if (target.kind === S.MemberExpression) {
@@ -402,6 +418,13 @@ export class RecordTypes {
 				}
 			});
 		}
+	}
+
+	private rawStore(path: string, target: LuaExpression): boolean {
+		if (target.kind === S.UnaryExpression) return target.operator === U.Dereference;
+		if (target.kind === S.MemberExpression) return this.rawStorage(path, target) !== undefined;
+		return target.kind === S.IndexExpression && (this.rawStorage(path, target.base) !== undefined
+			|| target.base.kind === S.IdentifierExpression && getMemoryAccessKindForName(target.base.name) !== null);
 	}
 
 	private validateCall(path: string, expression: LuaCallExpression): void {
@@ -441,7 +464,9 @@ export class RecordTypes {
 		}
 		if (expression.callee.kind === S.IdentifierExpression && expression.method === null) {
 			const name = expression.callee.name;
-			if (name === 'pairs' || name === 'ipairs' || name === 'next' || name === 'setmetatable' || name === 'getmetatable') {
+			const reference = this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee);
+			if (reference?.binding === undefined && reference?.target === undefined
+				&& (name === 'pairs' || name === 'ipairs' || name === 'next' || name === 'setmetatable' || name === 'getmetatable')) {
 				const argument = expression.arguments[0];
 				if (argument !== undefined && recordBaseKind(this.expression(path, argument)) === K.Record)
 					this.fail(path, expression.span, 'Table operations do not accept managed records.');
@@ -449,9 +474,15 @@ export class RecordTypes {
 		}
 		for (const source of this.callees(expression)) {
 			const parameters = source.flow.expression.parameters;
+			if (!parameters.some(parameter => parameter.typeRef !== undefined)) continue;
 			const values = this.values(path, expression.arguments);
+			if (expression.method !== null) values.unshift(this.expression(path, expression.callee));
+			const receiverCount = source.flow.implicitReceiver ? 1 : 0;
+			const required = parameters.length + receiverCount;
+			if (values.length < required || !source.flow.expression.hasVararg && values.length !== required)
+				this.fail(path, expression.span, `Typed call expects ${required} argument(s), received ${values.length}; expanded tuple arity must match.`);
 			for (let index = 0; index < parameters.length; ++index) if (parameters[index].typeRef !== undefined)
-				this.requireType(path, expression.span, this.resolve(source.file.file, parameters[index].typeRef!), values[index] ?? RECORD_NIL);
+				this.requireType(path, expression.span, this.resolve(source.file.file, parameters[index].typeRef!), values[index + receiverCount]);
 		}
 	}
 

@@ -2,6 +2,7 @@
 
 #include "common/primitives.h"
 #include "spec/blua32/image_format.h"
+#include "rompack/tooling/blua32_type_metadata.h"
 
 #include <optional>
 #include <span>
@@ -23,7 +24,7 @@ struct Blua32BootHeader {
 	u32 staticLayoutTokenHi = 0;
 };
 
-struct Blua32ImageHeader {
+struct Blua32ImageHeader : Blua32TypeImageHeader {
 	u32 imageByteCount = 0;
 	u32 flags = 0;
 	u32 functionTableAddress = 0;
@@ -69,11 +70,15 @@ struct Blua32CodeFunctionConstant {
 	u32 address;
 	bool operator==(const Blua32CodeFunctionConstant&) const = default;
 };
+struct Blua32TypeDescriptorConstant {
+	u32 address;
+	bool operator==(const Blua32TypeDescriptorConstant&) const = default;
+};
 
 using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant,
-	Blua32CodeFunctionConstant, std::string>;
+	Blua32CodeFunctionConstant, Blua32TypeDescriptorConstant, std::string>;
 
-struct Blua32ImageLayout {
+struct Blua32ImageLayout : Blua32TypeMetadata {
 	u32 address = 0;
 	std::span<const u8> bytes;
 	Blua32ImageHeader header;

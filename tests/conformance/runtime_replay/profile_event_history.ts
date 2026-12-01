@@ -43,7 +43,7 @@ async function main(): Promise<void> {
 	};
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(system).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(cart)), null],
+		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(cart), 0), null],
 		machineModel: PSX_MACHINE_SPEC,
 	}, input);
 	const gpu = runtime.machine.gxGpu;

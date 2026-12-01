@@ -5,7 +5,7 @@ import type { LocalSlotDebug, OuterBindingDebug } from '../program';
 import { wordValueTag } from '../word_values';
 import type { Instruction } from './index';
 import type { FrameSlotAllocation } from './frame_slots';
-import type { WordFrame } from './word_frame';
+import type { WordLanes } from './word_frame';
 import { SsaValueType, nullableWordReference, wordValueWidth, WordValueWidth, type inferSsaValueTypes } from './value_types';
 import { visitSsaReachingValues } from './ssa';
 
@@ -33,7 +33,7 @@ const trueLocation: Blua32DebugValueLocation = { kind: Kind.Constant, tag: Value
 const falseLocation: Blua32DebugValueLocation = { kind: Kind.Constant, tag: ValueTag.False, word: 0 };
 
 /** Observe existing SSA evidence, never keep tags alive only for a debugger. */
-export function planDebugWordValues(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, frame: WordFrame,
+export function planDebugWordValues(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, frame: WordLanes,
 	tagWrites: Uint8Array | undefined, locals: readonly LocalSlotDebug[], outers: readonly OuterBindingDebug[], allocation?: FrameSlotAllocation): DebugWordValues {
 	const selected: SelectedWord[] = [];
 	const byLogical: (SelectedWord | undefined)[] = new Array(frame.bases.length);

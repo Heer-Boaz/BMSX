@@ -33,7 +33,7 @@ async function main(): Promise<void> {
 	};
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(readFileSync(systemPath)).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(cartPath))), null],
+		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(cartPath)), 0), null],
 		machineModel: PSX_MACHINE_SPEC,
 		cpuExecutionBackend: cpuBackend === 'default' ? undefined : cpuBackend === 'javascript' ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter,
 	}, input);

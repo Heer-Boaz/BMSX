@@ -64,7 +64,7 @@ local matches_contract<const> = function(type_id, first, bytes)
 	local words<const>: *u32 = first
 	if words[0] ~= descriptor.kind or words[1] ~= descriptor.body_bytes or words[2] ~= descriptor.alignment
 		or words[3] ~= descriptor.stride or words[4] ~= descriptor.field_count or words[5] ~= descriptor.edge_count then return false end
-	local position, last = first + 24, first + bytes
+	local position, last<const> = first + 24, first + bytes
 	local fields<const>: *managed_field_descriptor = descriptor.fields
 	for index = 0, descriptor.field_count - 1 do
 		if last - position < 12 then return false end
@@ -92,7 +92,7 @@ local valid<const> = function(header, system, domain)
 	local image<const>: *immutable_image_operands = header
 	local count<const>: *u32 = image.manifest
 	if *count < 0 or *count > (image.manifest_bytes - 4) // 16 then return false end
-	local position, last = image.manifest + 4, image.manifest + image.manifest_bytes
+	local position, last<const> = image.manifest + 4, image.manifest + image.manifest_bytes
 	local previous, previous_bytes = 0, 0
 	for index = 0, *count - 1 do
 		if last - position < 16 then return false end
