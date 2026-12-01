@@ -1,6 +1,6 @@
 -- Admission-only lowering for step-track traversal. Playback receives the
 -- monotone cursor datapath; positioning reconstructs the destination state.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
 
 local step_track_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -41,19 +41,19 @@ function step_track_syntax.emit_dependency_captures(statements, values)
 			reference(step_symbols.apply_step_bucket),
 			identifier('apply_step_bucket'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(step_symbols.sample_step_tracks),
 			identifier('sample_step_tracks'),
 			true
-		)
+		, nil)
 	end
 	if values.has_time_steps then
 		statements[#statements + 1] = local_statement(
 			reference(step_symbols.sample_time_step_tracks),
 			identifier('sample_time_step_tracks'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -92,7 +92,7 @@ local emit_position_frame_steps<const> = function(statements, values, runner_sym
 						reference(runner_symbols.steps),
 						reference(runner_symbols.frame),
 					}, values, runner_symbols)
-				)),
+				, nil, nil)),
 			})
 		),
 	})
@@ -109,7 +109,7 @@ local emit_frame_bucket<const> = function(values, runner_symbols, lane, frame)
 		arguments[2] = index_expression(spans, reference(frame))
 	end
 	return call_statement(call_expression(reference(step_symbols.apply_step_bucket),
-		append_callback_arguments(arguments, values, runner_symbols)))
+		append_callback_arguments(arguments, values, runner_symbols), nil, nil))
 end
 
 local emit_play_frame_steps<const> = function(statements, values, runner_symbols)
@@ -150,7 +150,7 @@ local emit_play_frame_steps<const> = function(statements, values, runner_symbols
 						reference(runner_symbols.steps),
 						reference(runner_symbols.frame),
 					}, values, runner_symbols)
-				)),
+				, nil, nil)),
 			})
 		),
 		if_clause(
@@ -185,7 +185,7 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 			reference(step_symbols.state),
 			member_expression(reference(runner_symbols.steps), 'end_time_step_state'),
 			false
-		),
+		, nil),
 		if_statement({
 			if_clause(
 				binary_expression(
@@ -205,7 +205,7 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 			reference(step_symbols.keys),
 			member_expression(reference(step_symbols.state), 'keys'),
 			true
-		),
+		, nil),
 		numeric_for_statement(
 			reference(step_symbols.index),
 			numeric_literal(1),
@@ -216,14 +216,14 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 					reference(step_symbols.key),
 					index_expression(reference(step_symbols.keys), reference(step_symbols.index)),
 					true
-				),
+				, nil),
 				call_statement(call_expression(
 					member_expression(reference(step_symbols.key), 'apply'),
 					append_callback_arguments({
 						reference(runner_symbols.entry),
 						member_expression(reference(step_symbols.key), 'value'),
 					}, values, runner_symbols)
-				)),
+				, nil, nil)),
 			})
 		),
 		assignment_statement(
@@ -243,7 +243,7 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 			reference(step_symbols.key),
 			member_expression(reference(runner_symbols.entry), 'next_time_step_key'),
 			false
-		),
+		, nil),
 		if_statement({
 			if_clause(
 				binary_expression(
@@ -260,7 +260,7 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 					)
 				),
 				block({
-					local_statement(reference(step_symbols.previous_key), nil, false),
+					local_statement(reference(step_symbols.previous_key), nil, false, nil),
 					while_statement(
 						binary_expression(
 							syntax.binary_and,
@@ -282,7 +282,7 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 									reference(runner_symbols.entry),
 									member_expression(reference(step_symbols.key), 'value'),
 								}, values, runner_symbols)
-							)),
+							, nil, nil)),
 							assignment_statement(reference(step_symbols.previous_key), reference(step_symbols.key)),
 							assignment_statement(
 								reference(step_symbols.key),
@@ -310,7 +310,7 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 			reference(step_symbols.key),
 			member_expression(reference(runner_symbols.entry), 'previous_time_step_key'),
 			false
-		),
+		, nil),
 		if_statement({
 			if_clause(
 				binary_expression(
@@ -327,7 +327,7 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 					)
 				),
 				block({
-					local_statement(reference(step_symbols.next_key), nil, false),
+					local_statement(reference(step_symbols.next_key), nil, false, nil),
 					while_statement(
 						binary_expression(
 							syntax.binary_and,
@@ -347,7 +347,7 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 								reference(step_symbols.previous_key),
 								member_expression(reference(step_symbols.key), 'previous_key'),
 								true
-							),
+							, nil),
 							if_statement({
 								if_clause(
 									binary_expression(
@@ -362,7 +362,7 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 												reference(runner_symbols.entry),
 												member_expression(reference(step_symbols.previous_key), 'value'),
 											}, values, runner_symbols)
-										)),
+										, nil, nil)),
 									})
 								),
 							}),
@@ -402,7 +402,7 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 					reference(runner_symbols.steps),
 					reference(runner_symbols.time_ms),
 				}, values, runner_symbols)
-			)),
+			, nil, nil)),
 		})),
 	})
 	statements[#statements + 1] = if_statement({
@@ -434,7 +434,7 @@ local emit_position_time_steps<const> = function(statements, values, runner_symb
 			reference(runner_symbols.steps),
 			reference(runner_symbols.time_ms),
 		}, values, runner_symbols)
-	))
+	, nil, nil))
 end
 
 function step_track_syntax.emit_play(statements, values, runner_symbols)

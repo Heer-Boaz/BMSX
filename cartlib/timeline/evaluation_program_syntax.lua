@@ -1,6 +1,19 @@
 -- Admission-only lowering from a cooked timeline shape to its method-specific
 -- evaluator. Playback does not branch over absent track families.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_value<const> = type_reference('value', false)
+local contract_i32<const> = type_reference('i32', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local evaluator_contract<const> = function_signature({ contract_table, contract_table, contract_value, contract_value, contract_value, contract_value, contract_i32, contract_i32 }, {}, dynamic_effects, false, false)
+local factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false), callable_type(evaluator_contract, false), callable_type(evaluator_contract, false) }, dynamic_effects, false, false)
+local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)
+
 local event_evaluator_syntax<const> = require('cartlib/timeline/event_evaluator_syntax')
 local value_runner_signature<const> = require('cartlib/timeline/value_runner_signature')
 
@@ -90,24 +103,24 @@ local build_dependency_captures<const> = function(values)
 			reference(symbols.bind_play_tags),
 			identifier('bind_play_tags'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.bind_position_tags),
 			identifier('bind_position_tags'),
 			true
-		)
+		, nil)
 	end
 	if values.has_subsequences then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.bind_play_sequences),
 			identifier('bind_play_sequences'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.bind_position_sequences),
 			identifier('bind_position_sequences'),
 			true
-		)
+		, nil)
 	end
 	event_evaluator_syntax.capture_dependencies(statements, values)
 	if values.has_evaluation_context then
@@ -115,13 +128,13 @@ local build_dependency_captures<const> = function(values)
 			reference(symbols.write_evaluation_context),
 			identifier('write_evaluation_context'),
 			true
-		)
+		, nil)
 	elseif values.has_frame_appliers then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.frame_value),
 			identifier('frame_value'),
 			true
-		)
+		, nil)
 	end
 	return statements
 end
@@ -137,7 +150,7 @@ local build_program_captures<const> = function(values)
 				'play_value_runner'
 			),
 			true
-		)
+		, nil)
 		if values.has_position_values then
 			statements[#statements + 1] = local_statement(
 				reference(symbols.position_value_runner),
@@ -146,7 +159,7 @@ local build_program_captures<const> = function(values)
 					'position_value_runner'
 				),
 				true
-			)
+			, nil)
 		end
 	end
 	if values.has_apply_function then
@@ -154,49 +167,49 @@ local build_program_captures<const> = function(values)
 			reference(symbols.apply_function),
 			member_expression(reference(symbols.program), 'apply_function'),
 			true
-		)
+		, nil)
 	end
 	if values.has_frame_appliers then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.frame_appliers),
 			member_expression(reference(symbols.program), 'frame_appliers'),
 			true
-		)
+		, nil)
 	end
 	if values.has_tags then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate_play_tags),
-			call_expression(reference(symbols.bind_play_tags), { reference(symbols.program) }),
+			call_expression(reference(symbols.bind_play_tags), { reference(symbols.program) }, nil, nil),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate_position_tags),
-			call_expression(reference(symbols.bind_position_tags), { reference(symbols.program) }),
+			call_expression(reference(symbols.bind_position_tags), { reference(symbols.program) }, nil, nil),
 			true
-		)
+		, nil)
 	end
 	if values.has_subsequences then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate_play_sequences),
-			call_expression(reference(symbols.bind_play_sequences), { reference(symbols.program) }),
+			call_expression(reference(symbols.bind_play_sequences), { reference(symbols.program) }, nil, nil),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate_jump_sequences),
 			call_expression(reference(symbols.bind_position_sequences), {
 				reference(symbols.program),
 				numeric_literal(values.jump_method),
-			}),
+			}, nil, nil),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.evaluate_scrub_sequences),
 			call_expression(reference(symbols.bind_position_sequences), {
 				reference(symbols.program),
 				numeric_literal(values.scrub_method),
-			}),
+			}, nil, nil),
 			true
-		)
+		, nil)
 	end
 	return statements
 end
@@ -214,7 +227,7 @@ local emit_evaluation_context<const> = function(statements, values, update_metho
 			numeric_literal(0)
 		),
 		true
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.evaluation),
 		call_expression(reference(symbols.write_evaluation_context), {
@@ -228,9 +241,9 @@ local emit_evaluation_context<const> = function(statements, values, update_metho
 			reference(symbols.direction),
 			reference(symbols.sample),
 			reference(symbols.flags),
-		}),
+		}, nil, nil),
 		true
-	)
+	, nil)
 end
 
 local emit_tags<const> = function(statements, evaluator_name)
@@ -247,7 +260,7 @@ local emit_tags<const> = function(statements, evaluator_name)
 				reference(symbols.direction),
 				reference(symbols.flags),
 			}
-		))
+		, nil, nil))
 	else
 		statements[#statements + 1] = call_statement(call_expression(
 			reference(symbols.evaluate_position_tags),
@@ -257,7 +270,7 @@ local emit_tags<const> = function(statements, evaluator_name)
 				reference(symbols.frame),
 				reference(symbols.time_ms),
 			}
-		))
+		, nil, nil))
 	end
 end
 
@@ -281,7 +294,7 @@ local emit_values<const> = function(statements, values, evaluator_name)
 	statements[#statements + 1] = call_statement(call_expression(
 		reference(runner_symbol),
 		value_runner_arguments(values, position)
-	))
+	, nil, nil))
 end
 
 local emit_sample<const> = function(statements, values)
@@ -295,7 +308,7 @@ local emit_sample<const> = function(statements, values)
 				member_expression(reference(symbols.entry), 'params'),
 				reference(symbols.evaluation),
 			}
-		))
+		, nil, nil))
 	end
 	if values.has_frame_appliers then
 		local frame_value
@@ -305,7 +318,7 @@ local emit_sample<const> = function(statements, values)
 			frame_value = call_expression(reference(symbols.frame_value), {
 				reference(symbols.program),
 				reference(symbols.frame),
-			})
+			}, nil, nil)
 		end
 		sample_statements[#sample_statements + 1] = call_statement(call_expression(
 			index_expression(
@@ -320,7 +333,7 @@ local emit_sample<const> = function(statements, values)
 				reference(symbols.entry),
 				frame_value,
 			}
-		))
+		, nil, nil))
 	end
 	local sample_condition
 	if values.has_evaluation_context then
@@ -353,7 +366,7 @@ local emit_sequences<const> = function(statements, values, evaluator_name, updat
 				reference(symbols.direction),
 				reference(symbols.flags),
 			}
-		))
+		, nil, nil))
 		return
 	end
 	local evaluator_symbol<const> = update_method == values.jump_method
@@ -364,7 +377,7 @@ local emit_sequences<const> = function(statements, values, evaluator_name, updat
 		reference(symbols.owner),
 		reference(symbols.previous_time_ms),
 		reference(symbols.time_ms),
-	}))
+	}, nil, nil))
 end
 
 local build_evaluator_body<const> = function(values, evaluator_name, update_method)
@@ -391,9 +404,9 @@ end
 local build_evaluator_declaration<const> = function(symbol, body)
 	return local_statement(
 		reference(symbol),
-		function_expression(evaluator_parameters(), block(body)),
+		function_expression(evaluator_parameters(), block(body), evaluator_contract),
 		true
-	)
+	, nil)
 end
 
 function evaluation_program_syntax.build(values)
@@ -408,7 +421,7 @@ function evaluation_program_syntax.build(values)
 			reference(symbols.evaluate_jump),
 			reference(symbols.evaluate_play),
 			true
-		)
+		, nil)
 	else
 		factory_body[#factory_body + 1] = build_evaluator_declaration(
 			symbols.evaluate_jump,
@@ -420,13 +433,13 @@ function evaluation_program_syntax.build(values)
 			reference(symbols.evaluate_scrub),
 			reference(symbols.evaluate_play),
 			true
-		)
+		, nil)
 	elseif not values.has_evaluation_context and values.scrub_evaluator == values.jump_evaluator then
 		factory_body[#factory_body + 1] = local_statement(
 			reference(symbols.evaluate_scrub),
 			reference(symbols.evaluate_jump),
 			true
-		)
+		, nil)
 	else
 		factory_body[#factory_body + 1] = build_evaluator_declaration(
 			symbols.evaluate_scrub,
@@ -439,9 +452,9 @@ function evaluation_program_syntax.build(values)
 		reference(symbols.evaluate_scrub),
 	})
 	statements[#statements + 1] = return_statement({
-		function_expression({ reference(symbols.program) }, block(factory_body)),
+		function_expression({ reference(symbols.program) }, block(factory_body), factory_contract),
 	})
-	return syntax_factory.chunk(block(statements))
+	return syntax_factory.chunk(block(statements), chunk_contract)
 end
 
 return evaluation_program_syntax

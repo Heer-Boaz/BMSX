@@ -1,6 +1,17 @@
 -- Admission-only lowering from resolved action effects to canonical firmware
 -- syntax. Effect dispatch does not inspect authored effect records.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_i32<const> = type_reference('i32', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local runner_contract<const> = function_signature({ contract_table, contract_i32 }, {}, dynamic_effects, false, false)
+local chunk_contract<const> = function_signature({}, { callable_type(runner_contract, false) }, dynamic_effects, false, false)
+
 
 local evaluation_program_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -103,13 +114,13 @@ local emit_effect<const> = function(statements, effect, player_index, clock_sour
 			member_expression(reference(symbols.owner), 'actioneffects'),
 			operand_expression(effect.id_operand_index),
 			operand_expression(effect.payload_operand_index),
-		}))
+		}, nil, nil))
 	elseif effect.kind == effect_kind.consume then
 		statements[#statements + 1] = call_statement(call_expression(reference(symbols.input_consume), {
 			numeric_literal(player_index),
 			numeric_literal(clock_source),
 			operand_expression(effect.operand_index),
-		}))
+		}, nil, nil))
 	elseif effect.kind == effect_kind.event then
 		statements[#statements + 1] = assignment_statement(
 			reference(symbols.queued_event_count),
@@ -169,7 +180,7 @@ local emit_input<const> = function(statements, values, binding, binding_index, s
 	end
 	statements[#statements + 1] = assignment_statement(
 		reference(slot.result),
-		call_expression(member_expression(reference(symbols.binding), member), {})
+		call_expression(member_expression(reference(symbols.binding), member), {}, nil, nil)
 	)
 	local body<const> = {}
 	emit_match(body, values.record_match)
@@ -211,7 +222,7 @@ local mode_expression<const> = function(mode, mode_index)
 				member_expression(reference(symbols.binding), 'modes'),
 				numeric_literal(mode_index)
 			), 'path'),
-		})
+		}, nil, nil)
 	end
 	local tag_match
 	if mode.tag ~= nil then
@@ -221,7 +232,7 @@ local mode_expression<const> = function(mode, mode_index)
 				member_expression(reference(symbols.binding), 'modes'),
 				numeric_literal(mode_index)
 			), 'tag'),
-		})
+		}, nil, nil)
 	end
 	local result = path_match
 	if result == nil then
@@ -266,7 +277,7 @@ local emit_binding_body<const> = function(statements, values, binding, binding_i
 		)
 		statements[#statements + 1] = assignment_statement(
 			index_expression(reference(symbols.custom_matches), numeric_literal(custom_index)),
-			call_expression(member_expression(source_custom, 'input'), {})
+			call_expression(member_expression(source_custom, 'input'), {}, nil, nil)
 		)
 	end
 	for custom_index = 1, #custom do
@@ -346,8 +357,8 @@ local emit_release_state<const> = function(statements, values)
 		reference(symbols.latch),
 		member_expression(reference(symbols.component), 'binding_latch'),
 		false
-	)
-	statements[#statements + 1] = local_statement(reference(symbols.armed), nil, false)
+	, nil)
+	statements[#statements + 1] = local_statement(reference(symbols.armed), nil, false, nil)
 	local clear_latches<const> = {}
 	emit_release_latch_clears(clear_latches, values.bindings, 1)
 	statements[#statements + 1] = if_statement({
@@ -368,23 +379,23 @@ end
 
 local emit_input_locals<const> = function(statements, program)
 	if program.has_press then
-		statements[#statements + 1] = local_statement(reference(symbols.press), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.press), nil, false, nil)
 	end
 	if program.has_hold then
-		statements[#statements + 1] = local_statement(reference(symbols.hold), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.hold), nil, false, nil)
 	end
 	if program.release_binding_count > 0 then
-		statements[#statements + 1] = local_statement(reference(symbols.release), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.release), nil, false, nil)
 	end
 	if program.has_combo then
-		statements[#statements + 1] = local_statement(reference(symbols.combo), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.combo), nil, false, nil)
 	end
 	if program.max_custom_count > 0 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.custom_matches),
 			member_expression(reference(symbols.component), 'custom_matches'),
 			false
-		)
+		, nil)
 	end
 end
 
@@ -393,27 +404,27 @@ local emit_dependency_captures<const> = function(statements, effect_program)
 		reference(symbols.bindings),
 		identifier('action_bindings'),
 		true
-	)
+	, nil)
 	if #effect_program.operands > 0 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.operands),
 			identifier('effect_operands'),
 			true
-		)
+		, nil)
 	end
 	if effect_program.environment.trigger ~= nil then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.trigger),
 			identifier('trigger'),
 			true
-		)
+		, nil)
 	end
 	if effect_program.environment.input_consume ~= nil then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.input_consume),
 			identifier('input_consume'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -432,7 +443,7 @@ local emit_command_flush<const> = function(statements)
 				reference(symbols.command),
 				index_expression(reference(symbols.commands), reference(symbols.index)),
 				false
-			),
+			, nil),
 			call_statement(call_expression(
 				member_expression(member_expression(reference(symbols.owner), 'state_machines'), 'dispatch'),
 				{
@@ -440,7 +451,7 @@ local emit_command_flush<const> = function(statements)
 					member_expression(reference(symbols.command), 'event'),
 					member_expression(reference(symbols.command), 'payload'),
 				}
-			)),
+			, nil, nil)),
 			assignment_statement(
 				index_expression(reference(symbols.commands), reference(symbols.index)),
 				boolean_literal(false)
@@ -471,7 +482,7 @@ local emit_event_flush<const> = function(statements)
 					index_expression(reference(symbols.event_types), reference(symbols.index)),
 					index_expression(reference(symbols.event_payloads), reference(symbols.index)),
 				}
-			)),
+			, nil, nil)),
 			assignment_statement(
 				index_expression(reference(symbols.event_types), reference(symbols.index)),
 				boolean_literal(false)
@@ -505,37 +516,37 @@ function evaluation_program_syntax.build(program, effect_program, player_index, 
 			reference(symbols.owner),
 			member_expression(reference(symbols.component), 'owner'),
 			false
-		),
-		local_statement(reference(symbols.binding), nil, false),
+		, nil),
+		local_statement(reference(symbols.binding), nil, false, nil),
 	}
 	if effect_program.queued_command_capacity > 0 then
 		body[#body + 1] = local_statement(
 			reference(symbols.commands),
 			member_expression(reference(symbols.component), 'queued_commands'),
 			false
-		)
+		, nil)
 		body[#body + 1] = local_statement(
 			reference(symbols.queued_command_count),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if effect_program.queued_event_capacity > 0 then
 		body[#body + 1] = local_statement(
 			reference(symbols.event_types),
 			member_expression(reference(symbols.component), 'queued_event_types'),
 			false
-		)
+		, nil)
 		body[#body + 1] = local_statement(
 			reference(symbols.event_payloads),
 			member_expression(reference(symbols.component), 'queued_event_payloads'),
 			false
-		)
+		, nil)
 		body[#body + 1] = local_statement(
 			reference(symbols.queued_event_count),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	emit_release_state(body, values)
 	emit_input_locals(body, program)
@@ -543,7 +554,7 @@ function evaluation_program_syntax.build(program, effect_program, player_index, 
 		local binding_body<const> = {}
 		emit_bindings(binding_body, values)
 		binding_body[#binding_body + 1] = break_statement()
-		body[#body + 1] = local_statement(reference(symbols.matched), nil, false)
+		body[#body + 1] = local_statement(reference(symbols.matched), nil, false, nil)
 		body[#body + 1] = while_statement(boolean_literal(true), block(binding_body))
 	else
 		emit_bindings(body, values)
@@ -558,9 +569,9 @@ function evaluation_program_syntax.build(program, effect_program, player_index, 
 		function_expression(
 			{ reference(symbols.component), reference(symbols.frame) },
 			block(body)
-		),
+		, runner_contract),
 	})
-	return syntax_factory.chunk(block(statements))
+	return syntax_factory.chunk(block(statements), chunk_contract)
 end
 
 return evaluation_program_syntax

@@ -1,6 +1,19 @@
 -- Admission-only lowering for frame-shape and property-path appliers. Timeline
 -- sampling executes only the compiled assignments.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_value<const> = type_reference('value', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local frame_contract<const> = function_signature({ contract_table, contract_table }, {}, dynamic_effects, false, false)
+local step_contract<const> = function_signature({ contract_table, contract_value }, {}, dynamic_effects, false, false)
+local frame_chunk_contract<const> = function_signature({}, { callable_type(frame_contract, false) }, { 'alloc' }, false, false)
+local step_chunk_contract<const> = function_signature({}, { callable_type(step_contract, false) }, { 'alloc' }, false, false)
+
 
 local apply_syntax<const> = {}
 local block<const> = syntax_factory.block
@@ -53,9 +66,9 @@ function apply_syntax.build_frame(frame, path_offset)
 			function_expression(
 				{ reference(symbols.entry), reference(symbols.frame) },
 				block(body)
-			),
+			, frame_contract),
 		}),
-	})), paths
+	}), frame_chunk_contract), paths
 end
 
 function apply_syntax.build_step(path, binding_index, writer_index, output_index)
@@ -70,7 +83,7 @@ function apply_syntax.build_step(path, binding_index, writer_index, output_index
 	if writer_index ~= nil then
 		write = call_statement(call_expression(index_expression(
 			member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(writer_index)),
-			{ binding, reference(symbols.value) }))
+			{ binding, reference(symbols.value) }, nil, nil))
 	else
 		write = assignment_statement(index_path(index_expression(
 			member_expression(reference(symbols.entry), 'output_receivers'), numeric_literal(output_index)),
@@ -83,9 +96,9 @@ function apply_syntax.build_step(path, binding_index, writer_index, output_index
 				block({
 					write,
 				})
-			),
+			, step_contract),
 		}),
-	}))
+	}), step_chunk_contract)
 end
 
 return apply_syntax

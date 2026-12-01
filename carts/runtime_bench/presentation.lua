@@ -14,11 +14,11 @@ local caption
 
 local draw_rows<const> = function(_component, draw)
 	local state<const> = simulation.state
-	local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
+	local rows<const>: array<row?> = state.rows
 	local actors<const> = simulation.actor_view.objects
 	local count<const> = state.mode == 1 and #rows or #actors
 	for index = 1, count do
-		local row<const>: row = unbox<row>(state.mode == 1 and box(rows[index]) or actors[index].state)
+		local row<const>: row = state.mode == 1 and rows[index] or actors[index].state
 		draw:rect(row.x + 6, row.y + 70, row.x + 9, row.y + 73, colors[row.index % 4 + 1])
 	end
 end

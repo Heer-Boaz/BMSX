@@ -2,7 +2,24 @@
 -- parent time and commits the child transport in one datapath; authored modes,
 -- child timing and boundary capabilities never branch in the 50 Hz dispatcher.
 local child_transport_syntax<const> = require('cartlib/timeline/child_transport_syntax')
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_value<const> = type_reference('value', false)
+local contract_bool<const> = type_reference('bool', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+
+local transform_parameter_types<const> = function(position, active)
+	local types<const> = { contract_table, contract_table, contract_value, contract_value }
+	if position then types[#types + 1] = contract_bool end
+	if not active then types[#types + 1] = contract_bool end
+	return types
+end
+
 
 local time_transform_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -101,34 +118,34 @@ local emit_once_time_mapping<const> = function(statements, values)
 			reference(symbols.time_offset_ms),
 			member_expression(target_member('clip'), 'time_offset_ms'),
 			true
-		)
+		, nil)
 	elseif values.affine ~= affine_identity then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.clip),
 			target_member('clip'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.time_scale),
 			clip_member('time_scale'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.time_offset_ms),
 			clip_member('time_offset_ms'),
 			true
-		)
+		, nil)
 	end
 	statements[#statements + 1] = local_statement(
 		reference(symbols.previous_time_ms),
 		mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
 		not values.bounded
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.time_ms),
 		mapped_time_expression(symbols.parent_time_ms, values.affine),
 		not values.bounded
-	)
+	, nil)
 end
 
 local emit_cyclic_captures<const> = function(statements, values)
@@ -136,26 +153,26 @@ local emit_cyclic_captures<const> = function(statements, values)
 		reference(symbols.clip),
 		target_member('clip'),
 		true
-	)
+	, nil)
 	if values.affine ~= affine_identity then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.time_offset_ms),
 			clip_member('time_offset_ms'),
 			true
-		)
+		, nil)
 	end
 	if values.affine ~= affine_identity and values.affine ~= affine_translation then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.time_scale),
 			clip_member('time_scale'),
 			true
-		)
+		, nil)
 	end
 	statements[#statements + 1] = local_statement(
 		reference(symbols.duration_ms),
 		target_member('duration_ms'),
 		true
-	)
+	, nil)
 end
 
 local clamp_time_statement<const> = function(time_symbol)
@@ -189,7 +206,7 @@ local emit_bounds<const> = function(statements, bounded)
 		reference(symbols.duration_ms),
 		target_member('duration_ms'),
 		true
-	)
+	, nil)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
@@ -210,7 +227,7 @@ local emit_direction<const> = function(statements)
 		reference(symbols.direction),
 		numeric_literal(0),
 		false
-	)
+	, nil)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
@@ -250,11 +267,13 @@ local transform_parameters<const> = function(position, active)
 end
 
 local transform_chunk<const> = function(statements, position, active)
+	local transform_contract<const> = function_signature(transform_parameter_types(position, active), {}, dynamic_effects, false, false)
+	local chunk_contract<const> = function_signature({}, { callable_type(transform_contract, false) }, { 'alloc' }, false, false)
 	return syntax_factory.chunk(block({
 		return_statement({
-			function_expression(transform_parameters(position, active), block(statements)),
+			function_expression(transform_parameters(position, active), block(statements), transform_contract),
 		}),
-	}))
+	}), chunk_contract)
 end
 
 function time_transform_syntax.build_once(values)
@@ -293,7 +312,7 @@ local emit_loop_position<const> = function(statements, values)
 			reference(symbols.duration_ms)
 		),
 		true
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.time_ms),
 		binary_expression(
@@ -302,7 +321,7 @@ local emit_loop_position<const> = function(statements, values)
 			reference(symbols.duration_ms)
 		),
 		true
-	)
+	, nil)
 	emit_direction(statements)
 	emit_child_range(
 		statements,
@@ -353,9 +372,9 @@ local emit_loop_play<const> = function(statements, values)
 			reference(symbols.previous_time_ms),
 			target_member('position_ms'),
 			false
-		)
+		, nil)
 	else
-		statements[#statements + 1] = local_statement(reference(symbols.previous_time_ms), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.previous_time_ms), nil, false, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(reference(symbols.initial), block({
 				assignment_statement(
@@ -376,12 +395,12 @@ local emit_loop_play<const> = function(statements, values)
 		reference(symbols.remaining_ms),
 		loop_delta_expression(values),
 		false
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.evaluated),
 		boolean_literal(false),
 		false
-	)
+	, nil)
 	local initial_distance
 	if values.direction > 0 then
 		initial_distance = binary_expression(
@@ -396,7 +415,7 @@ local emit_loop_play<const> = function(statements, values)
 		reference(symbols.distance_ms),
 		initial_distance,
 		false
-	)
+	, nil)
 	local loop_body<const> = {
 		assignment_statement(
 			reference(symbols.remaining_ms),
@@ -418,7 +437,7 @@ local emit_loop_play<const> = function(statements, values)
 		reference(symbols.time_ms),
 		boundary_time,
 		true
-	)
+	, nil)
 	emit_child_range(
 		loop_body,
 		values,
@@ -467,7 +486,7 @@ local emit_loop_play<const> = function(statements, values)
 			reference(symbols.remaining_ms)
 		)
 	end
-	final_body[#final_body + 1] = local_statement(reference(symbols.time_ms), final_time, true)
+	final_body[#final_body + 1] = local_statement(reference(symbols.time_ms), final_time, true, nil)
 	emit_child_range(
 		final_body,
 		values,
@@ -519,8 +538,8 @@ local emit_pingpong_time<const> = function(
 			reference(symbols.period_ms)
 		),
 		true
-	)
-	statements[#statements + 1] = local_statement(reference(time_symbol), nil, false)
+	, nil)
+	statements[#statements + 1] = local_statement(reference(time_symbol), nil, false, nil)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
@@ -554,7 +573,7 @@ local emit_pingpong_position<const> = function(statements, values)
 			numeric_literal(2)
 		),
 		true
-	)
+	, nil)
 	emit_pingpong_time(
 		statements,
 		values,
@@ -587,7 +606,7 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 		reference(symbols.cursor_ms),
 		reference(symbols.previous_time_ms),
 		false
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.segment),
 		binary_expression(
@@ -596,7 +615,7 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 			reference(symbols.duration_ms)
 		),
 		not backward
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.segment_start_ms),
 		binary_expression(
@@ -605,7 +624,7 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 			reference(symbols.duration_ms)
 		),
 		not backward
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.segment_offset_ms),
 		binary_expression(
@@ -614,7 +633,7 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 			reference(symbols.segment_start_ms)
 		),
 		not backward
-	)
+	, nil)
 	if backward then
 		statements[#statements + 1] = if_statement({
 			if_clause(
@@ -645,8 +664,8 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 			),
 		})
 	end
-	statements[#statements + 1] = local_statement(reference(symbols.previous_local_ms), nil, false)
-	statements[#statements + 1] = local_statement(reference(symbols.direction), nil, false)
+	statements[#statements + 1] = local_statement(reference(symbols.previous_local_ms), nil, false, nil)
+	statements[#statements + 1] = local_statement(reference(symbols.direction), nil, false, nil)
 	local even_direction<const> = backward and -1 or 1
 	local odd_direction<const> = -even_direction
 	statements[#statements + 1] = if_statement({
@@ -687,12 +706,12 @@ local emit_pingpong_play<const> = function(statements, values)
 		reference(symbols.previous_time_ms),
 		mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
 		true
-	)
+	, nil)
 	statements[#statements + 1] = local_statement(
 		reference(symbols.time_ms),
 		mapped_time_expression(symbols.parent_time_ms, values.affine),
 		true
-	)
+	, nil)
 	emit_pingpong_initial_segment(statements, backward)
 	local boundary_initial
 	if backward then
@@ -708,9 +727,9 @@ local emit_pingpong_play<const> = function(statements, values)
 		reference(symbols.boundary_ms),
 		boundary_initial,
 		false
-	)
+	, nil)
 	local loop_body<const> = {
-		local_statement(reference(symbols.local_time_ms), numeric_literal(0), false),
+		local_statement(reference(symbols.local_time_ms), numeric_literal(0), false, nil),
 		if_statement({
 			if_clause(
 				binary_expression(
@@ -794,7 +813,7 @@ local emit_pingpong_play<const> = function(statements, values)
 			)
 		),
 		true
-	)
+	, nil)
 	emit_child_range(
 		final_body,
 		values,

@@ -1,6 +1,17 @@
 -- Admission-only lowering from matcher definitions to canonical firmware
 -- syntax. Event dispatch executes only the compiled predicate.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_value<const> = type_reference('value', false)
+local contract_bool<const> = type_reference('bool', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local matcher_contract<const> = function_signature({ contract_value }, { contract_bool }, dynamic_effects, false, false)
+local chunk_contract<const> = function_signature({}, { callable_type(matcher_contract, false) }, dynamic_effects, false, false)
+
 
 local event_matcher_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -53,7 +64,7 @@ local build_any_entries<const> = function(state, expression, entries)
 			call_expression(reference(symbols.any_matches), {
 				add_operand(state, list),
 				index_expression(reference(symbols.payload), add_operand(state, key)),
-			})
+			}, nil, nil)
 		)
 	end
 	return expression
@@ -89,7 +100,7 @@ local build_payload_match<const> = function(state, matcher)
 				call_expression(reference(symbols.list_contains), {
 					member_expression(reference(symbols.payload), 'tags'),
 					add_operand(state, required_tags[index]),
-				})
+				}, nil, nil)
 			)
 		end
 	end
@@ -101,7 +112,7 @@ local build_payload_match<const> = function(state, matcher)
 		syntax.binary_and,
 		binary_expression(
 			syntax.binary_equal,
-			call_expression(reference(symbols.value_type), { reference(symbols.payload) }),
+			call_expression(reference(symbols.value_type), { reference(symbols.payload) }, nil, nil),
 			string_literal('table')
 		),
 		expression
@@ -159,34 +170,34 @@ function event_matcher_syntax.build(matcher)
 			reference(symbols.operands),
 			identifier('operands'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.value_type),
 			identifier('value_type'),
 			true
-		)
+		, nil)
 	end
 	if state.uses_any_matches then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.any_matches),
 			identifier('any_matches'),
 			true
-		)
+		, nil)
 	end
 	if state.uses_list_contains then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.list_contains),
 			identifier('list_contains'),
 			true
-		)
+		, nil)
 	end
 	statements[#statements + 1] = return_statement({
 		function_expression(
 			{ reference(symbols.payload) },
 			block({ return_statement({ matcher_expression }) })
-		),
+		, matcher_contract),
 	})
-	return syntax_factory.chunk(block(statements)), state
+	return syntax_factory.chunk(block(statements), chunk_contract), state
 end
 
 return event_matcher_syntax

@@ -61,9 +61,9 @@ local exception_nmi<const> = 0xfffffffb
 local exception_unknown<const> = 0xfffffffa
 
 struct monitor_command
-	name: string
-	usage: string
-	description: string
+	name: const_string_index
+	usage: const_string_index
+	description: const_string_index
 	kind: u8
 end
 
@@ -81,8 +81,8 @@ rodata command_registry: monitor_command[] = {
 
 struct monitor_exception
 	code: u8
-	mnemonic: string
-	description: string
+	mnemonic: const_string_index
+	description: const_string_index
 	has_bad_address: u8
 end
 

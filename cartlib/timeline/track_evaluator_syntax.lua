@@ -2,7 +2,28 @@
 -- syntax. Runtime evaluation contains only the selected traversal phases.
 -- Authored wave scalars become literal operands; equal callback and easing
 -- identities share one captured function.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_value<const> = type_reference('value', false)
+local contract_bool<const> = type_reference('bool', false)
+local contract_i32<const> = type_reference('i32', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+
+local scalar_parameter_types<const> = function(values)
+	local types<const> = { contract_table }
+	if values.has_scalar_frame_channels then types[#types + 1] = contract_value end
+	if values.has_scalar_time_channels then types[#types + 1] = contract_value end
+	if values.has_scalar_frame_channels and not values.value_has_evaluation_context then types[#types + 1] = contract_i32 end
+	if values.has_scalar_frame_channels and values.value_has_evaluation_context then types[#types + 1] = contract_bool end
+	if values.value_has_evaluation_context then types[#types + 1] = contract_table end
+	return types
+end
+
 local step_track_syntax<const> = require('cartlib/timeline/step_track_syntax')
 local value_runner_signature<const> = require('cartlib/timeline/value_runner_signature')
 
@@ -53,6 +74,28 @@ local runner_symbols<const> = {
 }
 
 local operand<const> = value_runner_signature.operand
+
+local operand_parameter_types<const> = function(operands)
+	local types<const> = {}
+	for index = 1, #operands do
+		local kind<const>: i32 = operands[index]
+		local contract
+		if kind == operand.entry or kind == operand.evaluation then
+			contract = contract_table
+		elseif kind == operand.previous_frame or kind == operand.frame or kind == operand.previous_time_ms or kind == operand.time_ms then
+			contract = contract_value
+		elseif kind == operand.direction or kind == operand.flags then
+			contract = contract_i32
+		elseif kind == operand.sample then
+			contract = contract_bool
+		else
+			error('Unknown admitted timeline operand.')
+		end
+		types[index] = contract
+	end
+	return types
+end
+
 local runner_symbol_by_operand<const> = {
 	[operand.entry] = runner_symbols.entry,
 	[operand.previous_frame] = runner_symbols.previous_frame,
@@ -100,21 +143,21 @@ local emit_dependency_captures<const> = function(statements, values)
 			reference(runner_symbols.sample_functions),
 			identifier('sample_functions'),
 			true
-		)
+		, nil)
 	end
 	if values.has_pingpong_tracks then
 		statements[#statements + 1] = local_statement(
 			reference(runner_symbols.pingpong01),
 			identifier('pingpong01'),
 			true
-		)
+		, nil)
 	end
 	if values.has_sin_tracks then
 		statements[#statements + 1] = local_statement(
 			reference(runner_symbols.sin),
 			identifier('sin'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -132,7 +175,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 			track.has_time and reference(runner_symbols.time_ms) or numeric_literal(0) }
 		if track.mixed_domain then arguments[#arguments + 1] = sample_condition end
 		statements[#statements + 1] = call_statement(call_expression(
-			index_expression(member_expression(reference(runner_symbols.tracks), 'spatial_runners'), numeric_literal(track.group_index)), arguments))
+			index_expression(member_expression(reference(runner_symbols.tracks), 'spatial_runners'), numeric_literal(track.group_index)), arguments, nil, nil))
 		return
 	end
 	local target<const> = sample_target(track)
@@ -145,7 +188,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 				reference(runner_symbols.evaluation),
 				reference(runner_symbols.time_seconds),
 			}
-		))
+		, nil, nil))
 		return
 	end
 	local wave_position<const> = binary_expression(
@@ -160,7 +203,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 	if track.wave == 'pingpong' then
 		statements[#statements + 1] = assignment_statement(
 			reference(runner_symbols.wave_value),
-			call_expression(reference(runner_symbols.pingpong01), { wave_position })
+			call_expression(reference(runner_symbols.pingpong01), { wave_position }, nil, nil)
 		)
 	else
 		statements[#statements + 1] = assignment_statement(
@@ -175,7 +218,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 							wave_position,
 							numeric_literal(tau)
 						),
-					}),
+					}, nil, nil),
 					numeric_literal(1)
 				),
 				numeric_literal(0.5)
@@ -188,7 +231,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 			call_expression(
 				reference(sample_function_symbols[track.function_index]),
 				{ reference(runner_symbols.wave_value) }
-			)
+			, nil, nil)
 		)
 	end
 	local base
@@ -216,7 +259,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 		)
 	if track.writer_index ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(index_expression(
-			member_expression(reference(runner_symbols.entry), 'channel_writers'), numeric_literal(track.writer_index)), { target, value }))
+			member_expression(reference(runner_symbols.entry), 'channel_writers'), numeric_literal(track.writer_index)), { target, value }, nil, nil))
 	else
 		statements[#statements + 1] = assignment_statement(index_path(index_expression(
 			member_expression(reference(runner_symbols.entry), 'output_receivers'), numeric_literal(track.output_index)),
@@ -234,21 +277,21 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 			reference(runner_symbols.params),
 			member_expression(reference(runner_symbols.entry), 'params'),
 			true
-		)
+		, nil)
 	end
 	if values.has_primary_sample_binding then
 		body[#body + 1] = local_statement(
 			reference(runner_symbols.primary_binding),
 			member_expression(reference(runner_symbols.entry), 'primary_binding'),
 			true
-		)
+		, nil)
 	end
 	if values.has_secondary_sample_binding then
 		body[#body + 1] = local_statement(
 			reference(runner_symbols.bindings),
 			member_expression(reference(runner_symbols.entry), 'bindings'),
 			true
-		)
+		, nil)
 	end
 	if values.has_time_sample_tracks then
 		body[#body + 1] = local_statement(
@@ -259,10 +302,10 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 			numeric_literal(0.001)
 		),
 		true
-	)
+	, nil)
 	end
 	if values.has_wave_tracks then
-		body[#body + 1] = local_statement(reference(runner_symbols.wave_value), nil, false)
+		body[#body + 1] = local_statement(reference(runner_symbols.wave_value), nil, false, nil)
 	end
 	local sample_condition
 	if values.value_has_evaluation_context then
@@ -310,7 +353,7 @@ local emit_value_runner<const> = function(
 			reference(runner_symbols.params),
 			member_expression(reference(runner_symbols.entry), 'params'),
 			true
-		)
+		, nil)
 	end
 	if position then
 		step_track_syntax.emit_position(statements, values, runner_symbols)
@@ -321,12 +364,22 @@ local emit_value_runner<const> = function(
 		statements[#statements + 1] = call_statement(call_expression(
 			reference(runner_symbols.scalar_runner),
 			scalar_runner_arguments(values)
-		))
+		, nil, nil))
 	end
 	emit_sample(statements, values, sample_function_symbols)
 end
 
 function track_evaluator_syntax.build(values)
+	local play_contract<const> = function_signature(operand_parameter_types(values.play_value_operands), {}, dynamic_effects, false, false)
+	local result_types<const> = { callable_type(play_contract, false) }
+	local position_contract
+	if values.has_frame_steps or values.has_time_steps then
+		position_contract = function_signature(operand_parameter_types(values.position_value_operands), {}, dynamic_effects, false, false)
+		result_types[2] = callable_type(position_contract, false)
+	end
+	local scalar_contract<const> = function_signature(scalar_parameter_types(values), {}, dynamic_effects, false, false)
+	local factory_contract<const> = function_signature({ contract_table, callable_type(scalar_contract, true) }, result_types, dynamic_effects, false, false)
+	local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)
 	local statements<const> = {}
 	emit_dependency_captures(statements, values)
 	local sample_functions<const> = values.sample_functions
@@ -339,7 +392,7 @@ function track_evaluator_syntax.build(values)
 				reference(sample_function_symbol),
 				index_expression(reference(runner_symbols.sample_functions), numeric_literal(index)),
 				true
-			)
+			, nil)
 		end
 	end
 	local factory_body<const> = {}
@@ -348,7 +401,7 @@ function track_evaluator_syntax.build(values)
 			reference(runner_symbols.steps),
 			member_expression(reference(runner_symbols.tracks), 'steps'),
 			true
-		)
+		, nil)
 	end
 	local play_body<const> = {}
 	emit_value_runner(play_body, values, false, sample_function_symbols)
@@ -357,9 +410,9 @@ function track_evaluator_syntax.build(values)
 		function_expression(
 			operand_references(values.play_value_operands),
 			block(play_body)
-		),
+		, play_contract),
 		true
-	)
+	, nil)
 	if values.has_frame_steps or values.has_time_steps then
 		local position_body<const> = {}
 		emit_value_runner(position_body, values, true, sample_function_symbols)
@@ -368,9 +421,9 @@ function track_evaluator_syntax.build(values)
 			function_expression(
 				operand_references(values.position_value_operands),
 				block(position_body)
-			),
+			, position_contract),
 			true
-		)
+		, nil)
 		factory_body[#factory_body + 1] = return_statement({
 			reference(runner_symbols.play_runner),
 			reference(runner_symbols.position_runner),
@@ -385,9 +438,9 @@ function track_evaluator_syntax.build(values)
 				reference(runner_symbols.scalar_runner),
 			},
 			block(factory_body)
-		),
+		, factory_contract),
 	})
-	return syntax_factory.chunk(block(statements))
+	return syntax_factory.chunk(block(statements), chunk_contract)
 end
 
 return track_evaluator_syntax

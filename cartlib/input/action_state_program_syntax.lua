@@ -1,7 +1,18 @@
 -- Admission-only lowering from action-field requirements to one aggregation
 -- runner. The emitted runner contains no per-field capability branches.
 local action_syntax<const> = require('cartlib/input/action_syntax')
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_i32<const> = type_reference('i32', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local runner_contract<const> = function_signature({ contract_table, contract_i32, contract_i32, contract_i32 }, {}, dynamic_effects, false, false)
+local chunk_contract<const> = function_signature({}, { callable_type(runner_contract, false) }, { 'alloc' }, false, false)
+
 
 local action_state_program_syntax<const> = {}
 local requirement<const> = action_syntax.evaluation_requirement
@@ -130,94 +141,94 @@ local emit_accumulator_locals<const> = function(statements, shape)
 			reference(symbols.pressed),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.just_pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.just_pressed),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.just_released then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.just_released),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.all_just_pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.all_just_pressed),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.all_just_released),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.consumed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.consumed),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 	end
 	if shape.press_time then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.has_press_time),
 			boolean_literal(false),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.press_time),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if shape.press_id then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.press_id),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.value_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.value_x_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.value_y_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if shape.press_delta then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.min_press_delta),
 			numeric_literal(no_edge_delta),
 			false
-		)
+		, nil)
 	end
 	if shape.release_delta then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.min_release_delta),
 			numeric_literal(no_edge_delta),
 			false
-		)
+		, nil)
 	end
 end
 
@@ -226,20 +237,20 @@ local emit_button_captures<const> = function(statements, shape)
 		reference(symbols.button),
 		index_expression(reference(symbols.list), reference(symbols.button_index)),
 		true
-	)
+	, nil)
 	if shape.button_pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_pressed),
 			member_expression(reference(symbols.button), 'pressed'),
 			true
-		)
+		, nil)
 	end
 	if shape.button_just_pressed then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_press_edge_id),
 			member_expression(reference(symbols.button), 'press_edge_id'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_just_pressed),
 			binary_expression(
@@ -248,14 +259,14 @@ local emit_button_captures<const> = function(statements, shape)
 				reference(symbols.previous_edge_id)
 			),
 			true
-		)
+		, nil)
 	end
 	if shape.button_just_released then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_release_edge_id),
 			member_expression(reference(symbols.button), 'release_edge_id'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_just_released),
 			binary_expression(
@@ -264,7 +275,7 @@ local emit_button_captures<const> = function(statements, shape)
 				reference(symbols.previous_edge_id)
 			),
 			true
-		)
+		, nil)
 	end
 	if shape.consumed then
 		statements[#statements + 1] = local_statement(
@@ -287,7 +298,7 @@ local emit_button_captures<const> = function(statements, shape)
 				)
 			),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -364,7 +375,7 @@ local emit_delta_aggregation<const> = function(statements, shape)
 				member_expression(reference(symbols.button), 'last_press_frame')
 			),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(reference(symbols.button_pressed), block({
 				assignment_statement(reference(symbols.press_delta), numeric_literal(-1)),
@@ -395,7 +406,7 @@ local emit_delta_aggregation<const> = function(statements, shape)
 				member_expression(reference(symbols.button), 'last_release_frame')
 			),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(reference(symbols.button_just_released), block({
 				assignment_statement(reference(symbols.release_delta), numeric_literal(-1)),
@@ -433,7 +444,7 @@ local emit_pressed_aggregation<const> = function(statements, shape)
 				member_expression(reference(symbols.button), 'press_start_frame')
 			),
 			true
-		)
+		, nil)
 		body[#body + 1] = if_statement({
 			if_clause(
 				binary_expression(
@@ -484,7 +495,7 @@ local emit_value_aggregation<const> = function(statements, shape)
 			reference(symbols.button_value_q16),
 			member_expression(reference(symbols.button), 'value_q16'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(
 				binary_expression(
@@ -506,12 +517,12 @@ local emit_value_aggregation<const> = function(statements, shape)
 			reference(symbols.button_value_x_q16),
 			member_expression(reference(symbols.button), 'value_x_q16'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.button_value_y_q16),
 			member_expression(reference(symbols.button), 'value_y_q16'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(
 				binary_expression(
@@ -548,33 +559,33 @@ local emit_source_locals<const> = function(statements, shape)
 			reference(symbols.source_all_just_pressed),
 			boolean_literal(true),
 			false
-		)
+		, nil)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.source_all_just_released),
 			boolean_literal(true),
 			false
-		)
+		, nil)
 	end
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.source_value_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.source_value_x_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.source_value_y_q16),
 			numeric_literal(0),
 			false
-		)
+		, nil)
 	end
 end
 
@@ -649,13 +660,13 @@ local emit_source_loop<const> = function(statements, shape)
 		reference(symbols.sources),
 		member_expression(reference(symbols.state), 'resolved_sources'),
 		true
-	)
+	, nil)
 	local source_body<const> = {
 		local_statement(
 			reference(symbols.list),
 			index_expression(reference(symbols.sources), reference(symbols.source_index)),
 			true
-		),
+		, nil),
 	}
 	emit_source_locals(source_body, shape)
 	local button_body<const> = {}
@@ -717,13 +728,13 @@ local emit_state_writes<const> = function(statements, shape)
 		statements[#statements + 1] = call_statement(call_expression(
 			identifier('evaluate_guard'),
 			{ reference(symbols.state), reference(symbols.frame) }
-		))
+		, nil, nil))
 	end
 	if shape.repeat_state then
 		statements[#statements + 1] = call_statement(call_expression(
 			identifier('evaluate_repeat'),
 			{ reference(symbols.state), reference(symbols.frame) }
-		))
+		, nil, nil))
 	end
 	statements[#statements + 1] = assignment_statement(
 		member_expression(reference(symbols.state), 'evaluation_serial'),
@@ -747,9 +758,9 @@ function action_state_program_syntax.build(requirement_mask)
 					reference(symbols.evaluation_serial),
 				},
 				block(body)
-			),
+			, runner_contract),
 		}),
-	}))
+	}), chunk_contract)
 end
 
 return action_state_program_syntax

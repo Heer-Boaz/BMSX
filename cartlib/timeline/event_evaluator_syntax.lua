@@ -1,7 +1,7 @@
 -- Event tracks are lowered into the owning method evaluator. Direction and
 -- frame/time lane presence are definition facts, so absent lanes contribute no
 -- lookup, count check, helper call or intermediate closure during evaluation.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
 local event_lane_shape<const> = require('cartlib/timeline/event_lane_shape')
 
 local event_evaluator_syntax<const> = {}
@@ -93,7 +93,7 @@ local event_range_statement<const> = function(
 		current,
 		direction,
 		include_previous,
-	}))
+	}, nil, nil))
 end
 
 -- A nil time operand denotes the timeline origin. Every call creates owned AST
@@ -188,7 +188,7 @@ local time_event_range_statement<const> = function(
 				initial_flag,
 				evaluation_symbols
 			),
-		}))
+		}, nil, nil))
 	end
 	local intersection<const> = singleton_time_intersection(
 		lane_symbols,
@@ -222,7 +222,7 @@ local time_event_range_statement<const> = function(
 						member_expression(reference(lane_symbols.time_key), 'payload'),
 					},
 					'emit'
-				)),
+				, nil)),
 			})
 		),
 	})
@@ -247,7 +247,7 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 				reference(evaluation_symbols.frame)
 			),
 			true
-		),
+		, nil),
 		if_statement({
 			if_clause(
 				binary_expression(
@@ -260,12 +260,12 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 						reference(symbols.port),
 						member_expression(reference(evaluation_symbols.owner), 'events'),
 						true
-					),
+					, nil),
 					local_statement(
 						reference(symbols.emit),
 						member_expression(reference(symbols.port), 'emit'),
 						true
-					),
+					, nil),
 					numeric_for_statement(
 						reference(symbols.index),
 						start_expression,
@@ -279,12 +279,12 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 									reference(symbols.index)
 								),
 								true
-							),
+							, nil),
 							call_statement(call_expression(reference(symbols.emit), {
 								reference(symbols.port),
 								member_expression(reference(symbols.key), 'event'),
 								member_expression(reference(symbols.key), 'payload'),
-							})),
+							}, nil, nil)),
 						})
 					),
 				})
@@ -609,14 +609,14 @@ function event_evaluator_syntax.capture_dependencies(statements, values)
 			reference(symbols.emit_event_range),
 			identifier('emit_event_range'),
 			true
-		)
+		, nil)
 	end
 	if any_multi_time_domain(values) then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.emit_time_event_range),
 			identifier('emit_time_event_range'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -636,7 +636,7 @@ local capture_direction_lane<const> = function(
 		reference(lane_symbols.lane),
 		member_expression(reference(lanes_symbol), member_name),
 		true
-	)
+	, nil)
 	if single_time then
 		statements[#statements + 1] = local_statement(
 			reference(lane_symbols.time_key),
@@ -645,12 +645,12 @@ local capture_direction_lane<const> = function(
 				numeric_literal(1)
 			),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(lane_symbols.time_ms),
 			member_expression(reference(lane_symbols.time_key), 'time_ms'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -664,7 +664,7 @@ local capture_event_lanes<const> = function(
 		reference(method_symbols.lanes),
 		index_expression(reference(symbols.events), numeric_literal(method + 1)),
 		true
-	)
+	, nil)
 	capture_direction_lane(
 		statements,
 		method_symbols.lanes,
@@ -696,20 +696,20 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 			'events'
 		),
 		true
-	)
+	, nil)
 	if has_frame then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.last_frame),
 			member_expression(reference(evaluation_symbols.program), 'last_frame'),
 			true
-		)
+		, nil)
 	end
 	if has_time then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.duration_ms),
 			member_expression(reference(evaluation_symbols.program), 'duration_ms'),
 			true
-		)
+		, nil)
 	end
 	capture_event_lanes(
 		statements,

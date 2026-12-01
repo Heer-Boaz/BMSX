@@ -1,6 +1,30 @@
 -- Admission-only lowering from scalar channel shape to canonical firmware
 -- syntax. The generated runner owns the 50 Hz sampling loops.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_value<const> = type_reference('value', false)
+local contract_bool<const> = type_reference('bool', false)
+local contract_i32<const> = type_reference('i32', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+
+local scalar_parameter_types<const> = function(channels, analysis)
+	local types<const> = { contract_table }
+	local has_frame<const> = #channels.linear_tracks > 0 or #channels.cubic_tracks > 0
+	if has_frame then types[#types + 1] = contract_value end
+	if #channels.linear_time_tracks > 0 or #channels.cubic_time_tracks > 0 then
+		types[#types + 1] = contract_value
+	end
+	if has_frame and analysis.callback_functions == nil then types[#types + 1] = contract_i32 end
+	if has_frame and analysis.callback_functions ~= nil then types[#types + 1] = contract_bool end
+	if analysis.callback_functions ~= nil then types[#types + 1] = contract_table end
+	return types
+end
+
 
 local scalar_channel_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -98,49 +122,49 @@ end
 
 local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
 	if analysis.has_key_arrays then
-		statements[#statements + 1] = local_statement(reference(symbols.keys), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.keys), nil, false, nil)
 	end
-	statements[#statements + 1] = local_statement(reference(symbols.value), nil, false)
+	statements[#statements + 1] = local_statement(reference(symbols.value), nil, false, nil)
 	if analysis.callback_functions ~= nil then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.params),
 			member_expression(reference(symbols.entry), 'params'),
 			false
-		)
+		, nil)
 	end
 	if analysis.has_primary_binding then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.primary_binding),
 			member_expression(reference(symbols.entry), 'primary_binding'),
 			false
-		)
+		, nil)
 	end
 	if analysis.has_secondary_binding then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.bindings),
 			member_expression(reference(symbols.entry), 'bindings'),
 			false
-		)
+		, nil)
 	end
 	if analysis.cached_segment_count > 0 then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.cached_segments),
 			member_expression(reference(symbols.entry), analysis.segment_member),
 			false
-		)
+		, nil)
 	end
 	if analysis.max_key_count > 1 then
-		statements[#statements + 1] = local_statement(reference(symbols.first_key), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.last_key), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.first_key), nil, false, nil)
+		statements[#statements + 1] = local_statement(reference(symbols.last_key), nil, false, nil)
 	end
 	if analysis.max_key_count > 2 then
-		statements[#statements + 1] = local_statement(reference(symbols.key), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.low), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.high), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.middle), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.key), nil, false, nil)
+		statements[#statements + 1] = local_statement(reference(symbols.low), nil, false, nil)
+		statements[#statements + 1] = local_statement(reference(symbols.high), nil, false, nil)
+		statements[#statements + 1] = local_statement(reference(symbols.middle), nil, false, nil)
 	end
 	if has_cubic_tracks then
-		statements[#statements + 1] = local_statement(reference(symbols.u), nil, false)
+		statements[#statements + 1] = local_statement(reference(symbols.u), nil, false, nil)
 	end
 end
 
@@ -409,7 +433,7 @@ local emit_track<const> = function(
 	if track.writer_index ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(
 			index_expression(member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(track.writer_index)),
-			{ binding, reference(symbols.value) }))
+			{ binding, reference(symbols.value) }, nil, nil))
 	elseif track.apply ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(
 			reference(callback_symbols[track.callback_index]),
@@ -419,7 +443,7 @@ local emit_track<const> = function(
 				reference(symbols.params),
 				reference(symbols.evaluation),
 			}
-		))
+		, nil, nil))
 	else
 		statements[#statements + 1] = assignment_statement(
 			index_path(index_expression(member_expression(reference(symbols.entry), 'output_receivers'),
@@ -482,7 +506,7 @@ local emit_frame_lane<const> = function(
 			reference(symbols.position),
 			reference(symbols.frame),
 			true
-		)
+		, nil)
 	end
 	emit_tracks(body, linear_frame_family, channels.linear_tracks, 'frame', false, callback_symbols)
 	emit_tracks(body, cubic_frame_family, channels.cubic_tracks, 'frame', true, callback_symbols)
@@ -514,7 +538,7 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 			reference(symbols.position),
 			reference(symbols.time_ms),
 			true
-		)
+		, nil)
 	end
 	emit_tracks(
 		statements,
@@ -543,7 +567,7 @@ local emit_single_track_captures<const> = function(statements, family, track)
 			family.single_track_member
 		),
 		true
-	)
+	, nil)
 	local key_count<const> = #track.keys
 	if key_count == 1 then
 		statements[#statements + 1] = local_statement(
@@ -553,22 +577,25 @@ local emit_single_track_captures<const> = function(statements, family, track)
 				'value'
 			),
 			true
-		)
+		, nil)
 	elseif key_count == 2 then
 		statements[#statements + 1] = local_statement(
 			reference(single_symbols.first_key),
 			index_expression(reference(single_symbols.keys), numeric_literal(1)),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(single_symbols.last_key),
 			index_expression(reference(single_symbols.keys), numeric_literal(2)),
 			true
-		)
+		, nil)
 	end
 end
 
 function scalar_channel_syntax.build(channels, analysis, sample_flag)
+	local evaluator_contract<const> = function_signature(scalar_parameter_types(channels, analysis), {}, dynamic_effects, false, false)
+	local factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false) }, dynamic_effects, false, false)
+	local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)
 	local statements<const> = {}
 	local callback_functions<const> = analysis.callback_functions
 	local callback_symbols<const> = {}
@@ -577,7 +604,7 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 			reference(symbols.scalar_callbacks),
 			identifier('scalar_callbacks'),
 			true
-		)
+		, nil)
 		for index = 1, #callback_functions do
 			local callback_symbol<const> = generated_symbol('scalar_callback')
 			callback_symbols[index] = callback_symbol
@@ -585,7 +612,7 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 				reference(callback_symbol),
 				index_expression(reference(symbols.scalar_callbacks), numeric_literal(index)),
 				true
-			)
+			, nil)
 		end
 	end
 	local evaluator_body<const> = {}
@@ -615,33 +642,38 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 					family.track_list_member
 				),
 				true
-			)
+			, nil)
 		end
 	end
 	factory_body[#factory_body + 1] = return_statement({
 		function_expression(
 			evaluator_parameters(channels, analysis),
 			block(evaluator_body)
-		),
+		, evaluator_contract),
 	})
 	statements[#statements + 1] = return_statement({
 		function_expression(
 			{ reference(symbols.source_channels) },
 			block(factory_body)
-		),
+		, factory_contract),
 	})
-	return syntax_factory.chunk(block(statements))
+	return syntax_factory.chunk(block(statements), chunk_contract)
 end
 
 -- One explicit group owns its scalar sampling and one publication. All target
 -- and coefficient names below are cooked syntax, never runtime property paths.
 function scalar_channel_syntax.build_spatial(group, analysis)
+	local parameter_types<const> = { contract_table, contract_value, contract_value }
+	if group.mixed_domain then parameter_types[#parameter_types + 1] = contract_bool end
+	local evaluator_contract<const> = function_signature(parameter_types, {}, dynamic_effects, false, false)
+	local factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false) }, { 'alloc' }, false, false)
+	local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, { 'alloc' }, false, false)
 	local source<const> = generated_symbol('group_channels')
 	local state<const> = generated_symbol('state')
 	local body<const> = {}
 	if analysis.max_key_count > 0 then
 		emit_locals(body, analysis, analysis.has_cubic_tracks)
-		body[#body + 1] = local_statement(reference(symbols.position), nil, false)
+		body[#body + 1] = local_statement(reference(symbols.position), nil, false, nil)
 	end
 	local target
 	if group.binding_index == 1 then
@@ -649,16 +681,16 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 	else
 		target = index_expression(member_expression(reference(symbols.entry), 'bindings'), numeric_literal(group.binding_index))
 	end
-	body[#body + 1] = local_statement(reference(state), target, true)
+	body[#body + 1] = local_statement(reference(state), target, true, nil)
 	local arguments<const> = { reference(state) }
 	for index = 1, #group.fields do
 		local output<const> = generated_symbol('coefficient')
 		local channel<const> = group.channels[index]
 		if channel == nil then
 			body[#body + 1] = local_statement(reference(output),
-				member_expression(reference(state), group.members[index]), false)
+				member_expression(reference(state), group.members[index]), false, nil)
 		elseif channel.keys == nil then
-			body[#body + 1] = local_statement(reference(output), numeric_literal(channel.constant), false)
+			body[#body + 1] = local_statement(reference(output), numeric_literal(channel.constant), false, nil)
 		else
 			local samples<const> = {}
 			samples[#samples + 1] = assignment_statement(reference(symbols.keys), index_expression(reference(source), numeric_literal(index)))
@@ -668,23 +700,23 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 			emit_track_sample(samples, channel, position_key, channel.interpolation == 'cubic', nil)
 			if group.mixed_domain and not channel.time_domain then
 				body[#body + 1] = local_statement(reference(output),
-					member_expression(reference(state), group.members[index]), false)
+					member_expression(reference(state), group.members[index]), false, nil)
 				samples[#samples + 1] = assignment_statement(reference(output), reference(symbols.value))
 				body[#body + 1] = if_statement({ if_clause(reference(symbols.sample), block(samples)) })
 			else
 				for sample_index = 1, #samples do body[#body + 1] = samples[sample_index] end
-				body[#body + 1] = local_statement(reference(output), reference(symbols.value), false)
+				body[#body + 1] = local_statement(reference(output), reference(symbols.value), false, nil)
 			end
 		end
 		arguments[#arguments + 1] = reference(output)
 	end
 	body[#body + 1] = call_statement(call_expression(
-		index_expression(member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(group.writer_index)), arguments))
+		index_expression(member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(group.writer_index)), arguments, nil, nil))
 	local parameters<const> = { reference(symbols.entry), reference(symbols.frame), reference(symbols.time_ms) }
 	if group.mixed_domain then parameters[#parameters + 1] = reference(symbols.sample) end
 	return syntax_factory.chunk(block({ return_statement({ function_expression({ reference(source) }, block({
-		return_statement({ function_expression(parameters, block(body)) }),
-	})) }) }))
+		return_statement({ function_expression(parameters, block(body), evaluator_contract) }),
+	}), factory_contract) }) }), chunk_contract)
 end
 
 return scalar_channel_syntax

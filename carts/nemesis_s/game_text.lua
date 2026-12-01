@@ -1,18 +1,18 @@
 module<const>
 
 struct game_text_record
-	story_1_text: string
-	story_2_text: string
-	story_3_text: string
-	story_4_text: string
-	story_5_text: string
-	story_6_text: string
-	story_piet_text: string
-	story_7_text: string
-	story_8_text: string
-	story_9_text: string
-	end_demo_sint_text: string
-	end_demo_boaz_text: string
+	story_1_text: const_string_index
+	story_2_text: const_string_index
+	story_3_text: const_string_index
+	story_4_text: const_string_index
+	story_5_text: const_string_index
+	story_6_text: const_string_index
+	story_piet_text: const_string_index
+	story_7_text: const_string_index
+	story_8_text: const_string_index
+	story_9_text: const_string_index
+	end_demo_sint_text: const_string_index
+	end_demo_boaz_text: const_string_index
 end
 
 rodata game_text: game_text_record = {

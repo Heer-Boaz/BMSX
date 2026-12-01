@@ -1,0 +1,6 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx scripts/migrations/blua32_l1_sources.mjs --verify-generators
+
+{"reviewed":0,"unresolved":0,"parseErrors":0,"changed":0,"generators":{"files":13,"functions":19,"chunks":12,"calls":56,"locals":201}}

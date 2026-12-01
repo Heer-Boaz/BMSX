@@ -1,11 +1,11 @@
 module<const>
 
 struct game_text_record
-	death_screen: string
-	victory_message: string
-	end_demo_message: string
-	story_text: string
-	epilogue_text: string
+	death_screen: const_string_index
+	victory_message: const_string_index
+	end_demo_message: const_string_index
+	story_text: const_string_index
+	epilogue_text: const_string_index
 end
 
 rodata game_text: game_text_record = {

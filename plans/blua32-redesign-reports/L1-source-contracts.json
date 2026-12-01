@@ -1,0 +1,1074 @@
+{
+  "baseCommit": "d4b12b97c7798c2d0fc07a2db1500e5089292442",
+  "status": "in-progress; unresolved functions must not be published as accepted",
+  "modules": [
+    {
+      "path": "carts/runtime_bench/model.lua",
+      "beforeSha256": "b3c710010216c41d0eab544755b131caa7921c0624024a5dfb8a3421e04f2e10",
+      "functions": [
+        {
+          "name": "model.new#1",
+          "parameters": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "row"
+          ],
+          "effects": [
+            "alloc"
+          ],
+          "reason": "The R1/R2 constructor allocates four managed objects (row, velocity, stats, history) from concrete signed counters."
+        },
+        {
+          "name": "model.pulse#1",
+          "parameters": [
+            "row",
+            "i32"
+          ],
+          "results": [],
+          "effects": [
+            "write_heap"
+          ],
+          "reason": "Reads the declared row/stats and updates existing scalar fields; all divisors are nonzero constants."
+        },
+        {
+          "name": "model.step#1",
+          "parameters": [
+            "row",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [
+            "write_heap",
+            "trap"
+          ],
+          "reason": "Mutates the fixed row schema and history array; the array access owns a checked index boundary."
+        }
+      ],
+      "replacements": [
+        {
+          "before": "-- Deterministic gameplay state, independent of presentation and host time.",
+          "after": "module<const>\n\n-- Deterministic gameplay state, independent of presentation and host time."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/util/rol8.lua",
+      "beforeSha256": "61098f8a622b996154846772fe2d53162476260db667d178b67e9ce11d7794e9",
+      "functions": [
+        {
+          "name": "<anonymous>#1",
+          "parameters": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "reason": "The MSX tile-pattern rotation accepts an integer byte and preserves exact integer arithmetic; all production callers rotate packed pattern bytes."
+        }
+      ],
+      "replacements": []
+    },
+    {
+      "path": "cartlib/util/div_toward_zero.lua",
+      "beforeSha256": "27f3df3471a490ea8e25a65ac01491a538abcc05d38a748529f131fd7488f875",
+      "functions": [
+        {
+          "name": "<anonymous>#1",
+          "parameters": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [
+            "trap"
+          ],
+          "reason": "Fixed-point velocity callers supply signed integer numerator/divisor; division retains its divide-by-zero fault."
+        }
+      ],
+      "replacements": []
+    },
+    {
+      "path": "cartlib/util/bool01.lua",
+      "beforeSha256": "ca5d56d9d7404f3a21c557cc942331e2680248651e6672c700d5ba559c9b7bda",
+      "functions": [
+        {
+          "name": "<anonymous>#1",
+          "parameters": [
+            "value"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "reason": "Converts Lua truthiness to the concrete counters 0/1.",
+          "dynamicReason": "The utility deliberately accepts arbitrary guest values, including nil and false; it preserves the established truthiness API rather than inferring an unknown parameter.",
+          "parameterNames": [
+            "input"
+          ]
+        }
+      ],
+      "replacements": [
+        {
+          "before": "if value then",
+          "after": "if input then"
+        }
+      ]
+    },
+    {
+      "path": "machine/bios/number/rounding.lua",
+      "beforeSha256": "e946c4d9aeeb9709f1b8d25c3bd6f96ea670daeea1c1835de88ad27f7a05d633",
+      "functions": [
+        {
+          "name": "floor_bits#1",
+          "parameters": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "reason": "Binary32 bit-pattern transformation, represented as signed i32 bits throughout. No guest memory or runtime tagging."
+        },
+        {
+          "name": "trunc_bits#1",
+          "parameters": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ],
+          "effects": [],
+          "reason": "Binary32 bit-pattern transformation, represented as signed i32 bits throughout. No guest memory or runtime tagging."
+        }
+      ],
+      "replacements": [
+        {
+          "before": "if exponent < 0 then return bits < 0 and 0xbf800000 or 0 end",
+          "after": "if exponent < 0 then\n\t\tif bits < 0 then return -1082130432 end -- binary32 -1.0 bits\n\t\treturn 0\n\tend"
+        },
+        {
+          "before": "bits & 0x80000000",
+          "after": "bits & -2147483648"
+        }
+      ]
+    },
+    {
+      "path": "carts/pietious/game_text.lua",
+      "beforeSha256": "b650bbf73b03fc1f6cdcd53d2bc05370aa6d104cc17a4722ec356f5f131548ee",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "\tdeath_screen: string",
+          "after": "\tdeath_screen: const_string_index"
+        },
+        {
+          "before": "\tvictory_message: string",
+          "after": "\tvictory_message: const_string_index"
+        },
+        {
+          "before": "\tend_demo_message: string",
+          "after": "\tend_demo_message: const_string_index"
+        },
+        {
+          "before": "\tstory_text: string",
+          "after": "\tstory_text: const_string_index"
+        },
+        {
+          "before": "\tepilogue_text: string",
+          "after": "\tepilogue_text: const_string_index"
+        }
+      ]
+    },
+    {
+      "path": "carts/nemesis_s/game_text.lua",
+      "beforeSha256": "b32ceccc3a41f363951f28517b59ef61dfda6f323e3daf359250c70112eadfbe",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "\tstory_1_text: string",
+          "after": "\tstory_1_text: const_string_index"
+        },
+        {
+          "before": "\tstory_2_text: string",
+          "after": "\tstory_2_text: const_string_index"
+        },
+        {
+          "before": "\tstory_3_text: string",
+          "after": "\tstory_3_text: const_string_index"
+        },
+        {
+          "before": "\tstory_4_text: string",
+          "after": "\tstory_4_text: const_string_index"
+        },
+        {
+          "before": "\tstory_5_text: string",
+          "after": "\tstory_5_text: const_string_index"
+        },
+        {
+          "before": "\tstory_6_text: string",
+          "after": "\tstory_6_text: const_string_index"
+        },
+        {
+          "before": "\tstory_piet_text: string",
+          "after": "\tstory_piet_text: const_string_index"
+        },
+        {
+          "before": "\tstory_7_text: string",
+          "after": "\tstory_7_text: const_string_index"
+        },
+        {
+          "before": "\tstory_8_text: string",
+          "after": "\tstory_8_text: const_string_index"
+        },
+        {
+          "before": "\tstory_9_text: string",
+          "after": "\tstory_9_text: const_string_index"
+        },
+        {
+          "before": "\tend_demo_sint_text: string",
+          "after": "\tend_demo_sint_text: const_string_index"
+        },
+        {
+          "before": "\tend_demo_boaz_text: string",
+          "after": "\tend_demo_boaz_text: const_string_index"
+        }
+      ]
+    },
+    {
+      "path": "machine/bios/shell/commands.lua",
+      "beforeSha256": "a3ad8f11b1e44bb6b7ec8e7c5ed892e5dda8c1043488e513e079ee8849b7411f",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "\tname: string",
+          "after": "\tname: const_string_index",
+          "count": 1
+        },
+        {
+          "before": "\tusage: string",
+          "after": "\tusage: const_string_index",
+          "count": 1
+        },
+        {
+          "before": "\tdescription: string",
+          "after": "\tdescription: const_string_index",
+          "count": 2
+        },
+        {
+          "before": "\tmnemonic: string",
+          "after": "\tmnemonic: const_string_index",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "cartlib/event_matcher_syntax.lua",
+      "beforeSha256": "53727b0e407178a4aee84175d338c27d0f7e81c9e81de91087b83014f4c19147",
+      "functions": [],
+      "generatedReason": "Payload type is deliberately Value: callers emit heterogeneous event payloads; matching includes scalar equality, lists and open field dictionaries.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_value<const> = type_reference('value', false)\nlocal contract_bool<const> = type_reference('bool', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal matcher_contract<const> = function_signature({ contract_value }, { contract_bool }, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(matcher_contract, false) }, dynamic_effects, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "matcher_contract",
+          "reason": "Matcher accepts heterogeneous event payloads, returns a predicate boolean, and may use list/metatable comparisons."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root captures the explicitly dynamic event matcher environment and returns the matcher callable."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 3,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 4,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/input/action_program_syntax.lua",
+      "beforeSha256": "fd0a5145c847e07811baa7acfb9ba5fa489d69cb1c043899a9a1e6fc40b3453b",
+      "functions": [],
+      "generatedReason": "Action-state maps remain open Tables; predicate result and exact callable arities are concrete.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_bool<const> = type_reference('bool', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal evaluator_contract<const> = function_signature({}, { contract_bool }, dynamic_effects, false, false)\nlocal factory_contract<const> = function_signature({ contract_table, contract_table, contract_table }, { callable_type(evaluator_contract, false) }, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "evaluator_contract",
+          "reason": "Action expressions produce booleans from captured action-state tables."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Factory captures clock/state/window tables and produces the zero-argument predicate."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns the concrete action predicate factory."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 1,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 11,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/input/action_state_program_syntax.lua",
+      "beforeSha256": "1e4d2791408e79d5c1149b53145f28bb6545e475be28ce54b5ceff8621e43453",
+      "functions": [],
+      "generatedReason": "The aggregation state is an open input-state Table; frame, previous edge identity and evaluation serial are signed integer counters.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_i32<const> = type_reference('i32', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal runner_contract<const> = function_signature({ contract_table, contract_i32, contract_i32, contract_i32 }, {}, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(runner_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "runner_contract",
+          "reason": "State table plus frame/edge/serial integer counters; aggregation publishes fields and has no result."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns one state aggregation runner."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 2,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 34,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/input/actioneffect/evaluation_program_syntax.lua",
+      "beforeSha256": "d8973295424bb75181239426c7578eef8e744fa6dbc31a8454c21e7bf788d26d",
+      "functions": [],
+      "generatedReason": "Commands, event payloads and authored effect callbacks deliberately retain dynamic dispatch; frame is concrete i32.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_i32<const> = type_reference('i32', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal runner_contract<const> = function_signature({ contract_table, contract_i32 }, {}, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(runner_contract, false) }, dynamic_effects, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "runner_contract",
+          "reason": "Action-effect component and integer frame; emits commands/events and invokes authored callbacks."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root captures the explicitly dynamic authored command/event environment and returns its runner."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 8,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 20,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/apply_syntax.lua",
+      "beforeSha256": "a676d43bf505024573c550fe12e3416a90d0d32f38f9c1c0e0e7c8a066b42ebe",
+      "functions": [],
+      "generatedReason": "A step value may be any authored property payload, whereas entry/frame objects are explicitly Table. The API is not a numeric-only sampler.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal frame_contract<const> = function_signature({ contract_table, contract_table }, {}, dynamic_effects, false, false)\nlocal step_contract<const> = function_signature({ contract_table, contract_value }, {}, dynamic_effects, false, false)\nlocal frame_chunk_contract<const> = function_signature({}, { callable_type(frame_contract, false) }, { 'alloc' }, false, false)\nlocal step_chunk_contract<const> = function_signature({}, { callable_type(step_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "frame_contract",
+          "reason": "Frame application copies heterogeneous fields between open entry/frame Tables."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "step_contract",
+          "reason": "Step application accepts the authored heterogeneous property value and invokes an optional property writer."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "frame_chunk_contract",
+          "reason": "Root returns the frame application callable."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 2,
+          "oldArity": 1,
+          "signature": "step_chunk_contract",
+          "reason": "Root returns the exact two-argument step application callable."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 1,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/sequence_evaluator_syntax.lua",
+      "beforeSha256": "e11842098752811751adafd43a0cb11daf26b7f6266e5ca5239a0650acfd606b",
+      "functions": [],
+      "generatedReason": "Timeline times preserve the existing Integer/Float numeric subtype and exact large integer times. Owner and captured entries are open Tables; no unknown parameter is filled with Value.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal runner_contract<const> = function_signature({ contract_table, contract_value, contract_value }, {}, dynamic_effects, false, false)\nlocal factory_contract<const> = function_signature({ contract_table }, { callable_type(runner_contract, false) }, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "runner_contract",
+          "reason": "Active clip runner passes owner and exact Integer/Float time values to the admitted child transforms."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Factory snapshots entries into lexical captures and returns the typed active runner."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns the concrete snapshot factory."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 1,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 1,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/evaluation_program_syntax.lua",
+      "beforeSha256": "76ee2665e6d9f4258ca3328940059eeba79311f8140ff448ee2446737edd2658",
+      "functions": [],
+      "generatedReason": "Authored timeline frame/time coordinates intentionally support both Integer and Float without coercing large integral positions. Dispatch to property/event/child callbacks remains dynamic.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\nlocal contract_i32<const> = type_reference('i32', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\nlocal evaluator_contract<const> = function_signature({ contract_table, contract_table, contract_value, contract_value, contract_value, contract_value, contract_i32, contract_i32 }, {}, dynamic_effects, false, false)\nlocal factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false), callable_type(evaluator_contract, false), callable_type(evaluator_contract, false) }, dynamic_effects, false, false)\nlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "evaluator_contract",
+          "reason": "Play/jump/scrub evaluation shares concrete entry/owner, numeric frame/time Values and integer direction/flags."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Program factory returns an exact three-callable tuple for play, jump and scrub."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root captures the open evaluation environment and returns its concrete factory."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 14,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 21,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/child_transport_syntax.lua",
+      "beforeSha256": "c9c647f7308a559ad5894862bd69ed8ef40ba66e820f75d593ddfb90b27e6165",
+      "functions": [],
+      "generatedReason": "This module emits shared syntax fragments; it owns no generated function boundary. Exact constructor arity is still mandatory.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')"
+        }
+      ],
+      "generatedCalls": [],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 4,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 10,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/event_evaluator_syntax.lua",
+      "beforeSha256": "f74822d068971ba0fd0b3b084f178eab7eae41defd88658299823c443450ac0c",
+      "functions": [],
+      "generatedReason": "This module emits shared syntax fragments; it owns no generated function boundary. Exact constructor arity is still mandatory.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')"
+        }
+      ],
+      "generatedCalls": [],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 4,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 13,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/step_track_syntax.lua",
+      "beforeSha256": "b2b374dd7e6a574394f171eb439f52a127792db1d614a734cbca7e0e83733e53",
+      "functions": [],
+      "generatedReason": "This module emits shared syntax fragments; it owns no generated function boundary. Exact constructor arity is still mandatory.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')"
+        }
+      ],
+      "generatedCalls": [],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 8,
+          "reason": "Explicit optional method name and generic type argument under exact factory arity; nil means absent syntax, not a dynamic type."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 11,
+          "reason": "The fourth argument is explicit nil for ordinary local initializer inference. No boundary signature is omitted."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/time_transform_syntax.lua",
+      "beforeSha256": "98930c937a839209b4b3bd0d79053fca0012a5f38ef4b60fc7b9d2f550246c93",
+      "functions": [],
+      "generatedReason": "Position/active flags choose a finite exact signature; timeline coordinates deliberately retain Integer/Float value semantics.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\nlocal contract_bool<const> = type_reference('bool', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\n\nlocal transform_parameter_types<const> = function(position, active)\n\tlocal types<const> = { contract_table, contract_table, contract_value, contract_value }\n\tif position then types[#types + 1] = contract_bool end\n\tif not active then types[#types + 1] = contract_bool end\n\treturn types\nend\n"
+        },
+        {
+          "before": "local transform_chunk<const> = function(statements, position, active)\n",
+          "after": "local transform_chunk<const> = function(statements, position, active)\n\tlocal transform_contract<const> = function_signature(transform_parameter_types(position, active), {}, dynamic_effects, false, false)\n\tlocal chunk_contract<const> = function_signature({}, { callable_type(transform_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "transform_contract",
+          "reason": "Admitted transform variant has concrete target/owner, exact numeric times, and only its present boolean flags."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns the selected exact transform callable."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 35,
+          "reason": "Exact factory arity: explicit absent type context/method/generic argument. Local nil context retains initializer inference only."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/scalar_channel_syntax.lua",
+      "beforeSha256": "d7dc0790b4f02123281e50a41abd7babdde73275bff2e09444df6b5e9c4c51b6",
+      "functions": [],
+      "generatedReason": "Frame/time numeric polymorphism is deliberate; metadata flags distinguish i32 flags, bool sample and Table evaluation context; callbacks remain declared dynamic dispatch.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\nlocal contract_bool<const> = type_reference('bool', false)\nlocal contract_i32<const> = type_reference('i32', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\n\nlocal scalar_parameter_types<const> = function(channels, analysis)\n\tlocal types<const> = { contract_table }\n\tlocal has_frame<const> = #channels.linear_tracks > 0 or #channels.cubic_tracks > 0\n\tif has_frame then types[#types + 1] = contract_value end\n\tif #channels.linear_time_tracks > 0 or #channels.cubic_time_tracks > 0 then\n\t\ttypes[#types + 1] = contract_value\n\tend\n\tif has_frame and analysis.callback_functions == nil then types[#types + 1] = contract_i32 end\n\tif has_frame and analysis.callback_functions ~= nil then types[#types + 1] = contract_bool end\n\tif analysis.callback_functions ~= nil then types[#types + 1] = contract_table end\n\treturn types\nend\n"
+        },
+        {
+          "before": "function scalar_channel_syntax.build(channels, analysis, sample_flag)\n",
+          "after": "function scalar_channel_syntax.build(channels, analysis, sample_flag)\n\tlocal evaluator_contract<const> = function_signature(scalar_parameter_types(channels, analysis), {}, dynamic_effects, false, false)\n\tlocal factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false) }, dynamic_effects, false, false)\n\tlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)\n"
+        },
+        {
+          "before": "function scalar_channel_syntax.build_spatial(group, analysis)\n",
+          "after": "function scalar_channel_syntax.build_spatial(group, analysis)\n\tlocal parameter_types<const> = { contract_table, contract_value, contract_value }\n\tif group.mixed_domain then parameter_types[#parameter_types + 1] = contract_bool end\n\tlocal evaluator_contract<const> = function_signature(parameter_types, {}, dynamic_effects, false, false)\n\tlocal factory_contract<const> = function_signature({ contract_table }, { callable_type(evaluator_contract, false) }, { 'alloc' }, false, false)\n\tlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, { 'alloc' }, false, false)\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "evaluator_contract",
+          "reason": "Concrete admitted scalar callback parameters; temporal positions preserve numeric subtypes."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Channels factory returns the exact admitted scalar evaluator."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 3,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Spatial factory captures group channels and returns its exact evaluator."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 4,
+          "oldArity": 2,
+          "signature": "evaluator_contract",
+          "reason": "Spatial evaluator always has entry/frame/time and has sample only in mixed-domain mode."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns the scalar channel factory with its transitive callable signature."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 2,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root returns the spatial group factory with its transitive callable signature."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 3,
+          "reason": "Exact factory arity: explicit absent type context/method/generic argument. Local nil context retains initializer inference only."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 28,
+          "reason": "Exact factory arity: explicit absent type context/method/generic argument. Local nil context retains initializer inference only."
+        }
+      ]
+    },
+    {
+      "path": "cartlib/timeline/track_evaluator_syntax.lua",
+      "beforeSha256": "6b3ad621752a711f3069cc09baa18c2e90cd9a9252e8254fb79124dbdb382df5",
+      "functions": [],
+      "generatedReason": "Value is only for intentionally mixed Integer/Float temporal coordinates. The finite operand enum explicitly classifies Table owners, i32 controls and bool flags.",
+      "replacements": [
+        {
+          "before": "local syntax_factory<const> = lua_compiler.syntax_factory",
+          "after": "local syntax_factory<const> = require('compiler/syntax_factory')\nlocal function_signature<const> = syntax_factory.function_signature\nlocal type_reference<const> = syntax_factory.type_reference\nlocal callable_type<const> = syntax_factory.callable_type\nlocal contract_table<const> = type_reference('table', false)\nlocal contract_value<const> = type_reference('value', false)\nlocal contract_bool<const> = type_reference('bool', false)\nlocal contract_i32<const> = type_reference('i32', false)\n-- These generated functions deliberately operate on open Tables/callbacks.\n-- Metamethod or user callback dispatch may perform every registered effect.\nlocal dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }\n\nlocal scalar_parameter_types<const> = function(values)\n\tlocal types<const> = { contract_table }\n\tif values.has_scalar_frame_channels then types[#types + 1] = contract_value end\n\tif values.has_scalar_time_channels then types[#types + 1] = contract_value end\n\tif values.has_scalar_frame_channels and not values.value_has_evaluation_context then types[#types + 1] = contract_i32 end\n\tif values.has_scalar_frame_channels and values.value_has_evaluation_context then types[#types + 1] = contract_bool end\n\tif values.value_has_evaluation_context then types[#types + 1] = contract_table end\n\treturn types\nend\n"
+        },
+        {
+          "before": "function track_evaluator_syntax.build(values)\n",
+          "after": "function track_evaluator_syntax.build(values)\n\tlocal play_contract<const> = function_signature(operand_parameter_types(values.play_value_operands), {}, dynamic_effects, false, false)\n\tlocal result_types<const> = { callable_type(play_contract, false) }\n\tlocal position_contract\n\tif values.has_frame_steps or values.has_time_steps then\n\t\tposition_contract = function_signature(operand_parameter_types(values.position_value_operands), {}, dynamic_effects, false, false)\n\t\tresult_types[2] = callable_type(position_contract, false)\n\tend\n\tlocal scalar_contract<const> = function_signature(scalar_parameter_types(values), {}, dynamic_effects, false, false)\n\tlocal factory_contract<const> = function_signature({ contract_table, callable_type(scalar_contract, true) }, result_types, dynamic_effects, false, false)\n\tlocal chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, dynamic_effects, false, false)\n"
+        },
+        {
+          "before": "local operand<const> = value_runner_signature.operand",
+          "after": "local operand<const> = value_runner_signature.operand\n\nlocal operand_parameter_types<const> = function(operands)\n\tlocal types<const> = {}\n\tfor index = 1, #operands do\n\t\tlocal kind<const>: i32 = operands[index]\n\t\tlocal contract\n\t\tif kind == operand.entry or kind == operand.evaluation then\n\t\t\tcontract = contract_table\n\t\telseif kind == operand.previous_frame or kind == operand.frame or kind == operand.previous_time_ms or kind == operand.time_ms then\n\t\t\tcontract = contract_value\n\t\telseif kind == operand.direction or kind == operand.flags then\n\t\t\tcontract = contract_i32\n\t\telseif kind == operand.sample then\n\t\t\tcontract = contract_bool\n\t\telse\n\t\t\terror('Unknown admitted timeline operand.')\n\t\tend\n\t\ttypes[index] = contract\n\tend\n\treturn types\nend\n"
+        }
+      ],
+      "generatedCalls": [
+        {
+          "callee": "function_expression",
+          "occurrence": 1,
+          "oldArity": 2,
+          "signature": "play_contract",
+          "reason": "Play runner uses the declared finite operand list, not a generic Value vararg ABI."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 2,
+          "oldArity": 2,
+          "signature": "position_contract",
+          "reason": "Position runner omits absent temporal operands and retains concrete control flags."
+        },
+        {
+          "callee": "function_expression",
+          "occurrence": 3,
+          "oldArity": 2,
+          "signature": "factory_contract",
+          "reason": "Factory returns either one or two typed callbacks according to its admitted step shape; nullable scalar callback has its own exact signature."
+        },
+        {
+          "callee": "syntax_factory.chunk",
+          "occurrence": 1,
+          "oldArity": 1,
+          "signature": "chunk_contract",
+          "reason": "Root captures authored dependencies and returns the exact track factory."
+        }
+      ],
+      "factoryArities": [
+        {
+          "callee": "call_expression",
+          "oldArities": [
+            2,
+            3
+          ],
+          "arity": 4,
+          "count": 7,
+          "reason": "Exact factory arity: explicit absent type context/method/generic argument. Local nil context retains initializer inference only."
+        },
+        {
+          "callee": "local_statement",
+          "oldArities": [
+            3
+          ],
+          "arity": 4,
+          "count": 13,
+          "reason": "Exact factory arity: explicit absent type context/method/generic argument. Local nil context retains initializer inference only."
+        }
+      ]
+    },
+    {
+      "path": "carts/runtime_bench/simulation.lua",
+      "beforeSha256": "cf48c5f9f9d244d771e48188e0efe8ab1f1b08cef14560c7bac47c485f5c7a43",
+      "reason": "L1 source contract: compiler-owned representation transitions use existing declared locals, managed fields and concrete function signatures. Ordinary source operators retain Lua semantics.",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "box(array<row?>(0))",
+          "after": "array<row?>(0)",
+          "count": 1
+        },
+        {
+          "before": "box(array<string?>(0))",
+          "after": "array<string?>(0)",
+          "count": 1
+        },
+        {
+          "before": "unbox<i32>(state.count)",
+          "after": "state.count",
+          "count": 2
+        },
+        {
+          "before": "box(rows)",
+          "after": "rows",
+          "count": 1
+        },
+        {
+          "before": "box(actor_ids)",
+          "after": "actor_ids",
+          "count": 1
+        },
+        {
+          "before": "unbox<i32>(state.steps)",
+          "after": "state.steps",
+          "count": 1
+        },
+        {
+          "before": "unbox<array<row?>>(state.rows)",
+          "after": "state.rows",
+          "count": 2
+        },
+        {
+          "before": "unbox<row>(box(rows[index]))",
+          "after": "rows[index]",
+          "count": 1
+        },
+        {
+          "before": "unbox<i32>(state.replacements)",
+          "after": "state.replacements",
+          "count": 2
+        },
+        {
+          "before": "box(replacement)",
+          "after": "replacement",
+          "count": 1
+        },
+        {
+          "before": "unbox<array<string?>>(state.actor_ids)",
+          "after": "state.actor_ids",
+          "count": 1
+        },
+        {
+          "before": "unbox<string>(box(actor_ids[slot]))",
+          "after": "actor_ids[slot]",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "carts/runtime_bench/actor.lua",
+      "beforeSha256": "973bc6c3252d1b45e20ce429c612dfb0faa6f0f65a5f9fe22d966842816bad37",
+      "reason": "L1 source contract: compiler-owned representation transitions use existing declared locals, managed fields and concrete function signatures. Ordinary source operators retain Lua semantics.",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "box(model.new(unbox<i32>(self.index), unbox<i32>(self.generation)))",
+          "after": "model.new(self.index, self.generation)",
+          "count": 1
+        },
+        {
+          "before": "unbox<row>(self.state)",
+          "after": "self.state",
+          "count": 2
+        },
+        {
+          "before": "unbox<i32>(payload.pulse)",
+          "after": "payload.pulse",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "carts/runtime_bench/presentation.lua",
+      "beforeSha256": "0665152d4a2742346157db67cd5396d192bedf206b9470aae8a35d36f943fa1d",
+      "reason": "L1 source contract: compiler-owned representation transitions use existing declared locals, managed fields and concrete function signatures. Ordinary source operators retain Lua semantics.",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "unbox<array<row?>>(state.rows)",
+          "after": "state.rows",
+          "count": 1
+        },
+        {
+          "before": "unbox<row>(state.mode == 1 and box(rows[index]) or actors[index].state)",
+          "after": "state.mode == 1 and rows[index] or actors[index].state",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "carts/runtime_bench/entry.lua",
+      "beforeSha256": "ec1dc4b9a6c38525017b22002444597c0dded5346a634f34f655ba9495f2f021",
+      "reason": "L1 source contract: compiler-owned representation transitions use existing declared locals, managed fields and concrete function signatures. Ordinary source operators retain Lua semantics.",
+      "functions": [],
+      "replacements": [
+        {
+          "before": "unbox<i32>(state.steps)",
+          "after": "state.steps",
+          "count": 1
+        },
+        {
+          "before": "unbox<i32>(state.mode)",
+          "after": "state.mode",
+          "count": 1
+        },
+        {
+          "before": "unbox<i32>(state.size_index)",
+          "after": "state.size_index",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,19 @@
 -- Admission-only lowering from the action expression tree to canonical
 -- firmware syntax. Per-frame input evaluation executes the compiled closure.
 local action_syntax<const> = require('cartlib/input/action_syntax')
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
+local function_signature<const> = syntax_factory.function_signature
+local type_reference<const> = syntax_factory.type_reference
+local callable_type<const> = syntax_factory.callable_type
+local contract_table<const> = type_reference('table', false)
+local contract_bool<const> = type_reference('bool', false)
+-- These generated functions deliberately operate on open Tables/callbacks.
+-- Metamethod or user callback dispatch may perform every registered effect.
+local dynamic_effects<const> = { 'read_heap', 'write_heap', 'alloc', 'gc', 'suspend', 'trap', 'callback', 'mmio', 'unsafe' }
+local evaluator_contract<const> = function_signature({}, { contract_bool }, dynamic_effects, false, false)
+local factory_contract<const> = function_signature({ contract_table, contract_table, contract_table }, { callable_type(evaluator_contract, false) }, dynamic_effects, false, false)
+local chunk_contract<const> = function_signature({}, { callable_type(factory_contract, false) }, { 'alloc' }, false, false)
+
 
 local action_program_syntax<const> = {}
 local modifier_kind<const> = action_syntax.modifier_kind
@@ -291,7 +303,7 @@ local emit_action<const> = function(statements, state, node, target_symbol, bare
 						member_expression(reference(symbols.clock_state), 'previous_edge_id'),
 						reference(symbols.evaluation_serial),
 					}
-				)),
+				, nil, nil)),
 			})
 		),
 	})
@@ -362,9 +374,9 @@ local emit_edge_and_continuation<const> = function(statements, state, node, wind
 			reference(symbols.left_eligible),
 			reference(symbols.edge_eligible),
 			false
-		),
-		local_statement(reference(symbols.left_any), reference(symbols.edge_any), false),
-		local_statement(reference(symbols.left_all), reference(symbols.edge_all), false),
+		, nil),
+		local_statement(reference(symbols.left_any), reference(symbols.edge_any), false, nil),
+		local_statement(reference(symbols.left_all), reference(symbols.edge_all), false, nil),
 	}
 	emit_edge_collection(body, state, node, window, edge_spec)
 	body[#body + 1] = if_statement({
@@ -612,21 +624,21 @@ function action_program_syntax.build(ast, action_count)
 	local evaluation_body<const> = {}
 	emit_evaluation(evaluation_body, state, ast, symbols.result, nil)
 	local evaluator_body<const> = {
-		local_statement(reference(symbols.result), nil, false),
+		local_statement(reference(symbols.result), nil, false, nil),
 	}
 	if state.uses_state then
 		evaluator_body[#evaluator_body + 1] = local_statement(
 			reference(symbols.evaluation_serial),
 			member_expression(reference(symbols.clock_state), 'evaluation_serial'),
 			true
-		)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.state), nil, false)
+		, nil)
+		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.state), nil, false, nil)
 	end
 	if state.uses_edge then
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_ok), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_eligible), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_any), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_all), nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_ok), nil, false, nil)
+		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_eligible), nil, false, nil)
+		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_any), nil, false, nil)
+		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_all), nil, false, nil)
 	end
 	for index = 1, #evaluation_body do
 		evaluator_body[#evaluator_body + 1] = evaluation_body[index]
@@ -638,10 +650,10 @@ function action_program_syntax.build(ast, action_count)
 			reference(action_state_symbols[action_index]),
 			index_expression(reference(symbols.states), numeric_literal(action_index)),
 			true
-		)
+		, nil)
 	end
 	factory_body[#factory_body + 1] = return_statement({
-		function_expression({}, block(evaluator_body)),
+		function_expression({}, block(evaluator_body), evaluator_contract),
 	})
 	local chunk<const> = syntax_factory.chunk(block({
 		return_statement({
@@ -652,9 +664,9 @@ function action_program_syntax.build(ast, action_count)
 					reference(symbols.win),
 				},
 				block(factory_body)
-			),
+			, factory_contract),
 		}),
-	}))
+	}), chunk_contract)
 	return chunk, action_requirement_masks
 end
 

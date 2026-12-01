@@ -1,3 +1,5 @@
+module<const>
+
 -- Deterministic gameplay state, independent of presentation and host time.
 export record velocity
 	x: i32
@@ -21,7 +23,7 @@ end
 
 local model<const> = {}
 
-function model.new(index: i32, generation: i32): row
+function model.new(index: i32, generation: i32): row effects(alloc)
 	return row {
 		index = index,
 		x = (index * 17 + generation * 3) % 304,
@@ -32,13 +34,13 @@ function model.new(index: i32, generation: i32): row
 	}
 end
 
-function model.pulse(row: row, pulse: i32): ()
+function model.pulse(row: row, pulse: i32): () effects(write_heap)
 	local stats<const>: stats = row.stats
 	stats.energy = (stats.energy + pulse + row.index) % 257
 	stats.pulses = stats.pulses + 1
 end
 
-function model.step(row: row, step: i32): i32
+function model.step(row: row, step: i32): i32 effects(write_heap, trap)
 	local velocity<const>: velocity = row.velocity
 	row.x = (row.x + velocity.x) % 304
 	row.y = (row.y + velocity.y) % 160

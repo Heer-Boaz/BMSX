@@ -1,7 +1,7 @@
 -- Admission-only lowering for nested child transport commits. Time transforms
 -- compose these statements directly, so playback has no writer dispatch and
 -- authored child timing/callback capabilities do not branch in the hot path.
-local syntax_factory<const> = lua_compiler.syntax_factory
+local syntax_factory<const> = require('compiler/syntax_factory')
 
 local child_transport_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
@@ -32,7 +32,7 @@ function child_transport_syntax.emit_captures(statements, values, symbols)
 			reference(symbols.evaluate),
 			target_member(symbols, 'evaluate_play'),
 			true
-		)
+		, nil)
 	end
 	if not values.continuous
 	or (values.has_boundary_callback and not values.has_evaluation_callbacks) then
@@ -40,19 +40,19 @@ function child_transport_syntax.emit_captures(statements, values, symbols)
 			reference(symbols.program),
 			target_member(symbols, 'program'),
 			true
-		)
+		, nil)
 	end
 	if not values.continuous then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.frame_duration),
 			program_member(symbols, 'frame_duration'),
 			true
-		)
+		, nil)
 		statements[#statements + 1] = local_statement(
 			reference(symbols.last_frame),
 			program_member(symbols, 'last_frame'),
 			true
-		)
+		, nil)
 	end
 end
 
@@ -81,7 +81,7 @@ local emit_boundary_callback<const> = function(
 		reference(symbols.context),
 		target_member(symbols, 'evaluation_context'),
 		true
-	)
+	, nil)
 	if not values.has_evaluation_callbacks then
 		local previous_frame
 		local frame
@@ -114,7 +114,7 @@ local emit_boundary_callback<const> = function(
 				),
 				reference(symbols.flags),
 			}
-		))
+		, nil, nil))
 	end
 	statements[#statements + 1] = call_statement(call_expression(
 		member_expression(reference(symbols.clip), values.boundary_callback_member),
@@ -122,7 +122,7 @@ local emit_boundary_callback<const> = function(
 			target_member(symbols, 'primary_binding'),
 			reference(symbols.context),
 		}
-	))
+	, nil, nil))
 end
 
 local emit_continuous_range<const> = function(
@@ -140,13 +140,13 @@ local emit_continuous_range<const> = function(
 			reference(symbols.flags),
 			numeric_literal(range_flags | values.sample_flag),
 			true
-		)
+		, nil)
 	else
 		statements[#statements + 1] = local_statement(
 			reference(symbols.flags),
 			numeric_literal(range_flags | values.sample_flag),
 			false
-		)
+		, nil)
 		statements[#statements + 1] = if_statement({
 			if_clause(reference(symbols.initial), block({
 				assignment_statement(target_member(symbols, 'head'), numeric_literal(0)),
@@ -174,7 +174,7 @@ local emit_continuous_range<const> = function(
 		reference(time_symbol),
 		direction_expression(direction, dynamic_direction, symbols),
 		reference(symbols.flags),
-	}))
+	}, nil, nil))
 	if range_flags ~= values.boundary_none then
 			emit_boundary_callback(
 				statements,
@@ -204,7 +204,7 @@ local emit_frame_range<const> = function(
 		reference(symbols.previous_frame),
 		target_member(symbols, 'head'),
 		values.active
-	)
+	, nil)
 	if not values.active then
 		statements[#statements + 1] = if_statement({
 			if_clause(reference(symbols.initial), block({
@@ -242,7 +242,7 @@ local emit_frame_range<const> = function(
 			reference(symbols.frame_duration)
 		),
 		false
-	)
+	, nil)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
@@ -281,7 +281,7 @@ local emit_frame_range<const> = function(
 		reference(symbols.flags),
 		numeric_literal(range_flags),
 		false
-	)
+	, nil)
 	local frame_changed<const> = binary_expression(
 		syntax.binary_not_equal,
 		reference(symbols.frame),
@@ -318,7 +318,7 @@ local emit_frame_range<const> = function(
 		reference(time_symbol),
 		direction_expression(direction, dynamic_direction, symbols),
 		reference(symbols.flags),
-	}))
+	}, nil, nil))
 	if range_flags ~= values.boundary_none then
 		emit_boundary_callback(
 			statements,
