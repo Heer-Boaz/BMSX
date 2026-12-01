@@ -1,4 +1,4 @@
-name: Host runtime recovery validation
+name: Host runtime recovery browser validation
 on:
   push:
     branches: [recovery/validation-20261201]
@@ -8,13 +8,19 @@ concurrency:
   group: recovery-validation
   cancel-in-progress: true
 jobs:
-  bounded-environment:
+  browser-pixels:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Confirm the existing 8 GiB test gate
+          node-version: '24'
+          cache: npm
+      - name: Install build dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium and its native dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Run existing browser regressions under the unchanged memory gate
         run: |
-          sudo systemd-run --scope --quiet --property=MemoryMax=8589934592 --property=MemorySwapMax=0 -- runuser --user "$USER" --preserve-environment -- npm run test:exec -- true
+          sudo systemd-run --scope --quiet --property=MemoryMax=8589934592 --property=MemorySwapMax=0 -- runuser --user "$USER" --preserve-environment -- npm test -- tests/platform/browser_gpu.test.ts

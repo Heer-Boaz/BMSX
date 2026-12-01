@@ -117,3 +117,6 @@ carts/pietious/res/_ignore/**
 /hardware/.venv/
 /hardware/build/
 /hardware/**/*.kicad_prl
+
+# Shared VS Code cart selection input.
+!/.vscode/carts.txt

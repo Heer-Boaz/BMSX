@@ -80,3 +80,49 @@ test('a length-prefixed machine byte string can contain NUL and invalid UTF-8', 
 	assert.equal(reader.byteString(), value);
 	reader.finish();
 });
+
+const compactUnsignedValues = [0, 1, 127, 128, 255, 16383, 16384, 0x1fffff, 0x200000, 0xfffffff, 0x10000000, 0x80000000, 0xffffffff];
+const compactUnsignedBytes = Uint8Array.from([
+	0, 1, 0x7f, 0x80, 1, 0xff, 1, 0xff, 0x7f, 0x80, 0x80, 1,
+	0xff, 0xff, 0x7f, 0x80, 0x80, 0x80, 1, 0xff, 0xff, 0xff, 0x7f,
+	0x80, 0x80, 0x80, 0x80, 1, 0x80, 0x80, 0x80, 0x80, 8, 0xff, 0xff, 0xff, 0xff, 0x0f,
+]);
+const compactSignedValues = [0, -1, 1, -64, 63, -65, 64, -8192, 8191, -8193, 8192, -0x80000000, 0x7fffffff];
+const compactSignedBytes = Uint8Array.from([
+	0, 1, 2, 0x7f, 0x7e, 0x81, 1, 0x80, 1, 0xff, 0x7f, 0xfe, 0x7f,
+	0x81, 0x80, 1, 0x80, 0x80, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0xfe, 0xff, 0xff, 0xff, 0x0f,
+]);
+
+for (const [name, values, expected] of [
+	['varu32', compactUnsignedValues, compactUnsignedBytes],
+	['vari32', compactSignedValues, compactSignedBytes],
+] as const) test(`${name} preserves the shared native compact layout and exact sizing`, () => {
+	const size = new BinarySize();
+	for (const value of values) size[name](value);
+	assert.equal(size.length, expected.length);
+	const output = new Uint8Array(size.length + 2).fill(0xa5);
+	const writer = new BinaryWriter(output.subarray(1, -1));
+	for (const value of values) writer[name](value);
+	assert.equal(writer.length, expected.length);
+	assert.deepEqual(output.subarray(1, -1), expected);
+	assert.equal(output[0], 0xa5); assert.equal(output.at(-1), 0xa5);
+	const reader = new BinaryReader(expected);
+	for (const value of values) assert.equal(reader[name](), value);
+	reader.finish();
+	for (let length = 0; length < expected.length; ++length) {
+		const truncated = new BinaryReader(expected.subarray(0, length));
+		assert.throws(() => { for (let index = 0; index < values.length; ++index) truncated[name](); }, /Truncated/);
+	}
+});
+
+test('compact integer readers reject oversized and unterminated 32-bit words', () => {
+	for (const malformed of [
+		[0xff, 0xff, 0xff, 0xff, 0x10],
+		[0x80, 0x80, 0x80, 0x80, 0x80],
+		[0x80, 0x80, 0x80, 0x80, 0x80, 0],
+	]) {
+		const bytes = Uint8Array.from(malformed);
+		assert.throws(() => new BinaryReader(bytes).varu32(), /exceeds 32 bits/);
+		assert.throws(() => new BinaryReader(bytes).vari32(), /exceeds 32 bits/);
+	}
+});

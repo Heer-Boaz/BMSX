@@ -3,9 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decodeBlua32SymbolsImage, encodeBlua32SymbolsImage } from '../../../toolchain/ts/rompack/blua32_symbols';
-import { compileLuaSource } from '../../helpers/cpu_test_harness';
-import { linkTestSystemBlua32 } from '../../helpers/blua32';
+import { decodeBlua32SymbolsImage, encodeBlua32SymbolsImage, type Blua32SymbolsImage } from '../../../toolchain/ts/rompack/blua32_symbols';
+import { linkManagedTestSystem } from '../../helpers/managed_system';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
 const nativeRunner = nativeConformanceRunner('bmsx_symbols_conformance_runner');
@@ -22,16 +21,38 @@ end
 local increment<const> = function(value) return value + 1 end
 local update = factory(seed)
 return update(increment(seed))`;
-const images = [0, 1, 2, 3].map(level => linkTestSystemBlua32(compileLuaSource(source, 'fixture/symbols-é.lua', level as 0 | 1 | 2 | 3)).symbols);
-for (const path of process.argv.slice(2)) images.push(decodeBlua32SymbolsImage(readFileSync(path)));
-for (let index = 0; index < images.length; index++) {
-	const encoded = encodeBlua32SymbolsImage(images[index]);
+function* symbolImages(): Generator<Blua32SymbolsImage> {
+	let base: Blua32SymbolsImage;
+	// Function binding uses the actual linked kernel. Process one graph at a
+	// time instead of retaining every optimization level's firmware metadata.
+	for (const level of [0, 1, 2, 3] as const) {
+		const image = linkManagedTestSystem(source, level, [], [], 'fixture/symbols-é.lua').symbols;
+		if (level === 3) base = image;
+		yield image;
+	}
+	// Exercise the compact wire independently of optimizer choices: full word
+	// patterns, long PC runs, gaps, equivalent chain entries and distinct inline contexts.
+	const range = base!.metadata.debugRanges.find(value => value !== null)!;
+	yield { ...base!, imageAddress: 0xf0000010, staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 },
+		metadata: { ...base!.metadata,
+			debugRanges: [...new Array(1024).fill(range), null, { ...range, end: { ...range.end, column: range.end.column + 1 } }],
+			debugInlineCallSiteChains: [[], []], debugInlineCallSiteChainIds: [...new Array(1024).fill(0), 0, 1],
+		},
+	};
+	for (const path of process.argv.slice(2)) yield decodeBlua32SymbolsImage(readFileSync(path));
+}
+let index = 0;
+for (const symbols of symbolImages()) {
+	const encoded = encodeBlua32SymbolsImage(symbols);
 	const expected = decodeBlua32SymbolsImage(encoded);
 	const input = join(directory, `${index}.symbols`), output = join(directory, `${index}.native.symbols`);
 	writeFileSync(input, encoded);
 	const native = spawnSync(nativeRunner, [input, output], { encoding: 'utf8' });
 	assert.equal(native.status, 0, native.stderr);
-	assert.deepEqual(decodeBlua32SymbolsImage(readFileSync(output)), expected, `image ${index}; evidence ${directory}`);
+	const nativeBytes = readFileSync(output);
+	assert.deepEqual(decodeBlua32SymbolsImage(nativeBytes), expected, `image ${index}; evidence ${directory}`);
+	assert.deepEqual(new Uint8Array(nativeBytes), encoded, `canonical TS/C++ bytes for image ${index}; evidence ${directory}`);
+	++index;
 }
 rmSync(directory, { recursive: true });
-console.log(`SYMBOLS-PARITY:PASS (${images.length} complete symbol graphs, TS -> C++ -> TS)`);
+console.log(`SYMBOLS-PARITY:PASS (${index} complete symbol graphs, TS -> C++ -> TS)`);
