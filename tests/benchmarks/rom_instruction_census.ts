@@ -16,7 +16,7 @@ assert.ok((domain === 'system' || domain === 'cart') && filename && output,
 	'Expected system|cart ROM OUTPUT_JSON (--debug ROMs additionally expose source ownership)');
 const bytes = readFileSync(filename);
 const rom = domain === 'system' ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
-const image = loadBlua32ToolingImage(rom, domain === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
+const image = loadBlua32ToolingImage(rom, domain === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE, (domain === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE) < 0x10000000 ? -1 : 0);
 assert.ok(image, 'ROM must contain an executable');
 const { layout, symbols } = image;
 const makeCounts = () => ({ codeBytes: 0, instructions: 0, widePrefixes: 0,

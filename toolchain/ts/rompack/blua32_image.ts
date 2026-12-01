@@ -1,8 +1,10 @@
+import { bindBlua32MetadataAddress } from '../../../machine/ts/spec/blua32/metadata_address';
+import type { ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
 import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
 import type { LinkedProgramConstant } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
-import { readBlua32TypeMetadata, type Blua32TypeMetadata, type Blua32TypeImageHeader } from './blua32_type_metadata';
+import { readBlua32TypeMetadata, type Blua32TypeMetadata, type Blua32TypeImageHeader, type Blua32TypeField } from './blua32_type_metadata';
 import {
 	Blua32ConstantTag,
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
@@ -15,10 +17,11 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_SIGNATURE_OFFSET, BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET, BLUA32_FUNCTION_SOURCE_ID_OFFSET, BLUA32_FUNCTION_RESERVED_OFFSET,
 	BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_STATIC,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
@@ -58,9 +61,6 @@ import {
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
-	BLUA32_UPVALUE_INDEX_MASK,
-	BLUA32_UPVALUE_IN_STACK_MASK,
-	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
 	BMSX_ROM_BOOT_HEADER_SIZE,
@@ -102,14 +102,14 @@ export function decodeBlua32BootHeader(payload: Uint8Array): Blua32BootHeader {
 	};
 }
 
-export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number): Blua32ImageLayout | null {
+export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number, domain: ExecutionDomainId): Blua32ImageLayout | null {
 	const boot = decodeBlua32BootHeader(payload);
 	if (boot.imageOffset === 0) {
 		return null;
 	}
 	return decodeBlua32Image(
 		payload.subarray(boot.imageOffset, boot.imageOffset + boot.imageByteCount),
-		romBaseAddress + boot.imageOffset,
+		romBaseAddress + boot.imageOffset, domain,
 	);
 }
 
@@ -150,17 +150,22 @@ export type Blua32FunctionRecord = {
 	numParams: number;
 	maxStack: number;
 	flags: number;
-	upvalueTableAddress: number;
+	captureTableAddress: number;
+	captureCount: number;
+	signatureAddress: number;
+	environmentTypeAddress: number;
+	sourceFunctionId: number;
 	stackMapAddress: number;
 	isVararg: boolean;
 	staticClosure: boolean;
-	upvalues: Blua32UpvalueRecord[];
+	captures: readonly Blua32TypeField[];
 };
 
 export type Blua32EncodedConstant = LinkedProgramConstant;
 
 export type Blua32ImageLayout = Blua32TypeMetadata & {
 	address: number;
+	domain: ExecutionDomainId;
 	bytes: Uint8Array;
 	header: Blua32ImageHeader;
 	functions: Blua32FunctionRecord[];
@@ -202,7 +207,7 @@ function imageOffset(address: number, byteCount: number, imageAddress: number, i
 	return address - imageAddress;
 }
 
-export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua32ImageLayout {
+export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, domain: ExecutionDomainId): Blua32ImageLayout {
 	if (bytes.byteLength < BLUA32_IMAGE_HEADER_SIZE) {
 		throw new Error('BLua32 image is smaller than its header.');
 	}
@@ -266,6 +271,14 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 	const dataLoadOffset = imageOffset(header.dataLoadAddress, header.dataByteCount, imageAddress, header.imageByteCount);
 	const textOffset = imageOffset(header.textAddress, header.textByteCount, imageAddress, header.imageByteCount);
 
+	const metadata = readBlua32TypeMetadata(bytes, imageAddress, header, domain);
+	const signatures = new Map(metadata.signatures.map(signature => [signature.address, signature]));
+	const environments = new Map(metadata.types.map(type => [type.address, type]));
+	const functionIds = new Set<number>();
+	const bind = (address: number): number => {
+		if ((address & 0xc0000000) !== 0) throw new Error('Immutable BLua32 image contains a socket-qualified metadata address.');
+		return bindBlua32MetadataAddress(address, domain);
+	};
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const functions = new Array<Blua32FunctionRecord>(header.functionCount);
 	for (let index = 0; index < functions.length; index += 1) {
@@ -274,26 +287,25 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		const codeAddress = view.getUint32(offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, true);
 		const codeByteCount = view.getUint32(offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, true);
 		const flags = view.getUint32(offset + BLUA32_FUNCTION_FLAGS_OFFSET, true);
-		const upvalueTableAddress = view.getUint32(offset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, true);
-		const upvalueCount = view.getUint32(offset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, true);
+		const captureTableAddress = bind(view.getUint32(offset + BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET, true));
+  const captureCount = view.getUint32(offset + BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET, true);
+  const signatureAddress = bind(view.getUint32(offset + BLUA32_FUNCTION_SIGNATURE_OFFSET, true));
+  const environmentTypeAddress = bind(view.getUint32(offset + BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET, true));
+  const sourceFunctionId = view.getUint32(offset + BLUA32_FUNCTION_SOURCE_ID_OFFSET, true);
+  const signature = signatures.get(signatureAddress), environment = environmentTypeAddress === 0 ? undefined : environments.get(environmentTypeAddress);
+  if (signature === undefined || signature.parameters.length !== view.getUint32(offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, true)
+   || signature.variadic !== ((flags & BLUA32_FUNCTION_VARARG) !== 0)
+   || view.getUint32(offset + BLUA32_FUNCTION_RESERVED_OFFSET, true) !== 0 || functionIds.has(sourceFunctionId))
+   throw new Error('BLua32 function has an invalid signature, identity or reserved word.');
+  functionIds.add(sourceFunctionId);
+  if (environmentTypeAddress === 0 ? captureTableAddress !== 0 || captureCount !== 0
+   : environment === undefined || environment.descriptorKind !== 3 || captureTableAddress !== environment.fieldTableAddress || captureCount !== environment.fields.length)
+   throw new Error('BLua32 function capture fields disagree with its typed environment.');
+  const captures = environment === undefined ? [] : environment.fields;
 		if ((codeAddress & 3) !== 0 || (codeByteCount & 3) !== 0
 			|| codeAddress < header.textAddress
 			|| codeAddress + codeByteCount > header.textAddress + header.textByteCount) {
 			throw new Error('BLua32 function text range is invalid.');
-		}
-		const upvalueTableOffset = imageOffset(
-			upvalueTableAddress,
-			upvalueCount * BLUA32_UPVALUE_RECORD_SIZE,
-			imageAddress,
-			header.imageByteCount,
-		);
-		const upvalues = new Array<Blua32UpvalueRecord>(upvalueCount);
-		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
-			const word = view.getUint32(upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE, true);
-			upvalues[upvalueIndex] = {
-				inStack: (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0,
-				index: word & BLUA32_UPVALUE_INDEX_MASK,
-			};
 		}
 		functions[index] = {
 			address,
@@ -303,10 +315,10 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			maxStack: view.getUint32(offset + BLUA32_FUNCTION_MAX_STACK_OFFSET, true),
 			flags,
 			stackMapAddress: view.getUint32(offset + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET, true),
-			upvalueTableAddress,
+			captureTableAddress, captureCount, signatureAddress, environmentTypeAddress, sourceFunctionId,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
 			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,
-			upvalues,
+			captures,
 		};
 	}
 
@@ -346,7 +358,10 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 				constants[index] = { kind: 'code_function', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
 				break;
 			case Blua32ConstantTag.TypeDescriptor:
-				constants[index] = { kind: 'type_descriptor', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
+				constants[index] = { kind: 'type_descriptor', word: bind(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true)) };
+				break;
+			case Blua32ConstantTag.SignatureDescriptor:
+				constants[index] = { kind: 'signature_descriptor', word: bind(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true)) };
 				break;
 			case Blua32ConstantTag.String:
 				constants[index] = decodeString(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
@@ -368,7 +383,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 
 	return {
 		address: imageAddress,
-		...readBlua32TypeMetadata(bytes, imageAddress, header),
+		domain,
+		...metadata,
 		bytes,
 		header,
 		functions,

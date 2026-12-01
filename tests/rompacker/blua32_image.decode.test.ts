@@ -38,7 +38,7 @@ test('BLua32 decoder rejects function text above the image text span', () => {
 	);
 
 	assert.throws(
-		() => decodeBlua32Image(bytes, image.address),
+		() => decodeBlua32Image(bytes, image.address, (image.address) < 0x10000000 ? -1 : 0),
 		/BLua32 function text range is invalid/,
 	);
 });
@@ -69,8 +69,8 @@ test('ROM String records share constants with names and link collisions by addre
 		Uint8Array.of(0, 255));
 	const malformed = bytes.slice();
 	writeLE32(malformed, BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, 3);
-	assert.throws(() => decodeBlua32Image(malformed, address), /String bucket table is invalid/);
+	assert.throws(() => decodeBlua32Image(malformed, address, (address) < 0x10000000 ? -1 : 0), /String bucket table is invalid/);
 	malformed.set(bytes);
 	writeLE32(malformed, binary + BLUA32_STRING_LENGTH_OFFSET, 0xffff_ffff);
-	assert.throws(() => decodeBlua32Image(malformed, address), /outside the executable image/);
+	assert.throws(() => decodeBlua32Image(malformed, address, (address) < 0x10000000 ? -1 : 0), /outside the executable image/);
 });

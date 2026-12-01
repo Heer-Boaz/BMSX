@@ -1,3 +1,4 @@
+import { bindBlua32MetadataAddress } from '../../spec/blua32/metadata_address';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { isReservedValueMoveKind, RegisterJumpMode, ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
@@ -361,8 +362,11 @@ export class CPU implements MappedPageInvalidator {
 				case Blua32ConstantTag.True:
 				case Blua32ConstantTag.Integer:
 				case Blua32ConstantTag.Float:
-				case Blua32ConstantTag.TypeDescriptor:
 					constWords[index] = payload;
+					break;
+				case Blua32ConstantTag.TypeDescriptor:
+				case Blua32ConstantTag.SignatureDescriptor:
+					constWords[index] = bindBlua32MetadataAddress(payload, executionDomainId);
 					break;
 				case Blua32ConstantTag.CodeFunction: {
 					const address = payload;

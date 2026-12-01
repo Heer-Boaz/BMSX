@@ -6,7 +6,7 @@ import { Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE } from '../../machine/t
 import type { ProgramRecordType, ProgramTypeReference } from '../../toolchain/ts/lua/compiler/record_types';
 import { recordTypeName } from '../../toolchain/ts/lua/compiler/record_types';
 import { blua32TypeClosure } from '../../toolchain/ts/rompack/blua32_type_contracts';
-import { bindBlua32ImageTypes, planBlua32TypeMetadata, type Blua32RecordTypeImport } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import { bindBlua32ImageContracts, planBlua32TypeMetadata, type Blua32RecordTypeImport } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import { decodeBlua32Image, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import { Blua32RomStringLayout } from '../../toolchain/ts/rompack/blua32_rom_strings';
 
@@ -79,11 +79,11 @@ export function managedTypeImage(own: readonly ProgramRecordType[], address: num
 	if (publicRoots.length !== 0) { writeLE32(bytes, 124, plan.addresses.get(publicRoots[0])!); writeLE32(bytes, 128, Blua32ConstantTag.TypeDescriptor); }
 	for (const [offset, value] of [[92, plan.header.typeDirectoryAddress], [96, plan.header.typeCount],
 		[108, plan.header.contractManifestAddress], [112, plan.header.contractManifestByteCount]]) writeLE32(bytes, offset, value);
-	return decodeBlua32Image(bytes, address);
+	return decodeBlua32Image(bytes, address, (address) < 0x10000000 ? -1 : 0);
 }
 
 export function describeManagedTypeImage(image: Blua32ImageLayout, imports: readonly Blua32RecordTypeImport[]): Uint8Array {
-	const records = bindBlua32ImageTypes(image, imports), parts: Uint8Array[] = [];
+	const records = bindBlua32ImageContracts(image, imports).types, parts: Uint8Array[] = [];
 	const word = (value: number) => { const bytes = new Uint8Array(4); writeLE32(bytes, 0, value); parts.push(bytes); };
 	word(image.header.typeDirectoryAddress); word(image.header.contractManifestAddress); word(records.length);
 	for (let index = 0; index < records.length; ++index) {

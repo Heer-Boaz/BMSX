@@ -43,7 +43,7 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 		await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, `system${debug ? '.debug' : ''}.rom`)));
 		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system');
-		const image = decodeBlua32RomImage(bytes, 0)!;
+		const image = decodeBlua32RomImage(bytes, 0, -1)!;
 		const tableBytes = image.header.rodataAddress - image.header.functionTableAddress;
 		assert.equal(tableBytes % SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT, 0);
 		assert.ok(tableBytes >= image.functions.length * BLUA32_FUNCTION_RECORD_SIZE);

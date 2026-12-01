@@ -62,7 +62,13 @@ struct Blua32FunctionRecord {
 	u32 maxStack = 0;
 	bool isVararg = false;
 	bool staticClosure = false;
-	std::vector<Blua32UpvalueRecord> upvalues;
+	u32 captureTableAddress = 0;
+	u32 captureCount = 0;
+	u32 stackMapTableAddress = 0;
+	u32 signatureAddress = 0;
+	u32 environmentTypeAddress = 0;
+	u32 sourceFunctionId = 0;
+	std::vector<Blua32TypeField> captures;
 };
 
 struct Blua32FloatConstant { u32 bits; };
@@ -70,15 +76,20 @@ struct Blua32CodeFunctionConstant {
 	u32 address;
 	bool operator==(const Blua32CodeFunctionConstant&) const = default;
 };
+struct Blua32SignatureDescriptorConstant {
+	u32 address;
+	bool operator==(const Blua32SignatureDescriptorConstant&) const = default;
+};
 struct Blua32TypeDescriptorConstant {
 	u32 address;
 	bool operator==(const Blua32TypeDescriptorConstant&) const = default;
 };
 
 using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant,
-	Blua32CodeFunctionConstant, Blua32TypeDescriptorConstant, std::string>;
+	Blua32CodeFunctionConstant, Blua32TypeDescriptorConstant, Blua32SignatureDescriptorConstant, std::string>;
 
 struct Blua32ImageLayout : Blua32TypeMetadata {
+	ExecutionDomainId domain = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 address = 0;
 	std::span<const u8> bytes;
 	Blua32ImageHeader header;
@@ -107,7 +118,7 @@ inline auto blua32FunctionIndexAtPc(const Blua32ImageLayout& image, u32 pc) -> s
 }
 
 auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader;
-auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress) -> std::optional<Blua32ImageLayout>;
-auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32ImageLayout;
+auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress, ExecutionDomainId domain) -> std::optional<Blua32ImageLayout>;
+auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, ExecutionDomainId domain) -> Blua32ImageLayout;
 
 } // namespace bmsx

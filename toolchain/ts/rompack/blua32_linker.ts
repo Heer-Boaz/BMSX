@@ -1,7 +1,7 @@
 import { encodeBlua32StackMaps } from './blua32_stack_maps';
-import { assertRetainedBlua32Types, bindBlua32ImageTypes, planBlua32TypeMetadata,
-	type Blua32RecordTypeImport, type Blua32TypeMetadataPlan } from './blua32_type_metadata';
-import { blua32TypeClosure } from './blua32_type_contracts';
+import { assertRetainedBlua32Types, bindBlua32ImageContracts, planBlua32TypeMetadata,
+	type Blua32RecordTypeImport, type Blua32SignatureImport, type Blua32TypeMetadataPlan } from './blua32_type_metadata';
+import { blua32ContractClosure } from './blua32_signature_contracts';
 import { textToByteString } from '../../../machine/ts/common/byte_string';
 import { integerConstant, type NumberConstant } from '../lua/number';
 import { STOCK_CALLBACK_PENDING_ADDRESS, type LinkedProgramConstant, type Proto } from '../lua/compiler/program';
@@ -35,10 +35,11 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_SIGNATURE_OFFSET, BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET, BLUA32_FUNCTION_SOURCE_ID_OFFSET,
 	BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_STATIC,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
@@ -72,8 +73,6 @@ import {
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
-	BLUA32_UPVALUE_IN_STACK_MASK,
-	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
 	alignBlua32ImageOffset,
@@ -184,6 +183,7 @@ type ImageBuildInput = ImageBuildInputBase & (
 		object: ProgramCartObjectImage;
 		biosImports: ReadonlyArray<Blua32BiosFunctionImport>;
 		recordImports: readonly Blua32RecordTypeImport[];
+		signatureImports: readonly Blua32SignatureImport[];
 	}
 );
 
@@ -592,9 +592,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	let dataLoadOffset = 0;
 	let typeMetadata: Blua32TypeMetadataPlan;
 	const importedTypes = input.domain === 'cart' ? input.recordImports : [];
-	const typeSocket = input.previous === undefined ? 0 : (input.previous.image.header.contractManifestAddress >>> 31) as 0 | 1;
+	const importedSignatures = input.domain === 'cart' ? input.signatureImports : [];
 	const planTypes = (firstOffset: number) => planBlua32TypeMetadata(rodata.recordTypes, rodata.recordImports,
-		importedTypes, input.loadAddress, firstOffset, typeSocket);
+		importedTypes, input.loadAddress, firstOffset, rodata.signatures, rodata.signatureImports, importedSignatures);
 	if (input.domain === 'cart') {
 		rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 		offset = rodataOffset + rodata.bytes.byteLength;
@@ -635,26 +635,18 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		strings.add(textToByteString(type.name));
 		for (const field of type.fields) strings.add(textToByteString(field.name));
 	}
-	let upvalueByteCount = 0;
-	for (let slot = 0; slot < functionCount; slot += 1) {
-		const protoIndex = functionLayout.protoIndexBySlot[slot];
-		const upvalueCount = protoIndex < 0
-			? input.previous!.image.functions[slot].upvalues.length
-			: text.protos[protoIndex].upvalueDescs.length;
-		upvalueByteCount += upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
-	}
 	const constantBytes = rodata.constPool.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const globalNameBytes = globalNameLayout.names.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 	const systemGlobalNameBytes = systemGlobalNameLayout.names.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-	const bytesAfterUpvalues = constantBytes + globalNameBytes + systemGlobalNameBytes;
+	const bytesAfterConstants = constantBytes + globalNameBytes + systemGlobalNameBytes;
 	offset = strings.endAddress - input.loadAddress;
 	if (cartTableRelocated) {
 		functionTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
 		offset = functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE;
 	}
-	offset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_UPVALUE_RECORD_SIZE);
-	let constantTableOffset = alignBlua32ImageOffset(offset + upvalueByteCount, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
-	const tableEnd = constantTableOffset + bytesAfterUpvalues;
+	offset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
+	let constantTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
+	const tableEnd = constantTableOffset + bytesAfterConstants;
 	const stringBucketCount = strings.bucketCount();
 	const installedHeader = input.previous?.image.header;
 	const stringBucketOffset = installedHeader !== undefined
@@ -669,9 +661,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			functionTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
 			offset = functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE;
 		}
-		constantTableOffset = alignBlua32ImageOffset(offset + upvalueByteCount, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
+		constantTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_CONSTANT_RECORD_SIZE);
 	}
-	const upvalueTableOffset = offset;
 	const globalNameTableOffset = constantTableOffset + constantBytes;
 	const systemGlobalNameTableOffset = globalNameTableOffset + globalNameBytes;
 	let afterTables = Math.max(systemGlobalNameTableOffset + systemGlobalNameBytes, bucketEnd);
@@ -781,8 +772,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET, typeMetadata!.header.typeDirectoryAddress);
 	writeLE32(bytes, BLUA32_IMAGE_TYPE_COUNT_OFFSET, typeMetadata!.header.typeCount);
-	writeLE32(bytes, BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET, 0);
-	writeLE32(bytes, BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET, 0);
+	writeLE32(bytes, BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET, typeMetadata!.header.signatureDirectoryAddress);
+	writeLE32(bytes, BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET, typeMetadata!.header.signatureCount);
 	writeLE32(bytes, BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET, typeMetadata!.header.contractManifestAddress);
 	writeLE32(bytes, BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET, typeMetadata!.header.contractManifestByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET, functionTableAddress);
@@ -812,20 +803,25 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
 		object.vectors.initProtoIndex === null ? 0 : functionAddressByProtoIndex[object.vectors.initProtoIndex]);
 
-	let upvalueOffset = upvalueTableOffset;
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const protoIndex = functionLayout.protoIndexBySlot[slot];
 		const currentProto = protoIndex < 0 ? null : text.protos[protoIndex];
 		const record = currentProto === null
 			? input.previous!.image.functions[slot]
 			: currentProto;
-		const upvalues = currentProto === null
-			? input.previous!.image.functions[slot].upvalues
-			: currentProto.upvalueDescs;
+  const previousRecord = currentProto === null ? input.previous!.image.functions[slot] : undefined;
+  const environment = currentProto?.environmentType === undefined ? undefined : rodata.recordTypes.find(type => type.name === currentProto.environmentType);
+  if (currentProto?.environmentType !== undefined && environment === undefined) throw new Error('Function environment has no descriptor.');
+  const captureTableAddress = previousRecord === undefined ? environment === undefined ? 0 : typeMetadata!.fieldTableAddresses.get(environment.name)!
+   : previousRecord.captureTableAddress;
+  const captureCount = previousRecord === undefined ? environment === undefined ? 0 : environment.fields.length : previousRecord.captureCount;
+  const environmentTypeAddress = previousRecord === undefined ? environment === undefined ? 0 : typeMetadata!.addresses.get(environment.name)! : previousRecord.environmentTypeAddress;
+  const signatureAddress = previousRecord === undefined ? typeMetadata!.signatureAddresses.get(currentProto!.signature) : previousRecord.signatureAddress;
+  if (signatureAddress === undefined) throw new Error('Function signature has no immutable descriptor.');
 		const publicCode = input.domain === 'system' && slot < input.biosExports.length
 			&& input.biosExports[slot].softwareResults === undefined;
 		const immutableCode = publicCode || codeTargets.has(slot);
-		if ((publicCode && !record.staticClosure) || (immutableCode && upvalues.length !== 0))
+		if ((publicCode && !record.staticClosure) || (immutableCode && captureCount !== 0))
 			throw new Error(`BLua32 code function '${functionLayout.functionIds[slot]}' must be immutable and capture-free.`);
 		const recordOffset = functionTableOffset + slot * BLUA32_FUNCTION_RECORD_SIZE;
 		writeLE32(
@@ -845,18 +841,17 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 				| (record.staticClosure || immutableCode ? BLUA32_FUNCTION_STATIC : 0)
 				| (immutableCode ? BLUA32_FUNCTION_CODE : 0),
 		);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + upvalueOffset);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET, captureTableAddress);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET, captureCount);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_SIGNATURE_OFFSET, signatureAddress);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET, environmentTypeAddress);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_SOURCE_ID_OFFSET, slot);
 		const stackMap = stackMapTables.get(protoIndex);
 		if (stackMap) {
 			writeLE32(bytes, recordOffset + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET, input.loadAddress + stackMap.offset);
 			bytes.set(stackMap.data, stackMap.offset);
 		}
-		for (let upvalueIndex = 0; upvalueIndex < upvalues.length; upvalueIndex += 1) {
-			const upvalue = upvalues[upvalueIndex];
-			writeLE32(bytes, upvalueOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0) | upvalue.index);
-			upvalueOffset += BLUA32_UPVALUE_RECORD_SIZE;
-		}
+
 	}
 
 	for (let index = 0; index < constants.length; index += 1) {
@@ -1024,12 +1019,16 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		systemRecipe: input.domain === 'system' ? { biosExports: input.biosExports } : null,
 		metadata,
 	};
-	const layout = decodeBlua32Image(bytes, input.loadAddress);
-	const records = bindBlua32ImageTypes(layout, importedTypes);
+	const layout = decodeBlua32Image(bytes, input.loadAddress, input.domain === 'system' ? -1 : input.previous?.image.domain ?? 0);
+	const bound = bindBlua32ImageContracts(layout, importedTypes, importedSignatures), records = bound.types;
 	if (input.previous !== undefined) assertRetainedBlua32Types(input.previous.image, layout);
 	if (input.domain === 'system') {
 		const byName = new Map(records.map(entry => [entry.type.name, entry]));
-		const publicClosure = blua32TypeClosure(records.map(entry => entry.type), records.filter(entry => entry.type.exported).map(entry => entry.type.name));
+		const signatureByAddress = new Map(bound.signatures.map(entry => [entry.address, entry]));
+  const signatureByName = new Map(bound.signatures.map(entry => [entry.signature.name, entry]));
+  const publicClosure = blua32ContractClosure(records.map(entry => entry.type), bound.signatures.map(entry => entry.signature),
+   [...records.filter(entry => entry.type.exported).map(entry => entry.type.name),
+    ...input.biosExports.map((_entry, slot) => signatureByAddress.get(layout.functions[slot].signatureAddress)!.signature.name)]);
 		return {
 			domain: 'system',
 			bytes,
@@ -1039,11 +1038,13 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			functionProtoIndices: functionLayout.protoIndexBySlot,
 			biosImports: {
 				cartridgeStaticRamBase: input.bssAddress + bss.byteCount,
-				recordTypes: publicClosure.map(type => byName.get(type.name)!),
+				recordTypes: publicClosure.types.map(type => byName.get(type.name)!),
+				signatures: publicClosure.signatures.map(signature => signatureByName.get(signature.name)!),
 				functions: input.biosExports.map((entry, index) => {
-					const { address: functionAddress, codeAddress, maxStack } = layout.functions[index];
-					return entry.softwareResults === undefined ? { ...entry, functionAddress }
-						: { ...entry, functionAddress, codeAddress, softwareWidth: maxStack };
+					const { address: functionAddress, codeAddress, maxStack, signatureAddress } = layout.functions[index];
+					const signature = signatureByAddress.get(signatureAddress)!.signature;
+					return entry.softwareResults === undefined ? { ...entry, functionAddress, signature, signatureAddress }
+						: { ...entry, functionAddress, signature, signatureAddress, codeAddress, softwareWidth: maxStack };
 				}),
 			},
 			startupFunctionAddress: functionAddressByProtoIndex[object.vectors.resetProtoIndex],
@@ -1120,6 +1121,7 @@ export function linkCartBlua32Image(
 		systemGlobalNames: object.link.symbols.systemGlobalNames,
 		biosImports: biosImports.functions,
 		recordImports: biosImports.recordTypes,
+		signatureImports: biosImports.signatures,
 		previous,
 	});
 }

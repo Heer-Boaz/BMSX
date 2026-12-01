@@ -8,8 +8,9 @@ export type ProgramTypeReference = { readonly kind: number; readonly name: strin
 export type ProgramRecordTypeRef = ProgramTypeReference;
 export type ProgramRecordType = {
 	readonly name: string;
-	readonly descriptorKind: 1 | 2 | 5;
+	readonly descriptorKind: 1 | 2 | 3 | 4 | 5 | 7;
 	readonly elementType?: ProgramTypeReference;
+	readonly fixedLength?: number;
 	readonly bodyBytes: number;
 	readonly alignment: number;
 	readonly stride: number;

@@ -18,7 +18,7 @@ if (files.length === 0) throw new Error('Supply firmware ROM first, then zero or
 const noExecutableImages: { path: string; sha256: string; bytes: number }[] = [];
 const images = files.flatMap((path, index) => {
 	const bytes = readFileSync(path);
-	const image = decodeBlua32RomImage(bytes, index === 0 ? SYSTEM_ROM_BASE : CART_ROM_BASE);
+	const image = decodeBlua32RomImage(bytes, index === 0 ? SYSTEM_ROM_BASE : CART_ROM_BASE, (index === 0 ? SYSTEM_ROM_BASE : CART_ROM_BASE) < 0x10000000 ? -1 : 0);
 	if (!image) {
 		if (index === 0) throw new Error(`Firmware has no BLua32 image: ${path}`);
 		noExecutableImages.push({ path, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length });

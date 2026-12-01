@@ -7,7 +7,7 @@ const files = (baseline ? [
 	'tests/machine/runtime_media_binding.test.ts',
 ] : [
 	'toolchain/ts/rompack/blua32_type_metadata.ts', 'toolchain/ts/rompack/blua32_type_contracts.ts',
-	'machine/ts/rompack/blua32_type_relocation.ts', 'tests/helpers/managed_type_images.ts',
+	'machine/ts/spec/blua32/metadata_address.ts', 'tests/helpers/managed_type_images.ts',
 	'tests/rompacker/managed_array_metadata.test.ts', 'tests/rompacker/managed_array_native_images.test.ts',
 	'tests/conformance/heap_allocator/managed_array_native.test.ts',
 	'tests/conformance/heap_allocator/managed_array_replay.test.ts',

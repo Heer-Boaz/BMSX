@@ -304,6 +304,10 @@ export type ProgramStackMap = {
 };
 
 export type Proto = {
+	/** Canonical source signature symbol, resolved by the executable linker. */
+	signature: string;
+	/** Typed closure descriptor symbol; undefined for a captureless function. */
+	environmentType: string | undefined;
 	entryPC: number;
 	codeLen: number;
 	numParams: number;

@@ -35,7 +35,7 @@ test('hardware interrupts return to a heap mutator before running cartridge or m
 	const imports = readBlua32BiosImports(system);
 	const constructor = imports.functions.find(symbol => symbol.path === 'kernel/bios_create_table' && symbol.exportPathKey === 'construct');
 	assert.ok(constructor?.codeAddress !== undefined);
-	const metadata = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE)!.symbols!.metadata;
+	const metadata = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE, -1)!.symbols!.metadata;
 	const pendingAddress = metadata.staticScopes.declarations.find(symbol => symbol.name === 'monitor_pending'
 		&& symbol.definition.path === 'kernel/interrupts')!.address!;
 	const sampledPcAddress = metadata.staticScopes.declarations.find(symbol => symbol.name === 'monitor_nmi_epc'

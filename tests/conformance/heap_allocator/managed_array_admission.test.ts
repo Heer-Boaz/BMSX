@@ -74,7 +74,7 @@ function fixture(address: number) {
 	writeLE32(bytes, 0, BLUA32_IMAGE_MAGIC); writeLE32(bytes, 4, bytes.length);
 	writeLE32(bytes, 92, plan.header.typeDirectoryAddress); writeLE32(bytes, 96, plan.header.typeCount);
 	writeLE32(bytes, 108, plan.header.contractManifestAddress); writeLE32(bytes, 112, plan.header.contractManifestByteCount);
-	const metadata = readBlua32TypeMetadata(bytes, address, plan.header);
+	const metadata = readBlua32TypeMetadata(bytes, address, plan.header, (address) < 0x10000000 ? -1 : 0);
 	return { bytes, address, header: plan.header, ...metadata };
 }
 

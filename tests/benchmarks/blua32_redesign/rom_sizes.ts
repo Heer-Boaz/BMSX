@@ -11,7 +11,7 @@ import { BLUA32_TYPE_DESCRIPTOR_SIZE, BLUA32_TYPE_REF_SIZE } from '../../../mach
 export function romSizes(image: RomImage, base: number) {
   const { bytes, header } = image;
   const entries = decodeRomToc(bytes.subarray(header.tocOffset, header.tocOffset + header.tocLength)).entries;
-  const layout = decodeBlua32RomImage(bytes, base);
+  const layout = decodeBlua32RomImage(bytes, base, (base) < 0x10000000 ? -1 : 0);
   assert.ok(layout, 'The baseline requires an executable BLua32 ROM');
   const payloadBytes = (id: string) => {
     const entry = entries.find(candidate => candidate.resid === id);

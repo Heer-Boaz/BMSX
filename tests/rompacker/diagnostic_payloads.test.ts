@@ -65,7 +65,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
 		assert.deepEqual(outputs.map(output => output.file), [`${name}.rom`], 'no standalone symbol sidecar is published');
 		const bytes = new Uint8Array(await readFile(join(directory, `${name}.rom`)));
-		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0)!;
+		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, -1)!;
 		assert.equal(image.symbols !== null, includeSymbols);
 		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, includeDiagnostics);
 		executables.push(image.layout.bytes);

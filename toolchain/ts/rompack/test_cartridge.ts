@@ -122,7 +122,7 @@ export async function buildTestCartridge(
 			displayPath: asset.source_path!, content: { kind: 'utf8', bytes: options.cartridge.subarray(asset.start, asset.end) },
 		});
 		availableSources = packaged;
-		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE)!;
+		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE, 0)!;
 		entryModulePath = image.symbols!.metadata.compiledModulePaths[0];
 	}
 	const testModulePath = toLuaModulePath(options.test.sourcePath);
@@ -228,10 +228,10 @@ export async function buildTestCartridge(
 	let companion: TestDebugImage | null = null;
 	if (companionBytes !== undefined && companionBytes !== null) {
 		const companionIndex = await parseCartridgeIndex(companionBytes);
-		const image = loadBlua32ToolingImage(parseCartridgePackage(companionBytes), CART_ROM_BASE);
+		const image = loadBlua32ToolingImage(parseCartridgePackage(companionBytes), CART_ROM_BASE, 0);
 		if (image !== null) companion = { image, sources: romDebugSources(companionBytes, companionIndex.entries, image) };
 	}
-	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE)!;
+	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE, -1)!;
 	let unitPort: BuiltTestCartridge['unitPort'], integrationPort: BuiltTestCartridge['integrationPort'];
 	{
 		const path = driver === undefined ? entry.path : INTEGRATION_TEST_DRIVER;

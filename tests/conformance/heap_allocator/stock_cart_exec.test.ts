@@ -48,7 +48,7 @@ test('stock firmware binds the selected socket before EXEC; RESET discards an un
 			const system = readFileSync(rom);
 			const imageAddress = readLE32(system, BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET);
 			const imageBytes = readLE32(system, BMSX_ROM_HEADER_BLUA32_IMAGE_BYTE_COUNT_OFFSET);
-			const image = decodeBlua32Image(system.subarray(imageAddress, imageAddress + imageBytes), imageAddress);
+			const image = decodeBlua32Image(system.subarray(imageAddress, imageAddress + imageBytes), imageAddress, (imageAddress) < 0x10000000 ? -1 : 0);
 			const { dataAddress, dataByteCount, bssAddress: systemBssAddress, bssByteCount: systemBssByteCount } = image.header;
 			const systemStaticEnd = Math.max(dataAddress + dataByteCount, systemBssAddress + systemBssByteCount);
 			const payload = 'socket one cartridge literal';

@@ -2,6 +2,7 @@
 
 #include "common/primitives.h"
 #include "spec/blua32/type_format.h"
+#include "spec/blua32/execution_domain.h"
 #include <span>
 #include <optional>
 
@@ -20,6 +21,7 @@ struct Blua32RecordType {
 	std::vector<Blua32TypeEdge> edges;
 	bool exported;
 	std::optional<Blua32TypeReference> elementType;
+	std::optional<u32> fixedLength;
 };
 struct Blua32TypeField {
 	std::string name;
@@ -34,6 +36,7 @@ struct Blua32TypeDescriptor {
 	std::vector<Blua32TypeEdge> edges;
 	u32 elementTypeRefAddress = 0;
 	std::optional<Blua32PhysicalTypeReference> elementType;
+	std::optional<u32> fixedLength;
 };
 struct Blua32ContractEntry {
 	u32 kind, ownerDomain;
@@ -45,7 +48,29 @@ struct Blua32TypeImageHeader {
 	u32 signatureDirectoryAddress = 0, signatureCount = 0;
 	u32 contractManifestAddress = 0, contractManifestByteCount = 0;
 };
+struct Blua32Signature {
+ std::string name;
+ std::vector<Blua32TypeReference> parameters, results;
+ u32 effects;
+ bool variadic, openResults, exported;
+};
+struct Blua32SignatureDescriptor {
+ u32 address;
+ std::string name;
+ u32 effects;
+ bool variadic, openResults;
+ u32 parameterTypeRefsAddress, resultTypeRefsAddress;
+ std::vector<Blua32PhysicalTypeReference> parameters, results;
+ u32 contractAddress;
+ std::vector<u8> contractBytes;
+};
+struct Blua32SignatureImport {
+ Blua32Signature signature;
+ u32 address;
+ std::vector<u8> contractBytes;
+};
 struct Blua32TypeMetadata {
+ std::vector<Blua32SignatureDescriptor> signatures;
 	std::vector<Blua32TypeDescriptor> types;
 	std::vector<Blua32ContractEntry> contractManifest;
 	struct Range { u32 address, byteCount; };
@@ -56,13 +81,18 @@ struct Blua32RecordTypeImport {
 	u32 address;
 	std::vector<u8> contractBytes;
 };
+struct Blua32BoundMetadata { std::vector<Blua32RecordTypeImport> types; std::vector<Blua32SignatureImport> signatures; };
 struct Blua32ImageLayout;
 
 std::vector<u8> encodeBlua32TypeContract(const Blua32RecordType& type);
 Blua32RecordType decodeBlua32TypeContract(std::string name, std::span<const u8> bytes, bool exported);
 void validateBlua32TypeLayouts(std::span<const Blua32RecordType* const> types);
-Blua32TypeMetadata readBlua32TypeMetadata(std::span<const u8> bytes, u32 imageAddress, const Blua32TypeImageHeader& header);
-std::vector<Blua32RecordTypeImport> bindBlua32ImageTypes(const Blua32ImageLayout& image, std::span<const Blua32RecordTypeImport> imports);
+Blua32TypeMetadata readBlua32TypeMetadata(std::span<const u8> bytes, u32 imageAddress, const Blua32TypeImageHeader& header, ExecutionDomainId domain);
+u32 expandedBlua32Effects(u32 effects);
+std::vector<u8> encodeBlua32SignatureContract(const Blua32Signature& signature);
+Blua32Signature decodeBlua32SignatureContract(std::string name, std::span<const u8> bytes, bool exported);
+void validateBlua32Signatures(std::span<const Blua32Signature* const> signatures, std::span<const Blua32RecordType* const> types);
+Blua32BoundMetadata bindBlua32ImageContracts(const Blua32ImageLayout& image, std::span<const Blua32RecordTypeImport> imports, std::span<const Blua32SignatureImport> signatures = {});
 void assertRetainedBlua32Types(const Blua32ImageLayout& before, const Blua32ImageLayout& after);
 
 } // namespace bmsx

@@ -88,7 +88,7 @@ export function loadBlua32ImageFromAssets(rombin: Uint8Array, tocEntries: readon
 	const romBaseAddress = header.blua32StartupFunctionAddress < CART_ROM_BASE
 		? SYSTEM_ROM_BASE
 		: CART_ROM_BASE;
-	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, tocEntries);
+	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, (romBaseAddress) < 0x10000000 ? -1 : 0, tocEntries);
 	const sourceMap = symbols ? buildLuaSourceLookup(rombin, tocEntries) : null;
 	const missingSourcePaths = new Set<string>();
 	if (symbols && sourceMap && sourceMap.size > 0) {

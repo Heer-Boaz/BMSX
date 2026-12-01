@@ -38,16 +38,20 @@ constexpr uint32_t BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET = 104u;
 constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET = 108u;
 constexpr uint32_t BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET = 112u;
 
-constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 32u;
+constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 48u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 16u;
 constexpr uint32_t BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = 0u;
 constexpr uint32_t BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 4u;
 constexpr uint32_t BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 8u;
 constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
 constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
-constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
-constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
+constexpr uint32_t BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET = 20u;
+constexpr uint32_t BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET = 24u;
 constexpr uint32_t BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28u;
+constexpr uint32_t BLUA32_FUNCTION_SIGNATURE_OFFSET = 32u;
+constexpr uint32_t BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET = 36u;
+constexpr uint32_t BLUA32_FUNCTION_SOURCE_ID_OFFSET = 40u;
+constexpr uint32_t BLUA32_FUNCTION_RESERVED_OFFSET = 44u;
 
 constexpr uint32_t BLUA32_STACK_MAP_ENTRY_COUNT_OFFSET = 0u;
 constexpr uint32_t BLUA32_STACK_MAP_ENTRIES_OFFSET = 4u;
@@ -104,7 +108,8 @@ enum class Blua32ConstantTag : uint32_t {
 	String = 5u,
 	Float = 4u,
 	CodeFunction = 12u,
-	TypeDescriptor = 13u, // Immutable image address, not a guest Record.
+	TypeDescriptor = 13u,
+	SignatureDescriptor = 14u, // Immutable image address, not a guest Record.
 };
 
 } // namespace bmsx
