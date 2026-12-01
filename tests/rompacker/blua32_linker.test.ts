@@ -174,6 +174,8 @@ function makeSystemObject(
 					constPool: Array.from(constPool),
 					moduleProtos: [],
 					moduleExports: [],
+					recordTypes: [],
+					recordImports: [],
 					staticModulePaths: [],
 					bytes: new Uint8Array(0),
 					symbols: [],
@@ -336,7 +338,12 @@ test('BLua32 linker emits one self-describing physical image', () => {
 	assert.equal(image.header.imageByteCount, linked.bytes.byteLength);
 	assert.equal(image.functions[0].address, image.header.functionTableAddress);
 	assert.equal(image.functions[0].codeAddress, image.header.textAddress);
-	assert.deepEqual(Array.from(image.rodataBytes), [1, 2, 3, 4]);
+	assert.deepEqual(Array.from(image.rodataBytes.subarray(0, object.sections.rodata.bytes.length)), [1, 2, 3, 4]);
+	assert.deepEqual(image.types, []);
+	assert.deepEqual(image.contractManifest, []);
+	assert.equal(image.header.contractManifestByteCount, 4);
+	assert.equal(image.header.contractManifestAddress + image.header.contractManifestByteCount,
+		image.header.rodataAddress + image.header.rodataByteCount);
 	assert.deepEqual(Array.from(image.dataLoadBytes), [5, 6, 7, 8]);
 	assert.deepEqual(Array.from(image.textBytes), Array.from(object.sections.text.code));
 	assert.deepEqual(image.constants, ['literal', integerConstant(3)]);

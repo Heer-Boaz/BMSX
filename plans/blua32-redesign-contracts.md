@@ -1,4 +1,4 @@
-# BLua32 contractregister — opdracht 00
+# blua32 contractregister — opdracht 00
 
 **Status:** bevroren ontwerpcontract; activering per onderstaande fase. Opdracht 00 implementeert geen R1-feature.
 **Gecontroleerde basis:** `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`.
@@ -327,7 +327,7 @@ Rootkind en ValueTag zijn verschillende namespaces: rootkind 16 wordt eerst als 
 
 Er bestaat één actueel imageformaat, zonder versioning of backwardscompatibility. R1 vervangt de header door de onderstaande **116-byte** vorm en verandert ROMpack, BIOSadmission, TS/C++ image readers, fixtures en tools tegelijk. R2/L1/I1 veranderen waar nodig dezelfde actuele structuren met hun volledige consumerketen. Alle afgeleide artifacts en caches worden bij zo'n contractwijziging ongeldig; systeem-ROM, cartridges en tools worden volledig herbouwd. Er is geen decoder, conversie, onderhandeling of fallback voor een eerdere vorm.
 
-De vaste BLua32-marker blijft `0x32334c42`; hij is geen versiecode. De bestaande velden op +0..+88 houden hun concrete betekenis. De aanvullende woorden zijn:
+De vaste blua32-marker blijft `0x32334c42`; hij is geen versiecode. De bestaande velden op +0..+88 houden hun concrete betekenis. De aanvullende woorden zijn:
 
 | Offset | u32-veld |
 | --- | --- |

@@ -71,6 +71,7 @@ type WindowCandidate = StronglyConnectedNode<WindowCandidate> & {
 
 export type WindowBodyLowering = {
 	extraLaneInstruction?: Instruction;
+	reserveWindowInstruction?: Instruction;
 	instructions: Instruction[];
 	stackMapContinuations?: readonly StackMapContinuation[];
 	origins: number[];
@@ -1077,7 +1078,6 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 		for (let written = starts[i]; written < instructions.length; ++written) origins.push(i);
 	}
 	starts[body.instructions.length] = instructions.length;
-	if (preflight) preflight.a = preflight.b = (entry ? placement + entry.width : maxStack) - 1;
 	for (const instruction of branches) rewriteBranchTargets(instruction, index => starts[index]);
 	let stackMapContinuations: StackMapContinuation[] | undefined;
 	if (activation || entry) {
@@ -1109,7 +1109,7 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			return heldRoots ? { instruction, ...map, ...unwind, roots: [...map.roots, ...heldRoots] } : { instruction, ...map, ...unwind };
 		});
 	}
-	return simplifyPhysicalControlFlow({ instructions, origins, starts, maxStack, extraLaneInstruction, stackMapContinuations,
+	return simplifyPhysicalControlFlow({ instructions, origins, starts, maxStack, extraLaneInstruction, reserveWindowInstruction: preflight, stackMapContinuations,
 		registerBias: registerBias + generalBias, softwareEntry: entry !== undefined, softwareCalls, linkSlots }, skipGuards);
 }
 
@@ -1906,6 +1906,13 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			}
 		}
 	}
-	for (const body of rewrites.values()) if (body.extraLaneInstruction) body.extraLaneInstruction.b = body.maxStack;
+	for (const body of rewrites.values()) {
+		if (body.extraLaneInstruction) body.extraLaneInstruction.b = body.maxStack;
+		// Local firmware entries acquire their complete extent only after the
+		// fixed-call graph has been composed. Reserve the entire window before
+		// constructor admission can modify allocator state.
+		if (body.reserveWindowInstruction)
+			body.reserveWindowInstruction.a = body.reserveWindowInstruction.b = body.maxStack - 1;
+	}
 	return { entries: new Set(windows.keys()), bodies: rewrites, transfers };
 }

@@ -1,4 +1,6 @@
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
+import { asInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { readDebugRegisterValue } from '../../ide/runtime/debug_values';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bindFunctionProbe } from '../../ide/runtime/function_probe';
@@ -27,11 +29,11 @@ return value`, 'observer.lua', optLevel);
 	const binding = bindFunctionProbe(image, 'observer', 'mix', [0, 1]);
 	assert.equal(binding.status, 'bound');
 	if (optLevel === 3) assert.ok(binding.points.length > 1, 'the fixture actually includes inlined entry locations');
-	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
+	const locations = new Map(binding.points.map(point => [point.pc, point.locations]));
 	const seen: number[][] = [];
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(domain, pc, registers) {
 		assert.equal(domain, -1);
-		seen.push(locations.get(pc)!.map(slot => registers.getInteger(slot)));
+		seen.push(locations.get(pc)!.map(location => asInteger(readDebugRegisterValue(registers, location))));
 	} });
 	runGuestToHalt(cpu, 100_000);
 	let value = 11;
@@ -59,10 +61,10 @@ return true`, 'loop_entry.lua', optLevel));
 	const { cpu } = createTestSystemCpu(linked);
 	const binding = bindFunctionProbe({ layout: linked.image, symbols: linked.symbols }, 'loop_entry', 'observe', [0]);
 	assert.equal(binding.status, 'bound');
-	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
+	const locations = new Map(binding.points.map(point => [point.pc, point.locations]));
 	const seen: number[] = [];
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
-		seen.push(registers.getInteger(locations.get(pc)![0]));
+		seen.push(asInteger(readDebugRegisterValue(registers, locations.get(pc)![0])));
 	} });
 	runGuestToHalt(cpu, 100_000);
 	assert.deepEqual(seen, [3]);
@@ -106,7 +108,7 @@ return definitions`;
 	const { cpu } = createTestSystemCpu(linked), image = { layout: linked.image, symbols: linked.symbols };
 	const binding = bindFunctionProbe(image, 'registrations', 'scenes.register', [0, 1]);
 	assert.ok(binding.status === 'bound');
-	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
+	const locations = new Map(binding.points.map(point => [point.pc, point.locations]));
 	const observed: { id: string; call: string }[] = [], lines = source.split('\n');
 	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
 		const depth = cpu.getFrameDepth();
@@ -114,7 +116,7 @@ return definitions`;
 		const range = blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, callerPc);
 		assert.ok(range !== null && range.path === 'registrations.lua');
 		assert.equal(range.start.line, range.end.line);
-		observed.push({ id: new StringPool(cpu.memory).toString(registers.getStringId(locations.get(pc)![0])),
+		observed.push({ id: new StringPool(cpu.memory).toString(valuePayload(readDebugRegisterValue(registers, locations.get(pc)![0]))),
 			call: lines[range.start.line - 1].slice(range.start.column - 1, range.end.column) });
 	} });
 	try { runGuestToHalt(cpu, 100_000); }

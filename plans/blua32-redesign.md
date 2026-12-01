@@ -1,4 +1,4 @@
-# BLua32: uitvoeringsplan voor taal, runtime en compiler
+# blua32: uitvoeringsplan voor taal, runtime en compiler
 
 Opgesteld op 1 december 2026 voor overdracht tussen ChatGPT-/Codex-conversaties.
 
@@ -12,7 +12,7 @@ De gebruiker wil een structurele herbouw. Migratiekosten, hoeveelheid werk en be
 
 Het gekozen eindresultaat:
 
-- BLua behoudt zijn Lua-achtige schrijfwijze. Dit plan voert geen migratie naar C uit.
+- blua behoudt zijn Lua-achtige schrijfwijze. Dit plan voert geen migratie naar C uit.
 - Functies hebben statische parameter-, resultaat- en effectcontracten. Lokale inferentie blijft mogelijk; ontbrekend typebewijs wordt geen impliciete `Any`/`Value`.
 - Gewone spelgegevens gebruiken managed records met vaste velden en homogene typed arrays. Echte dynamiek gebruikt expliciete `Table`- en `Value`-types.
 - De GC traceert records en arrays aan de hand van onveranderlijke typedescriptors. Scalarvelden worden niet als dynamische tabelslots bezocht.
@@ -154,7 +154,7 @@ Splits GC-kosten daarom in hoeveelheid bezocht werk, guestcycli per bezoek, allo
 
 ROM-strings krijgen al een inhoudshash in [blua32_rom_strings.ts](../toolchain/ts/rompack/blua32_rom_strings.ts). Dynamische Table-buckets gebruiken voor String-keys momenteel de geïnterneerde identiteit in [table_reinsert.lua](../machine/bios/kernel/table_reinsert.lua). De bestaande inhoudshash voor Table-buckets gebruiken is een aparte keuze; records hebben geen hash nodig. Voeg geen tweede inhoudshash toe en wijzig niet slechts één lookup-/insertowner.
 
-De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runtime/lua_pipeline.ts) en [source_media.ts](../ide/workbench/services/execution/source_media.ts). Browseruitvoerbaarheid is dus een productgate. C als brontaal, LLVM als backend en Wasm als uitvoeringsvorm zijn verschillende besluiten. Dit plan kiest de getypeerde BLua-richting en maakt geen ongevraagde C-/LLVM-migratie.
+De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runtime/lua_pipeline.ts) en [source_media.ts](../ide/workbench/services/execution/source_media.ts). Browseruitvoerbaarheid is dus een productgate. C als brontaal, LLVM als backend en Wasm als uitvoeringsvorm zijn verschillende besluiten. Dit plan kiest de getypeerde blua-richting en maakt geen ongevraagde C-/LLVM-migratie.
 
 ## 5. Contracten die opdracht 00 moet vastleggen
 
@@ -327,7 +327,7 @@ Bewaar een duidelijke eigenaar voor echte groei, publicatie en allocatiefalen. C
 
 **Werk:** gebruik voor counts, hashes, adressen, tags, kleuren en descriptors concrete woord-/pointercontracten. Beperk dynamische Value-afhandeling tot echte taalservices. Maak allocator-, GC-, barrier- en hardwareleaves expliciet qua effecten; gebruik de juiste vaste opslag. Migreer alle betrokken callsites en verwijder overbodige dynamische interne interfaces.
 
-**Gereed wanneer:** de collector, tablekernel en allocator niet telkens dynamische taaltypes hoeven terug te ontdekken voor hun eigen interne woorden; bewuste dynamic services blijven correct. Controleer gegenereerde code en guestcycli van trace, mark, sweep, barrier, allocatie en lookup afzonderlijk. BIOSboot, interrupts, OOM/faults en TS/C++-pariteit slagen. Dit is een BLua-systeemlaag, geen stilzwijgende C-port.
+**Gereed wanneer:** de collector, tablekernel en allocator niet telkens dynamische taaltypes hoeven terug te ontdekken voor hun eigen interne woorden; bewuste dynamic services blijven correct. Controleer gegenereerde code en guestcycli van trace, mark, sweep, barrier, allocatie en lookup afzonderlijk. BIOSboot, interrupts, OOM/faults en TS/C++-pariteit slagen. Dit is een blua-systeemlaag, geen stilzwijgende C-port.
 
 ### M2 — Cartlib: vaste gegevens en volledige publieke contractmigratie
 

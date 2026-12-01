@@ -1,5 +1,5 @@
 import { LuaCompletion } from '../analysis/completion';
-import { LuaBinaryOperator as B, LuaUnaryOperator as U, LuaSyntaxKind as S, LuaTableFieldKind,
+import { LuaAssignmentOperator as A, LuaBinaryOperator as B, LuaUnaryOperator as U, LuaSyntaxKind as S, LuaTableFieldKind,
 	type LuaExpression, type LuaFunctionExpression, type LuaCallExpression, type LuaTypeReference,
 	type LuaRecordDeclarationStatement, type LuaStructDeclarationStatement, type LuaTypeImportStatement } from '../syntax/ast';
 import { walkLuaAst } from '../syntax/ast/traversal';
@@ -19,6 +19,10 @@ const primitive = new Map<string, ProgramTypeReference>([
 ]);
 const i32 = primitive.get('i32')!, f32 = primitive.get('f32')!, bool = primitive.get('bool')!;
 const referenceKinds = new Set([K.String, K.Table, K.Thread, K.Record]);
+const compoundOperators: Readonly<Partial<Record<A, B>>> = {
+	[A.AddAssign]: B.Add, [A.SubtractAssign]: B.Subtract, [A.MultiplyAssign]: B.Multiply,
+	[A.DivideAssign]: B.Divide, [A.ModulusAssign]: B.Modulus, [A.ExponentAssign]: B.Exponent,
+};
 type Definition = { file: FileSemanticData; node: LuaRecordDeclarationStatement | LuaStructDeclarationStatement };
 type FunctionSource = { file: FileSemanticData; flow: FunctionValueFlowEntry };
 const align = (size: number, alignment: number): number => Math.ceil(size / alignment) * alignment;
@@ -166,7 +170,7 @@ export class RecordTypes {
 			const file = this.snapshot.getFileData(declaration.file)!;
 			let result: ProgramTypeReference | undefined;
 			for (const write of file.declarationValuesByDeclaration.get(declaration.id) ?? []) {
-				const type = this.written(file, write);
+				const type = this.written(file, write, result);
 				result = result === undefined ? type : this.join(result, type);
 				if (recordBaseKind(result) === K.Record || recordBaseKind(result) === K.Struct) break;
 			}
@@ -174,10 +178,13 @@ export class RecordTypes {
 		} finally { this.declarationBusy.delete(declaration.id); }
 	}
 
-	private written(file: FileSemanticData, write: DeclarationValueEntry): ProgramTypeReference {
+	private written(file: FileSemanticData, write: DeclarationValueEntry, previous?: ProgramTypeReference): ProgramTypeReference {
 		const node = write.syntax;
-		if (node.kind === S.LocalAssignmentStatement || node.kind === S.AssignmentStatement)
-			return this.values(file.file, node.kind === S.LocalAssignmentStatement ? node.values : node.right)[write.index] ?? RECORD_NIL;
+		if (node.kind === S.LocalAssignmentStatement || node.kind === S.AssignmentStatement) {
+			const value = this.values(file.file, node.kind === S.LocalAssignmentStatement ? node.values : node.right)[write.index] ?? RECORD_NIL;
+			return node.kind === S.AssignmentStatement && node.operator !== A.Assign
+				? this.binaryResult(compoundOperators[node.operator], previous ?? RECORD_VALUE, value) : value;
+		}
 		if (node.kind === S.ForNumericStatement) return this.expression(file.file, node.start);
 		return RECORD_VALUE;
 	}
@@ -204,8 +211,7 @@ export class RecordTypes {
 			case S.MemberExpression: {
 				const base = this.expression(path, expression.base), kind = recordBaseKind(base);
 				if (kind !== K.Record && kind !== K.Struct) {
-					const raw = this.rawStorage(path, expression);
-					return raw === undefined ? RECORD_VALUE : raw.name === 'f32' || raw.name === 'f64' ? f32 : i32;
+					return this.rawReadType(this.rawStorage(path, expression));
 				}
 				if (base.kind & RECORD_NULLABLE) this.fail(path, expression.span, 'Unbox a nullable reference to its nonnullable type before field access.');
 				const field = this.layout(base).fields.find(field => field.name === expression.member.name);
@@ -217,30 +223,37 @@ export class RecordTypes {
 					const access = getMemoryAccessKindForName(expression.base.name);
 					if (access !== null) return access === 'binary32' || access === 'binary64' ? f32 : i32;
 				}
-				const type = this.rawStorage(path, expression.base);
-				return type === undefined ? RECORD_VALUE : type.name === 'f32' || type.name === 'f64' ? f32 : i32;
+				return this.rawReadType(this.rawStorage(path, expression.base));
 			}
 			case S.CallExpression: return this.callResults(path, expression)[0] ?? RECORD_NIL;
 			case S.UnaryExpression:
 				if (expression.operator === U.Dereference) {
-					const type = this.rawStorage(path, expression.operand);
-					return type === undefined ? RECORD_VALUE : type.name === 'f32' || type.name === 'f64' ? f32 : i32;
+					return this.rawReadType(this.rawStorage(path, expression.operand));
 				}
 				if (expression.operator === U.Not) return bool;
 				if (expression.operator === U.Length || expression.operator === U.BitwiseNot) return i32;
 				return this.expression(path, expression.operand);
-			case S.BinaryExpression: {
-				const operator = expression.operator;
-				if (operator >= B.Equal && operator <= B.GreaterEqual) return bool;
-				if (operator >= B.BitwiseOr && operator <= B.ShiftRight) return i32;
-				if (operator === B.Concat) return primitive.get('string')!;
-				const a = this.expression(path, expression.left), b = this.expression(path, expression.right);
-				if (operator === B.And || operator === B.Or) return this.join(a, b);
-				if (operator === B.Divide || operator === B.Exponent) return f32;
-				return a.kind === K.I32 && b.kind === K.I32 ? i32 : a.kind === K.F32 && b.kind === K.F32 ? f32 : RECORD_VALUE;
-			}
+			case S.BinaryExpression:
+				return this.binaryResult(expression.operator, this.expression(path, expression.left), this.expression(path, expression.right));
 			default: return RECORD_VALUE;
 		}
+	}
+	private binaryResult(operator: B, left: ProgramTypeReference, right: ProgramTypeReference): ProgramTypeReference {
+		if (operator >= B.Equal && operator <= B.GreaterEqual) return bool;
+		if (operator >= B.BitwiseOr && operator <= B.ShiftRight) return i32;
+		if (operator === B.Concat) return primitive.get('string')!;
+		if (operator === B.And || operator === B.Or) return this.join(left, right);
+		if (operator === B.Divide || operator === B.Exponent)
+			return left.kind === right.kind && (left.kind === K.I32 || left.kind === K.F32) ? f32 : RECORD_VALUE;
+		if (left.kind === K.I32 && right.kind === K.I32) return i32;
+		if (left.kind === K.F32 && right.kind === K.F32) return f32;
+		return RECORD_VALUE;
+	}
+	private rawReadType(type: LuaTypeReference | undefined): ProgramTypeReference {
+		if (type === undefined || type.name === 'value') return RECORD_VALUE;
+		if (type.name === 'string') return primitive.get('string')!;
+		if (type.name === 'f32' || type.name === 'f64') return f32;
+		return i32;
 	}
 
 	private rawStorage(path: string, expression: LuaExpression): LuaTypeReference | undefined {
@@ -361,18 +374,22 @@ export class RecordTypes {
 		if (!this.enabled) return;
 		for (const [name, definition] of this.definitions) if (definition.node.kind === S.RecordDeclarationStatement || definition.node.exported)
 			this.layout({ kind: definition.node.kind === S.RecordDeclarationStatement ? K.Record : K.Struct, name });
-		for (const path of this.typedFiles) {
-			const file = this.snapshot.getFileData(path)!;
+		// A module without type syntax can still receive a record from an imported
+		// factory or call a typed export. Validate the complete source closure.
+		for (const file of this.snapshot.files) {
+			const path = file.file;
 			for (const [name, binding] of this.imports.get(path)!) this.named(path, name, binding.statement.span);
 			for (const declaration of file.decls) {
 				if (declaration.typeRef === undefined) continue;
 				const expected = this.declared(declaration);
 				if (recordBaseKind(expected) === K.Struct) this.fail(path, declaration.span, 'Inline structs require a containing managed record in R1.');
 				for (const write of file.declarationValuesByDeclaration.get(declaration.id) ?? [])
-					this.requireType(path, write.syntax.span, expected, this.written(file, write));
+					this.requireType(path, write.syntax.span, expected, this.written(file, write, expected));
 			}
 			for (const flow of file.functionValueFlows) if (flow.expression.resultTypes !== undefined) {
 				const expected = this.results(flow.expression);
+				if (expected.some(type => recordBaseKind(type) === K.Struct))
+					this.fail(path, flow.expression.span, 'Inline structs cannot be function results in R1; copy them directly into a containing managed record.');
 				if (expected.length !== 0 && flow.completion & (LuaCompletion.Fallthrough | LuaCompletion.Unresolved))
 					this.fail(path, flow.expression.span, 'A function with declared results must return them on every completing path.');
 				for (const returned of flow.returns) {
@@ -381,12 +398,18 @@ export class RecordTypes {
 					for (let index = 0; index < expected.length; ++index) this.requireType(path, returned.statement.span, expected[index], actual[index]);
 				}
 			}
+			const inlinePayloads = new WeakSet<LuaExpression>();
 			walkLuaAst(file.chunk, node => {
 				if (node.kind === S.IndexExpression) {
 					const kind = recordBaseKind(this.expression(path, node.base));
 					if (kind === K.Record || kind === K.Struct) this.fail(path, node.span, 'Managed record fields require a declared field name.');
-				} else if (node.kind === S.MemberExpression) this.expression(path, node);
-				else if (node.kind === S.CallExpression) this.validateCall(path, node);
+				} else if (node.kind === S.MemberExpression) {
+					// Chained field selection names a payload region of the same owner.
+					// A standalone struct constructor followed by .field has no owner.
+					if (node.base.kind === S.MemberExpression && recordBaseKind(this.expression(path, node.base)) === K.Struct)
+						inlinePayloads.add(node.base);
+					this.expression(path, node);
+				} else if (node.kind === S.CallExpression) this.validateCall(path, node, inlinePayloads);
 				else if (node.kind === S.AssignmentStatement) {
 					const values = this.values(path, node.right);
 					for (let index = 0; index < node.left.length; ++index) {
@@ -412,10 +435,21 @@ export class RecordTypes {
 						if (target.kind === S.MemberExpression) {
 							const owner = recordBaseKind(this.expression(path, target.base));
 							if (owner !== K.Record && owner !== K.Struct) continue;
+							if (recordBaseKind(expected) === K.Struct) {
+								inlinePayloads.add(target);
+								if (node.right[index] !== undefined) inlinePayloads.add(node.right[index]);
+							}
 						} else if (recordBaseKind(expected) !== K.Record && recordBaseKind(expected) !== K.Struct) continue;
-						this.requireType(path, target.span, expected, values[index] ?? RECORD_NIL);
+						const value = values[index] ?? RECORD_NIL;
+						this.requireType(path, target.span, expected, node.operator === A.Assign ? value
+							: this.binaryResult(compoundOperators[node.operator], expected, value));
 					}
 				}
+				const identifierReference = node.kind === S.IdentifierExpression ? file.referencesBySyntax.get(node)?.referenceKind : undefined;
+				if ((node.kind === S.CallExpression || node.kind === S.MemberExpression
+					|| node.kind === S.IdentifierExpression && (identifierReference === 'identifier' || identifierReference === 'self'))
+					&& recordBaseKind(this.expression(path, node)) === K.Struct && !inlinePayloads.has(node))
+					this.fail(path, node.span, 'Inline structs have no standalone value in R1; copy them directly into a containing managed record.');
 			});
 		}
 	}
@@ -427,7 +461,7 @@ export class RecordTypes {
 			|| target.base.kind === S.IdentifierExpression && getMemoryAccessKindForName(target.base.name) !== null);
 	}
 
-	private validateCall(path: string, expression: LuaCallExpression): void {
+	private validateCall(path: string, expression: LuaCallExpression, inlinePayloads: WeakSet<LuaExpression>): void {
 		const constructor = this.constructorType(path, expression);
 		if (constructor !== undefined) {
 			const fields = this.layout(constructor).fields, supplied = new Set<string>();
@@ -438,6 +472,7 @@ export class RecordTypes {
 				const expected = fields.find(candidate => candidate.name === field.name);
 				if (expected === undefined || supplied.has(field.name)) this.fail(path, field.span, `Unknown or duplicate record field '${field.name}'.`);
 				supplied.add(field.name); this.require(path, field.value, expected.type);
+				if (recordBaseKind(expected.type) === K.Struct) inlinePayloads.add(field.value);
 			}
 			if (supplied.size !== fields.length) this.fail(path, initializer.span, 'Record constructors must initialize every declared field.');
 			return;

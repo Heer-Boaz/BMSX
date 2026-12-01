@@ -1,4 +1,4 @@
-# BLua32 volledige consumerinventaris — opdracht 00
+# blua32 volledige consumerinventaris — opdracht 00
 
 Basis: `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`. Broninspectie en AST-census; uitvoeringsgates en meetresultaten staan in [00.md](blua32-redesign-reports/00.md).
 

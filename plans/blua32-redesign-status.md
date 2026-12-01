@@ -1,10 +1,10 @@
-# Voortgang BLua32-herontwerp
+# Voortgang blua32-herontwerp
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Eerstvolgende opdracht: R1 — Managed records als complete verticale productfeature, inclusief runtime_bench en alle directe consumers.**
+**Actieve opdracht: R1 — Managed records als complete verticale productfeature, inclusief runtime_bench en alle directe consumers.**
 
-Opdracht 00 is op 1 december 2026 afgerond: het [contractregister](blua32-redesign-contracts.md), de [volledige consumerinventaris](blua32-redesign-consumers.md), [layoutfixtures](blua32-redesign-layout-fixtures.json) en de [reproduceerbare meetbasis/overdracht](blua32-redesign-reports/00.md) zijn geleverd. De productiecompiler en runtime zijn in 00 niet gewijzigd; R1 is niet gestart. De geselecteerde bestaande compiler-/ABI-tests slagen 58/59; de bestaande protected-trapfailure en parserafwijking staan exact in het rapport. De nieuwe kernel-, world-, host-, productieframe- en buildproeven slagen.
+Opdracht 00 is op 1 december 2026 afgerond: het [contractregister](blua32-redesign-contracts.md), de [volledige consumerinventaris](blua32-redesign-consumers.md), [layoutfixtures](blua32-redesign-layout-fixtures.json) en de [reproduceerbare meetbasis/overdracht](blua32-redesign-reports/00.md) zijn geleverd. De productiecompiler en runtime zijn in 00 niet gewijzigd; R1 wordt uitgevoerd; de actuele implementatie en gates staan in [R1.md](blua32-redesign-reports/R1.md). De geselecteerde bestaande compiler-/ABI-tests slagen 58/59; de bestaande protected-trapfailure en parserafwijking staan exact in het rapport. De nieuwe kernel-, world-, host-, productieframe- en buildproeven slagen.
 
 Referentiecompiler: `f1a232cb2ea7de9dec6fbf14b3898a214a7e877b`.
 Master bij opstellen: `bf6b537f7f456ca6561508fe8f378d0d6fac4972`.
@@ -16,7 +16,7 @@ Nieuwe gesprekken beginnen bij de dan actuele `origin/master`.
 | ID | Resultaat | Vereist | Status | Geïntegreerde commit / rapport |
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
-| R1 | Managed records, tracing en echte consumer | 00 | Niet gestart | — |
+| R1 | Managed records, tracing en echte consumer | 00 | Bezig | [R1.md](blua32-redesign-reports/R1.md) |
 | R2 | Typed arrays en echte consumer | R1 | Niet gestart | — |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
@@ -49,7 +49,7 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 - Geen versioning of backwardscompatibility: één actueel formaat, alle producenten/consumers tegelijk aanpassen, afgeleide artifacts/caches ongeldig maken en volledig herbouwen. Geen runtime-ABI-versieveld, capabilityonderhandeling, historische decoder of verborgen vervangend versiemechanisme.
 - Datamodel en GC-contracten gaan vóór de compilerkern; R1/R2 bewijzen complete definitieve capabilities met de bestaande productiecompiler.
 - Na C4 is I1 de volgende hoofdopdracht. C5/C6/C7 zijn paralleliseerbare componenten met één gezamenlijke productintegratie; geen losse halfwerkende masterversies.
-- BLua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
+- blua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
 - Browsercompilatie, TS/C++-pariteit en bestaande hardwarelimieten blijven productvoorwaarden.
 - De actuele worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
 - ROM-contenthash bestaat al; het Table-buckethashcontract wordt afzonderlijk beslist.

@@ -169,11 +169,146 @@ local c: i32 = mem32le[16]
 local d: f32 = memf32le[20]
 local e: i32 = i32(1.0)
 local f: f32 = f32(2)
-p.text = 'constant pool entry'
+local text: string = p.text
 p.integer = a + c + e
 p.float = b + d + f
 return a`));
 });
+
+const factoryModule = { path: 'owner', source: `export record row x: i32 end
+return { make = function(): row return row { x = 1 } end,
+ take = function(r: row): i32 return r.x end }` };
+for (const optLevel of [0, 3] as const) {
+	for (const [name, source, expected] of [
+		['integer division', 'record row n: i32 end\nlocal r = row { n = 4 }\nr.n /= 2', /Expected i32, received f32/],
+		['integer exponent', 'record row n: i32 end\nlocal r = row { n = 4 }\nr.n ^= 2', /Expected i32, received f32/],
+		['mixed integer addition', 'record row n: i32 end\nlocal r = row { n = 4 }\nr.n += 0.5', /Expected i32, received value/],
+		['mixed float addition', 'record row n: f32 end\nlocal r = row { n = 4.0 }\nr.n += 2', /Expected f32, received value/],
+		['mixed float division', 'record row n: f32 end\nlocal r = row { n = 4.0 }\nr.n /= 2', /Expected f32, received value/],
+		['mixed ordinary arithmetic', 'record row n: f32 end\nlocal r = row { n = 4.0 }\nr.n = r.n + 2', /Expected f32, received value/],
+		['string addition', "record row text: string end\nlocal r = row { text = 'a' }\nr.text += 'b'", /Expected string, received value/],
+		['boolean addition', 'record row flag: bool end\nlocal r = row { flag = true }\nr.flag += true', /Expected bool, received value/],
+		['annotated local division', 'local n: i32 = 4\nn /= 2', /Expected i32, received f32/],
+		['annotated parameter division', 'local f = function(n: i32): i32 n /= 2 return n end\nreturn f(4)', /Expected i32, received f32/],
+	] as const) test(`O${optLevel}: typed writes reject the result of ${name}`, () => {
+		assert.throws(() => compile(source, optLevel), expected);
+	});
+	test(`O${optLevel}: ordinary and compound typed arithmetic share the same result rules`, () => {
+		const source = `record state integer: i32 floating: f32 text: string flag: bool end
+data seed: i32 = 12
+data real: f32 = 1.5
+bss result: u32[7]
+local r = state { integer = *seed, floating = *real, text = 'count', flag = false }
+r.integer += 2
+r.integer -= 3
+r.integer *= 4
+r.integer %= 7
+result[0] = r.integer
+r.floating += f32(2)
+r.floating *= 2.0
+r.floating -= 1.0
+r.floating /= 4.0
+r.floating %= 1.0
+r.floating ^= 2.0
+result[1] = blua32.payload(box(r.floating))
+r.integer = ((r.integer | 8) & 15) >> 1
+result[2] = r.integer
+r.text = r.text .. r.integer
+r.flag = r.text == 'count5'
+result[3] = r.flag and 1 or 0
+r.floating = f32(r.integer) + 0.5
+r.floating = r.floating // 2.0
+result[4] = blua32.payload(box(r.floating))
+local amount: f32 = 3.0
+amount *= 2.0
+amount /= 4.0
+result[5] = blua32.payload(box(amount))
+local counter = 2
+counter += 3
+r.integer = counter
+result[6] = r.integer
+halt_until_irq`;
+		const linked = linkManagedTestSystem(source, optLevel);
+		const { cpu, memory } = bootManagedTestSystem(linked);
+		runGuestToHalt(cpu, 500_000);
+		const address = linked.layout.header.bssAddress + linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
+		assert.deepEqual(Array.from({ length: 7 }, (_, i) => memory.readMappedWord(address + 4 * i)), [2, 0x3e800000, 5, 1, 0x40000000, 0x3fc00000, 5]);
+	});
+}
+for (const optLevel of [0, 3] as const) {
+	for (const [name, source, expected] of [
+		['record write', "local m = require('owner')\nlocal r = m.make()\nr.x = 'wrong'\nreturn r.x", /Expected i32, received string/],
+		['typed call', "local m = require('owner')\nreturn m.take({ x = 1 })", /Expected owner.row, received table/],
+	] as const) test(`O${optLevel}: unannotated imported consumers reject an invalid ${name}`, () => {
+		assert.throws(() => compile(source, optLevel, [factoryModule]), expected);
+	});
+	for (const [name, storage, expression] of [
+		['dereference', 'bss slot: value', '*slot'],
+		['index', 'bss slots: value[1]', 'slots[0]'],
+		['member', 'struct cell slot: value end\nbss storage: cell', 'storage.slot'],
+	] as const) test(`O${optLevel}: raw value ${name} cannot supply a static i32 field`, () => {
+		assert.throws(() => compile(`record row x: i32 end\n${storage}\nreturn row { x = ${expression} }`, optLevel), /Expected i32, received value/);
+	});
+	test(`O${optLevel}: raw string and value reads preserve their actual tagged representations`, () => {
+		const source = `record item direct: string indexed: string member: string payload: value end
+rodata direct: string = 'direct'
+rodata indexed: string[1] = { 'indexed' }
+struct text_view text: string end
+rodata member: text_view = { text = 'member' }
+bss slot: value
+bss result: u32[5]
+local words: *u32 = slot
+words[0], words[1] = 29, 3
+local r = item { direct = *direct, indexed = indexed[0], member = member.text, payload = *slot }
+result[0] = r.direct == 'direct' and 1 or 0
+result[1] = r.indexed == 'indexed' and 1 or 0
+result[2] = r.member == 'member' and 1 or 0
+result[3] = unbox<i32>(r.payload)
+result[4] = require('consumer').run()
+halt_until_irq`;
+		const consumer = { path: 'consumer', source: `local m = require('owner')
+return { run = function() local r = m.make() r.x = 41 return m.take(r) end }` };
+		const linked = linkManagedTestSystem(source, optLevel, [factoryModule, consumer]);
+		const { cpu, memory } = bootManagedTestSystem(linked);
+		runGuestToHalt(cpu, 300_000);
+		const address = linked.layout.header.bssAddress + linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
+		assert.deepEqual(Array.from({ length: 5 }, (_, i) => memory.readMappedWord(address + 4 * i)), [1, 1, 1, 29, 41]);
+	});
+}
+
+const inlineTypes = 'struct point x: i32 end\nrecord row p: point end\n';
+for (const optLevel of [0, 3] as const) {
+	for (const [name, source] of [
+		['constructor return', 'return point { x = 1 }'],
+		['declared result', 'local make = function(): point return point { x = 1 } end\nreturn make()'],
+		['dynamic argument', 'local take = function(x) return x end\nreturn take(point { x = 1 })'],
+		['inferred local alias', 'local p = point { x = 1 }\nreturn p.x'],
+		['record field alias', 'local r = row { p = point { x = 1 } }\nlocal p = r.p\nreturn p.x'],
+		['record field return', 'local r = row { p = point { x = 1 } }\nreturn r.p'],
+		['Table field', 'return { p = point { x = 1 } }'],
+		['global store', 'escaped = point { x = 1 }'],
+		['closure escape', 'local r = row { p = point { x = 1 } }\nreturn function() return r.p end'],
+		['standalone projection', 'return point { x = 1 }.x'],
+	] as const) test(`O${optLevel}: inline structs reject ${name}`, () => {
+		assert.throws(() => compile(inlineTypes + source, optLevel), /Inline structs.*containing managed record/);
+	});
+	test(`O${optLevel}: inline payload copies and chained reads keep their containing record`, () => {
+		const source = `${inlineTypes}
+bss result: u32[3]
+local first = row { p = point { x = 17 } }
+local second = row { p = first.p }
+first.p = point { x = 23 }
+result[0], result[1] = first.p.x, second.p.x
+first.p = second.p
+result[2] = first.p.x
+halt_until_irq`;
+		const linked = linkManagedTestSystem(source, optLevel);
+		const { cpu, memory } = bootManagedTestSystem(linked);
+		runGuestToHalt(cpu, 300_000);
+		const address = linked.layout.header.bssAddress + linked.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result')!.offset;
+		assert.deepEqual(Array.from({ length: 3 }, (_, i) => memory.readMappedWord(address + 4 * i)), [23, 17, 17]);
+	});
+}
 
 test('type-only imports can bind exact System-owned external descriptors', () => {
 	const external: ProgramRecordType = {

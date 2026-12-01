@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import { ValueTag, asInteger, valueFromTag, valuePayload, valueRecord, valueTag } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, asInteger, valueFromTag, valuePayload, valueRecord, valueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { CART_ROM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -65,7 +65,7 @@ function fixture() {
 
 for (const domain of [-1, 0, 1] as const) test(`managed record inspection follows immutable descriptors and Unicode names in domain ${domain}`, () => {
 	const { guest, memory, records } = fixture(), record = records[domain + 1];
-	const reader = new RecordRecords(memory), fields: Array<[string, number]> = [];
+	const reader = new RecordRecords(memory), fields: Array<[string, Value]> = [];
 	assert.equal(reader.typeName(record), domain === 1 ? 'model.oœud' : 'model.nœud');
 	assert.equal(reader.visitFields(record, (name, value) => fields.push([name, value])), 7);
 	assert.deepEqual(fields.map(([name]) => name), ['position.x', 'position.y', 'enabled', 'count', 'next', 'label', 'dynamic']);

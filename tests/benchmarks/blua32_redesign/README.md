@@ -1,4 +1,4 @@
-# BLua32 redesign reference probes (assignments 00 and R1)
+# blua32 redesign reference probes (assignments 00 and R1)
 
 This directory retains the assignment-00 Table reference and measures the R1
 managed-record transition through the ordinary compiler/guest BIOS. The normative
@@ -209,3 +209,24 @@ guest collection, or compare old review percentages to a different workload.
 
 The frozen data, exact results, current exceptions and next assignment are in
 [`plans/blua32-redesign-reports/00.md`](../../../plans/blua32-redesign-reports/00.md).
+
+## Paired R1 acceptance comparison
+
+Keep the fresh assignment-00 reference and candidate runs in separate directories.
+Each contains `world.json`, `kernels.json`, `world-host-1.json` through
+`world-host-3.json`, `system-1.json` through `system-3.json`, and
+`pietious-1.json` through `pietious-3.json`. The R1 directory additionally contains
+`frames.json` and `oracles.json`. Run the paired build and host trials sequentially
+with all other compilers, profilers and test jobs stopped.
+
+```sh
+npm run test:exec -- node tests/benchmarks/blua32_redesign/compare-r1.mjs /tmp/blua32-reference /tmp/blua32-r1 /tmp/blua32-r1-comparison.json
+```
+
+This writes the measured comparison, including failed checks, and fails if any
+binding R1 budget is missed. It checks the fixed world cycle/instruction/heap
+limits, real record/body/backing counts, retained-object kernel code contributions,
+three-trial cold-build medians (Lua, complete target build and peak RSS at most
+110% of the fresh reference), host/observed result agreement, production ticks,
+and the complete gameplay oracles. Host execution medians are reported separately
+from instrumented observer time. The frozen assignment-00 JSON remains unchanged.

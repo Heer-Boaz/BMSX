@@ -1154,6 +1154,11 @@ if(BMSX_BUILD_TESTS)
 	)
 	target_link_libraries(bmsx_symbols_conformance_runner PRIVATE bmsx_blua32_tooling)
 
+	add_executable(bmsx_managed_record_image_conformance_runner
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/managed_record_image_conformance_runner.cpp
+	)
+	target_link_libraries(bmsx_managed_record_image_conformance_runner PRIVATE bmsx_blua32_tooling)
+
 	add_executable(bmsx_imgdec_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/imgdec_test.cpp
 	)
