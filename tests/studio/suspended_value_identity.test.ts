@@ -75,3 +75,15 @@ test('table previews use the returned key, not traversal work, to detect exhaust
 	assert.equal(guest.previewValue(value, 1, 8), '{}', 'a deleted hash node is not a preview entry');
 	assert.equal(presentation.update(value), '{}');
 });
+
+
+test('a replaced heap retires tool lifetime tokens without a collector notification', () => {
+	const runtime = createTestRuntime(createTestRuntimeRomPayload()), { cpu } = runtime.machine;
+	const guest = new SuspendedGuestSession(runtime), observer = new SuspendedGuestSession(runtime);
+	const table = valueTable(cpu.createTable());
+	const previous = observer.identity(table);
+	guest.invalidate('execution');
+	assert.equal(observer.matchesIdentity(table, previous), true, 'suspending the same live heap retains the observation');
+	guest.invalidate('heap-replaced');
+	assert.equal(observer.matchesIdentity(table, previous), false, 'a replacement can reuse exactly the same encoded address');
+});

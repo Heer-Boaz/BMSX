@@ -1,6 +1,5 @@
 #include "rompack/tooling/blua32_symbols.h"
-#include "common/endian.h"
-#include "common/serializer/binencoder.h"
+#include "common/serializer/binary_stream.h"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +10,9 @@ namespace bmsx {
 namespace {
 
 // Paired with toolchain/ts/rompack/blua32_symbols_codec.ts. Symbol values are
-// immutable shared nodes; decoding must not expand them back into a tree.
+// pooled nodes and exact PC runs, written directly into one measured buffer.
+constexpr u32 SYMBOL_MAGIC = 0x4d595342; // BSYM
+
 struct SymbolWords {
 	std::vector<u32> words;
 
@@ -26,21 +27,29 @@ struct SymbolWords {
 		words.push_back(static_cast<u32>(values.size()));
 		for (T value : values) words.push_back(static_cast<u32>(value));
 	}
+
+	template<class Sink>
+	void write(Sink& sink) const {
+		sink.varu32(static_cast<u32>(words.size()));
+		for (u32 word : words) sink.vari32(std::bit_cast<i32>(word));
+	}
 };
 
 class SymbolWordReader {
-	std::span<const u8> m_bytes;
+	BinaryReader& m_reader;
 	size_t m_offset = 0;
+	u32 m_length;
 
 public:
-	explicit SymbolWordReader(std::span<const u8> bytes) : m_bytes(bytes) {}
+	explicit SymbolWordReader(BinaryReader& reader) : m_reader(reader), m_length(reader.varu32()) {}
 
 	auto position() const -> size_t { return m_offset; }
+	auto length() const -> u32 { return m_length; }
 
 	auto word() -> u32 {
-		const u32 value = readLE32(m_bytes.data() + m_offset);
-		m_offset += 4;
-		return value;
+		if (m_offset == m_length) throw std::runtime_error("Truncated BLua32 symbol word table.");
+		++m_offset;
+		return static_cast<u32>(m_reader.vari32());
 	}
 
 	template<typename Read>
@@ -68,7 +77,7 @@ class SymbolTables {
 	std::unordered_map<const std::vector<i32>*, u32> m_registerIdentity;
 
 public:
-	BinArray strings;
+	std::vector<std::string> strings;
 	SymbolWords ranges, chains, intervals, registers;
 
 	auto text(const std::string& value) -> u32 {
@@ -133,6 +142,18 @@ public:
 		m_registerIdentity.emplace(value.get(), entry->second);
 		return entry->second;
 	}
+
+	template<class Sink>
+	void write(Sink& sink, const SymbolWords& records) const {
+		sink.u32(SYMBOL_MAGIC);
+		sink.varu32(static_cast<u32>(strings.size()));
+		for (const auto& text : strings) sink.string(text);
+		ranges.write(sink);
+		chains.write(sink);
+		intervals.write(sink);
+		registers.write(sink);
+		records.write(sink);
+	}
 };
 
 } // namespace
@@ -170,9 +191,17 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	record.vector(slots, [&](const auto& slot) {
 		words.insert(words.end(), {tables.text(slot), tables.text(metadata.staticFunctionIdBySlot.at(slot))});
 	});
-	record.vector(metadata.debugRanges, [&](const auto& range) { words.push_back(tables.range(range)); });
 	record.vector(metadata.debugInlineCallSiteChains, [&](const auto& chain) { words.push_back(tables.chain(chain)); });
-	record.numbers(metadata.debugInlineCallSiteChainIds);
+	words.push_back(static_cast<u32>(metadata.debugRanges.size()));
+	for (size_t start = 0; start < metadata.debugRanges.size();) {
+		const u32 range = tables.range(metadata.debugRanges[start]);
+		const u32 chain = metadata.debugInlineCallSiteChainIds[start];
+		size_t end = start + 1;
+		while (end < metadata.debugRanges.size() && metadata.debugInlineCallSiteChainIds[end] == chain
+			&& tables.range(metadata.debugRanges[end]) == range) ++end;
+		words.insert(words.end(), {static_cast<u32>(end - start), range, chain});
+		start = end;
+	}
 	record.vector(metadata.statementPointsByFunction, [&](const auto& points) { record.vector(points, [&](const auto& point) {
 		words.insert(words.end(), {static_cast<u32>(point.wordOffset), tables.range(point.range), tables.chain(point.inlineCallSites)});
 	}); });
@@ -205,52 +234,51 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	record.vector(metadata.staticScopes.bindingsByFunction, [&](const auto& bindings) { record.vector(bindings, [&](const auto& binding) {
 		words.insert(words.end(), {binding.declarationIndex, binding.inlineDepth, tables.wordRanges(binding.visibleWordRanges)});
 	}); });
-	BinObject payload;
-	payload["strings"] = BinValue(std::move(tables.strings));
-	payload["ranges"] = BinValue(writeLE32Array(tables.ranges.words));
-	payload["chains"] = BinValue(writeLE32Array(tables.chains.words));
-	payload["intervals"] = BinValue(writeLE32Array(tables.intervals.words));
-	payload["registers"] = BinValue(writeLE32Array(tables.registers.words));
-	payload["records"] = BinValue(writeLE32Array(words));
-	return encodeBinary(BinValue(std::move(payload)));
+	BinarySize size;
+	tables.write(size, record);
+	std::vector<u8> bytes(size.length);
+	BinaryWriter writer(bytes);
+	tables.write(writer, record);
+	return bytes;
 }
 
 auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
-	const BinValue payload = decodeBinary(bytes.data(), bytes.size());
-	const auto& strings = payload.require("strings").asArray();
-	const auto& rangeBytes = payload.require("ranges").asBinary();
-	SymbolWordReader rangeReader(rangeBytes);
+	BinaryReader reader(bytes);
+	if (reader.u32() != SYMBOL_MAGIC)
+		throw std::runtime_error("Unsupported BLua32 symbols format. Rebuild the ROM.");
+	std::vector<std::string> strings;
+	const u32 stringCount = reader.varu32();
+	strings.reserve(stringCount);
+	for (u32 index = 0; index < stringCount; ++index) strings.push_back(reader.string());
+	SymbolWordReader rangeReader(reader);
 	std::vector<Blua32SourceRange> ranges{nullptr};
-	ranges.reserve(1 + rangeBytes.size() / 20);
-	while (rangeReader.position() < rangeBytes.size()) {
-		ranges.push_back(std::make_shared<const SourceRange>(SourceRange{strings[rangeReader.word()].asString(),
+	ranges.reserve(1 + rangeReader.length() / 5);
+	while (rangeReader.position() < rangeReader.length()) {
+		ranges.push_back(std::make_shared<const SourceRange>(SourceRange{strings[rangeReader.word()],
 			{static_cast<i32>(rangeReader.word()), static_cast<i32>(rangeReader.word())},
 			{static_cast<i32>(rangeReader.word()), static_cast<i32>(rangeReader.word())}}));
 	}
-	const auto& chainBytes = payload.require("chains").asBinary();
-	SymbolWordReader chainReader(chainBytes);
+	SymbolWordReader chainReader(reader);
 	std::vector<Blua32InlineCallSites> chains;
-	while (chainReader.position() < chainBytes.size()) {
+	while (chainReader.position() < chainReader.length()) {
 		chains.push_back(std::make_shared<const std::vector<Blua32InlineCallSite>>(chainReader.vector([&] {
-			return Blua32InlineCallSite{strings[chainReader.word()].asString(), ranges[chainReader.word()]};
+			return Blua32InlineCallSite{strings[chainReader.word()], ranges[chainReader.word()]};
 		})));
 	}
-	const auto& intervalBytes = payload.require("intervals").asBinary();
-	SymbolWordReader intervalReader(intervalBytes);
+	SymbolWordReader intervalReader(reader);
 	std::vector<Blua32WordRanges> intervals;
-	while (intervalReader.position() < intervalBytes.size()) {
+	while (intervalReader.position() < intervalReader.length()) {
 		intervals.push_back(std::make_shared<const std::vector<ProgramWordRange>>(intervalReader.vector([&] {
 			return ProgramWordRange{static_cast<i32>(intervalReader.word()), static_cast<i32>(intervalReader.word())};
 		})));
 	}
-	const auto& registerBytes = payload.require("registers").asBinary();
-	SymbolWordReader registerReader(registerBytes);
+	SymbolWordReader registerReader(reader);
 	std::vector<Blua32RegisterList> registers;
-	while (registerReader.position() < registerBytes.size()) {
+	while (registerReader.position() < registerReader.length()) {
 		registers.push_back(std::make_shared<const std::vector<i32>>(registerReader.numbers<i32>()));
 	}
-	SymbolWordReader record(payload.require("records").asBinary());
-	const auto text = [&]() -> const std::string& { return strings[record.word()].asString(); };
+	SymbolWordReader record(reader);
+	const auto text = [&]() -> const std::string& { return strings[record.word()]; };
 	Blua32SymbolsImage symbols;
 	symbols.imageAddress = record.word();
 	symbols.staticLayoutToken = {record.word(), record.word()};
@@ -277,9 +305,17 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 		const std::string& slot = text();
 		metadata.staticFunctionIdBySlot.emplace(slot, text());
 	}
-	metadata.debugRanges = record.vector([&] { return ranges[record.word()]; });
 	metadata.debugInlineCallSiteChains = record.vector([&] { return chains[record.word()]; });
-	metadata.debugInlineCallSiteChainIds = record.numbers();
+	const u32 wordCount = record.word();
+	metadata.debugRanges.resize(wordCount);
+	metadata.debugInlineCallSiteChainIds.resize(wordCount);
+	for (u32 start = 0; start < wordCount;) {
+		const u32 count = record.word(), range = record.word(), chain = record.word();
+		if (count == 0 || count > wordCount - start) throw std::runtime_error("Invalid BLua32 symbol PC run.");
+		std::fill_n(metadata.debugRanges.begin() + start, count, ranges[range]);
+		std::fill_n(metadata.debugInlineCallSiteChainIds.begin() + start, count, chain);
+		start += count;
+	}
 	metadata.statementPointsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32StatementPoint{static_cast<i32>(record.word()), ranges[record.word()], chains[record.word()]};
 	}); });
@@ -290,7 +326,7 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 		point.op = static_cast<OpCode>(record.word());
 		point.inlineCallSites = chains[record.word()];
 		const u32 resumeId = record.word();
-		if (resumeId != 0) point.resumeId = strings[resumeId - 1].asString();
+		if (resumeId != 0) point.resumeId = strings[resumeId - 1];
 		point.liveRegisters = registers[record.word()];
 		point.uses = registers[record.word()];
 		point.defs = registers[record.word()];
@@ -323,6 +359,8 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	metadata.staticScopes.bindingsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32StaticBindingDebug{record.word(), record.word(), intervals[record.word()]};
 	}); });
+	if (record.position() != record.length()) throw std::runtime_error("Trailing BLua32 symbol words.");
+	reader.finish();
 	return symbols;
 }
 

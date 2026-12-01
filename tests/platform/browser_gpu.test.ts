@@ -326,3 +326,31 @@ test('browsers without a WebGPU API or adapter select WebGL2 before initializati
 		}), 'webgl2');
 	}
 });
+
+test('browsers without WebGPU or WebGL2 present the software framebuffer', async t => {
+	const page = await acceleratedPage(t);
+	await page.route('http://localhost/renderer-test/**', route => route.fulfill({
+		contentType: 'text/html', body: '<!doctype html><canvas id="gamescreen" width="2" height="1"></canvas>',
+	}));
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+			value(kind: string, ...args: unknown[]) {
+				if (kind === 'webgl2') return null;
+				return Reflect.apply(getContext, this, [kind, ...args]);
+			},
+		});
+	});
+	await page.goto('http://localhost/renderer-test/');
+	await page.addScriptTag({ content: backendBundle });
+	assert.deepEqual(await page.evaluate(async () => {
+		const canvas = document.getElementById('gamescreen') as HTMLCanvasElement;
+		const backend = await (globalThis as any).backendTest.createBrowserBackend(canvas, 2 * 1024 * 1024);
+		backend.resizePresentationTarget(2, 1);
+		backend.borrowPresentedPixels().set([10, 20, 30, 255, 40, 50, 60, 255]);
+		backend.endFrame();
+		const pixels = canvas.getContext('2d')!.getImageData(0, 0, 2, 1).data;
+		return { type: backend.type, pixels: Array.from(pixels) };
+	}), { type: 'headless', pixels: [10, 20, 30, 255, 40, 50, 60, 255] });
+});

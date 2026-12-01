@@ -10,6 +10,9 @@ export interface BinarySink {
 	i16(value: number): void;
 	u32(value: number): void;
 	i32(value: number): void;
+	// Unsigned LEB128 and signed ZigZag, bounded to one machine word.
+	varu32(value: number): void;
+	vari32(value: number): void;
 	u64(value: number): void;
 	i64(value: number): void;
 	f64(value: number): void;
@@ -29,6 +32,11 @@ export class BinarySize implements BinarySink {
 	public i16(_value: number): void { this.length += 2; }
 	public u32(_value: number): void { this.length += 4; }
 	public i32(_value: number): void { this.length += 4; }
+	public varu32(value: number): void {
+		value >>>= 0;
+		this.length += value < 0x80 ? 1 : value < 0x4000 ? 2 : value < 0x200000 ? 3 : value < 0x10000000 ? 4 : 5;
+	}
+	public vari32(value: number): void { this.varu32(((value << 1) ^ (value >> 31)) >>> 0); }
 	public u64(_value: number): void { this.length += 8; }
 	public i64(_value: number): void { this.length += 8; }
 	public f64(_value: number): void { this.length += 8; }
@@ -55,6 +63,15 @@ export class BinaryWriter implements BinarySink {
 	public i16(value: number): void { this.view.setInt16(this.length, value, true); this.length += 2; }
 	public u32(value: number): void { this.view.setUint32(this.length, value, true); this.length += 4; }
 	public i32(value: number): void { this.view.setInt32(this.length, value, true); this.length += 4; }
+	public varu32(value: number): void {
+		value >>>= 0;
+		while (value >= 0x80) {
+			this.u8((value & 0x7f) | 0x80);
+			value >>>= 7;
+		}
+		this.u8(value);
+	}
+	public vari32(value: number): void { this.varu32(((value << 1) ^ (value >> 31)) >>> 0); }
 	public u64(value: number): void { writeLE64(this.output, this.length, value); this.length += 8; }
 	public i64(value: number): void { writeLE64(this.output, this.length, value); this.length += 8; }
 	public f64(value: number): void { this.view.setFloat64(this.length, value, true); this.length += 8; }
@@ -101,6 +118,21 @@ export class BinaryReader {
 	public i16(): number { return this.view.getInt16(this.take(2), true); }
 	public u32(): number { return this.view.getUint32(this.take(4), true); }
 	public i32(): number { return this.view.getInt32(this.take(4), true); }
+	public varu32(): number {
+		let value = 0;
+		for (let shift = 0; shift < 28; shift += 7) {
+			const byte = this.u8();
+			value |= (byte & 0x7f) << shift;
+			if (byte < 0x80) return value >>> 0;
+		}
+		const tail = this.u8();
+		if (tail > 0x0f) throw new RangeError('Variable integer exceeds 32 bits.');
+		return (value | (tail << 28)) >>> 0;
+	}
+	public vari32(): number {
+		const value = this.varu32();
+		return (value >>> 1) ^ -(value & 1);
+	}
 	public u64(): number { return readLE64(this.input, this.take(8)); }
 	public i64(): number { return readI64LE(this.input, this.take(8)); }
 	public f64(): number { return this.view.getFloat64(this.take(8), true); }
