@@ -8,7 +8,7 @@ local text_component<const> = require('cartlib/text/text_component')
 local simulation<const> = require('simulation')
 
 local presentation<const> = {}
-local names<const> = { 'LUA TABLES', 'WORLD NO DRAW', 'WORLD DRAW' }
+local names<const> = { 'LUA RECORDS', 'WORLD NO DRAW', 'WORLD DRAW' }
 local colors<const> = { 0xff63d7ff, 0xffffcf59, 0xffec7b9f, 0xff82e29a }
 local caption
 
