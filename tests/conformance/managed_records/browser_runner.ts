@@ -33,24 +33,30 @@ ${MANAGED_CART_LAUNCH}`;
 
 export const schemaSource = `struct hidden_point x: i32 y: i32 end
 record hidden_leaf number: i32 end
-export record shared position: hidden_point child: hidden_leaf? label: string end
+export record shared position: hidden_point child: hidden_leaf? label: string samples: array<i32> children: array<hidden_leaf?> end
 return { make = function(): shared
-	return shared{position = hidden_point{x = 17, y = 19}, child = hidden_leaf{number = 41}, label = '雪'}
+	local child<const> = hidden_leaf{number = 41}
+	return shared{position = hidden_point{x = 17, y = 19}, child = child, label = '雪',
+		samples = array<i32>{5, 7}, children = array<hidden_leaf?>{child, nil}}
 end }`;
 
 const modelSource = `import type { shared } from 'browser_schema'
 export struct point x: i32 y: i32 end
-export record row position: point seed: shared enabled: bool fraction: f32 history: table payload: value end`;
+export record row position: point seed: shared enabled: bool fraction: f32 history: array<i32> payload: value children: array<shared?> points: array<point> dynamic: array<value> end`;
 
 const cartSource = `module<entry>
 import type { shared } from 'browser_schema'
 import type { row, point } from 'browser_model'
-bss result: u32[18]
+bss result: u32[36]
 local seed<const> = unbox<shared>(getglobal('browser_seed'))
-local copy<const> = shared{position = seed.position, child = seed.child, label = seed.label}
+local copy<const> = shared{position = seed.position, child = seed.child, label = seed.label, samples = seed.samples, children = seed.children}
 copy.position.x = copy.position.x + 1
 local r<const> = row{position = point{x = 23, y = 29}, seed = copy, enabled = true,
-	fraction = 1.5, history = {31}, payload = box(copy)}
+	fraction = 1.5, history = array<i32>{31}, payload = box(copy), children = array<shared?>(3),
+	points = array<point>{point{x = 5, y = 6}, point{x = 7, y = 8}}, dynamic = array<value>{box(copy), box(false)}}
+r.children[1], r.children[2] = copy, copy
+r.children[1] = nil
+r.points[1], r.points[2] = r.points[2], r.points[1]
 r.position.x, r.position.y = r.position.y, r.position.x
 local absent: shared? = nil
 collectgarbage('collect')
@@ -63,6 +69,15 @@ result[10], result[11] = seed.label == '雪' and 1 or 0, blua32.tag(box(r))
 result[12], result[13] = blua32.payload(box(r)), blua32.payload(box(copy))
 result[14], result[15] = blua32.payload(box(seed)), blua32.payload(box(copy.child))
 result[16], result[17] = blua32.tag(box(copy.child)), 0x1234
+result[18], result[19] = #r.history, r.children.length
+result[20], result[21] = blua32.tag(box(r.children[1])), unbox<shared>(box(r.children[2])).position.x
+result[22], result[23] = r.points[1].x, r.points[2].x
+result[24], result[25] = unbox<shared>(r.dynamic[1]).position.x, blua32.tag(r.dynamic[2])
+result[26], result[27] = seed.samples[2], blua32.payload(box(r.history))
+result[28], result[29] = blua32.payload(box(r.children)), blua32.payload(box(seed.samples))
+result[30], result[31] = blua32.payload(box(seed.children)), blua32.payload(box(r.points))
+result[32], result[33] = blua32.payload(box(r.dynamic)), #r.points
+result[34], result[35] = r.dynamic.length, 0x5678
 halt_until_irq`;
 
 function require(condition: boolean, message: string): asserts condition {
@@ -163,7 +178,7 @@ export function runBrowserRecordConformance(sources: readonly BrowserFixtureSour
 		require(!state.hardHalted && !state.exceptionActive, 'guest completed without a hardware or language fault');
 		require(cpu.activeCartridgeSlot() === slot, 'executed the selected physical cartridge');
 		const result = resultAddress(cart), systemResult = resultAddress(system);
-		const words = Array.from({ length: 18 }, (_, index) => memory.readMappedWord(result + 4 * index));
+		const words = Array.from({ length: 36 }, (_, index) => memory.readMappedWord(result + 4 * index));
 		const expected = [17, 18, 29, 23, 0x3fc00000, ValueTag.True, 18, 31, ValueTag.Nil, 0, 1, ValueTag.Record];
 		require(words.slice(0, expected.length).every((word, index) => word === expected[index]), `record fields after collection: ${words}`);
 		require(words[16] === ValueTag.Record && words[17] === 0x1234, 'private child and final completion survived collection');
@@ -174,11 +189,26 @@ export function runBrowserRecordConformance(sources: readonly BrowserFixtureSour
 			typeAddress(system.linked, 'browser_schema.shared'), typeAddress(system.linked, 'browser_schema.shared'),
 			typeAddress(system.linked, 'browser_schema.hidden_leaf')];
 		require(ids.every((id, index) => id === expectedIds[index]), 'actual record headers retain their exact owner descriptors');
+		const arrayExpected = [1, 3, ValueTag.Nil, 18, 7, 5, 18, ValueTag.False, 7];
+		require(words.slice(18, 27).every((word, index) => word === arrayExpected[index]), `array values after collection: ${words}`);
+		require(words[33] === 2 && words[34] === 2 && words[35] === 0x5678, 'array lengths and final completion survived collection');
+		const arrayIds = words.slice(27, 33).map(address => memory.readMappedWord(address + 8));
+		const arrayLengths = [1, 3, 2, 2, 2, 2];
+		const expectedArrayIds = [typeAddress(system.linked, 'array<i32>'),
+			(typeAddress(cart.linked, 'array<browser_schema.shared?>') | (slot << 31)) >>> 0,
+			typeAddress(system.linked, 'array<i32>'), typeAddress(system.linked, 'array<browser_schema.hidden_leaf?>'),
+			(typeAddress(cart.linked, 'array<browser_model.point>') | (slot << 31)) >>> 0,
+			(typeAddress(cart.linked, 'array<value>') | (slot << 31)) >>> 0];
+		require(arrayIds.every((id, index) => id === expectedArrayIds[index]), 'actual array headers retain exact System/local descriptors');
+		for (const [index, address] of words.slice(27, 33).entries()) {
+			require((memory.readMappedWord(address) & 0xffff00ff) === ValueTag.Array, 'managed body has Array kind');
+			require(memory.readMappedWord(address + 12) === arrayLengths[index], 'managed array header has fixed length');
+		}
 		for (const address of words.slice(12, 16)) {
 			require((memory.readMappedWord(address) & 0xffff00ff) === ValueTag.Record, 'managed body has Record kind');
 			require(memory.readMappedWord(address + 12) === 0, 'managed header reserved word is initialized');
 		}
-		outcomes.push({ slot, words, systemWords, ids, bootCycles: boot.cycles, executionCycles: execution.cycles });
+		outcomes.push({ slot, words, systemWords, ids, arrayIds, bootCycles: boot.cycles, executionCycles: execution.cycles });
 	}
 	return { system: base64(systemRom), cart: base64(cartRom), outcomes,
 		types: { system: system.linked.layout.types.map(type => [type.name, type.bodyBytes]),

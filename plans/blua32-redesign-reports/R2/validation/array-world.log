@@ -1,0 +1,17 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx tests/benchmarks/blua32_redesign/run.ts /workspace/scratch/0211f28d0ddb/r2-results/arrays/world.json
+
+{"phase":"module-setup"}
+{"phase":"install"}
+{"phase":"construct-512"}
+{"phase":"activate-512"}
+{"phase":"one-update"}
+{"phase":"reconstruct-512"}
+{"phase":"second-update"}
+{"phase":"collect-live"}
+{"phase":"dispose"}
+{"phase":"collect-dead"}
+{"phase":"halt"}
+{"result":[512,3030768,1,1,512,0,1,512],"cycles":277903597,"mode":"instruction-observed"}

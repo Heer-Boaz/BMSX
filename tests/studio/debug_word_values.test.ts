@@ -35,8 +35,12 @@ local flag: bool = count < 0
 local optional: row? = item
 if flag then optional = nil end
 local boxed: value = box(item)
+local items<const> = array<row?> {item, nil}
+local empty: array<row?>? = items
+if flag then empty = nil end
+local boxed_array: value = box(items)
 halt_until_irq
-test_case_results = table.pack(box(item), count, flag, box(optional), boxed)
+test_case_results = table.pack(box(item), count, flag, box(optional), boxed, box(items), box(empty), boxed_array)
 `;
 
 for (const optLevel of [0, 3] as const) test(`suspended source locals use their compiler-proved word representations (O${optLevel})`, () => {
@@ -76,7 +80,17 @@ for (const optLevel of [0, 3] as const) test(`suspended source locals use their 
 	assert.equal(valueTag(values.get('boxed')!), ValueTag.Record);
 	assert.equal(valuePayload(values.get('item')!), valuePayload(values.get('boxed')!));
 	assert.equal(guest.records.typeName(valuePayload(values.get('item')!)), 'main.row');
-	if (optLevel === 3) assert.equal(kinds.get('item'), Blua32DebugValueKind.Scalar);
+	assert.equal(valueTag(values.get('items')!), ValueTag.Array);
+	assert.equal(valueTag(values.get('boxed_array')!), ValueTag.Array);
+	assert.equal(valuePayload(values.get('items')!), valuePayload(values.get('boxed_array')!));
+	assert.equal(valueTag(values.get('empty')!), ValueTag.Nil);
+	assert.equal(guest.records.typeName(valuePayload(values.get('items')!)), 'array<main.row?>');
+	assert.equal(guest.records.length(valuePayload(values.get('items')!)), 2);
+	assert.equal(guest.records.readPath(valuePayload(values.get('items')!), ['[1]'], 0)!.value, values.get('item'));
+	if (optLevel === 3) {
+		assert.equal(kinds.get('item'), Blua32DebugValueKind.Scalar);
+		assert.equal(kinds.get('items'), Blua32DebugValueKind.Scalar);
+	}
 	const fields: Array<[string, number]> = [];
 	new ManagedRecords(cpu.memory).visitFields(valuePayload(values.get('item')!), (name, value) => fields.push([name, asInteger(value)]));
 	assert.deepEqual(fields, [['x', 17]]);
@@ -105,6 +119,29 @@ halt_until_irq`);
 	assert.ok(payload.kind === 'record');
 	assert.equal(payload.typeName, 'entry.payload');
 	assert.deepEqual(payload.fields, [{ name: 'count', value: { kind: 'integer', value: 17 } }]);
+	assert.equal(cpu.memory.readRamRecordWord(payload.id + 16), 99);
+	history.dispose();
+});
+
+test('event observers detach real array payloads without changing guest execution', () => {
+	const { images } = compileCartlibProgram(`local events<const> = require('cartlib/event_emitter')
+local message<const> = array<i32> {17, -3}
+events:emit('array', nil, box(message), 'fixture')
+message[1] = 99
+halt_until_irq`);
+	const { cpu, runtime, sources } = eventHistoryRuntime(images), baseline = eventHistoryRuntime(images);
+	const history = new RuntimeEventHistory(runtime, sources, new RuntimeInstructionObservers(cpu));
+	runGuestToHalt(cpu, 10_000_000); runGuestToHalt(baseline.cpu, 10_000_000);
+	assert.deepEqual(cpu.captureRuntimeState(), baseline.cpu.captureRuntimeState());
+	assert.deepEqual(cpu.memory.ramData(), baseline.cpu.memory.ramData());
+	assert.equal(history.count, 1);
+	const payload = history.at(0).payload;
+	assert.ok(payload.kind === 'array');
+	assert.equal(payload.typeName, 'array<i32>'); assert.equal(payload.length, 2);
+	assert.deepEqual(payload.fields, [
+		{ name: '[1]', value: { kind: 'integer', value: 17 } },
+		{ name: '[2]', value: { kind: 'integer', value: -3 } },
+	]);
 	assert.equal(cpu.memory.readRamRecordWord(payload.id + 16), 99);
 	history.dispose();
 });

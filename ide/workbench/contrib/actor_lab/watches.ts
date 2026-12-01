@@ -169,7 +169,7 @@ export class ActorWatches {
 					let reuseSelected = node === selected, covered = 0;
 					if (reuseSelected) for (const property of selectedProperties) {
 						if (property.watchIdentity === undefined || group.index.get(property.watchIdentity) === undefined) continue;
-						if (property.valueTag === ValueTag.Table) {
+						if (property.valueTag === ValueTag.Table || property.valueTag === ValueTag.Record || property.valueTag === ValueTag.Array) {
 							reuseSelected = false; break;
 						}
 						covered++;

@@ -1,0 +1,44 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/conformance/heap_allocator/managed_array_native.test.ts tests/conformance/managed_records/browser.test.ts tests/conformance/heap_allocator/managed_array_replay.test.ts tests/machine/runtime_media_binding.test.ts
+
+✔ native arrays and saved TypeIds preserve exact RAM and cycles at O0 (6508.209739ms)
+ℹ O0, scalar, grant 1, resumed false: 1207825 cycles, 0 native loop cycles
+ℹ O0, native, grant 1, resumed false: 1207825 cycles, 8235 native loop cycles
+ℹ O0, scalar, grant 1, resumed true: 621020 cycles, 0 native loop cycles
+ℹ O0, native, grant 1, resumed true: 621020 cycles, 8219 native loop cycles
+ℹ O0, scalar, grant 1000000, resumed false: 913427 cycles, 0 native loop cycles
+ℹ O0, native, grant 1000000, resumed false: 913427 cycles, 176386 native loop cycles
+ℹ O0, scalar, grant 1000000, resumed true: 324402 cycles, 0 native loop cycles
+ℹ O0, native, grant 1000000, resumed true: 324402 cycles, 175840 native loop cycles
+✔ native arrays and saved TypeIds preserve exact RAM and cycles at O3 (6095.252498ms)
+ℹ O3, scalar, grant 1, resumed false: 542484 cycles, 0 native loop cycles
+ℹ O3, native, grant 1, resumed false: 542484 cycles, 14066 native loop cycles
+ℹ O3, scalar, grant 1, resumed true: 271336 cycles, 0 native loop cycles
+ℹ O3, native, grant 1, resumed true: 271336 cycles, 14066 native loop cycles
+ℹ O3, scalar, grant 1000000, resumed false: 420130 cycles, 0 native loop cycles
+ℹ O3, native, grant 1000000, resumed false: 420130 cycles, 77092 native loop cycles
+ℹ O3, scalar, grant 1000000, resumed true: 148522 cycles, 0 native loop cycles
+ℹ O3, native, grant 1000000, resumed true: 148522 cycles, 77092 native loop cycles
+✔ recorded device input replays real managed arrays across checkpoint and input ring wrap (7056.74005ms)
+ℹ source arrays restored and replayed; 22 input boundaries, 3 retained checkpoints
+▶ real Chromium compiles and executes the current managed record and array contracts identically to Node
+  ✔ O0: System and cartridge source, both sockets (8591.709206ms)
+  ✔ O3: System and cartridge source, both sockets (11720.186814ms)
+✔ real Chromium compiles and executes the current managed record and array contracts identically to Node (20568.201737ms)
+ℹ {"optLevel":0,"browser":"158.0.8127.0","systemBytes":3353538,"cartBytes":22422,"outcomes":[{"slot":0,"bootCycles":777611,"executionCycles":624443},{"slot":1,"bootCycles":777611,"executionCycles":624929}]}
+ℹ {"optLevel":3,"browser":"158.0.8127.0","systemBytes":4729106,"cartBytes":18382,"outcomes":[{"slot":0,"bootCycles":338569,"executionCycles":307277},{"slot":1,"bootCycles":338569,"executionCycles":307401}]}
+✔ portable state binds exact System and physical cartridge bytes (78.532315ms)
+✔ save rejection leaves RAM, CPU and history intact for system image mismatch (28.454456ms)
+✔ save rejection leaves RAM, CPU and history intact for slot0 image mismatch (19.446233ms)
+✔ save rejection leaves RAM, CPU and history intact for slot1 image mismatch (20.195198ms)
+✔ save rejection leaves RAM, CPU and history intact for swapped image mismatch (19.574132ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45294.504445

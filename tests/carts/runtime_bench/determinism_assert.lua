@@ -13,7 +13,7 @@ local snapshot<const> = function()
 		'event/lifecycle work changed, or retired listeners survived replacement')
 	local captured<const> = { checksum = state.checksum, rows = {} }
 	local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
-	local actors<const> = simulation.actors()
+	local actors<const> = simulation.actor_view.objects
 	local actor_ids<const>: array<string?> = unbox<array<string?>>(state.actor_ids)
 	local count<const> = state.mode == 1 and #rows or #actors
 	assert(count == state.count, 'world admission/disposal changed live population')

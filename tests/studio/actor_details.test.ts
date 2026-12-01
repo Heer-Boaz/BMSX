@@ -779,6 +779,45 @@ test('table pins observe every direct field even when compact text and history a
 	assert.equal(pin.item.valueChanged, true, 'repainting is not a new comparison baseline');
 });
 
+for (const kind of ['array', 'record'] as const) test(`selected actor managed ${kind} pins observe payloads beyond their preview across selection changes`, t => {
+	const declarations = kind === 'array'
+		? `local watched_data<const> = array<i32> { ${Array.from({ length: 12 }, (_, i) => i + 1).join(', ')} }`
+		: `record watched_payload\n${Array.from({ length: 12 }, (_, i) => `f${i + 1}: i32`).join('\n')}\nend\n`
+			+ `local watched_data<const> = watched_payload { ${Array.from({ length: 12 }, (_, i) => `f${i + 1} = ${i + 1}`).join(', ')} }`;
+	const source = `${declarations}\n${WORLD}`
+		.replace('data = { answer = 42, nested = { value = 7 } }', 'data = box(watched_data)')
+		.replace('return world', `function change_managed_head() watched_data${kind === 'array' ? '[1]' : '.f1'} = 101 end\n`
+			+ `function change_managed_tail() watched_data${kind === 'array' ? '[12]' : '.f12'} = 120 end\nreturn world`);
+	const f = fixture(source, ['change_managed_head', 'change_managed_tail']);
+	afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });
+	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
+	const property = f.details.items.find(item => item.identity?.field === 'data')!;
+	assert.equal(property.valueTag, kind === 'array' ? ValueTag.Array : ValueTag.Record);
+	const pin = f.details.watches.add(f.target, 'actor', property);
+	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
+	const preview = pin.item.value;
+	assert.notEqual(preview, property.value, 'selected Details summary is not the watch observation');
+	assert.equal(pin.item.valueChanged, false);
+	f.execute('change_managed_tail');
+	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
+	assert.equal(pin.item.value, preview, 'the twelfth field is outside the compact preview');
+	assert.equal(pin.item.valueChanged, true, 'the watch still observes the twelfth field');
+	f.update(f.otherHashId);
+	const other = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, f.tree.roots[0]);
+	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
+	assert.equal(pin.item.value, preview); assert.equal(pin.item.valueChanged, true);
+	f.invalidate(); f.update(f.otherHashId);
+	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
+	assert.equal(pin.item.valueChanged, false, 'an unchanged completed observation establishes the next baseline');
+	f.execute('change_managed_head'); f.update(f.otherHashId);
+	f.details.refresh(f.tree.roots[0], other.path, f.tree, -1, f.target.worldHashId, false);
+	assert.notEqual(pin.item.value, preview); assert.equal(pin.item.valueChanged, true);
+	const observed = pin.item.value;
+	f.update();
+	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
+	assert.equal(pin.item.value, observed, 'returning to the watched actor retains the full watch observation');
+});
+
 
 test('table pin comparison follows restored string text even when the pool reuses an out-of-preview raw string id', t => {
 	const f = fixture(); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });

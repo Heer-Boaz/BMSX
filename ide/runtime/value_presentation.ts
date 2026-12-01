@@ -35,8 +35,9 @@ export class SuspendedValuePresentation {
 		if (this.format === 'summary') this.setEntryCount(this.capture(value), 0);
 		else if ((this.format === 'entries' || this.format === 'watch') && (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array)) {
 			const root = this.capture(value); let count = 0;
+			// An explicit watch observes every direct field, even when its text preview is clipped.
 			count = this.guest.records.visitFields(valuePayload(value), (_name, entry) => { this.capturePreview(entry); }, 0,
-				valueTag(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER, true);
+				this.format === 'entries' && valueTag(value) === ValueTag.Array ? STORED_ENTRIES_PREVIEW_LIMIT : Number.MAX_SAFE_INTEGER, true);
 			this.setEntryCount(root, count);
 		} else if ((this.format === 'entries' || this.format === 'watch') && valueTag(value) === ValueTag.Table) {
 			const root = this.capture(value);

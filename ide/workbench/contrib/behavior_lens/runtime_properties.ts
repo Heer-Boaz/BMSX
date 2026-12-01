@@ -4,6 +4,7 @@ import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity
 import type { BehaviorInspectionProperty } from './inspection';
 import { SuspendedValuePresentation, type SuspendedValueFormat } from '../../../runtime/value_presentation';
 import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { runtimeValuePageLabel, runtimeValuePageSpan } from '../../../runtime/value_pages';
 
 /** Loaded values have no inferred authoring target. Only a mapped closure supplies Source. */
 export function inspectBehaviorRuntimeValue(
@@ -39,7 +40,7 @@ export function runtimePropertyIdentitiesEqual(left: RuntimePropertyIdentity, ri
 }
 
 export function runtimeInspectionPropertiesEqual(left: RuntimeInspectionProperty, right: RuntimeInspectionProperty): boolean {
-	return left.identity === undefined ? right.identity === undefined && left.label === right.label
+	return left.identity === undefined ? right.identity === undefined && left.label === right.label && left.expansion === right.expansion
 		: right.identity !== undefined && runtimePropertyIdentitiesEqual(left.identity, right.identity);
 }
 
@@ -113,6 +114,8 @@ type PropertyRows = {
 	readonly rows: PropertyRow[];
 	readonly index: RuntimePropertyIndex<PropertyRow>;
 	readonly parent?: PropertyRow;
+	/** Page rows add visual depth, not a component of a guest field's semantic path. */
+	readonly identityParent?: RuntimePropertyIdentity;
 	readonly depth: number;
 	cursor: number;
 	visit?: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void;
@@ -131,6 +134,7 @@ type PropertyRow = {
 	descriptionPrefix?: string;
 	descriptionText?: string;
 	tableId?: number;
+	page?: { first: number; last: number };
 	children?: PropertyRows;
 };
 
@@ -235,11 +239,7 @@ export class BehaviorRuntimeProperties {
 				if (ancestor.tableId === tableId) { cycle = true; break; }
 			if (cycle) text += ' (cycle)';
 			else {
-				const expansion: PropertyExpansion = row.element.expansion ??= { expanded: false, setExpanded: expanded => {
-					if (expansion.expanded === expanded) return;
-					expansion.expanded = expanded; this.pendingExpansion = true;
-				} };
-				if (expansion.expanded) this.readChildren(row, value);
+				if (this.expansion(row).expanded) this.readChildren(row, value);
 			}
 		} else if (row.tableId !== undefined) {
 			row.tableId = undefined; row.children = undefined; row.element.expansion = undefined; this.changed = true;
@@ -254,10 +254,21 @@ export class BehaviorRuntimeProperties {
 		this.publish(row, text, description, false, source);
 	}
 
-	private readChildren(row: PropertyRow, value: SuspendedGuestValue): void {
+	private expansion(row: PropertyRow): PropertyExpansion {
+		if (row.element.expansion !== undefined) return row.element.expansion;
+		const expansion: PropertyExpansion = { expanded: false, setExpanded: expanded => {
+			if (expansion.expanded === expanded) return;
+			expansion.expanded = expanded; this.pendingExpansion = true;
+		} };
+		row.element.expansion = expansion; this.changed = true;
+		return expansion;
+	}
+
+	private children(row: PropertyRow): PropertyRows {
 		let children = row.children;
 		if (children === undefined) {
-			children = row.children = { rows: [], index: new RuntimePropertyIndex(), parent: row, depth: row.owner.depth + 1, cursor: 0 };
+			children = row.children = { rows: [], index: new RuntimePropertyIndex(), parent: row,
+				identityParent: row.element.identity ?? row.owner.identityParent, depth: row.owner.depth + 1, cursor: 0 };
 			const owner = children;
 			children.visit = (key, value) => this.entryRow(owner, 'stored', key, value,
 				valueTag(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
@@ -268,8 +279,36 @@ export class BehaviorRuntimeProperties {
 			};
 		}
 		children.cursor = 0;
-		if (valueTag(value) === ValueTag.Record || valueTag(value) === ValueTag.Array) this.guest.records.visitFields(valuePayload(value), children.visitField!);
+		return children;
+	}
+
+	private readChildren(row: PropertyRow, value: SuspendedGuestValue): void {
+		if (valueTag(value) === ValueTag.Array) {
+			const array = valuePayload(value);
+			this.readArrayPage(row, array, 0, this.guest.records.fieldCount(array));
+			return;
+		}
+		const children = this.children(row);
+		if (valueTag(value) === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), children.visitField!);
 		else this.guest.visitTableEntries(value, children.visit!);
+		this.retire(children);
+	}
+
+	private readArrayPage(row: PropertyRow, array: number, first: number, last: number): void {
+		const children = this.children(row), span = runtimeValuePageSpan(last - first);
+		if (span === 1) this.guest.records.visitFields(array, children.visitField!, first, last, true);
+		else for (let start = first; start < last; start += span) {
+			const end = Math.min(start + span, last);
+			let page = children.rows[children.cursor];
+			if (page?.page?.first === start && page.page.last === end) children.cursor++;
+			else {
+				page = this.row(children, runtimeValuePageLabel(start, end));
+				page.page = { first: start, last: end };
+				page.element.group = true;
+				this.publish(page, '', '', false, undefined);
+			}
+			if (this.expansion(page).expanded) this.readArrayPage(page, array, start, end);
+		}
 		this.retire(children);
 	}
 
@@ -313,11 +352,11 @@ export class BehaviorRuntimeProperties {
 	/** Keep structural edits off the warmed positional read path. */
 	private reconcileRow(owner: PropertyRows, index: number, label: string | undefined, section: string | undefined, field: string, key: SuspendedGuestValue | undefined): PropertyRow {
 		const displaced = owner.rows[index];
-		let row = section === undefined ? undefined : owner.index.find(section, field, key, this.guest, owner.parent?.element.identity);
+		let row = section === undefined ? undefined : owner.index.find(section, field, key, this.guest, owner.identityParent);
 		const position = row === undefined ? owner.rows.length : row.position;
 		if (row === undefined) {
 			const identity: RuntimePropertyIdentity | undefined = section === undefined ? undefined
-				: { section, field, key: key === undefined ? undefined : this.guest.identity(key), parent: owner.parent?.element.identity };
+				: { section, field, key: key === undefined ? undefined : this.guest.identity(key), parent: owner.identityParent };
 			row = { owner, position: index, initialized: false,
 				element: { label: label === undefined ? '' : label, value: '', description: '', warning: false, valueChanged: false,
 					compact: this.presentation !== 'entries', depth: owner.depth, identity } };

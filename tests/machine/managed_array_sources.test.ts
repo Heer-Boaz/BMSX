@@ -102,3 +102,23 @@ test('legacy array identifiers preserve ordinary comparison parsing', () => {
 	const records = validate('local array, last = 1, 3 local array_end = array < last and array or last return array_end');
 	assert.deepEqual(records.ownTypes(), []);
 });
+
+test('local table and enumeration names preserve ordinary typed callable shadowing', () => {
+	assert.doesNotThrow(() => validate(`local table = {read = function(a:array<i32>):i32 return a[1] end}
+local pairs = function(a:array<i32>):i32 return #a end
+local values = array<i32>{3}
+return table.read(values), pairs(values)`));
+});
+
+test('managed array references terminate otherwise recursive inline element layouts', () => {
+	const types = new Map(validate(`struct branch children:array<branch> value:i32 end
+record tree root:branch end
+local leaves = array<branch>{}
+local root = tree{root=branch{children=leaves,value=1}}
+return #root.root.children`).ownTypes().map(type => [type.name,type]));
+	assert.equal(types.get('main.branch')!.bodyBytes,8);
+	assert.equal(types.get('array<main.branch>')!.stride,8);
+	assert.deepEqual(types.get('array<main.branch>')!.edges,[{offset:0,kind:14}]);
+	assert.deepEqual(types.get('main.branch')!.fields[0].type,{kind:K.Array,name:'array<main.branch>'});
+	assert.throws(() => validate('struct bad next:bad end local invalid=array<bad>{}'), /Recursive inline layout/);
+});

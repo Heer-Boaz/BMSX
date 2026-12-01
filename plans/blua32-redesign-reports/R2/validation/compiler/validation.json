@@ -1,0 +1,212 @@
+{
+  "sourceCommit": "7743f2370220d6d95bce8879cd6522117f30c96c",
+  "sourceTree": "306115d9215eaa436bf7cbaf0fe0e07842ef0bd5",
+  "referenceCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+  "cwd": "/workspace/scratch/0211f28d0ddb/BMSX-r2-compiler",
+  "sources": [
+    {
+      "path": "tests/machine/managed_array_assignment.test.ts",
+      "bytes": 2331,
+      "sha256": "ec0644b576de83191ed452c94ca34f194658d55f42ff58771437aedfa69b861c"
+    },
+    {
+      "path": "tests/machine/managed_array_faults.test.ts",
+      "bytes": 4294,
+      "sha256": "7fc379746c5af77369a1f2cf6ea7a8dd1fff35ee79d0bfe1ee990cf92aa6a016"
+    },
+    {
+      "path": "tests/machine/managed_array_sources.test.ts",
+      "bytes": 7599,
+      "sha256": "3e795f2f7784170eff7f994171536df1bafd4ed5a970dfa73657ea50bcc7bea6"
+    },
+    {
+      "path": "tests/machine/managed_array_values.test.ts",
+      "bytes": 5662,
+      "sha256": "bdf113e30715735eb2ddf62dab1163b69e937777a86ceea5bfe4a237561a3c72"
+    },
+    {
+      "path": "tests/machine/managed_record_preflight.test.ts",
+      "bytes": 5483,
+      "sha256": "b983f1ada1375327ab4bab91e84ad31438fec6fc7acfe76b0eed4737e9569c9f"
+    },
+    {
+      "path": "tests/machine/managed_record_sources.test.ts",
+      "bytes": 21544,
+      "sha256": "5518ddfbc16e40e825993a6d0cc0e5897be4732fbe72c31da2182d4eaa09d2cd"
+    },
+    {
+      "path": "tests/machine/managed_record_unbox.test.ts",
+      "bytes": 3293,
+      "sha256": "f5e3d921d74a5a14e80ceddeca818e85e1248dad5effa3351aa88993506f6f32"
+    },
+    {
+      "path": "tests/machine/managed_record_values.test.ts",
+      "bytes": 4073,
+      "sha256": "2f36c11f4f71c1ec2caf367465dd93b96560c79d1676e34f5c61c385b48c11a8"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler.ts",
+      "bytes": 365619,
+      "sha256": "74df1f9e327d0c949da6216762f5f251e2168ac7f204b7091718f938add5a91c"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/optimizer/index.ts",
+      "bytes": 74554,
+      "sha256": "a7d71158825b6621c470596af25762950dc33e9e5224f17e6fa5ef53800a4220"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/optimizer/value_types.ts",
+      "bytes": 24140,
+      "sha256": "52fdb1352e3e3dae57389cd401e84aa32f81dd3209a5b51d6e581295cd212bb7"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/optimizer/word_roots.ts",
+      "bytes": 6412,
+      "sha256": "eda02e7bb811427e752e7a53c8b6e837fe97b47ff4860cefb44cbd1e1b7db6a6"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/passes/init_participants.ts",
+      "bytes": 5358,
+      "sha256": "dcc33d88f1457d21d8fbfba3e4d863a4f91eeb257c4b6d744196e2675fc8ef09"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/program.ts",
+      "bytes": 11759,
+      "sha256": "02ca29a4fae19587617ed22a26e279a4f73ddae270e729e071aa9de92314ba4e"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/table_access.ts",
+      "bytes": 17429,
+      "sha256": "7bcc451d3fb3859a40737a795a0b4aefb92723b0ac051816e811e9171c1fa0ef"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/table_access_facts.ts",
+      "bytes": 23751,
+      "sha256": "716940cb3e5ec84b1c50d73e915a4fa3ca7a3181d51100758e3afab638f18fdb"
+    },
+    {
+      "path": "toolchain/ts/lua/compiler/word_values.ts",
+      "bytes": 7068,
+      "sha256": "867ff9c84e5008653ae4c68151db2b41c13198a2bb62da8060b623b236b67636"
+    },
+    {
+      "path": "toolchain/ts/lua/semantic/model.ts",
+      "bytes": 87642,
+      "sha256": "410622d609b3f78ca95f03533b877ba66fcddd29a054533b76de6aa3233cfc87"
+    },
+    {
+      "path": "toolchain/ts/lua/static/record_types.ts",
+      "bytes": 39205,
+      "sha256": "c27b7f6b610b9968abb70fdf8496788114793d3248c9ef38dcdbfec593a90894"
+    },
+    {
+      "path": "toolchain/ts/lua/syntax/ast/index.ts",
+      "bytes": 14082,
+      "sha256": "eea95da3ac2b67b987cb66c80766a91c75e6faf808c47a07e4cdc4aaef8e58e3"
+    },
+    {
+      "path": "toolchain/ts/lua/syntax/ast/traversal.ts",
+      "bytes": 9334,
+      "sha256": "afe634a44521f44c9f40a370bfb8fccbe1ab36a4bab93ffd1c581d6a28e911c1"
+    },
+    {
+      "path": "toolchain/ts/lua/syntax/parser.ts",
+      "bytes": 72278,
+      "sha256": "2324381008da4ccfb15ee0675492acaa1a63faf5e53a5ff932331451550d6f41"
+    }
+  ],
+  "primaryValidation": [
+    {
+      "command": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests npm test -- tests/machine/managed_array_sources.test.ts tests/machine/managed_array_values.test.ts tests/machine/managed_array_faults.test.ts tests/machine/managed_array_assignment.test.ts tests/machine/managed_record_preflight.test.ts tests/machine/managed_record_sources.test.ts tests/machine/managed_record_values.test.ts tests/machine/managed_record_unbox.test.ts",
+      "exitCode": 0,
+      "tests": 153,
+      "pass": 153,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/selected.txt",
+        "bytes": 12226,
+        "sha256": "a03c0d788ee3d0cc1a13b00ca47156080789947a0ce2999cc906db22f36c8e6e"
+      }
+    },
+    {
+      "command": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests npm run compile:toolchain",
+      "exitCode": 0,
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/compile-toolchain.txt",
+        "bytes": 403,
+        "sha256": "33a23c49e327cd1decf570bfd50fcee861f126645674c17c804ba87238ac38a3"
+      }
+    }
+  ],
+  "diagnosticEvidence": {
+    "description": "Array-free reproductions of pre-existing O3 generic-wrapper argument corruption; these print observations and are not passing tests.",
+    "candidateSourceCommit": "0bcb4850ef95ecbbce72ca8a62b0d694f37b3498",
+    "referenceSourceCommit": "a764ad10daa1904660784e01639d1b2cbd35d811",
+    "commands": [
+      "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests npm run test:exec -- node --import tsx <absolute-probe-path> <absolute-checkout-path>"
+    ],
+    "cwdRule": "Use the checkout path as cwd. Both probes were executed with optLevel 0 and 3.",
+    "results": {
+      "typedThirdArgument": {
+        "O0": "9/9 incoming expected strings intact",
+        "O3": "8/9 incoming expected strings corrupted in both R1 and candidate"
+      },
+      "twoArguments": {
+        "O0": "all incoming payloads intact",
+        "O3": "3/9 incoming numeric payloads corrupted in both R1 and candidate"
+      }
+    },
+    "files": [
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-candidate.txt",
+        "bytes": 957,
+        "sha256": "56b109fe23ef1f5383016f37e2168119ec0d7dd3728be5271aab360911c54548"
+      },
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-probe.mts",
+        "bytes": 2125,
+        "sha256": "d89fa759f981efcb318be44fdb77647cd822b5cec4b2cfecb581726af096b002"
+      },
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-reference.txt",
+        "bytes": 960,
+        "sha256": "5122cc9ff518d8313859bf54824a18ab63bf33b274d01c580681f512c8254215"
+      },
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two-candidate.txt",
+        "bytes": 909,
+        "sha256": "330f094a58f37bbba32eccf93ef7857c78e4bea792ecffac33c4dcbb72977485"
+      },
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two-reference.txt",
+        "bytes": 912,
+        "sha256": "5e3d9c41c39747ceba816869136c961bb6f5d8cfb0800605e7c6d40fe00ab0f3"
+      },
+      {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/r2-protected-two.mts",
+        "bytes": 1862,
+        "sha256": "29dc440d8cf5098ca6d89873a6b8ad97dd5818f32e915043d940b300030c6eff"
+      }
+    ]
+  },
+  "intermediateEvidence": [
+    {
+      "classification": "superseded preliminary run before final recursive-layout case; no stable source-commit claim; not additional acceptance count",
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/selected-before-recursive-arrays.txt",
+        "bytes": 12133,
+        "sha256": "d51c59107b1e091858e3a77c3d4500f47d3c4ad4e2afb4ce59249849890b6f18"
+      }
+    },
+    {
+      "classification": "superseded focused check of the final recursive-layout sources; not additional acceptance count",
+      "log": {
+        "path": "plans/blua32-redesign-reports/R2/validation/compiler/recursive-array-gates.txt",
+        "bytes": 3005,
+        "sha256": "db831663c95e8027acdac4f3d5949bd80e066f962d989650b58e3cd662bfb033"
+      }
+    }
+  ]
+}

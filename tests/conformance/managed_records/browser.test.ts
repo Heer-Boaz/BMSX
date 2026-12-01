@@ -24,7 +24,7 @@ function firmwareSources(): BrowserFixtureSource[] {
 		{ path: 'main', source: systemSource }];
 }
 
-test('real Chromium compiles and executes the current managed record contract identically to Node', { timeout: 240_000 }, async t => {
+test('real Chromium compiles and executes the current managed record and array contracts identically to Node', { timeout: 240_000 }, async t => {
 	const bundle = await build({ entryPoints: [resolve('tests/conformance/managed_records/browser_runner.ts')],
 		bundle: true, platform: 'browser', format: 'iife', globalName: 'managedRecordConformance',
 		target: 'es2022', write: false, tsconfig: 'tsconfig.base.json' });
@@ -53,7 +53,7 @@ test('real Chromium compiles and executes the current managed record contract id
 				'complete independently built cartridge ROM bytes');
 			assert.deepEqual(browserResult.outcomes, nodeResult.outcomes, 'guest fields, TypeIds and exact guest cycle charges');
 			assert.deepEqual(browserResult.types, nodeResult.types);
-			assert.deepEqual(browserResult.imports, ['browser_schema.hidden_leaf', 'browser_schema.hidden_point', 'browser_schema.shared']);
+			assert.deepEqual(browserResult.imports, ['array<browser_schema.hidden_leaf?>', 'array<i32>', 'browser_schema.hidden_leaf', 'browser_schema.hidden_point', 'browser_schema.shared']);
 			t.diagnostic(JSON.stringify({ optLevel, browser: await browser.version(),
 				systemBytes: Buffer.from(nodeResult.system, 'base64').length, cartBytes: Buffer.from(nodeResult.cart, 'base64').length,
 				outcomes: nodeResult.outcomes.map(({ slot, bootCycles, executionCycles }) => ({ slot, bootCycles, executionCycles })) }));

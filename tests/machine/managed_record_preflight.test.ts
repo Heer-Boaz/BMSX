@@ -9,7 +9,7 @@ import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/blua32_i
 import { runCpuWithinBudget, runGuestToHalt } from '../helpers/cpu_execution';
 import { bootManagedTestSystem, linkManagedTestSystem } from '../helpers/managed_system';
 
-const source = `record row x: i32 y: i32 end
+const recordSource = `record row x: i32 y: i32 end
 bss result: u32[3]
 local make<const> = function(x: i32): row
 	return row{x = x, y = x + 1}
@@ -19,10 +19,21 @@ local borrowed<const> = make(23)
 result[0], result[1], result[2] = direct.x + direct.y, borrowed.x, borrowed.y
 halt_until_irq`;
 
-for (const optLevel of [0, 3] as const) test(`O${optLevel}: System record constructors reserve final firmware extents before allocation`, () => {
+const arraySource = `bss result: u32[3]
+local make<const> = function(x: i32): array<i32>
+ return array<i32>{x, x + 1}
+end
+local direct<const> = array<i32>(3, 17)
+direct[2] = 19
+local borrowed<const> = make(23)
+result[0], result[1], result[2] = direct[1] + direct[2], borrowed[1], borrowed[2]
+halt_until_irq`;
+
+for (const [kind, source] of [['record', recordSource], ['array', arraySource]] as const)
+for (const optLevel of [0, 3] as const) test(`O${optLevel}: System ${kind} constructors reserve final firmware extents before allocation`, () => {
 	const linked = linkManagedTestSystem(source, optLevel);
 	const { functionIds, softwareFramesByFunction } = linked.symbols.metadata;
-	const imports = linked.biosImports.functions.filter(fn => fn.path === 'kernel/managed_record');
+	const imports = linked.biosImports.functions.filter(fn => fn.path === 'kernel/managed_object');
 	const reserve = imports.find(fn => fn.exportPathKey === 'reserve')!;
 	const publish = imports.find(fn => fn.exportPathKey === 'publish')!;
 	const reserveIndex = linked.layout.functions.findIndex(fn => fn.address === reserve.functionAddress);

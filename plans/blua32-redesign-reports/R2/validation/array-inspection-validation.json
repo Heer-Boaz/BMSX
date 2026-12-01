@@ -1,0 +1,99 @@
+{
+  "component": "R2 lazy array inspector expansion",
+  "status": "ready for integration",
+  "candidateCommit": "a68647e3bcb54756339e5e881a56bf74ce55560b",
+  "baselineCommit": "4fe20e1e9dea95d3652d8129128df4c356c18dbf",
+  "memoryCapBytes": 8589934592,
+  "wrapper": "unshare --user --map-root-user --mount --cgroup bash -c 'mount -t cgroup2 cgroup2 /sys/fs/cgroup && exec \"$@\"' bmsx-tests",
+  "gates": [
+    {
+      "command": "npm test -- tests/studio/managed_array_expansion.test.ts tests/studio/managed_array_inspection.test.ts",
+      "passed": 13,
+      "failed": 0,
+      "exitCode": 0,
+      "log": "array-inspection-gates.log"
+    },
+    {
+      "command": "npm run test:exec -- node tests/studio/managed_array_typecheck.mjs",
+      "ownerFiles": 19,
+      "ownerDiagnostics": 0,
+      "importedDiagnostics": 3,
+      "exitCode": 0,
+      "log": "array-inspection-typecheck.log"
+    },
+    {
+      "command": "npm test -- tests/studio/runtime_properties.test.ts",
+      "source": "candidate",
+      "passed": 3,
+      "failed": 6,
+      "exitCode": 1,
+      "log": "array-properties-candidate.log"
+    },
+    {
+      "command": "npm test -- tests/studio/runtime_properties.test.ts",
+      "source": "baseline",
+      "passed": 3,
+      "failed": 6,
+      "exitCode": 1,
+      "log": "array-properties-baseline.log"
+    }
+  ],
+  "unchangedFixtureFailures": [
+    "completed observations release omitted rows and returning identities start neutral",
+    "display-only occurrences retain unique rows but never enter a logical-watch projection",
+    "filtered projections do not capture keys or format rejected values and retain warmed dynamic labels",
+    "semantic rows retain their comparison baseline through insertion, removal and reorder",
+    "summary property references enumerate only expanded children and retain typed aliases and cycles",
+    "typed entry identities retain warmed value, label and description caches through permutations"
+  ],
+  "latePageReads": [
+    {
+      "array": "array<i32>",
+      "elements": 65536,
+      "flattenedFields": 65536,
+      "visibleFields": 128,
+      "debuggerPayloadWords": 131,
+      "debuggerPreviewWords": 3,
+      "behaviorPayloadWords": 128
+    },
+    {
+      "array": "array<schema.chunk>",
+      "elements": 65536,
+      "flattenedFields": 196608,
+      "visibleFields": 128,
+      "debuggerPayloadWords": 175,
+      "debuggerPreviewWords": 4,
+      "behaviorPayloadWords": 171
+    }
+  ],
+  "sourceHashes": {
+    "ide/runtime/value_pages.ts": "22988e88d9de58e181197a9435346f648ebe5c8752ff112669eb314e3197cd8a",
+    "ide/workbench/contrib/behavior_lens/runtime_properties.ts": "51861d3692ab3e0d5d91d59e3d1c667ce89ec9c2df267ed237ce559f50d96a22",
+    "ide/workbench/contrib/debugger/runtime_value_tree.ts": "00c4d8c371d5a67b83d0ad1a639c1b779f6212f05fd994195729ddadef78eebd",
+    "tests/studio/managed_array_expansion.test.ts": "0f0dd0e7eebd5a1e6a4a62a43244de62e72becaeb3c380907303af40e7fd0f18",
+    "tests/studio/managed_array_typecheck.mjs": "63c3c22239f08a953283f0003d0689f7e7a1bd610ee3083f30a81f55e998903d",
+    "toolchain/ts/firmware/stock_managed.ts": "4df52bda0902c3dc4e6052ca05f31fad3e8b5262a33078a011f9f2f280e07d14",
+    "tests/studio/managed_array_inspection.test.ts": "827f2f7f99ebcabd0f3288a60c4fce7990ba4a666c0853d3656ba8c56a4c5550",
+    "tests/studio/runtime_properties.test.ts": "f5189612f75f8b719634465badeb46ea793c889f9b20f4bb8f24c4f3d74bfef8",
+    "tests/helpers/managed_type_images.ts": "ae4bf96bb12ca8f190aed2355c2cbe8f5258932da588aea9cd9b773f18884441",
+    "tests/helpers/runtime_sources.ts": "ac11cc88efab1865d4774cce77147031571ad49afdb6496162e78d0a9c7a0e93"
+  },
+  "evidence": {
+    "array-inspection-gates.log": {
+      "bytes": 2139,
+      "sha256": "a07b881d1a477600509bd0edeb45aa9c26d6f84b8b22c48f5775509f1d5db052"
+    },
+    "array-inspection-typecheck.log": {
+      "bytes": 1202,
+      "sha256": "93c62e573c594ac2a2f36879fc58d356e5620e9b9c581356213fb9a13d18dfd9"
+    },
+    "array-properties-candidate.log": {
+      "bytes": 7889,
+      "sha256": "29e373d773c8fedee47b2ae0df922c22a200ca176ccf6c8f945756991397e8df"
+    },
+    "array-properties-baseline.log": {
+      "bytes": 7525,
+      "sha256": "7a9d1fdf24137a66dcc5da7fd64d0213557eb02e15a854cab6aa6bb705c86be7"
+    }
+  }
+}

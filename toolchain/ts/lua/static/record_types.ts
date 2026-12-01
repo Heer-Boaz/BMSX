@@ -33,6 +33,7 @@ export class RecordTypes {
 	private readonly names = new Map<string, Map<string, ProgramTypeReference>>();
 	private readonly imports = new Map<string, Map<string, { statement: LuaTypeImportStatement; importedName: string }>>();
 	private readonly layouts = new Map<string, ProgramRecordType>();
+	private readonly arrayElements = new Map<string, ProgramTypeReference>();
 	private readonly layoutBusy = new Set<string>();
 	private readonly external = new Map<string, ProgramRecordType>();
 	private readonly usedExternal = new Set<string>();
@@ -100,15 +101,10 @@ export class RecordTypes {
 		const name = `array<${recordTypeName(elementType)}>`;
 		const type = { kind: K.Array, name };
 		if (this.external.has(name)) { this.usedExternal.add(name); return type; }
-		if (!this.layouts.has(name)) {
-			const kind = recordBaseKind(elementType), inline = kind === K.Struct ? this.layout(elementType) : undefined;
-			const width = inline?.bodyBytes ?? (kind === K.Value ? 8 : 4);
-			const alignment = inline?.alignment ?? (kind === K.Value ? 8 : 4);
-			const edges = inline !== undefined ? inline.edges : kind === K.Value ? [{ offset: 0, kind: 255 }]
-				: referenceKinds.has(kind) ? [{ offset: 0, kind: recordReferenceTag(elementType) }] : [];
-			this.layouts.set(name, { name, descriptorKind: 2, elementType, bodyBytes: RECORD_HEADER_BYTES,
-				alignment, stride: align(width, alignment), fields: [], edges, exported: false });
-		}
+		// A managed array reference has fixed width even when its element is an
+		// inline struct that contains this same array type. Resolve its payload
+		// separately, after the surrounding finite inline layout is available.
+		this.arrayElements.set(name, elementType);
 		return type;
 	}
 
@@ -157,6 +153,18 @@ export class RecordTypes {
 		if (external !== undefined) { this.usedExternal.add(type.name); return external; }
 		const retained = this.layouts.get(type.name);
 		if (retained !== undefined) return retained;
+		if (recordBaseKind(type) === K.Array) {
+			const elementType = this.arrayElements.get(type.name)!;
+			const kind = recordBaseKind(elementType), inline = kind === K.Struct ? this.layout(elementType) : undefined;
+			const width = inline?.bodyBytes ?? (kind === K.Value ? 8 : 4);
+			const alignment = inline?.alignment ?? (kind === K.Value ? 8 : 4);
+			const edges = inline !== undefined ? inline.edges : kind === K.Value ? [{ offset: 0, kind: 255 }]
+				: referenceKinds.has(kind) ? [{ offset: 0, kind: recordReferenceTag(elementType) }] : [];
+			const result: ProgramRecordType = { name: type.name, descriptorKind: 2, elementType, bodyBytes: RECORD_HEADER_BYTES,
+				alignment, stride: align(width, alignment), fields: [], edges, exported: false };
+			this.layouts.set(type.name, result);
+			return result;
+		}
 		const definition = this.definitions.get(type.name)!;
 		const { file, node } = definition;
 		if (this.layoutBusy.has(type.name)) this.fail(file.file, node.span, `Recursive inline layout '${type.name}'.`);
@@ -581,8 +589,11 @@ export class RecordTypes {
 		}
 		if (expression.callee.kind === S.MemberExpression && expression.callee.base.kind === S.IdentifierExpression
 			&& expression.callee.base.name === 'table' && expression.arguments.length !== 0
-			&& recordBaseKind(this.expression(path, expression.arguments[0])) === K.Array)
-			this.fail(path, expression.span, 'Table operations do not accept managed arrays.');
+			&& recordBaseKind(this.expression(path, expression.arguments[0])) === K.Array) {
+			const reference = this.snapshot.getFileData(path)!.referencesBySyntax.get(expression.callee.base);
+			if (reference?.binding === undefined && reference?.target === undefined)
+				this.fail(path, expression.span, 'Table operations do not accept managed arrays.');
+		}
 		for (const source of this.callees(expression)) {
 			const parameters = source.flow.expression.parameters;
 			if (!parameters.some(parameter => parameter.typeRef !== undefined)) continue;
@@ -597,7 +608,10 @@ export class RecordTypes {
 		}
 	}
 
-	public ownTypes(): readonly ProgramRecordType[] { return [...this.layouts.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0); }
+	public ownTypes(): readonly ProgramRecordType[] {
+		for (const name of this.arrayElements.keys()) this.layout({ kind: K.Array, name });
+		return [...this.layouts.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+	}
 	public importedTypes(): readonly ProgramRecordType[] {
 		const queue = [...this.usedExternal];
 		for (let index = 0; index < queue.length; ++index) {

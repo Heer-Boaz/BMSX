@@ -19,7 +19,6 @@ local state<const> = {
 }
 simulation.state = state
 simulation.sizes = sizes
-local actor_view
 local clock_object
 
 local system<const> = {}
@@ -30,7 +29,7 @@ system.tick = {
 }
 
 function system.new()
-	actor_view = world:active_definition_view('bench.actor')
+	simulation.actor_view = world:active_definition_view('bench.actor')
 	return setmetatable(base_system.new(system.tick), system)
 end
 
@@ -86,7 +85,7 @@ function system:update()
 			state.payload.pulse = step
 			clock_object.events:emit('bench.pulse', state.payload)
 		end
-		local actors<const> = actor_view.objects
+		local actors<const> = simulation.actor_view.objects
 		for index = 1, #actors do
 			checksum = (checksum + actors[index]:step(step)) & 0x7fffffff
 		end
@@ -113,10 +112,6 @@ function system:update()
 	state.work = state.work + state.count
 	state.checksum = ((state.checksum << 1) ~ checksum) & 0x7fffffff
 	state.finished = step == state.target_steps
-end
-
-function simulation.actors()
-	return actor_view.objects
 end
 
 simulation.system = system

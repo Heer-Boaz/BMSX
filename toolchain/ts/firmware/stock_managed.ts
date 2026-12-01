@@ -14,6 +14,13 @@ export class ManagedRecords {
 	public typeId(record: number): number { return this.memory.readRamRecordWord(record + 8); }
 	public typeName(record: number): string { return this.descriptorName(this.typeId(record)); }
 	public length(array: number): number { return this.memory.readRamRecordWord(array + 12); }
+	/** Count flattened display fields from immutable descriptors, without reading payload values. */
+	public fieldCount(record: number): number {
+		const typeId = this.typeId(record);
+		if (this.word(typeId) !== 2) return this.leafCount(typeId);
+		const ref = this.word(typeId + 36), length = this.length(record);
+		return (this.word(ref) & ~BLUA32_TYPE_NULLABLE) === Kind.Struct ? length * this.leafCount(this.word(ref + 4)) : length;
+	}
 	private word(address: number): number {
 		const raw = address & 0x3fffffff;
 		if (address < SYSTEM_ROM_SIZE) return readLE32(this.memory.systemRomStorage().bytes, address);

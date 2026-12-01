@@ -1,16 +1,19 @@
 import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
+import { runtimeValuePageLabel, runtimeValuePageSpan } from '../../../runtime/value_pages';
 import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/property_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
 
 type Property = WorkbenchPropertyElement & { kind: 'group' | 'property'; value: string; description: string };
 type Node = WorkbenchTreeNode<WorkbenchPropertyElement>;
 type ValueRow = {
-	tag: ValueTag;
-	scalar: number | string;
+	tag?: ValueTag;
+	scalar?: number | string;
+	page?: { first: number; last: number };
 	seen: number;
 	entries?: Map<ValueTag, Map<number | string, Node>>;
 };
+type EntryVisitor = (keyTag: ValueTag, keyScalar: number | string, label: string, entry: SuspendedGuestValue) => void;
 
 /** A live variables tree retains typed keys and display state, never borrowed guest values. */
 export class RuntimeValueTree {
@@ -38,7 +41,7 @@ export class RuntimeValueTree {
 		this.topologyChanged = true;
 		const node = appendWorkbenchTreeNode<WorkbenchPropertyElement>(this.tree, parent, { kind: 'property', label, value: '', description: '',
 			warning: false, displayLabel: '', displayValue: '', displayValueLeft: 0 }, true);
-		this.values.set(node, { tag: ValueTag.Nil, scalar: 0, seen: 0 });
+		this.values.set(node, { seen: 0 });
 		return node;
 	}
 
@@ -65,10 +68,50 @@ export class RuntimeValueTree {
 		element.kind = container ? 'group' : 'property';
 		node.expandable = container && !cycle;
 		if (!node.expandable || node.collapsed) return;
+		if (tag === ValueTag.Array) {
+			const array = valuePayload(value);
+			this.readArrayPage(node, array, 0, this.guest.records.fieldCount(array));
+		} else this.readEntries(node, visit => {
+			if (tag === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
+			else this.guest.visitTableEntries(value, (key, entry) => {
+				const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
+				visit(keyTag, keyScalar, keyTag === ValueTag.String ? text : `[${text}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`, entry);
+			});
+		});
+	}
+
+	private readArrayPage(node: Node, array: number, first: number, last: number): void {
+		const span = runtimeValuePageSpan(last - first);
+		if (span === 1) {
+			this.readEntries(node, visit => this.guest.records.visitFields(array,
+				(name, entry) => visit(ValueTag.String, name, name, entry), first, last, true));
+			return;
+		}
+		this.values.get(node)!.entries?.clear();
+		let count = 0;
+		for (let start = first; start < last; start += span) {
+			const end = Math.min(start + span, last);
+			let child = node.children[count];
+			const page = child === undefined ? undefined : this.values.get(child)!.page;
+			if (page?.first !== start || page.last !== end) {
+				child = this.append(node, runtimeValuePageLabel(start, end));
+				this.values.get(child)!.page = { first: start, last: end };
+				(child.element as Property).kind = 'group';
+				child.expandable = true;
+			}
+			if (node.children[count] !== child) { node.children[count] = child; this.topologyChanged = true; }
+			count++;
+			if (!child.collapsed) this.readArrayPage(child, array, start, end);
+		}
+		if (node.children.length !== count) { node.children.length = count; this.topologyChanged = true; }
+	}
+
+	private readEntries(node: Node, read: (visit: EntryVisitor) => void): void {
+		const row = this.values.get(node)!;
 		const entries = row.entries ??= new Map<ValueTag, Map<number | string, Node>>();
 		const generation = ++this.generation;
 		let count = 0;
-		const visit = (keyTag: ValueTag, keyScalar: number | string, label: string, entry: SuspendedGuestValue): void => {
+		read((keyTag, keyScalar, label, entry) => {
 			let byScalar = entries.get(keyTag);
 			if (byScalar === undefined) { byScalar = new Map(); entries.set(keyTag, byScalar); }
 			let child = byScalar.get(keyScalar);
@@ -80,11 +123,6 @@ export class RuntimeValueTree {
 			if (node.children[count] !== child) { node.children[count] = child; this.topologyChanged = true; }
 			count++;
 			this.update(child, entry, this.guest.formatValue(entry));
-		};
-		if (tag === ValueTag.Record || tag === ValueTag.Array) this.guest.records.visitFields(valuePayload(value), (name, entry) => visit(ValueTag.String, name, name, entry));
-		else this.guest.visitTableEntries(value, (key, entry) => {
-			const keyTag = valueTag(key), keyScalar = this.guest.identityScalar(key, keyTag), text = this.guest.formatValue(key);
-			visit(keyTag, keyScalar, keyTag === ValueTag.String ? text : `[${text}${keyTag === ValueTag.Table ? ` #${keyScalar}` : ''}]`, entry);
 		});
 		if (node.children.length !== count) { node.children.length = count; this.topologyChanged = true; }
 		for (const [keyTag, byScalar] of entries) {

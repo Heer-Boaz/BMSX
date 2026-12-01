@@ -15,7 +15,7 @@ local caption
 local draw_rows<const> = function(_component, draw)
 	local state<const> = simulation.state
 	local rows<const>: array<row?> = unbox<array<row?>>(state.rows)
-	local actors<const> = simulation.actors()
+	local actors<const> = simulation.actor_view.objects
 	local count<const> = state.mode == 1 and #rows or #actors
 	for index = 1, count do
 		local row<const>: row = unbox<row>(state.mode == 1 and box(rows[index]) or actors[index].state)
