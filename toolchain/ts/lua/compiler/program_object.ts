@@ -1,5 +1,6 @@
 import type { NumberConstant } from '../number';
 import type { ProgramRecordType } from './record_types';
+import type { ProgramSignature } from './signature';
 import type {
 	Program,
 	ProgramConstant,
@@ -46,6 +47,8 @@ export type ProgramObjectSections = {
 		protos: Proto[];
 	};
 	rodata: {
+		signatures: readonly ProgramSignature[];
+		signatureImports: readonly ProgramSignature[];
 		recordTypes: readonly ProgramRecordType[];
 		recordImports: readonly ProgramRecordType[];
 		constPool: ProgramConstant[];
@@ -108,6 +111,7 @@ export type ProgramLinkValueExpression =
 	};
 
 export type ProgramConstValueReloc =
+	| { constIndex: number; kind: 'signature_addr'; name: string }
 	| { constIndex: number; kind: 'record_type_addr'; name: string }
 	| { constIndex: number; kind: 'global_slot'; system: boolean; objectSlot: number }
 	| { constIndex: number; kind: 'function_addr'; protoIndex: number }
@@ -168,10 +172,14 @@ export function encodeProgramObjectSections(
 	rodataSymbols: ProgramRodataSymbol[],
 	recordTypes: readonly ProgramRecordType[],
 	recordImports: readonly ProgramRecordType[],
+	signatures: readonly ProgramSignature[],
+	signatureImports: readonly ProgramSignature[],
 ): ProgramObjectSections {
 	return {
 		text: { code: program.code, protos: program.protos },
 		rodata: {
+			signatures,
+			signatureImports,
 			recordTypes,
 			recordImports,
 			constPool: program.constPool,

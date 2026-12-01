@@ -1,5 +1,6 @@
 import { planDebugWordValues, type DebugWordValues } from './compiler/optimizer/debug_word_values';
-import { RecordTypes } from './static/record_types';
+import { SourceTypes } from './static/source_types';
+import type { ProgramSignature } from './compiler/signature';
 import { RecordTypeKind, RECORD_NULLABLE, RECORD_HEADER_BYTES, recordBaseKind, recordReferenceTag, recordTypeName, type ProgramRecordType, type ProgramTypeReference } from './compiler/record_types';
 import { STOCK_MANAGED_RESERVE, STOCK_MANAGED_PUBLISH, STOCK_MANAGED_BARRIER } from './compiler/program';
 import { STOCK_UNSIGNED_DIVIDE, STOCK_UNSIGNED_MODULUS, STOCK_UNSIGNED_TO_FLOAT, STOCK_UNSIGNED_FROM_FLOAT } from './compiler/program';
@@ -213,6 +214,8 @@ type CompiledProgramBase = {
 	rodataSymbols: ProgramRodataSymbol[];
 	recordTypes: readonly ProgramRecordType[];
 	recordImports: readonly ProgramRecordType[];
+	signatures: readonly ProgramSignature[];
+	signatureImports: readonly ProgramSignature[];
 };
 
 export type CompiledSystemProgram = CompiledProgramBase & {
@@ -250,6 +253,8 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		compiled.rodataSymbols,
 		compiled.recordTypes,
 		compiled.recordImports,
+		compiled.signatures,
+		compiled.signatureImports,
 	);
 	if (compiled.domain === 'system') {
 		return {
@@ -298,6 +303,7 @@ type CompileError = {
 export type GuestStatementProbe = { modules: ReadonlySet<string>; portModule: string };
 type CompileOptionsBase = {
 	biosRecordTypes?: readonly ProgramRecordType[];
+	biosSignatures?: readonly ProgramSignature[];
 	observeValueTypes?: SsaValueTypeObserver;
 	statementProbe?: GuestStatementProbe;
 	optLevel?: OptimizationLevel;
@@ -578,7 +584,7 @@ class ProgramBuilder {
 		public readonly preloadModules: readonly string[],
 		public readonly compiledModulePaths: readonly string[],
 		public readonly types: StructTypes,
-		public readonly records: RecordTypes,
+		public readonly records: SourceTypes,
 		public readonly tableShapes: TableShapes | undefined,
 		public readonly managedEntries: ReadonlyMap<string, ManagedEntry>,
 		public readonly constModulePaths: ReadonlySet<string>,
@@ -8242,7 +8248,8 @@ export function compileLuaChunkToProgram(
 		predictTableShapes(chunk, frontend.getFile(chunk.locations.path), tableShapes);
 		for (const module of runtimeModules) predictTableShapes(module.chunk, frontend.getFile(module.path), tableShapes);
 	}
-	const records = new RecordTypes(frontend.snapshot, options.biosRecordTypes);
+	const records = new SourceTypes(frontend.snapshot, options.biosRecordTypes, options.biosSignatures,
+		options.programDomain === 'cart' ? options.biosFunctions : []);
 	records.validate();
 	const programBuilder = new ProgramBuilder(
 		optLevel,
@@ -8584,7 +8591,7 @@ export function compileLuaChunkToProgram(
 			initProtoIndex,
 			moduleProtoMap: program.moduleProtoMap,
 			staticModulePaths,
-			recordTypes: records.ownTypes(), recordImports: records.importedTypes(),
+			recordTypes: records.ownTypes(), recordImports: records.importedTypes(), signatures: records.ownSignatures(), signatureImports: records.importedSignatures(),
 			constRelocs: imageConstRelocs,
 			constValueRelocs,
 			rodataConstRelocs,
@@ -8606,7 +8613,7 @@ export function compileLuaChunkToProgram(
 		initProtoIndex,
 		moduleProtoMap: program.moduleProtoMap,
 		staticModulePaths,
-		recordTypes: records.ownTypes(), recordImports: records.importedTypes(),
+		recordTypes: records.ownTypes(), recordImports: records.importedTypes(), signatures: records.ownSignatures(), signatureImports: records.importedSignatures(),
 		constRelocs: imageConstRelocs,
 		constValueRelocs,
 		rodataConstRelocs,

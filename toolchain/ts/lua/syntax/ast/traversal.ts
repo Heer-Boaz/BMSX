@@ -146,6 +146,7 @@ export function walkLuaAst(
 			return;
 		case LuaSyntaxKind.FunctionExpression:
 			walkLuaExpressions(node.parameters, visit);
+			walkLuaTypeArrayLengths(node.varargType, visit);
 			if (node.resultTypes !== undefined) {
 				for (const typeRef of node.resultTypes) walkLuaTypeArrayLengths(typeRef, visit);
 			}
@@ -207,6 +208,10 @@ function walkLuaTypeArrayLengths(
 		return;
 	}
 	if (typeRef.elementType !== undefined) walkLuaTypeArrayLengths(typeRef.elementType, visit);
+	if (typeRef.callable !== undefined) {
+		for (const type of typeRef.callable.parameters) walkLuaTypeArrayLengths(type, visit);
+		for (const type of typeRef.callable.results) walkLuaTypeArrayLengths(type, visit);
+	}
 	for (let index = 0; index < typeRef.arrayLengths.length; index += 1) {
 		const expression = typeRef.arrayLengths[index];
 		if (expression) {
