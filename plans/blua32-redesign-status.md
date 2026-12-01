@@ -2,9 +2,9 @@
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Actieve opdracht: geen. R1 is geïntegreerd.**
+**Actieve opdracht: R2 — homogene typed arrays. Bezig; nog niet geïntegreerd.**
 
-**Volgende opdracht: R2 — Typed arrays als complete productfeature. Niet gestart; er is na R1 gestopt.**
+**Na R2: L1 — verplichte signatures, expliciete dynamiek en systeemgrenzen. Niet gestart.**
 
 R1 levert managed records in de bestaande productiecompiler en runtime, met de echte `runtime_bench`-producer en alle directe consumers. De [implementatie, metingen en acceptatie](blua32-redesign-reports/R1.md), [validatieregistratie](blua32-redesign-reports/R1-validation.json), [actuele consumerinventaris](blua32-redesign-consumers.md) en [layoutfixtures](blua32-redesign-layout-fixtures.json) horen bij dezelfde integratie. De vergelijkingsgate slaagt 133/133; alle koude medianen blijven binnen 110% van de verse referentie. De bestaande baselineafwijkingen zijn afzonderlijk geregistreerd en worden niet als groene tests gepresenteerd.
 
@@ -20,7 +20,7 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
 | R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
-| R2 | Typed arrays en echte consumer | R1 | Niet gestart | — |
+| R2 | Typed arrays en echte consumer | R1 | Bezig | [R2.md](blua32-redesign-reports/R2.md) |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
 | C1 | Functieroots en bereikbaarheid | L1; standaard na R3 | Niet gestart | — |
@@ -43,7 +43,14 @@ De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een docum
 
 ## Actieve parallelle opdrachten
 
-Geen. Start geen tweede schrijver naar master.
+R2 heeft één integratie-eigenaar (`/root`) op master en de checkpointref `redesign/r2-checkpoint`. Uitgangsbasis is `a764ad10daa1904660784e01639d1b2cbd35d811`. De onderstaande disjuncte componenten starten na de gedeelde contractfreeze; zij zijn samen één R2-productintegratie, geen losse masterfasen.
+
+| Component | Branch / worktree | Eigenaarschap | Integratie |
+| --- | --- | --- | --- |
+| Frontend/compiler | `redesign/r2-compiler`, `BMSX-r2-compiler` | `toolchain/ts/lua`, compiler/source-gates | `/root` |
+| Guest runtime | `redesign/r2-bios`, `BMSX-r2-bios` | `machine/bios`, allocator/GC/admission-gates | `/root` |
+| Images/native metadata | `redesign/r2-images`, `BMSX-r2-images` | ROMpack type contracts, TS/C++ image readers/relocation, metadata-gates | `/root` |
+| Integratie/product/tooling | master | Shared spec freeze, `runtime_bench`, debugger/stock readers, acceptance, docs | `/root` |
 
 Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdracht-ID, basis-SHA, branch/worktree, bestanden/contracten en integratie-eigenaar. Branchgereed is niet mastergereed.
 

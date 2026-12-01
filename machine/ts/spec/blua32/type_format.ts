@@ -65,6 +65,7 @@ export const enum Blua32TypeRefKind {
 
 export const enum Blua32DescriptorKind {
 	Record = 1,
+	Array = 2,
 	Struct = 5,
 }
 

@@ -8,7 +8,8 @@ export type ProgramTypeReference = { readonly kind: number; readonly name: strin
 export type ProgramRecordTypeRef = ProgramTypeReference;
 export type ProgramRecordType = {
 	readonly name: string;
-	readonly descriptorKind: 1 | 5;
+	readonly descriptorKind: 1 | 2 | 5;
+	readonly elementType?: ProgramTypeReference;
 	readonly bodyBytes: number;
 	readonly alignment: number;
 	readonly stride: number;
@@ -26,6 +27,7 @@ export function recordReferenceTag(type: ProgramTypeReference): ValueTag {
 		case Blua32TypeRefKind.Table: return ValueTag.Table;
 		case Blua32TypeRefKind.Thread: return ValueTag.Thread;
 		case Blua32TypeRefKind.Record: return ValueTag.Record;
+		case Blua32TypeRefKind.Array: return ValueTag.Array;
 		default: throw new Error('Type has no managed reference tag.');
 	}
 }
