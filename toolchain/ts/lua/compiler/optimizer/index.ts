@@ -30,7 +30,7 @@ import {
 } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
 import { scalarReplacePrivateTables } from './table_scalar_replacement';
-import { inferSsaValueTypes, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
+import { inferSsaValueTypes, nullableWordReference, replacesSupervisorContext, SsaValueType, wordValueWidth, WordValueWidth } from './value_types';
 import { wordValueTag } from '../word_values';
 import { integerConstant } from '../../number';
 import {
@@ -76,7 +76,7 @@ export type Instruction = {
 	softwarePairSelection?: 0 | typeof VALUE_MEMORY_TAG_OFFSET;
 	softwareCall?: ProgramCodeFunctionTarget;
 	/** Language type of a fixed, single-payload firmware return. */
-	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table;
+	softwareResultTag?: ValueTag.String | ValueTag.Float | ValueTag.Table | ValueTag.Record;
 	/** Language-level result ordinals, nil-padded across shorter RETs. This
 	 * proof does not imply a fixed count or a compact transfer. */
 	callResultTypes?: Uint16Array;
@@ -2149,7 +2149,7 @@ export function optimizeWordInstructions(
 			const row = current.instructions[i];
 			if (row.op === OpCode.MOV) {
 				const type = types.operand(i, 'b');
-				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && wordValueWidth(type) !== WordValueWidth.Pair)
+				if (row.c === ValueMoveKind.Tag && type !== SsaValueType.Boolean && !nullableWordReference(type) && wordValueWidth(type) !== WordValueWidth.Pair)
 					replaceWithConst(row, row.a, integerConstant(wordValueTag(type)), context);
 				// A tag guard does not canonicalize a raw Boolean/nil payload.
 				// Only Integer projection is also a language-value copy.

@@ -1,0 +1,64 @@
+{
+  "comparison": "Complete ROMs including executable images, debug symbols and other metadata. Initial R1 trial 3 versus each optimized R1 trial.",
+  "rows": [
+    {
+      "target": "system",
+      "trial": 1,
+      "bytes": 10822514,
+      "sha256": "bc22c8c945f733670ff66d07a76a96c03e642428398adbb4ad8c909e0101a8a6",
+      "equalToPreOptimization": true
+    },
+    {
+      "target": "system",
+      "trial": 2,
+      "bytes": 10822514,
+      "sha256": "bc22c8c945f733670ff66d07a76a96c03e642428398adbb4ad8c909e0101a8a6",
+      "equalToPreOptimization": true
+    },
+    {
+      "target": "system",
+      "trial": 3,
+      "bytes": 10822514,
+      "sha256": "bc22c8c945f733670ff66d07a76a96c03e642428398adbb4ad8c909e0101a8a6",
+      "equalToPreOptimization": true
+    },
+    {
+      "target": "pietious",
+      "trial": 1,
+      "bytes": 46757359,
+      "sha256": "e25590763548d87bcf8b0049833e6701bc4cb37d1406fa37b682cd11e244c205",
+      "equalToPreOptimization": true
+    },
+    {
+      "target": "pietious",
+      "trial": 2,
+      "bytes": 46757359,
+      "sha256": "e25590763548d87bcf8b0049833e6701bc4cb37d1406fa37b682cd11e244c205",
+      "equalToPreOptimization": true
+    },
+    {
+      "target": "pietious",
+      "trial": 3,
+      "bytes": 46757359,
+      "sha256": "e25590763548d87bcf8b0049833e6701bc4cb37d1406fa37b682cd11e244c205",
+      "equalToPreOptimization": true
+    }
+  ],
+  "runtimeBenchBeforeCaptionCorrection": {
+    "bytes": 6617967,
+    "sha256": "aa18e1c152088581c2c7be52647bb7a6fd4ecc48ac3ad21ffab4535472836782",
+    "equalToFunctionalOraclesAndFramesRom": true,
+    "buildReport": "records/runtime-build.json"
+  },
+  "finalRuntimeBench": {
+    "bytes": 6617967,
+    "sha256": "084dfa80bb1b6dd38935e99e222fac291e07adaf61fe81495abd2052f6db00d7",
+    "sourceChange": "LUA TABLES -> LUA RECORDS in presentation.lua only",
+    "sourceCheckpoint": "692b3d81f14e0fc7a71f0cb094005390ac784576",
+    "buildReport": "records/runtime-label-build.json",
+    "oracles": "records/oracles.json",
+    "frames": "records/frames.json",
+    "completeOraclesPassed": 3,
+    "productionFramesPassed": true
+  }
+}

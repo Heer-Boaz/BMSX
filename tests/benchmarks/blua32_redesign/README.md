@@ -1,11 +1,16 @@
-# BLua32 redesign baseline (assignment 00)
+# blua32 redesign reference probes (assignments 00 and R1)
 
-This directory measures the **current** compiler/guest BIOS. It does not implement
-managed records or typed arrays. Their normative language/layout fixtures are in
+This directory retains the assignment-00 Table reference and measures the R1
+managed-record transition through the ordinary compiler/guest BIOS. The normative
+language/layout fixtures are in
 [`plans/blua32-redesign-layout-fixtures.json`](../../../plans/blua32-redesign-layout-fixtures.json).
-The first record/array kernels use today's dynamic Tables; inline-struct accesses
-are a separate existing fixed-offset lower bound. Keep that distinction in every
-before/after comparison.
+`kernels-table.lua` is byte-for-byte the original `573e333502073c295e62ef3f09c10a12d8241858`
+kernel source (SHA256 `d517b8a62ee602cb2ce59d326b9f77d5e4e70126da8d9fe6a60b97c08dcef667`).
+`kernels.lua` now uses records for fixed fields, allocating constructor RHS,
+the black-owner reference overwrite and the suspended-frame root. The scalar
+and reference array equivalents, collisions, growth and dynamic lookup remain
+Tables; typed arrays are R2. Inline raw-struct accesses remain their separate
+fixed-offset lower bound.
 
 ## Reproduce from a fresh checkout
 
@@ -25,14 +30,38 @@ for trial in 1 2 3; do
 done
 ```
 
+The kernel driver accepts a final `record` (default), `table` or `table-original`
+argument. `table` and `record` both add the same raw BSS address observation after
+the allocating-RHS constructor and inside the coroutine before its yield. The
+original containing Table and coroutine-local Table were eligible for scalar
+replacement, so their original phases did not necessarily allocate those objects.
+The observations retain the actual heap allocations on both sides; a raw BSS
+address adds no GC root. The `table-original` variant adds no observation and
+reproduces the frozen source after collision-key substitution.
+The output includes the variant, original and expanded source hashes and both
+observation flags. All 21 phases and 22 result checks
+remain present. R1's dynamic-hit phase uses a separate Table created during setup,
+because managed records do not permit dynamic field lookup.
+
+```sh
+npm run test:exec -- node --import tsx tests/benchmarks/blua32_redesign/kernels.ts /tmp/blua32-00/table-retained.json table
+npm run test:exec -- node --import tsx tests/benchmarks/blua32_redesign/kernels.ts /tmp/blua32-00/table-original.json table-original
+```
+
+A Table run on R1 is a same-runtime control. The before/after reference uses the
+`573e333` compiler/BIOS and the retained Table source; carry only the measurement
+driver, observer and frozen source into that reference checkout. Keep its exact
+harness diff and hashes with the resulting measurements.
+
 Inventory reads `git ls-files`, including staged additions, and hashes actual file
 contents. Stage new consumer sources before refreshing it. A new unclassified
 cart fails discovery. All Lua files, all test-source owners, the native superset
 and reverse import closure remain visible even if a literal heuristic misses a
 Lua fragment. The existing `cpu_values_manual/cart.lua` parse error is retained,
-not filtered out. Header `baseCommit` identifies HEAD; this assignment's own new
-probe sources are committed together with the report, and production inputs are
-unchanged from that HEAD.
+not filtered out. Header `baseCommit` identifies HEAD and source hashes identify
+the actual probe inputs. Keep any measurement-only reference-checkout diff with
+its results; the frozen assignment-00 data continues to describe its original
+production sources.
 
 Every CPU probe compiles its source and actual firmware closure at O3/debug in
 that fresh process, boots the established cartlib harness, then runs the delimited
@@ -75,6 +104,27 @@ there is no host scanout, window swap, audio sink or mobile performance claim.
 Failed boot/readiness writes failure context and returns nonzero. Run three fresh
 processes when making host-time comparisons; a single run establishes counters
 and validates this bounded recipe only.
+
+### Complete production gameplay oracles
+
+Use the committed oracle entrypoint with the actual built production ROMs:
+
+```sh
+npm run test:exec -- node --import tsx tests/benchmarks/blua32_redesign/oracles.mts /tmp/blua32-00/runtime-output/system/bmsx-bios.debug.rom /tmp/blua32-00/runtime-output/runtime_bench.debug.rom /tmp/blua32-00/oracles.json
+```
+
+The three cases cover 16, 128 and 512 rows. Each performs all 256 updates in
+world/draw, world/no-draw, plain and plain/restart routes and compares every
+authored row field and checksum. The guest observes the published registry at
+the existing mutation boundary; it keeps the registry-identity assertion.
+The driver uses existing `TestRun` options for a workload-specific 14,000-tick,
+300-CPU-second case horizon and a 20-minute host wall limit. Each 512-row run has
+up to 3,000 ticks; four such runs cannot fit the old generic 3,000-tick case
+horizon. The Lua suite declares its per-size phase-cycle budgets explicitly.
+Use exactly the same harness limits for the Table reference and R1. These complete
+oracles are separate from the frozen assignment-00 performance gates and 16-tick
+frame measurement. Their result event records cycles/ticks before the runner
+resets the reused machine for the next case.
 
 ### Linux environment used for assignment 00
 
@@ -122,12 +172,21 @@ consumed grant cycles. Each phase's physical allocator ledger must close exactly
   backings are counted at inventory publication; their bytes are actual chunk
   sizes. Tables have hash/array backings, Threads have a stack backing. Later
   backing growth belongs to the allocation/resize ledger, not the initial census.
+  Managed records have one body and no backing; `declaredBodyBytes` sums their
+  immutable descriptor charges, while `objectBytes` remains the physical chunk
+  size including allocator/object administration. The allocating-RHS record phase
+  asserts three bodies, three allocations, 72 declared bytes and zero backings.
 - Array slot visits include nil slots. Two hash-tag loads form one visited hash
   node. `referenceTagsInLiveTableSlots` includes weak/ROM-string tags; it is not a
   count of distinct strong references. `referenceMarkAttempts` includes already
   marked objects; RAM strings, capture cells and open capture slots have separate
   actual marker counters. `fixedFrameRootEntries` counts fixed frame-map entries,
   not all global/open-tuple roots.
+  Record tracing separately counts flattened descriptor edges, payload word reads
+  and dynamic Value tag-word reads. Scalar record fields contribute no edges;
+  `recordEdges + recordValueTagWords` is the record tracer's scanned-word charge.
+  These anchors are mandatory whenever the image contains the record tracer and
+  absent on the pre-R1 BIOS. Record tags also count in live Table reference slots.
 - `objectPops` counts admitted gray-head visits. `rescans` counts a repeated pop
   of the same queue index within one epoch; resuming a partial slot frontier is
   not another pop. Captures marked directly are separately reported. Sweep visits
@@ -150,3 +209,24 @@ guest collection, or compare old review percentages to a different workload.
 
 The frozen data, exact results, current exceptions and next assignment are in
 [`plans/blua32-redesign-reports/00.md`](../../../plans/blua32-redesign-reports/00.md).
+
+## Paired R1 acceptance comparison
+
+Keep the fresh assignment-00 reference and candidate runs in separate directories.
+Each contains `world.json`, `kernels.json`, `world-host-1.json` through
+`world-host-3.json`, `system-1.json` through `system-3.json`, and
+`pietious-1.json` through `pietious-3.json`. The R1 directory additionally contains
+`frames.json` and `oracles.json`. Run the paired build and host trials sequentially
+with all other compilers, profilers and test jobs stopped.
+
+```sh
+npm run test:exec -- node tests/benchmarks/blua32_redesign/compare-r1.mjs /tmp/blua32-reference /tmp/blua32-r1 /tmp/blua32-r1-comparison.json
+```
+
+This writes the measured comparison, including failed checks, and fails if any
+binding R1 budget is missed. It checks the fixed world cycle/instruction/heap
+limits, real record/body/backing counts, retained-object kernel code contributions,
+three-trial cold-build medians (Lua, complete target build and peak RSS at most
+110% of the fresh reference), host/observed result agreement, production ticks,
+and the complete gameplay oracles. Host execution medians are reported separately
+from instrumented observer time. The frozen assignment-00 JSON remains unchanged.

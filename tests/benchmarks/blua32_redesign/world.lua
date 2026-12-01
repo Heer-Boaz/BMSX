@@ -1,4 +1,5 @@
 module<entry>
+import type { row } from 'model'
 bss phase: u32
 bss result: u32[8]
 
@@ -17,7 +18,7 @@ assert(state.count == 512 and #simulation.rows() == 512)
 driver:update()
 assert(state.steps == 1 and state.work == 512 and state.events == 0)
 result[0], result[1] = state.count, state.checksum
-result[2], result[3] = simulation.rows()[1].state.stats.visits, simulation.rows()[512].state.stats.visits
+result[2], result[3] = unbox<row>(simulation.rows()[1].state).stats.visits, unbox<row>(simulation.rows()[512].state).stats.visits
 *phase = 5
 -- A real second selection/restart crosses allocation debt with ordinary GC enabled.
 simulation.reset(2, 3)
@@ -27,7 +28,7 @@ driver:update()
 assert(state.checksum == 3030768 and state.steps == 1)
 *phase = 7
 collectgarbage('collect')
-assert(#simulation.rows() == 512 and simulation.rows()[1].state.stats.visits == 1)
+assert(#simulation.rows() == 512 and unbox<row>(simulation.rows()[1].state).stats.visits == 1)
 result[4] = #simulation.rows()
 *phase = 8
 world:clear()

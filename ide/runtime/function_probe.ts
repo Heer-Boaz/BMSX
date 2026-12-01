@@ -3,9 +3,10 @@ import { inlineCallSiteChainsEqual } from '../../toolchain/ts/lua/compiler/inlin
 import type { InlineCallSite } from '../../toolchain/ts/lua/compiler/program';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
+import { blua32DebugValueAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
+import type { Blua32DebugValueLocation } from '../../machine/ts/spec/blua32/debug_value';
 
-export type FunctionProbe = { readonly pc: number; readonly registers: readonly number[] };
+export type FunctionProbe = { readonly pc: number; readonly locations: readonly Blua32DebugValueLocation[] };
 export type FunctionProbeBinding =
 	| { readonly status: 'bound'; readonly points: readonly FunctionProbe[] }
 	| { readonly status: 'symbols-unavailable' | 'function-unavailable' | 'ambiguous-function' | 'arguments-unavailable' };
@@ -31,14 +32,14 @@ export function bindFunctionProbe(image: Blua32ToolingImage, modulePath: string,
 			if ((chain.length === 0 ? metadata.functionIds[fn] : chain[chain.length - 1].calleeFunctionId) !== id) continue;
 			if (seen.some(previous => inlineCallSiteChainsEqual(previous, chain))) continue;
 			seen.push(chain);
-			const pc = address + point.wordOffset * INSTRUCTION_BYTES, registers: number[] = [];
+			const pc = address + point.wordOffset * INSTRUCTION_BYTES, locations: Blua32DebugValueLocation[] = [];
 			for (const argumentIndex of arguments_) {
 				const slots = metadata.localSlotsByFunction[fn].filter(slot => slot.argumentIndex === argumentIndex
-					&& inlineCallSiteChainsEqual(slot.inlineCallSites, chain) && blua32SlotLiveAtPc(slot.liveWordRanges, address, pc));
+					&& inlineCallSiteChainsEqual(slot.inlineCallSites, chain) && blua32DebugValueAtPc(slot.valueLocations, address, pc) !== undefined);
 				if (slots.length !== 1) return { status: 'arguments-unavailable' };
-				registers.push(slots[0].registerIndex);
+				locations.push(blua32DebugValueAtPc(slots[0].valueLocations, address, pc)!);
 			}
-			points.push({ pc, registers });
+			points.push({ pc, locations });
 		}
 	}
 	return points.length === 0 ? { status: 'function-unavailable' } : { status: 'bound', points };

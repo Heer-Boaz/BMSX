@@ -14,7 +14,7 @@ import { SsaValueType, WordValueWidth, wordValueWidth, type inferSsaValueTypes }
 import type { WordLanes } from './word_frame';
 import { visitSsaReachingValues } from './ssa';
 
-const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread;
+const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record;
 
 function open(slots: Uint8Array, slot: number): void { slots[slot] = 1; }
 function kill(slots: Uint8Array, slot: number): void { slots[slot] = 0; }

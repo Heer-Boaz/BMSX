@@ -1,7 +1,7 @@
 import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
 import type { Blua32StaticExport } from './blua32_image_builder';
 import type { ManagedEntry } from '../lua/compiler';
-import { STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_POWER, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_ARITHMETIC_EXPORTS, STOCK_EQUAL, STOCK_ORDER, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR } from '../lua/compiler/program';
+import { STOCK_GLOBAL_READ, STOCK_SYSTEM_GLOBAL_READ, STOCK_GLOBAL_WRITE, STOCK_SYSTEM_GLOBAL_WRITE, STOCK_CAPTURE_READ, STOCK_CAPTURE_WRITE, STOCK_INDIRECT_ENTRY, STOCK_CONCAT, STOCK_TABLE_INDEX, STOCK_LENGTH, STOCK_POWER, STOCK_FLOAT_DECODE, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, STOCK_ARITHMETIC_EXPORTS, STOCK_EQUAL, STOCK_ORDER, STOCK_FUNCTION_BINDING, STOCK_SCOPE_CLOSE, STOCK_TABLE_ASSIGNMENT, STOCK_TABLE_CONSTRUCTOR, STOCK_RECORD_RESERVE, STOCK_RECORD_PUBLISH, STOCK_RECORD_BARRIER } from '../lua/compiler/program';
 import { BIOS_FUNCTION_SLOTS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
@@ -15,7 +15,7 @@ export const SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT = 0x00004000;
 export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> = [
 	...BIOS_FUNCTION_SLOTS, STOCK_FLOAT_DECODE, STOCK_TABLE_CONSTRUCTOR, STOCK_CONCAT, STOCK_LENGTH, STOCK_POWER, STOCK_BINARY32_ENCODE, STOCK_BINARY64_ENCODE, ...STOCK_ARITHMETIC_EXPORTS, STOCK_FUNCTION_BINDING,
 	{ path: 'kernel/gc_full', exportPathKey: 'collect_full', softwareResults: 0 },
-	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE, STOCK_TABLE_INDEX,
+	STOCK_TABLE_ASSIGNMENT, STOCK_SCOPE_CLOSE, STOCK_TABLE_INDEX, STOCK_RECORD_RESERVE, STOCK_RECORD_PUBLISH, STOCK_RECORD_BARRIER,
 	{ path: 'kernel/vblank_irq', exportPathKey: 'dispatch' },
 	{ path: 'kernel/named_global', exportPathKey: 'read', softwareResults: 2, softwareLinkSymbol: 'read_named_global' },
 	{ path: 'kernel/named_global', exportPathKey: 'write', softwareResults: 0, softwareLinkSymbol: 'write_named_global' },
@@ -50,6 +50,9 @@ export const BIOS_MANAGED_ENTRIES: readonly ManagedEntry[] = [
 export const SYSTEM_KERNEL_MODULES = [
 	'kernel/capture_access', 'kernel/heap_control_ids', 'kernel/fault_control', 'kernel/current_thread', 'kernel/raise', 'kernel/image_control_call', 'kernel/gc_collect_step', 'kernel/gc_full',
 	'kernel/heap_floor', 'kernel/system_image_bind', 'kernel/live_image_bind', 'kernel/thread_frame_storage',
+	'kernel/image_layout', 'kernel/image_type_address', 'kernel/image_type_descriptor', 'kernel/image_type_graph',
+	'kernel/image_type_manifest', 'kernel/image_imports', 'kernel/image_types', 'kernel/image_type_retention',
+	'kernel/managed_record', 'kernel/managed_record_layout', 'kernel/gc_record_trace',
 	'kernel/bios_create_table', 'kernel/bios_concat', 'kernel/function_binding', 'kernel/allocate_record',
 	'kernel/table_next', 'kernel/table_read', 'kernel/value_length', 'kernel/value_order', 'kernel/bios_copy_table', 'kernel/bios_table_store', 'kernel/gc_barrier',
 	'kernel/table_grow', 'kernel/set_global', 'kernel/named_global', 'kernel/set_global_entry', 'kernel/get_global_entry', 'kernel/set_metatable', 'kernel/get_metatable', 'kernel/rawget',

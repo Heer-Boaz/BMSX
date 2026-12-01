@@ -1,0 +1,19 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/conformance/managed_records/browser.test.ts
+
+▶ real Chromium compiles and executes the current managed record contract identically to Node
+  ✔ O0: System and cartridge source, both sockets (8306.00935ms)
+  ✔ O3: System and cartridge source, both sockets (12232.497036ms)
+✔ real Chromium compiles and executes the current managed record contract identically to Node (21750.011139ms)
+ℹ {"optLevel":0,"browser":"158.0.8127.0","systemBytes":3121662,"cartBytes":11998,"outcomes":[{"slot":0,"bootCycles":732977,"executionCycles":513085},{"slot":1,"bootCycles":732977,"executionCycles":514275}]}
+ℹ {"optLevel":3,"browser":"158.0.8127.0","systemBytes":4429334,"cartBytes":10602,"outcomes":[{"slot":0,"bootCycles":322682,"executionCycles":247861},{"slot":1,"bootCycles":322682,"executionCycles":247553}]}
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22842.795739

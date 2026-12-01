@@ -1234,6 +1234,12 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 }
 
 template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeSaveState& state) {
+	writer.u32(static_cast<u32>(state.media.systemRom.size()));
+	writer.bytes(state.media.systemRom);
+	for (const auto& rom : state.media.cartridgeRoms) {
+		writer.boolean(rom.has_value());
+		if (rom) { writer.u32(static_cast<u32>(rom->size())); writer.bytes(*rom); }
+	}
 	writer.bytes(state.ram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
@@ -1241,6 +1247,16 @@ template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeS
 
 RuntimeSaveState readRuntimeSaveState(BinaryReader& reader, size_t ramByteCount, size_t gxGpuVramByteCount) {
 	RuntimeSaveState state;
+	auto storage = std::make_shared<RuntimeMediaStorage>();
+	storage->systemRom = reader.bytes(reader.u32());
+	state.media.systemRom = storage->systemRom;
+	for (size_t slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
+		if (reader.boolean()) {
+			storage->cartridgeRoms[slot] = reader.bytes(reader.u32());
+			state.media.cartridgeRoms[slot] = *storage->cartridgeRoms[slot];
+		}
+	}
+	state.media.storage = std::move(storage);
 	state.ram = reader.bytes(ramByteCount);
 	state.machineState = readRuntimeSaveMachineState(reader, gxGpuVramByteCount);
 	state.cpuState = readCpuRuntimeState(reader);
@@ -1276,7 +1292,6 @@ size_t encodeRuntimeSaveState(const RuntimeSaveState& state, std::span<u8> outpu
 RuntimeSaveState decodeRuntimeSaveState(std::span<const u8> data, size_t ramByteCount, size_t gxGpuVramByteCount) {
 	BinaryReader reader(data);
 	if (reader.u32() != kSaveStateSignature) throw BMSX_RUNTIME_ERROR("Unrecognized save-state format.");
-	// if (reader.u32() != kSaveStateLayoutVersion) throw BMSX_RUNTIME_ERROR("Unsupported save-state layout."); // Save states are never versioned. Never.
 	auto state = readRuntimeSaveState(reader, ramByteCount, gxGpuVramByteCount);
 	reader.finish();
 	return state;

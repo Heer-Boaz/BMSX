@@ -1,0 +1,16 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/studio/debug_word_values.test.ts
+
+✔ suspended source locals use their compiler-proved word representations (O0) (4947.336199ms)
+✔ suspended source locals use their compiler-proved word representations (O3) (4824.086782ms)
+✔ event observers capture a true managed record before subsequent guest mutation (10078.089928ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20937.49008

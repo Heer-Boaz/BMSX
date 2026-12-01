@@ -1,0 +1,253 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/machine/compiler_borrowed_scalar_abi.test.ts tests/machine/compiler_call_abi.test.ts tests/machine/compiler_word_optimization.test.ts tests/machine/compiler_call_inputs.test.ts tests/machine/compiler_value_types.test.ts tests/machine/compiler_register_lifetimes.test.ts tests/machine/compiler_call_frame_slots.test.ts tests/machine/compiler_dataflow_liveness.test.ts tests/machine/compiler_table_constructor.test.ts
+
+✔ typed borrowed helpers preserve scalar tags through a raw firmware entry at O0 (331.383267ms)
+✔ typed borrowed helpers preserve scalar tags through a raw firmware entry at O3 (241.111252ms)
+✔ tag guards preserve raw Boolean and nil payloads through copies and calls at O0 (98.069928ms)
+✔ tag guards preserve raw Boolean and nil payloads through copies and calls at O3 (127.000999ms)
+✔ joined scalar callees preserve distinct result types and live references at O0 (4428.171974ms)
+✔ joined scalar callees preserve distinct result types and live references at O3 (5079.516332ms)
+✔ CALL liveness kills its complete scratch suffix independently of result arity (1.997145ms)
+✔ zero, fixed and open result operands have distinct compiler register effects (0.462122ms)
+✔ argument suffix RET reads a scalar index, not a local register window (0.251451ms)
+✔ argument intrinsics observe the guest call and return its original suffix (O0) (4068.332675ms)
+✔ argument intrinsics observe the guest call and return its original suffix (O3) (4722.352866ms)
+✖ BIOS maps a numeric hardware trap to the protected call diagnostic (3589.577458ms)
+✔ argument tuple is terminal and cannot become a hidden temporary (2.578772ms)
+✔ SVC reads its operand without defining a result register (0.163992ms)
+✔ SVC preserves its operand and successor (O0) (2059.474658ms)
+✔ SVC preserves its operand and successor (O3) (3064.760482ms)
+✔ an authored exception branch can emit RFE without returning a Lua value (2618.847292ms)
+✔ a method call evaluates its receiver once and passes it before the explicit argument (4055.844816ms)
+✔ empty return, fallthrough and discarded calls use the zero-value contract (O3) (3108.650565ms)
+✔ marked constructor IR is removable unlike ordinary calls, and preserves its argument prefix (3.787264ms)
+✔ nil padding writes the relocated result home on the empty-return path (0.384817ms)
+✔ unreachable closed caller components do not widen a live scalar signature (6.66078ms)
+✔ an exported or referenced caller component retains its unknown input contract (1.36983ms)
+✔ register liveness joins both diamond arms and carries loop inputs across word boundaries (5.531105ms)
+✔ call liveness retains borrowed inputs and captured homes while killing the outgoing suffix (0.823324ms)
+✔ closing jumps retain exactly the captured prefix at every packed-word boundary (1.979158ms)
+✔ open captures join closed prefixes and propagate through backedges (0.606013ms)
+✖ scoped locals reuse the frame window, and O3 returns an existing argument directly (37.682456ms)
+✖ O3 replaces private tables without dropping effects, escapes, or old register values (4084.916888ms)
+✖ O3 emits a batch of fixed fields without sharing the resulting tables (466.379464ms)
+✖ a call result can release its last table reference before the next collection (2695.863561ms)
+✖ each iteration and re-entered block owns a distinct captured cell (220.463113ms)
+✖ debug locations for two locals sharing a slot do not overlap (1.407034ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(assignment?.codeAddress !== undefined && assignment.softwareWidth !== undefined)
+
+    at assert (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_table_constructor.test.ts:23:8)
+    at Object.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_table_constructor.test.ts:238:2)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object.transformer (/workspace/scratch/decf056a0dbd/BMSX/node_modules/tsx/dist/register-BoI6-WNn.cjs:9:3252)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at loadCJSModuleWithModuleLoad (node:internal/modules/esm/translators:372:15)
+    at ModuleWrap.<anonymous> (node:internal/modules/esm/translators:244:9)
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.3
+✖ tests/machine/compiler_table_constructor.test.ts (5588.710396ms)
+✔ word tag demand drops unread integer tags but retains Boolean unboxing and capture writes (7.061591ms)
+✔ pair roots demand both incoming tags even when only the payload is read after collection (1.5325ms)
+✔ tag demand follows loop phis back to scalar definitions (0.616539ms)
+✔ copies into writable cells preserve the tags of joined scalar producers (0.736336ms)
+✔ raw ALU results have Integer homes; explicit bitcasts create language Floats (1.39686ms)
+✔ fixed firmware formals are raw words, not a type guarantee after an open capture writes them (0.847079ms)
+✔ a writable captured formal cannot publish its entry type as a fixed return wire (0.300904ms)
+✔ an open cell exposes a function address but does not expose a neighbouring direct callable (0.448291ms)
+✔ a branch in argument evaluation preserves the direct wire only for a single reaching callable (0.995528ms)
+✔ static calls join reaching argument types before clobbering the call window (0.545474ms)
+✔ sibling paths retain their own call inputs, joined returns and live root types (1.029068ms)
+✔ long control-flow chains retain the final return type without host recursion (111.060648ms)
+✔ an operand-only fault does not erase the word contract on the successful path (0.776145ms)
+✔ a single branch definition does not narrow an incoming value at the join (0.240745ms)
+✔ SSA joins both numeric representations; an open writable capture invalidates a proof (0.343266ms)
+✔ floor division and remainder use both operand facts and retain integer induction (0.462783ms)
+✔ word layout distinguishes known nil, single words and dynamic pairs (0.14953ms)
+✔ typed numeric selection widens arithmetic but preserves exact mixed comparison (0.264019ms)
+✔ direct formals and the continuation map share the same compact homes (0.453399ms)
+✔ captured word homes retain both words without memory-alignment padding (0.492586ms)
+✔ the binder roots unpublished captures; later maps retain only independently live homes (0.580536ms)
+✔ safe-point offsets follow final physical branch relaxation (18.945853ms)
+✔ SSA proves captured bindings are closures without assuming ROM flags for capture-free bindings (0.419398ms)
+✔ tag comparison 72 narrows only the dominated edge and never a writable capture (0.516081ms)
+✔ tag comparison 46 narrows only the dominated edge and never a writable capture (0.313292ms)
+✔ a phi joins tag comparison 72 with the replacement on the other path (0.215888ms)
+✔ a phi joins tag comparison 46 with the replacement on the other path (0.137743ms)
+✔ tag and payload intrinsics lower to software words even when a typed value is boxed (0.396134ms)
+✔ root planning records a resumable supervisor boundary, not a non-resumable trap request (0.54971ms)
+✔ one boxed home contributes a fixed string root or no root according to the continuation (0.33218ms)
+✔ a suspended capture store roots the value until the cell owns it (0.314694ms)
+✔ a safe point retains an incoming vararg tuple only while a successor needs it (0.372028ms)
+✔ an SVC borrowing the incoming tuple retains it at earlier safe points, but not afterward (0.289426ms)
+✔ a context-replacing SVC kills reaching values at the transfer, not before it (0.288024ms)
+✔ a resumable SVC defines raw result words independently of the operand tags (0.25068ms)
+✔ only the String view of a returned supervisor word is a root across the next call (0.396004ms)
+✔ a nested call may reuse dead locals below its callable, but not a live home (0.503182ms)
+✔ a statically typed direct return occupies one reference lane in its caller (0.405989ms)
+✔ continuation liveness follows the emitted payload and tag lanes, not the logical register bias (0.987356ms)
+✔ a runtime closure descriptor uses canonical incoming pair homes even at a closed direct call (0.246673ms)
+✔ a direct return signature distinguishes zero results, fixed pairs and open tuples (0.260254ms)
+✔ a proved callee result reaches a second return without assuming a formal or a wire layout (0.28467ms)
+✔ an incoming tuple survives a loop backedge but is not retained on a disjoint call path (0.138093ms)
+✔ an activation that transfers control to the kernel cannot promise its authored result wire (0.314724ms)
+✔ direct call inference preserves mixed result ordinals and nil padding (0.407631ms)
+✔ short returns nil-pad caller type facts without promising a fixed physical result count (0.323236ms)
+✔ constant flow joins diamonds and revisits loop backedges at O0 (80.017795ms)
+✔ constant flow joins diamonds and revisits loop backedges at O3 (48.405303ms)
+✔ available expressions preserve sibling paths and loop-carried words at O0 (17.485721ms)
+✔ available expressions preserve sibling paths and loop-carried words at O3 (36.48366ms)
+✔ word lowering preserves overflow, float bits and raw pair copies at O0 (26.286206ms)
+✔ word lowering preserves overflow, float bits and raw pair copies at O3 (35.866951ms)
+✔ discarded integer division still enters the exception vector at O0 (9.205532ms)
+✔ discarded integer division still enters the exception vector at O3 (19.014564ms)
+✔ ordinary Lua word optimization retains faults, tuples, captured cells and GC roots at O0 (4423.548324ms)
+✔ ordinary Lua word optimization retains faults, tuples, captured cells and GC roots at O3 (4975.424601ms)
+ℹ tests 90
+ℹ suites 0
+ℹ pass 82
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 64513.277421
+
+✖ failing tests:
+
+test at tests/machine/compiler_call_abi.test.ts:23:492
+✖ BIOS maps a numeric hardware trap to the protected call diagnostic (3589.577458ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at runGuestToHalt (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/cpu_execution.ts:35:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_call_abi.test.ts:84:2)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/machine/compiler_register_lifetimes.test.ts:2:1516
+✖ scoped locals reuse the frame window, and O3 returns an existing argument directly (37.682456ms)
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry frame.lua: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/compiler.ts:8165:9)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:17:39)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests/machine/compiler_register_lifetimes.test.ts:5:609
+✖ O3 replaces private tables without dropping effects, escapes, or old register values (4084.916888ms)
+  TypeError [Error]: cpu.readCompletionValues is not a function
+      at materializeCpuCompletionValues (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/cpu_test_harness.ts:37:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:102:21)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests/machine/compiler_register_lifetimes.test.ts:54:2646
+✖ O3 emits a batch of fixed fields without sharing the resulting tables (466.379464ms)
+  Error: Compilation failed with 9 error(s):
+  [1/9] entry record-constructor.lua: Function binding requires a linked BIOS entry.
+  [2/9] module kernel/bios_copy_table: Function binding requires a linked BIOS entry.
+  [3/9] module kernel/get_global_entry: Function binding requires a linked BIOS entry.
+  [4/9] module kernel/get_metatable: Function binding requires a linked BIOS entry.
+  [5/9] module kernel/raise: Function binding requires a linked BIOS entry.
+  [6/9] module kernel/rawget: Function binding requires a linked BIOS entry.
+  [7/9] module kernel/set_global_entry: Function binding requires a linked BIOS entry.
+  [8/9] module kernel/set_metatable: Function binding requires a linked BIOS entry.
+  [9/9] module kernel/table_next: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/compiler.ts:8165:9)
+      at compileTestSystemWithHeap (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/heap_service_system.ts:74:9)
+      at compileHeapServiceSystem (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/heap_service_system.ts:85:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:132:20)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/machine/compiler_register_lifetimes.test.ts:62:1554
+✖ a call result can release its last table reference before the next collection (2695.863561ms)
+  TypeError [Error]: cpu.readLuaFaultReasonWord is not a function
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:209:21)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/machine/compiler_register_lifetimes.test.ts:92:2606
+✖ each iteration and re-entered block owns a distinct captured cell (220.463113ms)
+  Error: Compilation failed with 9 error(s):
+  [1/9] entry lifetime.lua: Function binding requires a linked BIOS entry.
+  [2/9] module kernel/bios_copy_table: Function binding requires a linked BIOS entry.
+  [3/9] module kernel/get_global_entry: Function binding requires a linked BIOS entry.
+  [4/9] module kernel/get_metatable: Function binding requires a linked BIOS entry.
+  [5/9] module kernel/raise: Function binding requires a linked BIOS entry.
+  [6/9] module kernel/rawget: Function binding requires a linked BIOS entry.
+  [7/9] module kernel/set_global_entry: Function binding requires a linked BIOS entry.
+  [8/9] module kernel/set_metatable: Function binding requires a linked BIOS entry.
+  [9/9] module kernel/table_next: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/compiler.ts:8165:9)
+      at compileTestSystemWithHeap (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/heap_service_system.ts:74:9)
+      at compileHeapServiceSystem (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/heap_service_system.ts:85:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:310:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/machine/compiler_register_lifetimes.test.ts:168:1320
+✖ debug locations for two locals sharing a slot do not overlap (1.407034ms)
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry debug-slots.lua: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/compiler.ts:8165:9)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX/tests/machine/compiler_register_lifetimes.test.ts:339:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/machine/compiler_table_constructor.test.ts:1:1
+✖ tests/machine/compiler_table_constructor.test.ts (5588.710396ms)
+  'test failed'

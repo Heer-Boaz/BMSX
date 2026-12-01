@@ -3,7 +3,7 @@ import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { BehaviorInspectionProperty } from './inspection';
 import { SuspendedValuePresentation, type SuspendedValueFormat } from '../../../runtime/value_presentation';
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload, ValueTag } from '../../../../machine/ts/machine/cpu/value';
 
 /** Loaded values have no inferred authoring target. Only a mapped closure supplies Source. */
 export function inspectBehaviorRuntimeValue(
@@ -116,6 +116,7 @@ type PropertyRows = {
 	readonly depth: number;
 	cursor: number;
 	visit?: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void;
+	visitField?: (name: string, value: SuspendedGuestValue) => void;
 };
 type PropertyRow = {
 	readonly element: Property;
@@ -198,7 +199,7 @@ export class BehaviorRuntimeProperties {
 			let label = presentation?.label;
 			if (label === undefined) {
 				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
-				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread)
+				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.Record)
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
 			}
@@ -212,6 +213,7 @@ export class BehaviorRuntimeProperties {
 
 	private value(row: PropertyRow, value: SuspendedGuestValue, description: string, descriptionValue: SuspendedGuestValue | undefined): void {
 		const tag = valueTag(value);
+		const container = tag === ValueTag.Table || tag === ValueTag.Record;
 		row.element.valueTag = tag;
 		const source = tag === ValueTag.Closure
 			? (row.source ??= new RuntimeLuaFunctionSourceCache(this.sources, this.guest)).update(value) : undefined;
@@ -220,11 +222,11 @@ export class BehaviorRuntimeProperties {
 			: row.element.source === source ? row.element.value
 			: format === 'summary' || format === 'watch' ? `${source.resource.path}:${source.range.start.line}`
 			: `CALL TARGET / ${source.executionDomain === -1 ? 'SYSTEM' : `CART ${source.executionDomain}`}\n${source.resource.path}:${source.range.start.line}:${source.range.start.column}`;
-		if (format === 'watch' && tag === ValueTag.Table && row.value!.observationChanged)
+		if (format === 'watch' && container && row.value!.observationChanged)
 			row.element.valueRevision = (row.element.valueRevision ?? 0) + 1;
-		else if (tag !== ValueTag.Table) row.element.valueRevision = undefined;
-		if (format === 'summary' && tag === ValueTag.Table) {
-			const tableId = this.guest.identityScalar(value, ValueTag.Table);
+		else if (!container) row.element.valueRevision = undefined;
+		if (format === 'summary' && container) {
+			const tableId = this.guest.identityScalar(value, tag);
 			if (row.tableId !== tableId) {
 				row.tableId = tableId; row.children = undefined; row.element.expansion = undefined;
 			}
@@ -259,9 +261,15 @@ export class BehaviorRuntimeProperties {
 			const owner = children;
 			children.visit = (key, value) => this.entryRow(owner, 'stored', key, value,
 				valueTag(key) === ValueTag.String ? undefined : INDEX_PRESENTATION, '', undefined, key, false);
+			children.visitField = (name, value) => {
+				const child = this.row(owner, name, 'fields', name, undefined);
+				child.element.watchIdentity = undefined;
+				this.value(child, value, '', undefined);
+			};
 		}
 		children.cursor = 0;
-		this.guest.visitTableEntries(value, children.visit!);
+		if (valueTag(value) === ValueTag.Record) this.guest.records.visitFields(valuePayload(value), children.visitField!);
+		else this.guest.visitTableEntries(value, children.visit!);
 		this.retire(children);
 	}
 

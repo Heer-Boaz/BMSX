@@ -30,7 +30,7 @@ const cartImage = parseCartridgePackage(readFileSync(cartPath));
 const playback = new InputControllerPlayback();
 const runtime = new Runtime({
   systemRomBytes: systemImage.bytes,
-  cartridgeSlots: [cartridgeMediaFromPackage(cartImage), null],
+  cartridgeSlots: [cartridgeMediaFromPackage(cartImage, 0), null],
   machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 }, {
   sampleInputControllerSnapshot: snapshot => playback.writeInputControllerSnapshot(snapshot),

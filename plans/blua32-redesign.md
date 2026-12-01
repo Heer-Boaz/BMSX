@@ -1,8 +1,10 @@
-# BLua32: uitvoeringsplan voor taal, runtime en compiler
+# blua32: uitvoeringsplan voor taal, runtime en compiler
 
 Opgesteld op 1 december 2026 voor overdracht tussen ChatGPT-/Codex-conversaties.
 
 Repository: <https://github.com/Heer-Boaz/BMSX>
+
+**Integratie R1:** managed records en de volledige `runtime_bench`-consumerovergang zijn afgerond; implementatie, metingen en bekende baselineafwijkingen staan in [R1.md](blua32-redesign-reports/R1.md). `history` blijft een Table. Er is na R1 gestopt; R2 is niet gestart. De onderstaande fasevolgorde en latere opdrachten blijven ongewijzigd.
 
 Dit is een uitvoeringsopdracht voor een overeengekomen architectuurrichting. De code en de actuele `AGENTS.md` blijven de bron voor bestaand gedrag. Controleer iedere voorgestelde fasegrens tegen de actuele implementatie. Een noodzakelijke correctie van dit plan mag geen aanleiding worden om het eindontwerp te verkleinen, een verkeerd model in te pakken of ontbrekende voorwaarden met een fallback te omzeilen.
 
@@ -12,7 +14,7 @@ De gebruiker wil een structurele herbouw. Migratiekosten, hoeveelheid werk en be
 
 Het gekozen eindresultaat:
 
-- BLua behoudt zijn Lua-achtige schrijfwijze. Dit plan voert geen migratie naar C uit.
+- blua behoudt zijn Lua-achtige schrijfwijze. Dit plan voert geen migratie naar C uit.
 - Functies hebben statische parameter-, resultaat- en effectcontracten. Lokale inferentie blijft mogelijk; ontbrekend typebewijs wordt geen impliciete `Any`/`Value`.
 - Gewone spelgegevens gebruiken managed records met vaste velden en homogene typed arrays. Echte dynamiek gebruikt expliciete `Table`- en `Value`-types.
 - De GC traceert records en arrays aan de hand van onveranderlijke typedescriptors. Scalarvelden worden niet als dynamische tabelslots bezocht.
@@ -46,10 +48,11 @@ Er is toestemming om het noodzakelijke werk te doen, relevante tests en metingen
 uit te voeren, afgeronde wijzigingen te committen en naar origin/master te pushen.
 Vraag daarvoor niet opnieuw om bevestiging.
 
-Gebruik branches/worktrees alleen voor werkelijk onafhankelijk parallel werk
-volgens het plan. Leg dan taak, bestands-/contracteigenaar, basiscommit en
-integratie-eigenaar vast. Een branch wordt alleen als klaar-voor-integratie
-opgeleverd; de fase is pas gereed na gevalideerde integratie op master.
+Gebruik aparte branches/worktrees voor werkelijk onafhankelijk parallel werk
+volgens het plan. Bewaar daarnaast samenhangende tussenstanden op een expliciete
+checkpointwerkbranch volgens §3, ook tijdens langdurig sequentieel werk. Leg taak,
+eigenaars, basiscommit en integratie-eigenaar vast. Een checkpoint is niet
+geïntegreerd; de fase is pas gereed na gevalideerde integratie op master.
 
 Respecteer de architectuur: definitieve records/arrays en GC-contracten, expliciete
 dynamische Table/Value, blijvende SSA, gescheiden representatie en late ABI.
@@ -83,6 +86,23 @@ Als een opdracht over een vervolgconversatie loopt, geef ook het laatste overdra
 
 Een ontbrekende essentiële voorwaarde wordt met bronbewijs gemeld, overeenkomstig `AGENTS.md`. Markeer de opdracht als geblokkeerd en benoem de concrete voorganger of aangepaste integratiegrens. Bouw geen adapter om toch een groene test te krijgen. Dit vraagt niet automatisch om nieuwe toestemming voor werk dat al in een gereedstaande voorganger is opgedragen.
 
+### Regelmatig gepushte checkpoints
+
+Bewaar voortgang in de remote repository tijdens de uitvoering. Een lokale commit, tijdelijke werkboom of conversatielog is geen duurzaam checkpoint. De R1-reconstructie na verlies van de lokale omgeving maakt dit een expliciete werkverplichting.
+
+- Commit en push na ieder afgerond samenhangend subonderdeel. Doe bij langdurig werk ook tussentijdse expliciete checkpoints, in ieder geval vóór een lange meetreeks, omgevingswissel of verwachte onderbreking.
+- Gebruik daarvoor een duidelijk benoemde werkbranch, bijvoorbeeld `redesign/<opdracht>-checkpoint`. Registreer de basis en eigenaar. Een checkpoint mag open werk bevatten, maar vermeldt wat werkt, wat nog ontbreekt en welke gates wel of niet zijn uitgevoerd. Markeer het duidelijk als **niet geïntegreerd**.
+- Bewaar de feitelijke bronwijzigingen, reproduceerbare commandorecepten en kleine relevante bewijsdatasets samen. Neem geen grote buildcaches, dependencydirectories, gegenereerde ROMs, credentials of onbekend gebruikerswerk mee. Een beknopte samenvatting vervangt de gewijzigde bron niet.
+- Master blijft de publicatiegrens voor de complete fasemigratie met alle geraakte producenten/consumers en gates. Regelmatige checkpoints geven geen toestemming om halve contractovergangen op master te publiceren of de opdracht te verkleinen.
+
+De agent voert commit en push zelf uit in zijn beschikbare omgeving. Als de CLI geen GitHub-inloggegevens kan lezen, gebruik dan de gekoppelde GitHub-app wanneer die voor dezelfde al geautoriseerde repositoryactie beschikbaar is. Vraag bestaande toestemming niet opnieuw en schuif geen onuitvoerbare lokale opdrachten naar de gebruiker. Ontbreekt ook daar de toegang of blokkeert een repositoryregel de actie, meld dan precies welke publicatie is geblokkeerd en welke commit nog alleen lokaal bestaat.
+
+Verifieer vóór een ref-update de verwachte remote SHA. Gebruik bij een app/API-update een expected-SHA-controle of gelijkwaardige lease, en bij gewone Git-publicatie een non-force fast-forward. Een gewijzigde remote ref wordt opnieuw gefetcht en veilig geïntegreerd; andermans commits worden niet overschreven. Deze controle autoriseert geen force-push of herschrijven van master.
+
+Doe na iedere publicatie een verse fetch. Controleer de werkelijk gepubliceerde commit en vergelijk zijn bestandstree exact met de gecontroleerde lokale tree. Als de remote inmiddels verder is gegaan, bewijs dat de eigen commit een ancestor is en vergelijk de tree van die gepubliceerde commit, niet die van de latere head. Alleen een geslaagde API-respons of lokale commit is onvoldoende publicatiebewijs.
+
+Geef bij een checkpoint of overdracht compact door: basis-SHA, werkbranch, gepubliceerde commit-SHA en tree, gedaan werk, open werk en uitgevoerde/ontbrekende gates. Zo kan een vervolgconversatie vanaf Git verder zonder afhankelijk te zijn van verdwenen scratchbestanden of context.
+
 ### Committen en pushen is onderdeel van gereed
 
 - Standaard is er **één schrijver naar master**. Parallelle gesprekken schrijven nooit ieder zelfstandig naar dezelfde masterwerkboom.
@@ -90,7 +110,7 @@ Een ontbrekende essentiële voorwaarde wordt met bronbewijs gemeld, overeenkomst
 - Stage expliciete taakbestanden en controleer de staged diff. Een commit bevat de daadwerkelijke bronwijziging en geen claim dat niet-uitgevoerde tests geslaagd zijn.
 - Fetch vlak vóór publicatie opnieuw. Als master is veranderd: integreer de nieuwe commits zonder andermans werk te herschrijven en herhaal de concrete gates die die integratie raakt.
 - Push zonder force. Geen `--force`, geen force-with-lease op master en geen herschrijven van reeds gepubliceerde commits.
-- Controleer dat de gepubliceerde commit op `origin/master` staat. Als master daarna verder is gegaan, bewijs dat de eigen commit een ancestor van de actuele remote head is; eis dan geen onmogelijke SHA-gelijkheid.
+- Doe na de push een verse fetch en controleer commit én bestandstree tegen de gecontroleerde lokale oplevering. Als master daarna verder is gegaan, bewijs dat de eigen commit een ancestor van de actuele remote head is en vergelijk diens tree; eis dan geen onmogelijke head-SHA-gelijkheid.
 - Committen is geen bewijs van pushen. Meld een mislukte of geblokkeerde push expliciet en bewaar de lokale commit.
 - Branchbescherming of een afwijzing door automatische goedkeuringscontrole wordt niet omzeild. Gebruik de toegestane route, bijvoorbeeld een PR indien de repository dat vereist, en meld de exacte resterende blokkade. De toestemming in deze opdracht heft technische toegangscontroles niet op.
 
@@ -154,7 +174,7 @@ Splits GC-kosten daarom in hoeveelheid bezocht werk, guestcycli per bezoek, allo
 
 ROM-strings krijgen al een inhoudshash in [blua32_rom_strings.ts](../toolchain/ts/rompack/blua32_rom_strings.ts). Dynamische Table-buckets gebruiken voor String-keys momenteel de geïnterneerde identiteit in [table_reinsert.lua](../machine/bios/kernel/table_reinsert.lua). De bestaande inhoudshash voor Table-buckets gebruiken is een aparte keuze; records hebben geen hash nodig. Voeg geen tweede inhoudshash toe en wijzig niet slechts één lookup-/insertowner.
 
-De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runtime/lua_pipeline.ts) en [source_media.ts](../ide/workbench/services/execution/source_media.ts). Browseruitvoerbaarheid is dus een productgate. C als brontaal, LLVM als backend en Wasm als uitvoeringsvorm zijn verschillende besluiten. Dit plan kiest de getypeerde BLua-richting en maakt geen ongevraagde C-/LLVM-migratie.
+De browser-IDE compileert werkelijk in-process via [lua_pipeline.ts](../ide/runtime/lua_pipeline.ts) en [source_media.ts](../ide/workbench/services/execution/source_media.ts). Browseruitvoerbaarheid is dus een productgate. C als brontaal, LLVM als backend en Wasm als uitvoeringsvorm zijn verschillende besluiten. Dit plan kiest de getypeerde blua-richting en maakt geen ongevraagde C-/LLVM-migratie.
 
 ## 5. Contracten die opdracht 00 moet vastleggen
 
@@ -327,7 +347,7 @@ Bewaar een duidelijke eigenaar voor echte groei, publicatie en allocatiefalen. C
 
 **Werk:** gebruik voor counts, hashes, adressen, tags, kleuren en descriptors concrete woord-/pointercontracten. Beperk dynamische Value-afhandeling tot echte taalservices. Maak allocator-, GC-, barrier- en hardwareleaves expliciet qua effecten; gebruik de juiste vaste opslag. Migreer alle betrokken callsites en verwijder overbodige dynamische interne interfaces.
 
-**Gereed wanneer:** de collector, tablekernel en allocator niet telkens dynamische taaltypes hoeven terug te ontdekken voor hun eigen interne woorden; bewuste dynamic services blijven correct. Controleer gegenereerde code en guestcycli van trace, mark, sweep, barrier, allocatie en lookup afzonderlijk. BIOSboot, interrupts, OOM/faults en TS/C++-pariteit slagen. Dit is een BLua-systeemlaag, geen stilzwijgende C-port.
+**Gereed wanneer:** de collector, tablekernel en allocator niet telkens dynamische taaltypes hoeven terug te ontdekken voor hun eigen interne woorden; bewuste dynamic services blijven correct. Controleer gegenereerde code en guestcycli van trace, mark, sweep, barrier, allocatie en lookup afzonderlijk. BIOSboot, interrupts, OOM/faults en TS/C++-pariteit slagen. Dit is een blua-systeemlaag, geen stilzwijgende C-port.
 
 ### M2 — Cartlib: vaste gegevens en volledige publieke contractmigratie
 
@@ -379,7 +399,7 @@ Bewaar een duidelijke eigenaar voor echte groei, publicatie en allocatiefalen. C
 
 ## 7. Parallel werk: alleen na een werkelijk stabiele grens
 
-De standaard blijft sequentieel op master. Maak branches alleen wanneer meerdere actieve gesprekken onafhankelijk werk kunnen uitvoeren. Een lange of lastige taak is op zichzelf geen bewijs van onafhankelijkheid.
+De integratie blijft standaard sequentieel op master. Aparte parallelle werkbranches vereisen meerdere actieve gesprekken die onafhankelijk werk kunnen uitvoeren. De checkpointwerkbranches uit §3 bewaren ook sequentieel werk duurzaam en vormen geen extra parallelle architectuuropdracht. Een lange of lastige taak is op zichzelf geen bewijs van onafhankelijkheid.
 
 | Mogelijkheid | Wanneer | Eigenaarschap en integratie |
 | --- | --- | --- |

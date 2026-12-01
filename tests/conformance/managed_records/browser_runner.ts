@@ -1,0 +1,187 @@
+import { RunResult, type CPU } from '../../../machine/ts/machine/cpu/cpu';
+import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../../machine/ts/spec/blua32/execution_domain';
+import { ValueTag } from '../../../machine/ts/spec/blua32/value_tag';
+import { CART_ROM_BASE, CPU_FIXED_VALUE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
+import { IO_CART0_ROM_BYTE_COUNT, IO_CART_SELECT } from '../../../machine/ts/spec/bmsx/io';
+import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
+import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
+import { buildBlua32Image, type BuiltBlua32Image } from '../../../toolchain/ts/rompack/blua32_image_builder';
+import type { LinkedBlua32Image } from '../../../toolchain/ts/rompack/blua32_linker';
+import { buildBlua32Tail } from '../../../toolchain/ts/rompack/blua32_tail';
+import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
+import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../../toolchain/ts/rompack/blua32_firmware_module';
+import { BIOS_EXCEPTION_BRIDGE, BIOS_FUNCTION_EXPORTS, BIOS_MANAGED_ENTRIES,
+	BIOS_PREPARED_ENTRY, SYSTEM_KERNEL_MODULES } from '../../../toolchain/ts/rompack/system';
+import { cartridgeSlots } from '../../helpers/cartridge';
+import { MANAGED_CART_LAUNCH } from '../../helpers/managed_cart_launch';
+
+export type BrowserFixtureSource = { path: string; source: string };
+
+// Node supplies the actual repository source texts. Both hosts parse and compile
+// these inputs independently; no precompiled program is sent to Chromium.
+export const systemSource = `module<entry>
+require('base')
+local schema<const> = require('browser_schema')
+bss result: u32[3]
+local seed<const> = schema.make()
+setglobal('browser_seed', box(seed))
+result[0], result[1], result[2] = seed.position.x, blua32.payload(box(seed)), 1
+mem[${IO_CART_SELECT}] = mem[${IO_CART0_ROM_BYTE_COUNT}] == 0 and 1 or 0
+${MANAGED_CART_LAUNCH}`;
+
+export const schemaSource = `struct hidden_point x: i32 y: i32 end
+record hidden_leaf number: i32 end
+export record shared position: hidden_point child: hidden_leaf? label: string end
+return { make = function(): shared
+	return shared{position = hidden_point{x = 17, y = 19}, child = hidden_leaf{number = 41}, label = '雪'}
+end }`;
+
+const modelSource = `import type { shared } from 'browser_schema'
+export struct point x: i32 y: i32 end
+export record row position: point seed: shared enabled: bool fraction: f32 history: table payload: value end`;
+
+const cartSource = `module<entry>
+import type { shared } from 'browser_schema'
+import type { row, point } from 'browser_model'
+bss result: u32[18]
+local seed<const> = unbox<shared>(getglobal('browser_seed'))
+local copy<const> = shared{position = seed.position, child = seed.child, label = seed.label}
+copy.position.x = copy.position.x + 1
+local r<const> = row{position = point{x = 23, y = 29}, seed = copy, enabled = true,
+	fraction = 1.5, history = {31}, payload = box(copy)}
+r.position.x, r.position.y = r.position.y, r.position.x
+local absent: shared? = nil
+collectgarbage('collect')
+result[0], result[1] = seed.position.x, copy.position.x
+result[2], result[3] = r.position.x, r.position.y
+result[4], result[5] = blua32.payload(box(r.fraction)), blua32.tag(box(r.enabled))
+result[6], result[7] = unbox<shared>(r.payload).position.x, r.history[1]
+result[8], result[9] = blua32.tag(box(absent)), blua32.payload(box(absent))
+result[10], result[11] = seed.label == '雪' and 1 or 0, blua32.tag(box(r))
+result[12], result[13] = blua32.payload(box(r)), blua32.payload(box(copy))
+result[14], result[15] = blua32.payload(box(seed)), blua32.payload(box(copy.child))
+result[16], result[17] = blua32.tag(box(copy.child)), 0x1234
+halt_until_irq`;
+
+function require(condition: boolean, message: string): asserts condition {
+	if (!condition) throw new Error(message);
+}
+
+function sourceModule({ path, source }: BrowserFixtureSource) {
+	return { path, source, displayPath: path + '.lua', chunk: parseLuaChunk(source, path).chunk };
+}
+
+// The ordinary ROM header and production tail writer keep the executable,
+// descriptors, manifest, debug symbols and diagnostic sources in the comparison.
+function packageImage(built: BuiltBlua32Image): Uint8Array {
+	const linked = built.linked, offset = 0x100;
+	const bytes = new Uint8Array(offset + linked.bytes.length);
+	bytes.set(linked.bytes, offset);
+	writeCartRomHeader(bytes, {
+		headerSize: CART_ROM_HEADER_SIZE, manifestOffset: 0, manifestLength: 0,
+		tocOffset: 0, tocLength: 0, dataOffset: offset, dataLength: linked.bytes.length,
+		blua32ImageOffset: offset, blua32ImageByteCount: linked.bytes.length,
+		blua32StartupFunctionAddress: linked.startupFunctionAddress,
+		blua32IrqFunctionAddress: linked.irqFunctionAddress,
+		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
+		blua32StaticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
+		blua32StaticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
+		blua32DiagnosticDirectoryOffset: 0, metadataOffset: 0, metadataLength: 0,
+	});
+	const index = { entries: [], projectRootPath: '', cart_manifest: null };
+	return linked.domain === 'system'
+		? buildBlua32Tail({ id: 'system', index, bytes }, linked, built.diagnosticSources).bytes
+		: buildBlua32Tail({ id: 'cart', index, bytes }, linked, built.diagnosticSources).bytes;
+}
+
+function base64(bytes: Uint8Array): string {
+	let binary = '';
+	for (let index = 0; index < bytes.length; index += 16384)
+		binary += String.fromCharCode(...bytes.subarray(index, index + 16384));
+	return btoa(binary);
+}
+
+function run(cpu: CPU, budget: number): { result: RunResult; cycles: number } {
+	const granted = budget;
+	let result = RunResult.Yielded;
+	for (let slice = 0; slice < 32768 && result === RunResult.Yielded && budget > 0; ++slice) {
+		result = cpu.run(budget);
+		budget = cpu.instructionBudgetRemaining;
+	}
+	return { result, cycles: granted - budget };
+}
+
+function resultAddress(built: BuiltBlua32Image): number {
+	const symbol = built.object.sections.bss.symbols.find(symbol => symbol.name === 'module:main/bss:result');
+	require(symbol !== undefined, 'fixture result has ordinary BSS storage');
+	return built.linked.layout.header.bssAddress + symbol.offset;
+}
+
+function typeAddress(linked: LinkedBlua32Image, name: string): number {
+	const descriptor = linked.layout.types.find(type => type.name === name);
+	require(descriptor !== undefined, `missing declared type ${name}`);
+	return descriptor.address;
+}
+
+export function runBrowserRecordConformance(sources: readonly BrowserFixtureSource[], optLevel: 0 | 3) {
+	const system = buildBlua32Image({ domain: 'system', luaModules: sources.map(sourceModule),
+		generatedLuaModules: [{ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE }],
+		loadAddress: 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes, optLevel, traceStatements: 'erase',
+		resetModule: 'kernel/reset', irqModule: 'kernel/irq', exceptionModule: 'kernel/cold_exception',
+		preparedEntry: BIOS_PREPARED_ENTRY, exceptionBridge: BIOS_EXCEPTION_BRIDGE,
+		managedEntries: BIOS_MANAGED_ENTRIES, preloadModules: SYSTEM_KERNEL_MODULES,
+		biosExports: BIOS_FUNCTION_EXPORTS.filter(entry => entry.softwareResults !== undefined || entry.softwareLinkSymbol !== undefined),
+	});
+	const cart = buildBlua32Image({ domain: 'cart',
+		luaModules: [{ path: 'main', source: cartSource }, { path: 'browser_model', source: modelSource }].map(sourceModule),
+		generatedLuaModules: [], loadAddress: CART_ROM_BASE + 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes,
+		optLevel, traceStatements: 'erase', biosImports: system.linked.biosImports,
+	});
+	const systemRom = packageImage(system), cartRom = packageImage(cart);
+	const outcomes = [];
+	for (const slot of [0, 1] as const) {
+		const runtime = new Runtime({ systemRomBytes: systemRom,
+			cartridgeSlots: slot === 0 ? cartridgeSlots(cartRom) : cartridgeSlots(null, cartRom),
+			machineModel: PSX_MACHINE_SPEC }, {
+			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
+		});
+		runtime.boot();
+		const { cpu, memory } = runtime.machine;
+		const startup = system.linked.symbols.metadata.functionIds.indexOf('module:main/startup');
+		require(startup !== -1, 'linked System startup exists');
+		const entryPc = system.linked.layout.functions[startup].codeAddress;
+		cpu.setExecutionHook((_domain, pc) => pc === entryPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+		const boot = run(cpu, 1_000_000);
+		require(boot.result === RunResult.ExecutionStopped && cpu.pc === entryPc
+			&& cpu.backingAddress !== CPU_FIXED_VALUE_ADDRESS, 'real firmware reached its managed System entry');
+		cpu.setExecutionHook(null, 0, 0);
+		const execution = run(cpu, 40_000_000);
+		require(execution.result === RunResult.Halted, `record program halted in socket ${slot}, got ${execution.result}`);
+		const state = cpu.captureRuntimeState();
+		require(!state.hardHalted && !state.exceptionActive, 'guest completed without a hardware or language fault');
+		require(cpu.activeCartridgeSlot() === slot, 'executed the selected physical cartridge');
+		const result = resultAddress(cart), systemResult = resultAddress(system);
+		const words = Array.from({ length: 18 }, (_, index) => memory.readMappedWord(result + 4 * index));
+		const expected = [17, 18, 29, 23, 0x3fc00000, ValueTag.True, 18, 31, ValueTag.Nil, 0, 1, ValueTag.Record];
+		require(words.slice(0, expected.length).every((word, index) => word === expected[index]), `record fields after collection: ${words}`);
+		require(words[16] === ValueTag.Record && words[17] === 0x1234, 'private child and final completion survived collection');
+		const systemWords = Array.from({ length: 3 }, (_, index) => memory.readMappedWord(systemResult + 4 * index));
+		require(systemWords[0] === 17 && systemWords[1] === words[14] && systemWords[2] === 1, 'System seed crossed the ordinary global Value boundary');
+		const ids = words.slice(12, 16).map(address => memory.readMappedWord(address + 8));
+		const expectedIds = [(typeAddress(cart.linked, 'browser_model.row') | (slot << 31)) >>> 0,
+			typeAddress(system.linked, 'browser_schema.shared'), typeAddress(system.linked, 'browser_schema.shared'),
+			typeAddress(system.linked, 'browser_schema.hidden_leaf')];
+		require(ids.every((id, index) => id === expectedIds[index]), 'actual record headers retain their exact owner descriptors');
+		for (const address of words.slice(12, 16)) {
+			require((memory.readMappedWord(address) & 0xffff00ff) === ValueTag.Record, 'managed body has Record kind');
+			require(memory.readMappedWord(address + 12) === 0, 'managed header reserved word is initialized');
+		}
+		outcomes.push({ slot, words, systemWords, ids, bootCycles: boot.cycles, executionCycles: execution.cycles });
+	}
+	return { system: base64(systemRom), cart: base64(cartRom), outcomes,
+		types: { system: system.linked.layout.types.map(type => [type.name, type.bodyBytes]),
+			cart: cart.linked.layout.types.map(type => [type.name, type.bodyBytes]) },
+		imports: cart.linked.layout.contractManifest.filter(entry => entry.kind === 4).map(entry => entry.name) };
+}

@@ -1,0 +1,11 @@
+{
+  "coldReference": "573e333502073c295e62ef3f09c10a12d8241858",
+  "coldCandidateCheckpoint": "5be39b6480c5b3be842bd25da7d857750e68fa2b",
+  "finalProductCheckpoint": "692b3d81f14e0fc7a71f0cb094005390ac784576",
+  "coldPolicy": "Three fresh processes per target and side. System empty store, Pietious prepared BIOS, never reused cart artifact. Same host, 8 GiB cap. Serial paired order reference/R1, R1/reference, reference/R1.",
+  "instrumentedWorkloads": "Guest counters, heap ledgers and frames are instrumentation results. Host run medians use separate observer-free processes. Final caption-validation jobs are functional/counter checks, not host performance trials.",
+  "initialFailure": "Retained in initial-cold; no individual trial was substituted. Debug interval/SSA/scratch optimizations preserve full System/Pietious ROM bytes.",
+  "finalProductDelta": "Only the presentation caption changed after the cold-source freeze; final ROM rebuilt and all three gameplay oracles and frames repeated.",
+  "sourceIdentities": "Dataset baseCommit fields are local execution commits. source-freeze.json provides source hashes and publicly fetched checkpoint commits.",
+  "evidenceUnits": "Node tests, native configurations, graph roundtrips and comparison assertions overlap and are not summed."
+}

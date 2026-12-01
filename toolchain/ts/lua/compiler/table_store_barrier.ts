@@ -9,7 +9,7 @@ import { controlInstruction } from './window_instructions';
 // (or that an array hole needs no key edge) before storing the value.
 export function emitOverwriteBarrier(instructions: Instruction[], origin: Instruction, misses: Instruction[],
 	record: number, kind: number, scratch: number, dynamic: boolean,
-	float: number, black: number, thread: number): void {
+	float: number, black: number, lastReference: number, codeFunction: number): void {
 	const done: Instruction[] = [];
 	const branch = (op: OpCode, test: number, left: number, right: number, edges: Instruction[]) => {
 		const jump = controlInstruction(origin, OpCode.JMP, 0, 0);
@@ -21,7 +21,8 @@ export function emitOverwriteBarrier(instructions: Instruction[], origin: Instru
 		disp: StockTableField.Kind >>> 2 }, controlInstruction(origin, OpCode.BAND, scratch, scratch, black));
 	if (dynamic) {
 		branch(OpCode.IEQ, 0, scratch, black, done);
-		branch(OpCode.ILT, 1, thread, kind, done);
+		branch(OpCode.ILT, 1, lastReference, kind, done);
+		branch(OpCode.IEQ, 1, kind, codeFunction, done);
 		const miss = controlInstruction(origin, OpCode.JMP, 0, 0);
 		instructions.push(miss);
 		misses.push(miss);

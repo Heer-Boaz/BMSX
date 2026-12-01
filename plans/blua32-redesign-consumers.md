@@ -1,6 +1,28 @@
-# BLua32 volledige consumerinventaris — opdracht 00
+# blua32 volledige consumerinventaris — R1
 
-Basis: `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`. Broninspectie en AST-census; uitvoeringsgates en meetresultaten staan in [00.md](blua32-redesign-reports/00.md).
+## Actuele census na R1
+
+De [actuele machineleesbare R1-inventaris](blua32-redesign-reports/R1/inventory.json) bevat alle tracked bronowners, bronhashes, API-surfaces, embedded bronkandidaten en conservatieve consumerrelaties. De uitvoering en beperkingen staan in [R1.md](blua32-redesign-reports/R1.md) en de [validatieregistratie](blua32-redesign-reports/R1-validation.json).
+
+| Klasse | R1 |
+| --- | ---: |
+| Carts / data-only | 65 / 2 |
+| Authored Lua | 761 |
+| Geparseerde Lua-bronnen | 760 |
+| BIOS/cartlib API-modules | 359 |
+| Embedded string/templateowners | 888 |
+| Daarvan testowners | 869 |
+| Alle JS/TS-testowners | 1.714 |
+| Reverse importconsumers | 2.784 |
+| Native bronnen | 643 |
+| Lua compiler/generatorowners | 44 |
+| Structured assets | 152 |
+
+De enige parseafwijking is het bestaande binary64-randvoorbeeld in `carts/cpu_values_manual/cart.lua`: `Numeric literal is not finite`. De 761 Lua-bronnen zijn verdeeld over cartlib 168, carts 294, machine 191, testlib 5 en tests 103. Embedded owners en reverse imports zijn bewust conservatieve inventarissen; deze telling claimt niet dat ieder fragment een zelfstandig compileerbaar programma is.
+
+R1 heeft de echte `runtime_bench`-producer en al zijn directe consumers naar managed `row`/`velocity`/`stats` gemigreerd. `history` en de dynamische verzamelingen blijven Tables. R2 is niet gestart. De bijgewerkte bron-, runtime-, image-, native- en inspectieowners staan met hun gates in het R1-rapport.
+
+De bestaande [inventaris op het planrootpad](blua32-redesign-inventory.json) blijft de bevroren **opdracht-00-snapshot**. De historische secties hieronder bewaren die grondslag; zij vervangen de actuele R1-telling niet. De gecontroleerde historische productiegrondslag is `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`; de opdracht-00-overdracht staat in [00.md](blua32-redesign-reports/00.md).
 
 ## Reproductie
 
@@ -14,9 +36,9 @@ npm run test:exec -- node --import tsx tests/benchmarks/blua32_redesign/inventor
 
 Het script accepteert repo-pad en output-pad. Geen profiel of eerder scratchpad is nodig. De rollentabel is een expliciet auditbesluit op grond van manifest, entry en gebruik; de buildmanifesten zelf hebben geen product/conformance-category. Onbekende carts falen discovery tot ze expliciet zijn geclassificeerd.
 
-## Definitieve census van de opgeleverde boom
+## Historische census van opdracht 00
 
-De volledige [machineleesbare inventaris](blua32-redesign-inventory.json) is opnieuw gegenereerd met alle 00-probebronnen in de index. Onderstaande waarden zijn de definitieve telling; de aansluitende detailtoelichting en carttabel beschrijven de ongewijzigde productiebasis.
+De bevroren [opdracht-00-inventaris](blua32-redesign-inventory.json) is destijds gegenereerd met alle 00-probebronnen in de index. Onderstaande waarden beschrijven uitsluitend die oplevering; de aansluitende detailtoelichting en carttabel beschrijven haar historische productiegrondslag.
 
 | Klasse | Basis | Inclusief opdracht 00 |
 | --- | ---: | ---: |
@@ -31,9 +53,9 @@ De volledige [machineleesbare inventaris](blua32-redesign-inventory.json) is opn
 | Native bronnen | 637 | 637 |
 | Structured assets | 152 | 152 |
 
-De twee nieuwe Lua-bronnen zijn de kernel- en worldproef. In de volledige boom parsen 748 van 749 Lua-bestanden; de ene bestaande cpu_values_manual-afwijking staat met bronhash en foutmelding in JSON.
+De twee in opdracht 00 toegevoegde Lua-bronnen waren de kernel- en worldproef. In die opgeleverde boom parseerden 748 van 749 Lua-bestanden; de bestaande cpu_values_manual-afwijking blijft met bronhash en foutmelding in de historische JSON staan.
 
-## Omvang en betekenis
+## Historische omvang en betekenis — productiegrondslag van opdracht 00
 
 - `carts`: 65
 - `dataOnlyCarts`: 2
@@ -56,7 +78,7 @@ De twee nieuwe Lua-bronnen zijn de kernel- en worldproef. In de volledige boom p
 
 `nativeConsumers` bevat bewust alle 637 native sources onder `machine/cpp` (439), `hosts` (93), `tests` (101) en `scripts` (4). Dit is een conservatieve superset, met render/audio inbegrepen; er is daardoor geen stilzwijgende uitsluiting van geheugen-, debug-, image- of save/replayreaders. `structuredAssets` bevat de 152 tracked JSON/YAML/ROMmanifestbestanden binnen cart-, BIOS- en testroots.
 
-## Alle geregistreerde carts
+## Cartregister uit opdracht 00 — registratie behouden in R1
 
 | Cart | Expliciete rol | Lua-bestanden | Entry |
 | --- | --- | ---: | --- |
@@ -126,7 +148,9 @@ De twee nieuwe Lua-bronnen zijn de kernel- en worldproef. In de volledige boom p
 | `system_print_test` | conformance-fixture | 1 | `carts/system_print_test/entry.lua` |
 | `vblanktest` | conformance-fixture | 1 | `carts/vblanktest/entry.lua` |
 
-## Eigenaars en fasen
+## Eigenaars en fasen uit de opdracht-00-inventaris
+
+Deze tabel bewaart de eigenaarstoedeling van opdracht 00. De volledige R1-overgang is afgerond; de toegevoegde record-, descriptor- en inspectieowners en hun bewijs staan in [R1.md](blua32-redesign-reports/R1.md) en de actuele census bovenaan. Latere fasen zijn niet begonnen.
 
 | Contract | Huidige eigenaars/readers | Fase die complete overgang bezit |
 | --- | --- | --- |
@@ -150,21 +174,21 @@ De twee nieuwe Lua-bronnen zijn de kernel- en worldproef. In de volledige boom p
 - IDE sourceauthoring: `ide/workbench/contrib/resources/create/source_templates.ts`, `animation/track_templates.ts`, `behavior_lens/action_effect_authoring.ts`, `scenario_lab/actionstring.ts`, plus `ide/common/constants.ts` voor lege bronsjabloon.
 - Guest AST producers: event matcher, input action/state/effect en timeline apply/track/scalar/time-transform/sequence generators. Het gaat om echte gastcompilatie via `lua_compiler.compile_syntax`; zij zijn niet slechts editorvoorbeelden. `machine/bios/compiler/{parser,semantic,compiler,bytecode,call,linker,stack_maps,syntax_factory}.lua` gebruiken dezelfde uiteindelijke guest ABI. Het volledige pakket staat in JSON.
 
-## Geverifieerde correcties op oudere context
+## Historische opdracht-00-bevindingen en contextcorrecties
 
 1. `toolchain/ts/rompack/blua32_heap_service.ts` bestaat niet in deze master. De bestaande firmware module wordt gegenereerd door `blua32_firmware_module.ts`; exports/imports bezitten `system.ts` en `blua32_bios_imports.ts`. Oude eigenaar niet opnieuw invoeren.
 2. Er zijn 65 carts, niet alleen Pietious/Nemesis_s/2025. `2024`, `bricklane`, `starcatch` en alle manuals/fixtures zijn nog aanwezig met manifests. Twee manifests zijn bewust data-only, dus geen ontbrekende entry die opgelost moet worden.
 3. Source-only scénariotests horen bij de resourceclosure: `collectScenarioTestSourceFiles` verzamelt uit het project én `tests/<project>`; `buildScenarioTestSourceAssets` markeert ze `program_module: false`. Bij L1 mag alleen productie-entry-liveness ze niet uit de taal-/generatorinventaris verwijderen.
 4. Op exact de basis-SHA verwerpt de huidige Lua-parser `carts/cpu_values_manual/cart.lua` met `Numeric literal is not finite`. De bron bevat nog binary64 voorbeelden `5e-324` en `1.7976931348623157e308` (laatste overflowt de binary32-parser). Dit is een broninventarisbevinding, geen uitgevoerde productiebuild en geen groen verklaarde gate. Alle andere 746 `.lua` konden door de huidige parser worden gelezen.
 
-## Definitieve kleine verticale consumer voor R1/R2
+## runtime_bench: R1 afgerond, R2 niet gestart
 
 Gekozen `runtime_bench`. Deze cart heeft een eigen manifest en entry, werkelijk spel-/event-/world-/rendergedrag en een bestaande onafhankelijk vastgepinde oracle. Geen handmatig geroote conformance-only gebruiker.
 
-R1 verandert `carts/runtime_bench/model.lua`: `model.new` (regel 4) produceert een row met velocity en stats, `model.pulse` (15) en `model.step` (21) muteren concrete velden. Alle producers: `actor.lua:8`, `simulation.lua:52` en `simulation.lua:92`. Directe readers: `actor.lua:20`, `presentation.lua:12–20`; `simulation.rows` (106–108) exposeert afhankelijk van mode plain rows of world actors; `entry.lua` exposeert de state. Named fields en identity moeten blijven werken, ook wanneer Row door een dynamische actor.state-grens gaat. Geen Table-facade achter recordsyntax.
+R1 heeft `carts/runtime_bench/model.lua` gemigreerd: `model.new` produceert een managed `row` met echte `velocity`- en `stats`-records, en `model.pulse`/`model.step` muteren vaste velden. De i32-productbodies zijn respectievelijk 40, 24 en 32 bytes. Alle producers en readers/writers in `actor.lua`, `simulation.lua`, `presentation.lua` en `entry.lua`, plus de determinisme-oracle en worldproef, zijn gezamenlijk aangepast. `simulation.rows` biedt afhankelijk van mode plain rows of world actors; `entry.lua` exposeert de state. Expliciete boxing/unboxing bewaart nominale identiteit aan de dynamische `actor.state`- en rows-Tablegrenzen. Iedere recordinstantie heeft één allocatie en geen Table-facade.
 
-R2 gebruikt `row.history` (vaste acht scalars), de per-reset vaste `simulation.state.rows` reference-lane en waar meegenomen `actor_ids` (strings). De bestaande world view heeft een eigen dynamic-lifetimecontract: een fixed array mag niet stilzwijgend dezelfde groeisemantiek claimen. `#rows` in presentatie en de twee mode-specifieke returnvormen moeten bewust worden gemigreerd. In R1 moet de huidige presentatiebenaming `LUA TABLES` inhoudelijk aangepast worden wanneer de benchmark managed records uitvoert.
+`row.history` blijft in R1 een Table met acht scalars; ook de dynamische rows- en worldverzamelingen blijven Tables. R2 is niet gestart. De reeds vastgelegde arrayconsumer omvat `row.history`, de per-reset vaste `simulation.state.rows` reference-lane en waar meegenomen `actor_ids` (strings). De bestaande world view behoudt haar eigen dynamic-lifetimecontract; een fixed array mag geen bestaande groeisemantiek claimen. De R2-opdracht blijft verantwoordelijk voor haar volledige producer-/consumerovergang.
 
-Owning productgate: `tests/carts/runtime_bench/determinism_assert.lua` met drie cases. Negen inputtimelines liggen naast die test: `plain|world|draw` maal `16|128|512`. Vastgelegde checksums: 16 rows → 1726556469; 128 rows → 1659401335; 512 rows → 831473187. Iedere case controleert 256 updates, `count*32` events, 16 lifecycle replacements, alle vijftien raw rowvelden (zeven waarden + acht historyslots), registryidentity en charged-tag. Daarna vergelijkt hij draw/world/plain en herstart. Deze oracle moet blijven; nieuwe tests bezitten managed root/barrier/tracing/arraybounds, niet opnieuw dezelfde gameplayberekening.
+Owning productgate: `tests/carts/runtime_bench/determinism_assert.lua` met drie cases. Negen inputtimelines liggen naast die test: `plain|world|draw` maal `16|128|512`. Vastgelegde checksums: 16 rows → 1726556469; 128 rows → 1659401335; 512 rows → 831473187. Iedere case controleert 256 updates, `count*32` events, 16 lifecycle replacements, alle vijftien gecontroleerde rowwaarden (zeven waarden + acht historyslots), registryidentity en charged-tag. Daarna vergelijkt hij draw/world/plain en herstart. Alle drie R1-cases slagen met dezelfde assertions, checksums en inputtimelines; de workloadhorizonnen en mutation-boundaryobservatie zijn apart gedocumenteerd in het R1-rapport. De oracle blijft behouden; afzonderlijke owningtests bewijzen roots, barriers en tracing. Arraybounds blijven bij R2.
 
 Base_component migratie blijft M2: `base_component.new` levert een open table die vrijwel alle concrete componentconstructors uitbreiden en van metatable laten wisselen. Alleen de basis naar een fixed record omzetten zou een verkeerde halfmigratie zijn. FSM runtime state plus vaste historyring (cap=10) blijven sterke M2-inventaristargets, met frame_program/fsm_component/library en IDE hot-resume als consumers.

@@ -1,22 +1,25 @@
-# Voortgang BLua32-herontwerp
+# Voortgang blua32-herontwerp
 
 Plan: [blua32-redesign.md](blua32-redesign.md)
 
-**Eerstvolgende opdracht: R1 — Managed records als complete verticale productfeature, inclusief runtime_bench en alle directe consumers.**
+**Actieve opdracht: geen. R1 is geïntegreerd.**
 
-Opdracht 00 is op 1 december 2026 afgerond: het [contractregister](blua32-redesign-contracts.md), de [volledige consumerinventaris](blua32-redesign-consumers.md), [layoutfixtures](blua32-redesign-layout-fixtures.json) en de [reproduceerbare meetbasis/overdracht](blua32-redesign-reports/00.md) zijn geleverd. De productiecompiler en runtime zijn in 00 niet gewijzigd; R1 is niet gestart. De geselecteerde bestaande compiler-/ABI-tests slagen 58/59; de bestaande protected-trapfailure en parserafwijking staan exact in het rapport. De nieuwe kernel-, world-, host-, productieframe- en buildproeven slagen.
+**Volgende opdracht: R2 — Typed arrays als complete productfeature. Niet gestart; er is na R1 gestopt.**
 
-Referentiecompiler: `f1a232cb2ea7de9dec6fbf14b3898a214a7e877b`.
-Master bij opstellen: `bf6b537f7f456ca6561508fe8f378d0d6fac4972`.
-Gecontroleerde opdracht-00-basis: `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`. Alle productieinputs sinds de referentiecompiler zijn gelijk; de gepubliceerde resultaten onderscheiden archiefmetingen en nieuwe metingen.
-Nieuwe gesprekken beginnen bij de dan actuele `origin/master`.
+R1 levert managed records in de bestaande productiecompiler en runtime, met de echte `runtime_bench`-producer en alle directe consumers. De [implementatie, metingen en acceptatie](blua32-redesign-reports/R1.md), [validatieregistratie](blua32-redesign-reports/R1-validation.json), [actuele consumerinventaris](blua32-redesign-consumers.md) en [layoutfixtures](blua32-redesign-layout-fixtures.json) horen bij dezelfde integratie. De vergelijkingsgate slaagt 133/133; alle koude medianen blijven binnen 110% van de verse referentie. De bestaande baselineafwijkingen zijn afzonderlijk geregistreerd en worden niet als groene tests gepresenteerd.
+
+Opdracht 00 is eerder afgerond zonder productiecompiler-/runtimewijzigingen. Haar [historische rapport](blua32-redesign-reports/00.md) bewaart de referentieproeven, de toenmalige 58/59-selectie en de oorspronkelijke broncensus.
+
+Historische opdracht-00-referenties: referentiecompiler `f1a232cb2ea7de9dec6fbf14b3898a214a7e877b`, master bij opstellen `bf6b537f7f456ca6561508fe8f378d0d6fac4972`, gecontroleerde productiegrondslag `5ed9e1ea7d500da3aae8c7608a0f0cbef946f2af`. Alleen voor die oorspronkelijke vergelijking waren de productieinputs sinds de referentiecompiler gelijk. R1 bouwt voort op de gepubliceerde opdracht-00-commit `573e333502073c295e62ef3f09c10a12d8241858` en heeft zijn eigen verse voor/nametingen.
+
+De oplevercommit van R1 blijkt uit de gitgeschiedenis bij dit rapport; een document bevat niet zijn eigen toekomstige commit-SHA. Nieuwe gesprekken beginnen bij de dan actuele `origin/master`.
 
 ## Opdrachten
 
 | ID | Resultaat | Vereist | Status | Geïntegreerde commit / rapport |
 | --- | --- | --- | --- | --- |
 | 00 | Contracten, inventaris en meetbasis | Actuele master | Geïntegreerd | [00.md](blua32-redesign-reports/00.md); oplevercommit via gitgeschiedenis |
-| R1 | Managed records, tracing en echte consumer | 00 | Niet gestart | — |
+| R1 | Managed records, tracing en echte consumer | 00 | Geïntegreerd | [R1.md](blua32-redesign-reports/R1.md); oplevercommit via gitgeschiedenis |
 | R2 | Typed arrays en echte consumer | R1 | Niet gestart | — |
 | L1 | Verplichte signatures, expliciete dynamiek, systeemgrenzen | R1, R2 | Niet gestart | — |
 | R3 | Slot/barrier/insertiecontracten | L1 | Niet gestart | — |
@@ -49,17 +52,18 @@ Registreer hier uitsluitend daadwerkelijk afgesproken parallel werk, met opdrach
 - Geen versioning of backwardscompatibility: één actueel formaat, alle producenten/consumers tegelijk aanpassen, afgeleide artifacts/caches ongeldig maken en volledig herbouwen. Geen runtime-ABI-versieveld, capabilityonderhandeling, historische decoder of verborgen vervangend versiemechanisme.
 - Datamodel en GC-contracten gaan vóór de compilerkern; R1/R2 bewijzen complete definitieve capabilities met de bestaande productiecompiler.
 - Na C4 is I1 de volgende hoofdopdracht. C5/C6/C7 zijn paralleliseerbare componenten met één gezamenlijke productintegratie; geen losse halfwerkende masterversies.
-- BLua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
+- blua blijft. Geen C-port, LLVM-migratie of selecteerbare tweede compilerroute opgedragen.
+- blua-bronnamen blijven lowercase, inclusief nominale en builtin typenamen; geen uitzondering voor records of type-imports. De R1-contracten zijn geïntegreerd; R2-arrays en L1-signatures/effecten, typed callables/cells en unsigned semantics blijven niet gestart.
 - Browsercompilatie, TS/C++-pariteit en bestaande hardwarelimieten blijven productvoorwaarden.
-- De actuele worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
+- De opdracht-00-worldbaseline is 293.050.987 guestcycli, 1.644.936 B fysieke piek, één natuurlijke epochstart plus twee expliciete starts en drie completions totaal. Historische percentages zijn vervangen door deze afgebakende bron-/heap-/epochmeting.
 - ROM-contenthash bestaat al; het Table-buckethashcontract wordt afzonderlijk beslist.
 - De Pietious/Float/DBE-onderzoekslijn is geparkeerd, behalve een aantoonbaar noodzakelijke owning-gatecorrectie.
 
-## Precieze overdracht naar R1
+## Afgeronde R1 en grens naar R2
 
-Implementeer managed records in de bestaande productiepipeline volgens het register. Migreer `runtime_bench/model.lua` naar Row/Velocity/Stats (i32-scalars; bodies 40/24/32 bytes) met alle readers/writers in actor, simulation, presentation, entry en de determinisme-oracle. `history` blijft in R1 een Table; R2 bezit typed arrays. Nieuwe kinds krijgen direct correcte roots, barriers, objectaccounting, bounded tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit. Geen handmatige testroots en geen record-as-Table.
+R1 heeft `runtime_bench/model.lua` naar `row`/`velocity`/`stats` gemigreerd: i32-scalars, bodies van 40/24/32 bytes, één allocatie per record en alle readers/writers gezamenlijk aangepast. Gewone roots, barriers, objectaccounting, begrensde tracing/sweep, image-/debug-/save-/replayreaders en TS/C++-pariteit zijn onderdeel van die integratie. De 16/128/512-oracles, alle drie modes en restart zijn behouden en geslaagd; de bestaande afwijkingen blijven in het rapport zichtbaar.
 
-Meet dezelfde 00-proeven vóór/na en behoud de bestaande 16/128/512-oracles, alle drie modes en restart. Los geraakte owning gates volledig op; neem de bekende baselinefailure niet als groen over. De volledige owner-/consumerclosure en concrete budgetten staan in [00.md](blua32-redesign-reports/00.md). Werk op master en stop na R1 vóór R2; opdracht 00 heeft R1 niet aangevangen.
+`history` blijft een Table. R2 is de volgende geplande opdracht en is **niet gestart**. Zij behoudt haar bestaande scope uit het plan; deze oplevering stopt na R1 en begint geen typed-array-, signature- of effectmigratie.
 
 ## Bijwerken
 

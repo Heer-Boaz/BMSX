@@ -15,9 +15,14 @@ bss command: word
 bss selection: word
 bss argument: word
 bss argument_kind: word
+bss active: word
 return function()
+	-- IRQ callbacks also contain statement probes. They must finish before the
+	-- interrupted driver consumes Play and resumes its original game statement.
+	if *active ~= 0 then return end
+	*active = 1
 	local cmd = *command
-	if cmd == 0 then return end
+	if cmd == 0 then *active = 0 return end
 	while cmd ~= ${FixtureCommand.Play} do
 		*command = 0
 		if cmd == ${FixtureCommand.Bind} then
@@ -39,6 +44,7 @@ return function()
 		cmd = *command
 	end
 	*command = 0
+	*active = 0
 end
 `;
 }

@@ -56,6 +56,8 @@ import type {
 	LuaSkippedSyntax,
 	LuaStringLiteralExpression,
 	LuaStructDeclarationStatement,
+	LuaRecordDeclarationStatement,
+	LuaTypeImportStatement,
 	LuaStructFieldDeclaration,
 	LuaLocalAttribute,
 	LuaTableArrayField,
@@ -90,6 +92,7 @@ type StatementParseFrame = {
 	recovery: boolean;
 	endsNewLine: boolean;
 	units: LuaSyntaxSpan['unit'][];
+	hasNominalTypes?: true;
 };
 
 const enum BlockContext {
@@ -290,6 +293,7 @@ export class LuaParser {
 				reusedBody = reusedBody === undefined ? reused : reusedBody.concat(reused);
 				if (this.recoverStatements) this.recoveryReuses.push({ at: this.recoveryUnits.length, body: reused });
 				if (this.statementFrame !== undefined) this.statementFrame.readWidth = Math.max(this.statementFrame.readWidth, partStart + reused.readWidth);
+				if (reused.hasNominalTypes) this.markNominalTypes();
 				const last = reused.cursor();
 				last.seekPart(reused.partCount - 1);
 				this.startsNewLine = last.part!.endsNewLine;
@@ -320,6 +324,7 @@ export class LuaParser {
 				if (parentFrame !== undefined) {
 					parentFrame.readWidth = Math.max(parentFrame.readWidth, frame.readWidth);
 					parentFrame.recovery ||= frame.recovery;
+					if (frame.hasNominalTypes) parentFrame.hasNominalTypes = true;
 				}
 			}
 			frame.endsNewLine = this.startsNewLine;
@@ -441,6 +446,15 @@ export class LuaParser {
 			return null;
 		}
 		switch (token.lexeme) {
+			case 'export':
+				if (this.peek(1)?.lexeme === 'record' || this.peek(1)?.lexeme === 'struct') {
+					this.advance();
+					return this.parseStructDeclaration(token);
+				}
+				return null;
+			case 'import':
+				return this.peek(1)?.lexeme === 'type' ? this.parseTypeImport() : null;
+			case 'record':
 			case 'struct':
 				return this.parseStructDeclaration();
 			case 'bss':
@@ -463,9 +477,10 @@ export class LuaParser {
 		}
 	}
 
-	private parseStructDeclaration(): LuaStructDeclarationStatement {
+	private parseStructDeclaration(exportToken?: LuaToken): LuaStructDeclarationStatement | LuaRecordDeclarationStatement {
 		const structToken = this.advance();
-		const nameToken = this.consume(LuaTokenType.Identifier, 'Expected struct name.');
+		if (exportToken !== undefined || structToken.lexeme === 'record') this.markNominalTypes();
+		const nameToken = this.consume(LuaTokenType.Identifier, `Expected ${structToken.lexeme} name.`);
 		const name = this.createIdentifierExpression(nameToken);
 		const fields: LuaStructFieldDeclaration[] = [];
 		while (!this.check(LuaTokenType.End) && !this.isAtEnd()) {
@@ -485,10 +500,40 @@ export class LuaParser {
 		}
 		const endToken = this.consume(LuaTokenType.End, 'Expected "end" after struct declaration.');
 		return {
-			kind: LuaSyntaxKind.StructDeclarationStatement,
-			span: this.spanFromTokenAndToken(structToken, endToken),
+			kind: structToken.lexeme === 'record' ? LuaSyntaxKind.RecordDeclarationStatement : LuaSyntaxKind.StructDeclarationStatement,
+			span: this.spanFromTokenAndToken(exportToken ?? structToken, endToken),
 			name,
 			fields,
+			...(exportToken === undefined ? {} : { exported: true as const }),
+		};
+	}
+
+	private parseTypeImport(): LuaTypeImportStatement {
+		this.markNominalTypes();
+		const importToken = this.advance();
+		this.advance(); // contextual "type"
+		this.consume(LuaTokenType.LeftBrace, 'Expected "{" after "import type".');
+		const bindings: { name: LuaIdentifierExpression; importedName: string }[] = [];
+		do {
+			const imported = this.consume(LuaTokenType.Identifier, 'Expected imported type name.');
+			let name = this.createIdentifierExpression(imported);
+			if (this.check(LuaTokenType.Identifier) && this.current().lexeme === 'as') {
+				this.advance();
+				name = this.createIdentifierExpression(this.consume(LuaTokenType.Identifier, 'Expected local type name after "as".'));
+			}
+			bindings.push({ name, importedName: imported.lexeme });
+		} while (this.match(LuaTokenType.Comma) && !this.check(LuaTokenType.RightBrace));
+		this.consume(LuaTokenType.RightBrace, 'Expected "}" after imported type names.');
+		const from = this.consume(LuaTokenType.Identifier, 'Expected "from" after imported type names.');
+		if (from.lexeme !== 'from') throw this.error(from, 'Expected "from" after imported type names.');
+		const module = this.consume(LuaTokenType.String, 'Expected module path after "from".');
+		this.match(LuaTokenType.Semicolon);
+		return {
+			kind: LuaSyntaxKind.TypeImportStatement,
+			span: this.spanFromTokenAndToken(importToken, module),
+			bindings,
+			modulePath: module.literal as string,
+			moduleSpan: this.spanFromTokenAndToken(module, module),
 		};
 	}
 
@@ -618,17 +663,27 @@ export class LuaParser {
 		let endPosition = this.tokenEndOffset(localToken);
 		do {
 			const nameToken = this.consume(LuaTokenType.Identifier, 'Expected local variable name.');
-			names.push(this.createIdentifierExpression(nameToken));
+			let name = this.createIdentifierExpression(nameToken);
 			endPosition = this.tokenEndOffset(nameToken);
 			const attribute = this.parseLocalAttribute();
 			attributes.push(attribute);
 			if (attribute !== null) {
 				endPosition = this.tokenEndOffset(this.previous());
 			}
-			const pointerTypeRef = this.parseLocalPointerTypeReference();
+			let pointerTypeRef: LuaTypeReference | null = null;
+			if (this.match(LuaTokenType.Colon)) {
+				if (this.match(LuaTokenType.Star)) pointerTypeRef = this.parseTypeReference();
+				else {
+					this.markNominalTypes();
+					name = { ...name, typeRef: this.parseTypeReference() };
+				}
+			}
+			names.push(name);
 			pointerTypeRefs.push(pointerTypeRef);
 			if (pointerTypeRef !== null) {
 				endPosition = this.spanEnd(pointerTypeRef.span);
+			} else if (name.typeRef !== undefined) {
+				endPosition = this.spanEnd(name.typeRef.span);
 			}
 		} while (this.match(LuaTokenType.Comma));
 		const values: LuaExpression[] = [];
@@ -665,14 +720,6 @@ export class LuaParser {
 			throw this.error(attributeToken, 'To-be-closed locals are not supported.');
 		}
 		throw this.error(attributeToken, `Unsupported local attribute '${attributeToken.lexeme}'.`);
-	}
-
-	private parseLocalPointerTypeReference(): LuaTypeReference | null {
-		if (!this.match(LuaTokenType.Colon)) {
-			return null;
-		}
-		this.consume(LuaTokenType.Star, 'Expected "*" after ":" in local pointer type.');
-		return this.parseTypeReference();
 	}
 
 	private parseFunctionDeclaration(): LuaFunctionDeclarationStatement {
@@ -725,7 +772,9 @@ export class LuaParser {
 					break;
 				}
 				const parameterToken = this.consume(LuaTokenType.Identifier, 'Expected parameter name.');
-				parameters.push(this.createIdentifierExpression(parameterToken));
+				const parameter = this.createIdentifierExpression(parameterToken);
+				parameters.push(this.match(LuaTokenType.Colon)
+					? { ...parameter, typeRef: this.parseValueTypeReference() } : parameter);
 			} while (this.match(LuaTokenType.Comma));
 			if (hasVararg && this.match(LuaTokenType.Comma)) {
 				throw this.error(this.previous(), 'Vararg must be the last parameter.');
@@ -735,6 +784,17 @@ export class LuaParser {
 			}
 		}
 		this.consume(LuaTokenType.RightParen, 'Expected ")" after function parameters.');
+		let resultTypes: LuaTypeReference[] | undefined;
+		if (this.match(LuaTokenType.Colon)) {
+			this.markNominalTypes();
+			resultTypes = [];
+			if (this.match(LuaTokenType.LeftParen)) {
+				if (!this.check(LuaTokenType.RightParen)) {
+					do { resultTypes.push(this.parseTypeReference()); } while (this.match(LuaTokenType.Comma));
+				}
+				this.consume(LuaTokenType.RightParen, 'Expected ")" after result types.');
+			} else resultTypes.push(this.parseTypeReference());
+		}
 		const body = this.parseBlock(END_TERMINATORS);
 		const endToken = this.consume(LuaTokenType.End, 'Expected "end" after function body.');
 		const span = this.spanFromTokenAndToken(functionToken, endToken);
@@ -744,6 +804,7 @@ export class LuaParser {
 			parameters,
 			hasVararg,
 			body,
+			...(resultTypes === undefined ? {} : { resultTypes }),
 		};
 	}
 
@@ -1142,6 +1203,15 @@ export class LuaParser {
 				expression = this.parseNamedAccess(expression, this.previous());
 				continue;
 			}
+			if (expression.kind === LuaSyntaxKind.IdentifierExpression && expression.name === 'unbox'
+				&& this.match(LuaTokenType.Less)) {
+				this.markNominalTypes();
+				const typeArgument = this.parseTypeReference();
+				this.consume(LuaTokenType.Greater, 'Expected ">" after unbox type.');
+				if (!this.check(LuaTokenType.LeftParen)) throw this.error(this.current(), 'Expected "(" after unbox type.');
+				expression = { ...this.createCallExpression(expression, this.parseCallArguments(), null), typeArgument };
+				continue;
+			}
 			if (this.startsCallArguments()) {
 				const parsedArguments = this.parseCallArguments();
 				expression = this.createCallExpression(expression, parsedArguments, null);
@@ -1306,6 +1376,11 @@ export class LuaParser {
 		parsedArguments: ParsedArguments,
 		method: LuaIdentifierExpression | null,
 	): LuaCallExpression {
+		if (method === null && callee.kind === LuaSyntaxKind.IdentifierExpression
+			&& (callee.name === 'box' || callee.name === 'i32' || callee.name === 'f32'
+				|| (parsedArguments.argumentList === null && parsedArguments.arguments[0]?.kind === LuaSyntaxKind.TableConstructorExpression))) {
+			this.markNominalTypes();
+		}
 		return {
 			kind: LuaSyntaxKind.CallExpression,
 			expandsResults: true,
@@ -1430,7 +1505,7 @@ export class LuaParser {
 	}
 
 	private parseTypeReference(): LuaTypeReference {
-		const nameToken = this.consume(LuaTokenType.Identifier, 'Expected type name.');
+		const nameToken = this.check(LuaTokenType.Nil) ? this.advance() : this.consume(LuaTokenType.Identifier, 'Expected type name.');
 		const arrayLengths: Array<LuaExpression | null> = [];
 		let end = this.tokenEndOffset(nameToken);
 		while (this.match(LuaTokenType.LeftBracket)) {
@@ -1438,11 +1513,23 @@ export class LuaParser {
 			const rightBracket = this.consume(LuaTokenType.RightBracket, 'Expected "]" after type array length.');
 			end = this.tokenEndOffset(rightBracket);
 		}
+		const nullable = this.match(LuaTokenType.Question);
+		if (nullable) end = this.tokenEndOffset(this.previous());
 		return {
 			name: nameToken.lexeme,
 			arrayLengths,
 			span: this.createSpan(this.spanStart(nameToken), end),
+			...(nullable ? { nullable: true as const } : {}),
 		};
+	}
+
+	private parseValueTypeReference(): LuaTypeReference {
+		this.markNominalTypes();
+		return this.parseTypeReference();
+	}
+
+	private markNominalTypes(): void {
+		if (this.statementFrame !== undefined) this.statementFrame.hasNominalTypes = true;
 	}
 
 	private parseTableConstructorExpression(leftBrace: LuaToken): LuaTableConstructorExpression {

@@ -1,7 +1,7 @@
 import { clamp } from '../../../common/clamp';
 import type { InputControllerInputSource } from '../../devices/input/contracts';
 import type { Runtime } from '../runtime';
-import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
+import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, validateRuntimeCheckpointMedia, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
 import { InputJournal } from './input_journal';
 import { HistoryInputSource } from './input_source';
 import { RamHistory } from './ram_history';
@@ -166,6 +166,7 @@ export class RuntimeHistory {
 			slot = candidate;
 		}
 		const checkpoint = this.checkpoints[slot]!;
+		validateRuntimeCheckpointMedia(this.runtime, checkpoint.state);
 		const endSequence = this.inputJournal.endAt(cycles);
 		this.targetCycles = endSequence === checkpoint.inputSequence ? checkpoint.cycles : this.inputJournal.cycleAt(endSequence - 1);
 		this.targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;

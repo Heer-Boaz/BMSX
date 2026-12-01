@@ -8,6 +8,18 @@ struct scalar_struct
   x: i32
 end
 bss direct: scalar_struct
+record leaf
+  value: i32
+end
+record scalar_record
+  x: i32
+  edge: leaf
+  keep: table?
+end
+record pair
+  first: leaf
+  second: leaf
+end
 
 probe_read = function(t, k) return t[k] end
 probe_write = function(t, k, v) t[k] = v end
@@ -17,24 +29,27 @@ local function fixed(a, b)
   return a * 3 + b, a - b
 end
 local order = 0
-local function allocating_rhs(value)
+local function allocating_rhs(value: i32): leaf
   order = order * 10 + value
   if value == 2 then collectgarbage('collect') end
-  return {value = value}
+  return leaf {value = value}
 end
 local function captured(start)
   local value = start
   return function(delta) value = value + delta return value end
 end
 local n<const>, index<const> = *input, *key
-local scalar<const> = {x = 1, edge = {value = -1}}
+local scalar<const> = scalar_record {x = 1, edge = leaf {value = -1}, keep = nil}
+-- Dynamic lookup remains a Table operation. Its fixture is setup work; the
+-- fixed record write/read below perform only the declared field operation.
+local dynamic<const> = {x = n}
 local scalars<const> = {0, 0, 0, 0, 0, 0, 0, 0}
-local leaf<const> = {value = 77}
-local refs<const> = {leaf, leaf}
+local reference<const> = leaf {value = 77}
+local refs<const> = {box(reference), box(reference)}
 local collision<const> = { [__anchor__] = 11, [__displaced__] = 22, [__incoming__] = nil }
 local growth<const> = {[-1] = 1}
 inspected[0], inspected[1] = blua32.payload(collision), blua32.payload(growth)
-inspected[2], inspected[3] = blua32.payload(scalar), blua32.payload(refs)
+inspected[2], inspected[3] = blua32.payload(box(scalar)), blua32.payload(refs)
 
 *phase = 1
 local arithmetic = (n * 3 + 9) // 5
@@ -49,12 +64,12 @@ local field<const> = scalar.x
 scalars[index] = n
 local array_value<const> = scalars[index]
 *phase = 6
-refs[index] = leaf
-local array_reference<const> = refs[index]
+refs[index] = box(reference)
+local array_reference<const> = unbox<leaf>(refs[index])
 *phase = 7
-local constructed<const> = {first = allocating_rhs(1), second = allocating_rhs(2)}
+local constructed<const> = pair {first = allocating_rhs(1), second = allocating_rhs(2)}
 *phase = 8
-local hit<const> = read(scalar, 'x')
+local hit<const> = read(dynamic, 'x')
 *phase = 9
 local collided<const> = read(collision, __displaced__)
 *phase = 10
@@ -75,36 +90,36 @@ local captured_value<const> = closure(3)
 -- scan makes the receiver black while a genuine mark epoch is still active.
 local retained = {}
 for i = 1, 16384 do retained[i] = i end
-barrier_subject = scalar
+barrier_subject = box(scalar)
 scalar.keep = retained
 retained = nil
-local color<const>: *u8 = blua32.payload(scalar) + 1
+local color<const>: *u8 = blua32.payload(box(scalar)) + 1
 local steps = 0
 repeat
   collectgarbage('step')
   steps = steps + 1
 until (*color & 3) == 3 or steps == 256
 assert((*color & 3) == 3)
-local new_leaf = {value = 91}
+local new_leaf: value = box(leaf {value = 91})
 inspected[4] = blua32.payload(new_leaf)
 assert((*color & 3) == 3)
 *phase = 17
-scalar.edge = new_leaf
-new_leaf = nil
+scalar.edge = unbox<leaf>(new_leaf)
+new_leaf = box(nil)
 *phase = 18
 collectgarbage('collect')
-assert(scalar.edge.value == 91 and scalar.keep[16384] == 16384)
-assert(refs[2].value == 77 and scalars[index] == n)
+assert(scalar.edge.value == 91 and unbox<table>(box(scalar.keep))[16384] == 16384)
+assert(unbox<leaf>(refs[2]).value == 77 and scalars[index] == n)
 result[0], result[1], result[2] = arithmetic, call_first, call_second
 result[3], result[4], result[5] = field, array_value, array_reference.value
 result[6], result[7], result[8] = order, constructed.first.value, constructed.second.value
 result[9], result[10], result[11] = hit, collided, collision[__incoming__]
 result[12], result[13], result[14] = growth[-2], direct_read, recursive
 result[15], result[16], result[17] = captured_value, scalar.edge.value, steps
-result[18], result[19] = scalar.keep[16384], #scalars
+result[18], result[19] = unbox<table>(box(scalar.keep))[16384], #scalars
 *phase = 19
 local suspended<const> = coroutine.create(function()
-  local only_here<const> = {value = 73}
+  local only_here<const> = leaf {value = 73}
   coroutine.yield(7)
   return only_here.value
 end)

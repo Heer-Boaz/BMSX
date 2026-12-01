@@ -1,7 +1,10 @@
 import { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import { stockTables } from '../../toolchain/ts/firmware/stock_tables';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { RegisterWords } from '../../machine/ts/machine/cpu/register_words';
+import type { Blua32DebugValueLocation } from '../../machine/ts/spec/blua32/debug_value';
+import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { readDebugRegisterValue } from './debug_values';
 import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from '../../toolchain/ts/rompack/blua32_media';
 import { bindFunctionProbe, type FunctionProbeBinding } from './function_probe';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -39,7 +42,7 @@ export class RuntimeEventHistory {
 	private media: Blua32ToolingMedia | null = null;
 	private readonly bindings: FunctionProbeBinding[] = [];
 	private releaseObservation: (() => void) | undefined;
-	private readonly locations = [new Map<number, readonly number[]>(), new Map<number, readonly number[]>(), new Map<number, readonly number[]>()];
+	private readonly locations = [new Map<number, readonly Blua32DebugValueLocation[]>(), new Map<number, readonly Blua32DebugValueLocation[]>(), new Map<number, readonly Blua32DebugValueLocation[]>()];
 
 	public constructor(
 		private readonly runtime: Runtime,
@@ -49,7 +52,7 @@ export class RuntimeEventHistory {
 	) {
 		this.buffer = new Array(capacity);
 		this.checkpoints = new Array(capacity);
-		this.snapshot = new GuestValueSnapshot(new StringPool(runtime.machine.memory), stockTables(runtime.machine.cpu.memory));
+		this.snapshot = new GuestValueSnapshot(new StringPool(runtime.machine.memory), stockTables(runtime.machine.cpu.memory), new RecordRecords(runtime.machine.memory));
 		this.bindSources();
 	}
 
@@ -107,21 +110,21 @@ export class RuntimeEventHistory {
 			if (binding.status !== 'bound') continue;
 			for (const point of binding.points) {
 				points[index].add(point.pc);
-				locations.set(point.pc, point.registers);
+				locations.set(point.pc, point.locations);
 			}
 		}
 		this.releaseObservation?.();
 		this.releaseObservation = this.observers.add({ points, observe: (domain, pc, values) => this.observe(domain, pc, values) });
 	}
 
-	private observe(domain: ExecutionDomainId, pc: number, values: ValueSlots): void {
+	private observe(domain: ExecutionDomainId, pc: number, values: RegisterWords): void {
 		const mode = this.runtime.history.mode;
 		if (mode === HistoryMode.Replaying || mode === HistoryMode.Reviewing) return;
 		const locations = this.locations[domain + 1].get(pc)!;
 		this.snapshot.begin();
-		const event = this.snapshot.read(values, locations[0]);
-		const emitter = this.snapshot.read(values, locations[1]);
-		const payload = this.snapshot.read(values, locations[2]);
+		const event = this.snapshot.readValue(readDebugRegisterValue(values, locations[0]));
+		const emitter = this.snapshot.readValue(readDebugRegisterValue(values, locations[1]));
+		const payload = this.snapshot.readValue(readDebugRegisterValue(values, locations[2]));
 		const sequence = this.endSequence++;
 		this.checkpoints[sequence % this.capacity] = this.runtime.history.recordingCheckpoint;
 		this.buffer[sequence % this.capacity] = {

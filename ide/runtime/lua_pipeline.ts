@@ -9,7 +9,9 @@ import type { ProgramObjectImage } from '../../toolchain/ts/lua/compiler/program
 import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
+import { decodeBlua32RomImage, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
+import { relocateBlua32RomTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
+import { bindBlua32ImageTypes } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
@@ -377,6 +379,7 @@ export function buildBlua32Media(
 				optLevel: installed.symbols!.metadata.optLevel,
 				entrySource: programSources.entry.source,
 				biosFunctions: biosImports.functions,
+				biosRecordTypes: biosImports.recordTypes.map(entry => entry.type),
 				programDomain: 'cart',
 				traceStatements: installed.symbols!.metadata.traceStatements,
 				preloadModules: installed.symbols!.metadata.preloadModules,
@@ -393,7 +396,7 @@ export function buildBlua32Media(
 			compiled.metadata,
 			imageAddress,
 			ramByteCount,
-			{ image: installed.layout, symbols: installed.symbols!, captureSources: sourceCorrespondence },
+			mode === 'live' ? { image: installed.layout, symbols: installed.symbols!, captureSources: sourceCorrespondence } : undefined,
 		);
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,
@@ -456,6 +459,8 @@ export function layoutBlua32MediaInstallation(
 				image.diagnosticSources,
 				image.assetChanges,
 			);
+			const layer = cartridgeLayers[slot]!;
+			layer.bytes = relocateBlua32RomTypeReferences(layer.bytes, slot as 0 | 1);
 		}
 	}
 	const currentMedia = sources.currentBlua32Media;
@@ -478,10 +483,11 @@ export function layoutBlua32MediaInstallation(
 			continue;
 		}
 		cartridgeImages[slot] = createBlua32SourceImage(
-			rebuilt.cartridgeSlots[slot]!.linked.layout,
+			decodeBlua32RomImage(layer.bytes, CART_ROM_BASE)!,
 			rebuilt.cartridgeSlots[slot]!.linked.symbols,
 			compiledBlua32Sources(rebuilt.cartridgeSlots[slot]!.diagnosticSources), sources.cartridgeSlots[slot]!.contextId,
 		);
+		bindBlua32ImageTypes(cartridgeImages[slot]!.layout, systemImage!.biosImports.recordTypes);
 	}
 	return {
 		rebuilt,

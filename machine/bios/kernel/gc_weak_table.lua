@@ -42,6 +42,8 @@ local value_is_alive<const> = function(control, arena, tag, word) -- G:100-102 C
 		kind = closure_tag -- G:108,160 C:366,277 H:207
 	elseif tag == thread_tag then -- G:111,166 C:357,268
 		kind = thread_kind -- G:112,167 C:358,269
+	elseif tag == 13 then
+		kind = 13
 	else return 1 end -- G:115 C:369-370; Strings are not tested for liveness here
 	local offset<const> = word & record_mask -- G:148-149 C:253-254
 	local header<const>: *u8 = ram_base + offset -- G:150-151 C:255-256
@@ -74,7 +76,7 @@ local mark_hash_node_dead<const> = function(record, words, tags, hash, slot, tag
 			*count = *count - 1 -- T:103 D:269 E:666
 		end
 	end
-	if tag == table_tag or tag == thread_tag or tag == closure_tag then -- T:651-652 E:667-668
+	if tag == table_tag or tag == thread_tag or tag == closure_tag or tag == 13 then
 		write_slot(words, tags, slot, nil_tag, tag) -- T:653,176-178 E:669 W:27-34
 		write_slot(words, tags, value_slot, dead_key_tag, word) -- T:653,176-178 E:670 W:21-22,31-33
 	else -- T:654 E:671

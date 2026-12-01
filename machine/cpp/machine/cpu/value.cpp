@@ -12,6 +12,7 @@ void appendValueString(std::string& out, Value value, const StringPool& strings)
 		case ValueTag::String: strings.appendBytes(out, asStringId(value)); break;
 		case ValueTag::Table: out.append("table"); break;
 		case ValueTag::Thread: out.append("thread"); break;
+		case ValueTag::Record: out.append("record"); break;
 		case ValueTag::Closure: case ValueTag::CodeFunction: out.append("function"); break;
 		default: BMSX_UNREACHABLE();
 	}

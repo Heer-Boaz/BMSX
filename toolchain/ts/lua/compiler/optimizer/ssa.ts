@@ -914,7 +914,7 @@ const computeValueNumbers = (
 };
 
 /** Walk without borrowing the host call stack from a deeply nested CFG. */
-function visitDominatorTree(domChildren: readonly number[][], enter: (block: number) => void, leave: (block: number) => void): void {
+export function visitDominatorTree(domChildren: readonly number[][], enter: (block: number) => void, leave: (block: number) => void): void {
 	if (domChildren.length === 0) return;
 	const blocks = [0], nextChild = [0];
 	enter(0);

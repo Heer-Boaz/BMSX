@@ -133,6 +133,7 @@ export class WorkspaceSymbolResolver {
 	}
 
 	public resolveReference(ref: Ref): SymbolID | undefined {
+		if (ref.referenceKind === 'type' || ref.referenceKind === 'intrinsic') return ref.target;
 		// Identifier bindings already have scalar identity. Diagnostics and
 		// lowering need no navigation target list or retained per-reference array.
 		if (ref.referenceKind === 'identifier' || ref.referenceKind === 'self') {

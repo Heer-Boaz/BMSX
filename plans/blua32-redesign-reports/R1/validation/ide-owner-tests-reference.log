@@ -1,0 +1,426 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/studio/function_probe.test.ts tests/studio/event_history.test.ts tests/studio/event_view_layout.test.ts tests/studio/runtime_fault_state.test.ts tests/studio/semantic_runtime_value_flow.test.ts
+
+✖ source-bound observer captures real nested/unhandled events before mutation without source-debug stepping (O3, renamed false) (12471.608306ms)
+✖ source-bound observer captures real nested/unhandled events before mutation without source-debug stepping (O3, renamed true) (756.820151ms)
+✖ automatic history wraps and survives pane closure and debugger reconfiguration (347.522907ms)
+✖ a source breakpoint stops before trace execution and continuing emits exactly once (462.286805ms)
+✖ snapshot budgets mark omission without invoking guest metatables (674.896324ms)
+✖ observation preserves guest cycles, heap and complete CPU state (451.587339ms)
+✔ numeric snapshots preserve Integer/Float tags and every IEEE bit across JSON (378.874562ms)
+✖ string snapshots retain decoded bytes across RAM restore and scratch reuse (451.631795ms)
+✖ snapshot work includes vacant storage and shares its scan budget across nested values (354.913726ms)
+✖ snapshot entry boundary distinguishes an exhausted budget from fully visited empty storage (362.317392ms)
+✖ independent instruction consumers share physical points and dispose without disabling each other (354.085235ms)
+✖ tiny: compact Events gives the actual subject the full offset viewport without metadata headers (362.932586ms)
+✖ tiny: wide Events puts measured metadata after the subject and inside the real viewport (154.241566ms)
+✖ msx: compact Events gives the actual subject the full offset viewport without metadata headers (310.217295ms)
+✖ msx: wide Events puts measured metadata after the subject and inside the real viewport (98.923228ms)
+✖ metadata digit growth changes the measured column generation without changing its event evidence (83.107611ms)
+✖ fixed event rows preserve the leading logical row and fraction through font and width changes (81.633787ms)
+✖ an appended event does not transiently clamp a reader near the bottom through a fake larger viewport (83.082222ms)
+✖ unchanged event geometry performs no source reads or font measurement over one thousand frames (113.385641ms)
+✖ tiny: prepared event labels visit only visible immutable snapshots; idle paint reuses their rows (91.791804ms)
+✖ msx: prepared event labels visit only visible immutable snapshots; idle paint reuses their rows (88.082504ms)
+✖ visible event preparation invalidates geometry and membership without retaining expired sequence labels (81.572738ms)
+✖ compact empty-event guidance wraps individual lines to the actual subject width without LF glyphs (79.938357ms)
+✖ tiny: Event Details leads with captured values and explicitly discloses scalar provenance help (114.53131ms)
+✖ msx: Event Details leads with captured values and explicitly discloses scalar provenance help (102.116767ms)
+✖ Event Details keeps actual snapshot-budget warnings inline rather than hiding them with scalar help (105.22949ms)
+✖ compact Event Details keeps an omitted stored key visible even when its captured value is complete (103.830283ms)
+✖ Event Details carries actual omitted-key identity into descendants without blaming retained sibling values (90.587879ms)
+⚠ function-entry observation binds original argument slots and inlined instruction sites (O3) (43.922488ms) # Inline entry and its argument locations are not yet represented by the compiler.
+⚠ a loop as first statement produces one function entry with the original argument (O3) (4.812044ms) # A first statement is not necessarily a function-entry boundary.
+⚠ nested function entries follow call order (O3) (2.730295ms) # Inline statement ordering does not necessarily match call ordering.
+✖ physical registration entry observation distinguishes same-id source calls (O3) (4.894126ms)
+✖ fault snapshots retain mapped runtime functions as instruction frames (52.971869ms)
+✔ semantic workspace follows member effects through higher-order factory calls (94.433098ms)
+✔ semantic workspace follows inherited method effects without matching by method name (141.479962ms)
+✔ function-owned table fields do not escape as external member effects (3.624835ms)
+✔ semantic workspace keeps metatable-keyed storage contextual to each callsite (8.615643ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 5
+ℹ fail 29
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 3
+ℹ duration_ms 36716.880857
+
+✖ failing tests:
+
+test at tests/studio/event_history.test.ts:2:2244
+✖ source-bound observer captures real nested/unhandled events before mutation without source-debug stepping (O3, renamed false) (12471.608306ms)
+  TypeError [Error]: values.getTag is not a function
+      at GuestValueSnapshot.read (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/value_snapshot.ts:44:22)
+      at RuntimeEventHistory.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/event_history.ts:122:31)
+      at Object.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/event_history.ts:114:96)
+      at RuntimeInstructionObservers.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/instruction_observers.ts:29:70)
+      at CPU.executeInstruction (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/machine/ts/machine/cpu/cpu.ts:1772:32)
+      at CPU.run (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/machine/ts/machine/cpu/cpu.ts:1239:11)
+      at runCpuWithinBudget (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:26:17)
+      at runGuestToHalt (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:35:15)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:44:2)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+
+test at tests/studio/event_history.test.ts:2:2244
+✖ source-bound observer captures real nested/unhandled events before mutation without source-debug stepping (O3, renamed true) (756.820151ms)
+  TypeError [Error]: values.getTag is not a function
+      at GuestValueSnapshot.read (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/value_snapshot.ts:44:22)
+      at RuntimeEventHistory.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/event_history.ts:122:31)
+      at Object.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/event_history.ts:114:96)
+      at RuntimeInstructionObservers.observe (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/ide/runtime/instruction_observers.ts:29:70)
+      at CPU.executeInstruction (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/machine/ts/machine/cpu/cpu.ts:1772:32)
+      at CPU.run (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/machine/ts/machine/cpu/cpu.ts:1239:11)
+      at runCpuWithinBudget (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:26:17)
+      at runGuestToHalt (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:35:15)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:44:2)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+
+test at tests/studio/event_history.test.ts:13:1378
+✖ automatic history wraps and survives pane closure and debugger reconfiguration (347.522907ms)
+  TypeError [Error]: cpu.runUntilDepth is not a function
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:59:6)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_history.test.ts:13:4148
+✖ a source breakpoint stops before trace execution and continuing emits exactly once (462.286805ms)
+  TypeError [Error]: cpu.runUntilDepth is not a function
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:100:6)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_history.test.ts:13:5539
+✖ snapshot budgets mark omission without invoking guest metatables (674.896324ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at runGuestToHalt (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:35:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:121:2)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/studio/event_history.test.ts:16:863
+✖ observation preserves guest cycles, heap and complete CPU state (451.587339ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:139:7)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_history.test.ts:16:3392
+✖ string snapshots retain decoded bytes across RAM restore and scratch reuse (451.631795ms)
+  undefined
+
+test at tests/studio/event_history.test.ts:16:4825
+✖ snapshot work includes vacant storage and shares its scan budget across nested values (354.913726ms)
+  undefined
+
+test at tests/studio/event_history.test.ts:16:6561
+✖ snapshot entry boundary distinguishes an exhausted budget from fully visited empty storage (362.317392ms)
+  undefined
+
+test at tests/studio/event_history.test.ts:16:7990
+✖ independent instruction consumers share physical points and dispose without disabling each other (354.085235ms)
+  TypeError [Error]: cpu.runUntilDepth is not a function
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_history.test.ts:241:6)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:3721
+✖ tiny: compact Events gives the actual subject the full offset viewport without metadata headers (362.932586ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:47:32)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests/studio/event_view_layout.test.ts:2:5493
+✖ tiny: wide Events puts measured metadata after the subject and inside the real viewport (154.241566ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:70:32)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests/studio/event_view_layout.test.ts:2:3721
+✖ msx: compact Events gives the actual subject the full offset viewport without metadata headers (310.217295ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:47:32)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:5493
+✖ msx: wide Events puts measured metadata after the subject and inside the real viewport (98.923228ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:70:32)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:7965
+✖ metadata digit growth changes the measured column generation without changing its event evidence (83.107611ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:106:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:9078
+✖ fixed event rows preserve the leading logical row and fraction through font and width changes (81.633787ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:123:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:10487
+✖ an appended event does not transiently clamp a reader near the bottom through a fake larger viewport (83.082222ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:145:51)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:11310
+✖ unchanged event geometry performs no source reads or font measurement over one thousand frames (113.385641ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:159:40)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:12369
+✖ tiny: prepared event labels visit only visible immutable snapshots; idle paint reuses their rows (91.791804ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:174:41)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:12369
+✖ msx: prepared event labels visit only visible immutable snapshots; idle paint reuses their rows (88.082504ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:174:41)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:15903
+✖ visible event preparation invalidates geometry and membership without retaining expired sequence labels (81.572738ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:224:51)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:18441
+✖ compact empty-event guidance wraps individual lines to the actual subject width without LF glyphs (79.938357ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:258:41)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:19992
+✖ tiny: Event Details leads with captured values and explicitly discloses scalar provenance help (114.53131ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:282:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:19992
+✖ msx: Event Details leads with captured values and explicitly discloses scalar provenance help (102.116767ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:282:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:22523
+✖ Event Details keeps actual snapshot-budget warnings inline rather than hiding them with scalar help (105.22949ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:309:27)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:24267
+✖ compact Event Details keeps an omitted stored key visible even when its captured value is complete (103.830283ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:324:27)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/event_view_layout.test.ts:2:26424
+✖ Event Details carries actual omitted-key identity into descendants without blaming retained sibling values (90.587879ms)
+  TypeError [Error]: cpu.beginCompletionCall is not a function
+      at fixture (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:35:6)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/event_view_layout.test.ts:343:27)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/function_probe.test.ts:2:1236
+⚠ function-entry observation binds original argument slots and inlined instruction sites (O3) (43.922488ms) # Inline entry and its argument locations are not yet represented by the compiler.
+  Error: Global lookup requires the linked BIOS global bank.
+      at FunctionBuilder.emitGlobalRead (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:3568:34)
+      at <anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:1931:9)
+      at FunctionBuilder.withRange (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:3688:3)
+      at FunctionBuilder.compileInterruptEntry (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:1916:8)
+      at compileInterruptProto (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:7484:10)
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:7865:19)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/function_probe.test.ts:12:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+
+test at tests/studio/function_probe.test.ts:14:1599
+⚠ a loop as first statement produces one function entry with the original argument (O3) (4.812044ms) # A first statement is not necessarily a function-entry boundary.
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry loop_entry.lua: Function binding requires a linked BIOS entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:7860:9)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/function_probe.test.ts:52:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests/studio/function_probe.test.ts:20:687
+⚠ nested function entries follow call order (O3) (2.730295ms) # Inline statement ordering does not necessarily match call ordering.
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry nested_entry.lua: Global assignment requires the linked BIOS global bank.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:7860:9)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/function_probe.test.ts:74:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/function_probe.test.ts:24:734
+✖ physical registration entry observation distinguishes same-id source calls (O3) (4.894126ms)
+  Error: Compilation failed with 1 error(s):
+  [1/1] entry registrations.lua: Table construction requires a linked BIOS software entry.
+      at compileLuaChunkToProgram (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/toolchain/ts/lua/compiler.ts:7860:9)
+      at compileLuaSource (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_test_harness.ts:19:9)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/function_probe.test.ts:105:38)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests/studio/runtime_fault_state.test.ts:2:2253
+✖ fault snapshots retain mapped runtime functions as instruction frames (52.971869ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'frameDepth')
+      at abortFixtureCompletionCall (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/helpers/cpu_execution.ts:45:13)
+      at TestContext.<anonymous> (/workspace/scratch/56c33c8e5dbd/BMSX-r1-reference/tests/studio/runtime_fault_state.test.ts:74:2)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)

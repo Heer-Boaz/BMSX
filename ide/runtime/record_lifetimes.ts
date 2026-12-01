@@ -2,7 +2,7 @@ import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
-type ReferenceTag = ValueTag.Table | ValueTag.Closure | ValueTag.Thread | ValueTag.CodeFunction;
+type ReferenceTag = ValueTag.Table | ValueTag.Closure | ValueTag.Thread | ValueTag.CodeFunction | ValueTag.Record;
 type RecordLifetimes = { ram: Map<number, number>; rom?: Map<number, number>; nextId: number };
 const byCpu = new WeakMap<CPU, RecordLifetimes>();
 

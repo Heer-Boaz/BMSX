@@ -23,7 +23,7 @@ async function main() {
 	const { configuration }: { configuration: StreamingConfiguration } = JSON.parse(readFileSync(join(directory, 'streaming.json'), 'utf8'));
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(readFileSync(bios)).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(join(directory, 'streaming.rom')))), null],
+		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(join(directory, 'streaming.rom'))), 0), null],
 		machineModel: PSX_MACHINE_SPEC,
 	}, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} });
 	const gpu = runtime.machine.gxGpu, cpu = runtime.machine.cpu;

@@ -2,7 +2,10 @@ import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/mac
 import type { RegisterWords } from '../../../../machine/ts/machine/cpu/register_words';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
-import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
+import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32DebugValueAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
+import type { Blua32DebugValueLocation } from '../../../../machine/ts/spec/blua32/debug_value';
+import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { readDebugRegisterValue } from '../../../runtime/debug_values';
 import { inlineCallSiteChainsEqual } from '../../../../toolchain/ts/lua/compiler/inline_debug';
 import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import type { SourceRange } from '../../../../toolchain/ts/lua/source_range';
@@ -19,7 +22,7 @@ export type ScenePlanRegistration = {
 /** Observe the compiled plan at its assignment in the installed register function.
  * A failed compile never reaches that statement, including reentrant registration. */
 export class SceneRegistrationProvenance implements InstructionObserverBinding {
-	private readonly planSlots = new Map<number, number>();
+	private readonly planSlots = new Map<number, Blua32DebugValueLocation>();
 	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
 	public readonly plans = new Map<number, ScenePlanRegistration>();
 	public constructor(private readonly cpu: CPU, image: Blua32ToolingImage, private readonly domain: ExecutionDomainId,
@@ -37,14 +40,14 @@ export class SceneRegistrationProvenance implements InstructionObserverBinding {
 				const pc = address + point.wordOffset * INSTRUCTION_BYTES;
 				const slot = metadata.localSlotsByFunction[fn].find(slot => slot.name === 'plan'
 					&& point.range.start.line > slot.definition.end.line && inlineCallSiteChainsEqual(slot.inlineCallSites, chain)
-					&& blua32SlotLiveAtPc(slot.liveWordRanges, address, pc));
+					&& blua32DebugValueAtPc(slot.valueLocations, address, pc) !== undefined);
 				if (!slot) continue;
-				this.points[domain + 1].add(pc); this.planSlots.set(pc, slot.registerIndex);
+				this.points[domain + 1].add(pc); this.planSlots.set(pc, blua32DebugValueAtPc(slot.valueLocations, address, pc)!);
 			}
 		}
 	}
 	public observe(_domain: ExecutionDomainId, pc: number, registers: RegisterWords): void {
-		const plan = registers.readWord(this.planSlots.get(pc)!);
+		const plan = valuePayload(readDebugRegisterValue(registers, this.planSlots.get(pc)!));
 		const calls: SourceRange[] = [];
 		const cpu = this.cpu;
 		const frames = readSoftwareStack(cpu.memory, this.sources.currentBlua32Media, cpu.activeCartridgeSlot(), pc,

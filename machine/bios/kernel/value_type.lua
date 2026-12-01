@@ -32,4 +32,5 @@ return {
 	thread_tag = 9,
 	dead_key_tag = 10,
 	code_tag = 12,
+	record_tag = 13,
 }

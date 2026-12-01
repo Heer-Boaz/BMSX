@@ -33,7 +33,11 @@ export class SuspendedValuePresentation {
 		this.changed = !this.valid;
 		this.observationChanged = false;
 		if (this.format === 'summary') this.setEntryCount(this.capture(value), 0);
-		else if ((this.format === 'entries' || this.format === 'watch') && valueTag(value) === ValueTag.Table) {
+		else if ((this.format === 'entries' || this.format === 'watch') && valueTag(value) === ValueTag.Record) {
+			const root = this.capture(value); let count = 0;
+			this.guest.records.visitFields(valuePayload(value), (_name, entry) => { this.capturePreview(entry); ++count; });
+			this.setEntryCount(root, count);
+		} else if ((this.format === 'entries' || this.format === 'watch') && valueTag(value) === ValueTag.Table) {
 			const root = this.capture(value);
 			this.rootEntries = 0;
 			this.guest.visitTableEntries(value, this.captureStoredEntry);
@@ -69,6 +73,10 @@ export class SuspendedValuePresentation {
 	/** Matches previewValue(1, 8): its immediate stored entries, terminal nested tables and ellipsis. */
 	private capturePreview(value: SuspendedGuestValue): void {
 		const index = this.capture(value);
+		if (valueTag(value) === ValueTag.Record) {
+			const count = this.guest.records.visitFields(valuePayload(value), (_name, entry) => this.setEntryCount(this.capture(entry), 0), 0, STORED_ENTRIES_PREVIEW_LIMIT, true);
+			this.setEntryCount(index, count); return;
+		}
 		if (valueTag(value) !== ValueTag.Table) { this.setEntryCount(index, 0); return; }
 		const table = valuePayload(value), entry = this.entry ??= new ValueSlots(2);
 		let count = 0;

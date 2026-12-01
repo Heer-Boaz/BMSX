@@ -39,7 +39,7 @@ local thread_tag<const> = 9 -- V:9-11 W:21-22
 local thread_kind<const> = 4 -- I:33 K:18 T:213
 
 local has_edge<const> = function(tag) -- V:20 W:48
-	return tag >= string_tag and tag <= thread_tag -- V:21 W:49
+	return (tag >= string_tag and tag <= 7) or tag == thread_tag or tag == 13
 end
 
 local mark_color<const> = function(address) -- T:172 H:145

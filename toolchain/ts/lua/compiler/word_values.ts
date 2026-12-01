@@ -2,13 +2,13 @@ import type { WordLanes } from './optimizer/word_frame';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value_tag';
 import type { Instruction } from './optimizer';
-import { SsaValueType, WordValueWidth, wordValueWidth } from './optimizer/value_types';
+import { SsaValueType, WordValueWidth, wordValueWidth, nullableWordReference } from './optimizer/value_types';
 import { controlInstruction } from './window_instructions';
 
 export type WordValueLocation = { slot: number; width: WordValueWidth };
 
 export function wordValueTag(type: SsaValueType): ValueTag {
-	switch (type) {
+	switch (type & ~SsaValueType.Nil || type) {
 		case SsaValueType.Nil: return ValueTag.Nil;
 		case SsaValueType.Integer: return ValueTag.Integer;
 		case SsaValueType.Float: return ValueTag.Float;
@@ -17,6 +17,7 @@ export function wordValueTag(type: SsaValueType): ValueTag {
 		case SsaValueType.Closure: return ValueTag.Closure;
 		case SsaValueType.Thread: return ValueTag.Thread;
 		case SsaValueType.CodeFunction: return ValueTag.CodeFunction;
+		case SsaValueType.Record: return ValueTag.Record;
 		default: throw new Error('BLua32 word has no fixed payload tag.');
 	}
 }
@@ -32,6 +33,11 @@ export function emitWordValueTag(
 	} else if (type === SsaValueType.Boolean && from.width === WordValueWidth.Single) {
 		rows.push(controlInstruction(origin, OpCode.K1, scratch, 0),
 			controlInstruction(origin, OpCode.ADD, target, from.slot, scratch));
+	} else if (nullableWordReference(type)) {
+		rows.push(controlInstruction(origin, OpCode.K0, scratch, 0),
+			controlInstruction(origin, OpCode.IEQ, 0, from.slot, scratch),
+			controlInstruction(origin, OpCode.KSMI, scratch, wordValueTag(type)));
+		if (target !== scratch) rows.push(controlInstruction(origin, OpCode.MOV, target, scratch));
 	} else if (type !== SsaValueType.Boolean && wordValueWidth(type) === WordValueWidth.Single) {
 		rows.push(controlInstruction(origin, OpCode.KSMI, target, wordValueTag(type)));
 	} else if (target !== from.slot + 1) {

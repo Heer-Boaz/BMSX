@@ -68,6 +68,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 	const audioSampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
 	audioSampleRam.set([9, 8, 7, 6], 0x20);
 	return {
+		media: { systemRom: Uint8Array.of(9, 8, 7, 6), cartridgeRoms: [null, Uint8Array.of(1, 3, 5, 7)] },
 		ram,
 		machineState: {
 			machine: {

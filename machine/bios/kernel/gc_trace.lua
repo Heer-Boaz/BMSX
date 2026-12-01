@@ -9,6 +9,7 @@ local capture<const> = require('kernel/gc_capture_trace') -- T:390-406,525 C:388
 local table_head<const> = require('kernel/gc_table_head') -- T:395,520 C:393,532
 local table_trace<const> = require('kernel/gc_table_trace') -- T:521 C:533-535
 local threads<const> = require('kernel/gc_thread_trace') -- T:408,522-524 C:407,537-540
+local records<const> = require('kernel/gc_record_trace')
 
 local ram_base<const> = 0x08000000 -- M:6
 local byte_mask<const> = 0x003fffff -- M:7
@@ -30,6 +31,7 @@ local thread_kind<const> = 4 -- I:33 J:18
 local upvalue_kind<const> = 11 -- U:11 V:13
 local upvalue_flags<const> = 2 -- U:12 V:14
 local upvalue_open<const> = 1 -- U:13 V:15
+local record_kind<const> = 13
 
 struct trace_quantum_state
 	work: u32 -- T:528 C:546; work already credited by the owner of the phase
@@ -62,7 +64,7 @@ local admit_head<const> = function(arena, offset, address, replace_color_byte) -
 	end
 	local closure<const> = kind == closure_kind -- T:382 C:380
 	local thread<const> = kind == thread_kind -- T:383 C:381
-	if not table and not cell and not closure and not thread then return 0 end -- T:386-389 C:384-387
+	if not table and not cell and not closure and not thread and kind ~= record_kind then return 0 end
 	local color<const>: *u8 = address + color_offset -- T:172,385 H:145 C:384
 	if (*color & color_mask) ~= gray then return 0 end -- T:172,385 C:384 H:145
 	if replace_color_byte == 0 and allocator.bmsx_dlmalloc_is_object(arena, offset - object_prefix) == 0 then return 0 end -- T:386-389 A:54 B:52 D:680-683
@@ -94,6 +96,8 @@ local trace_quantum<const> = function(control, arena, metadata, quantum, mode_ke
 		elseif kind == thread_kind then -- T:522 C:537
 			if heap_only then return work, true end
 			added, pending = threads.trace_thread(control, arena, metadata, record, atomic, allowance, 1, pending, replace_color_byte) -- T:522-524 C:538-540
+		elseif kind == record_kind then
+			added, pending = records.trace(control, arena, metadata, record, cursor, 0, allowance, pending, replace_color_byte)
 		else -- T:525 C:541
 			local count<const> = capture.internal.capture_count(record) -- T:525 C:542
 			added, pending = capture.internal.trace_captures(control, arena, metadata, record, cursor, count, 0, allowance, pending, replace_color_byte) -- T:525 C:542
@@ -125,6 +129,9 @@ local trace_quantum<const> = function(control, arena, metadata, quantum, mode_ke
 			end
 			capture.internal.pop_admitted(control, record, false, replace_color_byte) -- T:390-394 C:388-392
 			added, pending = threads.trace_thread(control, arena, metadata, record, atomic, allowance, 0, pending, replace_color_byte) -- T:408 C:407
+		elseif kind == record_kind then
+			capture.internal.pop_admitted(control, record, false, replace_color_byte)
+			added, pending = records.trace(control, arena, metadata, record, 0, 1, allowance, pending, replace_color_byte)
 		else -- T:396,400 C:394,398; only an admitted closed Upvalue or Closure
 			added, pending = capture.trace_admitted(control, arena, metadata, record, kind, allowance, pending, replace_color_byte) -- T:390-406 C:388-405
 		end

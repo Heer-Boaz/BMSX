@@ -100,6 +100,7 @@ void RuntimeHistory::beginSeek(i64 cycles) {
 		slot = candidate;
 	}
 	const auto& checkpoint = *checkpoints[slot];
+	validateRuntimeMediaBinding(runtime, checkpoint.state.media);
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;

@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { ValueTag, asInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
+import { Blua32DebugValueKind } from '../../machine/ts/spec/blua32/debug_value';
+import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { readInstructionWord, instructionOpcode } from '../../machine/ts/spec/blua32/instruction_format';
+import { createBlua32SourceImage } from '../../ide/runtime/sources';
+import { linkManagedTestSystem } from '../helpers/managed_system';
+import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { cartridgeSlots } from '../helpers/cartridge';
+import { writeTestBlua32Rom } from '../helpers/blua32';
+import { blua32DebugValueAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
+import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
+import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
+import { readSoftwareStack } from '../../ide/runtime/stack_trace';
+import { readDebugRegisterValue } from '../../ide/runtime/debug_values';
+import { RuntimeEventHistory } from '../../ide/runtime/event_history';
+import { RuntimeInstructionObservers } from '../../ide/runtime/instruction_observers';
+import { compileCartlibProgram } from '../helpers/cartlib_cpu';
+import { eventHistoryRuntime } from '../helpers/event_history';
+import { runCpuWithinBudget, runGuestToHalt } from '../helpers/cpu_execution';
+
+const source = `record row
+ x: i32
+end
+bss seed: i32[1]
+seed[0] = -7
+local count: i32 = seed[0]
+local item<const> = row{x = 17}
+local flag: bool = count < 0
+local optional: row? = item
+if flag then optional = nil end
+local boxed: value = box(item)
+halt_until_irq
+test_case_results = table.pack(box(item), count, flag, box(optional), boxed)
+`;
+
+for (const optLevel of [0, 3] as const) test(`suspended source locals use their compiler-proved word representations (O${optLevel})`, () => {
+	const linked = linkManagedTestSystem("require('base')\n" + source, optLevel, [...BASE_FIRMWARE_MODULES, { path: 'tty/console', source: 'return {}' }]);
+	const runtime = new Runtime({ systemRomBytes: writeTestBlua32Rom(linked), cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, {
+		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
+	});
+	const { cpu } = runtime.machine;
+	const metadata = linked.symbols.metadata;
+	const image = linked.layout;
+	const media = { system: createBlua32SourceImage(image, linked.symbols, new Map(), 'system'), cartridgeSlots: [null, null] as const };
+	let pc = -1;
+	for (let index = 0; index < metadata.statementPointsByFunction.length; ++index) {
+		const point = metadata.statementPointsByFunction[index].find(point => point.range.path === 'main' && instructionOpcode(readInstructionWord(image.textBytes, (image.functions[index].codeAddress - image.header.textAddress) / 4 + point.wordOffset)) === OpCode.HALT);
+		if (point !== undefined) { pc = image.functions[index].codeAddress + point.wordOffset * 4; break; }
+	}
+	assert.notEqual(pc, -1, JSON.stringify(metadata.statementPointsByFunction.flat().filter(point => point.range.path.includes('main'))));
+	runtime.boot();
+	cpu.setExecutionHook((_domain, address) => address === pc, executionDomainBit(-1), 0);
+	assert.equal(runCpuWithinBudget(cpu, 10_000_000), RunResult.ExecutionStopped);
+	const guest = new SuspendedGuestSession(runtime), frames = readSoftwareStack(cpu.memory, media, cpu.activeCartridgeSlot(), cpu.pc, cpu.backingAddress, cpu.registerBase + cpu.registers.capacity(), cpu.registerBase), frame = frames.at(-1)!;
+	assert.equal(frame.tracePc, pc);
+	const fn = image.functions[frame.functionIndex];
+	const values = new Map<string, ReturnType<typeof guest.frameValue>>();
+	const kinds = new Map<string, Blua32DebugValueKind>();
+	for (const slot of metadata.localSlotsByFunction[frame.functionIndex]) {
+		const location = blua32DebugValueAtPc(slot.valueLocations, fn.codeAddress, pc);
+		if (location === undefined) continue;
+		const memoryValue = guest.frameValue(frame, location);
+		assert.equal(memoryValue, readDebugRegisterValue(cpu.registers, location), slot.name);
+		values.set(slot.name, memoryValue); kinds.set(slot.name, location.kind);
+	}
+	assert.equal(asInteger(values.get('count')!), -7);
+	assert.equal(valueTag(values.get('flag')!), ValueTag.True);
+	assert.equal(valueTag(values.get('optional')!), ValueTag.Nil);
+	assert.equal(valueTag(values.get('item')!), ValueTag.Record);
+	assert.equal(valueTag(values.get('boxed')!), ValueTag.Record);
+	assert.equal(valuePayload(values.get('item')!), valuePayload(values.get('boxed')!));
+	assert.equal(guest.records.typeName(valuePayload(values.get('item')!)), 'main.row');
+	if (optLevel === 3) assert.equal(kinds.get('item'), Blua32DebugValueKind.Scalar);
+	const fields: Array<[string, number]> = [];
+	new RecordRecords(cpu.memory).visitFields(valuePayload(values.get('item')!), (name, value) => fields.push([name, asInteger(value)]));
+	assert.deepEqual(fields, [['x', 17]]);
+	cpu.setExecutionHook(null, 0, 0);
+});
+
+test('event observers capture a true managed record before subsequent guest mutation', () => {
+	const { images } = compileCartlibProgram(`local events<const> = require('cartlib/event_emitter')
+record payload
+ count: i32
+end
+local message<const> = payload{count = 17}
+events:emit('record', nil, box(message), 'fixture')
+message.count = 99
+halt_until_irq`);
+	const { cpu, runtime, sources } = eventHistoryRuntime(images);
+	const baseline = eventHistoryRuntime(images);
+	const history = new RuntimeEventHistory(runtime, sources, new RuntimeInstructionObservers(cpu));
+	runGuestToHalt(cpu, 10_000_000);
+	runGuestToHalt(baseline.cpu, 10_000_000);
+	assert.deepEqual(cpu.captureRuntimeState(), baseline.cpu.captureRuntimeState());
+	assert.deepEqual(cpu.memory.ramData(), baseline.cpu.memory.ramData());
+	assert.equal(history.count, 1);
+	const payload = history.at(0).payload;
+	assert.equal(payload.kind, 'record');
+	assert.ok(payload.kind === 'record');
+	assert.equal(payload.typeName, 'entry.payload');
+	assert.deepEqual(payload.fields, [{ name: 'count', value: { kind: 'integer', value: 17 } }]);
+	assert.equal(cpu.memory.readRamRecordWord(payload.id + 16), 99);
+	history.dispose();
+});

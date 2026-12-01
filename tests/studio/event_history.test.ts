@@ -1,3 +1,4 @@
+import { RecordRecords } from '../../toolchain/ts/firmware/stock_records';
 import { readStockGlobalValue } from '../../toolchain/ts/firmware/stock_global_bank';
 import { asClosure } from '../helpers/native_heap/gc_heap';
 import { nativeHeapReference } from '../helpers/native_heap/reference';
@@ -147,7 +148,7 @@ test('observation preserves guest cycles, heap and complete CPU state', () => {
 
 test('numeric snapshots preserve Integer/Float tags and every IEEE bit across JSON', () => {
 	const { cpu } = eventHistoryRuntime(compileEventHistoryFixture());
-	const snapshot = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables), slots = new ValueSlots(10);
+	const snapshot = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new RecordRecords(cpu.memory)), slots = new ValueSlots(10);
 	const values = [v.valueInteger(16777217), v.valueFloat(16777216), v.valueInteger(0), v.valueFloatBits(0),
 		v.valueFloatBits(0x80000000), v.valueFloatBits(0x7f800000), v.valueFloatBits(0xff800000),
 		v.valueFloatBits(0x7fc00000), v.valueFloatBits(0xffa12345), v.valueFloatBits(1)];
@@ -164,7 +165,7 @@ test('numeric snapshots preserve Integer/Float tags and every IEEE bit across JS
 test('string snapshots retain decoded bytes across RAM restore and scratch reuse', () => {
 	const { cpu } = eventHistoryRuntime(compileEventHistoryFixture());
 	const pool = nativeHeapReference(cpu).stringPool, saved = cpu.memory.captureSaveState();
-	const reader = new GuestValueSnapshot(pool, nativeHeapReference(cpu).gc.tables), values = new ValueSlots(1);
+	const reader = new GuestValueSnapshot(pool, nativeHeapReference(cpu).gc.tables, new RecordRecords(cpu.memory)), values = new ValueSlots(1);
 	const text = '\uFEFF\0z\uD83D\uDE80é\r\n';
 	reader.begin();
 	values.setString(0, pool.intern(textToByteString(text)));
@@ -186,7 +187,7 @@ test('string snapshots retain decoded bytes across RAM restore and scratch reuse
 
 test('snapshot work includes vacant storage and shares its scan budget across nested values', () => {
 	const { cpu } = eventHistoryRuntime(compileEventHistoryFixture());
-	const reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables), values = new ValueSlots(1);
+	const reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new RecordRecords(cpu.memory)), values = new ValueSlots(1);
 	const child = createReferenceTable(cpu, VALUE_SNAPSHOT_SLOTS, 0), root = createReferenceTable(cpu, 2, 0);
 	nativeHeapReference(cpu).gc.tables.setInteger(child, VALUE_SNAPSHOT_SLOTS, v.valueInteger(17));
 	nativeHeapReference(cpu).gc.tables.setInteger(root, 1, v.valueTable(child)); nativeHeapReference(cpu).gc.tables.setInteger(root, 2, v.valueInteger(42));
@@ -213,7 +214,7 @@ test('snapshot work includes vacant storage and shares its scan budget across ne
 
 test('snapshot entry boundary distinguishes an exhausted budget from fully visited empty storage', () => {
 	const { cpu } = eventHistoryRuntime(compileEventHistoryFixture());
-	const reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables), values = new ValueSlots(1);
+	const reader = new GuestValueSnapshot(nativeHeapReference(cpu).stringPool, nativeHeapReference(cpu).gc.tables, new RecordRecords(cpu.memory)), values = new ValueSlots(1);
 	const table = createReferenceTable(cpu, VALUE_SNAPSHOT_ENTRIES + 1, 0);
 	for (let index = 1; index <= VALUE_SNAPSHOT_ENTRIES; index++) nativeHeapReference(cpu).gc.tables.setInteger(table, index, v.valueInteger(index));
 	values.set(0, v.valueTable(table));

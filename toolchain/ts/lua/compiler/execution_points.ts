@@ -1,3 +1,5 @@
+import { Blua32DebugValueKind, type Blua32DebugValueRange } from '../../../../machine/ts/spec/blua32/debug_value';
+import { debugValueLocationsEqual, type DebugWordValues } from './optimizer/debug_word_values';
 import type { SourceRange } from '../source_range';
 import type {
 	OuterBindingDebug,
@@ -91,6 +93,7 @@ export function buildProgramDebugPoints(
 	physicalRegisterBase = 0,
 	selectedLiveRegisters?: Map<number, readonly number[]>,
 	wordFrame?: WordFrame,
+	debugWordValues?: DebugWordValues,
 ): { resumePoints: ProgramResumePoint[]; localSlots: LocatedLocalSlotDebug[]; outerBindings: LocatedOuterBindingDebug[] } {
 	// Slot coalescing assigns logical homes; only the word allocator knows
 	// which physical words those homes occupy (zero, one, or a pair).
@@ -238,6 +241,32 @@ export function buildProgramDebugPoints(
 	}
 	for (const ranges of locations) ranges.reverse();
 	for (const ranges of reusedRanges.values()) ranges.reverse();
+	const valueLocations = (register: number, live: readonly ProgramWordRange[]): Blua32DebugValueRange[] => {
+		const result: Blua32DebugValueRange[] = [];
+		let firstLive = 0;
+		for (const fact of debugWordValues?.get(logical(register)) ?? []) {
+			// Borrowed windows bias their logical lanes after value analysis.
+			const original = fact.location;
+			const location = wordFrame !== undefined || physicalRegisterBase === 0 || original.kind === Blua32DebugValueKind.Constant
+				? original : original.kind === Blua32DebugValueKind.Pair
+					? { ...original, registerIndex: original.registerIndex + physicalRegisterBase, tagRegisterIndex: original.tagRegisterIndex + physicalRegisterBase }
+					: { ...original, registerIndex: original.registerIndex + physicalRegisterBase };
+			const start = instructionWordOffsets[fact.start], end = fact.end < instructions.length ? instructionWordOffsets[fact.end] : wordCount;
+			// Both interval lists are ordered and disjoint. Retain a live range
+			// spanning several facts, while skipping every completed prefix once.
+			while (firstLive < live.length && live[firstLive].end <= start) ++firstLive;
+			for (let index = firstLive; index < live.length && live[index].start < end; ++index) {
+				const range = live[index];
+				const first = Math.max(start, range.start), last = Math.min(end, range.end);
+				if (first >= last) continue;
+				const previous = result[result.length - 1];
+				if (previous !== undefined && previous.end === first && debugValueLocationsEqual(previous.location, location))
+					result[result.length - 1] = { start: previous.start, end: last, location: previous.location };
+				else result.push({ start: first, end: last, location });
+			}
+		}
+		return result;
+	};
 	const functionRange = [{ start: 0, end: wordCount }];
 	const noLocation: readonly ProgramWordRange[] = [];
 	return {
@@ -246,11 +275,13 @@ export function buildProgramDebugPoints(
 			...slot,
 			registerIndex: slot.registerIndex < maxStack ? base(logical(slot.registerIndex)) : slot.registerIndex,
 			liveWordRanges: reusedRanges.get(slot) ?? rangesByRegister.get(slot.registerIndex)!,
+			valueLocations: valueLocations(slot.registerIndex, reusedRanges.get(slot) ?? rangesByRegister.get(slot.registerIndex)!),
 		})),
 		outerBindings: outerBindings.map(slot => {
 			const location = slot.location;
 			return {
 				...slot,
+				valueLocations: location?.inStack ? valueLocations(location.index, rangesByRegister.get(location.index)!) : [],
 				location: location !== null && location.inStack
 					? { inStack: true, index: location.index < maxStack ? base(logical(location.index)) : location.index } : location,
 				liveWordRanges: location === null ? noLocation

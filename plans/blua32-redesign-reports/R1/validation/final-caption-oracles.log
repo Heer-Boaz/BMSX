@@ -1,0 +1,16 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx tests/benchmarks/blua32_redesign/oracles.mts /tmp/blua32-r1/acceptance/final/cold-3/output/system/bmsx-bios.debug.rom /tmp/blua32-r1/acceptance/final/runtime-output/runtime_bench.debug.rom /tmp/blua32-r1/acceptance/final/oracles.json
+
+[test:capture] world-draw-complete: /tmp/blua32-r1/acceptance/final/oracles-captures/frame_00001.png
+[test:cycles] {"name":"small: physical selection, render independence and restart","state":"passed","bootCycles":47833072,"phaseCycles":45712389,"machineCycles":833189092,"logicalTicks":1112}
+[test:cycles] {"name":"medium: physical selection, render independence and restart","state":"passed","bootCycles":47833072,"phaseCycles":72578351,"machineCycles":1326567047,"logicalTicks":1831}
+[test:cycles] {"name":"broad: physical selection, render independence and restart","state":"passed","bootCycles":47833072,"phaseCycles":178206681,"machineCycles":3467647652,"logicalTicks":4956}
+[test] small: physical selection, render independence and restart: passed
+[test:log] runtime_bench rows=16 checksum=1726556469
+[test] medium: physical selection, render independence and restart: passed
+[test:log] runtime_bench rows=128 checksum=1659401335
+[test] broad: physical selection, render independence and restart: passed
+[test:log] runtime_bench rows=512 checksum=831473187
+{"status":"passed","output":"/tmp/blua32-r1/acceptance/final/oracles.json","cases":3}

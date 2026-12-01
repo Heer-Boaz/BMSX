@@ -1,0 +1,11 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test:exec
+> bash scripts/test.sh node --import tsx /tmp/r1_debug_intersection_probe.mts before
+
+{"stage":"before","optLevel":0,"kind":"image","bytes":5776,"sha256":"d435ef0e3e730abf8fad994223140c50dac1ab0f5250fa01fc43019eb5c35703"}
+{"stage":"before","optLevel":0,"kind":"symbols","bytes":3931,"sha256":"a42a1cd154f4fc8eeb3e1ee37248469f650b83ec211e88fa221c95c7b8efdde9"}
+{"stage":"before","optLevel":0,"functions":11,"locals":18}
+{"stage":"before","optLevel":3,"kind":"image","bytes":5656,"sha256":"24e104a6e54d85990a8b6ed359781f156d4e7a1c67f2d621180335db4b10ef31"}
+{"stage":"before","optLevel":3,"kind":"symbols","bytes":4669,"sha256":"fc22987aa6419045ca789a8293dd0d716c622cee54e96d50de9b7255179578fe"}
+{"stage":"before","optLevel":3,"functions":11,"locals":31}

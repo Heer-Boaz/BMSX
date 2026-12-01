@@ -1,0 +1,15 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/machine/managed_record_unbox.test.ts
+
+✔ exact unboxing and i32 conversion faults cross the ordinary protected boundary at O0 (4552.368416ms)
+✔ exact unboxing and i32 conversion faults cross the ordinary protected boundary at O3 (4406.183386ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9919.687872

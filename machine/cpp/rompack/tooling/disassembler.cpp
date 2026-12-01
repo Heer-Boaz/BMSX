@@ -71,6 +71,8 @@ std::string formatConstValue(const Blua32ImageLayout& image, int index) {
 		text << formatFloat(f32BitsToNumber(number->bits));
 	} else if (const auto* code = std::get_if<Blua32CodeFunctionConstant>(&value)) {
 		text << "code(0x" << std::hex << code->address << ')';
+	} else if (const auto* type = std::get_if<Blua32TypeDescriptorConstant>(&value)) {
+		text << "type(0x" << std::hex << type->address << ')';
 	} else {
 		text << std::quoted(std::get<std::string>(value));
 	}

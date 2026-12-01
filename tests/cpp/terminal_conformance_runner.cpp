@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
 		const auto cart = bmsx::parseCartridgePackage(cartFile.data(), cartFile.size());
 		TerminalInput input;
 		bmsx::Runtime runtime(bmsx::RuntimeOptions{system.bytes,
-			{bmsx::cartridgeMediaFromPackage(cart), std::nullopt}, bmsx::PSX_MACHINE_SPEC}, input);
+			{bmsx::cartridgeMediaFromPackage(cart, 0), std::nullopt}, bmsx::PSX_MACHINE_SPEC}, input);
 		auto& gpu = runtime.machine.gxGpu;
 		bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 		runtime.boot();

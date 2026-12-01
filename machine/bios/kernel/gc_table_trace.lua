@@ -7,6 +7,7 @@ local mark<const> = require('kernel/gc_mark') -- T:97-99,331-339 C:77-92,591,594
 local ram_base<const> = 0x08000000 -- M:6
 local ram_word_mask<const> = 0x003ffffc -- M:7-9
 local nil_tag<const> = 0 -- V:8-11 W:20-22,56
+local first_reference_tag<const> = 5
 local weak_keys<const> = 1 -- T:568 C:67,593
 local weak_values<const> = 2 -- T:569 C:67,596
 local hash_storage_offset<const> = 12 -- A:34 D:27
@@ -45,14 +46,14 @@ local trace_table_edges<const> = function(control, arena, metadata, table, mode,
 	local string_work = 0 -- T:574,581 C:611 S:446,448-451 R:439,441
 	for slot = first, array_end - 1 do -- A:1161 D:154
 		local tag<const> = array_tags[slot] -- A:1162 D:155,248-249
-		if tag ~= nil_tag then -- A:1163 D:156
+		-- Scalar lanes still consume scan work, but have no payload edge.
+		-- Decide at the tag read, before loading a payload or calling the marker.
+		if values and not blua32.word_lt(tag, first_reference_tag) then
 			local word<const> = array_words[slot] -- A:1163 D:155,248-249
 			-- The generated key is Integer(slot + 1), a non-edge in
 			-- markValue. Only the explicit value can add marking work.
-			if values then -- T:97-99,331-339,567-569 C:90-91,591,594,597 A:1163 D:156
-				local _<const>, added<const> = mark.mark_value(control, arena, metadata, tag, word, trace_head_offset, replace_color_byte) -- T:97,99,567-568 C:591,594 H:121 A:1163 D:156
-				string_work = string_work + added -- T:336,581 C:88,611 S:446 R:439; the object boolean is not work here
-			end
+			local _<const>, added<const> = mark.mark_value(control, arena, metadata, tag, word, trace_head_offset, replace_color_byte) -- T:97,99,567-568 C:591,594 H:121 A:1163 D:156
+			string_work = string_work + added -- T:336,581 C:88,611 S:446 R:439; the object boolean is not work here
 		end
 	end
 	local hash_first<const> = first > array and first - array or 0 -- A:1165 D:158-159
@@ -60,12 +61,13 @@ local trace_table_edges<const> = function(control, arena, metadata, table, mode,
 		local value<const> = key + hash -- A:1166 D:161
 		local kt<const>, vt<const> = tags[key], tags[value] -- A:1167 D:159,161,248-249
 		if kt ~= nil_tag and vt ~= nil_tag then -- A:1168 D:160,162
-			local kw<const>, vw<const> = words[key], words[value] -- A:1169-1170 D:159,161-162,248-249
-			if keys then -- T:97-98,567,569 C:591,597
+			if keys and not blua32.word_lt(kt, first_reference_tag) then
+				local kw<const> = words[key]
 				local _<const>, added<const> = mark.mark_value(control, arena, metadata, kt, kw, trace_head_offset, replace_color_byte) -- T:97-98,567,569 C:591,597 H:121 A:1169 D:162
 				string_work = string_work + added -- T:336,581 C:88,611 S:446 R:439
 			end
-			if values then -- T:97,99,567-568 C:591,594
+			if values and not blua32.word_lt(vt, first_reference_tag) then
+				local vw<const> = words[value]
 				local _<const>, added<const> = mark.mark_value(control, arena, metadata, vt, vw, trace_head_offset, replace_color_byte) -- T:97,99,567-568 C:591,594 H:121 A:1170 D:162
 				string_work = string_work + added -- T:336,581 C:88,611 S:446 R:439
 			end

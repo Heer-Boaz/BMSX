@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseLuaChunk } from '/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/analysis/parse.ts';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/lua/compiler.ts';
+import { readBlua32BiosImports } from '/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/rompack/blua32_bios_imports.ts';
+import { linkCartBlua32Image } from '/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/rompack/blua32_linker.ts';
+import { encodeBlua32SymbolsImage } from '/workspace/scratch/56c33c8e5dbd/BMSX/toolchain/ts/rompack/blua32_symbols.ts';
+const stage = process.argv[2];
+assert.ok(stage === 'before' || stage === 'after');
+const directory = '/tmp/r1-debug-intersection';
+mkdirSync(directory, { recursive: true });
+const bios = readBlua32BiosImports(readFileSync('/tmp/blua32-r1/final/cold-1/output/system/bmsx-bios.debug.rom'));
+const source = `module<entry>
+record row n: i32 next: row? boxed: value enabled: bool end
+bss output: i32[8]
+local make<const> = function(n: i32, previous: row?): row
+ return row{n = n, next = previous, boxed = box(n), enabled = n > 0}
+end
+local measure<const> = function(r: row, step: i32): i32
+ local count: i32 = r.n
+ if r.enabled then
+  local adjustment: i32 = step + 1
+  count = count + adjustment
+ else
+  local adjustment: i32 = step - 1
+  count = count - adjustment
+ end
+ for index = 1, 3 do
+  local delta: i32 = index + step
+  count = count + delta
+ end
+ return count
+end
+local current: row = make(17, nil)
+local captured<const> = function(change: bool): i32
+ if change then current = make(current.n + 1, current) end
+ local child: row? = current.next
+ local boxed: value = box(child)
+ if child == nil then boxed = box(current) end
+ return measure(unbox<row>(boxed), 2)
+end
+output[0], output[1] = captured(false), captured(true)
+do local temporary: i32 = measure(current, 3) output[2] = temporary end
+do local temporary: bool = current.enabled output[3] = temporary and 1 or 0 end
+halt_until_irq`;
+for (const optLevel of [0, 3] as const) {
+ const chunk = parseLuaChunk(source, 'intervals').chunk;
+ const compiled = compileLuaChunkToProgram(chunk, [], { programDomain: 'cart', entrySource: source,
+  entryOrigin: chunk.locations.range(chunk.span), optLevel, traceStatements: 'erase', biosFunctions: bios.functions,
+  biosRecordTypes: bios.recordTypes.map(item => item.type) });
+ const linked = linkCartBlua32Image(bios, encodeCompiledProgramObject(compiled), compiled.metadata, 0x10000100, 0x400000);
+ const artifacts = { image: linked.bytes, symbols: encodeBlua32SymbolsImage(linked.symbols) };
+ for (const [kind, bytes] of Object.entries(artifacts)) {
+  const baseline = `${directory}/O${optLevel}-${kind}.bin`;
+  if (stage === 'before') writeFileSync(baseline, bytes);
+  else assert.deepEqual(bytes, new Uint8Array(readFileSync(baseline)), `O${optLevel} complete ${kind} bytes`);
+  console.log(JSON.stringify({stage,optLevel,kind,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}));
+ }
+ console.log(JSON.stringify({stage,optLevel,functions:linked.layout.functions.length,
+  locals:compiled.metadata.localSlotsByProto.flat().length}));
+}

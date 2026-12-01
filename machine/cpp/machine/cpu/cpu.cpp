@@ -138,6 +138,7 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 			case Blua32ConstantTag::True:
 			case Blua32ConstantTag::Integer:
 			case Blua32ConstantTag::Float:
+			case Blua32ConstantTag::TypeDescriptor:
 				words[index] = payload;
 				break;
 			case Blua32ConstantTag::CodeFunction: {

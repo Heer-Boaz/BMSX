@@ -1,0 +1,66 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bmsx-workspace@1.0.0 test
+> bash scripts/test.sh bash scripts/test_node_areas.sh selected tests/machine/compiler_debug_intervals.test.ts tests/machine/compiler_value_types.test.ts tests/rompacker/blua32_symbols.test.ts
+
+✔ debug materializations intersect fragmented liveness without crossing gaps or folded instructions (3.357451ms)
+✔ one materialization spanning several live intervals preserves every gap and exclusive endpoint (0.437265ms)
+✔ word tag demand drops unread integer tags but retains Boolean unboxing and capture writes (8.119282ms)
+✔ pair roots demand both incoming tags even when only the payload is read after collection (2.072315ms)
+✔ tag demand follows loop phis back to scalar definitions (0.871735ms)
+✔ copies into writable cells preserve the tags of joined scalar producers (1.188633ms)
+✔ raw ALU results have Integer homes; explicit bitcasts create language Floats (2.195888ms)
+✔ fixed firmware formals are raw words, not a type guarantee after an open capture writes them (0.421041ms)
+✔ a writable captured formal cannot publish its entry type as a fixed return wire (0.383125ms)
+✔ an open cell exposes a function address but does not expose a neighbouring direct callable (0.516492ms)
+✔ a branch in argument evaluation preserves the direct wire only for a single reaching callable (1.283823ms)
+✔ static calls join reaching argument types before clobbering the call window (0.811636ms)
+✔ sibling paths retain their own call inputs, joined returns and live root types (1.292205ms)
+✔ long control-flow chains retain the final return type without host recursion (115.92664ms)
+✔ an operand-only fault does not erase the word contract on the successful path (0.844225ms)
+✔ a single branch definition does not narrow an incoming value at the join (0.345199ms)
+✔ SSA joins both numeric representations; an open writable capture invalidates a proof (0.606435ms)
+✔ floor division and remainder use both operand facts and retain integer induction (0.642608ms)
+✔ word layout distinguishes known nil, single words and dynamic pairs (0.120388ms)
+✔ typed numeric selection widens arithmetic but preserves exact mixed comparison (0.322345ms)
+✔ direct formals and the continuation map share the same compact homes (0.573806ms)
+✔ captured word homes retain both words without memory-alignment padding (0.556971ms)
+✔ the binder roots unpublished captures; later maps retain only independently live homes (0.593615ms)
+✔ safe-point offsets follow final physical branch relaxation (36.246056ms)
+✔ SSA proves captured bindings are closures without assuming ROM flags for capture-free bindings (0.736707ms)
+✔ tag comparison 72 narrows only the dominated edge and never a writable capture (0.986114ms)
+✔ tag comparison 46 narrows only the dominated edge and never a writable capture (0.703086ms)
+✔ a phi joins tag comparison 72 with the replacement on the other path (0.513467ms)
+✔ a phi joins tag comparison 46 with the replacement on the other path (0.477134ms)
+✔ tag and payload intrinsics lower to software words even when a typed value is boxed (0.606124ms)
+✔ root planning records a resumable supervisor boundary, not a non-resumable trap request (0.694334ms)
+✔ one boxed home contributes a fixed string root or no root according to the continuation (0.507318ms)
+✔ a suspended capture store roots the value until the cell owns it (0.387191ms)
+✔ a safe point retains an incoming vararg tuple only while a successor needs it (0.485476ms)
+✔ an SVC borrowing the incoming tuple retains it at earlier safe points, but not afterward (0.915089ms)
+✔ a context-replacing SVC kills reaching values at the transfer, not before it (0.341915ms)
+✔ a resumable SVC defines raw result words independently of the operand tags (0.441521ms)
+✔ only the String view of a returned supervisor word is a root across the next call (0.703067ms)
+✔ a nested call may reuse dead locals below its callable, but not a live home (0.597852ms)
+✔ a statically typed direct return occupies one reference lane in its caller (0.670849ms)
+✔ continuation liveness follows the emitted payload and tag lanes, not the logical register bias (1.261911ms)
+✔ a runtime closure descriptor uses canonical incoming pair homes even at a closed direct call (0.352991ms)
+✔ a direct return signature distinguishes zero results, fixed pairs and open tuples (0.461981ms)
+✔ a proved callee result reaches a second return without assuming a formal or a wire layout (0.83409ms)
+✔ an incoming tuple survives a loop backedge but is not retained on a disjoint call path (0.20356ms)
+✔ an activation that transfers control to the kernel cannot promise its authored result wire (0.570441ms)
+✔ direct call inference preserves mixed result ordinals and nil padding (0.568789ms)
+✔ short returns nil-pad caller type facts without promising a fixed physical result count (0.500338ms)
+✔ BLua32 function names and inline call-site chains round-trip through the symbols codec (9.706634ms)
+✔ symbol PC maps preserve null gaps, complete source ranges and exact inline-chain IDs (1.304824ms)
+✔ a repeated source and inline context has bounded serialized cost as emitted code grows (74.170939ms)
+✔ compact symbol words retain full addresses, signed sentinel fields and BIOS call targets (1.390971ms)
+✔ symbols reject incompatible formats and incomplete or trailing payloads (0.948479ms)
+ℹ tests 53
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1252.118349

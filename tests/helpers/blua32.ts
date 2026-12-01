@@ -2,7 +2,6 @@ import { initializeRecord, setCaptureAddress } from './native_heap/closure_recor
 import { nativeHeapReference } from './native_heap/reference';
 import { allocateClosureRecordReference } from './captured_closure_reference';
 import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
-import { runCpuWithinBudget } from './cpu_execution';
 import { runGuestToHalt } from './cpu_execution';
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -34,10 +33,7 @@ import {
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import {
-	CPU,
-	RunResult,
-} from '../../machine/ts/machine/cpu/cpu';
+import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
@@ -48,7 +44,6 @@ import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disass
 import {
 	INSTRUCTION_BYTES,
 	readInstructionWord,
-	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { ProgramConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
@@ -273,6 +268,8 @@ function createRawTestBlua32Object(
 				constPool: source.constants ? Array.from(source.constants) : [],
 				moduleProtos: [],
 				moduleExports: [],
+				recordTypes: [],
+				recordImports: [],
 				staticModulePaths: [],
 				bytes: new Uint8Array(0),
 				symbols: [],

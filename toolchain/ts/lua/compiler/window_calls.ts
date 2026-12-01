@@ -37,7 +37,7 @@ type WordActivation = {
 	tagWrites?: Uint8Array;
 };
 
-type Body = { borrowedTypes: () => ReturnType<typeof inferSsaValueTypes>; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
+type Body = { borrowedTypes: () => ReturnType<typeof inferSsaValueTypes>; borrowedDebug: (analysis: ReturnType<typeof inferSsaValueTypes>, lanes: WordLanes) => void; reserveWindow?: boolean; hardware: boolean; id: string; constants: readonly ProgramConstant[]; relocationBySlot: ReadonlyMap<number, ProgramConstValueReloc>; linkValueTagSlot: (reloc: Extract<ProgramConstValueReloc, { kind: 'link_value' }>) => number; proto: Proto; instructions: readonly Instruction[] };
 type CallSite = { caller: number; instruction: number; producer: number; targets: readonly number[]; targetLive: readonly number[];
 	tailDefinition: number };
 type ResultRange = { min: number; max: number };
@@ -71,6 +71,7 @@ type WindowCandidate = StronglyConnectedNode<WindowCandidate> & {
 
 export type WindowBodyLowering = {
 	extraLaneInstruction?: Instruction;
+	reserveWindowInstruction?: Instruction;
 	instructions: Instruction[];
 	stackMapContinuations?: readonly StackMapContinuation[];
 	origins: number[];
@@ -144,8 +145,10 @@ function proveBorrowedValues(body: Body, analysis: ReturnType<typeof inferSsaVal
 	if (!scalarInputs) return;
 	points.sort((left, right) => left - right);
 	const home = inferWordHomeTypes(rows, analysis, body.proto.maxStack, body.proto.numParams, resolveClosure, formals);
-	const roots = planCallRootMaps(rows, scalarWindowLanes(home), analysis, resolveClosure, points, null, false);
+	const lanes = scalarWindowLanes(home);
+	const roots = planCallRootMaps(rows, lanes, analysis, resolveClosure, points, null, false);
 	for (const map of roots.values()) if (map.roots.some(root => (root & BLUA32_STACK_MAP_PAIR_BIT) !== 0)) return;
+	body.borrowedDebug(analysis, lanes);
 	return { inputs: scalarWindowLanes(formals, 1), results: scalarWindowLanes(results), roots, callInputs };
 }
 
@@ -913,7 +916,8 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			else if (instruction.op === ValueOperation.FromPayload) {
 				if (instruction.a !== instruction.b) instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, instruction.b));
 				if (activation!.frame.widths[logical.a] === WordValueWidth.Pair && writeTag)
-					instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, instruction.c));
+					emitWordValueTag(instructions, instruction, instruction.a + 1,
+						{ slot: instruction.a, width: WordValueWidth.Single }, instruction.valueResultType ?? tagMask(instruction.c)!, scratch.word);
 			}
 			else if (entry && !activation && instruction.op === OpCode.MOV && (instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload)) {
 				const type = borrowedTypes![i];
@@ -1074,7 +1078,6 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 		for (let written = starts[i]; written < instructions.length; ++written) origins.push(i);
 	}
 	starts[body.instructions.length] = instructions.length;
-	if (preflight) preflight.a = preflight.b = (entry ? placement + entry.width : maxStack) - 1;
 	for (const instruction of branches) rewriteBranchTargets(instruction, index => starts[index]);
 	let stackMapContinuations: StackMapContinuation[] | undefined;
 	if (activation || entry) {
@@ -1106,7 +1109,7 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			return heldRoots ? { instruction, ...map, ...unwind, roots: [...map.roots, ...heldRoots] } : { instruction, ...map, ...unwind };
 		});
 	}
-	return simplifyPhysicalControlFlow({ instructions, origins, starts, maxStack, extraLaneInstruction, stackMapContinuations,
+	return simplifyPhysicalControlFlow({ instructions, origins, starts, maxStack, extraLaneInstruction, reserveWindowInstruction: preflight, stackMapContinuations,
 		registerBias: registerBias + generalBias, softwareEntry: entry !== undefined, softwareCalls, linkSlots }, skipGuards);
 }
 
@@ -1903,6 +1906,13 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			}
 		}
 	}
-	for (const body of rewrites.values()) if (body.extraLaneInstruction) body.extraLaneInstruction.b = body.maxStack;
+	for (const body of rewrites.values()) {
+		if (body.extraLaneInstruction) body.extraLaneInstruction.b = body.maxStack;
+		// Local firmware entries acquire their complete extent only after the
+		// fixed-call graph has been composed. Reserve the entire window before
+		// constructor admission can modify allocator state.
+		if (body.reserveWindowInstruction)
+			body.reserveWindowInstruction.a = body.reserveWindowInstruction.b = body.maxStack - 1;
+	}
 	return { entries: new Set(windows.keys()), bodies: rewrites, transfers };
 }

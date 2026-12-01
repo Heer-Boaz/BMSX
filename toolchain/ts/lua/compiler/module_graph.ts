@@ -38,11 +38,21 @@ export function collectLuaModuleDependencyClosure(
 	rootChunks: ReadonlyArray<LuaChunk>,
 	modulePaths: ReadonlySet<string>,
 	loadModuleChunk: (path: string) => LuaChunk,
+	includeTypes = false,
 ): string[] {
 	const queuedModules: string[] = [];
 	const seenModules = new Set<string>();
 	const enqueueDependencies = (chunk: LuaChunk): void => {
 		const dependencies = collectLuaModuleDependencies(chunk, modulePaths);
+		// Type dependencies select source owners, but never participate in
+		// the runtime require/init graph or publish a module Value.
+		if (includeTypes && chunk.body.hasNominalTypes) {
+			for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
+				if (cursor.statement.kind !== LuaSyntaxKind.TypeImportStatement) continue;
+				const path = toLuaModulePath(cursor.statement.modulePath);
+				if (modulePaths.has(path)) dependencies.push(path);
+			}
+		}
 		for (let index = 0; index < dependencies.length; index += 1) {
 			const modulePath = dependencies[index];
 			if (!seenModules.has(modulePath)) {
@@ -89,6 +99,7 @@ export function selectLuaProgramModules<T extends { path: string; chunk: LuaChun
 	entry: LuaChunk,
 	modules: readonly T[],
 	moduleRoots: readonly string[],
+	includeTypes = true,
 ): T[] {
 	const byPath = new Map(modules.map(module => [module.path, module]));
 	const paths = new Set(byPath.keys());
@@ -100,7 +111,7 @@ export function selectLuaProgramModules<T extends { path: string; chunk: LuaChun
 		}
 		roots.push(module.chunk);
 	}
-	const included = new Set(collectLuaModuleDependencyClosure(roots, paths, path => byPath.get(path)!.chunk));
+	const included = new Set(collectLuaModuleDependencyClosure(roots, paths, path => byPath.get(path)!.chunk, includeTypes));
 	for (const path of moduleRoots) included.add(path);
 	return modules.filter(module => included.has(module.path));
 }

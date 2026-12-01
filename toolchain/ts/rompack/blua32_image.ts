@@ -2,6 +2,7 @@ import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/commo
 import type { LinkedProgramConstant } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
+import { readBlua32TypeMetadata, type Blua32TypeMetadata, type Blua32TypeImageHeader } from './blua32_type_metadata';
 import {
 	Blua32ConstantTag,
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
@@ -35,6 +36,12 @@ import {
 	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
+	BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TYPE_COUNT_OFFSET,
+	BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET,
+	BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET,
+	BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET,
+	BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
 	BLUA32_IMAGE_MAGIC,
 	BLUA32_IMAGE_MAGIC_OFFSET,
@@ -106,7 +113,7 @@ export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number
 	);
 }
 
-export type Blua32ImageHeader = {
+export type Blua32ImageHeader = Blua32TypeImageHeader & {
 	imageByteCount: number;
 	flags: number;
 	functionTableAddress: number;
@@ -152,7 +159,7 @@ export type Blua32FunctionRecord = {
 
 export type Blua32EncodedConstant = LinkedProgramConstant;
 
-export type Blua32ImageLayout = {
+export type Blua32ImageLayout = Blua32TypeMetadata & {
 	address: number;
 	bytes: Uint8Array;
 	header: Blua32ImageHeader;
@@ -225,6 +232,12 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		textAddress: readLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET),
 		textByteCount: readLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET),
 		initFunctionAddress: readLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET),
+		typeDirectoryAddress: readLE32(bytes, BLUA32_IMAGE_TYPE_DIRECTORY_ADDRESS_OFFSET),
+		typeCount: readLE32(bytes, BLUA32_IMAGE_TYPE_COUNT_OFFSET),
+		signatureDirectoryAddress: readLE32(bytes, BLUA32_IMAGE_SIGNATURE_DIRECTORY_ADDRESS_OFFSET),
+		signatureCount: readLE32(bytes, BLUA32_IMAGE_SIGNATURE_COUNT_OFFSET),
+		contractManifestAddress: readLE32(bytes, BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET),
+		contractManifestByteCount: readLE32(bytes, BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET),
 	};
 	if (header.imageByteCount !== bytes.byteLength) {
 		throw new Error('BLua32 image byte count does not match its ROM record.');
@@ -332,6 +345,9 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			case Blua32ConstantTag.CodeFunction:
 				constants[index] = { kind: 'code_function', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
 				break;
+			case Blua32ConstantTag.TypeDescriptor:
+				constants[index] = { kind: 'type_descriptor', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
+				break;
 			case Blua32ConstantTag.String:
 				constants[index] = decodeString(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
 				break;
@@ -352,6 +368,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 
 	return {
 		address: imageAddress,
+		...readBlua32TypeMetadata(bytes, imageAddress, header),
 		bytes,
 		header,
 		functions,

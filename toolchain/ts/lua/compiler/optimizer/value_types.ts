@@ -23,7 +23,8 @@ export const enum SsaValueType {
 	Closure = 64,
 	Thread = 128,
 	CodeFunction = 256,
-	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction,
+	Record = 512,
+	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction | Record,
 }
 
 type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { wordAddressConstants?: ReadonlySet<number>; incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
@@ -37,7 +38,14 @@ export function constantType(value: ProgramConstant): SsaValueType {
 
 export const enum WordValueWidth { NoWord = 0, Single = 1, Pair = 2 }
 
+export function nullableWordReference(type: SsaValueType): boolean {
+	const reference = type & ~SsaValueType.Nil;
+	return (type & SsaValueType.Nil) !== 0 && reference !== 0 && (reference & (reference - 1)) === 0
+		&& (reference & (SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record)) !== 0;
+}
+
 export function wordValueWidth(type: SsaValueType): WordValueWidth {
+	if (nullableWordReference(type)) return WordValueWidth.Single;
 	if (type === SsaValueType.Nil) return WordValueWidth.NoWord;
 	// No proof at a reachable operand is not a proof of nil.
 	return type !== SsaValueType.Unreached && (type & (type - 1)) === 0 ? WordValueWidth.Single : WordValueWidth.Pair;
@@ -56,6 +64,7 @@ export function tagMask(word: number): SsaValueType | undefined {
 		case ValueTag.Closure: return SsaValueType.Closure;
 		case ValueTag.Thread: return SsaValueType.Thread;
 		case ValueTag.CodeFunction: return SsaValueType.CodeFunction;
+		case ValueTag.Record: return SsaValueType.Record;
 	}
 }
 
@@ -353,7 +362,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			case NumericOperation.BitwiseNot: case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR: case OpCode.BNOT: case OpCode.SHL: case OpCode.SHR:
 				return SsaValueType.Integer;
 			case OpCode.LOADK: return row.symbolicReloc === undefined ? pool(row.b) : SsaValueType.Any;
-			case ValueOperation.FromPayload: return tagMask(row.c)!;
+			case ValueOperation.FromPayload: return row.valueResultType ?? tagMask(row.c)!;
 			case OpCode.MOV:
 				switch (row.c) {
 					case ValueMoveKind.Copy: return operand(index, 'b');

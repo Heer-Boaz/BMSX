@@ -122,6 +122,11 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_FLAGS_OFFSET, source.mappedCode ? BLUA32_IMAGE_MAPPED_CODE_FLAG : 0u);
+	// The current empty contract manifest fits before the aligned function table.
+	const u32 contractManifestAddress = imageAddress + BLUA32_IMAGE_HEADER_SIZE;
+	writeLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_ADDRESS_OFFSET,
+		contractManifestAddress | (domain == RomImageDomain::Cartridge ? CART_READ_QUALIFIER : 0u));
+	writeLE32(bytes.data() + BLUA32_IMAGE_CONTRACT_MANIFEST_BYTE_COUNT_OFFSET, 4u);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 		functionTableAddress
