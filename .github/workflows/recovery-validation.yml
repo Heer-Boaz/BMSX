@@ -23,4 +23,4 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run existing browser regressions under the unchanged memory gate
         run: |
-          sudo systemd-run --scope --quiet --property=MemoryMax=8589934592 --property=MemorySwapMax=0 -- runuser --user "$USER" --preserve-environment -- npm test -- tests/platform/browser_gpu.test.ts
+          sudo systemd-run --scope --quiet --property=MemoryMax=8589934592 --property=MemorySwapMax=0 -- runuser --user "$USER" -- npm test -- tests/platform/browser_gpu.test.ts
