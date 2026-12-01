@@ -42,8 +42,6 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	borrowedPairs: instruction.borrowedPairs,
 	inlineSupervisorWindow: instruction.inlineSupervisorWindow,
 	resumableSupervisorCall: instruction.resumableSupervisorCall,
-	boundFunctionProto: instruction.boundFunctionProto,
-	unknownFunctionBinding: instruction.unknownFunctionBinding,
 	symbolicReloc: instruction.symbolicReloc,
 	statementRange: instruction.statementRange,
 	resumeRange: instruction.resumeRange,
@@ -104,7 +102,6 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case OpCode.KSMI:
 			case OpCode.LOADK:
 			case OpCode.JAL:
-			case CallOperation.ReadCapture:
 			case CallOperation.ReadCallable: case CallOperation.ReadLink:
 			case CallOperation.ArgumentCount:
 			case OpCode.MFC0:
@@ -114,7 +111,6 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 				updateMax(instruction.a);
 				updateMax(lastRegisterInRange(instruction.a, instruction.b));
 				break;
-			case CallOperation.WriteCapture:
 			case OpCode.MTC0:
 			case OpCode.LOAD_MEM:
 				updateMax(instruction.a);
@@ -148,7 +144,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case TableOperation.GetInteger:
 			case TableOperation.GetField:
 			case OpCode.LOADKR:
-			case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+			case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI: case OpCode.UTOF: case OpCode.FTOU:
 
 
 			case NumericOperation.BitwiseNot: case OpCode.BNOT:
@@ -158,7 +154,7 @@ export const computeMaxRegister = (instructions: readonly Instruction[]): number
 			case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 			case OpCode.ADD:
 			case OpCode.SUB:
-			case OpCode.MUL:
+			case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 			case ValueOperation.FromWords:
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 			case OpCode.MOD:
@@ -225,8 +221,9 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		|| instruction.c === ValueMoveKind.Tag || instruction.c === ValueMoveKind.Payload
 		|| instruction.c === ValueMoveKind.FloatFromBits;
 	switch (instruction.op) {
-		case OpCode.ADD: case OpCode.SUB: case OpCode.MUL:
+		case OpCode.ADD: case OpCode.SUB: case OpCode.MUL: case OpCode.MULHU:
 			return !instruction.languageArithmetic;
+		case OpCode.UTOF:
 		case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR:
 		case OpCode.SHL: case OpCode.SHR: case OpCode.BNOT:
 			return true;
@@ -240,13 +237,12 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
 
-		case CallOperation.ReadCapture:
 		case CallOperation.ReadCallable: case CallOperation.ReadLink:
 		case CallOperation.ArgumentCount:
 		case CallOperation.Varargs:
 			return true;
 		case CallOperation.Call:
-			return createsTable(instruction) || instruction.boundFunctionProto !== undefined;
+			return createsTable(instruction);
 		default:
 			return false;
 	}

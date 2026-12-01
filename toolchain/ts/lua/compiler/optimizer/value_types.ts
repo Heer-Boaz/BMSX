@@ -27,10 +27,13 @@ export const enum SsaValueType {
 	Array = 1024,
 	/** Concrete unboxed scalar; deliberately outside the public dynamic Value set. */
 	Unsigned = 2048,
+	Callable = 4096,
+	Word = 8192,
+	Address = 16384,
 	Any = Nil | Boolean | Number | String | Table | Closure | Thread | CodeFunction | Record | Array,
 }
 
-type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'closureWrittenRegisters' | 'getClosureUpvalues'> & { wordAddressConstants?: ReadonlySet<number>; incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
+type TypeContext = Pick<OptimizationContext, 'constPool' | 'relocatedConstIndices' | 'getClosureCaptures'> & { wordAddressConstants?: ReadonlySet<number>; incomingTypes?: Uint16Array; callResults?: ReadonlyMap<number, Uint16Array> };
 
 export function constantType(value: ProgramConstant): SsaValueType {
 	if (value === null) return SsaValueType.Nil;
@@ -44,7 +47,7 @@ export const enum WordValueWidth { NoWord = 0, Single = 1, Pair = 2 }
 export function nullableWordReference(type: SsaValueType): boolean {
 	const reference = type & ~SsaValueType.Nil;
 	return (type & SsaValueType.Nil) !== 0 && reference !== 0 && (reference & (reference - 1)) === 0
-		&& (reference & (SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record | SsaValueType.Array)) !== 0;
+		&& (reference & (SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record | SsaValueType.Array | SsaValueType.Callable)) !== 0;
 }
 
 export function wordValueWidth(type: SsaValueType): WordValueWidth {
@@ -100,7 +103,7 @@ function collectTagFacts(rows: readonly Instruction[], graph: ReturnType<typeof 
 		const row = rows[def.index];
 		if (row.op !== OpCode.MOV || row.c !== ValueMoveKind.Tag) continue;
 		const captured = instrUses[def.index]?.find(use => use.field === 'b');
-		if (captured === undefined || context.closureWrittenRegisters.has(valueReg[captured.valueId])) continue;
+		if (captured === undefined) continue;
 		const equal = blockForIndex[at + (guard.a !== 0 ? 1 : 2)];
 		const different = blockForIndex[at + (guard.a !== 0 ? 2 : 1)];
 		if (predecessors[equal]?.length === 1) incoming[equal] = { value: captured.valueId, allowed: mask };
@@ -288,7 +291,7 @@ function createTypeRefinement(instructions: readonly Instruction[], graph: TypeG
 }
 
 export function inferSsaValueTypes(instructions: readonly Instruction[], context: TypeContext) {
-	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, context, typeDefs);
+	const graph = instructions.length === 0 ? undefined : buildRegisterSsa(instructions, typeDefs);
 	if (!graph) return { types: new Uint16Array(), instrUses: [], instrDefs: [], operand: unknownOperand, useType: unknownOperand,
 		constant: unknownOperand, refineTableResults: unchangedTableResults, ssa: graph, blocks: [] };
 	const { valueDef, valueReg, phiByBlock, instrUses, instrDefs, instrPrimaryDef, predecessors, blocks, initialValues } = graph;
@@ -297,7 +300,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 	// installs another basis or subroutines with arbitrary register effects.
 	// Resumable services publish results only in their operand window,
 	// whose definitions are already represented in the SSA graph.
-	if (predecessors[0]?.length || instructions.some(row => row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
+	if (predecessors[0]?.length || instructions.some(row => row.op === OpCode.JAL || row.op === OpCode.JREG
 		|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed))) {
 		types.fill(SsaValueType.Any);
 		return { types, instrUses, instrDefs, operand: unknownOperand, useType: unknownOperand,
@@ -342,7 +345,7 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 		}
 		// A writable cell has no stable SSA type, including at a bulk
 		// RETURN that reads the entry definition without an operand node.
-		if (index < 0) return !context.closureWrittenRegisters.has(valueReg[id]) && initialValues[valueReg[id]] === id
+		if (index < 0) return initialValues[valueReg[id]] === id
 			? context.incomingTypes?.[valueReg[id]] || SsaValueType.Any : SsaValueType.Any;
 		const row = instructions[index];
 		if (row.softwarePairSelection !== undefined) return SsaValueType.Integer;
@@ -355,7 +358,8 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 			case OpCode.KNIL: case OpCode.LOADNIL: return SsaValueType.Nil;
 			case OpCode.KTRUE: case OpCode.KFALSE: return SsaValueType.Boolean;
 			case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
-			case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+			case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI: case OpCode.UTOF: case OpCode.FTOU:
+			case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 			case OpCode.MOD: case OpCode.FLOORDIV:
 				// Logical raw producers expose their result bits as an Integer.
 				// Language Float results use a separate FloatFromBits move;
@@ -404,16 +408,10 @@ export function inferSsaValueTypes(instructions: readonly Instruction[], context
 					if (signature !== undefined) return ordinal < signature.length ? signature[ordinal] : SsaValueType.Nil;
 				}
 				if (row.softwareResultTag !== undefined && valueReg[id] === row.a) return tagMask(row.softwareResultTag)!;
-				if (row.softwareCall && row.boundFunctionProto === undefined && !row.unknownFunctionBinding
+				if (row.softwareCall
 					&& valueReg[id] - row.a < decodeValueCount(row.c, 0)) return SsaValueType.Integer;
 				if (valueReg[id] !== row.a) return SsaValueType.Any;
-				if (row.boundFunctionProto !== undefined) {
-					// Captured functions necessarily allocate a closure. A
-					// capture-free function can instead use a ROM descriptor;
-					// its final flags are not decided at this SSA stage.
-					return context.getClosureUpvalues(row.boundFunctionProto).length !== 0
-						? SsaValueType.Closure : SsaValueType.Closure | SsaValueType.CodeFunction;
-				}
+
 				return SsaValueType.Any;
 			default: return SsaValueType.Any;
 		}

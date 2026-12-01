@@ -12,10 +12,9 @@ import { BLUA32_IMAGE_MAGIC, Blua32ConstantTag } from '../../machine/ts/spec/blu
 import { Blua32TypeRefKind as Kind, BLUA32_TYPE_NULLABLE } from '../../machine/ts/spec/blua32/type_format';
 import type { ProgramRecordType } from '../../toolchain/ts/lua/compiler/record_types';
 import { blua32TypeClosure } from '../../toolchain/ts/rompack/blua32_type_contracts';
-import { bindBlua32ImageTypes, planBlua32TypeMetadata, type Blua32RecordTypeImport } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import { bindBlua32ImageContracts, planBlua32TypeMetadata, type Blua32RecordTypeImport } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import { decodeBlua32Image, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import { Blua32RomStringLayout } from '../../toolchain/ts/rompack/blua32_rom_strings';
-import { relocateBlua32ImageTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
 
 const scalar = (kind: number) => ({ kind, name: '' });
 const systemTypes: ProgramRecordType[] = [
@@ -55,10 +54,10 @@ function image(own: readonly ProgramRecordType[], address: number, imports: read
 	if (imports.length !== 0) { writeLE32(bytes, 124, plan.addresses.get('model.public_row')!); writeLE32(bytes, 128, Blua32ConstantTag.TypeDescriptor); }
 	for (const [offset, value] of [[92, plan.header.typeDirectoryAddress], [96, plan.header.typeCount],
 		[108, plan.header.contractManifestAddress], [112, plan.header.contractManifestByteCount]]) writeLE32(bytes, offset, value);
-	return decodeBlua32Image(bytes, address);
+	return decodeBlua32Image(bytes, address, (address) < 0x10000000 ? -1 : 0);
 }
 function describe(image: Blua32ImageLayout, imports: readonly Blua32RecordTypeImport[]): Uint8Array {
-	const records = bindBlua32ImageTypes(image, imports), parts: Uint8Array[] = [];
+	const records = bindBlua32ImageContracts(image, imports).types, parts: Uint8Array[] = [];
 	const word = (value: number) => { const bytes = new Uint8Array(4); writeLE32(bytes, 0, value); parts.push(bytes); };
 	word(image.header.typeDirectoryAddress); word(image.header.contractManifestAddress); word(records.length);
 	for (let index = 0; index < records.length; ++index) {
@@ -76,14 +75,14 @@ test('native readers, canonical private closure and mounted immutable bytes matc
 	const runner = nativeConformanceRunner('bmsx_managed_record_image_conformance_runner');
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-record-images-'));
 	try {
-		const system = image(systemTypes, 4096), imports = bindBlua32ImageTypes(system, []), cart = image(cartTypes, CART_ROM_BASE + 4096, imports);
+		const system = image(systemTypes, 4096), imports = bindBlua32ImageContracts(system, []).types, cart = image(cartTypes, CART_ROM_BASE + 4096, imports);
 		const systemPath = join(directory, 'system.image'), cartPath = join(directory, 'cart.image'), output = join(directory, 'result');
 		writeFileSync(systemPath, system.bytes); writeFileSync(cartPath, cart.bytes);
 		const run = () => spawnSync(runner, [systemPath, cartPath, output], { encoding: 'utf8' });
 		const native = run(); assert.equal(native.status, 0, native.stderr);
 		assert.deepEqual(readFileSync(`${output}.system`), describe(system, []));
 		for (const slot of [0, 1] as const) {
-			const bytes = relocateBlua32ImageTypeReferences(cart.bytes, cart.address, slot), mounted = decodeBlua32Image(bytes, cart.address);
+			const bytes = cart.bytes, mounted = decodeBlua32Image(bytes, cart.address, slot);
 			assert.deepEqual(readFileSync(`${output}.slot${slot}`), describe(mounted, imports));
 			assert.deepEqual(new Uint8Array(readFileSync(`${output}.mounted${slot}`)), bytes);
 		}
@@ -97,7 +96,7 @@ test('native readers, canonical private closure and mounted immutable bytes matc
 		];
 		for (const [label, offset, word] of mutations) {
 			const bytes = cart.bytes.slice(); writeLE32(bytes, offset, word); writeFileSync(cartPath, bytes);
-			assert.throws(() => bindBlua32ImageTypes(decodeBlua32Image(bytes, cart.address), imports), undefined, label);
+			assert.throws(() => bindBlua32ImageContracts(decodeBlua32Image(bytes, cart.address, (cart.address) < 0x10000000 ? -1 : 0), imports).types, undefined, label);
 			const result = run(); assert.equal(result.status, 1, `${label}: ${result.stderr}`);
 		}
 	} finally { rmSync(directory, { recursive: true, force: true }); }

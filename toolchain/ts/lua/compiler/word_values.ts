@@ -10,11 +10,13 @@ export type WordValueLocation = { slot: number; width: WordValueWidth };
 export function wordValueTag(type: SsaValueType): ValueTag {
 	switch (type & ~SsaValueType.Nil || type) {
 		case SsaValueType.Nil: return ValueTag.Nil;
+		case SsaValueType.Callable: return ValueTag.Nil; // Reserved companion only; a callable handle has no dynamic tag.
 		case SsaValueType.Integer: return ValueTag.Integer;
 		// Ordinary capture/activation storage may require a pair even for a
 		// statically unsigned scalar. This is its nonroot carrier only; source
 		// checking forbids turning that typed lane into a dynamic Value.
 		case SsaValueType.Unsigned: return ValueTag.Integer;
+		case SsaValueType.Word: case SsaValueType.Address: return ValueTag.Integer;
 		case SsaValueType.Float: return ValueTag.Float;
 		case SsaValueType.String: return ValueTag.String;
 		case SsaValueType.Table: return ValueTag.Table;
@@ -68,6 +70,11 @@ export function emitWordValuePair(
 	rows: Instruction[], origin: Instruction, target: number, from: WordValueLocation,
 	type: SsaValueType, scratch: number,
 ): void {
+	if ((type & ~SsaValueType.Nil) === SsaValueType.Callable) {
+		if (target !== from.slot) rows.push(controlInstruction(origin, OpCode.MOV, target, from.slot));
+		rows.push(controlInstruction(origin, OpCode.K0, target + 1, 0));
+		return;
+	}
 	if (target + 1 === from.slot && (from.width === WordValueWidth.Pair || type !== SsaValueType.Boolean)) {
 		emitWordValuePayload(rows, origin, target, from, type);
 		emitWordValueTag(rows, origin, target + 1, from, type, scratch);
@@ -75,6 +82,27 @@ export function emitWordValuePair(
 		emitWordValueTag(rows, origin, target + 1, from, type, scratch);
 		emitWordValuePayload(rows, origin, target, from, type);
 	}
+}
+
+/** The call control prefix has the decoded runtime pair, separate from typed argument homes. */
+export function emitWordCallablePair(rows: Instruction[], origin: Instruction, target: number, from: WordValueLocation,
+	type: SsaValueType, scratch: number): void {
+	if ((type & ~SsaValueType.Nil) !== SsaValueType.Callable) {
+		emitWordValuePair(rows, origin, target, from, type, scratch); return;
+	}
+	if (target !== from.slot) rows.push(controlInstruction(origin, OpCode.MOV, target, from.slot));
+	rows.push(controlInstruction(origin, OpCode.K1, scratch, 0),
+		controlInstruction(origin, OpCode.BAND, target + 1, target, scratch),
+		controlInstruction(origin, OpCode.K0, scratch, 0),
+		controlInstruction(origin, OpCode.IEQ, 1, target + 1, scratch));
+	const closure = controlInstruction(origin, OpCode.JMP, 0, 0); rows.push(closure);
+	rows.push(controlInstruction(origin, OpCode.KSMI, scratch, -2),
+		controlInstruction(origin, OpCode.BAND, target, target, scratch),
+		controlInstruction(origin, OpCode.KSMI, target + 1, ValueTag.CodeFunction));
+	const done = controlInstruction(origin, OpCode.JMP, 0, 0); rows.push(done);
+	closure.target = rows.length;
+	rows.push(controlInstruction(origin, OpCode.KSMI, target + 1, ValueTag.Closure));
+	done.target = rows.length;
 }
 
 /** Emit parallel moves between ordered, internally disjoint source and

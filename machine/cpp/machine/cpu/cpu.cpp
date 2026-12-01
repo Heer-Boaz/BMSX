@@ -1,3 +1,4 @@
+#include "spec/blua32/metadata_address.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 
@@ -138,8 +139,11 @@ void CPU::decodeConstantPool(Blua32ExecutionImage& image, Span<const u8> records
 			case Blua32ConstantTag::True:
 			case Blua32ConstantTag::Integer:
 			case Blua32ConstantTag::Float:
-			case Blua32ConstantTag::TypeDescriptor:
 				words[index] = payload;
+				break;
+			case Blua32ConstantTag::TypeDescriptor:
+			case Blua32ConstantTag::SignatureDescriptor:
+				words[index] = bindBlua32MetadataAddress(payload, executionDomainId);
 				break;
 			case Blua32ConstantTag::CodeFunction: {
 				const u32 address = payload;

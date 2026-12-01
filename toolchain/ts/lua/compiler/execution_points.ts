@@ -20,7 +20,7 @@ import {
 	collectInstructionDefs,
 	collectInstructionUses,
 	computeInstructionLivenessAt,
-	type ClosureUpvalueResolver,
+	type ClosureCaptureResolver,
 } from './optimizer/liveness';
 
 function collectResumeLiveRegisters(
@@ -87,7 +87,7 @@ export function buildProgramDebugPoints(
 	wordCount: number,
 	localSlots: ReadonlyArray<LocalSlotDebug>,
 	maxStack: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
+	resolveClosureCaptures: ClosureCaptureResolver,
 	outerBindings: ReadonlyArray<OuterBindingDebug>,
 	allocation?: FrameSlotAllocation,
 	physicalRegisterBase = 0,
@@ -123,10 +123,6 @@ export function buildProgramDebugPoints(
 			owners.push(slot);
 			reusedRanges.set(slot, []);
 		}
-	}
-	for (const slot of outerBindings) {
-		const location = slot.location;
-		if (location !== null && location.inStack && !rangesByRegister.has(location.index)) rangesByRegister.set(location.index, []);
 	}
 	const registers: number[] = [];
 	const locations: ProgramWordRange[][] = [];
@@ -169,7 +165,7 @@ export function buildProgramDebugPoints(
 		instructions,
 		maxRegister,
 		candidateIndices,
-		resolveClosureUpvalues,
+		resolveClosureCaptures,
 		'in',
 		registers.length === 0 && selectedLiveRegisters === undefined ? undefined : (instructionIndex, live) => {
 			if (selectedLiveRegisters?.has(instructionIndex)) {
@@ -226,7 +222,7 @@ export function buildProgramDebugPoints(
 		const physical = allocation === undefined ? instruction : allocation.instructions[instructionIndex];
 		const physicalMaxRegister = allocation === undefined ? maxRegister : allocation.maxStack - 1;
 		const liveWords = physicalWords(liveRegisters.map(logical)).sort((a, b) => a - b);
-		const uses = physicalWords(collectInstructionUses(physical, physicalMaxRegister, resolveClosureUpvalues));
+		const uses = physicalWords(collectInstructionUses(physical, physicalMaxRegister, resolveClosureCaptures));
 		const defs = physicalWords(collectInstructionDefs(physical, physicalMaxRegister));
 		points.push({
 			resumeId: instruction.resumeId,
@@ -281,11 +277,9 @@ export function buildProgramDebugPoints(
 			const location = slot.location;
 			return {
 				...slot,
-				valueLocations: location?.inStack ? valueLocations(location.index, rangesByRegister.get(location.index)!) : [],
-				location: location !== null && location.inStack
-					? { inStack: true, index: location.index < maxStack ? base(logical(location.index)) : location.index } : location,
-				liveWordRanges: location === null ? noLocation
-					: location.inStack ? rangesByRegister.get(location.index)! : functionRange,
+				valueLocations: [],
+				location,
+				liveWordRanges: location === null ? noLocation : functionRange,
 			};
 		}),
 	};

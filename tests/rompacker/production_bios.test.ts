@@ -32,7 +32,7 @@ test('the full production debug BIOS fits its ROM window and retains both source
 
 	const rom = parseSystemRomImage(bytes);
 	const { entries } = await loadRomAssetList(bytes, 'system');
-	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, entries);
+	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, -1, entries);
 	assert.ok(tooling?.symbols, 'the debug ROM retains its embedded host symbol graph');
 	const { layout, symbols } = tooling;
 	assert.equal(symbols.metadata.debugRanges.length, layout.header.textByteCount / INSTRUCTION_BYTES);

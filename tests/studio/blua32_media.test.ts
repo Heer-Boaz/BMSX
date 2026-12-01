@@ -26,22 +26,22 @@ for (const [domain, bytes, base] of [
 	const toc = decodeRomToc(bytes.subarray(rom.header.tocOffset, rom.header.tocOffset + rom.header.tocLength));
 
 	test(`${domain} tooling image reuses predecoded physical entries without changing layout or symbols`, async () => {
-		const expected = loadBlua32ToolingImage(rom, base);
+		const expected = loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0);
 		assert.notEqual(expected, null);
 		assert.notEqual(expected.symbols, null);
 		assert.deepEqual(expected.symbols.metadata.functionIds, ['entry']);
 		assert.strictEqual(expected.layout.textBytes.buffer, bytes.buffer);
-		assert.deepEqual(loadBlua32ToolingImage(rom, base, toc.entries), expected);
-		assert.deepEqual(loadBlua32ToolingImage(rom, base, undefined), expected);
+		assert.deepEqual(loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0, toc.entries), expected);
+		assert.deepEqual(loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0, undefined), expected);
 		const loaded = await loadRomAssetList(bytes, domain);
 		const entries: readonly RomTocEntry[] = loaded.entries;
-		assert.deepEqual(loadBlua32ToolingImage(rom, base, entries), expected);
+		assert.deepEqual(loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0, entries), expected);
 	});
 
 	test(`${domain} tooling image treats supplied empty and symbol-free entry spans as authoritative`, () => {
-		const expected = loadBlua32ToolingImage(rom, base);
+		const expected = loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0);
 		for (const entries of [[], toc.entries.filter(entry => entry.resid !== BLUA32_SYMBOLS_IMAGE_ID)]) {
-			const actual = loadBlua32ToolingImage(rom, base, entries);
+			const actual = loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0, entries);
 			assert.notEqual(actual, null);
 			assert.equal(actual.symbols, null);
 			assert.deepEqual(actual.layout, expected.layout);
@@ -56,10 +56,10 @@ for (const [domain, bytes, base] of [
 		stripped.set(directory, rom.header.tocOffset);
 		writeCartRomHeader(stripped, { ...rom.header, tocLength: directory.length });
 		const image = { bytes: stripped, header: parseCartHeader(stripped) };
-		const actual = loadBlua32ToolingImage(image, base);
+		const actual = loadBlua32ToolingImage(image, base, (base) < 0x10000000 ? -1 : 0);
 		assert.notEqual(actual, null);
 		assert.equal(actual.symbols, null);
-		assert.deepEqual(loadBlua32ToolingImage(image, base, entries), actual);
+		assert.deepEqual(loadBlua32ToolingImage(image, base, (base) < 0x10000000 ? -1 : 0, entries), actual);
 		assert.deepEqual(actual.layout.textBytes, text);
 	});
 }
@@ -68,7 +68,7 @@ test('ROMs without an executable do not load tooling images with omitted or supp
 	const bytes = createTestRuntimeRomPayload();
 	const rom = { bytes, header: parseCartHeader(bytes) };
 	for (const base of [SYSTEM_ROM_BASE, CART_ROM_BASE]) {
-		assert.equal(loadBlua32ToolingImage(rom, base), null);
-		assert.equal(loadBlua32ToolingImage(rom, base, []), null);
+		assert.equal(loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0), null);
+		assert.equal(loadBlua32ToolingImage(rom, base, (base) < 0x10000000 ? -1 : 0, []), null);
 	}
 });

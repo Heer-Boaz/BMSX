@@ -8,7 +8,7 @@ export type LuaCaptureBaseline = {
 	functionIds: readonly string[];
 	functionDefinitions: ReadonlyArray<SourceRange | null>;
 	lexicalDeclarations: readonly (Omit<LexicalDeclarationDebug, 'definition'> & { definition: SourceRange | null })[];
-	upvalueBindingsByFunction: ReadonlyArray<ReadonlyArray<number>>;
+	captureBindingsByFunction: ReadonlyArray<ReadonlyArray<number>>;
 };
 
 /** Previous live cell slots, not a recipe for reading registers from old frames. */
@@ -23,7 +23,7 @@ export class LuaCaptureLayout {
 		public readonly sources: LuaSourceCorrespondence,
 	) {
 		for (let index = 0; index < baseline.functionIds.length; index += 1) {
-			this.functions.set(baseline.functionIds[index], baseline.upvalueBindingsByFunction[index]);
+			this.functions.set(baseline.functionIds[index], baseline.captureBindingsByFunction[index]);
 			const definition = baseline.functionDefinitions[index];
 			if (definition !== null) {
 				let functions = this.functionIdsByDefinition.get(definition.path);
@@ -49,7 +49,7 @@ export class LuaCaptureLayout {
 		const id = this.functionId(expression);
 		if (id !== undefined && this.functions.get(id)!.length !== 0) return true;
 		if (this.retainedDeclarations === undefined) {
-			const slots = new Set(this.baseline.upvalueBindingsByFunction.flat());
+			const slots = new Set(this.baseline.captureBindingsByFunction.flat());
 			const retained = new Set<string>();
 			for (const slot of slots) {
 				const previous = this.baseline.lexicalDeclarations[slot];

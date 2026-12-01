@@ -74,9 +74,9 @@ void testDirectorySourcesForBothDomains() {
 				image = {package.bytes, package.header};
 			}
 			const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
-			const auto decoded = loadBlua32ToolingImage(image, base);
-			const auto predecoded = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries));
-			const auto empty = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>{});
+			const auto decoded = loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0);
+			const auto predecoded = loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0, std::span<const RomTocEntry>(toc.entries));
+			const auto empty = loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0, std::span<const RomTocEntry>{});
 			require(decoded.has_value() && predecoded.has_value() && empty.has_value(), "every directory input preserves the executable layout");
 			require(decoded->symbols.has_value() == includeSymbols && predecoded->symbols.has_value() == includeSymbols,
 				"omitted and supplied decoded directories agree on embedded symbol presence");
@@ -112,7 +112,7 @@ void testSuppliedDirectoryIsNotRetained() {
 		std::optional<Blua32ToolingImage> loaded;
 		{
 			const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
-			loaded = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries));
+			loaded = loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0, std::span<const RomTocEntry>(toc.entries));
 		}
 		require(loaded.has_value() && loaded->symbols.has_value(), "a supplied directory produces an independent decoded tooling image");
 		require(loaded->layout.header.initFunctionAddress == 0, "a zero public init address means no preparation sequence");
@@ -131,9 +131,9 @@ void testDataOnlyRomHasNoToolingImage() {
 	const RomImage image{package.bytes, package.header};
 	const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
 	for (u32 base : {SYSTEM_ROM_BASE, CART_ROM_BASE}) {
-		require(!loadBlua32ToolingImage(image, base).has_value()
-			&& !loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries)).has_value()
-			&& !loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>{}).has_value(),
+		require(!loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0).has_value()
+			&& !loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0, std::span<const RomTocEntry>(toc.entries)).has_value()
+			&& !loadBlua32ToolingImage(image, base, base == SYSTEM_ROM_BASE ? SYSTEM_EXECUTION_DOMAIN_ID : 0, std::span<const RomTocEntry>{}).has_value(),
 			"a data-only ROM has no executable tooling image under any directory input or domain base");
 	}
 }

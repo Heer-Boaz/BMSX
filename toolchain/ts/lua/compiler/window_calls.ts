@@ -1,5 +1,5 @@
 import { boundedReturnCount, constantType, returnTypes, tagMask, SsaValueType, WordValueWidth, wordValueWidth } from './optimizer/value_types';
-import { wordValueTag, emitDirectTuple, emitWordTuple, emitWordPayloadTuple, emitWordValuePair, emitWordValueTag, emitWordValuePayload } from './word_values';
+import { wordValueTag, emitDirectTuple, emitWordTuple, emitWordPayloadTuple, emitWordValuePair, emitWordCallablePair, emitWordValueTag, emitWordValuePayload } from './word_values';
 import { inferWordHomeTypes, type WordFrame, type WordLanes } from './optimizer/word_frame';
 import { planCallRootMaps, readsIncomingTuple, type CallRootMap } from './optimizer/word_roots';
 import type { inferSsaValueTypes, SsaValueTypeObserver } from './optimizer/value_types';
@@ -10,19 +10,19 @@ import { IndirectCallEmitter } from './indirect_calls';
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value_tag';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_STACK_MAP_SAVED_BASIS, BLUA32_STACK_MAP_PAIR_BIT } from '../../../../machine/ts/spec/blua32/image_format';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
-import { CLOSURE_CAPTURE_WORDS, CLOSURE_CODE_ADDRESS } from '../../firmware/stock_closure';
+import { CLOSURE_CODE_ADDRESS } from '../../firmware/stock_closure';
 import { WordCallRegister as R, tupleCallScratch } from './call_abi';
-import { MAX_DISPLACED_MEMORY_WORD_OFFSET, MAX_EXT_REGISTER_A, RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_EXT_REGISTER_A, RegisterJumpMode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode, OPCODE_WRITES_REGISTER_A } from '../../../../machine/ts/spec/blua32/opcode';
 import { stronglyConnectedComponents, type StronglyConnectedNode } from '../../collections/strongly_connected_components';
 import { isJump, isSkipInstruction, rewriteBranchTargets, visitBranchTargets } from './control_flow';
 import type { Instruction } from './optimizer';
-import type { ClosureUpvalueResolver } from './optimizer/liveness';
+import type { ClosureCaptureResolver } from './optimizer/liveness';
 import type { ProgramConstant, ProgramFunctionSymbol, Proto } from './program';
 import type { ProgramCodeFunctionTarget, ProgramConstValueReloc } from './program_object';
 import { MAX_ABX_REGISTER_A } from './wide_integer';
 import { controlInstruction } from './window_instructions';
-import { capturedCallHomes, createCallTargetProof } from './window_call_targets';
+import { createCallTargetProof } from './window_call_targets';
 import { lowerWindowVararg, windowVarargRange, WINDOW_VARARG_SCRATCH_WORDS } from './window_varargs';
 import { placeInstructionRegisters } from './optimizer/frame_slots';
 import { windowOperandFrontiers, type WindowOperandPlan } from './window_operands';
@@ -114,7 +114,7 @@ function sameWindowResults(left: WindowLayout, right: WindowLayout): boolean {
 /** Certify the scalar value contract independently of whether the body uses
  * tag/payload projections. A pair, open tuple, or ambiguous root needs the
  * ordinary word activation rather than an untyped borrowed view. */
-function proveBorrowedValues(body: Body, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver): BorrowedValues | undefined {
+function proveBorrowedValues(body: Body, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureCaptureResolver): BorrowedValues | undefined {
 	const rows = body.instructions, entry = analysis.ssa?.initialValues;
 	if (!entry || rows.some(row => row.op === CallOperation.Varargs || row.op === CallOperation.Call && row.b === 0)) return;
 	const count = boundedReturnCount(rows, 'maximum');
@@ -165,16 +165,15 @@ function windowArgumentLanes(frame: WordLanes, first: number, count: number, suf
 }
 
 function boundedBodyReturns({ proto, instructions }: Body): BodyReturns | undefined {
-	if (proto.upvalueDescs.length !== 0 || !proto.staticClosure || proto.maxStack > MAX_EXT_REGISTER_A) return;
+	if (proto.captures.length !== 0 || !proto.staticClosure || proto.maxStack > MAX_EXT_REGISTER_A) return;
 	const forwarded: number[] = [];
 	const suffixes = new Map<number, number>();
 	let readsArgumentCount = false, variadic = false, hasOpenVararg = false;
 	let min = Infinity, max = -1;
 	for (let i = 0; i < instructions.length; ++i) {
 		const instruction = instructions[i];
-		// Opening cells addresses the issuing language frame, not an outlined
-		// software window whose enclosing frame would belong to its caller.
-		if (instruction.boundFunctionProto !== undefined || instruction.unknownFunctionBinding || instruction.softwareResultTag !== undefined
+		// A typed managed result belongs to the allocating activation.
+		if (instruction.softwareResultTag !== undefined
 			|| instruction.op === MemoryOperation.ReadPair || instruction.op === ValueOperation.FromPayload || instruction.op === ValueOperation.FromWords) return;
 		// The borrowed view reserves R0 for the first result, rebasing the
 		// original registers by one. An ABx register must still encode.
@@ -227,7 +226,7 @@ function boundedBodyReturns({ proto, instructions }: Body): BodyReturns | undefi
 				if (!instruction.inlineSupervisorWindow) return;
 				break;
 			// These operations observe or may suspend/resume a language activation.
-			case CallOperation.ReadCapture: case CallOperation.WriteCapture: case OpCode.JAL: case OpCode.JREG:
+			case OpCode.JAL: case OpCode.JREG:
 			case OpCode.RFE:
 			case TableOperation.Get: case TableOperation.GetInteger: case TableOperation.GetField:
 			case TableOperation.Set: case TableOperation.SetInteger: case TableOperation.SetField:
@@ -419,14 +418,13 @@ type CallExtent = StronglyConnectedNode<CallExtent> & {
 function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, borrowed: BorrowedValues | undefined, functionTag: (target: ProgramCodeFunctionTarget) => ValueTag, activation: WordActivation | undefined, minimumSupplied: number, directFrames: ReadonlyMap<number, WordFrame>, protoIndex: number, functionAddressConstant: (proto: number) => number, entry: WindowLayout | undefined,
 	callees: ReadonlyMap<number, WindowCallSite> | undefined, edges: ReadonlyMap<number, CallEdge> | undefined, returns: BodyReturns | undefined,
 	tailTransfers: ReadonlyMap<number, TailTransfer> | undefined,
-	closeScope: WindowCallSite | undefined, operands: WindowOperandPlan | undefined,
+	operands: WindowOperandPlan | undefined,
 	indirect: (row: Instruction, instructions: Instruction[]) => number,
-	biosTransfer: (row: Instruction, call: WindowCallSite, name: string) => void, windows: ReadonlyMap<number, WindowLayout>, extents: CallExtent[], captureRead: WindowCallSite | undefined, captureWrite: WindowCallSite | undefined, observe: SsaValueTypeObserver | undefined): WindowBodyLowering {
+	biosTransfer: (row: Instruction, call: WindowCallSite, name: string) => void, windows: ReadonlyMap<number, WindowLayout>, extents: CallExtent[], observe: SsaValueTypeObserver | undefined): WindowBodyLowering {
 	const instructions: Instruction[] = [], origins: number[] = [], starts = new Array<number>(body.instructions.length + 1);
 	const branches: Instruction[] = [];
 	const skipGuards: PhysicalSkipGuard[] = [];
 	let borrowedRoots: Map<number, number[]> | undefined;
-	const dynamicCloses: number[] = [];
 	const softwareCalls: WindowBodyLowering['softwareCalls'][number][] = [];
 	const linkSlots: WindowBodyLowering['linkSlots'][number][] = [];
 	const placement = entry?.placement ?? 0;
@@ -587,9 +585,8 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			: rawBase === activation.frame.bases.length ? activation.frame.wordCount : activation.frame.bases[rawBase];
 		starts[i] = instructions.length;
 		if (i === retiredReturn) continue;
-		const capture = instruction.op === CallOperation.ReadCapture || instruction.op === CallOperation.WriteCapture;
 		let guard: PhysicalSkipGuard | undefined;
-		if ((activation !== undefined || operandBase !== undefined || instruction.op < 0 || capture || instruction.op === MemoryOperation.CopyPair) && i !== 0 && isSkipInstruction(body.instructions[i - 1])) {
+		if ((activation !== undefined || operandBase !== undefined || instruction.op < 0 || instruction.op === MemoryOperation.CopyPair) && i !== 0 && isSkipInstruction(body.instructions[i - 1])) {
 			// The hardware skips one instruction, not the logical operation.
 			guard = { first: instructions.length, end: 0 };
 			skipGuards.push(guard);
@@ -608,94 +605,6 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 			}
 			instructions.push(controlInstruction(instruction, OpCode.LOAD_PAIR, pairScratch, instruction.b + registerBias),
 				controlInstruction(instruction, OpCode.STORE_PAIR, pairScratch, instruction.a + registerBias));
-		} else if (capture) {
-			const read = instruction.op === CallOperation.ReadCapture;
-			const call = read ? captureRead : captureWrite;
-			if (!call) throw new Error('Captured variables require the linked BIOS cell routines.');
-			biosTransfer(instruction, call, read ? 'capture_read_transfer' : 'capture_write_transfer');
-			const base = activation !== undefined ? Math.max(activation.recordEnd, operandBase!) : read ? Math.max(operandBase!, instruction.a) : operandBase!;
-			const cell = base + 1;
-			const offset = (CLOSURE_CAPTURE_WORDS >> 2) + instruction.b;
-			if (offset <= MAX_DISPLACED_MEMORY_WORD_OFFSET) {
-				instructions.push({ ...controlInstruction(instruction, OpCode.LOAD_MEM_D, cell, R.Callable, MemoryAccessKind.Word), disp: offset });
-			} else {
-				instructions.push(controlInstruction(instruction, OpCode.KSMI, scratch.index, offset << 2),
-					controlInstruction(instruction, OpCode.MOV, cell, R.Callable),
-					controlInstruction(instruction, OpCode.ADD, cell, cell, scratch.index),
-					controlInstruction(instruction, OpCode.LOAD_MEM, cell, cell, MemoryAccessKind.Word));
-			}
-			if (!read) {
-				const slot = body.instructions[i].a, frame = activation!.frame;
-				emitWordValuePair(instructions, instruction, base + 2, { slot: instruction.a, width: frame.widths[slot] }, frame.homeTypes[slot], scratch.word);
-			}
-			const jump = prepareWindowCall(instructions, instruction, base, call);
-			const displacement = base - call.callee.placement;
-			if (displacement !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -displacement, ValueMoveKind.AddBase));
-			if (read) {
-				const frame = activation!.frame, slot = logical.a;
-				const width = frame.widths[slot], selection = instruction.softwarePairSelection;
-				if (selection !== undefined) {
-					instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base + (selection >> 2)));
-					if (width === WordValueWidth.Pair && writeTag)
-						instructions.push(controlInstruction(instruction, OpCode.KSMI, instruction.a + 1, ValueTag.Integer));
-				} else if (width === WordValueWidth.Pair) {
-					emitWordValuePair(instructions, instruction, instruction.a, { slot: base, width }, SsaValueType.Any, scratch.word);
-				} else if (width === WordValueWidth.Single) {
-					if (frame.homeTypes[slot] === SsaValueType.Boolean)
-						instructions.push(controlInstruction(instruction, OpCode.K1, scratch.word, 0),
-							controlInstruction(instruction, OpCode.SUB, instruction.a, base + 1, scratch.word));
-					else instructions.push(controlInstruction(instruction, OpCode.MOV, instruction.a, base));
-				}
-			}
-			softwareCalls.push({ origin: i, start: starts[i], jump, end: instructions.length, baseDelta: displacement,
-				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
-			maxStack = Math.max(maxStack, callWindowEnd(base, +read, call));
-		} else if (operandBase !== undefined && instruction.op === CallOperation.Return
-			&& instruction.b === 0 && instruction.c === ReturnSource.Registers) {
-			// The open end belongs to the producer, not to the static register allocator.
-			// Keep both its tuple and the open cells below the firmware's borrowed window.
-			const close = closeScope!;
-			emitOpenTupleEnd(instructions, instruction, R.OutgoingWork, incomingEnd);
-			if (activation !== undefined) {
-				// close_scope may suspend before RET moves even the first result.
-				// Publish the complete result vector, including the part beyond
-				// the statically allocated homes, in its continuation map.
-				instructions.push(controlInstruction(instruction, OpCode.KSMI, R.Destination, instruction.a),
-					controlInstruction(instruction, OpCode.SUB, R.Remaining, R.OutgoingWork, R.Destination),
-					controlInstruction(instruction, OpCode.K1, R.One, 0),
-					controlInstruction(instruction, OpCode.SHR, R.Remaining, R.Remaining, R.One));
-			}
-			instructions.push(controlInstruction(instruction, OpCode.KSMI, scratch.index, operandBase),
-				controlInstruction(instruction, OpCode.ILT, 1, scratch.index, R.OutgoingWork),
-				controlInstruction(instruction, OpCode.MOV, scratch.index, R.OutgoingWork),
-				controlInstruction(instruction, OpCode.MOV, scratch.source, 0, ValueMoveKind.ReadBase),
-				controlInstruction(instruction, OpCode.MOV, scratch.index, scratch.source, ValueMoveKind.WriteIndexed),
-				controlInstruction(instruction, OpCode.ADD, scratch.index, scratch.index, scratch.source),
-				controlInstruction(instruction, OpCode.MOV, 0, scratch.index, ValueMoveKind.SetBase),
-				controlInstruction(instruction, OpCode.MOV, 2, 0));
-			dynamicCloses.push(prepareWindowCall(instructions, instruction, 1, close) + 1);
-			instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -1, ValueMoveKind.AddBase),
-				controlInstruction(instruction, OpCode.MOV, 0, 0, ValueMoveKind.SetBase));
-			finish(instruction, body.instructions[i], { register: R.OutgoingWork });
-			maxStack = Math.max(maxStack, operandBase + 1 + close.callee.width);
-		} else if (operandBase !== undefined && (instruction.op === OpCode.JMP || instruction.op === CallOperation.Return)) {
-			const call = closeScope!;
-			if (!windowFitsAt(operandBase, 0, call)) throw new Error('Capture close has no encodable BIOS call window.');
-			const start = instructions.length;
-			const first = instruction.op === OpCode.JMP ? instruction.a - 1 : generalBias;
-			instructions.push(controlInstruction(instruction, OpCode.MOV, operandBase + 1, 0, ValueMoveKind.ReadBase),
-				controlInstruction(instruction, OpCode.KSMI, operandBase, first),
-				controlInstruction(instruction, OpCode.ADD, operandBase + 1, operandBase + 1, operandBase));
-			const jump = prepareWindowCall(instructions, instruction, operandBase, call);
-			if (operandBase !== 0) instructions.push(controlInstruction(instruction, OpCode.MOV, 0, -operandBase, ValueMoveKind.AddBase));
-			softwareCalls.push({ origin: i, start, jump, end: instructions.length, baseDelta: operandBase,
-				targets: call.targets, targetLive: call.targetLive, biosTarget: call.biosTarget });
-			// The return values are still in their original slots. JMP
-			// now takes its ordinary branch; firmware already closed the cells.
-			const transfer = { ...instruction, a: instruction.op === OpCode.JMP ? 0 : instruction.a };
-			if (transfer.op === OpCode.JMP) { instructions.push(transfer); branches.push(transfer); }
-			else finish(transfer, body.instructions[i]);
-			maxStack = Math.max(maxStack, callWindowEnd(operandBase, 0, call));
 		} else if (entry !== undefined && tailTargetLoads?.has(i)) {
 			// Define the outgoing lane without materializing the now-unused function address.
 			instructions.push(controlInstruction(instruction, OpCode.KNIL, instruction.a + registerBias, 0));
@@ -809,7 +718,7 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 					&& !operands?.frontiers.has(i + 1) && activation.recordEnd === scratch.firstLocal
 					&& sameResultWire) {
 					const frame = activation.frame;
-					emitWordValuePair(instructions, instruction, R.Callable, { slot: destination, width: frame.widths[logical.a] },
+					emitWordCallablePair(instructions, instruction, R.Callable, { slot: destination, width: frame.widths[logical.a] },
 						frame.homeTypes[logical.a], R.Count);
 					if (formals) emitDirectTuple(instructions, instruction, frame, logical.a + 1, formals, 0, supplied, formals.formalCount, R.Count);
 					else emitWordTuple(instructions, instruction, frame, logical.a + 1, R.FirstLocal, supplied, R.Count);
@@ -829,7 +738,7 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 							base + R.FirstLocal, incomingEnd!);
 						argumentEnd = IndirectCallEmitter.openEnd;
 					}
-					const pack = (slot: number, lane: number) => emitWordValuePair(instructions, instruction, lane,
+					const pack = (slot: number, lane: number) => emitWordCallablePair(instructions, instruction, lane,
 						{ slot: frame.bases[slot], width: frame.widths[slot] }, frame.homeTypes[slot], scratch.word);
 					// The child can overlap the caller's dead locals, including
 					// the callable itself. Preserve it while packing argument pairs.
@@ -1082,7 +991,6 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
 	let stackMapContinuations: StackMapContinuation[] | undefined;
 	if (activation || entry) {
 		const lent = new Map(softwareCalls.map(call => [call.jump + 1, call.baseDelta]));
-		for (const continuation of dynamicCloses) lent.set(continuation, BLUA32_STACK_MAP_SAVED_BASIS);
 		const points: number[] = [], continuations: number[] = [];
 		for (let pc = 0; pc < instructions.length; ++pc) {
 			const row = instructions[pc];
@@ -1118,10 +1026,10 @@ function lowerWindowBody(body: Body, borrowedTypes: Uint16Array | undefined, bor
  * unmatched calling convention keeps the whole symbol in the language ABI.
  */
 export function lowerWindowCalls(bodies: readonly Body[], staticProtos: ReadonlySet<number>, escaped: ReadonlySet<number>,
-	allocateWordActivation: (proto: number, direct: boolean, closed: boolean, boundedExtras: number | undefined, wordEntry?: boolean) => WordActivation, resolveSymbol: (target: ProgramCodeFunctionTarget) => number | undefined, resolveClosure: ClosureUpvalueResolver,
+	allocateWordActivation: (proto: number, direct: boolean, closed: boolean, boundedExtras: number | undefined, wordEntry?: boolean) => WordActivation, resolveSymbol: (target: ProgramCodeFunctionTarget) => number | undefined, resolveClosure: ClosureCaptureResolver,
 	functionAddressConstant: (proto: number) => number, externalResults: ReadonlyMap<number, number>,
 	biosImports: ReadonlyMap<number, ProgramFunctionSymbol>,
-	closeTarget?: ProgramCodeFunctionTarget, indirectTarget?: ProgramCodeFunctionTarget, captureReadTarget?: ProgramCodeFunctionTarget, captureWriteTarget?: ProgramCodeFunctionTarget, observe?: SsaValueTypeObserver): WindowCallLowering {
+	indirectTarget?: ProgramCodeFunctionTarget, observe?: SsaValueTypeObserver): WindowCallLowering {
 	const signatures = new Map<number, BodyReturns>();
 	for (const proto of staticProtos) {
 		if (escaped.has(proto)) continue;
@@ -1133,7 +1041,6 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 	}
 	const sites = new Map<number, CallSite[]>(), allSites: CallSite[] = [];
 	const importedSites = new Map<number, Map<number, WindowCallSite>>();
-	const captureIssuers = new Set<number>();
 	const exclusive = new Set(staticProtos);
 	const directUses = new Map<number, { caller: number; pc: number }[]>();
 	for (let caller = 0; caller < bodies.length; ++caller) {
@@ -1141,10 +1048,6 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		let entries: Set<number> | undefined;
 		let proof: ReturnType<typeof createCallTargetProof> | undefined;
 		let found: Set<number> | undefined;
-		const captured = capturedCallHomes(instructions, proto.maxStack, resolveClosure);
-		const opensCaptures = captured !== undefined;
-		if (closeTarget !== undefined && captured?.includes(1))
-			captureIssuers.add(caller);
 		for (let i = 0; i < instructions.length; ++i) {
 			const required = instructions[i].softwareCall;
 			const target = required ?? instructions[i].symbolicReloc;
@@ -1156,7 +1059,7 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 				entries = new Set();
 				for (const instruction of instructions) visitBranchTargets(instruction, entry => entries!.add(entry));
 			}
-			proof ??= createCallTargetProof(instructions, proto.maxStack, entries, resolveClosure, captured);
+			proof ??= createCallTargetProof(instructions, proto.maxStack, entries, resolveClosure);
 			let call = required !== undefined ? i : proof.direct(i);
 			if (imported !== undefined) {
 				if (call < 0 || instructions[call].b === 0 || instructions[call].c === 0)
@@ -1181,12 +1084,11 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			// A borrowed firmware window does not own this caller's open
 			// cells. Keep the language activation, but retain a proved direct
 			// target when its callable home itself cannot escape.
-			if (opensCaptures && required === undefined && !externalResults.has(callee!)) signatures.delete(callee!);
 			if (!signatures.has(callee!)) continue;
 			const direct = call !== -1;
 			let targets: readonly number[] = [callee!];
 			let targetLive: readonly number[] = [];
-			if (call === -1 && !opensCaptures) {
+			if (call === -1) {
 				const choice = proof.joined(i);
 				if (choice !== undefined) {
 					const symbols = choice.loads.map(load => resolveSymbol(instructions[load].symbolicReloc!));
@@ -1249,9 +1151,9 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			if (values === undefined) continue;
 			borrowedValues.set(protoIndex, values);
 		}
-		// Captures and borrowed tuples transport language values, not raw
-		// words. Their source lanes belong to a word activation.
-		if (rows.some(row => row.borrowedPairs || row.op === CallOperation.ReadCapture || row.op === CallOperation.WriteCapture)) {
+		// Borrowed tuples transport language values, so their lanes belong
+		// to a word activation.
+		if (rows.some(row => row.borrowedPairs)) {
 			if (!externalResults.has(protoIndex)) continue;
 			wordEntries.add(protoIndex);
 		}
@@ -1693,7 +1595,6 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		return { callee: windows.get(target)!, supplied: { min: parameters, max: parameters },
 			targets: [target], targetLive: [], directTarget: target };
 	}
-	const captureRead = firmwareWindow(captureReadTarget, 1), captureWrite = firmwareWindow(captureWriteTarget, 3);
 	const resolver = firmwareWindow(indirectTarget, 2);
 	const transfers: WindowCallLowering['transfers'][number][] = [];
 	function addTransfer(name: string, instructions: Instruction[], width: number): number {
@@ -1770,7 +1671,6 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 		caller.push({ ...controlInstruction(row, OpCode.JAL, R.Link, 0), jumpProtoIndex: indirectTransfer });
 		return indirectWidth;
 	}
-	const closeScope = firmwareWindow(closeTarget, 1);
 	const rewrites = new Map<number, WindowBodyLowering>();
 	const extents: CallExtent[] = bodies.map((_, proto) => ({ proto, dependencies: [], offsets: [],
 		index: -1, lowlink: 0, component: -1, active: false }));
@@ -1871,16 +1771,13 @@ export function lowerWindowCalls(bodies: readonly Body[], staticProtos: Readonly
 			if (body.instructions[pc].op === CallOperation.ReadLink && body.hardware)
 				throw new Error(`blua32.fault in ${body.id} requires a physical software entry.`);
 		}
-		const closes = window === undefined && captureIssuers.has(protoIndex) && body.instructions.some(row =>
-			(row.op === OpCode.JMP && row.a !== 0) || row.op === CallOperation.Return);
 		if (body.hardware && body.instructions.some(row => row.op === CallOperation.ArgumentCount || row.op === CallOperation.Varargs))
 			throw new Error(`Hardware entry ${body.id} has no incoming Lua argument tuple.`);
-		const captures = body.instructions.some(row => row.op === CallOperation.ReadCapture || row.op === CallOperation.WriteCapture);
-		const operands = closes || captures || (window === undefined || wordEntries.has(protoIndex)) && body.instructions.some(row => row.op === CallOperation.Call)
-			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure, closes, captures) : undefined;
+		const operands = (window === undefined || wordEntries.has(protoIndex)) && body.instructions.some(row => row.op === CallOperation.Call)
+			? windowOperandFrontiers(body.instructions, body.proto.maxStack, resolveClosure) : undefined;
 		const activation = activations.get(protoIndex);
 		rewrites.set(protoIndex, lowerWindowBody(body, projections.get(protoIndex), window?.values ? borrowedValues.get(protoIndex) : undefined, functionTag, activation, directFrames.has(protoIndex) ? body.proto.numParams : inputBounds.get(protoIndex)?.min ?? 0, directFrames, protoIndex, functionAddressConstant, window, lowered, callees, signatures.get(protoIndex),
-				tailTransfers, closeScope, operands, emitIndirectTransfer, emitBiosTransfer, windows, extents, captureRead, captureWrite, observe));
+				tailTransfers, operands, emitIndirectTransfer, emitBiosTransfer, windows, extents, observe));
 		activations.delete(protoIndex);
 		projections.delete(protoIndex);
 	}

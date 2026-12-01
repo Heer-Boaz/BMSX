@@ -41,7 +41,7 @@ ${MANAGED_CART_LAUNCH}`, optLevel);
 			recipe: { domain: 'cart', debug, optLevel, projectRoot: root, toolchain: 'execution-equivalence' },
 		}, join(root, 'out'), 'fixture', systemRom, () => {});
 		const rom = new Uint8Array(await readFile(join(root, 'out', `fixture${debug ? '.debug' : ''}.rom`)));
-		const image = decodeBlua32RomImage(rom, CART_ROM_BASE)!;
+		const image = decodeBlua32RomImage(rom, CART_ROM_BASE, 0)!;
 		const { cpu } = createTestBlua32PairCpu({ systemRomBytes: systemRom, cartRomBytes: rom });
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5050)]);

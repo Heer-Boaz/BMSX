@@ -29,6 +29,7 @@ struct Blua32ToolingMedia {
 auto loadBlua32ToolingImage(
 	const RomImage& rom,
 	u32 romBaseAddress,
+	ExecutionDomainId domain,
 	std::optional<std::span<const RomTocEntry>> tocEntries = std::nullopt
 ) -> std::optional<Blua32ToolingImage>;
 

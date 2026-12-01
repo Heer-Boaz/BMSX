@@ -1,13 +1,11 @@
 import { tupleCallScratch, closedCallScratch, closedUncountedScratch, closedScalarScratch, hardwareCallScratch } from '../call_abi';
 import { CallOperation, MemoryOperation, ReturnSource, decodeValueCount } from '../ir_opcode';
 import type { Instruction } from './index';
-import { visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver } from './liveness';
+import { visitInstructionUses, type ClosureCaptureResolver } from './liveness';
 import { type inferSsaValueTypes, boundedReturnCount, replacesSupervisorContext, returnTypes, SsaValueType, WordValueWidth, wordValueWidth } from './value_types';
 import { visitSsaReachingValues } from './ssa';
 
-function pinPair(home: Uint16Array, register: number): void {
-	home[register] = SsaValueType.Any;
-}
+
 
 type LiveUseTypes = { home: Uint16Array; current: Int32Array; types: Uint16Array };
 
@@ -37,13 +35,12 @@ export type WordFrame = {
  * The ABI prefix remains disjoint from the SSA homes. */
 export function inferWordHomeTypes(
 	rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, registerCount: number,
-	formalCount: number, resolveClosure: ClosureUpvalueResolver, formalTypes?: Uint16Array,
+	formalCount: number, resolveClosure: ClosureCaptureResolver, formalTypes?: Uint16Array,
 ): Uint16Array {
 	const home = new Uint16Array(registerCount);
 	if (formalTypes) home.set(formalTypes);
 	else home.fill(SsaValueType.Any, 0, formalCount);
 	for (const row of rows) {
-		visitInstructionOpenUpvalueRegisters(row, registerCount - 1, resolveClosure, home, pinPair);
 		if ((row.op === CallOperation.Call && row.b === 0) || (row.op === CallOperation.Return && row.b === 0 && row.c === ReturnSource.Registers)) {
 			const first = row.op === CallOperation.Call ? row.a + 1 : row.a;
 			home.fill(SsaValueType.Any, first);
@@ -77,7 +74,7 @@ export function inferWordHomeTypes(
 
 export function planWordFrame(
 	rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>, registerCount: number,
-	formalCount: number, resolveClosure: ClosureUpvalueResolver, recordWords = 0, formalTypes?: Uint16Array, closed = false, hardware = false,
+	formalCount: number, resolveClosure: ClosureCaptureResolver, recordWords = 0, formalTypes?: Uint16Array, closed = false, hardware = false,
 ): WordFrame {
 	const home = inferWordHomeTypes(rows, analysis, registerCount, formalCount, resolveClosure, formalTypes);
 	const resultCount = boundedReturnCount(rows, 'fixed');
@@ -87,7 +84,7 @@ export function planWordFrame(
 	// canonical pair offset, including the constant-pool owner passed
 	// by load() to the RAM root closure. Its prefix is part of the ABI.
 	let scratch: WordFrame['scratch'] = tupleCallScratch;
-	if (closed && !rows.some(row => row.unknownFunctionBinding)) {
+	if (closed) {
 		if (hardware) scratch = hardwareCallScratch;
 		else if (!rows.some(row => row.op === MemoryOperation.CopyPair || row.op === CallOperation.Call && !row.softwareCall))
 			scratch = closedScalarScratch;

@@ -2,7 +2,7 @@ import { ValueOperation, NumericOperation, MemoryOperation, TableOperation, Retu
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import { nextSetBit } from '../../../../../machine/ts/common/bitset';
 import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
-import type { UpvalueDesc } from '../program';
+import type { ProgramCapture } from '../program';
 import type { Instruction } from './index';
 import { isRegisterOperand } from './instructions';
 
@@ -11,7 +11,7 @@ const RK_C = 2;
 
 type RegisterVisitor<T> = (state: T, register: number) => void;
 
-export type ClosureUpvalueResolver = (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
+export type ClosureCaptureResolver = (protoIndex: number) => ReadonlyArray<ProgramCapture>;
 
 function visitRegister<T>(state: T, visitor: RegisterVisitor<T>, register: number): void {
 	if (register >= 0) {
@@ -25,32 +25,10 @@ function visitRegisterRange<T>(state: T, visitor: RegisterVisitor<T>, base: numb
 	}
 }
 
-export function visitInstructionOpenUpvalueRegisters<T>(
-	instruction: Instruction,
-	maxRegister: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
-	state: T,
-	visitor: RegisterVisitor<T>,
-): void {
-	if (instruction.unknownFunctionBinding) {
-		visitRegisterRange(state, visitor, 0, maxRegister + 1);
-		return;
-	}
-	const proto = instruction.boundFunctionProto;
-	if (proto === undefined) return;
-	const upvalues = resolveClosureUpvalues(proto);
-	for (let index = 0; index < upvalues.length; index += 1) {
-		const upvalue = upvalues[index];
-		if (upvalue.inStack) {
-			visitRegister(state, visitor, upvalue.index);
-		}
-	}
-}
-
 export function visitInstructionUses<T>(
 	instruction: Instruction,
 	maxRegister: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
+	resolveClosureCaptures: ClosureCaptureResolver,
 	state: T,
 	visitor: RegisterVisitor<T>,
 ): void {
@@ -59,13 +37,12 @@ export function visitInstructionUses<T>(
 			visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.MOV:
-		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI: case OpCode.UTOF: case OpCode.FTOU:
 
 
 		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
 			visitRegister(state, visitor, instruction.a);
 			break;
@@ -114,7 +91,7 @@ export function visitInstructionUses<T>(
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case ValueOperation.FromWords:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
@@ -153,7 +130,6 @@ export function visitInstructionUses<T>(
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a);
 			const borrowed = instruction.borrowedPairs ?? 0;
 			visitRegisterRange(state, visitor, instruction.a - borrowed, borrowed + count + 1);
-			visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosureUpvalues, state, visitor);
 			break;
 		}
 		case CallOperation.Return: {
@@ -192,7 +168,7 @@ export function visitInstructionDefs<T>(
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case ValueOperation.FromWords:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
@@ -203,12 +179,11 @@ export function visitInstructionDefs<T>(
 		case NumericOperation.BitwiseXor: case OpCode.BXOR:
 		case NumericOperation.ShiftLeft: case OpCode.SHL:
 		case NumericOperation.ShiftRight: case OpCode.SHR:
-		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.Negate: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI: case OpCode.UTOF: case OpCode.FTOU:
 
 
 		case NumericOperation.BitwiseNot: case OpCode.BNOT:
 		case OpCode.JAL:
-		case CallOperation.ReadCapture:
 		case OpCode.LOAD_MEM:
 		case MemoryOperation.ReadPair:
 		case OpCode.LOAD_MEM_D:
@@ -245,10 +220,10 @@ function appendRegister(registers: number[], register: number): void {
 export function collectInstructionUses(
 	instruction: Instruction,
 	maxRegister: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
+	resolveClosureCaptures: ClosureCaptureResolver,
 ): number[] {
 	const uses: number[] = [];
-	visitInstructionUses(instruction, maxRegister, resolveClosureUpvalues, uses, appendRegister);
+	visitInstructionUses(instruction, maxRegister, resolveClosureCaptures, uses, appendRegister);
 	return uses;
 }
 
@@ -274,10 +249,6 @@ function markBlockDef(state: BlockUseState, register: number): void {
 	state.def[register >>> 5] |= 1 << (register & 31);
 }
 
-function markRegisterBit(bits: Uint32Array, register: number): void {
-	bits[register >>> 5] |= 1 << (register & 31);
-}
-
 function expandRegisterBits(bits: Uint32Array, registerCount: number): Uint8Array {
 	const registers = new Uint8Array(registerCount);
 	for (let register = nextSetBit(bits, 0, registerCount); register < registerCount;
@@ -298,7 +269,7 @@ export function computeBlockLiveOut(
 	blocks: Block[],
 	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
+	resolveClosureCaptures: ClosureCaptureResolver,
 ): Uint8Array[] {
 	if (blocks.length === 0) {
 		return [];
@@ -323,7 +294,7 @@ export function computeBlockLiveOut(
 			visitInstructionUses(
 				instructions[index],
 				maxRegister,
-				resolveClosureUpvalues,
+				resolveClosureCaptures,
 				blockState,
 				markBlockUse,
 			);
@@ -364,72 +335,12 @@ export function computeBlockLiveOut(
 	return liveOut;
 }
 
-export function computeBlockOpenUpvaluesIn(
-	instructions: readonly Instruction[],
-	blocks: Block[],
-	{ predecessors, successors }: BlockGraph,
-	maxRegister: number,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
-): Uint8Array[] {
-	if (blocks.length === 0) {
-		return [];
-	}
-	const registerCount = maxRegister + 1;
-	const wordCount = (registerCount + 31) >>> 5;
-	const blockOpens: Uint32Array[] = new Array(blocks.length);
-	const openIn: Uint32Array[] = new Array(blocks.length);
-	const openOut: Uint32Array[] = new Array(blocks.length);
-	const limits = new Uint32Array(blocks.length);
-	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		const opens = new Uint32Array(wordCount);
-		blockOpens[blockIndex] = opens;
-		openIn[blockIndex] = new Uint32Array(wordCount);
-		openOut[blockIndex] = new Uint32Array(wordCount);
-		const block = blocks[blockIndex];
-		const exit = instructions[block.end - 1];
-		limits[blockIndex] = exit.op === OpCode.JMP && exit.a !== 0 ? Math.min(registerCount, exit.a - 1) : registerCount;
-		for (let index = block.start; index < block.end; index += 1) {
-			visitInstructionOpenUpvalueRegisters(
-				instructions[index],
-				maxRegister,
-				resolveClosureUpvalues,
-				opens,
-				markRegisterBit,
-			);
-		}
-	}
-
-	const pending = blocks.map((_block, index) => blocks.length - index - 1);
-	const queued = new Uint8Array(blocks.length).fill(1);
-	while (pending.length !== 0) {
-		const blockIndex = pending.pop()!;
-		queued[blockIndex] = 0;
-		const previousBlocks = predecessors[blockIndex];
-		const inSet = openIn[blockIndex], outSet = openOut[blockIndex], opens = blockOpens[blockIndex];
-		const limit = limits[blockIndex];
-		let changed = false;
-		for (let group = 0; group < wordCount; ++group) {
-			let incoming = 0;
-			for (const predecessor of previousBlocks) incoming |= openOut[predecessor][group];
-			inSet[group] = incoming;
-			const remaining = limit - group * 32;
-			const mask = remaining >= 32 ? -1 : remaining <= 0 ? 0 : (1 << remaining) - 1;
-			const outgoing = ((incoming | opens[group]) & mask) >>> 0;
-			if (outSet[group] !== outgoing) { outSet[group] = outgoing; changed = true; }
-		}
-		if (changed) for (const successor of successors[blockIndex]) {
-			if (!queued[successor]) { queued[successor] = 1; pending.push(successor); }
-		}
-	}
-	return openIn.map(bits => expandRegisterBits(bits, registerCount));
-}
-
 /** The optional visitor borrows each live set in descending instruction order. */
 export function computeInstructionLivenessAt(
 	instructions: readonly Instruction[],
 	maxRegister: number,
 	instructionIndices: ReadonlyArray<number>,
-	resolveClosureUpvalues: ClosureUpvalueResolver,
+	resolveClosureCaptures: ClosureCaptureResolver,
 	position: 'in' | 'out',
 	visit?: (instructionIndex: number, live: Uint8Array) => void,
 ): Uint8Array[] {
@@ -443,7 +354,7 @@ export function computeInstructionLivenessAt(
 		blocks,
 		graph,
 		maxRegister,
-		resolveClosureUpvalues,
+		resolveClosureCaptures,
 	);
 	const result: Uint8Array[] = new Array(instructionIndices.length);
 	const captureBeforeTransfer = position === 'out';
@@ -462,7 +373,7 @@ export function computeInstructionLivenessAt(
 			visitInstructionUses(
 				instruction,
 				maxRegister,
-				resolveClosureUpvalues,
+				resolveClosureCaptures,
 				live,
 				markLiveRegister,
 			);

@@ -4,7 +4,6 @@ import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { IO_CART_SELECT } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { ValueTag } from '../../machine/ts/spec/blua32/value_tag';
-import { relocateBlua32ImageTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { decodeBlua32Image } from '../../toolchain/ts/rompack/blua32_image';
@@ -87,7 +86,7 @@ for (const optLevel of [0, 3] as const) test(`O${optLevel}: source imports retai
 		assert.deepEqual(words.slice(5), [ValueTag.Record, ValueTag.Record]);
 		assert.equal(machine.memory.readMappedWord(words[3] + 8), rowType, 'constructor uses the System-owned nominal TypeId');
 		assert.equal(machine.memory.readMappedWord(words[4] + 8), (holderType | (slot << 31)) >>> 0, 'local TypeId belongs to the mounted socket');
-		const mounted = decodeBlua32Image(relocateBlua32ImageTypeReferences(cart.linked.bytes, cart.linked.layout.address, slot), cart.linked.layout.address);
+		const mounted = decodeBlua32Image(cart.linked.bytes, cart.linked.layout.address, slot);
 		const relinked = linkCartBlua32Image(system.biosImports, cart.object,
 			cart.metadata, cart.linked.layout.address, PSX_MACHINE_SPEC.ramBytes, { image: mounted, symbols: cart.linked.symbols });
 		assert.deepEqual(relinked.layout.types.map(type => type.address), mounted.types.map(type => type.address), 'live relink preserves qualified descriptor identities');

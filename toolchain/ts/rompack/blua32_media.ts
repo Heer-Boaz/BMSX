@@ -55,9 +55,10 @@ export function stageBlua32Executables(installedRom: Uint8Array, images: readonl
 export function loadBlua32ToolingImage(
 	rom: RomImage,
 	romBaseAddress: number,
+	domain: ExecutionDomainId,
 	tocEntries: readonly RomTocEntry[] | undefined = undefined,
 ): Blua32ToolingImage | null {
-	const layout = decodeBlua32RomImage(rom.bytes, romBaseAddress);
+	const layout = decodeBlua32RomImage(rom.bytes, romBaseAddress, domain);
 	if (!layout) {
 		return null;
 	}

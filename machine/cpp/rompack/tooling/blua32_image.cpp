@@ -1,4 +1,7 @@
 #include "blua32_image.h"
+#include "spec/blua32/metadata_address.h"
+#include <unordered_map>
+#include <unordered_set>
 
 #include "common/endian.h"
 #include "spec/blua32/image_format.h"
@@ -88,18 +91,18 @@ auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader {
 	return header;
 }
 
-auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress) -> std::optional<Blua32ImageLayout> {
+auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress, ExecutionDomainId domain) -> std::optional<Blua32ImageLayout> {
 	const Blua32BootHeader boot = decodeBlua32BootHeader(bytes);
 	if (boot.imageOffset == 0u) {
 		return std::nullopt;
 	}
 	return decodeBlua32Image(
 		bytes.subspan(boot.imageOffset, boot.imageByteCount),
-		romBaseAddress + boot.imageOffset
+		romBaseAddress + boot.imageOffset, domain
 	);
 }
 
-auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32ImageLayout {
+auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, ExecutionDomainId domain) -> Blua32ImageLayout {
 	if (bytes.size() < BLUA32_IMAGE_HEADER_SIZE) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image is smaller than its header.");
 	}
@@ -108,6 +111,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 	}
 
 	Blua32ImageLayout image;
+	image.domain = domain;
 	image.address = imageAddress;
 	image.bytes = bytes;
 	Blua32ImageHeader& header = image.header;
@@ -188,6 +192,16 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 	image.dataLoadBytes = bytes.subspan(dataLoadOffset, header.dataByteCount);
 	image.textBytes = bytes.subspan(textOffset, header.textByteCount);
 
+	static_cast<Blua32TypeMetadata&>(image) = readBlua32TypeMetadata(bytes, imageAddress, header, domain);
+	const auto bind = [&](u32 address) {
+		if ((address & 0xc0000000u) != 0) throw BMSX_RUNTIME_ERROR("Immutable BLua32 image contains a socket-qualified metadata address.");
+		return bindBlua32MetadataAddress(address, domain);
+	};
+	std::unordered_map<u32, const Blua32SignatureDescriptor*> signatures;
+	std::unordered_map<u32, const Blua32TypeDescriptor*> environments;
+	std::unordered_set<u32> sourceIds;
+	for (const auto& signature : image.signatures) signatures.emplace(signature.address, &signature);
+	for (const auto& type : image.types) if (type.descriptorKind == 3) environments.emplace(type.address, &type);
 	image.functions.reserve(header.functionCount);
 	for (u32 index = 0; index < header.functionCount; ++index) {
 		const u8* record = bytes.data() + functionTableOffset + index * BLUA32_FUNCTION_RECORD_SIZE;
@@ -202,10 +216,27 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 		const u32 flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
 		function.isVararg = (flags & BLUA32_FUNCTION_VARARG) != 0u;
 		function.staticClosure = (flags & BLUA32_FUNCTION_STATIC) != 0u;
-		const u32 upvalueTableAddress = readLE32(
-			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET
-		);
-		const u32 upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		function.captureTableAddress = bind(readLE32(record + BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET));
+		function.captureCount = readLE32(record + BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET);
+		function.stackMapTableAddress = readLE32(record + BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET);
+		function.signatureAddress = bind(readLE32(record + BLUA32_FUNCTION_SIGNATURE_OFFSET));
+		function.environmentTypeAddress = bind(readLE32(record + BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET));
+		function.sourceFunctionId = readLE32(record + BLUA32_FUNCTION_SOURCE_ID_OFFSET);
+		const auto signature = signatures.find(function.signatureAddress);
+		if (signature == signatures.end() || signature->second->parameters.size() != function.numParams
+			|| signature->second->variadic != function.isVararg || readLE32(record + BLUA32_FUNCTION_RESERVED_OFFSET) != 0
+			|| !sourceIds.insert(function.sourceFunctionId).second)
+			throw BMSX_RUNTIME_ERROR("BLua32 function signature or source identity is invalid.");
+		if (function.environmentTypeAddress == 0) {
+			if (function.captureTableAddress != 0 || function.captureCount != 0)
+				throw BMSX_RUNTIME_ERROR("Environment-free BLua32 function has captures.");
+		} else {
+			const auto environment = environments.find(function.environmentTypeAddress);
+			if (environment == environments.end() || environment->second->fieldTableAddress != function.captureTableAddress
+				|| environment->second->fields.size() != function.captureCount)
+				throw BMSX_RUNTIME_ERROR("BLua32 function captures differ from its typed environment.");
+			function.captures = environment->second->fields;
+		}
 		if ((function.codeAddress & 3u) != 0u
 			|| (function.codeByteCount & 3u) != 0u
 			|| function.codeAddress < header.textAddress
@@ -213,20 +244,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 				> static_cast<u64>(header.textAddress) + header.textByteCount) {
 			throw BMSX_RUNTIME_ERROR("BLua32 function text range is invalid.");
 		}
-		const u32 upvalueTableOffset = imageOffset(
-			upvalueTableAddress,
-			static_cast<u64>(upvalueCount) * BLUA32_UPVALUE_RECORD_SIZE,
-			imageAddress,
-			header.imageByteCount
-		);
-		function.upvalues.reserve(upvalueCount);
-		for (u32 upvalueIndex = 0; upvalueIndex < upvalueCount; ++upvalueIndex) {
-			const u32 word = readLE32(bytes.data() + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE);
-			function.upvalues.push_back(Blua32UpvalueRecord{
-				(word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u,
-				word & BLUA32_UPVALUE_INDEX_MASK,
-			});
-		}
+
 		image.functions.push_back(std::move(function));
 	}
 
@@ -256,7 +274,10 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 				image.constants.emplace_back(Blua32CodeFunctionConstant{readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)});
 				break;
 			case Blua32ConstantTag::TypeDescriptor:
-				image.constants.emplace_back(Blua32TypeDescriptorConstant{readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)});
+				image.constants.emplace_back(Blua32TypeDescriptorConstant{bind(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET))});
+				break;
+			case Blua32ConstantTag::SignatureDescriptor:
+				image.constants.emplace_back(Blua32SignatureDescriptorConstant{bind(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET))});
 				break;
 			case Blua32ConstantTag::String:
 				image.constants.emplace_back(decodeString(
@@ -285,7 +306,6 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 		header.systemGlobalNameTableAddress,
 		header.systemGlobalNameCount
 	);
-	static_cast<Blua32TypeMetadata&>(image) = readBlua32TypeMetadata(bytes, imageAddress, header);
 	return image;
 }
 

@@ -2,7 +2,7 @@ import { CallOperation } from './ir_opcode';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import { getJumpTarget, isJump, isSkipInstruction } from './control_flow';
 import type { Instruction } from './optimizer';
-import { visitInstructionDefs, visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver } from './optimizer/liveness';
+import { visitInstructionDefs, visitInstructionUses, type ClosureCaptureResolver } from './optimizer/liveness';
 
 type Match = { register: number; found: boolean };
 type WindowCallTargetProof = {
@@ -19,7 +19,7 @@ function matchRegister(match: Match, register: number): void {
 /** A relocated function may become a raw PC only if no path reads it as a
  * Value and every possible definition at its sole call site can become raw. */
 function createWindowCallTargetProof(
-	instructions: readonly Instruction[], maxStack: number, resolveClosure: ClosureUpvalueResolver,
+	instructions: readonly Instruction[], maxStack: number, resolveClosure: ClosureCaptureResolver,
 ): (load: number) => WindowCallTargetProof | undefined {
 	if (instructions.some(row => row.op === OpCode.JAL || row.op === OpCode.JREG)) return () => undefined;
 	const count = instructions.length;
@@ -124,25 +124,11 @@ function markRegister(registers: Set<number>, register: number): void {
 	registers.add(register);
 }
 
-/** A function address stored in a captured home is observable even when
- * its only instruction-level use is CALL. An open cell can also replace
- * the callable after LOADK. Neither its wire nor its target is private. */
-export function capturedCallHomes(rows: readonly Instruction[], maxStack: number, resolve: ClosureUpvalueResolver): Uint8Array | undefined {
-	let homes: Uint8Array | undefined;
-	for (const row of rows) {
-		if (row.boundFunctionProto === undefined && !row.unknownFunctionBinding) continue;
-		homes ??= new Uint8Array(maxStack);
-		visitInstructionOpenUpvalueRegisters(row, maxStack - 1, resolve, homes, (slots, slot) => { slots[slot] = 1; });
-	}
-	return homes;
-}
-
 /** Prove the materialized Function value is consumed only by the direct call. */
 function straightLineCall(instructions: readonly Instruction[], maxStack: number, start: number,
-	entries: ReadonlySet<number>, resolveClosure: ClosureUpvalueResolver, captured: Uint8Array | undefined): number {
+	entries: ReadonlySet<number>, resolveClosure: ClosureCaptureResolver): number {
 	if (start > 0 && isSkipInstruction(instructions[start - 1])) return -1;
 	const register = instructions[start].a;
-	if (captured?.[register]) return -1;
 	const registers = new Set<number>();
 	for (let i = start + 1; i < instructions.length; ++i) {
 		const instruction = instructions[i];
@@ -163,17 +149,16 @@ function straightLineCall(instructions: readonly Instruction[], maxStack: number
  * private if every reaching path still names that one relocation. Reuse
  * the CFG walk for finite dispatch sets and for subsequent loads. */
 export function createCallTargetProof(rows: readonly Instruction[], maxStack: number, entries: ReadonlySet<number>,
-	resolve: ClosureUpvalueResolver, captured: Uint8Array | undefined) {
+	resolve: ClosureCaptureResolver) {
 	let walk: ReturnType<typeof createWindowCallTargetProof> | undefined;
 	const joined = (load: number) => {
-		if (captured?.[rows[load].a]) return;
 		walk ??= createWindowCallTargetProof(rows, maxStack, resolve);
 		return walk(load);
 	};
 	return {
 		joined,
 		direct(load: number): number {
-			const pc = straightLineCall(rows, maxStack, load, entries, resolve, captured);
+			const pc = straightLineCall(rows, maxStack, load, entries, resolve);
 			if (pc >= 0) return pc;
 			const choice = joined(load);
 			return choice?.loads.length === 1 ? choice.instruction : -1;

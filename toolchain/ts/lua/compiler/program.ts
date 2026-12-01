@@ -9,7 +9,9 @@ import type { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { TraceStatementSelection } from './trace_statement';
 import type { ProgramStaticScopes } from './static_debug';
 import type { Blua32TypeRefKind } from '../../../../machine/ts/spec/blua32/type_format';
-import type { ProgramSignature } from './signature';
+import type { ProgramSignature, ProgramCapture } from './signature';
+import type { ProgramTypeReference } from './record_types';
+export type { ProgramCapture } from './signature';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
 export function constantValueTag(value: ProgramConstant): ValueTag {
@@ -67,7 +69,11 @@ export type ProgramStatementPoint = {
 	inlineCallSites: ReadonlyArray<InlineCallSite>;
 };
 
+export type ProgramCaptureLocation = Pick<ProgramCapture, 'offset' | 'type' | 'mutable'>;
+
 export type LocalSlotDebug = {
+	readonly type: ProgramTypeReference;
+	readonly cellType?: string;
 	readonly scalarType?: Blua32TypeRefKind.U32;
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
@@ -85,8 +91,9 @@ export type LocatedLocalSlotDebug = LocalSlotDebug & {
 	readonly valueLocations: readonly Blua32DebugValueRange[];
 };
 
-/** Defining declaration shared by source scopes and any physical capture routes. */
+/** Defining declaration shared by source scopes and typed environment fields. */
 export type LexicalDeclarationDebug = {
+	readonly type: ProgramTypeReference;
 	readonly scalarType?: Blua32TypeRefKind.U32;
 	functionId: string;
 	name: string;
@@ -95,10 +102,10 @@ export type LexicalDeclarationDebug = {
 	definition: SourceRange;
 };
 
-/** A visible outer declaration may never acquire a physical capture. */
+/** A visible outer declaration may remain outside the closure environment. */
 export type OuterBindingDebug = {
 	declarationIndex: number;
-	location: UpvalueDesc | null;
+	location: ProgramCaptureLocation | null;
 	inlineCallSites: ReadonlyArray<InlineCallSite>;
 };
 
@@ -141,7 +148,7 @@ export type ProgramMetadata = ProgramRuntimeSymbols & {
 	localSlotsByProto: ReadonlyArray<ReadonlyArray<LocatedLocalSlotDebug>>;
 	outerBindingsByProto: ReadonlyArray<ReadonlyArray<LocatedOuterBindingDebug>>;
 	lexicalDeclarations: ReadonlyArray<LexicalDeclarationDebug>;
-	upvalueBindingsByProto: ReadonlyArray<ReadonlyArray<number>>;
+	captureBindingsByProto: ReadonlyArray<ReadonlyArray<number>>;
 };
 
 export type Program = {
@@ -177,15 +184,10 @@ export type ProgramFunctionSymbol = {
 	softwareWidth?: number;
 };
 
-export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2 };
-export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1 };
-export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0 };
-export const STOCK_FUNCTION_CONTRACT_ACCEPTS: ProgramFunctionSymbol = { path: 'kernel/function_contract', exportPathKey: 'accepts', softwareResults: 1 };
-export const STOCK_UNSIGNED_DIVIDE: ProgramFunctionSymbol = { path: 'kernel/word_arithmetic', exportPathKey: 'internal.divide_word', softwareResults: 1 };
-export const STOCK_UNSIGNED_MODULUS: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'modulus', softwareResults: 1 };
-export const STOCK_UNSIGNED_TO_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'to_f32', softwareResults: 1 };
-export const STOCK_UNSIGNED_FROM_FLOAT: ProgramFunctionSymbol = { path: 'kernel/word_unsigned', exportPathKey: 'from_f32', softwareResults: 1 };
-export const STOCK_UNSIGNED_EXPORTS = [STOCK_UNSIGNED_DIVIDE, STOCK_UNSIGNED_MODULUS, STOCK_UNSIGNED_TO_FLOAT, STOCK_UNSIGNED_FROM_FLOAT] as const;
+export const STOCK_MANAGED_RESERVE: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'reserve', softwareResults: 2, softwareLinkSymbol: 'managed_reserve' };
+export const STOCK_MANAGED_PUBLISH: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'publish', softwareResults: 1, softwareLinkSymbol: 'managed_publish' };
+export const STOCK_MANAGED_BARRIER: ProgramFunctionSymbol = { path: 'kernel/managed_object', exportPathKey: 'barrier', softwareResults: 0, softwareLinkSymbol: 'managed_barrier' };
+export const STOCK_FUNCTION_CONTRACT_ACCEPTS: ProgramFunctionSymbol = { path: 'kernel/function_contract', exportPathKey: 'accepts', softwareResults: 1, softwareLinkSymbol: 'function_contract_accepts' };
 
 export const STOCK_TABLE_CONSTRUCTOR: ProgramFunctionSymbol = {
 	path: 'kernel/bios_create_table', exportPathKey: 'construct', softwareResults: 1, softwareLinkSymbol: 'construct_table',
@@ -262,29 +264,21 @@ export const STOCK_ARITHMETIC_EXPORTS: readonly ProgramFunctionSymbol[] = [
 	STOCK_DIVIDE, STOCK_FLOOR_DIVIDE, STOCK_MODULUS, STOCK_NEGATE, STOCK_REQUIRE_INTEGER,
 ];
 
-export const STOCK_FUNCTION_BINDING: ProgramFunctionSymbol = {
-	path: 'kernel/function_binding', exportPathKey: 'construct', softwareLinkSymbol: 'bind_function',
-};
+
 
 export const STOCK_TABLE_ASSIGNMENT: ProgramFunctionSymbol = {
 	path: 'kernel/bios_table_store', exportPathKey: 'assign', softwareLinkSymbol: 'assign_table',
 };
 
-export const STOCK_CAPTURE_READ: ProgramFunctionSymbol = {
-	path: 'kernel/capture_access', exportPathKey: 'read', softwareResults: 2, softwareLinkSymbol: 'read_capture',
-};
 
-export const STOCK_CAPTURE_WRITE: ProgramFunctionSymbol = {
-	path: 'kernel/capture_access', exportPathKey: 'write', softwareResults: 0, softwareLinkSymbol: 'write_capture',
-};
+
+
 
 export const STOCK_INDIRECT_ENTRY: ProgramFunctionSymbol = {
 	path: 'kernel/function_binding', exportPathKey: 'entry_pc', softwareResults: 1, softwareLinkSymbol: 'indirect_entry',
 };
 
-export const STOCK_SCOPE_CLOSE: ProgramFunctionSymbol = {
-	path: 'kernel/thread_retire', exportPathKey: 'close_scope', softwareResults: 0, softwareLinkSymbol: 'close_scope',
-};
+
 
 export function programModuleExportKey(path: string, exportPathKey: string): string {
 	return `${path}\0${exportPathKey}`;
@@ -318,12 +312,8 @@ export type Proto = {
 	numParams: number;
 	isVararg: boolean;
 	maxStack: number;
-	upvalueDescs: UpvalueDesc[];
+	captures: readonly ProgramCapture[];
 	staticClosure: boolean;
 	stackMaps?: readonly ProgramStackMap[];
 };
 
-export type UpvalueDesc = {
-	inStack: boolean;
-	index: number;
-};

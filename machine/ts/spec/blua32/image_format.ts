@@ -39,8 +39,8 @@ export const BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 4;
 export const BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 8;
 export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 12;
 export const BLUA32_FUNCTION_FLAGS_OFFSET = 16;
-export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20;
-export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24;
+export const BLUA32_FUNCTION_CAPTURE_TABLE_ADDRESS_OFFSET = 20;
+export const BLUA32_FUNCTION_CAPTURE_COUNT_OFFSET = 24;
 export const BLUA32_FUNCTION_STACK_MAP_ADDRESS_OFFSET = 28;
 export const BLUA32_FUNCTION_SIGNATURE_OFFSET = 32;
 export const BLUA32_FUNCTION_ENVIRONMENT_TYPE_OFFSET = 36;
@@ -104,4 +104,5 @@ export const enum Blua32ConstantTag {
 	Float = 4,
 	CodeFunction = 12,
 	TypeDescriptor = 13, // Linker-owned immutable address; not a guest Record value.
+	SignatureDescriptor = 14,
 }

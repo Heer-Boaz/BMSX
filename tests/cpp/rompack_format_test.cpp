@@ -346,7 +346,7 @@ int main() {
 	try {
 		bmsx::decodeBlua32Image(
 			functionRangeImage,
-			bmsx::SYSTEM_ROM_BASE + bmsx::test::BLUA32_TEST_IMAGE_OFFSET
+			bmsx::SYSTEM_ROM_BASE + bmsx::test::BLUA32_TEST_IMAGE_OFFSET, bmsx::SYSTEM_EXECUTION_DOMAIN_ID
 		);
 	} catch (const std::runtime_error&) {
 		functionRangeRejected = true;

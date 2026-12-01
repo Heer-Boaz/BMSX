@@ -211,7 +211,7 @@ return table, table[1]
 	}
 	assert.equal(memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 1, 'the terminal completes the fault report');
 	assert.equal(memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_DOMAIN), 0);
-	const tooling = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE);
+	const tooling = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE, -1);
 	const symbols = tooling!.symbols!.metadata.staticScopes.declarations;
 	const address = (name: string) => symbols.find(symbol => symbol.name === name)!.address!;
 	const report = address('monitor_entry');

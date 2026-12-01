@@ -8,13 +8,13 @@ import { CallOperation, ReturnSource } from '../ir_opcode';
 import type { Instruction } from './index';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs,
-	visitInstructionOpenUpvalueRegisters, visitInstructionUses, type ClosureUpvalueResolver,
+	visitInstructionUses, type ClosureCaptureResolver,
 } from './liveness';
 import { SsaValueType, WordValueWidth, wordValueWidth, type inferSsaValueTypes } from './value_types';
 import type { WordLanes } from './word_frame';
 import { visitSsaReachingValues } from './ssa';
 
-const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record | SsaValueType.Array;
+const heapReferences = SsaValueType.String | SsaValueType.Table | SsaValueType.Closure | SsaValueType.Thread | SsaValueType.Record | SsaValueType.Array | SsaValueType.Callable;
 
 function open(slots: Uint8Array, slot: number): void { slots[slot] = 1; }
 function kill(slots: Uint8Array, slot: number): void { slots[slot] = 0; }
@@ -81,7 +81,7 @@ export function incomingTupleLifetime(rows: readonly Instruction[]): Uint8Array 
  * Lowering supplies the final continuation PC and outgoing arguments from
  * the actual ABI placement. The current callable belongs to this frame. */
 export function planCallRootMaps(
-	rows: readonly Instruction[], frame: WordLanes, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureUpvalueResolver, points: number[],
+	rows: readonly Instruction[], frame: WordLanes, analysis: ReturnType<typeof inferSsaValueTypes>, resolveClosure: ClosureCaptureResolver, points: number[],
 	tupleLive = incomingTupleLifetime(rows), hasCallable = true,
 ): ReadonlyMap<number, CallRootMap> {
 	const maps = new Map<number, CallRootMap>();
@@ -94,15 +94,8 @@ export function planCallRootMaps(
 		const live = liveByInstruction.get(i);
 		if (live === undefined) return;
 		const row = rows[i];
-		// Results do not exist yet. During closure construction the cell
-		// may not yet be linked, so its source is a frame root here.
-		// Once linked the stopped thread traces the actual open-cell
-		// list, not the union of captures on all predecessor paths.
+		// A suspended call has not produced its results yet.
 		visitInstructionDefs(row, maxRegister, live, kill);
-		visitInstructionOpenUpvalueRegisters(row, maxRegister, resolveClosure, live, open);
-		// The raw capture writer may suspend before publishing its pair
-		// to the cell. Its source remains an owner until that store.
-		if (row.op === CallOperation.WriteCapture) live[row.a] = 1;
 		const closing = row.op === CallOperation.Return;
 		const openResults = closing && row.c === ReturnSource.Registers && row.b === 0;
 		if (closing && !openResults)
@@ -117,7 +110,7 @@ export function planCallRootMaps(
 			const known = id === undefined || id < 0 ? frame.homeTypes[slot] : (analysis.useType(i, id) || SsaValueType.Any) & frame.homeTypes[slot];
 			if (!(known & heapReferences)) continue;
 			const pair = wordValueWidth(known) === WordValueWidth.Pair ? BLUA32_STACK_MAP_PAIR_BIT : 0;
-			const tag = pair ? 0 : wordValueTag(known) << PROGRAM_STACK_ROOT_TAG_SHIFT;
+			const tag = pair ? 0 : ((known & ~SsaValueType.Nil) === SsaValueType.Callable ? 16 : wordValueTag(known)) << PROGRAM_STACK_ROOT_TAG_SHIFT;
 			roots.push(frame.bases[slot] | pair | tag);
 		}
 		if (openResults) maps.set(i, { roots, tuples: returningTuple });

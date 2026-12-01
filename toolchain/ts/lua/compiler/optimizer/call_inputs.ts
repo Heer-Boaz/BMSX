@@ -1,10 +1,10 @@
 import { visitBranchTargets } from '../control_flow';
-import { capturedCallHomes, createCallTargetProof } from '../window_call_targets';
+import { createCallTargetProof } from '../window_call_targets';
 import type { Proto } from '../program';
 import type { ProgramCodeFunctionTarget } from '../program_object';
 import type { TableAccessPlan, TableOperand } from '../table_operations';
 import type { Instruction } from './index';
-import type { ClosureUpvalueResolver } from './liveness';
+import type { ClosureCaptureResolver } from './liveness';
 import { SsaValueType, type inferSsaValueTypes } from './value_types';
 import { visitSsaReachingValues } from './ssa';
 
@@ -18,10 +18,10 @@ type Entry = {
 };
 export type WordInputSite = ReadonlyMap<number, InputFact>;
 
-function reachingType(analysis: ReturnType<typeof inferSsaValueTypes>, captured: ReadonlySet<number>,
+function reachingType(analysis: ReturnType<typeof inferSsaValueTypes>,
 	current: Int32Array, pc: number, register: number): SsaValueType {
 	const id = current[register];
-	return captured.has(register) || id === undefined || id < 0
+	return id === undefined || id < 0
 		? SsaValueType.Any : analysis.useType(pc, id) || SsaValueType.Any;
 }
 
@@ -31,7 +31,7 @@ function reachingType(analysis: ReturnType<typeof inferSsaValueTypes>, captured:
 export function allocateCallInputs(protos: readonly Proto[], code: readonly { instructions: readonly Instruction[] }[],
 	tableAccesses: (index: number) => ReadonlyMap<number, TableAccessPlan>,
 	closed: ReadonlySet<number>, escaped: ReadonlySet<number>, rawEntries: ReadonlySet<number>,
-	resolve: (symbol: ProgramCodeFunctionTarget) => number | undefined, captures: ClosureUpvalueResolver,
+	resolve: (symbol: ProgramCodeFunctionTarget) => number | undefined, captures: ClosureCaptureResolver,
 	analyze: (index: number, inputs: Uint16Array, sites: WordInputSite, results: ReadonlyMap<number, Uint16Array>, needsResult: boolean) => Uint16Array | undefined,
 	allocate: (index: number, inputs: Uint16Array, results: ReadonlyMap<number, Uint16Array>) => void): void {
 	const entries: Entry[] = protos.map((proto, index) => ({
@@ -64,7 +64,6 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 					}
 				}
 			}
-			if (row.boundFunctionProto !== undefined) caller.references.push(entries[row.boundFunctionProto]);
 			if (row.softwareCall !== undefined) {
 				const target = resolve(row.softwareCall);
 				if (target !== undefined) caller.references.push(entries[target]);
@@ -78,7 +77,7 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 			if (!proof) {
 				const branches = new Set<number>();
 				for (const row of rows) visitBranchTargets(row, pc => branches.add(pc));
-				proof = createCallTargetProof(rows, protos[caller.proto].maxStack, branches, captures, capturedCallHomes(rows, protos[caller.proto].maxStack, captures));
+				proof = createCallTargetProof(rows, protos[caller.proto].maxStack, branches, captures);
 			}
 			const callee = entries[target], pc = proof.direct(i);
 			if (pc < 0 || rows[pc].b === 0) { callee.unprovedCallers.push(caller); continue; }
@@ -146,7 +145,7 @@ export function allocateCallInputs(protos: readonly Proto[], code: readonly { in
 
 /** Join the reaching SSA definitions before the call kills its suffix. */
 export function collectCallInputs(rows: readonly Instruction[], analysis: ReturnType<typeof inferSsaValueTypes>,
-	captured: ReadonlySet<number>, sites: WordInputSite): void {
+	sites: WordInputSite): void {
 	visitSsaReachingValues(analysis.ssa, (i, current) => {
 		const site = sites.get(i);
 		if (site) {
@@ -158,9 +157,9 @@ export function collectCallInputs(rows: readonly Instruction[], analysis: Return
 					if (operand === undefined) type = SsaValueType.Nil;
 					else if (operand.kind === 'integer') type = SsaValueType.Integer;
 					else if (operand.kind === 'constant') type = analysis.constant(operand.index);
-					else type = reachingType(analysis, captured, current, i, operand.register);
+					else type = reachingType(analysis, current, i, operand.register);
 				} else if (n >= count - 1) type = SsaValueType.Nil;
-				else type = reachingType(analysis, captured, current, i, a + n + 1);
+				else type = reachingType(analysis, current, i, a + n + 1);
 				const refined = site.inputs[n] & type;
 				if (refined !== site.inputs[n]) { site.inputs[n] = refined; site.changed = true; }
 			}

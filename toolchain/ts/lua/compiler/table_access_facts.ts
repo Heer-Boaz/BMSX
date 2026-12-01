@@ -7,7 +7,7 @@ import { CallOperation, MemoryOperation, NumericOperation, TableOperation } from
 import { constantValueTag, type ProgramConstant } from './program';
 import type { Instruction, OptimizationContext } from './optimizer';
 import { computeMaxRegister, createsTable } from './optimizer/instructions';
-import { visitInstructionOpenUpvalueRegisters, visitInstructionUses } from './optimizer/liveness';
+import { visitInstructionUses } from './optimizer/liveness';
 import { SsaValueType, type inferSsaValueTypes } from './optimizer/value_types';
 import { constPoolValueForOptimization } from './optimizer/values';
 import { visitSsaReachingValues } from './optimizer/ssa';
@@ -102,11 +102,10 @@ export function analyzeTableAccesses(instructions: readonly Instruction[], types
 	const empty = (): TableAccessFacts => ({ fixedSlots: new Map(), freshStores: new Map(), resultTypes: new Map(), deltaResultTypes: new Map() });
 	const graph = types.ssa;
 	if (graph === undefined || graph.predecessors[0]?.length || !instructions.some(createsTable)) return { solve: empty };
-	const maxRegister = computeMaxRegister(instructions), captured = new Uint8Array(maxRegister + 1);
+	const maxRegister = computeMaxRegister(instructions);
 	for (const row of instructions) {
-		if (row.unknownFunctionBinding || row.op === OpCode.JAL || row.op === OpCode.JREG
+		if (row.op === OpCode.JAL || row.op === OpCode.JREG
 			|| row.op === OpCode.MOV && (row.c === ValueMoveKind.SetBase || row.c === ValueMoveKind.AddBase || row.c === ValueMoveKind.WriteIndexed)) return { solve: empty };
-		visitInstructionOpenUpvalueRegisters(row, maxRegister, context.getClosureUpvalues, captured, (slots, slot) => { slots[slot] = 1; });
 	}
 	const values = tableValueFacts(instructions, graph, context, storageExtents);
 	const cells: CellKind[] = [CellKind.Effect], initial = [1];
@@ -165,7 +164,7 @@ export function analyzeTableAccesses(instructions: readonly Instruction[], types
 		const row = instructions[pc], { op, a, b, c } = row;
 		const access = accessAt.get(pc), object = constructors.get(pc);
 		if (object !== undefined) {
-			define(pc, object.owner, DefinitionKind.Constant, captured[a] || context.closureWrittenRegisters.has(a) ? absent : present);
+			define(pc, object.owner, DefinitionKind.Constant, present);
 			define(pc, object.layout, DefinitionKind.Constant, present);
 			define(pc, object.length, DefinitionKind.Constant, 1);
 			for (const slot of object.slots.values()) {
@@ -192,22 +191,18 @@ export function analyzeTableAccesses(instructions: readonly Instruction[], types
 			}
 		}
 		// Only aliases and the receiver role retain ownership. Publishing a
-		// value, exposing its raw pointer, or assigning a captured home ends
+		// value or exposing its raw pointer ends
 		// that object's private lifetime, independently of its slot contents.
 		const escaped = new Set<Constructor>();
 		let subject = access === undefined ? op === OpCode.MOV && (c === ValueMoveKind.Copy || c === ValueMoveKind.Tag) ? b : -1
 			: access.read ? b : a;
-		visitInstructionUses(row, maxRegister, context.getClosureUpvalues, undefined, (_state, register) => {
+		visitInstructionUses(row, maxRegister, context.getClosureCaptures, undefined, (_state, register) => {
 			if (op === NumericOperation.Equal || op === NumericOperation.Less || op === NumericOperation.LessEqual
 				|| op === OpCode.IEQ || op === OpCode.ILT || op === OpCode.ILE || op === OpCode.LTU || op === OpCode.LEU) return;
 			if (register === subject) { subject = -1; return; }
 			const owner = constructors.get(values.constructors[current[register]]);
 			if (owner !== undefined) escaped.add(owner);
 		});
-		if (op === OpCode.MOV && c === ValueMoveKind.Copy && captured[a]) {
-			const owner = constructors.get(values.constructors[current[b]]);
-			if (owner !== undefined) escaped.add(owner);
-		}
 		for (const owner of escaped) define(pc, owner.owner, DefinitionKind.Constant, absent);
 		// A static address is disjoint only while the complete store remains
 		// within that declared object. Integer addresses can reconstruct heap

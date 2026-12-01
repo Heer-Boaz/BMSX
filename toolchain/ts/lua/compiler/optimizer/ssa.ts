@@ -68,7 +68,7 @@ const supportsRkB = (op: InstructionOperation): boolean => {
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
@@ -96,7 +96,7 @@ const supportsRkC = (op: InstructionOperation): boolean => {
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.FADD: case OpCode.FSUB: case OpCode.FMUL: case OpCode.FDIV:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
@@ -133,7 +133,7 @@ const isValueNumberable = (op: InstructionOperation): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
 
@@ -402,7 +402,7 @@ const evaluateSccpDef = (
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
 
@@ -634,7 +634,6 @@ const runSccp = (
 
 type SsaUseState = {
 	current: Int32Array;
-	closureWrittenRegisters: ReadonlySet<number>;
 	valueReg: number[];
 	valueDef: ValueDef[];
 	uses: UseSlot[] | undefined;
@@ -645,15 +644,7 @@ type SsaUseState = {
 function appendSsaUse(state: SsaUseState, field: 'a' | 'b' | 'c', reg: number,
 	rkMaskBit: number | null, allowRk: boolean): void {
 	if (reg < 0) return;
-	let valueId: number;
-	if (state.closureWrittenRegisters.has(reg)) {
-		// An IRQ closure may rewrite this open upvalue between any two instructions.
-		valueId = state.valueReg.length;
-		state.valueReg.push(reg);
-		state.valueDef.push({ kind: 'instr', index: -1 });
-	} else {
-		valueId = state.current[reg];
-	}
+	const valueId = state.current[reg];
 	(state.uses ??= []).push({ field, reg, rkMaskBit, allowRk, valueId });
 }
 
@@ -684,7 +675,7 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 		case NumericOperation.FloorDivide: case NumericOperation.Modulus: case NumericOperation.Divide:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
 
@@ -705,14 +696,13 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 		case NumericOperation.Negate:
 
 
-		case NumericOperation.BitwiseNot: case OpCode.BNOT: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI:
+		case NumericOperation.BitwiseNot: case OpCode.BNOT: case ValueOperation.FromPayload: case OpCode.FNEG: case OpCode.ITOF: case OpCode.FTOI: case OpCode.UTOF: case OpCode.FTOU:
 			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case ValueOperation.FromWords:
 			appendSsaUse(state, 'b', instruction.b, null, false);
 			appendSsaUse(state, 'c', instruction.c, null, false);
 			break;
-		case CallOperation.WriteCapture:
 		case OpCode.MTC0:
 			appendSsaUse(state, 'a', instruction.a, null, false);
 			break;
@@ -1053,7 +1043,7 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADNIL:
 		case OpCode.ADD:
 		case OpCode.SUB:
-		case OpCode.MUL:
+		case OpCode.MUL: case OpCode.UDIV: case OpCode.UMOD: case OpCode.MULHU:
 		case OpCode.MOD:
 		case OpCode.FLOORDIV:
 
@@ -1153,13 +1143,13 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 	const graph = buildBlockGraph(instructions, blocks);
 	const { predecessors, successors } = graph;
 	const { idom } = computeDominators(blocks, predecessors, successors);
-	const resolveClosureUpvalues = context.getClosureUpvalues;
+	const resolveClosureCaptures = context.getClosureCaptures;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
 		graph,
 		maxRegister,
-		resolveClosureUpvalues,
+		resolveClosureCaptures,
 	);
 	const pinnedTargets = new Set<number>();
 	for (let i = 0; i < instructions.length; i += 1) {
@@ -1276,7 +1266,7 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 				const uses = collectInstructionUses(
 					instruction,
 					maxRegister,
-					resolveClosureUpvalues,
+					resolveClosureCaptures,
 				);
 				for (let u = 0; u < uses.length; u += 1) {
 					useBlocksByReg[uses[u]].add(blockIndex);
@@ -1343,9 +1333,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 					continue;
 				}
 				const dest = defs[0];
-				if (context.closureWrittenRegisters.has(dest)) {
-					continue;
-				}
 				if (defCount[dest] !== 1) {
 					continue;
 				}
@@ -1355,11 +1342,11 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 				const uses = collectInstructionUses(
 					instruction,
 					maxRegister,
-					resolveClosureUpvalues,
+					resolveClosureCaptures,
 				);
 				let invariant = true;
 				for (let u = 0; u < uses.length; u += 1) {
-					if (context.closureWrittenRegisters.has(uses[u]) || defCount[uses[u]] > 0) {
+					if (defCount[uses[u]] > 0) {
 						invariant = false;
 						break;
 					}
@@ -1515,12 +1502,6 @@ const unrollNumericForLoops = (set: InstructionSet, context: OptimizationContext
 			const limitReg = ltPos.b;
 			const indexReg = ltPos.c;
 			if (ltNeg.b !== indexReg || ltNeg.c !== limitReg) {
-				continue;
-			}
-			if (context.closureWrittenRegisters.has(indexReg)
-				|| context.closureWrittenRegisters.has(limitReg)
-				|| context.closureWrittenRegisters.has(stepReg)
-			) {
 				continue;
 			}
 			const incInstr = instructions[incIndex];
@@ -1693,7 +1674,7 @@ const applyLoopOptimizations = (set: InstructionSet, context: OptimizationContex
 	return current;
 };
 
-export function buildRegisterSsa(instructions: readonly Instruction[], context: Pick<OptimizationContext, 'closureWrittenRegisters'>,
+export function buildRegisterSsa(instructions: readonly Instruction[],
 	defsFor: typeof collectInstructionDefs = collectInstructionDefs) {
 	const maxRegister = computeMaxRegister(instructions);
 	const blocks = buildBasicBlocks(instructions);
@@ -1750,9 +1731,6 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 	}
 
 	for (let reg = 0; reg <= maxRegister; reg += 1) {
-		if (context.closureWrittenRegisters.has(reg)) {
-			continue;
-		}
 		const defBlocks = Array.from(defBlocksByReg[reg]);
 		if (defBlocks.length === 0) {
 			continue;
@@ -1815,7 +1793,7 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 		return valueId;
 	};
 
-	const useState: SsaUseState = { current, closureWrittenRegisters: context.closureWrittenRegisters,
+	const useState: SsaUseState = { current,
 		valueReg, valueDef, uses: undefined };
 
 	visitDominatorTree(domChildren, blockIndex => {
@@ -1836,9 +1814,6 @@ export function buildRegisterSsa(instructions: readonly Instruction[], context: 
 				const slots: DefSlot[] = [];
 				for (let d = 0; d < defs.length; d += 1) {
 					const reg = defs[d];
-					if (context.closureWrittenRegisters.has(reg)) {
-						continue;
-					}
 					const valueId = pushValue(reg, { kind: 'instr', index: i });
 					if (defs.length === 1) {
 						instrPrimaryDef[i] = valueId;
@@ -1880,7 +1855,7 @@ export const applyGlobalOptimizations = (
 	if (count === 0) {
 		return set;
 	}
-	const graph = buildRegisterSsa(instructions, context);
+	const graph = buildRegisterSsa(instructions);
 	const { blocks, blockForIndex, predecessors, rpo, domChildren, phiByBlock, valueReg, valueDef,
 		instrUses, instrPrimaryDef } = graph;
 

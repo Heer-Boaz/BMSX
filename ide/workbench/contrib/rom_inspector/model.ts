@@ -115,7 +115,7 @@ export class RomInspectorModel {
 	}
 	private loadCode(): void {
 		const snapshot = this.snapshot;
-		this.code = loadBlua32ToolingImage({ bytes: snapshot.rom, header: snapshot.header }, snapshot.domain === -1 ? SYSTEM_ROM_BASE : CART_ROM_BASE, snapshot.assets);
+		this.code = loadBlua32ToolingImage({ bytes: snapshot.rom, header: snapshot.header }, snapshot.domain === -1 ? SYSTEM_ROM_BASE : CART_ROM_BASE, snapshot.domain, snapshot.assets);
 		if (this.code === null) return;
 		const code = this.code;
 		const base = snapshot.domain === -1 ? SYSTEM_ROM_BASE : CART_ROM_BASE;

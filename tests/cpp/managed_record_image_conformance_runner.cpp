@@ -1,5 +1,4 @@
 #include "common/endian.h"
-#include "rompack/blua32_type_relocation.h"
 #include "rompack/tooling/blua32_image.h"
 #include "spec/bmsx/memory_map.h"
 
@@ -20,7 +19,7 @@ void write(const std::string& path, std::span<const bmsx::u8> bytes) {
 }
 std::vector<bmsx::u8> describe(const bmsx::Blua32ImageLayout& image, std::span<const bmsx::Blua32RecordTypeImport> imports) {
 	using namespace bmsx;
-	const auto records = bindBlua32ImageTypes(image, imports);
+	const auto records = bindBlua32ImageContracts(image, imports).types;
 	std::vector<u8> bytes;
 	const auto word = [&](u32 value) { const size_t offset = bytes.size(); bytes.resize(offset + 4); writeLE32(bytes.data() + offset, value); };
 	word(image.header.typeDirectoryAddress); word(image.header.contractManifestAddress); word(static_cast<u32>(records.size()));
@@ -44,15 +43,14 @@ int main(int argc, char** argv) {
 	try {
 		using namespace bmsx;
 		const auto systemBytes = read(argv[1]), cartBytes = read(argv[2]);
-		const auto system = decodeBlua32Image(systemBytes, 4096);
-		const auto imports = bindBlua32ImageTypes(system, {});
+		const auto system = decodeBlua32Image(systemBytes, 4096, SYSTEM_EXECUTION_DOMAIN_ID);
+		const auto imports = bindBlua32ImageContracts(system, {}).types;
 		write(std::string(argv[3]) + ".system", describe(system, {}));
 		for (ExecutionDomainId slot : {0, 1}) {
-			const auto mounted = relocateBlua32ImageTypeReferences(cartBytes, CART_ROM_BASE + 4096, slot);
-			const auto cart = decodeBlua32Image(mounted.bytes, CART_ROM_BASE + 4096);
+			const auto cart = decodeBlua32Image(cartBytes, CART_ROM_BASE + 4096, slot);
 			write(std::string(argv[3]) + ".slot" + std::to_string(slot), describe(cart, imports));
-			write(std::string(argv[3]) + ".mounted" + std::to_string(slot), mounted.bytes);
-			assertRetainedBlua32Types(cart, decodeBlua32Image(mounted.bytes, CART_ROM_BASE + 4096));
+			write(std::string(argv[3]) + ".mounted" + std::to_string(slot), cartBytes);
+			assertRetainedBlua32Types(cart, decodeBlua32Image(cartBytes, CART_ROM_BASE + 4096, slot));
 		}
 		return 0;
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

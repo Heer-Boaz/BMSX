@@ -99,7 +99,7 @@ test('stock table stores leave marked reference writes and displaced-node collis
 		'--store-dir', join(directory, 'store')], { encoding: 'utf8' });
 	const systemPath = join(directory, 'system', 'bmsx-bios.debug.rom'), system = readFileSync(systemPath);
 	await t.test('the complete stock firmware contains no retired table opcodes', () => {
-		const layout = decodeBlua32RomImage(system, SYSTEM_ROM_BASE)!;
+		const layout = decodeBlua32RomImage(system, SYSTEM_ROM_BASE, -1)!;
 		const retired = new Set([OpCode.GETI, OpCode.GETT, OpCode.GETFIELD, OpCode.SELF, OpCode.LEN, OpCode.RESERVED_0A,
 			OpCode.SETI, OpCode.SETT, OpCode.SETFIELD]);
 		for (const fn of layout.functions) {

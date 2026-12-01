@@ -10,8 +10,7 @@ import { collectProgramSources, collectInstalledProgramSources, type ProgramSour
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { decodeBlua32RomImage, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
-import { relocateBlua32RomTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
-import { bindBlua32ImageTypes } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import { bindBlua32ImageContracts } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
@@ -459,8 +458,6 @@ export function layoutBlua32MediaInstallation(
 				image.diagnosticSources,
 				image.assetChanges,
 			);
-			const layer = cartridgeLayers[slot]!;
-			layer.bytes = relocateBlua32RomTypeReferences(layer.bytes, slot as 0 | 1);
 		}
 	}
 	const currentMedia = sources.currentBlua32Media;
@@ -483,11 +480,11 @@ export function layoutBlua32MediaInstallation(
 			continue;
 		}
 		cartridgeImages[slot] = createBlua32SourceImage(
-			decodeBlua32RomImage(layer.bytes, CART_ROM_BASE)!,
+			decodeBlua32RomImage(layer.bytes, CART_ROM_BASE, slot as 0 | 1)!,
 			rebuilt.cartridgeSlots[slot]!.linked.symbols,
 			compiledBlua32Sources(rebuilt.cartridgeSlots[slot]!.diagnosticSources), sources.cartridgeSlots[slot]!.contextId,
 		);
-		bindBlua32ImageTypes(cartridgeImages[slot]!.layout, systemImage!.biosImports.recordTypes);
+		bindBlua32ImageContracts(cartridgeImages[slot]!.layout, systemImage!.biosImports.recordTypes, systemImage!.biosImports.signatures);
 	}
 	return {
 		rebuilt,

@@ -64,17 +64,17 @@ void reportLibretroRuntimeError(
 	const auto& systemBytes = runtime.machine.memory.systemRomStorage();
 	toolingMedia.system = loadBlua32ToolingImage(
 		RomImage{{systemBytes.data(), systemBytes.size()}, parseCartHeader(systemBytes.data(), systemBytes.size())},
-		SYSTEM_ROM_BASE
+		SYSTEM_ROM_BASE, SYSTEM_EXECUTION_DOMAIN_ID
 	);
-	const auto systemTypes = toolingMedia.system ? bindBlua32ImageTypes(toolingMedia.system->layout, {}) : std::vector<Blua32RecordTypeImport>{};
+	const auto systemContracts = toolingMedia.system ? bindBlua32ImageContracts(toolingMedia.system->layout, {}) : Blua32BoundMetadata{};
 	for (u32 slot = 0u; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
 		const auto* bytes = runtime.machine.cartridgeController.romStorage(slot);
 		if (bytes == nullptr) continue;
 		toolingMedia.cartridgeSlots[slot] =
 			loadBlua32ToolingImage(
 				RomImage{{bytes->data(), bytes->size()}, parseCartHeader(bytes->data(), bytes->size())},
-				CART_ROM_BASE);
-		if (toolingMedia.cartridgeSlots[slot]) bindBlua32ImageTypes(toolingMedia.cartridgeSlots[slot]->layout, systemTypes);
+				CART_ROM_BASE, static_cast<ExecutionDomainId>(slot));
+		if (toolingMedia.cartridgeSlots[slot]) bindBlua32ImageContracts(toolingMedia.cartridgeSlots[slot]->layout, systemContracts.types, systemContracts.signatures);
 	}
 	const int executionDomainId = cpu.readLastExecutionDomain();
 	const Blua32ToolingImage& toolingImage =

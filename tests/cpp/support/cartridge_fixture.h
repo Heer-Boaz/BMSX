@@ -1,7 +1,6 @@
 #pragma once
 
 #include "machine/devices/cartridge/contracts.h"
-#include "rompack/blua32_type_relocation.h"
 #include "spec/bmsx/rom_package.h"
 
 #include <span>
@@ -9,10 +8,7 @@
 namespace bmsx::test {
 
 inline CartridgeCardMedia mountedCartridge(std::span<const u8> bytes, ExecutionDomainId slot) {
-	if (bytes.size() < CART_ROM_HEADER_SIZE || readLE32(bytes.data()) != CART_ROM_MAGIC)
-		return {bytes, std::nullopt, false};
-	auto mounted = relocateBlua32RomTypeReferences(bytes, slot);
-	return {mounted.bytes, std::nullopt, false, std::move(mounted.storage)};
+	return {bytes, std::nullopt, false};
 }
 
 inline CartridgeSocketMediaPair cartridgeSlots() {

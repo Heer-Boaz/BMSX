@@ -6,8 +6,6 @@ export const enum CallOperation {
 	Return = -2,
 	Varargs = -3,
 	ArgumentCount = -4,
-	ReadCapture = -5,
-	WriteCapture = -6,
 	ReadLink = -7,
 	ReadCallable = -8,
 }

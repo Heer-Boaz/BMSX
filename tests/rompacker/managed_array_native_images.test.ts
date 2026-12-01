@@ -7,16 +7,15 @@ import { join } from 'node:path';
 import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { Blua32TypeRefKind as Kind } from '../../machine/ts/spec/blua32/type_format';
-import { bindBlua32ImageTypes } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import { bindBlua32ImageContracts } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import { decodeBlua32Image } from '../../toolchain/ts/rompack/blua32_image';
-import { relocateBlua32ImageTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
 import { arraySystemTypes, arrayCartTypes, bufferSystemTypes, bufferCartTypes, managedTypeImage, describeManagedTypeImage, imageOffset, mutateImageWord } from '../helpers/managed_type_images';
 
-test('native array metadata, exact imports and socket relocation match TS bytes and rejections', () => {
+test('native array metadata and immutable socket binding match TS bytes and rejections', () => {
 	const runner = nativeConformanceRunner('bmsx_managed_record_image_conformance_runner');
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-array-images-'));
 	try {
-		const system = managedTypeImage(arraySystemTypes, 4096), imports = bindBlua32ImageTypes(system, []);
+		const system = managedTypeImage(arraySystemTypes, 4096), imports = bindBlua32ImageContracts(system, []).types;
 		const cart = managedTypeImage(arrayCartTypes, CART_ROM_BASE + 4096, imports, ['schema.root']);
 		const systemPath = join(directory, 'system.image'), cartPath = join(directory, 'cart.image'), output = join(directory, 'result');
 		writeFileSync(systemPath, system.bytes); writeFileSync(cartPath, cart.bytes);
@@ -24,7 +23,7 @@ test('native array metadata, exact imports and socket relocation match TS bytes 
 		const native = run(); assert.equal(native.status, 0, native.stderr);
 		assert.deepEqual(readFileSync(`${output}.system`), describeManagedTypeImage(system, []));
 		for (const slot of [0, 1] as const) {
-			const bytes = relocateBlua32ImageTypeReferences(cart.bytes, cart.address, slot), mounted = decodeBlua32Image(bytes, cart.address);
+			const bytes = cart.bytes, mounted = decodeBlua32Image(bytes, cart.address, slot);
 			assert.deepEqual(readFileSync(`${output}.slot${slot}`), describeManagedTypeImage(mounted, imports));
 			assert.deepEqual(new Uint8Array(readFileSync(`${output}.mounted${slot}`)), bytes);
 		}
@@ -38,7 +37,7 @@ test('native array metadata, exact imports and socket relocation match TS bytes 
 		];
 		for (const [label, address, word] of mutations) {
 			const bytes = mutateImageWord(cart, address, word); writeFileSync(cartPath, bytes);
-			assert.throws(() => bindBlua32ImageTypes(decodeBlua32Image(bytes, cart.address), imports), undefined, label);
+			assert.throws(() => bindBlua32ImageContracts(decodeBlua32Image(bytes, cart.address, (cart.address) < 0x10000000 ? -1 : 0), imports).types, undefined, label);
 			const result = run(); assert.equal(result.status, 1, `${label}: ${result.stderr}`);
 		}
 	} finally { rmSync(directory, { recursive: true, force: true }); }
@@ -48,7 +47,7 @@ test('native unsigned array and Buffer descriptors have the same exact contracts
 	const runner = nativeConformanceRunner('bmsx_managed_record_image_conformance_runner');
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-buffer-images-'));
 	try {
-		const system = managedTypeImage(bufferSystemTypes, 4096), imports = bindBlua32ImageTypes(system, []);
+		const system = managedTypeImage(bufferSystemTypes, 4096), imports = bindBlua32ImageContracts(system, []).types;
 		const cart = managedTypeImage(bufferCartTypes, CART_ROM_BASE + 4096, imports, ['buffer<u32>']);
 		const systemPath = join(directory, 'system.image'), cartPath = join(directory, 'cart.image'), output = join(directory, 'result');
 		writeFileSync(systemPath, system.bytes); writeFileSync(cartPath, cart.bytes);
@@ -56,7 +55,7 @@ test('native unsigned array and Buffer descriptors have the same exact contracts
 		const native = run(); assert.equal(native.status, 0, native.stderr);
 		assert.deepEqual(readFileSync(`${output}.system`), describeManagedTypeImage(system, []));
 		for (const slot of [0, 1] as const) {
-			const bytes = relocateBlua32ImageTypeReferences(cart.bytes, cart.address, slot), mounted = decodeBlua32Image(bytes, cart.address);
+			const bytes = cart.bytes, mounted = decodeBlua32Image(bytes, cart.address, slot);
 			assert.deepEqual(readFileSync(`${output}.slot${slot}`), describeManagedTypeImage(mounted, imports));
 			assert.deepEqual(new Uint8Array(readFileSync(`${output}.mounted${slot}`)), bytes);
 		}

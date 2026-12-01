@@ -51,7 +51,6 @@ export function planDebugWordValues(rows: readonly Instruction[], analysis: Retu
 		byLogical[logical] = word;
 	};
 	for (const local of locals) select(local.registerIndex, local.scalarType === Blua32TypeRefKind.U32);
-	for (const outer of outers) if (outer.location?.inStack) select(outer.location.index);
 	const result = new Map<number, DebugRange[]>();
 	const graph = analysis.ssa;
 	if (selected.length === 0 || graph === undefined) return result;

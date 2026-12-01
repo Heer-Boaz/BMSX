@@ -1,6 +1,5 @@
 import type { CartridgeCardMedia, CartridgeSocketMediaPair } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { parseCartridgePackage, type CartridgePackage } from '../../machine/ts/rompack/image';
-import { relocateBlua32RomTypeReferences } from '../../machine/ts/rompack/blua32_type_relocation';
 
 /** Decode immutable socket images at host construction, not in IDE features. */
 export function cartridgeMediaFromImages(images: readonly [Uint8Array | null, Uint8Array | null]): CartridgeSocketMediaPair {
@@ -20,7 +19,7 @@ export function cartridgeMediaFromPackage(image: CartridgePackage, slot: 0 | 1):
 		const device = image.manifest.hardware[index]!;
 		switch (device.type) {
 		case 'rom':
-			rom = relocateBlua32RomTypeReferences(image.bytes, slot);
+			rom = image.bytes;
 			continue;
 		case 'ram':
 			ramByteCount = device.bytes;

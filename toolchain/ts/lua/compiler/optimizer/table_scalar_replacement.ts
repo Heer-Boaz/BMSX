@@ -9,7 +9,6 @@ import { computeMaxRegister, createsTable } from './instructions';
 import {
 	computeBlockLiveOut,
 	visitInstructionDefs,
-	visitInstructionOpenUpvalueRegisters,
 	visitInstructionUses,
 } from './liveness';
 import {
@@ -55,22 +54,16 @@ function redefine(state: Scan, register: number): void {
 	state.constants[register] = undefined;
 }
 
-function markCapture(captured: Uint8Array, register: number): void {
-	captured[register] = 1;
-}
-
 function storeScalar(
 	instruction: Instruction,
 	state: Scan,
 	context: OptimizationContext,
-	captured: Uint8Array,
 ): Scalar | undefined {
 	const register = instruction.c;
 	if (register < 0) {
 		const constant = constPoolValueForOptimization(context, -1 - register);
 		return constant === null ? undefined : { kind: 'constant', value: constant.value };
 	}
-	if (captured[register] !== 0) return undefined;
 	const value = state.constants[register];
 	return value === undefined
 		? { kind: 'register', index: register, version: state.versions[register] }
@@ -84,12 +77,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 	const { instructions, ranges } = set;
 	if (!instructions.some(createsTable)) return set;
 	const maxRegister = computeMaxRegister(instructions);
-	const captured = new Uint8Array(maxRegister + 1);
-	const resolveClosure = context.getClosureUpvalues;
-	for (const instruction of instructions) {
-		if (instruction.unknownFunctionBinding) return set;
-		visitInstructionOpenUpvalueRegisters(instruction, maxRegister, resolveClosure, captured, markCapture);
-	}
+	const resolveClosure = context.getClosureCaptures;
 	const blocks = buildBasicBlocks(instructions);
 	const liveOut = computeBlockLiveOut(instructions, blocks, buildBlockGraph(instructions, blocks), maxRegister, resolveClosure);
 	const state: Scan = {
@@ -126,10 +114,10 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 			}
 			if (table !== undefined && !table.escaped) {
 				if (copy) {
-					table.escaped = skipVictim || captured[a] !== 0;
+					table.escaped = skipVictim;
 					table.stores.push(index);
 				} else if (fieldWrite) {
-					const value = storeScalar(instruction, state, context, captured);
+					const value = storeScalar(instruction, state, context);
 					if (skipVictim || value === undefined) {
 						table.escaped = true;
 					} else {
@@ -147,14 +135,14 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 				}
 			}
 			visitInstructionDefs(instruction, maxRegister, state, redefine);
-			if (createsTable(instruction) && !skipVictim && captured[a] === 0) {
+			if (createsTable(instruction) && !skipVictim) {
 				const created: VirtualTable = { escaped: false, elements: new Map(), fields: new Map(), stores: [index], loads: [] };
 				state.tables[a] = created;
 				candidates.push(created);
 			} else if (copy) {
 				state.tables[a] = table;
-				if (captured[a] === 0) state.constants[a] = copiedConstant;
-			} else if (captured[a] === 0) {
+				state.constants[a] = copiedConstant;
+			} else {
 				const constant = op === OpCode.LOADK
 					? loadKConstValueForOptimization(instruction, context)?.value
 					: readImmediateValue(instruction);

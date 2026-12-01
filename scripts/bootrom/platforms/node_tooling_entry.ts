@@ -198,10 +198,10 @@ async function main(): Promise<void> {
 			if (!cartridgeLayer) {
 				continue;
 			}
-			cartridgeImages[slot] = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE);
+			cartridgeImages[slot] = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, slot as 0 | 1);
 		}
 		profile = new CpuProfilerSession({
-			system: loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE),
+			system: loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE, -1),
 			cartridgeSlots: cartridgeImages,
 		});
 		console.log('[bootrom:headless] Fantasy CPU profiler enabled.');

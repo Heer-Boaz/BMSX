@@ -1,19 +1,20 @@
 import { LuaCompletion } from '../analysis/completion';
 import { LuaAssignmentOperator as A, LuaBinaryOperator as B, LuaUnaryOperator as U, LuaSyntaxKind as S, LuaTableFieldKind,
-	type LuaExpression, type LuaFunctionExpression, type LuaCallExpression, type LuaTypeReference,
+	type LuaExpression, type LuaIdentifierExpression, type LuaFunctionExpression, type LuaCallExpression, type LuaTypeReference,
 	type LuaRecordDeclarationStatement, type LuaStructDeclarationStatement, type LuaTypeImportStatement } from '../syntax/ast';
 import { walkLuaAst, type LuaAstNode } from '../syntax/ast/traversal';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
-import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID, LuaCallSite } from '../semantic/model';
+import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID } from '../semantic/model';
 import { readLuaExpressionSource, type DeclarationValueEntry, type FunctionValueFlowEntry } from '../semantic/value_graph';
 import { getMemoryAccessKindForName } from '../memory_access_syntax';
 import { toLuaModulePath } from '../module_path';
 import { StaticSourceError } from './errors';
-import { integerConstant, type NumberConstant } from '../number';
+import { integerConstant, numberConstantValue, type NumberConstant } from '../number';
 import { scalarIntrinsicName, type ScalarIntrinsic } from '../scalar_intrinsics';
 import { resolveStaticLuaExpressionPath } from '../semantic/expression_path';
 import { getLuaModuleAliasTarget } from '../semantic/module_bindings';
 import { writtenSourceExpression } from '../semantic/written_sources';
+import { IMPLICIT_SELF_SYMBOL_HANDLE } from '../compiler/bound_reference';
 import type { ProgramFunctionSymbol } from '../compiler/program';
 import { Blua32Effect as E, BLUA32_EFFECT_MASK } from '../../../../machine/ts/spec/blua32/type_format';
 import { expandEffects, sourceEffects, effectNames } from './effects';
@@ -71,6 +72,10 @@ export class SourceTypes {
 	private readonly namespaceValues = new WeakMap<LuaExpression, { path: string; expression: LuaExpression } | null>();
 	private readonly boundaryConversions = new WeakMap<LuaExpression, readonly (SourceBoundaryConversion | undefined)[]>();
 	private readonly selectorContexts = new WeakMap<LuaExpression, ProgramTypeReference>();
+	private readonly managedInitializers = new WeakSet<LuaExpression>();
+	private readonly receiverPaths = new WeakMap<LuaFunctionExpression, readonly LuaIdentifierExpression[]>();
+	private readonly receiverTypes = new WeakMap<LuaFunctionExpression, ProgramTypeReference>();
+	private readonly mutableReceivers = new WeakSet<LuaFunctionExpression>();
 	private validated = false;
 
 	public constructor(private readonly snapshot: LuaSemanticWorkspaceSnapshot, imports: readonly ProgramRecordType[] = [],
@@ -116,6 +121,7 @@ export class SourceTypes {
 					if (expression.kind === S.FunctionExpression) this.functionContextSources.set(expression, () => this.signature(flow.expression).results[index]);
 				});
 			walkLuaAst(file.chunk, node => {
+				if (node.kind === S.FunctionDeclarationStatement && node.name.method !== null) this.receiverPaths.set(node.functionExpression, node.name.path);
 				if (node.kind === S.CallExpression) node.arguments.forEach((argument, index) => {
 					if (argument.kind === S.FunctionExpression) this.functionContextSources.set(argument,
 						() => this.callSignature(file.file, node)?.parameters[index + (node.method === null ? 0 : 1)]);
@@ -359,16 +365,17 @@ export class SourceTypes {
 			}
 			contextType ??= this.functionContextSources.get(expression)?.();
 			const context = contextType !== undefined && recordBaseKind(contextType) === K.Fn ? this.namedSignature(contextType.name) : undefined;
-			if (flow.implicitReceiver) this.fail(file.file, expression.span, 'A method declaration must name its typed receiver as the first parameter of a dot function.');
-			if (context !== undefined && (context.parameters.length !== expression.parameters.length || context.variadic !== expression.hasVararg))
+			const receiverCount = +flow.implicitReceiver;
+			if (context !== undefined && (context.parameters.length !== expression.parameters.length + receiverCount || context.variadic !== expression.hasVararg))
 				this.fail(file.file, expression.span, 'Lambda parameter count does not match its complete callable context.');
 			const parameters = expression.parameters.map((parameter, index) => {
-				const type = parameter.typeRef === undefined ? context?.parameters[index] : this.resolve(file.file, parameter.typeRef);
+				const type = parameter.typeRef === undefined ? context?.parameters[index + receiverCount] : this.resolve(file.file, parameter.typeRef);
 				if (type === undefined) this.fail(file.file, parameter.span, `Parameter '${parameter.name}' needs a concrete type or callable context.`);
 				const id = file.declarationIdsBySyntax.get(parameter)!;
 				this.declaredTypes.set(id, type);
 				return type;
 			});
+			if (flow.implicitReceiver) parameters.unshift(this.receiverType(expression));
 			if (expression.hasVararg && expression.varargType?.name !== 'value' && !(expression.varargType === undefined && context?.variadic))
 				this.fail(file.file, expression.span, 'A variadic function must explicitly declare ...: value.');
 			const results = expression.resultTypes === undefined ? context?.results : expression.resultTypes.map(type => this.resolve(file.file, type));
@@ -384,6 +391,25 @@ export class SourceTypes {
 			return result;
 		} finally { this.signatureBusy.delete(expression); }
 	}
+
+	public receiverType(expression: LuaFunctionExpression): ProgramTypeReference {
+		const retained = this.receiverTypes.get(expression);
+		if (retained !== undefined) return retained;
+		const { file } = this.functions.get(expression)!, path = this.receiverPaths.get(expression)!;
+		let type = this.expression(file.file, path[0]);
+		for (const member of path.slice(1)) {
+			const kind = recordBaseKind(type);
+			if (kind === K.Table || kind === K.Value) type = RECORD_VALUE;
+			else if (kind === K.Record || kind === K.Struct) {
+				const field = this.layout(type).fields.find(field => field.name === member.name);
+				if (field === undefined) this.fail(file.file, member.span, `Unknown receiver field '${member.name}'.`);
+				type = field.type;
+			} else this.fail(file.file, member.span, 'Method owner must provide a concrete field or explicit dynamic storage.');
+		}
+		this.receiverTypes.set(expression, type); return type;
+	}
+
+	public receiverCapturedMutable(expression: LuaFunctionExpression): boolean { return this.mutableReceivers.has(expression); }
 
 	public syntheticSignature(name: string, parameters: readonly ProgramTypeReference[], results: readonly ProgramTypeReference[],
 		effects: number, variadic = false, openResults = false): ProgramSignature {
@@ -451,22 +477,36 @@ export class SourceTypes {
 		walkLuaAst(expression.body, node => {
 			if (node.kind !== S.IdentifierExpression) return;
 			const reference = file.referencesBySyntax.get(node);
-			if (reference === undefined || reference.referenceKind !== 'identifier') return;
-			const id = this.snapshot.symbolResolver.resolveReference(reference);
-			if (id === undefined || seen.has(id)) return;
-			const declaration = this.snapshot.symbolResolver.getDeclaration(id);
-			if (declaration.isGlobal || declaration.kind === 'type' || declaration.kind === 'bss' || declaration.kind === 'data'
-				|| declaration.kind === 'rodata' || this.within(file, declaration, flow.id) || this.compileTimeDeclaration(declaration)) return;
-			seen.add(id);
-			const writes = file.declarationValuesByDeclaration.get(id) ?? [];
-			const mutable = declaration.kind !== 'constant' && (declaration.kind === 'parameter' ? writes.length !== 0
-				: writes.length > 1 || writes.some(write => write.syntax.kind === S.ForNumericStatement || write.syntax.kind === S.ForGenericStatement));
-			let type = this.declared(declaration);
-			if (mutable) { this.mutableCaptures.add(id); type = this.cellType(type); }
+			if (reference === undefined) return;
+			let id: string, name: string, mutable: boolean, type: ProgramTypeReference;
+			if (reference.referenceKind === 'self' && reference.binding?.root.kind === 'owned') {
+				const owner = reference.binding.root.syntax as LuaFunctionExpression;
+				let scope: typeof flow.id | undefined = this.functions.get(owner)!.flow.id;
+				while (scope !== undefined && scope !== flow.id) scope = file.scopeParents.get(scope);
+				if (scope === flow.id || seen.has(IMPLICIT_SELF_SYMBOL_HANDLE as SymbolID)) return;
+				id = IMPLICIT_SELF_SYMBOL_HANDLE; name = 'self'; type = this.receiverType(owner);
+				mutable = [...file.referencesBySyntax.values()].some(candidate => candidate.isWrite && candidate.referenceKind === 'self'
+					&& candidate.binding?.root.kind === 'owned' && candidate.binding.root.syntax === owner);
+				if (mutable) this.mutableReceivers.add(owner);
+			} else {
+				if (reference.referenceKind !== 'identifier') return;
+				const declarationId = this.snapshot.symbolResolver.resolveReference(reference);
+				if (declarationId === undefined || seen.has(declarationId)) return;
+				const declaration = this.snapshot.symbolResolver.getDeclaration(declarationId);
+				if (declaration.isGlobal || declaration.kind === 'type' || declaration.kind === 'bss' || declaration.kind === 'data'
+					|| declaration.kind === 'rodata' || this.within(file, declaration, flow.id) || this.compileTimeDeclaration(declaration)) return;
+				id = declarationId; name = declaration.name; type = this.declared(declaration);
+				const writes = file.declarationValuesByDeclaration.get(declarationId) ?? [];
+				mutable = declaration.id === flow.declaration || declaration.kind !== 'constant' && (declaration.kind === 'parameter' ? writes.length !== 0
+					: writes.length > 1 || writes.some(write => write.syntax.kind === S.ForNumericStatement || write.syntax.kind === S.ForGenericStatement));
+				if (mutable) this.mutableCaptures.add(declarationId);
+			}
+			seen.add(id as SymbolID);
+			if (mutable) type = this.cellType(type);
 			const inline = recordBaseKind(type) === K.Struct ? this.layout(type) : undefined;
 			const fieldAlignment = inline?.alignment ?? (type.kind === K.Value ? 8 : 4);
 			size = align(size, fieldAlignment); alignment = Math.max(alignment, fieldAlignment);
-			captures.push({ declaration: id, name: declaration.name, type, offset: size, mutable });
+			captures.push({ declaration: id, name, type, offset: size, mutable });
 			size += inline?.bodyBytes ?? (type.kind === K.Value ? 8 : 4);
 		});
 		const name = `${this.signature(expression).name}.environment`, edges: { offset: number; kind: number }[] = [];
@@ -484,7 +524,7 @@ export class SourceTypes {
 	}
 
 	public capturedMutable(declaration: SymbolID): boolean { return this.mutableCaptures.has(declaration); }
-	public ownSignatures(): readonly ProgramSignature[] { return [...this.signatureTable.values()].sort((a,b) => a.name.localeCompare(b.name)); }
+	public ownSignatures(): readonly ProgramSignature[] { return [...this.signatureTable.values()].sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0); }
 	public importedSignatures(): readonly ProgramSignature[] { return [...this.usedSignatures].sort().map(name => this.externalSignatures.get(name)!); }
 
 	/** Source nodes keep their own type. The consuming edge owns representation conversion. */
@@ -726,6 +766,8 @@ export class SourceTypes {
 			case S.FunctionExpression: return { kind: K.Fn, name: this.signature(expression).name };
 			case S.IdentifierExpression: {
 				const file = this.snapshot.getFileData(path)!, reference = file.referencesBySyntax.get(expression);
+				if (reference?.referenceKind === 'self' && reference.binding?.root.kind === 'owned')
+					return this.receiverType(reference.binding.root.syntax as LuaFunctionExpression);
 				const id = reference === undefined ? file.declarationIdsBySyntax.get(expression) : this.snapshot.symbolResolver.resolveReference(reference);
 				if (id === undefined) this.fail(path, expression.span, `Unresolved type for '${expression.name}'; declare the boundary explicitly.`);
 				return this.declared(this.snapshot.symbolResolver.getDeclaration(id));
@@ -786,9 +828,10 @@ export class SourceTypes {
 				if (expression.operator === B.And || expression.operator === B.Or) {
 					const left = this.expression(path, expression.left), kind = recordBaseKind(left), and = expression.operator === B.And;
 					const context = this.selectorContexts.get(expression);
-					const falseOnly = kind === K.Nil, trueOnly = kind !== K.Bool && kind !== K.Nil && kind !== K.Value && !(left.kind & RECORD_NULLABLE);
+					const falseOnly = kind === K.Nil || expression.left.kind === S.BooleanLiteralExpression && !expression.left.value,
+						trueOnly = expression.left.kind === S.BooleanLiteralExpression && expression.left.value || kind !== K.Bool && kind !== K.Nil && kind !== K.Value && !(left.kind & RECORD_NULLABLE);
 					if (context !== undefined) {
-						if (!(and ? trueOnly : falseOnly)) this.require(path, expression.left, context);
+						if (!(and ? trueOnly : falseOnly)) this.convert(path, expression.left, context, !and && left.kind & RECORD_NULLABLE ? { kind, name: left.name } : left);
 						if (!(and ? falseOnly : trueOnly)) this.require(path, expression.right, context);
 						return context;
 					}
@@ -796,7 +839,9 @@ export class SourceTypes {
 					if (falseOnly) return and ? left : right;
 					if (trueOnly) return and ? right : left;
 					if (left.kind & RECORD_NULLABLE && !and && this.accepts({ kind, name: left.name }, right)) return { kind, name: left.name };
-					return this.join(path, expression.span, left, right);
+					const result = this.join(path, expression.span, left, right);
+					this.convert(path, expression.left, result, left); this.require(path, expression.right, result);
+					return result;
 				}
 				let left = this.expression(path, expression.left), right = this.expression(path, expression.right);
 				if (left.kind === K.U32 || right.kind === K.U32) {
@@ -816,6 +861,7 @@ export class SourceTypes {
 					if (!this.accepts(left, right) && !this.accepts(right, left)) this.fail(path, expression.span, 'Equality operands must have compatible types.');
 					return bool;
 				}
+				if (left.kind === K.Addr && right.kind === K.Addr && expression.operator === B.Subtract) return i32;
 				if (left.kind === K.Addr && (expression.operator === B.Add || expression.operator === B.Subtract) && right.kind === K.I32) return left;
 				if (left.kind !== right.kind || left.name !== right.name) this.fail(path, expression.span, 'Arithmetic operands require the same concrete type.');
 				if (left.kind !== K.I32 && left.kind !== K.U32 && left.kind !== K.F32
@@ -922,7 +968,7 @@ export class SourceTypes {
 		const operation = name.slice(7);
 		if (['reserve_window', 'jump_link', 'jump_register', 'rfe', 'svc', 'fault', 'trace', 'trace_sink'].includes(operation)) return [];
 		if (['word_eq','word_lt','word_le','flt_bits','fle_bits','feq_bits'].includes(operation)) return [bool];
-		if (['iadd','isub','imul','idiv','imod','fneg_bits','fadd_bits','fsub_bits','fmul_bits','fdiv_bits','itof_bits','tag','payload','float_bits'].includes(operation)) return [word];
+		if (['iadd','isub','imul','mulhu','idiv','imod','fneg_bits','fadd_bits','fsub_bits','fmul_bits','fdiv_bits','itof_bits','tag','payload','float_bits'].includes(operation)) return [word];
 		if (operation === 'register_basis') return [addr];
 		if (operation === 'argument_count') return [i32];
 		if (operation === 'float_from_bits') return [f32];
@@ -991,6 +1037,7 @@ export class SourceTypes {
 	}
 	private join(path: string, span: LuaSyntaxSpan, a: ProgramTypeReference, b: ProgramTypeReference): ProgramTypeReference {
 		if (sameRecordType(a, b)) return a;
+		if (a.kind === K.Value && this.dynamicRepresentable(b) || b.kind === K.Value && this.dynamicRepresentable(a)) return RECORD_VALUE;
 		if (a.kind === K.Nil && referenceKinds.has(recordBaseKind(b))) return { kind: (b.kind | RECORD_NULLABLE) >>> 0, name: b.name };
 		if (b.kind === K.Nil && referenceKinds.has(recordBaseKind(a))) return { kind: (a.kind | RECORD_NULLABLE) >>> 0, name: a.name };
 		if (recordBaseKind(a) === recordBaseKind(b) && a.name === b.name) return { kind: (a.kind | b.kind) >>> 0, name: a.name };
@@ -999,7 +1046,9 @@ export class SourceTypes {
 		this.fail(path, span, `Cannot join ${recordTypeName(a)} and ${recordTypeName(b)}; use an explicit value boundary.`);
 	}
 
-	private tuple(path: string, span: LuaSyntaxSpan, expressions: readonly LuaExpression[], expected: readonly ProgramTypeReference[], openExpected = false): void {
+	private acceptsNil(type: ProgramTypeReference): boolean { return type.kind === K.Value || type.kind === K.Nil || !!(type.kind & RECORD_NULLABLE); }
+
+	private tuple(path: string, span: LuaSyntaxSpan, expressions: readonly LuaExpression[], expected: readonly ProgramTypeReference[], openExpected = false, nullableDefaults = false): void {
 		const lanes: { expression: LuaExpression; index: number; type: ProgramTypeReference }[] = [];
 		let open: LuaExpression | undefined;
 		for (let index = 0; index < expressions.length; index++) {
@@ -1013,7 +1062,8 @@ export class SourceTypes {
 				lanes.push({ expression, index: 0, type: this.expression(path, expression) });
 			}
 		}
-		if (open === undefined && (lanes.length < expected.length || !openExpected && lanes.length !== expected.length))
+		const required = nullableDefaults ? expected.findLastIndex(type => !this.acceptsNil(type)) + 1 : expected.length;
+		if (open === undefined && (lanes.length < required || !openExpected && lanes.length > expected.length))
 			this.fail(path, span, `Expected ${expected.length} value(s), received ${lanes.length}; fixed tuple arity must match.`);
 		if (open !== undefined) while (lanes.length < expected.length) lanes.push({ expression: open, index: lanes.filter(lane => lane.expression === open).length, type: RECORD_VALUE });
 		for (let index = 0; index < lanes.length; index++) {
@@ -1092,7 +1142,7 @@ export class SourceTypes {
 			} else if (node.kind === S.CallExpression) {
 				if (this.isNamespace(path, node)) return false;
 				if ((this.arrayConstructorType(path, node) ?? this.bufferConstructorType(path, node) ?? this.constructorType(path, node)) !== undefined
-					&& node.argumentList === null && node.arguments[0] !== undefined) initializers.add(node.arguments[0]);
+					&& node.argumentList === null && node.arguments[0] !== undefined) { initializers.add(node.arguments[0]); this.managedInitializers.add(node.arguments[0]); }
 				this.validateCall(path, node, inlinePayloads);
 			} else if (node.kind === S.TableConstructorExpression && !initializers.has(node) && !this.namespaceTables.has(node)) {
 				for (const field of node.fields) {
@@ -1126,6 +1176,11 @@ export class SourceTypes {
 
 	private validateEffects(file: FileSemanticData, root: LuaAstNode, allowed: number, unsafe: boolean): void {
 		const path = file.file;
+		const owner = file.functionValueFlows.find(flow => flow.expression.body === root);
+		const captured = new Set(owner === undefined ? [] : this.environment(owner.expression).captures.map(capture => capture.declaration));
+		if (owner !== undefined && (owner.declarationIds.some(id => this.snapshot.symbolResolver.getDeclaration(id).kind === 'parameter' && this.capturedMutable(id))
+			|| this.receiverCapturedMutable(owner.expression)) && (expandEffects(E.Alloc) & ~allowed))
+			this.fail(path, root.span, `Mutable captured parameters require undeclared effects: ${effectNames(expandEffects(E.Alloc) & ~allowed).join(', ')}.`);
 		walkLuaAst(root, node => {
 			if (node.kind === S.DoStatement && node.unsafe) { this.validateEffects(file, node.block, allowed, true); return false; }
 			let effect = 0, raw = false;
@@ -1147,7 +1202,7 @@ export class SourceTypes {
 					if (/^blua32\.(?:svc|fault|rfe|jump|reserve)/.test(intrinsic)) effect |= E.Suspend | E.Trap;
 					if (intrinsic === 'blua32.trace' || intrinsic === 'blua32.trace_sink') effect |= BLUA32_EFFECT_MASK;
 				} else effect |= this.callSignature(path, node)?.effects ?? BLUA32_EFFECT_MASK;
-			} else if (node.kind === S.TableConstructorExpression && !this.namespaceTables.has(node)) effect |= E.Alloc;
+			} else if (node.kind === S.TableConstructorExpression && !this.namespaceTables.has(node) && !this.managedInitializers.has(node)) effect |= E.Alloc;
 			else if (node.kind === S.MemberExpression || node.kind === S.IndexExpression || node.kind === S.UnaryExpression && node.operator === U.Dereference) {
 				if (node.kind === S.MemberExpression && node.base.kind === S.IdentifierExpression && node.base.name === 'cop0') { raw = true; effect |= E.Unsafe | E.Mmio; }
 				else if (this.rawStore(path, node)) { raw = true; effect |= E.ReadHeap | E.Unsafe; if (this.rawStorage(path, node) === undefined) effect |= E.Mmio; }
@@ -1159,19 +1214,29 @@ export class SourceTypes {
 			} else if (node.kind === S.AssignmentStatement) {
 				for (const target of node.left) if (target.kind !== S.IdentifierExpression || file.referencesBySyntax.get(target)?.target === undefined) effect |= E.WriteHeap;
 			} else if (node.kind === S.BinaryExpression) {
-				if (node.operator === B.Divide || node.operator === B.FloorDivide || node.operator === B.Modulus) effect |= E.Trap;
+				if ((node.operator === B.Divide || node.operator === B.FloorDivide || node.operator === B.Modulus)
+					&& !(node.right.kind === S.NumericLiteralExpression && numberConstantValue(node.right.value) !== 0)) effect |= E.Trap;
 				if (node.operator === B.Concat) effect |= E.Alloc;
 				if (this.expression(path, node.left).kind === K.Value || this.expression(path, node.right).kind === K.Value)
 					if (node.operator !== B.And && node.operator !== B.Or) effect |= BLUA32_EFFECT_MASK;
 			} else if (node.kind === S.IdentifierExpression) {
 				const reference = file.referencesBySyntax.get(node), id = reference === undefined ? undefined : this.snapshot.symbolResolver.resolveReference(reference);
+				if (reference?.referenceKind === 'self' && captured.has(IMPLICIT_SELF_SYMBOL_HANDLE)) effect |= reference.isWrite ? E.WriteHeap : E.ReadHeap;
 				if (id !== undefined) {
 					const declaration = this.snapshot.symbolResolver.getDeclaration(id);
-					if (declaration.isGlobal || this.capturedMutable(id)) effect |= reference?.isWrite ? E.WriteHeap : E.ReadHeap;
+					if (declaration.isGlobal || this.capturedMutable(id) || captured.has(id)) effect |= reference?.isWrite ? E.WriteHeap : E.ReadHeap;
 				}
 			}
 			if ('span' in node && this.boundaryConversions.has(node as LuaExpression)) {
-				if (this.boundaryConversions.get(node as LuaExpression)!.some(conversion => conversion?.kind === 'unbox')) effect |= E.Trap;
+				for (const conversion of this.boundaryConversions.get(node as LuaExpression)!) if (conversion?.kind === 'unbox') {
+					effect |= E.Trap;
+					const kind = recordBaseKind(conversion.target);
+					if (kind === K.Record || kind === K.Array || kind === K.Fn) effect |= E.ReadHeap;
+					if (kind === K.Fn) {
+						const signature = this.namedSignature(conversion.target.name);
+						if ([...signature.parameters, ...signature.results].some(type => recordBaseKind(type) === K.Fn)) effect |= E.Alloc;
+					}
+				}
 			}
 			effect = expandEffects(effect);
 			if (raw && !unsafe) this.fail(path, node.span, 'Raw operations require an unsafe module or block.');
@@ -1201,7 +1266,7 @@ export class SourceTypes {
 			if (scalar === 'f32.from_bits') this.require(path, argument, u32);
 			else if (scalar === 'f32.bits') this.require(path, argument, f32);
 			else if (scalar.endsWith('.bits')) {
-				if (source.kind !== K.I32 && source.kind !== K.U32) this.fail(path, argument.span, `${scalar} requires an i32 or u32 word.`);
+				if (source.kind !== K.I32 && source.kind !== K.U32 && source.kind !== K.Word) this.fail(path, argument.span, `${scalar} requires an i32, u32 or word operand.`);
 			} else if (source.kind !== K.I32 && source.kind !== K.U32 && source.kind !== K.F32)
 				this.fail(path, argument.span, 'Numeric conversion requires a concrete i32, u32 or f32; unbox a dynamic value first.');
 			return;
@@ -1278,7 +1343,7 @@ export class SourceTypes {
 			for (const argument of arguments_) this.require(path, argument, RECORD_VALUE);
 			return;
 		}
-		this.tuple(path, expression.span, arguments_, signature.parameters, signature.variadic);
+		this.tuple(path, expression.span, arguments_, signature.parameters, signature.variadic, true);
 	}
 
 	public ownTypes(): readonly ProgramRecordType[] {

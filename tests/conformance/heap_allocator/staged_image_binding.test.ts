@@ -109,7 +109,7 @@ function extendSystemOperands(old: Blua32ImageLayout, literal: string, name: str
 	writeLE32(bytes, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET, address + constants);
 	writeLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, header.globalNameCount + 1);
 	writeLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, address + globalNames);
-	return decodeBlua32Image(bytes, address);
+	return decodeBlua32Image(bytes, address, (address) < 0x10000000 ? -1 : 0);
 }
 
 test('stock firmware binds staged System and cartridge operands together without dropping live Values', t => {
@@ -130,7 +130,7 @@ test('stock firmware binds staged System and cartridge operands together without
 		'--output-dir', work, '--store-dir', join(work, 'store')]);
 	const systemPath = join(work, 'system', 'bmsx-bios.debug.rom');
 	const system = new Uint8Array(readFileSync(systemPath));
-	const currentSystem = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE)!;
+	const currentSystem = loadBlua32ToolingImage(parseSystemRomImage(system), SYSTEM_ROM_BASE, -1)!;
 	const systemSymbols = currentSystem.symbols!;
 	const bindingIndex = systemSymbols.metadata.functionIds.indexOf('module:kernel/bind_image_entry/module');
 	assert.notEqual(bindingIndex, -1, 'the stock firmware must expose an ordinary bind entry');

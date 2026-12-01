@@ -183,6 +183,9 @@ export const evaluateBinary = ({ op, languageArithmetic }: Pick<Instruction, 'op
 			case OpCode.ADD: return integerConstant(left.value.word + right.value.word);
 			case OpCode.SUB: return integerConstant(left.value.word - right.value.word);
 			case OpCode.MUL: return integerConstant(Math.imul(left.value.word, right.value.word));
+			case OpCode.UDIV: return right.value.word >>> 0 ? integerConstant(Math.floor((left.value.word >>> 0) / (right.value.word >>> 0))) : undefined;
+			case OpCode.UMOD: return right.value.word >>> 0 ? integerConstant((left.value.word >>> 0) % (right.value.word >>> 0)) : undefined;
+			case OpCode.MULHU: return integerConstant(Number((BigInt(left.value.word >>> 0) * BigInt(right.value.word >>> 0)) >> 32n));
 		}
 	}
 	switch (op) {

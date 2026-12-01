@@ -62,7 +62,7 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 			const image = unit === artifact.system ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
 			assert.ok(image.header.blua32ImageByteCount > 0);
 			assert.ok(image.header.blua32DiagnosticDirectoryOffset > 0, 'debug diagnostics are embedded, not standalone output files');
-			assert.notEqual(loadBlua32ToolingImage(image, unit === artifact.system ? SYSTEM_ROM_BASE : CART_ROM_BASE)!.symbols, null,
+			assert.notEqual(loadBlua32ToolingImage(image, unit === artifact.system ? SYSTEM_ROM_BASE : CART_ROM_BASE, (unit === artifact.system ? SYSTEM_ROM_BASE : CART_ROM_BASE) < 0x10000000 ? -1 : 0)!.symbols, null,
 				'debug symbols are embedded in the published ROM');
 		}
 	}

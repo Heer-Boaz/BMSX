@@ -6,8 +6,8 @@ import {
 import type { Instruction } from './index';
 import { SsaValueType, WordValueWidth, wordValueWidth } from './value_types';
 import {
-	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,
-	type ClosureUpvalueResolver,
+	computeInstructionLivenessAt, visitInstructionDefs,
+	type ClosureCaptureResolver,
 } from './liveness';
 
 export type FrameSlotAllocation = {
@@ -41,7 +41,7 @@ export function allocateFrameSlots(
 	instructions: Instruction[],
 	maxStack: number,
 	numParams: number,
-	resolveClosure: ClosureUpvalueResolver,
+	resolveClosure: ClosureCaptureResolver,
 	homeTypes?: Uint16Array,
 ): FrameSlotAllocation | undefined {
 	if (maxStack <= numParams || maxStack < 2) return undefined;
@@ -51,13 +51,11 @@ export function allocateFrameSlots(
 	const joined = new Uint8Array(maxStack);
 	let openBase = maxStack;
 	for (const instruction of instructions) {
-		if (instruction.unknownFunctionBinding) return undefined;
 		const { op, a, b, c } = instruction;
 		switch (op) {
 			case CallOperation.Call:
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
 				if (b !== 1 || c !== 1) joined.fill(1, a + 1 - (instruction.borrowedPairs ?? 0), a + Math.max(1 + decodeValueCount(b, 0), decodeValueCount(c, 0)));
-				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.SVC:
 				// The saved context exposes the contiguous operand window.

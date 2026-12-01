@@ -17,7 +17,7 @@ import {
 } from '../../toolchain/ts/rompack/blua32_media';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import { readBlua32BiosImports, type Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { bindBlua32ImageTypes } from '../../toolchain/ts/rompack/blua32_type_metadata';
+import { bindBlua32ImageContracts } from '../../toolchain/ts/rompack/blua32_type_metadata';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import { ROM_GENERATED_MODULE_PATHS } from '../../toolchain/ts/rompack/generated_modules';
@@ -109,12 +109,12 @@ export function createLoadedProjectSourceCatalog(
 	cartridges: readonly { readonly admission: StudioSourceContext; readonly layer: RomToolingLayer<'cart'> }[],
 ): WorkspaceSourceCatalog {
 	const catalog = new WorkspaceSourceCatalog();
-	const recordImports = system.layer.header.blua32ImageByteCount === 0 ? [] : readBlua32BiosImports(system.layer.bytes).recordTypes;
+	const biosImports = system.layer.header.blua32ImageByteCount === 0 ? null : readBlua32BiosImports(system.layer.bytes);
 	const seeds = [system, ...cartridges];
 	for (const { admission, layer } of seeds) {
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
-		const image = loadBlua32ToolingImage(layer, layer.id === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
-		if (image !== null) bindBlua32ImageTypes(image.layout, layer.id === 'system' ? [] : recordImports);
+		const image = loadBlua32ToolingImage(layer, layer.id === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE, layer.id === 'system' ? -1 : 0);
+		if (image !== null) bindBlua32ImageContracts(image.layout, layer.id === 'system' ? [] : biosImports!.recordTypes, layer.id === 'system' ? [] : biosImports!.signatures);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
 		if (layer.id === 'cart') sourceRoots.push({ path: CART_LIBRARY_ROOT, resourcePathPrefix: CART_LIBRARY_ROOT,
 			modulePathPrefix: CART_LIBRARY_ROOT, structured: false, sourceKind: 'library' });
@@ -136,7 +136,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	bindings: RuntimeSourceBindings): RuntimeSourceState {
 	const { catalog, systemContextId } = bindings;
 	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
-	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE);
+	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE, -1);
 	const biosImports = systemImage === null ? null : readBlua32BiosImports(systemLayer.bytes);
 	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
 		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
@@ -147,8 +147,8 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		if (layer === null) continue;
 		const contextId = bindings.cartridgeContextIds[slot]!;
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
-		const image = loadBlua32ToolingImage(layer, CART_ROM_BASE);
-		if (image !== null) bindBlua32ImageTypes(image.layout, biosImports === null ? [] : biosImports.recordTypes);
+		const image = loadBlua32ToolingImage(layer, CART_ROM_BASE, slot);
+		if (image !== null) bindBlua32ImageContracts(image.layout, biosImports === null ? [] : biosImports.recordTypes, biosImports === null ? [] : biosImports.signatures);
 		const registry = buildLuaSources(source, source, layer.index, 'cart',
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);
 		const compiledSources = image === null || image.symbols === null ? NO_INSTALLED_SOURCE_TEXT
