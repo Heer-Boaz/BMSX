@@ -1,156 +1,165 @@
 # Repository agent instructions
 
-## Product specification and documentation boundaries
+## Source of truth
 
-- The technical manuals are the authoritative product specification of the
-  physical BMSX console: Book I covers system/hardware, Book II covers BLua32
-  and BIOS, Book III covers cartridge/expansion interfaces. Start at
-  `docs/index.md`, the `docs/_quarto-book-*.yml` chapter lists and
-  `docs/book1/console.md`.
-- `docs/architecture.md` describes internal software ownership and dependencies
-  only. Never use it, remembered excerpts or historical handovers as hardware,
-  instruction, ROM-format or public BIOS authority.
-  Keep fix-specific behavior explanations and bug narratives in regression tests
-  and commit notes, not in the architecture document.
-- Verify product facts against the relevant numeric specification leaves,
-  actual TS/C++ owners and BIOS consumers (and the BLua frontend for
-  language/linkage contracts). Report disagreements; do not assume
-  architecture prose or one implementation settles the intended behavior.
-- Hardware knowledge belongs in the manuals, not another internal spec mirror.
-  Internal documents link to the relevant public chapter instead of copying
-  register maps, formats, timing or public call contracts.
-- Repository location does not determine product ownership. `cartlib`, packers,
-  asset converters and project build tools are independent studio software,
-  not BMSX hardware, BIOS or a manufacturer-mandated SDK.
-- Write public chapters as self-contained manufacturer documentation for a
-  cartridge programmer. Explain purpose and data flow, teach concise real
-  programming sequences, then give complete reference details. No source paths,
-  emulator internals, tests, history or tool-specific requirements in the books.
-- Build understanding before encoding: connect the desired result, the operation
-  and its supplied parameters before packed words or bit fields. Use the form
-  appropriate to the task (system map, geometric explanation, operating procedure
-  or independent reference entry), not a universal chapter template. Keep names
-  and example values consistent across prose, figures, equations and code.
-- Keep the system overview at machine level: structure, resources, capabilities
-  and the relationships between operations. Put complete procedures and encodings
-  in their owning references. Book I owns physical memory mapping and bus access;
-  Book II owns program-image records, startup and BIOS diagnostic interfaces.
-  Summaries may explain a shared boundary without duplicating its full contract.
-- A cartridge is a physical card, not a compiled or linked program. Distinguish
-  the card's ROM/RAM/devices from program formats and byte contents. Explain
-  execution formats where the interface requires them, not through elementary
-  compiled-versus-interpreted lessons or repository-artifact descriptions.
-- Complete known chapter content before its detailed review; evaluate
-  authenticity, independence, explanation, relevance, product boundaries and
-  technical completeness as well as factual accuracy. Content precedes print
-  polishing. Use existing documentation/tooling; do not add status-file layers.
-- Purge non-manual documents without current, unique engineering or operational
-  value. Completed plans, handovers, review logs, frozen fact sheets and
-  duplicate specifications belong in Git history, not an archive or replacement
-  Markdown tree. Report unresolved product disagreements explicitly; regression
-  evidence belongs in hardware/BIOS tests and substantive commit notes.
-- Publish with standard Quarto and LuaLaTeX. Book profiles own chapter order;
-  native headings, tables, figures and references own document structure. Do not
-  add a renderer, PDF postprocessor, approval catalog or test suite for standard
-  publishing behavior. Keep hardware/BIOS fact checks separate from typesetting.
+- The code is the source of truth for current behavior. Explicit user decisions
+  and the current design contract define intended behavior; existing code or
+  passing tests do not justify a conflicting design. The manuals in `docs/` may
+  be outdated or wrong; do not treat them as a specification.
+- Do not edit the manuals unless explicitly asked.
 
 ## Implementation rules
 
-- Before implementing anything, study best-practice reference implementations
-  in serious production codebases on GitHub that match the problem domain.
-  Example: IDE work -> VS Code, media player work -> VLC, fantasy
-  console/emulator work -> MAME.
-- Performance is mandatory. Do not introduce unnecessary allocations, GC
-  churn, repeated work, redundant abstractions, duplicate validation, or
-  defensive hot-path overhead. Budget for low-end mobile hardware (iPhone
-  10/11/12 class): reuse scratch buffers and pools instead of allocating.
-- Follow professional codebase structure. Split responsibilities across files
-  and modules the way mature apps do. Do not dump unrelated logic into one
-  file. Work touching `ide/cart_editor.ts` moves that functionality into its
-  own module rather than growing the editor file.
-- Before adding a new helper, first check whether an equivalent helper already
-  exists — start with `machine/ts/common/` (`clamp.ts`, `scratchbuffer.ts`,
-  `pool.ts`, etc.). If not, decide whether it should be introduced as a
-  general shared helper instead of a one-off local utility.
-- No defensive-check clutter. Do not add redundant guard code, fallback junk,
-  or speculative validation layers unless there is a real proven need.
-- No ugly facade/host patterns. Do not add artificial wrapper layers that hide
-  ownership, blur boundaries, or make control flow harder to follow.
-- No useless `?? null` normalization.
+- Performance is mandatory: no unnecessary allocations, GC churn, repeated work
+  or hot-path overhead. Budget for every supported target, including SNES Mini
+  and low-end mobile hardware. A development host's limits are not target budgets.
+- Split responsibilities across files and modules the way mature codebases do.
+- Keep the TypeScript and C++ implementations in clear parity where possible:
+  the same structure, names and behavior.
+- Reuse existing helpers (start with `machine/ts/common/`) before adding one.
+- No defensive checks, fallbacks, wrapper layers or `?? null` normalization
+  without a proven need.
+- The target architecture sets the boundary of a change. Never shrink, split or
+  reorder work to get a quicker green test or visible progress.
+- No interim patches: no shims, compatibility paths or temporary code that keeps
+  a replaced model working. When a contract changes, change every owner and
+  consumer and delete the old one in the same change.
+- If a prerequisite is missing, stop and report it; do not build around it.
+  Tests follow the target contract: rewrite or remove tests of the old one.
 
-## Test execution safety
+## General design requirements
 
-- For a local change, start with the contract's owning test file and any
-  affected integration or parity tests. Use the full suites for integration
-  validation, not automatically after every edit. Record which scope actually
-  ran; a focused pass does not certify the other suites.
-- Run Node tests through `npm test -- [node test options] <test files>`, or the
-  existing `npm run test:*` commands. For another harness/native executable use
-  `npm run test:exec -- <command> [arguments...]`.
-- These entrypoints require a shared cgroup v2 `memory.max` cap of **at most
-  8 GiB** for each test run and its ordinary subprocesses. An existing current or
-  ancestor cap is accepted without changing its swap or OOM settings, including
-  a read-only container namespace root; stricter existing limits stay untouched.
-  Newly installed test cgroups use 8 GiB, zero swap and group-wide OOM termination.
-  Nested invocations share the existing budget. Focused Node tests run one
-  file at a time by default; the area suites have explicit worker layouts.
-  Studio runs sequential files within each of its shared workers. Suites
-  that share servers, ports or browsers stay sequential.
-- Do not bypass this runner with direct `node --test`, `tsx --test`, or unbounded
-  harness commands; do not raise/remove limits without explicit user approval.
-  A memory-limit failure is a failing test run, not permission to retry without
-  the limit. Diagnose the failing case or retained state instead.
-- Linux/WSL tests require cgroup v2 memory control. The runner reuses a verified
-  cap of at most 8 GiB by default, with no opt-in mode. Only when no accepted cap
-  exists does it install the limits through a delegated writable cgroup or a
-  running systemd user manager. An unlimited or greater-than-8-GiB cap must be
-  bounded before tests execute.
-  Containers need host-installed limits or delegated memory-controller access;
-  systemd inside the container is not required. `BMSX_TEST_CGROUP_PARENT` selects
-  an empty delegated parent for a private test cgroup; it does not override an
-  already verified inherited budget. Only the direct-delegation path requires
-  Python 3 (standard library only); inherited-budget and systemd paths do not.
-  If kernel limits cannot be verified or an explicitly selected parent cannot
-  be used, stop; there is no unbounded fallback.
-  `prlimit`, `ulimit` and V8 heap limits do not substitute for the shared cgroup
-  budget. Build steps preceding the harness in npm scripts are separate.
-- Native Windows tests are explicitly permitted through `scripts/test-windows.ps1`
-  in 64-bit Windows PowerShell/PowerShell. It installs and verifies a hard Job
-  Object limit of at most 8 GiB aggregate committed memory for the ordinary
-  process tree, with atomic assignment before execution, no breakaway and
-  kill-on-close. Lower limits and bounded timeouts are supported; there is no
-  unbounded fallback. Observed memory-limit notifications always fail the run,
-  but Windows does not guarantee notification of every denied allocation; this
-  is not Linux cgroup/OOM-equivalent detection. A known limit hit remains a
-  failing test even if the child catches the allocation failure and exits zero.
-- This limits the test cgroup, not the entire agent or user session. Direct
-  commands and processes requesting separate systemd units (including browsers
-  and native process-scope tests) can run outside it. Do not describe this
-  guardrail as a system-wide sandbox or bypass it to make a failing test pass.
+These requirements apply to every architecture and language decision, including
+existing plans and implementation steps. A plan is not evidence that its design is
+sound. A violation must be corrected at its owner before integration.
 
-## UI test contracts
+### Target machines, data ownership and cost
 
-- UI/integration tests verify observable behavior, state transitions and
-  ownership/lifetimes, not incidental labels, wording or pixel coordinates.
-- Text-content or geometry assertions require a specific contract and an
-  explicit reason. Exact producer/clipboard content can be a data-integrity
-  contract; positions and dimensions can be the subject of a focused layout
-  algorithm test. Neither is a default assertion strategy for a UI workflow.
-- Do not replace weak label checks with arbitrary geometry checks, freeze the
-  same details in a snapshot, or add production state/APIs solely for tests.
-  Put each regression at its real behavioral or component owner; remove tests
-  that prove no meaningful contract.
+- Design for the supported target machines and supported data sizes. State the
+  data owner, lifetime, availability and required access pattern, together with
+  the memory, work and storage-access costs of the operation.
+- Do not assume whole-input availability, duplicate data, materialize a whole
+  structure, scan unrelated data or repeat derivable work unless that cost is
+  necessary for the operation and demonstrably fits the target contract.
+  Resource bounds must follow the required working set, not convenient host
+  representations or the maximum size of an unrelated asset/container.
+- Streaming, immutable storage and bounded incremental execution are ownership
+  and access contracts. A consumer must not silently strengthen those contracts
+  to require resident, writable or fully traversable data.
+- Functional correctness on a development machine or a small fixture does not
+  establish architectural validity. Verify cost and access bounds as well as
+  behavior. Replace a conflicting design; adapters and later optimization do
+  not justify retaining it.
+
+### Language design and compiler responsibility
+
+- Source constructs express program meaning, types and relevant effects. Keep
+  the language predictable, compositional and idiomatic; preserve established
+  language conventions unless a deliberate semantic requirement justifies a
+  change.
+- The compiler owns representation, storage, transport and every transition
+  unambiguously determined by source semantics and available type/context
+  information. Infer, insert, check or eliminate those operations at their
+  actual consumer boundaries; do not expose compiler bookkeeping as required
+  source syntax or library rituals.
+- New syntax or a mandatory programmer action needs a real semantic choice that
+  the compiler cannot determine. Implementation convenience, a current compiler
+  limitation and an implementation stage are not sufficient reasons.
+- Explicit conversions remain appropriate when they choose numeric meaning,
+  loss of information or an unsafe operation. They are not a substitute for
+  ordinary typed assignment, calls, returns, conditions or operand selection.
+- Respect the recovered Lua type model, including its intentional dynamic values.
+  For an explicit static guarantee, require evidence rather than silently
+  weakening that guarantee. Ordinary baseline Lua code keeps its dynamic
+  semantics without requiring a new signature/effect system.
+- Do not require handwritten facts that the compiler can infer. Preserve argument
+  presence, tuple cardinality, ordinary Lua result adjustment, truthiness and
+  receiver evaluation independently of physical lanes. Nullable is not the same
+  property as optional argument presence.
+- Public names inherited from Lua follow the selected Lua semantic profile.
+  Record intentional extensions and unsupported features explicitly. Existing
+  tests of a deviation describe existing behavior, not its design justification.
+- Internal decisions consume existing semantic facts directly. Do not convert
+  tags, identities or structured data to public text or a general container and
+  then recognize or parse them again. Public formatting APIs keep their meaning;
+  compiler recognition requires proven callee identity, not a familiar name.
+
+### Execution owners and generated code
+
+- The chosen target is the Lua-aware host-runtime architecture based on
+  `c6ce4c19cade0466a6879e2d218d0e53e15b7e83`: heap state in guest RAM, Table,
+  allocator and GC algorithms in TS/C++, and the matching Lua-aware CPU services,
+  compiler, JIT, IDE and hosts.
+- Keep elementary operations on appropriate compiler/executor/JIT paths. Do not
+  expand them into guest algorithms merely to remove Lua-aware CPU services.
+  Lua builtins may use BIOS code where that is their legitimate owner. Select
+  direct operations, short sequences or shared helpers by semantic need and
+  complete cost, not by an architectural purity requirement.
+- Assess generated instructions, branches, calls, temporaries/spills, code size
+  and cycles together. Count call setup and all callees. Inlining a long algorithm
+  does not make it a short operation. Preserve numeric/error semantics and
+  deterministic guest work accounting.
+- Genuine multiword and variable-size algorithms may use typed shared software
+  procedures. Compare specialization, bounded inlining and shared calls using
+  both execution cost and code size. Do not duplicate whole algorithms at each
+  use or rediscover facts already established by an earlier stage.
+- JIT native helpers and caches are implementation choices, not new semantics.
+  They must preserve machine-visible cycles, memory access, faults, interrupts
+  and continuations. Account for all persistent and temporary native storage;
+  admission precedes proportional allocation, and eviction preserves behavior.
+
+### Active design status
+
+- Follow `plans/blua32-recovery-plan.md`, the selected fixes in
+  `plans/blua32-host-baseline-audit.md`, and `plans/blua32-recovery-status.md`
+  for the chosen recovery and actual progress. The reusable execution prompt is
+  `plans/blua32-recovery-prompt.md`.
+- Use C as a coherent product baseline and filter later changes by applicability.
+  Later IDE/host/test adaptations are not a mandatory port list. Use the baseline
+  feature set plus the explicitly selected independent improvements; new language
+  or runtime features are outside this recovery. Keep consumers consistent with
+  the selected production model.
+- The architecture decision is effective now. Production remains on its current
+  implementation until the complete recovery is validated and integrated; do
+  not confuse adoption of the plan with a completed code change.
+- Keep one current format with coordinated producers and consumers. No runtime
+  ABI versioning, backwards compatibility paths, dual-runtime switches or
+  transitional wrappers. Rebuild derived artifacts after a contract change.
+
+## Git and handoff
+
+- Preserve other people's working changes. Develop the complete recovery in an
+  isolated C-based worktree; prepare its reviewed target tree as a forward commit
+  on an integration branch based on the then-current master, preserving history
+  and unrelated new work. Do not force-reset master or blindly merge a C-based
+  branch into later master.
+- Commit coherent checkpoints regularly, including before long test runs or
+  handoffs. Push checkpoints when authorized write access is available.
+  Record basis, owner, incomplete work and checks actually run.
+  A checkpoint is not a completed recovery delivery. Do not publish partial
+  owner/consumer transitions as completed recovery.
+- Publishing to `origin/master` is not required to complete the recovery. Do not
+  assume remote write access or block implementation, validation or local delivery
+  on it. Report the local branch/commit and actual publication status separately.
+- For any publication, use expected-head/non-force updates and verify with a fresh
+  fetch and comparison of the complete remote tree to the reviewed local result.
+
+## Tests
+
+- Run tests only through `npm test -- <test files>`, the existing
+  `npm run test:*` scripts or `npm run test:exec -- <command>`; on Windows use
+  `scripts/test-windows.ps1`. These enforce the memory limit. Do not bypass them
+  or raise the limit; a memory-limit failure is a failing test.
+- Run the tests that own the changed contract; use full suites only for
+  integration validation. Say which tests ran.
+- Tests verify observable behavior, not labels, wording or pixel positions. Do
+  not add production state or APIs only for tests.
 
 ## Architecture gates
 
-- Never infer an implementation task from contextual documentation alone. Ask
-  whether the requested output is an audit, plan, review, or implementation.
-- Treat handover plans as hypotheses. Verify every proposed slice against the
-  live owners and mirrored implementations before editing.
+- Treat handover plans as hypotheses; verify them against the code.
 - A behavior-preserving move is forbidden when the moved code itself conflicts
   with the target architecture.
-- Before mirrored-runtime edits, produce a TypeScript/C++ representation table
-  and name every hot-path callsite.
 - Guest-value classification must follow the guest/runtime representation.
   Host object identity, string-kind probes, and shape casts are not valid
   substitutes for a machine representation.
@@ -158,36 +167,3 @@
   performance.
 - If the owner or representation is wrong, stop. Do not extract, wrap, rename,
   or relocate the bad code.
-
-## Studio-backed development and debugging
-
-- For external conversations asked to work through the live IDE/Studio, discover
-  and call the native `studio_list_sessions` tool. Explicitly select the intended
-  Studio session, open its tool context and read its runtime status before editing or
-  executing anything.
-  An empty session list is a real state, not permission to select another target.
-  An embedded Studio assistant instead uses its already-bound domain tools and
-  window context; it must not create an external client or another conversation.
-- Configured MCP entries, a listening HTTP server, direct SDK/RPC calls and
-  previous test results do not prove that this conversation has native tools.
-  Missing or failing native tools block the requested Studio workflow: report
-  the failure immediately. Do not silently substitute Playwright/key-chord
-  automation, shell-driven MCP, a headless emulator, external source writes or
-  another assistant conversation. A different workflow requires explicit user
-  agreement.
-- A real headless Studio is a native session, not a substitute emulator/test
-  workflow. When the user requests a background Studio, create it explicitly
-  through `studio_start_headless` from a completed workspace build, select that
-  session and follow the same context/status workflow. Never open a foreground
-  browser or capture desktop input as an implicit substitute. Source-edit rights
-  and review approval are explicit capabilities, not inferred from host kind.
-- Use `npm run codex:studio -- [--server <origin>] [-- <codex arguments>]` for a
-  Studio-dependent CLI session; `-- resume <thread-id>` continues the same
-  conversation. It requires the existing server's real native MCP connection.
-  Ordinary Codex work and standalone Studio remain usable without that server.
-  An already running client must use its supported configuration reload or
-  restart/resume; repository changes cannot inject tools into an active turn.
-- Once native tools are available, use the shared source/review/Save, build,
-  debugger and runtime owners. Browser interaction may validate the visible UI,
-  but screenshots are not a substitute for frame/history, actor or GTE/GPU
-  observations. State precisely which surface was actually exercised.
