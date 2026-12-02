@@ -408,9 +408,11 @@ void explicitCollectionAndNoReplay() {
 		test::runCpuParity(generated.cpu, scalar.cpu, 0);
 		require(generated.cpu.instructionBudgetRemaining == 0 && isNil(generated.cpu.readFrameRegister(0, 7)),
 			"zero grant performs no replay or collection");
-		test::runCpuParity(generated.cpu, scalar.cpu, 2);
+		require(test::runCpuParity(generated.cpu, scalar.cpu,
+			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
+			"a funded successor group reaches HALT");
 		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFrameRegister(0, 7) == valueInteger(37),
-			"fresh grant executes only the actual successor, not the completed builtin");
+			"fresh grant charges only the actual successor group, not the completed builtin");
 	}
 }
 
@@ -529,7 +531,9 @@ void allocationCollectionAndFailure() {
 			"NEWT pays its base charge and actual allocation assist");
 		require(generated.cpu.luaHeap().usedBytes() == bootBytes + 52 && valueIsTable(generated.cpu.readFrameRegister(0, 0))
 			&& isNil(generated.cpu.readFrameRegister(0, 7)), "request52 is admitted after collection");
-		test::runCpuParity(generated.cpu, scalar.cpu, 2);
+		require(test::runCpuParity(generated.cpu, scalar.cpu,
+			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
+			"the funded post-allocation successor reaches HALT");
 		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFrameRegister(0, 7) == valueInteger(37),
 			"allocation and GC are not replayed on the next grant");
 	}

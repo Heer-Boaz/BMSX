@@ -516,9 +516,10 @@ void wideNativeClosureCallResumesAfterItsBody() {
 	writeInstruction(image.text, continuation, static_cast<u8>(OpCode::K1), 1, 0, 0);
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::KSMI), 0, 0, 27);
-	writeInstruction(image.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeInstruction(image.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::JMP), 0, 0, 0);
+	writeInstruction(image.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::RET), 0, 2, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = callBase + 1},
-		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 2, .maxStack = 1},
+		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 3, .maxStack = 1},
 		{.firstWord = prefix, .wordCount = 4, .maxStack = callBase + 1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 
@@ -550,20 +551,22 @@ void wideNativeClosureCallResumesAfterItsBody() {
 		registers.set(1, valueInteger(0));
 	}
 
-	const int enterGrant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
+	const int enterGrant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	require(test::runCpuParity(native.cpu, scalar.cpu, enterGrant) == RunResult::Yielded,
-		"the first grant completes the WIDE call and publishes its callee entry");
+		"the first grant enters the raw WIDE call and completes the callee's first source group");
 	requireParity(native, scalar);
-	require(native.cpu.getFrameDepth() == 2 && native.cpu.readFramePc(1) == calleePc,
-		"an exhausted CALL publishes the callee before its first instruction");
+	require(native.cpu.getFrameDepth() == 2 && native.cpu.readFramePc(1) == calleePc + 2 * INSTRUCTION_BYTES
+		&& native.cpu.readFrameRegister(1, 0) == valueInteger(27),
+		"the callee's branch publishes its computed value before RET");
 	require(native.cpu.readFrameCallSitePc(1) == bodyPc && native.cpu.readFramePc(0) == continuationPc,
 		"the callee records the physical CALL body and its caller the following instruction");
 	require(caller.nativeContinuationCells[0] == fallthrough && caller.nativeContinuationPc == continuationPc,
 		"the direct native CALL gate, not the scalar helper, binds the caller's live continuation");
 
-	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
 	require(test::runCpuParity(native.cpu, scalar.cpu, returnGrant) == RunResult::Yielded,
-		"the callee's complete KSMI/RET group and one result placement exhaust the next grant");
+		"the callee's RET and one result placement exhaust the next grant");
 	requireParity(native, scalar);
 	require(native.cpu.getFrameDepth() == 1 && native.cpu.readFramePc(0) == continuationPc
 		&& native.cpu.readFrameRegister(0, callBase) == valueInteger(27)

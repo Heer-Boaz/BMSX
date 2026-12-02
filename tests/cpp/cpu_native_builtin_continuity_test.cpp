@@ -387,11 +387,14 @@ void integerStringByteAtGrantBoundary() {
 			&& native.cpu.rootThread()->currentFrame->readWindow(bmsx::FrameField::Top) == receiving
 			&& native.cpu.readFrameRegister(0, 0) == result && native.cpu.readFrameRegister(0, 8) == valueInteger(-8),
 			"StringByte commits its result and exact top at the exhausted grant, before its successor");
-		test::runCpuParity(native.cpu, scalar.cpu, movCycles);
+		const int successorCharge = 2 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		require(test::runCpuParity(native.cpu, scalar.cpu, successorCharge) == RunResult::Halted,
+			"the committed builtin resumes into its complete final source group");
 		parity(native, scalar);
-		require(native.cpu.readFramePc(0) == successor + INSTRUCTION_BYTES
-			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFrameRegister(0, 8) == result,
-			"the next grant starts at the committed successor without re-executing StringByte");
+		require(native.cpu.readFramePc(0) == successor + 3 * INSTRUCTION_BYTES
+			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFrameRegister(0, 8) == result
+			&& native.cpu.readFrameRegister(0, 9) == native.cpu.readFrameRegister(0, 7),
+			"the next grant completes both successor copies without re-executing StringByte");
 	}
 }
 

@@ -8,6 +8,7 @@ import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { runCpuParity } from '../helpers/cpu_execution';
 
 for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper continuations survive cross-page target replacement (operation=${operation})`, () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
@@ -25,8 +26,8 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 		memory.writeBytes(sourcePc, code);
 		if (operation === OpCode.GETI) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], sourcePc);
-		cpu.runUntilDepth(0, 4096);
 	}
+	runCpuParity(generated.cpu, scalar.cpu, 4096);
 	assert.deepEqual(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 	const owner = generated.cpu.rootThread.frameAtDepth(0).executionImage;
 	const lookup = owner.compiledCodeLookup!;
@@ -40,7 +41,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	const find = lookup.find.bind(lookup);
 	lookup.find = (pc, bank) => { ++lookups; return find(pc, bank); };
 	for (const grant of [128, 1, 2, 3, 4, 5, 6, 7]) {
-		assert.equal(generated.cpu.runUntilDepth(0, grant), scalar.cpu.runUntilDepth(0, grant));
+		runCpuParity(generated.cpu, scalar.cpu, grant);
 		assert.equal(generated.cpu.instructionBudgetRemaining, scalar.cpu.instructionBudgetRemaining);
 		assert.deepEqual(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 	}
@@ -49,7 +50,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	for (const { memory } of machines) memory.writeBytes(targetPc, code.subarray(INSTRUCTION_BYTES, 2 * INSTRUCTION_BYTES));
 	assert.equal(sourcePage.compiledBlocks!.entries[sourceWord], source, 'unmodified helper source remains compiled');
 	assert.equal(exit.linkedBlock, null, 'target retirement withdraws its incoming helper continuation');
-	for (const { cpu } of machines) cpu.runUntilDepth(0, 4096);
+	runCpuParity(generated.cpu, scalar.cpu, 4096);
 	assert.deepEqual(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 	assert.notEqual(exit.linkedBlock, successor);
 	assert.equal(exit.linkedBlock, lookup.find(targetPc, 0)!.compiledBlocks!.entries[0]);
@@ -59,7 +60,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	scalar.cpu.restoreRuntimeState(scalar.cpu.captureRuntimeState());
 	assert.equal(exit.linkedBlock, null, 'restore withdraws links owned by the old execution image');
 	for (const grant of [1, 2, 3, 19, 512]) {
-		assert.equal(generated.cpu.runUntilDepth(0, grant), scalar.cpu.runUntilDepth(0, grant));
+		runCpuParity(generated.cpu, scalar.cpu, grant);
 		assert.equal(generated.cpu.instructionBudgetRemaining, scalar.cpu.instructionBudgetRemaining);
 		assert.deepEqual(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 	}

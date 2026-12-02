@@ -174,16 +174,18 @@ void wordMoves() {
 			for (int target : {0, 2}) {
 				auto image = operation(OpCode::MOV);
 				writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), target, 0, static_cast<u8>(kind));
+				writeInstruction(image.text, 1, static_cast<u8>(OpCode::RET), target, 2, 0);
 				Number32Machine m(image);
 				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
-				m.cpu.runUntilDepth(0, 1);
+				const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+				require(m.cpu.runUntilDepth(0, charge) == RunResult::Halted, "word move returns its completed result");
 				const Value expected = kind == ValueMoveKind::FloatFromBits ? valueFloatBits(word)
 									   : kind == ValueMoveKind::FloatBits	? valueInteger(word)
 																			: source;
-				require(m.cpu.readFrameRegister(0, target) == expected,
+				require(m.cpu.readCompletionValues().get(0) == expected,
 					"MOV changes only the selected tag, including aliased operands and signaling NaNs");
-				require(m.cpu.instructionBudgetRemaining == -1, "all MOV kinds cost two cycles");
+				require(m.cpu.instructionBudgetRemaining == 0, "all MOV kinds cost two cycles in addition to RET and one result slot");
 			}
 		}
 	}
@@ -362,14 +364,15 @@ void memoryWords() {
 		if (kind == MemoryAccessKind::F64LE)
 			m.memory.writeMappedF64LE(address, 16777217.0);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
-		m.cpu.runUntilDepth(0, 1);
+		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
+		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+		require(m.cpu.runUntilDepth(0, totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
 		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
 							   : kind == MemoryAccessKind::F64LE ? valueFloat(16777216.0f)
 																 : valueInteger(-1);
-		require(m.cpu.readFrameRegister(0, 2) == expected,
+		require(m.cpu.readCompletionValues().get(0) == expected,
 			"scalar load produces a signed word or raw/rounded Float as specified");
-		require(m.cpu.instructionBudgetRemaining ==
-					1 - BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] - (kind == MemoryAccessKind::F64LE ? 2 : 0),
+		require(m.cpu.instructionBudgetRemaining == 0,
 			"F64 second-word transfer is charged exactly once");
 	}
 	for (auto kind : {MemoryAccessKind::Word, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
@@ -614,7 +617,8 @@ void typedLoopBoundaries() {
 	for (int variant = 0; variant < 3; ++variant)
 		for (int grant = 1; grant <= 100; ++grant) {
 			Number32Machine scalar(regionImage("typed-loop"), false), native(regionImage("typed-loop"));
-			const auto execute = [&](Number32Machine& m) {
+			for (auto* machine : {&native, &scalar}) {
+				auto& m = *machine;
 				auto* frame = m.cpu.activeThread()->currentFrame;
 				for (int i = 0; i < 24; ++i)
 					frame->registers.set(i, valueInteger(900 + i));
@@ -627,8 +631,11 @@ void typedLoopBoundaries() {
 					frame->registers.set(4, valueFloatBits(0x3e800000));
 					frame->registers.set(5, valueInteger(0));
 				}
-				const auto result = m.cpu.runUntilDepth(0, grant);
-				const bool active = m.cpu.activeThread()->currentFrame == frame;
+			}
+			const auto result = test::runCpuParity(native.cpu, scalar.cpu, grant);
+			const auto published = [&](Number32Machine& m) {
+				const auto* frame = m.cpu.activeThread()->currentFrame;
+				const bool active = frame != nullptr;
 				std::array<Value, 24> registers{};
 				if (active)
 					for (int i = 0; i < 24; ++i)
@@ -641,10 +648,10 @@ void typedLoopBoundaries() {
 					active ? static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
 					m.cpu.lastPc};
 			};
-			const auto expected = execute(scalar), actual = execute(native);
+			const auto expected = published(scalar), actual = published(native);
 			if (actual != expected) {
 				std::cerr << "typed loop variant " << variant << " grant " << grant << '\n';
-				throw std::runtime_error("native integer/F32 jump maps match the interpreter at every grant boundary");
+				throw std::runtime_error("native integer/F32 jump maps match the interpreter at the published work boundary");
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			require(scalar.cpu.readNativeCompilationProfile().codeBytes == 0,
@@ -671,6 +678,12 @@ void typedLoopBoundaries() {
 
 void constantsGlobalsAndRestore() {
 	auto image = constantImage();
+	image.text.resize(4 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 2, 2, 0);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions[0].wordCount = 3;
+	image.functions[1].firstWord = 3;
 	Number32Machine m(image);
 	m.cpu.setGlobalByKey(*m.cpu.stringPool().find("saved"), valueFloatBits(0xffa54321));
 	m.cpu.setSystemGlobalByKey(*m.cpu.stringPool().find("system"), valueInteger(INT32_MIN));
@@ -681,7 +694,9 @@ void constantsGlobalsAndRestore() {
 	child.setMetatableAddress(graph.address());
 	m.cpu.setGlobalByKey(*m.cpu.stringPool().find("graph"), valueTable(graph.address()));
 	const auto graphHash = graph.address(), childHash = child.address();
-	m.cpu.runUntilDepth(0, 1); // Stop after LOADK; retain the real active register graph.
+	const int prefixCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	require(m.cpu.runUntilDepth(0, prefixCharge) == RunResult::Yielded && m.cpu.getFrameDepth() == 1,
+		"the completed source group publishes the real active register graph before RET");
 	require(m.cpu.readFrameRegister(0, 2) == valueFloatBits(0xffa12345), "Float constant preserves signaling NaN bits");
 	const auto state = m.cpu.captureRuntimeState();
 	const auto ram = m.memory.captureSaveState();

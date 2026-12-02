@@ -5,7 +5,7 @@ import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CompiledSourceGraph, SourceWord } from '../../machine/ts/machine/cpu/compiled_source_graph';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 
-test('long linear sources split only at semantic roots and reset for a new compilation window', () => {
+test('long linear sources form bounded groups, respect semantic roots and reset for a new compilation window', () => {
 	const page = createDecodedInstructionPage({ key: 0, cacheable: true, readBytes: null, readByteOffset: 0,
 		writeWatches: null, writeWatchIndex: 0 });
 	page.widths.fill(1);
@@ -17,11 +17,11 @@ test('long linear sources split only at semantic roots and reset for a new compi
 		graph.flags[word] |= SourceWord.Available;
 	}
 	graph.skipWidths[end - 1] = 2;
-	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth]),
-		[[start, end, 2]]);
+	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
+		[[start, split, 0, true], [split, end, 2, false]]);
 	graph.enqueue(split * INSTRUCTION_BYTES, true);
-	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth]),
-		[[start, split, 0], [split, end, 2]]);
+	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
+		[[start, split, 0, false], [split, end, 2, false]]);
 
 	graph.begin(0, split - 1, end);
 	for (let word = split - 1; word < end; ++word) {

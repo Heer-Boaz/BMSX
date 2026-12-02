@@ -66,7 +66,7 @@ test('Table length reads a stable boundary without changing mappings', () => {
 });
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	test(`LEN every grant commits its aliased result before side-effecting successor (${backend}, WIDE=${wide})`, () => {
+	test(`LEN publishes its aliased result and charged suffix at scalar or group boundaries (${backend}, WIDE=${wide})`, () => {
 		for (const [kind, boundary] of cases) {
 			const { image, starts } = program(wide), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!; const base = frame.pc;
@@ -80,22 +80,24 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 				frame.registers.setInteger(6, 91); frame.registers.setNil(8); frame.registers.setNil(9); cpu.gc.tables.setInteger(marker, 1, valueInteger(-1));
 				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-				let remaining = grant, completed = 0; while (remaining > 0) remaining -= charges[completed++];
+				let remaining = grant, completed = 0;
+				if (grant > 0 && backend === CpuExecutionBackend.JavaScript) { completed = charges.length; remaining -= total; }
+				else while (remaining > 0) remaining -= charges[completed++];
 				assert.equal(cpu.instructionBudgetRemaining, remaining, `${kind}/${grant}: fixed charge once`);
 				assert.equal(frame.pc, base + starts[completed === 6 ? 0 : completed] * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(6), completed >= 3 ? valueInteger(boundary) : completed >= 2 ? valueTable(table) : valueInteger(91));
-				assert.equal(cpu.gc.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'no future table mutation after exhausted LEN');
-				assert.equal(frame.registers.get(8), completed >= 5 ? valueInteger(37) : valueNil(), 'cached live Number survives the helper and exact prefix admission');
+				assert.equal(cpu.gc.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'only the admitted instructions mutate the destination table');
+				assert.equal(frame.registers.get(8), completed >= 5 ? valueInteger(37) : valueNil(), 'the live Number survives the length operation and its admitted suffix');
 			}
 			assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), savedSeed); assert.equal(cpu.luaHeap.usedBytes(), heap);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			const memory = cpu.memory.captureSaveState(), before = cpu.captureRuntimeState(); cpu.runUntilDepth(0, 5); const after = cpu.captureRuntimeState(), debt = cpu.instructionBudgetRemaining;
-			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(before); cpu.runUntilDepth(0, 5); frame = cpu.rootThread.currentFrame!;
+			const memory = cpu.memory.captureSaveState(), before = cpu.captureRuntimeState(); cpu.runUntilDepth(0, total); const after = cpu.captureRuntimeState(), debt = cpu.instructionBudgetRemaining;
+			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(before); cpu.runUntilDepth(0, total); frame = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.instructionBudgetRemaining, debt); assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), after));
 			// String LEN uses the same fixed charge.
 			frame.registers.set(0, valueString(cpu.stringPool.intern(textToByteString('é😀\0'))));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			cpu.runUntilDepth(0, 5); assert.equal(cpu.instructionBudgetRemaining, -2); assert.equal(frame.registers.getInteger(6), 7);
+			cpu.runUntilDepth(0, total); assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.registers.getInteger(6), 7);
 			frame.registers.setBoolean(0, true); frame.registers.setNil(8);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 			cpu.runUntilDepth(0, 5); assert.equal(cpu.instructionBudgetRemaining, -2);

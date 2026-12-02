@@ -1,10 +1,11 @@
 # A7 native fast path: implementation and verification
 
-## Basis and delivery
+## Original delivery and current follow-ups
 
-The feature branch is `feature/a7-native-fast-path-20261202`, based on
+The original feature branch was `feature/a7-native-fast-path-20261202`, based on
 `37fe22e16d45fbcb97f7632d4bb6f7b9ddc5aa1b`. A fresh fetch on 2026-12-02
-confirmed that `master` still has that head. Master is not modified.
+confirmed that `master` still had that head at the original delivery. The later
+grant/heap follow-up records its own newer basis and branch. Master is not modified.
 
 The target is `docs/plans/a7-native-fast-path.md`, with the user's explicit
 refinements: rewind observes published CPU states, UI installation/pause waits
@@ -53,12 +54,12 @@ the original checkpoint; fresh follow-up evidence is linked from that plan.
 | Data stores and history | Table/array and closed-upvalue writes preserve record-history dirtiness without code-word watches. Typed non-reference stores emit no GC barrier; possible references use the collector's existing color/mark owners. A straddling node marks both history groups/pages. Generic memory writes and supported public/mirrored global banks retain their code-watch contract. |
 | Collector admission | Native/JS grants continue during Mark and MarkAgain with narrow returning barriers. Only Atomic declines generated admission; allocating helpers retain publication and recheck admission. Final marking remains owned by the stopped mutator. |
 | Native ABI and numeric cache | Words, tags and RAM remain pinned. State/budget live in the entry frame. Proved Integer and Float values remain in GPR/FPR caches; fixed field reads reserve R0–R2, retaining R3 for a live value. |
-| Linear grants and publication | Bounded 64-row compiler chunks remain private source owners, with one statically accumulated charge/top for the admitted linear span. Calls, returns, faults and real exits publish PC/top. Real independent branch entries retain independent admission. |
-| JS regions and invalidation | Definition/constant facts eliminate repeated Integer type dispatch. Long spans split at semantic roots. Distant writes and newly demanded interior entries retire the complete overlapping source owner. |
+| Bounded grants and publication | Positive credit admits at most 64 source instructions with their complete charge. Every group has a guarded cold resume entry; positive local edges retain proven live registers. Prefix-sized admission and the separate private/public-entry flags are removed. Calls, returns, faults and exhausted groups publish their actual PC/top. |
+| JS regions and invalidation | Definition/constant facts eliminate repeated Integer type dispatch. Long spans split at semantic roots or the fixed 64-instruction bound. Distant writes and newly demanded interior entries retire the complete overlapping source owner. |
 | Rewind/snapshot | CPU capture/restore rejects an active grant. Runtime snapshot rejection precedes RAM/device/history mutation. Settled mid-frame checkpoints remain supported. |
 | UI pause and Hot Resume | Running UI operations wait for the display boundary without forcing extra guest progress. Build/install remain queued and serialized, while boundary waiting releases the mutation queue. Cancellation, changed media and unfinished history review are handled. |
 | Stopped-frame liveness | A published debugger/fault stop with pending physical work cannot reach the requested boundary. Both an immediate and a later stop end waiting with explicit admission rejection, preserving RAM, CPU, clock and budgets. |
-| Machine traceback | Console/guest tracebacks remain on the existing cold exception/call publication path. No instruction observer or per-opcode PC store is added. A first-private-row replay also inherits its completed predecessor PC. |
+| Machine traceback | Console/guest tracebacks remain on the existing cold exception/call publication path. No instruction observer or per-opcode PC store is added. Cold resume guards use their own source PC; only a genuinely taken local edge can inherit an executed predecessor PC. |
 
 An invalid initial receiver faults before semantic lookup admission, at the
 opcode's base cost. The eight-cycle charge describes admitted lookup/assignment
@@ -71,10 +72,12 @@ their separate bounded work accounting.
 ROM or a cartridge. Masking every guest payload into main RAM would change
 semantics. The optimization is at the actual RAM consumer boundary.
 
-**A compiler working-set cut is not an architectural entry.** Keeping the
-bounded 64-row proof workspace is useful, but it does not justify a grant
-comparison, snapshot boundary or public dispatch cell at each cut. Private
-chunks retain their descriptors for source ownership and invalidation.
+**Tiny grants do not require interpreter-prefix progress.** The current
+follow-up uses the existing bounded compiler groups as actual resume points.
+A positive grant admits the complete group; negative credit ends it before
+another group starts. Publishing guarded entries removes the old private-entry
+special case and avoids a forced scalar suffix on resume. This supersedes the
+original private-chunk/admission design described in historical measurements.
 
 **A cache miss is not necessarily semantic guest work.** A stale/untrained
 hint that resolves to the receiver's own live String field has the same price
@@ -102,7 +105,11 @@ actual `ArrayBuffer` type through `borrowPresentedPixels()`. This fixes the
 existing TypeScript 6 `ImageData` incompatibility without a pixel copy, cast,
 new allocation or runtime fallback.
 
-## Fresh validation
+## Original delivery validation (historical)
+
+These results describe the original A7 checkpoint. The current grant/heap
+branch has its own [verification report](a7-grant-heap-contracts.md#verification);
+the original full-suite and ARM runs are not claimed as rerun for that follow-up.
 
 All tests use the repository runner and its actual 8 GiB cgroup limit.
 The sandbox needed the existing cgroup2 hierarchy exposed read-only inside a

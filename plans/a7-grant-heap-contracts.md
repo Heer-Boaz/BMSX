@@ -74,50 +74,130 @@ user/mount/cgroup namespace. The verified `memory.max` is `8589934592`;
 the limit and repository test gate are unchanged. Build workers are limited
 to two, with one owner for each build directory.
 
-## Progress
+## Implemented changes
 
-- Contract checkpoint: scope, fixed group bound, private heap boundary and
-  observable iteration requirement recorded. Implementation is in progress.
-- The host build is configured with native execution and the owning C++
-  tests. No Mini wall-clock performance result is claimed.
-- Implementation checkpoint: both generated backends use positive-credit
-  bounded groups; native groups have ordinary guarded resume entries. The
-  separate private/public-entry flags and prefix-sized admission are gone.
-- The C++ test oracle now compares reachable published state and public RAM,
-  allowing private backing differences. Table comparison uses mappings.
-- Initial JS owning validation exposed an existing tariff difference:
-  an exact integral Float key used the native array path but the scalar
-  resolver charged a field miss. Both scalar owners now use the existing
-  integer conversion for that same array key. The focused table/constructor
-  JS selection passes 25 tests under the 8 GiB gate.
-- The one-recipe constructor is implemented. Its C++ storage and native-image
-  owning targets pass, covering all nil masks, later growth, own restore, GC
-  retention and exact Float array-key tariffs. The same array-hit rule also
-  applies in the shared read/write helpers; no separate JIT conversion path
-  or runtime ledger is added.
-- Native IR/block/link/compare, nominal tariffs and source-rewrite owning tests
-  pass, including the 64-instruction boundary followed by a fused narrow/WIDE
-  jump. CALL fixture updates and wider integration validation are in progress.
-- The first wider JS selection ran 812 tests: 781 passed, 17 failed and 14
-  were skipped by their existing conditions. The remaining failures are being
-  investigated at their owning boundaries; this is not a green-suite claim.
-- FSM initial selection now comes only from `def.initial`; neither hash order
-  nor `_`/`#` name prefixes select it. A compound can be active without a main
-  child, including with active concurrent regions. Explicit descendant paths
-  enter their selected child directly, without running a default sibling's
-  callbacks/timeline/history first. Existing path plans carry the selection;
-  there is no new per-frame order or path ledger.
-- Studio no longer invents an unresolved implicit-initial relation when the
-  author omitted `initial`. Actual default consumers in fixtures/profiles are
-  explicit. Pietious `world_transition` intentionally remains without a
-  default, because its transitions already name their desired child.
-- Pietious rock drops use the existing authored `room.rocks` sequence and look
-  up saved drop data in the session map. The audit found no demonstrated need
-  to sort IRQ/overlap/effect/timeline maps; those remain unordered.
-- Fresh debug BIOS, Pietious, Studio and headless-tooling builds succeeded.
-  The two session-rebind unit cases and three black-wait room-admission game
-  cases passed using those matching new ROMs. The focused FSM lifecycle/reset,
-  bookmark and state-graph selection passed 29 tests; recorder workloads kept
-  their existing cycle/overhead limits. No Mini timing result is inferred.
+### Generated execution
 
-This checkpoint is not a completed implementation or validation report.
+Both generated backends use positive-credit bounded groups. Every native group
+has an ordinary guarded resume entry. The separate private/public-entry flags,
+prefix-sized admission charges and `planLinearGrants` are removed. A continuing
+local edge transfers the existing register-cache state; it does not publish and
+reload all registers at each source cut. A cold entry reads the actual published
+values and checks its own requirements. It cannot inherit a predecessor's PC or
+proof merely because that predecessor appears earlier in the compiled region.
+
+The bound counts original instructions, including fused constructors and
+compare/jump pairs. A narrow or WIDE fused jump cannot execute a 65th instruction
+after exhausted credit. Invalidation still retires the whole source owner.
+There is no dynamic instruction counter or new runtime admission ledger.
+
+### Table construction and semantic comparison
+
+The native record constructor uses the one immutable recipe described above,
+including arbitrary nil combinations. Later generic inserts, deletes and growth
+remain valid. Absent fields do not retain values through GC. Own snapshot/restore
+and history retain their exact checks.
+
+The shared C++ fixture oracle compares published reachable state and public RAM.
+It compares table mappings and cardinality without asserting physical node order.
+Its scope is fixtures with the same object identities, not general graph
+isomorphism. Direct generated/scalar comparisons align completed source work by
+offering the scalar CPU one cycle at a time after the original offer; they do not
+fund additional GC upfront. Scheduled runs keep their actual scheduler offers.
+
+Validation also found an existing tariff discrepancy: generated array paths
+accepted exact integral Float keys, while scalar resolution sometimes charged
+an extra field miss. The scalar and shared table helpers now use the existing
+integer-conversion rule for the same key. Tests retain Integer/Float, nil/false,
+fractional/out-of-range and metatable distinctions. No new conversion path or
+size-dependent accounting is introduced.
+
+### Cartlib, carts and Studio
+
+FSM initial selection comes only from `def.initial`. Neither hash order nor
+`_`/`#` name prefixes select it. A compound may be active without a main child;
+its local work, events and explicit concurrent regions still operate. Explicit
+descendant paths enter their selected child directly, without first executing
+a default sibling's callbacks, timeline, tags or history. Existing path plans
+carry the selection only at entry. Already active ancestors are not re-entered.
+A rejected descendant guard leaves its entered parent active and does not enter
+the rejected child; no transaction or rollback contract is added.
+
+Studio no longer publishes a fictitious `implicit-initial` relation when
+`initial` is absent. Actual default consumers in fixtures and profiles name
+their initial state. The cart source audit found one real compound without an
+initial, Pietious `world_transition`; its explicit child paths intentionally
+need no default.
+
+Pietious rock drops traverse the existing authored `room.rocks` sequence and
+look up saved drop data in the session map. This avoids turning hash order into
+actor-admission order without adding a second order list. The audit found no
+demonstrated need to sort IRQ, overlap, effect or timeline maps. No general
+sorting or order-maintenance layer was added.
+
+## Verification
+
+All results below belong to this follow-up and use the unchanged 8 GiB test
+gate. Older ARM instruction counts and Mini measurements in other reports are
+historical evidence, not measurements of this branch.
+
+| Check | Result |
+| --- | --- |
+| JS CPU, generated execution, tables, history, timing, save state and interpreter integration | 812 selected cases: 798 passed and 14 existing native-runner conditions skipped in the broad invocation. All 14 then passed with the freshly built C++ CPU32 runner, zero skips. Thus all 812 cases were exercised across these invocations. |
+| C++ native host integration | Final selected matrix pending. |
+| Release with native compiler worker and diagnostic CPU slices enabled | 4/4 owning targets passed: worker publication, backend diagnostic accounting, native blocks and native precompilation. |
+| Shared table iteration conformance | 10 guest cases passed in both runtimes, including continuation after an actual save-state restore. |
+| FSM lifecycle and reset | 9/9 passed on the final leaf-entry implementation. |
+| Studio state-machine source and initial-state semantics | 18/18 passed. |
+| FSM Hot Resume and recorder | All 14 cases passed across the original run and the two final recorder reruns; existing cycle and overhead ceilings were unchanged. |
+| Studio behavior bookmarks and state graph | 20/20 passed. |
+| Rebuilt BIOS, Pietious cart, Studio cart and Node headless tooling | All four built successfully. |
+| Pietious session rebind and room admission with matching rebuilt BIOS/cart | 5/5 passed: authored rock order, progress preservation, admission before reveal, incomplete-room retirement and immediate vertical-edge entry. |
+| TypeScript project checks | Machine and Studio passed. |
+
+The bounded-group cases cover zero, tiny and exhausted credit, complete debt,
+the 64-instruction limit, resident continuation over two groups, edited cold
+entry values and source invalidation. The native integration selection also
+covers nominal and variable tariffs, faults, IRQs, MMIO/ROM, GC barriers,
+coroutines, compiler publication, history, save/replay and scheduler ownership.
+Assertions about exact effect or fault frontiers are retained at their actual
+semantic checkpoints; assertions about arbitrary tiny-grant prefixes are gone.
+
+### Reproduce the test environment
+
+```sh
+unshare --user --map-root-user --mount --cgroup --fork sh -c '
+  mount -t cgroup2 -o ro cgroup2 /sys/fs/cgroup &&
+  exec setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs "$@"
+' a7-test npm test -- tests/machine/cpu_compiled_blocks.test.ts
+```
+
+Use the same namespace prefix for `npm run test:exec -- cmake --build ...`
+and `npm run test:exec -- ctest ...`. Both Release configurations enable tests
+and native execution, with libretro, GLES2 and zlib disabled. The additional
+configuration sets `BMSX_NATIVE_COMPILER_WORKER=ON` and
+`BMSX_DIAGNOSTIC_CPU_SLICES=ON`. Builds use at most two workers.
+
+The C++ integration filter is:
+
+```text
+^bmsx_(cpu|native|table_string_key|table_inspection|heap_reference|heap_floor|ram_history|frame_scheduler|geometry_store_deadline|runtime_save_state_codec)
+```
+
+The conditional JS checks use the built `bmsx_cpu32_tests` executable through
+`BMSX_CPU32_RUNNER`. The existing table-iteration runner and ROM build scripts
+use `node --import tsx` because this sandbox denies the standalone `tsx` CLI's
+IPC socket. The scripts and memory gate are otherwise unchanged.
+
+## Publication and performance boundary
+
+The scope and implementation were published incrementally on the feature
+branch. The user retains the merge to master. Publication uses an expected-head,
+non-force update, followed by a fresh fetch and full-tree comparison.
+
+No current ARM cross-toolchain, QEMU setup or physical Mini was available in
+this executor. This follow-up establishes behavior, accounting and generated
+execution ownership on the host builds. It does not establish a new Mini
+wall-clock speedup, nor prove that the earlier remaining construction deficit
+has disappeared. Physical measurements must use matching core, BIOS and cart,
+and include construction in the timing window (`--timing-warmup 1`).

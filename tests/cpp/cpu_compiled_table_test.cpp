@@ -409,10 +409,15 @@ void inheritedArrayReads(bool generic) {
 	for (auto* m : {&native, &scalar}) {
 		auto& cpu = m->cpu; auto own = cpu.createTable(2), parent = cpu.createTable(2), meta = cpu.createTable(0, 1);
 		parent.setInteger(1, valueInteger(73)); meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(parent.address())); own.setMetatableAddress(meta.address());
-		auto& r = cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueTable(own.address())); r.set(1, valueInteger(1)); cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 300);
+		auto& r = cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueTable(own.address())); r.set(1, valueInteger(1));
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 300);
 	for (const Value value : {valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()}) {
-		for (auto* m : {&native, &scalar}) { asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setInteger(1, value); m->cpu.runUntilDepth(0, 6); }
+		for (auto* m : {&native, &scalar}) {
+			asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setInteger(1, value);
+			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+		}
+		test::runCpuParity(native.cpu, scalar.cpu, 6);
 		requireParity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 3) == (isNil(value) ? valueInteger(73) : value), "only missing own slots traverse inheritance");
 	}
@@ -429,10 +434,17 @@ void boundaryLengthAndUtf8() {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto table = m->cpu.createTable(2, 4); for (int i = 1; i <= 5; ++i) table.setInteger(i, valueInteger(i));
-		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueTable(table.address())); r.set(2, valueInteger(2)); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 605);
+		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueTable(table.address())); r.set(2, valueInteger(2));
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 605);
 	for (const Value value : {valueNil(), valueBool(false), valueNil(), valueInteger(2)}) {
-		for (auto* m : {&native, &scalar}) { m->cpu.activeThread()->frameAtDepth(0)->registers.set(2, value); m->cpu.runUntilDepth(0, 11); }
+		for (auto* m : {&native, &scalar}) {
+			m->cpu.activeThread()->frameAtDepth(0)->registers.set(2, value);
+			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+		}
+		const int iteration = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::SETI)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::LEN)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		test::runCpuParity(native.cpu, scalar.cpu, iteration);
 		requireParity(native, scalar);
 		const auto boundary = asInteger(native.cpu.readFrameRegister(0, 3));
 		const TableRecord table = asTable(native.cpu.readFrameRegister(0, 0), native.cpu.gcHeap());
@@ -447,8 +459,8 @@ void boundaryLengthAndUtf8() {
 	CpuMachine textNative(image), textScalar(image, true);
 	for (auto* m : {&textNative, &textScalar}) {
 		m->cpu.activeThread()->frameAtDepth(0)->registers.set(1, valueString(m->cpu.stringPool().intern(std::string_view("A\xc3\xa9\xe9\x9b\xaa\0\xf0\x9f\x98\x80", 11))));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 500);
 	}
+	test::runCpuParity(textNative.cpu, textScalar.cpu, NATIVE_WARM_SCALE * 500);
 	requireParity(textNative, textScalar);
 	require(textNative.cpu.readFrameRegister(0, 2) == valueInteger(11) && textNative.cpu.readFrameRegister(0, 3) == valueInteger(18),
 		"the string-count native ABI retains pending values and byte counts including NUL");
@@ -465,7 +477,12 @@ void selfAndNilFaults() {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto& cpu = m->cpu; auto table = cpu.createTable(0, 1); table.setStringKey(cpu.stringPool().intern("method"), valueInteger(73));
-		cpu.activeThread()->frameAtDepth(0)->registers.set(9, valueTable(table.address())); cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 300);
+		cpu.activeThread()->frameAtDepth(0)->registers.set(9, valueTable(table.address()));
+	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 300);
+	for (auto* m : {&native, &scalar}) {
+		auto& cpu = m->cpu;
+		auto table = asTable(cpu.readFrameRegister(0, 9), cpu.gcHeap());
 		auto meta = cpu.createTable(0, 1); table.setStringKey(cpu.stringPool().intern("method"), valueNil());
 		meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(table.address())); table.setMetatableAddress(meta.address());
 		cpu.activeThread()->frameAtDepth(0)->writeControl(bmsx::FrameField::Top, 0);
@@ -485,9 +502,14 @@ void selfAndNilFaults() {
 	CpuMachine nilNative(image), nilScalar(image, true);
 	for (auto* m : {&nilNative, &nilScalar}) {
 		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueTable(m->cpu.createTable(2).address())); r.set(1, valueInteger(1)); r.set(2, valueInteger(73));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 504); r.set(1, valueNil()); r.set(3, valueInteger(19)); m->cpu.activeThread()->frameAtDepth(0)->writeControl(bmsx::FrameField::Top, 0);
 	}
-	nilNative.cpu.runUntilDepth(0, 5); nilScalar.cpu.runUntilDepth(0, 5); requireParity(nilNative, nilScalar);
+	test::runCpuParity(nilNative.cpu, nilScalar.cpu, NATIVE_WARM_SCALE * 504);
+	for (auto* m : {&nilNative, &nilScalar}) {
+		auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
+		frame.registers.set(1, valueNil()); frame.registers.set(3, valueInteger(19)); frame.writeControl(bmsx::FrameField::Top, 0);
+		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+	}
+	test::runCpuParity(nilNative.cpu, nilScalar.cpu, 5); requireParity(nilNative, nilScalar);
 	require(nilNative.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NIL
 		&& nilNative.cpu.readEpcWord() == nilNative.rom.textAddress + INSTRUCTION_BYTES && nilNative.cpu.readFrameRegister(0, 3) == valueInteger(19),
 		"nil-key writes trap without mutating the table or a later read destination");
@@ -539,8 +561,8 @@ void methodCallReturnsOriginalReceiver() {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 4 * INSTRUCTION_BYTES);
 		}
 		if (step) {
-			test::runCpuParity(native.cpu, scalar.cpu, 1);
-			test::runCpuParity(native.cpu, scalar.cpu, 1);
+			for (int group = 0; group < 2 && native.cpu.getFrameDepth() == 1; ++group)
+				test::runCpuParity(native.cpu, scalar.cpu, 1);
 			requireParity(native, scalar);
 			require(native.cpu.getFrameDepth() == 2 && native.cpu.readFrameRegister(1, 0) == native.cpu.readFrameRegister(0, 2),
 				"method receives the instance, not the table which supplied the closure");
@@ -869,9 +891,11 @@ void observedArithmeticResumesAtItsOwnInstruction() {
 				"a non-Number faults at SUB without changing its destination or the field");
 		} else {
 			const auto wanted = step == valueInteger(2) ? valueInteger(8) : valueFloat(9.5f);
+			const bool jumped = cpu.readFramePc(0) == native.rom.textAddress;
 			require(x == wanted && scalar.cpu.readFrameRegister(0, 8) == wanted && cpu.readFrameRegister(0, 10) == valueInteger(1)
-				&& cpu.readFramePc(0) == native.rom.textAddress + 4u * INSTRUCTION_BYTES,
-				"the field update preserves scalar results and the exact next PC across a type change");
+				&& (jumped || cpu.readFramePc(0) == native.rom.textAddress + 4u * INSTRUCTION_BYTES)
+				&& cpu.instructionBudgetRemaining == -(jumped ? BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0),
+				"the field update preserves scalar results and charges any completed loop jump across a type change");
 		}
 	}
 }
@@ -976,8 +1000,8 @@ void stringStoreGrowthRoots(bool generic, bool full) {
 	for (auto* m : {&native, &scalar}) {
 		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers;
 		r.set(0, valueTable(m->cpu.createTable(0, 1).address())); r.set(1, valueString(m->cpu.stringPool().intern("field"))); r.set(9, valueInteger(1));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 500);
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 500);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -1554,9 +1578,10 @@ void warmTableStoresCompleteTheirEffects() {
 		registers.set(1, valueTable(cpu.createTable().address()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 	}
-	require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded
-		&& native.cpu.readFramePc(0) == native.rom.textAddress + 10u * INSTRUCTION_BYTES,
-		"table effects retain the existing instruction frontier and grant");
+	require(test::runCpuParity(native.cpu, scalar.cpu, grant + cycles(OpCode::HALT)) == RunResult::Halted
+		&& native.cpu.instructionBudgetRemaining == 0
+		&& native.cpu.readFramePc(0) == native.rom.textAddress + 11u * INSTRUCTION_BYTES,
+		"the completed table sequence retains every effect and pays its exact charge through HALT");
 	auto registers = native.cpu.activeThread()->frameAtDepth(0)->registers;
 	auto table = asTable(registers.get(0), native.cpu.gcHeap());
 	auto fields = asTable(registers.get(8), native.cpu.gcHeap());
@@ -1670,36 +1695,43 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
 	const int follow = BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
-	const auto read = [&](Value query, Value expected, int inheritedCost = 0, bool successor = true) {
+	const auto read = [&](Value query, Value expected, int inheritedCost = 0, bool shortOffer = false) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& lane = machine->cpu;
+			lane.clearHaltUntilIrq();
 			lane.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc);
 			auto& frame = *lane.activeThread()->currentFrame;
 			frame.registers.set(1, query);
 			frame.registers.set(9, valueInteger(99));
 			frame.setTop(8);
 		}
-		require(test::runCpuParity(cpu, scalar.cpu, prefix + field + inheritedCost + (successor ? follow : 0)) == RunResult::Yielded
-			&& cpu.instructionBudgetRemaining == 0, "only the admitted guest prefix and exact lookup tariff consume the grant");
+		const int charge = prefix + field + inheritedCost + follow + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		int charged = 0;
+		for (u32 offer = 0; offer < image.functions[0].wordCount && !cpu.isHaltedUntilIrq(); ++offer) {
+			const int grant = shortOffer ? 1 : charge;
+			test::runCpuParity(cpu, scalar.cpu, grant);
+			charged += grant - cpu.instructionBudgetRemaining;
+		}
+		require(cpu.isHaltedUntilIrq() && charged == charge,
+			"short and complete offers pay the same lookup tariff and each completed suffix instruction once");
 		require(cpu.readFrameRegister(0, 1) == expected && cpu.readFrameRegister(0, 4) == valueInteger(39)
 			&& cpu.readFrameRegister(0, 5) == valueFloatBits(0x80000000u)
-			&& cpu.readFrameRegister(0, 9) == (successor ? expected : valueInteger(99))
-			&& cpu.readFramePc(0) == pc + (successor ? 5 : 4) * INSTRUCTION_BYTES,
-			"the aliased result and live integer and float writes survive the returning lookup with no extra instruction");
+			&& cpu.readFrameRegister(0, 9) == expected && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES,
+			"the aliased result and live integer and float writes survive lookup and the completed suffix");
 		require(page.nativeBlocks->entry(word).get() == installed && installed->region == region,
 			"lookup variants reuse the same installed native region");
 		requireParity(native, scalar);
 	};
 	for (int warm = 0; warm < 3; ++warm) read(valueInteger(1), valueInteger(61));
 	const Value key = cpu.readFrameRegister(0, 6), otherKey = cpu.readFrameRegister(0, 7);
-	for (const bool successor : {false, true}) {
-		read(valueInteger(INT32_MIN), indexed, 0, successor);
-		read(valueInteger(INT32_MIN + 1), valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
-		read(valueInteger(INT32_MAX), valueInteger(-73), 0, successor);
-		read(valueInteger(INT32_MAX - 1), valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
-		read(key, identity, 0, successor);
-		read(valueInteger(static_cast<i32>(valuePayload(key))), valueInteger(203), 0, successor);
-		read(otherKey, valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
+	for (const bool shortOffer : {false, true}) {
+		read(valueInteger(INT32_MIN), indexed, 0, shortOffer);
+		read(valueInteger(INT32_MIN + 1), valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
+		read(valueInteger(INT32_MAX), valueInteger(-73), 0, shortOffer);
+		read(valueInteger(INT32_MAX - 1), valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
+		read(key, identity, 0, shortOffer);
+		read(valueInteger(static_cast<i32>(valuePayload(key))), valueInteger(203), 0, shortOffer);
+		read(otherKey, valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
 	}
 
 	for (auto* machine : {&native, &scalar}) {
@@ -1748,7 +1780,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	const int prefix = cycles(OpCode::MOV) + cycles(OpCode::KSMI);
 	const int throughStore = prefix + cycles(OpCode::SETT) + TABLE_FIELD_MISS_CYCLES;
-	const int throughSuffix = throughStore + 2 * cycles(OpCode::MOV);
+	const int throughSuffix = throughStore + 2 * cycles(OpCode::MOV) + cycles(OpCode::JMP);
 	const u32 pc = native.rom.textAddress + loop * INSTRUCTION_BYTES;
 	const u32 storePc = pc + 2 * INSTRUCTION_BYTES, suffixPc = pc + 4 * INSTRUCTION_BYTES;
 	require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::CLOSURE)) == RunResult::Yielded,
@@ -1798,8 +1830,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 		}
 	};
 	start(keysSlot, valueInteger(21));
-	require(test::runCpuParity(cpu, scalar.cpu, NATIVE_WARM_SCALE * 16
-		* (throughSuffix + cycles(OpCode::JMP))) == RunResult::Yielded,
+	require(test::runCpuParity(cpu, scalar.cpu, NATIVE_WARM_SCALE * 16 * throughSuffix) == RunResult::Yielded,
 		"the real Table-identity store and its successor warm in a guest loop");
 	auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -1817,10 +1848,10 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	const auto bytes = cpu.luaHeap().usedBytes();
 	const auto charge = TableRecord::allocationCharge(0, 1);
 	start(keysSlot + 3, raw);
-	require(test::runCpuParity(cpu, scalar.cpu, prefix) == RunResult::Yielded
-		&& cpu.readFramePc(0) == storePc && isNil(receiver.get(inserted))
+	require(test::runCpuParity(cpu, scalar.cpu, 0) == RunResult::Yielded
+		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc && isNil(receiver.get(inserted))
 		&& cpu.luaHeap().usedBytes() == bytes,
-		"an exhausted prefix cannot enter the store or charge its mapping");
+		"without positive entry credit the group neither starts nor charges a mapping");
 	requireParity(native, scalar);
 	start(keysSlot + 3, raw);
 	require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded
@@ -1835,7 +1866,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	requireParity(native, scalar);
 	start(keysSlot + 3, grows);
 	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
-		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
+		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc
 		&& cpu.readFrameRegister(0, 9) == grows && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& receiver.get(inserted) == grows && cpu.luaHeap().usedBytes() == bytes,
 		"a live overwrite at full occupancy returns to the generated suffix, preserving both prefix values");
@@ -1873,7 +1904,8 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 		&& receiver.getInteger(1) == valueInteger(61) && isNil(receiver.get(inserted)),
 		"callable __newindex sees the live receiver, key and value before the pending append or caller suffix");
 	requireParity(native, scalar);
-	require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::SETI) + cycles(OpCode::RET) + 2 * cycles(OpCode::MOV)) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::SETI) + cycles(OpCode::RET) + 2 * cycles(OpCode::MOV) + cycles(OpCode::JMP)) == RunResult::Yielded
+		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc
 		&& cpu.getFrameDepth() == 1 && receiver.getInteger(1) == raw && isNil(receiver.get(inserted))
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
 		"the callable writes its observable marker and returns once to the saved successor");
@@ -2244,15 +2276,16 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 
 	// A literal nil produced by KNIL is a different lowering than the live
 	// input above. Warm it on a missing key before testing an owned deletion.
-	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV) + TABLE_FIELD_MISS_CYCLES;
+	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV)
+		+ cycles(OpCode::JMP) + TABLE_FIELD_MISS_CYCLES;
 	const u32 nilPc = native.rom.textAddress + nilLoop * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
 		asTable(lane.readFrameRegister(0, fullSlot), lane.gcHeap()).setMetatableAddress(0);
 	}
 	start(fullSlot, raw, nilFunction);
-	require(test::runCpuParity(cpu, scalar.cpu, NATIVE_WARM_SCALE * 16
-		* (nilThroughSuffix + cycles(OpCode::JMP))) == RunResult::Yielded, "the known-nil WIDE store warms separately");
+	require(test::runCpuParity(cpu, scalar.cpu, NATIVE_WARM_SCALE * 16 * nilThroughSuffix) == RunResult::Yielded,
+		"the known-nil WIDE store warms separately");
 	const auto nilWord = (nilPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, page, nilWord);
 	const auto* nilBody = page.nativeBlocks->entry(nilWord).get();
@@ -2267,7 +2300,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	for (int attempt = 0; attempt < 2; ++attempt) {
 		start(fullSlot, raw, nilFunction);
 		require(test::runCpuParity(cpu, scalar.cpu, nilThroughSuffix) == RunResult::Yielded
-			&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == nilPc + 4 * INSTRUCTION_BYTES
+			&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == nilPc
 			&& isNil(cpu.readFrameRegister(0, 9)) && isNil(full.getStringKey(field))
 			&& cpu.luaHeap().usedBytes() == beforeKnownDelete && *nilExit->tableStore.decoded == -1,
 			"known nil deletes once, then returns from an absent mapping with the same exact charge and suffix");

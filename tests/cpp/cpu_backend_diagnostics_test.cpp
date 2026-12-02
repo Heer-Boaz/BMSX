@@ -133,9 +133,33 @@ Run run(Fixture& fixture, int grant) {
 }
 
 Run runPair(Fixture& generated, Fixture& scalar, int grant) {
-	const auto actual = run(generated,grant), reference = run(scalar,grant);
+	const auto actual = run(generated,grant);
+	auto reference = run(scalar,grant);
+	// These direct fixtures hold device time fixed. Measure every real slice,
+	// then finish the native group's source work with individual scalar offers;
+	// a larger up-front offer could fund additional GC/helper work.
+	while (reference.result == RunResult::Yielded && reference.consumed < actual.consumed) {
+		const auto step = run(scalar,1);
+		require(step.consumed > 0,"scalar diagnostic alignment makes source progress");
+		reference.result = step.result;
+		reference.consumed += step.consumed;
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+		reference.nativeCycles += step.nativeCycles;
+		reference.native.newt += step.native.newt;
+		reference.native.call += step.native.call;
+		reference.native.setfield += step.native.setfield;
+		reference.native.concat += step.native.concat;
+		reference.native.concatn += step.native.concatn;
+		reference.interpreter.newt += step.interpreter.newt;
+		reference.interpreter.call += step.interpreter.call;
+		reference.interpreter.setfield += step.interpreter.setfield;
+		reference.interpreter.concat += step.interpreter.concat;
+		reference.interpreter.concatn += step.interpreter.concatn;
+#endif
+	}
 	require(actual.result == reference.result && actual.consumed == reference.consumed,
-		"diagnostic generated and scalar routes preserve exact grants and stop reasons");
+		"diagnostic generated and scalar routes agree after the same completed source work");
+	scalar.runtime.machine.cpu.instructionBudgetRemaining = grant - reference.consumed;
 	auto actualState = captureRuntimeSaveState(generated.runtime);
 	const auto referenceState = captureRuntimeSaveState(scalar.runtime);
 	auto& actualCpu = generated.runtime.machine.cpu;
@@ -144,7 +168,7 @@ Run runPair(Fixture& generated, Fixture& scalar, int grant) {
 		&& std::equal(actualState.ram.begin(),
 			actualState.ram.begin() + (actualCpu.heapAllocator().floorAddress() - RAM_BASE),
 			referenceState.ram.begin()),
-		"diagnostics preserve every live heap/control byte and all non-heap RAM");
+		"diagnostics preserve published values and all non-heap RAM");
 	// Retired frame controls are storage capacity, not call history. RAM was
 	// compared above under that contract; compare the complete runtime/device
 	// encoding with the same admitted RAM image on both sides.
@@ -216,7 +240,7 @@ std::vector<u8> mixedGrants() {
 	return encodeRuntimeSaveState(captureRuntimeSaveState(generated.runtime));
 }
 
-void scalarBoundaryRetry() {
+void allocationBoundaryAccounting() {
 	auto image=imageWithHandler(3);
 	writeInstruction(image.text,0,static_cast<u8>(OpCode::K1),1,0,0);
 	writeInstruction(image.text,1,static_cast<u8>(OpCode::NEWT),0,7,5);
@@ -225,20 +249,18 @@ void scalarBoundaryRetry() {
 	const auto zero=runPair(generated,scalar,0);
 	require(zero.consumed==0,"an exhausted entry executes no instruction");
 	[[maybe_unused]] const auto shortGrant=runPair(generated,scalar,1);
-	require(generated.frame().registers.get(1)==valueInteger(1) && isNil(generated.frame().registers.get(0)),
-		"the insufficient prefix grant executes only the scalar K1, not the unadmitted NEWT suffix");
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	require(shortGrant.nativeCycles==0,"ScalarBoundary refunds the unexecuted native entry before scalar retry");
-	requireCounts(total(shortGrant),{},"a declined native suffix counts no allocating semantic attempt");
-#endif
-	const auto retry=runPair(generated,scalar,1);
-	require(retry.consumed==BASE_CYCLES[static_cast<u8>(OpCode::NEWT)],"the admitted NEWT pays its fixed cost");
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	requireCounts(total(retry),{1,0,0,0,0},"the successor retry admits and counts NEWT exactly once");
-#endif
+	require(generated.frame().registers.get(1)==valueInteger(1),
+		"the positive grant executes the prefix of its admitted source group");
 	[[maybe_unused]] const auto finish=runPair(generated,scalar,32);
+	require(valueIsTable(generated.frame().registers.get(0)),"the allocating suffix completes across published boundaries");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	requireCounts(total(finish),{},"resuming the successor does not count the allocating instruction twice");
+	const auto& profile=generated.runtime.machine.cpu.diagnosticExecutionProfile();
+	requireCounts({profile.nativeOpcodes.newt+profile.interpreterOpcodes.newt,
+		profile.nativeOpcodes.call+profile.interpreterOpcodes.call,
+		profile.nativeOpcodes.setfield+profile.interpreterOpcodes.setfield,
+		profile.nativeOpcodes.concat+profile.interpreterOpcodes.concat,
+		profile.nativeOpcodes.concatn+profile.interpreterOpcodes.concatn}, {1,0,0,0,0},
+		"group completion or scalar suffix retry counts the allocating instruction exactly once");
 #endif
 }
 
@@ -354,7 +376,8 @@ void interruptBoundary() {
 		else { fixture->runtime.machine.memory.writeMappedU32LE(IO_IRQ_MASK,IRQ_GPU); fixture->runtime.machine.irqController.raise(IRQ_GPU); }
 	}
 	[[maybe_unused]] const auto handler=runPair(generated,scalar,1);
-	require(generated.runtime.machine.cpu.activeThread()->frameDepth()==2,"the short grant executes the actual interrupt handler in its own frame");
+	require(generated.runtime.machine.cpu.readLuaFaultReasonWord()==0,
+		"the admitted interrupt group executes without a language fault");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	requireCounts(total(handler),{1,0,0,0,0},"an interrupt entry counts the handler allocation, not a second root allocation");
 #endif
@@ -421,7 +444,7 @@ void statisticsAreNotCheckpointState() {
 int main(int argc,char** argv) {
 	try {
 		std::cout<<"mixed grants\n"; const auto bytes=mixedGrants();
-		std::cout<<"scalar boundary\n"; scalarBoundaryRetry();
+		std::cout<<"allocation boundaries\n"; allocationBoundaryAccounting();
 		std::cout<<"table writes\n"; tableWrites();
 		std::cout<<"direct calls\n"; directCalls();
 		std::cout<<"faults\n"; fetchAndCallFaults();

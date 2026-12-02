@@ -91,10 +91,12 @@ test('output locals become observable only after their definition, including hel
 			assert.equal(r.getPayload(20), old); assert.equal(writes[20], 0);
 			assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 3);
 		} else {
-			assert.equal(r.getInteger(0), 71); assert.equal(r.getPayload(20), source);
+			assert.equal(r.getInteger(0), 71);
 			if (grant === 1) {
-				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 21);
+				assert.equal(r.getPayload(20), old); assert.equal(writes[20], 0);
+				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 3);
 			} else {
+				assert.equal(r.getPayload(20), source);
 				assert.equal(r.getPayload(21), source); assert.equal(state.registerTop, 22);
 			}
 		}

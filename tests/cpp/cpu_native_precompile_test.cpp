@@ -502,7 +502,7 @@ void crossPageWideDependenciesRemainOwned() {
 		"the adaptive compilation worker also publishes both pages in one region");
 }
 
-void coldPreparationRetainsPrivateLengthChunks() {
+void coldPreparationPublishesBoundedResumeEntries() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
@@ -526,17 +526,17 @@ void coldPreparationRetainsPrivateLengthChunks() {
 		require(page.nativeBlocks->occupied[word]
 			&& page.nativeBlocks->residentEntry(word)->region == head->region,
 			"bounded source chunks share the prepared region's source ownership");
-		require(!entryAt(cpu, pc + word * INSTRUCTION_BYTES) && !page.nativeCode->cell(word),
-			"a length-only continuation has no public entry or dispatch cell");
+		require(entryAt(cpu, pc + word * INSTRUCTION_BYTES) && page.nativeCode->cell(word) && *page.nativeCode->cell(word),
+			"each bounded source group has a native resume entry and dispatch cell");
 	}
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 	require(cpu.runUntilDepth(1, 4096) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(1),
-		"the prepared function executes through its private source continuation");
+		"the prepared function executes through its bounded source continuations");
 	cpu.invalidateMappedWords(pc, NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u, NATIVE_BLOCK_MAX_INSTRUCTIONS + 2u);
 	require(!entryAt(cpu, pc) && (!page.nativeBlocks
 		|| (!page.nativeBlocks->occupied[NATIVE_BLOCK_MAX_INSTRUCTIONS]
 			&& !page.nativeBlocks->occupied[2u * NATIVE_BLOCK_MAX_INSTRUCTIONS])),
-		"invalidating a private source chunk retires its complete public region");
+		"invalidating a source group retires every entry in its complete region");
 }
 
 void verifiedSinglePagePreparationSharesTheColdBatch() {
@@ -560,10 +560,11 @@ void verifiedSinglePagePreparationSharesTheColdBatch() {
 		"same-page verified functions compile in one cold batch, even on a partially backed page");
 	auto& warmed = adaptive.runtime.machine.cpu;
 	for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
-		warmed.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], root);
-		require(warmed.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::K0)]) == RunResult::Yielded,
-			"the first instruction keeps its exact grant while becoming warm");
+		warmed.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0]);
+		require(warmed.runUntilDepth(1, 32) == RunResult::Halted && warmed.readCompletionValues().get(0) == valueInteger(0),
+			"adaptive preparation preserves the completed function's result as its body becomes warm");
 	}
+	warmed.runUntilDepth(0, 0);
 	const auto& page = *warmed.rootThread()->currentFrame->executionImage->decodedPages.find(root & ~MAPPED_PAGE_BYTE_MASK);
 	test::waitForNativeEntry(warmed, page, (root & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(!entryAt(warmed, sibling), "adaptive preparation does not absorb the neighboring function");
@@ -784,8 +785,10 @@ void descriptiveHintsAreBudgetedBeforeDiscovery() {
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(machine.runtime)) == before && profile.codeBytes > 0 && profile.capacityEvictedRegions == 0
 		&& entryAt(cpu, root) && !entryAt(cpu, root + MAPPED_PAGE_BYTE_SIZE),
 		"descriptive records outside the startup budget do not become eager native roots");
-	require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && cpu.instructionBudgetRemaining == -1,
-		"the bounded hint selection does not change first-instruction admission or charge");
+	const int groupCharge = BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+	require(cpu.runUntilDepth(0, 1) == RunResult::Halted && cpu.instructionBudgetRemaining == 1 - groupCharge
+		&& cpu.readFrameRegister(0, 0) == valueInteger(1) && cpu.readFramePc(0) == root + 2 * INSTRUCTION_BYTES,
+		"the selected bounded group completes ADD/HALT once and retains its full charge");
 }
 } // namespace
 
@@ -800,7 +803,7 @@ int main() {
 		preparationPreservesConfiguredObservation();
 		preparationLeavesFetchFaultsAtExecution();
 		crossPageWideDependenciesRemainOwned();
-		coldPreparationRetainsPrivateLengthChunks();
+		coldPreparationPublishesBoundedResumeEntries();
 		verifiedSinglePagePreparationSharesTheColdBatch();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);

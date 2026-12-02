@@ -120,9 +120,12 @@ void everyGrant() {
 				auto r=m->cpu.activeThread()->currentFrame->registers;r.set(6, valueInteger(91));r.set(8, valueNil());r.set(9, valueNil());asTable(r.get(10), m->cpu.gcHeap()).setInteger(1,valueInteger(-1));
 			}
 			require(test::runCpuParity(generated.cpu,scalar.cpu,grant)==RunResult::Yielded,"LEN loop remains runnable");
-			int remaining=grant,completed=0;while (remaining>0)remaining-=charges[completed++];
+			const int consumed=grant-generated.cpu.instructionBudgetRemaining;
+			int charged=0,completed=0;
+			while (charged<consumed && completed<static_cast<int>(charges.size())) charged+=charges[completed++];
+			require(charged==consumed && ((completed>0)==(grant>0)), "a positive offer charges only the completed bounded prefix");
 			auto* frame=generated.cpu.activeThread()->currentFrame;auto r=frame->registers;
-			require(generated.cpu.instructionBudgetRemaining==remaining&&frame->readControl(bmsx::FrameField::Pc)==generated.rom.textAddress+program.starts[completed==6?0:completed]*INSTRUCTION_BYTES,"fixed length charge and instruction frontier");
+			require(frame->readControl(bmsx::FrameField::Pc)==generated.rom.textAddress+program.starts[completed==6?0:completed]*INSTRUCTION_BYTES,"fixed length charge and published group frontier");
 			require(r.get(6)==(completed>=3?valueInteger(test.boundary):completed>=2?r.get(0):valueInteger(91))
 				&&asTable(r.get(10), generated.cpu.gcHeap()).getInteger(1)==(completed>=4?valueInteger(test.boundary):valueInteger(-1))&&r.get(8)==(completed>=5?valueInteger(37):valueNil()),
 				"aliased Integer result and side-effecting suffix commit only at admitted instruction frontiers");
@@ -136,12 +139,12 @@ void everyGrant() {
 		for (auto* m:{&generated,&scalar}) {
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);
 			const auto ram = m->memory.captureSaveState();
-			const auto before=m->cpu.captureRuntimeState();m->cpu.runUntilDepth(0,5);const auto after=m->cpu.captureRuntimeState();const int debt=m->cpu.instructionBudgetRemaining;
+			const auto before=m->cpu.captureRuntimeState();m->cpu.runUntilDepth(0,total);const auto after=m->cpu.captureRuntimeState();const int debt=m->cpu.instructionBudgetRemaining;
 			m->memory.restoreSaveState(ram);
-			m->cpu.restoreRuntimeState(before);m->cpu.runUntilDepth(0,5);require(m->cpu.instructionBudgetRemaining==debt,"restored table repeats the same fixed charge");sameSnapshot(m->cpu.captureRuntimeState(),after);
+			m->cpu.restoreRuntimeState(before);m->cpu.runUntilDepth(0,total);require(m->cpu.instructionBudgetRemaining==debt,"restored table repeats the same fixed charge");sameSnapshot(m->cpu.captureRuntimeState(),after);
 			auto r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueString(m->cpu.stringPool().intern("é😀\0"sv)));
-			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,5);
-			require(m->cpu.instructionBudgetRemaining==-2&&m->cpu.readFrameRegister(0,6)==valueInteger(7),"String LEN uses the same fixed charge");
+			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,total);
+			require(m->cpu.instructionBudgetRemaining==0&&m->cpu.readFrameRegister(0,6)==valueInteger(7),"String LEN uses the same fixed charge");
 			r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueBool(true));r.set(8, valueNil());
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,5);
 			require(m->cpu.instructionBudgetRemaining==-2&&(m->cpu.readCauseWord()&0x7c)==CPU_CAUSE_CODE_TRAP
@@ -165,25 +168,44 @@ void skippedLength() {
 			auto r = m->cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueTable(makeTable(m->cpu, Kind::Descending).address())); r.set(1, valueInteger(1)); r.set(6, valueInteger(91));
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 4);
-		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFrameRegister(0, 6) == valueInteger(91)
+		test::runCpuParity(generated.cpu, scalar.cpu, 6);
+		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.isHaltedUntilIrq()
+			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(91)
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(37), "skipped LEN is not charged and does not write its destination");
 	}
 }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void oneGateFrontier() {
 	Program program(false);Machine m(program,false);auto* frame=m.cpu.activeThread()->currentFrame;auto r=frame->registers;
-	r.set(0, valueTable(makeTable(m.cpu,Kind::Descending).address()));r.set(10, valueTable(m.cpu.createTable(1).address()));asTable(r.get(10), m.cpu.gcHeap()).setInteger(1,valueInteger(-1));r.set(8, valueNil());
+	auto source=makeTable(m.cpu,Kind::Descending);
+	r.set(0, valueTable(source.address()));r.set(10, valueTable(m.cpu.createTable(1).address()));
 	const auto* page=frame->executionImage->nativeCodeLookup->find(m.rom.textAddress,0);
 	const auto& block=page->nativeBlocks->entry((m.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES);
-	NativeBlockRunState state{};
-	state.constants = frame->executionImage->constPool;
-	state.frame = frame; state.heap = &m.cpu.gcHeap(); state.remainingCycles = 5; state.registerTop = static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top));
-	const auto* exit=block->run(r, state);
-	require(exit->exit==NativeBlockExit::Continue&&exit->nextPc==m.rom.textAddress+program.starts[3]*INSTRUCTION_BYTES&&state.remainingCycles==-2,
-		"one actual gate invocation returns the completed fixed-cost LEN before any outer CPU loop can intervene");
-	require(r.get(6)==valueInteger(4096)&&r.get(9)==valueInteger(37)&&asTable(r.get(10), m.cpu.gcHeap()).getInteger(1)==valueInteger(-1)&&isNil(r.get(8)),
-		"Integer stays intact across scalar-work read and cached result is published before the unexecuted side effect");
+	const int prefixCharge=BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]+BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::LEN)];
+	const int suffixCharge=BASE_CYCLES[static_cast<u8>(OpCode::SETI)]+BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	require(source.lengthHint()==1,"the first direct LEN repairs an uncached descending boundary");
+	for (const int grant:{1,5,prefixCharge,prefixCharge+1,prefixCharge+suffixCharge}) {
+		r.set(6,valueInteger(91));r.set(8,valueNil());r.set(9,valueNil());
+		asTable(r.get(10),m.cpu.gcHeap()).setInteger(1,valueInteger(-1));
+		NativeBlockRunState state{};
+		state.constants = frame->executionImage->constPool;
+		state.frame = frame; state.heap = &m.cpu.gcHeap(); state.remainingCycles = grant; state.registerTop = static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top));
+		const auto* exit=block->run(r,state);
+		// LEN remains a semantic checkpoint. Its successful helper can stay
+		// native, but only positive remaining credit starts the store group.
+		const bool continued=grant>prefixCharge;
+		const auto completed=continued?5:2;
+		require(exit->exit==NativeBlockExit::Continue
+			&&exit->nextPc==m.rom.textAddress+(continued?0:program.starts[3])*INSTRUCTION_BYTES
+			&&exit->currentPc==m.rom.textAddress+program.starts[completed]*INSTRUCTION_BYTES
+			&&exit->lastPc==exit->currentPc
+			&&state.remainingCycles==grant-prefixCharge-(continued?suffixCharge:0),
+			"one native gate preserves the LEN checkpoint and charges each admitted group in full");
+		require(r.get(6)==valueInteger(4096)&&r.get(9)==valueInteger(37)&&source.lengthHint()==4096
+			&&asTable(r.get(10),m.cpu.gcHeap()).getInteger(1)==valueInteger(continued?4096:-1)
+			&&r.get(8)==(continued?valueInteger(37):valueNil()),
+			"the aliased Integer length survives its helper while suffix effects require a positive next-group offer");
+	}
 }
 #endif
 } // namespace

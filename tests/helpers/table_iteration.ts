@@ -25,13 +25,19 @@ ${body}`;
 export const tableIterationVectors = {
 	mixed_scalar_values: `
 local mixed<const> = {false, nil, 3.5, named = true}
-local key, value = next(mixed)
-assert(key == 1 and value == false)
-key, value = next(mixed, key)
-assert(key == 3 and value == 3.5)
-mixed[key] = nil
-key, value = next(mixed, key)
-assert(key == 'named' and value == true and next(mixed, key) == nil)
+local expected<const> = {[1] = false, [3] = 3.5, named = true}
+local seen<const> = {}
+local key, value
+local count = 0
+while true do
+ key, value = next(mixed, key)
+ if key == nil then break end
+ assert(expected[key] ~= nil and value == expected[key] and not seen[key])
+ seen[key] = true
+ count = count + 1
+ mixed[key] = nil
+end
+assert(count == 3 and next(mixed) == nil)
 return true`,
 
 	invalid_continuation: `
@@ -44,9 +50,12 @@ local values<const> = { 11, 22, 33 }
 rejects(values, 'missing')
 rejects(values, false)
 rejects(values, 64)
-values[2] = nil
-local key, value = next(values, 2)
-assert(key == 3 and value == 33, 'a deleted array key remains a continuation')
+local first<const> = next(values)
+local after<const>, after_value<const> = next(values, first)
+assert(after ~= nil)
+values[first] = nil
+local key, value = next(values, first)
+assert(key == after and value == after_value, 'deleting the current array key preserves its own continuation')
 local flags<const> = { [false] = 41 }
 key, value = next(flags)
 assert(key == false and value == 41)

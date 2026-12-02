@@ -450,7 +450,6 @@ void typedSuccessorRechecksLoopEntry() {
 	native.cpu.prepareSystemNativeCode();
 	const u32 start = native.rom.textAddress;
 	const u32 add = start + 3u * INSTRUCTION_BYTES;
-	const u32 save = start + 5u * INSTRUCTION_BYTES;
 	const auto* lookup = native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup.get();
 	require(lookup, "the backed instruction page is published before the fixture runs");
 	for (const u32 pc : {start, add}) {
@@ -473,18 +472,18 @@ void typedSuccessorRechecksLoopEntry() {
 		&& frame.readControl(FrameField::Pc) == add,
 		"the Float iteration completes at its backedge without the forward edge's Integer assumption");
 
-	// Repeat with just one cycle left on the second arrival: it starts ADD,
-	// but must not execute the following MOV.
+	// Repeat with one positive cycle on the second arrival. The admitted
+	// loop group completes with the Float from the preceding backedge.
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 	require(test::runCpuParity(native.cpu, scalar.cpu, firstIterationCycles + 1) == RunResult::Yielded,
-		"both paths yield before the second MOV");
+		"both paths publish the complete second group after its small positive offer");
 	requireParity(native, scalar);
-	require(frame.registers.get(2) == valueInteger(2) && frame.registers.get(1) == valueFloat(2.5f),
-		"the first sum stays Integer and the second sum uses the Float from the backedge");
-	require(native.cpu.instructionBudgetRemaining == -1 && native.cpu.readCurrentInstructionPc() == add
-		&& native.cpu.lastPc == add + INSTRUCTION_BYTES && frame.readControl(FrameField::Pc) == save,
-		"the short grant pays only the started WIDE ADD and stops at its successor");
+	require(frame.registers.get(2) == valueFloat(2.5f) && frame.registers.get(1) == valueFloat(2.5f),
+		"the second sum and its copy use the Float supplied by the backedge");
+	require(native.cpu.instructionBudgetRemaining == 1 - subsequentIterationCycles && native.cpu.readCurrentInstructionPc() == backedge
+		&& native.cpu.lastPc == backedge && frame.readControl(FrameField::Pc) == add,
+		"the short grant retains the whole second group's charge at its completed backedge");
 }
 #endif
 
