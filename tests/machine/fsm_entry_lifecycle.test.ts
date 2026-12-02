@@ -111,12 +111,51 @@ fsm.assert_rebind_compatible(compiled, replacement)
 left:rebind_definition(replacement)
 assert(left.states.idle.data.note == 12 and left.states.idle.states.child ~= nil)
 assert(right.states.idle.states == nil and authored.ping == handler)
-fsm.transition_state_path(left, fsm.bind_state_path(replacement, '/awake'))
-fsm.transition_state_path(left, fsm.bind_state_path(replacement, '/idle'))
+fsm.transition_state_path(left, fsm.bind_state_path(replacement, '/idle/child'))
 left:dispatch_event('ping', nil, nil, 'left')
 assert(events == 1, 'added child did not own its compiled handler')
 left:reset()
 assert(left.states.idle.data.note == nil and right.states.idle.data.note == nil)
+`, { optLevel: 3 });
+	runGuestToHalt(cpu, 10_000_000);
+});
+
+test('A retained active leaf enters an added child through its guard without a phantom exit or history entry', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local fsm<const> = require('cartlib/fsm/fsm')
+local target<const> = {id='live', allowed=false, parent_entries=0, child_entries=0, child_exits=0}
+local enter_parent<const> = function(owner) owner.parent_entries = owner.parent_entries + 1 end
+local initial<const> = fsm.state_definition.new('live', {
+	initial='idle', states={idle={entering_state=enter_parent}},
+})
+local machine<const> = fsm.state.new(initial, target)
+machine:start()
+local retained<const> = machine.current_state
+local replacement<const> = fsm.state_definition.new('live', {
+	initial='idle', states={idle={entering_state=enter_parent, states={
+		first={
+			transition_guards={can_enter=function(owner) return owner.allowed end},
+			entering_state=function(owner) owner.child_entries = owner.child_entries + 1 end,
+			exiting_state=function(owner) owner.child_exits = owner.child_exits + 1 end,
+		},
+		second={},
+	}}},
+})
+fsm.assert_rebind_compatible(initial, replacement)
+machine:rebind_definition(replacement)
+assert(machine.current_state == retained and retained.current_state == nil)
+local first<const> = fsm.bind_state_path(replacement, '/idle/first')
+fsm.transition_state_path(machine, first)
+assert(retained.current_state == nil and target.child_entries == 0)
+target.allowed = true
+fsm.transition_state_path(machine, first)
+assert(retained.current_state == retained.states.first and target.child_entries == 1)
+assert(target.parent_entries == 1 and target.child_exits == 0)
+assert(#retained:get_history_snapshot() == 0, 'first child invented a previous state')
+fsm.transition_state_path(machine, fsm.bind_state_path(replacement, '/idle/second'))
+assert(retained.current_state == retained.states.second and target.child_exits == 1)
+local history<const> = retained:get_history_snapshot()
+assert(#history == 1 and history[1] == 'first')
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 10_000_000);
 });

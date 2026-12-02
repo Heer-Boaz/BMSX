@@ -167,7 +167,7 @@ probe = {
 		restoreCpuCheckpoint(cpu, state);
 		const overridden = profileWarmGuestKernel(cpu, kernel('overridden'), 32);
 		assert.equal(overridden.reservations, authored.reservations);
-		assert.equal(overridden.reservedBytes, authored.reservedBytes);
+		assert.equal(overridden.requestedBytes, authored.requestedBytes);
 		t.diagnostic(JSON.stringify({ authored, overridden }));
 	});
 }

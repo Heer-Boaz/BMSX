@@ -26,6 +26,13 @@ The measurement report explains the scope and the retained checks. Physical
 Cortex-A7 throughput has not been measured; the ARM tests execute under QEMU.
 See [A7 measurements](a7-native-fast-path-measurements.md).
 
+The later [GC and construction follow-up](a7-gc-construction.md) supersedes the
+original phase-wide scalar fallback. Physical Mini construction measurements
+showed that incremental marking spans several frames. Native/JS execution now
+continues during both mark passes with typed reference barriers; the existing
+stopped final-mark owner remains unchanged. Historical validation below describes
+the original checkpoint; fresh follow-up evidence is linked from that plan.
+
 ## Plan coverage
 
 | Owner/requirement | Implementation and evidence |
@@ -35,8 +42,8 @@ See [A7 measurements](a7-native-fast-path-measurements.md).
 | Inline live prediction | C++ dispatch, TS switch, SLJIT and JS regions check the live signed slot as unsigned against count, key identity/tag and non-nil value. Metatable results never train the receiver's cell. |
 | One cold semantic owner | Generated misses leave through the shared interpreter resolver. Duplicate native hash walkers, returning hash-mutator helpers and obsolete read-plan variants are removed. |
 | RAM access | A fresh RAM record address is normalized at admission; node fields reuse the admitted address. Actual String/closure/table address domains remain intact. |
-| Data stores and history | Table/array and closed-upvalue writes preserve record-history dirtiness without code-word watches or GC-color checks. A straddling node marks both history groups/pages. Generic memory writes and supported public/mirrored global banks retain their code-watch contract. |
-| Collector admission | Native/JS grants are declined during Mark, MarkAgain and Atomic. Returning helpers recheck admission. The scalar path owns marking barriers. |
+| Data stores and history | Table/array and closed-upvalue writes preserve record-history dirtiness without code-word watches. Typed non-reference stores emit no GC barrier; possible references use the collector's existing color/mark owners. A straddling node marks both history groups/pages. Generic memory writes and supported public/mirrored global banks retain their code-watch contract. |
+| Collector admission | Native/JS grants continue during Mark and MarkAgain with narrow returning barriers. Only Atomic declines generated admission; allocating helpers retain publication and recheck admission. Final marking remains owned by the stopped mutator. |
 | Native ABI and numeric cache | Words, tags and RAM remain pinned. State/budget live in the entry frame. Proved Integer and Float values remain in GPR/FPR caches; fixed field reads reserve R0–R2, retaining R3 for a live value. |
 | Linear grants and publication | Bounded 64-row compiler chunks remain private source owners, with one statically accumulated charge/top for the admitted linear span. Calls, returns, faults and real exits publish PC/top. Real independent branch entries retain independent admission. |
 | JS regions and invalidation | Definition/constant facts eliminate repeated Integer type dispatch. Long spans split at semantic roots. Distant writes and newly demanded interior entries retire the complete overlapping source owner. |

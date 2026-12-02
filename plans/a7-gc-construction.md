@@ -102,3 +102,22 @@ enabled, rewind disabled and the same BIOS/cart/input workload.
   effective inputs and separate overrides: 384 reservations / 42,864 bytes.
   This measures construction storage, not physical Mini speed.
 - Native/JS GC and program-definition implementation is still in progress.
+
+### GC and construction evidence checkpoints
+
+- Returning typed barriers and `Mark`/`MarkAgain` native/JS admission are
+  implemented and published as `ae8b240898e75eef7e80315dcbf3eff364e68c19`.
+  The fetched remote tree equals the reviewed complete local tree. The first
+  native owning run passed 5/5; the JS selection passed 155/155 with zero skips.
+  See [JS evidence](a7-gc-js-evidence.md) and the separate native evidence report.
+- [Construction evidence](a7-construction-evidence.md) compares the actual old
+  and new Lua owners under the same compiler/runtime. For 32 iterations,
+  Scene reservations fall from 448 to 384 and FSM reservations from 2,656 to
+  1,600. Requested bytes and successful reservation counts are recorded, not
+  just retained heap occupancy.
+- FSM/Studio integration passes 35/35. Live leaf-to-branch replacement can now
+  enter the new child directly through its guard while retaining the parent;
+  initial child entry records no phantom exit or history.
+- Input/HUD implementation is under final independent review. A prefix-loop
+  boundary issue found in event/nested evaluators is being corrected before
+  that cohort's publication. Broader cart, machine and C++ integration follows.

@@ -24,11 +24,13 @@ export function profileWarmGuestKernel(cpu: CPU, kernel: number, iterations: num
 	const stackCapacityBefore = cpu.activeThread.stackRegisters.capacity();
 	const arena = cpu.heapAllocator, allocate = arena.allocate;
 	let reservations = 0;
+	let requestedBytes = 0;
 	let reservedBytes = 0;
 	arena.allocate = function (bytes, owned) {
 		const address = allocate.call(arena, bytes, owned);
 		if (address !== 0) {
 			++reservations;
+			requestedBytes += bytes;
 			reservedBytes += arena.allocationBytes(address);
 		}
 		return address;
@@ -39,6 +41,6 @@ export function profileWarmGuestKernel(cpu: CPU, kernel: number, iterations: num
 	} finally {
 		arena.allocate = allocate;
 	}
-	return { iterations, cycles, reservations, reservedBytes, retainedBefore, retainedAfter: heap.usedBytes(),
+	return { iterations, cycles, reservations, requestedBytes, reservedBytes, retainedBefore, retainedAfter: heap.usedBytes(),
 		stackCapacityBefore, stackCapacityAfter: cpu.activeThread.stackRegisters.capacity() };
 }

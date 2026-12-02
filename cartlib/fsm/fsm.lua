@@ -941,9 +941,12 @@ function state:execute_transition(kind, transition, payload, emitter, event_type
 end
 
 function state:check_state_guard_conditions(target_state)
-	local exit_guard<const> = self.current_state.definition.can_exit
-	if exit_guard and not exit_guard(self.target, self) then
-		return false
+	local current<const> = self.current_state
+	if current ~= nil then
+		local exit_guard<const> = current.definition.can_exit
+		if exit_guard and not exit_guard(self.target, self) then
+			return false
+		end
 	end
 	local enter_guard<const> = target_state.definition.can_enter
 	return not enter_guard or enter_guard(self.target, target_state)
@@ -969,9 +972,11 @@ function state:transition_to_state(state_id)
 	self:enter_critical_section()
 	local prev_id<const> = self.current_id
 	local prev_instance<const> = self.current_state
-	prev_instance:exit_active_subtree()
-	self:push_history(prev_id)
-	prev_instance:remove_active_subtree_tags()
+	if prev_instance ~= nil then
+		prev_instance:exit_active_subtree()
+		self:push_history(prev_id)
+		prev_instance:remove_active_subtree_tags()
+	end
 
 	self.current_id = state_id
 	self.current_state = cur
