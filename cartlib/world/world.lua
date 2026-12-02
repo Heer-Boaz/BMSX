@@ -158,8 +158,6 @@ function world_class.new()
 	self._active_definition_view_list = {}
 	self._active_component_views_by_class = {}
 	self._active_component_view_list = {}
-	self._active_tick_views_by_clock = {}
-	self._active_tick_view_list = {}
 	self.active_space_id = nil
 	self._active_space = nil
 	self._pending_space_id = nil
@@ -191,13 +189,9 @@ function world_class:_add_space(space_id)
 	for view_index = 1, #component_views do
 		created:register_component_class(component_views[view_index].component_class)
 	end
-	local tick_views<const> = self._active_tick_view_list
-	for view_index = 1, #tick_views do
-		local view<const> = tick_views[view_index]
-		created:register_tick_class(view.component_class, view.clock_source)
-	end
 	self._spaces[space_id] = created
 	self._space_order[#self._space_order + 1] = space_id
+	self._system_manager.component_work:add_space(created)
 end
 
 function world_class:_commit_active_space(space_id)
@@ -213,11 +207,7 @@ function world_class:_commit_active_space(space_id)
 		local view<const> = component_views[view_index]
 		view.components = active_space:component_bucket(view.component_class)
 	end
-	local tick_views<const> = self._active_tick_view_list
-	for view_index = 1, #tick_views do
-		local view<const> = tick_views[view_index]
-		view.components, view.program_ends, view.programs = active_space:tick_bucket(view.component_class, view.clock_source)
-	end
+	self._system_manager.component_work:select_space(active_space)
 	self._visual_revision = self._visual_revision + 1
 end
 
@@ -330,40 +320,6 @@ function world_class:active_component_view(component_class)
 	end
 	if self._active_space ~= nil then
 		created.components = self._active_space:component_bucket(component_class)
-	end
-	return created
-end
-
--- Systems retain one dense component lane for each clock-bound tick function.
--- Component lifecycle stays independent: dormant FSMs remain subscribed while
--- absent from gameplay time, and frame-clock sequences remain independently
--- schedulable.
-function world_class:active_tick_view(component_class, clock_source)
-	local views = self._active_tick_views_by_clock[clock_source]
-	if views == nil then
-		views = {}
-		self._active_tick_views_by_clock[clock_source] = views
-	end
-	local view<const> = views[component_class]
-	if view then
-		return view
-	end
-	local created<const> = {
-		component_class = component_class,
-		clock_source = clock_source,
-		components = empty_object_bucket,
-	}
-	views[component_class] = created
-	local view_list<const> = self._active_tick_view_list
-	view_list[#view_list + 1] = created
-	local spaces<const> = self._spaces
-	local space_order<const> = self._space_order
-	for space_index = 1, #space_order do
-		local partition<const> = spaces[space_order[space_index]]
-		partition:register_tick_class(component_class, clock_source)
-	end
-	if self._active_space ~= nil then
-		created.components, created.program_ends, created.programs = self._active_space:tick_bucket(component_class, clock_source)
 	end
 	return created
 end
@@ -499,6 +455,7 @@ function world_class:_reconcile_object(obj)
 			local component_space<const> = comp._active_space
 			if component_space ~= nil then
 				local visual_was_active<const> = comp._active_visual_index ~= nil
+				self._system_manager.component_work:deactivate_component(comp, component_space)
 				component_space:deactivate_component(comp)
 				if visual_was_active and component_space == self._active_space then
 					self._visual_revision = self._visual_revision + 1
@@ -541,9 +498,11 @@ function world_class:_reconcile_active_component(comp)
 		target_space = owner._space
 	end
 	local active_space<const> = comp._active_space
+	local work<const> = self._system_manager.component_work
 	if active_space ~= target_space then
 		if active_space ~= nil then
 			local visual_was_active<const> = comp._active_visual_index ~= nil
+			work:deactivate_component(comp, active_space)
 			active_space:deactivate_component(comp)
 			if visual_was_active and active_space == self._active_space then
 				self._visual_revision = self._visual_revision + 1
@@ -554,12 +513,13 @@ function world_class:_reconcile_active_component(comp)
 				self._visual_sequence = self._visual_sequence + 1
 			end
 			target_space:activate_component(comp, self._visual_sequence)
+			work:reconcile_component(comp, target_space)
 			if comp._active_visual_index ~= nil and target_space == self._active_space then
 				self._visual_revision = self._visual_revision + 1
 			end
 		end
 	elseif target_space ~= nil then
-		target_space:reconcile_component_tick(comp)
+		work:reconcile_component(comp, target_space)
 		if comp.is_visual
 		and target_space:reconcile_component_visual(comp)
 		and target_space == self._active_space then

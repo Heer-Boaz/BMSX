@@ -32,17 +32,17 @@ local vertical_contacts<const> = kinematic_movement_component.contact_up
 local move_kinematic<const> = kinematic_movement_component.move
 local move_velocity<const> = velocity_component.move
 
-function velocity_system.new(world)
+function velocity_system.new(world, work)
 	velocity.configure_gameplay_delta(clock.gameplay_delta_milliseconds())
 	local self<const> = setmetatable(base_system.new(velocity_system.tick), velocity_system)
 	self:add_tick_function(velocity_system.fixed_point_tick)
-	self._bouncing_component_view = world:active_tick_view(
+	self._bouncing_component_view = work:active_view(
 		bouncing_movement_component,
 		clock.gameplay
 	)
-	self._rational_component_view = world:active_tick_view(velocity_component, clock.gameplay)
-	self._fixed_point_component_view = world:active_tick_view(fixed_point_velocity_component, clock.gameplay)
-	self._ballistic_component_view = world:active_tick_view(
+	self._rational_component_view = work:active_view(velocity_component, clock.gameplay)
+	self._fixed_point_component_view = work:active_view(fixed_point_velocity_component, clock.gameplay)
+	self._ballistic_component_view = work:active_view(
 		ballistic_movement_component,
 		clock.gameplay
 	)

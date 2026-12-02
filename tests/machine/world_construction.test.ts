@@ -659,9 +659,10 @@ disabled:set_tick_clock_enabled(clock.frame, true)
 disabled:set_enabled(false)
 gameplay_member:set_tick_clock_enabled(clock.gameplay, true)
 
-local frame_view<const> = world:active_tick_view(parent, clock.frame)
+local work<const> = world._system_manager.component_work
+local frame_view<const> = work:active_view(parent, clock.frame)
 local class_view<const> = world:active_component_view(parent)
-local gameplay_view<const> = world:active_tick_view(parent, clock.gameplay)
+local gameplay_view<const> = work:active_view(parent, clock.gameplay)
 assert(#frame_view.components == 1 and frame_view.components[1] == frame_member)
 assert(#gameplay_view.components == 0 and #class_view.components == 1)
 frame_member:set_tick_clock_enabled(clock.gameplay, true)
@@ -672,4 +673,75 @@ assert(#class_view.components == 1 and class_view.components[1] == gameplay_memb
 frame_member:set_tick_clock_enabled(clock.frame, false)
 world:set_space('main')
 assert(#frame_view.components == 0 and #gameplay_view.components == 1 and class_view.components[1] == frame_member)
+`);
+
+rom.test('cart-defined execution lanes preserve late class order, new Spaces and retained handles after clear (O3)', `
+local clock<const> = require('cartlib/clock')
+local custom_mask<const> = 0x100
+local parent<const> = {}
+parent.__index = parent
+setmetatable(parent, { __index = base_component })
+local child<const> = {}
+child.__index = child
+setmetatable(child, { __index = parent })
+local visits<const> = {}
+function parent:step() visits[#visits+1]=self.number end
+prefab.define({def_id='execution.actor',class=world_object})
+world:start()
+local class_view<const> = world:active_component_view(parent)
+local make<const> = function(number,space_id)
+ local owner<const> = world:spawn('execution.actor')
+ if space_id~=nil then owner:set_space(space_id) end
+ local member<const> = owner:add_component(setmetatable(base_component.new(owner),child))
+ member.number=number
+ member:set_tick_clock_enabled(custom_mask,true)
+ return member
+end
+local first<const> = make(1)
+local second<const> = make(2)
+local third<const> = make(3)
+second:set_enabled(false)
+second:set_enabled(true)
+assert(class_view.components[1]==first and class_view.components[2]==third and class_view.components[3]==second)
+
+local retained
+local custom_system<const> = {}
+function custom_system.new(owner,work)
+ assert(owner==world)
+ retained=work:active_view(parent,custom_mask)
+ return setmetatable({view=retained,tick_functions={
+  {group=20,priority=0,clock_source=clock.gameplay,method='update'},
+ }},{__index=custom_system})
+end
+function custom_system:update()
+ local components<const> = self.view.components
+ for index=1,#components do components[index]:step() end
+end
+function custom_system:clear() end
+local update<const> = world._system_manager:configure({custom_system},20,20)
+update()
+assert(table.concat(visits,',')=='1,3,2', 'late hydration reconstructed object order instead of borrowing the admitted class order')
+third:set_tick_clock_enabled(custom_mask,false)
+update()
+assert(table.concat(visits,',')=='1,3,2,1,2' and #class_view.components==3,
+ 'execution eligibility changed generic component membership')
+
+world:_add_space('late')
+local fourth<const> = make(4,'late')
+world:set_space('late')
+update()
+assert(table.concat(visits,',')=='1,3,2,1,2,4' and retained.components[1]==fourth)
+first:set_enabled(false)
+world:set_space('main')
+update()
+assert(table.concat(visits,',')=='1,3,2,1,2,4,2' and retained.components[1]==second,
+ 'inactive-partition mutation was lost on selection')
+
+world:clear()
+assert(#retained.components==0 and #class_view.components==0)
+local fifth<const> = make(5)
+update()
+assert(table.concat(visits,',')=='1,3,2,1,2,4,2,5' and retained.components[1]==fifth,
+ 'clear replaced retained execution handles or lost later admissions')
+world:clear()
 `);

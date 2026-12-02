@@ -13,7 +13,7 @@ const modules = [
 		'cartlib/input/actioneffect/system', 'cartlib/actioneffects/actioneffect_component',
 		'cartlib/world/base_system'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
 	// Only the physical input source is controlled here. Binding, generated
-	// firmware code, component lifecycle, World lanes and effect delivery are real.
+	// firmware code, component lifecycle, execution lanes and effect delivery are real.
 	{ path: 'cartlib/input/input', source: `
 local input<const> = {states={},consumed={},calls=0,consumptions={}}
 function input.bind(player, clock, pattern)
@@ -100,7 +100,7 @@ end
 
 const prelude = WORLD_CPU_SETUP + `
 local component<const> = require('cartlib/input/actioneffect/actioneffect_component')
-local system<const> = require('cartlib/input/actioneffect/system').new(world)
+local system<const> = require('cartlib/input/actioneffect/system').new(world,world._system_manager.component_work)
 local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local output<const> = {}
@@ -194,6 +194,72 @@ assert(output[5]=='d:changed-value' and output[6]=='c:edited')
 world:clear()
 `, 30_000_000);
 
+inputs.test('scheduled input batches keep their current group stable and commit membership before the next group', `
+input.states[1]={hold=true}
+local source<const> = {bindings={{on={hold='hold'},go={hold={['emit.event']={event='fire',payload='tick'}}}}}}
+local a<const>, ca<const> = make_owner('a',1,source)
+local b<const>, cb<const> = make_owner('b',1,source)
+local c<const>, cc<const> = make_owner('c',1,source)
+local d<const>, cd<const> = make_owner('d',1,source)
+d:set_space('other')
+local view<const> = system._gameplay_tick_view
+local phase=1
+local changed=false
+local receipt
+a.events:on({event='fire',handler=function()
+ if changed then return end
+ changed=true
+ b:remove_component(cb)
+ cc:set_enabled(false)
+ world:set_space('other')
+ assert(#view.components==3 and view.components[1]==ca and view.components[2]==cb
+  and view.components[3]==cc and cb.program~=nil and not receipt.reached,
+  'an input effect changed the executing batch before the group committed')
+end})
+local witness<const> = {}
+function witness.new(owner,work)
+ return setmetatable({tick_functions={
+  {group=10,priority=20,clock_source=clock.gameplay,method='same_group'},
+  {group=20,priority=0,clock_source=clock.gameplay,method='next_group'},
+ }},{__index=witness})
+end
+function witness:same_group()
+ if phase==1 then
+  assert(table.concat(output,',')=='a:tick,b:tick,c:tick'
+   and #view.components==3 and cb.program~=nil and world._active_space.id=='main',
+   'the current input group skipped a requested removal or switched partitions early')
+ elseif phase==2 then
+  assert(table.concat(output,',')=='a:tick,b:tick,c:tick,d:tick'
+   and #view.components==1 and view.components[1]==cd,
+   'the next update did not execute exactly the newly selected partition')
+ else
+  assert(table.concat(output,',')=='a:tick,b:tick,c:tick,d:tick,a:tick'
+   and #view.components==1 and view.components[1]==ca,
+   'returning to the original partition retained disabled or detached work')
+ end
+ assert(not receipt.reached, 'the update published before its remaining groups')
+end
+function witness:next_group()
+ assert(cb.program==nil and not cc.enabled and #view.components==1,
+  'the structural commit did not withdraw work before later systems')
+ assert(view.components[1]==(phase==3 and ca or cd),
+  'later systems observed a stale selected partition')
+ assert(not receipt.reached, 'the update published inside a later group')
+end
+function witness:clear() end
+local update<const> = world._system_manager:configure({
+ require('cartlib/input/actioneffect/system'),witness,
+},20,20)
+for step=1,3 do
+ phase=step
+ if step==3 then world:set_space('main') end
+ receipt=world:request_mutation_boundary()
+ update()
+ assert(receipt.reached and not world._mutation_barrier_open and world._executing_tick_group==nil)
+end
+world:clear()
+`, 30_000_000);
+
 inputs.test('program admission captures the current helper identity when a Lua module method is rebound', `
 input.states[1]={hold=true}
 input.states[2]={hold=true}
@@ -215,7 +281,7 @@ test('one generated input evaluator handles 64 instances without per-instance ev
 input.states[1]={hold=false}
 local source<const> = {bindings={{on={hold='hold'},go={}}}}
 for i=1,64 do make_owner('actor'..i,1,source) end
-local view<const> = world:active_tick_view(component,clock.gameplay)
+local view<const> = system._gameplay_tick_view
 batch_evaluator=view.components[1].program.evaluate
 function run_batched(count) for i=1,count do system:update() end end
 function run_individual(count)

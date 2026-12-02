@@ -1,4 +1,5 @@
 local clock<const> = require('cartlib/clock')
+local component_work<const> = require('cartlib/world/component_work')
 local tick_schedule<const> = require('cartlib/world/tick_schedule')
 
 local system_manager<const> = {}
@@ -6,6 +7,9 @@ system_manager.__index = system_manager
 
 -- Configuration orders the concrete systems once and binds the two clock
 -- schedules. Frame execution consumes only the retained group callbacks.
+-- System constructors receive (world, component_work): world owns lifecycle
+-- and ordinary queries; component_work owns the system's executable lanes.
+-- Systems declare those lanes once and iterate their retained arrays directly.
 
 local tick_function_less<const> = function(a, b)
 	local a_definition<const> = a.definition
@@ -25,6 +29,7 @@ end
 function system_manager.new(world)
 	return setmetatable({
 		_world = world,
+		component_work = component_work.new(world),
 		_systems = {},
 		_clock_resume_callbacks = {
 			[clock.gameplay] = {},
@@ -43,7 +48,7 @@ function system_manager:configure(
 	local tick_functions<const> = {}
 	local clock_resume_callbacks<const> = self._clock_resume_callbacks
 	for system_index = 1, #system_classes do
-		local instance<const> = system_classes[system_index].new(self._world)
+		local instance<const> = system_classes[system_index].new(self._world, self.component_work)
 		systems[system_index] = instance
 		local instance_tick_functions<const> = instance.tick_functions
 		for function_index = 1, #instance_tick_functions do

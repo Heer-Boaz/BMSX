@@ -22,14 +22,18 @@ input_actioneffect_system.frame_tick = {
 	prerequisites = { input_system.frame_tick },
 }
 
-function input_actioneffect_system.new(world)
+local program_key<const> = function(component)
+	return component.program.evaluate
+end
+
+function input_actioneffect_system.new(world, work)
 	local self<const> = setmetatable(
 		base_system.new(input_actioneffect_system.gameplay_tick),
 		input_actioneffect_system
 	)
 	self:add_tick_function(input_actioneffect_system.frame_tick)
-	self._gameplay_tick_view = world:active_tick_view(input_actioneffect_component, clock.gameplay)
-	self._frame_tick_view = world:active_tick_view(input_actioneffect_component, clock.frame)
+	self._gameplay_tick_view = work:active_view(input_actioneffect_component, clock.gameplay, program_key)
+	self._frame_tick_view = work:active_view(input_actioneffect_component, clock.frame, program_key)
 	self.gameplay_frame = 0
 	self.frame = 0
 	return self

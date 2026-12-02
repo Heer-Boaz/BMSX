@@ -8,10 +8,6 @@ input_actioneffect_component.__index = input_actioneffect_component
 input_actioneffect_component.unique = true
 setmetatable(input_actioneffect_component, { __index = base_component })
 
-function input_actioneffect_component.tick_program(component)
-	return component.program.evaluate
-end
-
 function input_actioneffect_component.new(owner, configuration)
 	local self<const>, definition<const> = base_component.new(owner, configuration)
 	setmetatable(self, input_actioneffect_component)

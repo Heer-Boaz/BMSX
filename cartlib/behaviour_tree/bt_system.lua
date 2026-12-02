@@ -16,9 +16,9 @@ bt_system.tick = {
 	method = 'update',
 }
 
-function bt_system.new(world)
+function bt_system.new(world, work)
 	local self<const> = setmetatable(base_system.new(bt_system.tick), bt_system)
-	self._component_view = world:active_tick_view(bt_component, clock.gameplay)
+	self._component_view = work:active_view(bt_component, clock.gameplay)
 	return self
 end
 

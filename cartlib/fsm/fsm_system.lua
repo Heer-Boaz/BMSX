@@ -22,11 +22,11 @@ fsm_system.frame_tick = {
 	method = 'update_frame',
 }
 
-function fsm_system.new(world)
+function fsm_system.new(world, work)
 	local self<const> = setmetatable(base_system.new(fsm_system.gameplay_tick), fsm_system)
 	self:add_tick_function(fsm_system.frame_tick)
-	self._gameplay_tick_view = world:active_tick_view(fsm_component, clock.gameplay)
-	self._frame_tick_view = world:active_tick_view(fsm_component, clock.frame)
+	self._gameplay_tick_view = work:active_view(fsm_component, clock.gameplay)
+	self._frame_tick_view = work:active_view(fsm_component, clock.frame)
 	return self
 end
 
