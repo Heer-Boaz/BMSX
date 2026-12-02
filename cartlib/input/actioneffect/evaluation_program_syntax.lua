@@ -97,62 +97,6 @@ local effect_kind<const> = {
 }
 evaluation_program_syntax.effect_kind = effect_kind
 
-local append_effect_shape<const> = function(shape, effects, first, last)
-	if last == nil then
-		shape[#shape + 1] = 0
-		return
-	end
-	shape[#shape + 1] = last - first + 1
-	for index = first, last do
-		local effect<const> = effects[index]
-		shape[#shape + 1] = effect.kind
-		shape[#shape + 1] = effect.id_operand_index or 0
-		shape[#shape + 1] = effect.payload_operand_index or 0
-		shape[#shape + 1] = effect.event_operand_index or 0
-		shape[#shape + 1] = effect.operand_index or 0
-	end
-end
-
--- These are exactly the facts cooked into the generated control flow. Binding
--- closures, owner paths, player/clock and effect values remain instance data.
--- Comparing this cold shape also makes edits to a reused authored table safe.
-function evaluation_program_syntax.shape(program, effect_program)
-	local bindings<const> = program.bindings
-	local shape<const> = {
-		program.stop_after_match, #bindings,
-		not not program.has_press, not not program.has_hold, not not program.has_combo,
-		program.release_binding_count, program.max_custom_count,
-		effect_program.queued_event_capacity, effect_program.queued_command_capacity,
-		#effect_program.operands,
-		effect_program.environment.trigger or false, effect_program.environment.input_consume or false,
-	}
-	for binding_index = 1, #bindings do
-		local binding<const> = bindings[binding_index]
-		local modes<const> = binding.modes
-		shape[#shape + 1] = modes and #modes or 0
-		if modes ~= nil then
-			for mode_index = 1, #modes do
-				local mode<const> = modes[mode_index]
-				shape[#shape + 1] = mode.path ~= nil
-				shape[#shape + 1] = mode.tag ~= nil
-				shape[#shape + 1] = mode.negated
-			end
-		end
-		for slot_index = 1, #input_slots do
-			local slot<const> = input_slots[slot_index]
-			shape[#shape + 1] = binding[slot.member] ~= nil
-			append_effect_shape(shape, effect_program.effects, binding[slot.effect_start], binding[slot.effect_end])
-		end
-		local custom<const> = binding.custom
-		shape[#shape + 1] = #custom
-		for index = 1, #custom do
-			local entry<const> = custom[index]
-			append_effect_shape(shape, effect_program.effects, entry.effect_start, entry.effect_end)
-		end
-	end
-	return shape
-end
-
 local operand_expression<const> = function(index)
 	if index == 0 then
 		return syntax_factory.nil_literal()

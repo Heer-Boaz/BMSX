@@ -5,15 +5,6 @@ local compile_syntax<const> = lua_compiler.compile_syntax
 
 local evaluation_program<const> = {}
 local effect_kind<const> = evaluation_program_syntax.effect_kind
-local templates<const> = setmetatable({}, { __mode = 'k' })
-
-local same_shape<const> = function(left, right)
-	if #left ~= #right then return false end
-	for index = 1, #left do
-		if left[index] ~= right[index] then return false end
-	end
-	return true
-end
 
 local add_operand<const> = function(program, value)
 	if value == nil then
@@ -104,23 +95,15 @@ local compile_effects<const> = function(bindings, source)
 	return program
 end
 
-function evaluation_program.compile(program, effects, source_program)
+function evaluation_program.compile(program, effects)
 	local effect_program<const> = compile_effects(program.bindings, effects)
 	program.operands = effect_program.operands
-	local shape<const> = evaluation_program_syntax.shape(program, effect_program)
-	local template = templates[source_program]
-	if template == nil or not same_shape(template.shape, shape) then
-		template = {
-			shape = shape,
-			evaluate = compile_syntax(
-				evaluation_program_syntax.build(program, effect_program),
-				'[input.actioneffect]',
-				effect_program.environment
-			)(),
-		}
-		templates[source_program] = template
-	end
-	return template.evaluate, effect_program.uses_effect_triggers,
+	local evaluate<const> = compile_syntax(
+		evaluation_program_syntax.build(program, effect_program),
+		'[input.actioneffect]',
+		effect_program.environment
+	)()
+	return evaluate, effect_program.uses_effect_triggers,
 		effect_program.queued_event_capacity,
 		effect_program.queued_command_capacity
 end

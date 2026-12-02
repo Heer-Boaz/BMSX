@@ -103,51 +103,49 @@ actioneffects.register_effect('halo', {
 	end,
 })
 
-function player_actioneffects.build_input_actioneffect_program()
-	return {
-		eval = 'all',
-		bindings = {
-			{
-				name = 'pepernoot',
-				when = {
-					mode = {
-						tag = player_actioneffects.equip_tags.pepernoot,
-					},
-				},
-				on = { press = 'b[jp]' },
-				go = {
-					press = {
-						['effect.trigger'] = 'pepernoot',
-					},
+player_actioneffects.input_program = {
+	eval = 'all',
+	bindings = {
+		{
+			name = 'pepernoot',
+			when = {
+				mode = {
+					tag = player_actioneffects.equip_tags.pepernoot,
 				},
 			},
-			{
-				name = 'spyglass',
-				when = {
-					mode = {
-						tag = player_actioneffects.equip_tags.spyglass,
-					},
-				},
-				on = { press = 'b[jp]' },
-				go = {
-					press = {
-						['effect.trigger'] = 'spyglass',
-					},
+			on = { press = 'b[jp]' },
+			go = {
+				press = {
+					['effect.trigger'] = 'pepernoot',
 				},
 			},
-			{
-				name = 'sword',
-				on = { press = 'x[jp]' },
-				go = {
-					press = {
-						['dispatch.command'] = {
-							event = player_actioneffects.command_ids.activate_sword,
-						},
+		},
+		{
+			name = 'spyglass',
+			when = {
+				mode = {
+					tag = player_actioneffects.equip_tags.spyglass,
+				},
+			},
+			on = { press = 'b[jp]' },
+			go = {
+				press = {
+					['effect.trigger'] = 'spyglass',
+				},
+			},
+		},
+		{
+			name = 'sword',
+			on = { press = 'x[jp]' },
+			go = {
+				press = {
+					['dispatch.command'] = {
+						event = player_actioneffects.command_ids.activate_sword,
 					},
 				},
 			},
 		},
-	}
-end
+	},
+}
 
 return player_actioneffects

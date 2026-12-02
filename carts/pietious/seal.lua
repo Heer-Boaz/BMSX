@@ -5,34 +5,23 @@ local seal<const> = {}
 seal.__index = seal
 setmetatable(seal, { __index = sprite_object })
 
-function seal:ctor()
-	self:add_component(input_actioneffect_component.new(self, {
-		program = {
-			bindings = {
-				{
-					name = 'incantation',
-					on = {
-						combo = {
-							keyboard = self.command,
-						},
-					},
-					go = {
-						combo = {
-							['emit.event'] = {
-								event = 'seal.incantation_completed',
-							},
-						},
-					},
-				},
+local new_input<const> = input_actioneffect_component.factory({
+	program = {
+		bindings = {
+			{
+				name = 'incantation',
+				on = { combo = { keyboard = function(owner) return owner.command end } },
+				go = { combo = { ['emit.event'] = { event = 'seal.incantation_completed' } } },
 			},
 		},
-	}))
-end
+	},
+})
 
 local register_seal_definition<const> = function()
 	prefab.define({
 		def_id = 'seal',
 		class = seal,
+		components = { new_input },
 		defaults = {
 			order = 23,
 			imgid = 'seal',

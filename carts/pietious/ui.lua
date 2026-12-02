@@ -32,10 +32,6 @@ local sources<const> = {
 local health_animation_timeline_id<const> = 'ui.tl.health'
 local weapon_animation_timeline_id<const> = 'ui.tl.weapon'
 
-local build_meter_frames<const> = function(params)
-	return timeline.range(params.frame_count)
-end
-
 local apply_health_frame<const> = function(target, frame, params)
 	target.hud_health_level = params.from + params.direction * (frame // hud_health_anim_step_frames)
 end
@@ -44,19 +40,16 @@ local apply_weapon_frame<const> = function(target, frame, params)
 	target.hud_weapon_level = params.from + params.direction * (frame // hud_weapon_anim_step_frames)
 end
 
-local play_meter_animation<const> = function(self, timeline_id, current, target, step_frames)
+local play_meter_animation<const> = function(self, timeline_id, playback, current, target, step_frames)
 	if current == target then
 		self.timelines:stop(timeline_id)
 		return
 	end
-	self.timelines:play(timeline_id, {
-		snap_to_start = false,
-		params = {
-			from = current,
-			direction = target > current and 1 or -1,
-			frame_count = abs(target - current) * step_frames + 1,
-		},
-	})
+	local params<const> = playback.params
+	params.from = current
+	params.direction = target > current and 1 or -1
+	playback.frame_count = abs(target - current) * step_frames + 1
+	self.timelines:play(timeline_id, playback)
 end
 
 local draw_ui<const> = function(component, draw)
@@ -84,6 +77,7 @@ function ui:animate_health_change(_state, event)
 	play_meter_animation(
 		self,
 		health_animation_timeline_id,
+		self.health_playback,
 		self.hud_health_level,
 		target,
 		hud_health_anim_step_frames
@@ -106,6 +100,7 @@ function ui:animate_weapon_change(_state, event)
 	play_meter_animation(
 		self,
 		weapon_animation_timeline_id,
+		self.weapon_playback,
 		self.hud_weapon_level,
 		target,
 		hud_weapon_anim_step_frames
@@ -113,6 +108,8 @@ function ui:animate_weapon_change(_state, event)
 end
 
 function ui:ctor()
+	self.health_playback = { snap_to_start = false, frame_count = 1, params = { from = 0, direction = 1 } }
+	self.weapon_playback = { snap_to_start = false, frame_count = 1, params = { from = 0, direction = 1 } }
 	self.visual = self:get_component(custom_visual_component)
 	self.visual:set_draw_function(draw_ui)
 	local player<const> = self.player
@@ -166,7 +163,7 @@ local define_ui_fsm<const> = function()
 			[health_animation_timeline_id] = {
 				def = {
 					phase = 'presentation',
-					frames = build_meter_frames,
+					frames = timeline.range(damage_max_health * hud_health_anim_step_frames + 1),
 					playback_mode = 'once',
 					apply = apply_health_frame,
 				},
@@ -175,7 +172,7 @@ local define_ui_fsm<const> = function()
 			[weapon_animation_timeline_id] = {
 				def = {
 					phase = 'presentation',
-					frames = build_meter_frames,
+					frames = timeline.range(hud_weapon_level * hud_weapon_anim_step_frames + 1),
 					playback_mode = 'once',
 					apply = apply_weapon_frame,
 				},

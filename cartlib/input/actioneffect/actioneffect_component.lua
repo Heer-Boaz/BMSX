@@ -14,6 +14,7 @@ function input_actioneffect_component.new(owner, configuration)
 	local id_local<const> = definition.id_local or 'input'
 	self.id_local = id_local
 	self.source_program = definition.program
+	self.params = definition.params
 	self.clock_source = definition.clock_source or clock.gameplay
 	return self
 end
@@ -31,7 +32,8 @@ function input_actioneffect_component:on_activate()
 		local program<const>, uses_effect_triggers<const> = compiler.compile_program(
 			owner,
 			self.source_program,
-			self.clock_source
+			self.clock_source,
+			self.params
 		)
 		if uses_effect_triggers and not owner.actioneffects then
 			error('input effects on "' .. owner.id .. '" trigger an action-effect component that is not attached.')

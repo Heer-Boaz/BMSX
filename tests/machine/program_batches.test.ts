@@ -6,6 +6,7 @@ import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { WORLD_CPU_SETUP } from '../helpers/world_cpu';
+import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 
 const modules = [
 	...['cartlib/input/actioneffect/actioneffect_component', 'cartlib/input/actioneffect/compiler',
@@ -16,7 +17,8 @@ const modules = [
 	// firmware code, component lifecycle, execution lanes and effect delivery are real.
 	{ path: 'cartlib/input/input', source: `
 local input<const> = {states={},consumed={},calls=0,consumptions={}}
-function input.bind(player, clock, pattern)
+function input.bind(player, clock, pattern, owner, params)
+ if type(pattern)=='function' then pattern=pattern(owner,params) end
  return function()
   input.calls=input.calls+1
   return not input.consumed[player] and input.states[player][pattern]
@@ -159,7 +161,7 @@ system:update()
 world:clear()
 `, 30_000_000);
 
-inputs.test('input batches retain consume order, separate clocks and edits to a reused source program', `
+inputs.test('input batches retain consume order, separate clocks and explicitly replaced definitions', `
 input.states[1]={hold=true}
 input.states[2]={hold=true}
 local source<const> = {bindings={{on={hold='hold'},go={hold={commands={
@@ -173,12 +175,12 @@ system:update()
 assert(#output==1 and output[1]=='a:first' and input.consumptions[1]==113)
 system:update_frame()
 assert(#output==2 and output[2]=='f:first' and input.consumptions[2]==223)
-source.bindings[1].go.hold={['dispatch.command']={event='edited'}}
-local c<const>, cc<const> = make_owner('c',1,source)
+local edited<const> = {bindings={{on={hold='hold'},go={hold={['dispatch.command']={event='edited'}}}}}}
+local c<const>, cc<const> = make_owner('c',1,edited)
 assert(cc.program.evaluate~=ca.program.evaluate)
-source.bindings[1].go.hold={['dispatch.command']={event='changed-value'}}
-local d<const>, cd<const> = make_owner('d',2,source)
-assert(cc.program.evaluate==cd.program.evaluate and cc.program.operands~=cd.program.operands)
+local changed<const> = {bindings={{on={hold='hold'},go={hold={['dispatch.command']={event='changed-value'}}}}}}
+local d<const>, cd<const> = make_owner('d',2,changed)
+assert(cc.program.definition~=cd.program.definition and cc.program.operands~=cd.program.operands)
 a:mark_for_disposal()
 b:mark_for_disposal()
 input.consumed[1]=false
@@ -260,9 +262,10 @@ end
 world:clear()
 `, 30_000_000);
 
-inputs.test('program admission captures the current helper identity when a Lua module method is rebound', `
+inputs.test('helper replacement takes effect only at a new immutable definition admission', `
 input.states[1]={hold=true}
 input.states[2]={hold=true}
+input.states[3]={hold=true}
 local source<const> = {bindings={{on={hold='hold'},go={hold={['input.consume']=3}}}}}
 local a<const>, ca<const> = make_owner('a',1,source)
 input.consume=function(player,clock_source,action)
@@ -270,9 +273,18 @@ input.consume=function(player,clock_source,action)
  input.consumptions[#input.consumptions+1]=1000+player*100+clock_source*10+action
 end
 local b<const>, cb<const> = make_owner('b',2,source)
-assert(ca.program.evaluate~=cb.program.evaluate)
+assert(ca.program.evaluate==cb.program.evaluate and ca.program.operands==cb.program.operands)
+local replacement<const> = {bindings={{on={hold='hold'},go={hold={['input.consume']=3}}}}}
+local c<const>, cc<const> = make_owner('c',3,replacement)
+assert(ca.program.evaluate~=cc.program.evaluate)
 system:update()
-assert(#input.consumptions==2 and input.consumptions[1]==113 and input.consumptions[2]==1213)
+assert(#input.consumptions==3 and input.consumptions[1]==113
+ and input.consumptions[2]==213 and input.consumptions[3]==1313)
+a:remove_component(ca)
+ca.source_program=replacement
+a:add_component(ca)
+assert(ca.program.evaluate==cc.program.evaluate and cb.program.evaluate~=cc.program.evaluate,
+ 'retire/rebind/readmit must replace just the selected instance')
 world:clear()
 `, 30_000_000);
 
@@ -315,5 +327,7 @@ end
 	const individualCycles = runCompletionClosure(cpu, individual, [valueInteger(16)]);
 	assert.ok(batchCycles < individualCycles, `${batchCycles} batch cycles versus ${individualCycles} individual cycles`);
 	assert.equal(cpu.luaHeap.usedBytes(), heapBefore, 'steady evaluation allocated guest heap memory');
-	t.diagnostic(`64 instances × 16 updates: ${batchCycles} batched cycles, ${individualCycles} individual cycles; evaluator entries 1 versus 64 per update`);
+	const allocations = profileWarmGuestKernel(cpu, batched, 16);
+	assert.equal(allocations.reservations, 0, 'net retained bytes must not conceal allocate/collect churn');
+	t.diagnostic(`64 instances × 16 updates: ${batchCycles} batched cycles, ${individualCycles} individual cycles; evaluator entries 1 versus 64 per update; ${allocations.reservations} reservations / ${allocations.reservedBytes} bytes`);
 });

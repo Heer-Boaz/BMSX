@@ -14,8 +14,8 @@ import { RuntimeValueTree } from '../debugger/runtime_value_tree';
 export type ProgramInstanceChoice = QuickPickItem & { readonly identity: SuspendedValueIdentity };
 type LiveProperty = WorkbenchPropertyElement & { value: string };
 type ReceiptRow = { readonly element: LiveProperty; applied: boolean };
-const INPUT_FIELDS = ['clock_source', 'source_program', 'program', 'binding_latch', 'last_frame', 'custom_matches', 'queued_command_count', 'queued_event_count'] as const;
-const INPUT_DESCRIPTIONS = ['Guest clock source.', 'Authored input program before runtime compilation.', 'Installed input evaluation program.',
+const INPUT_FIELDS = ['clock_source', 'source_program', 'params', 'program', 'binding_latch', 'last_frame', 'custom_matches', 'queued_command_count', 'queued_event_count'] as const;
+const INPUT_DESCRIPTIONS = ['Guest clock source.', 'Immutable authored definition; structural edits install a new definition.', 'Instance parameters resolved when input bindings are admitted.', 'Instance bindings and shared admitted definition/evaluator.',
 	'Current binding latch values.', 'Last evaluated guest input frame.', 'Custom matcher results.', 'Commands queued by input evaluation.', 'Events queued by input evaluation.'] as const;
 
 function progressionRuntimes(sources: RuntimeSourceState, guest: SuspendedGuestSession, domain: ResourceDomain): Value | undefined {
